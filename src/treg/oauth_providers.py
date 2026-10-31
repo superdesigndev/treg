@@ -1413,6 +1413,32 @@ AIRSCALE = OAuthProvider(
     probe_json={},
 )
 
+JUSTBLOGGED = OAuthProvider(
+    service="justblogged",
+    display_name="JustBlogged",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="jb_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://justblogged.com/dashboard",
+    setup_action_label="Create a JustBlogged API key",
+    setup_steps=(
+        "Sign in to JustBlogged, select your blog, and open Settings → API Keys.",
+        "Create a blog-scoped key and copy it; its secret is shown only once.",
+        "For access to multiple blogs, create a user-scoped key in Account → API Keys instead.",
+    ),
+    setup_note="REST API access is included on Free. Your key only accesses blogs you can use.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Community",
+    summary="Create, update and publish blog posts and pages; manage tags and collections.",
+    base_url="https://justblogged.com/api",
+    docs_url="https://justblogged.com/developers/api",
+    probe_path="/blogs",
+)
+
 HUNTER = OAuthProvider(
     service="hunter",
     display_name="Hunter",
@@ -4828,7 +4854,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, JUSTBLOGGED, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
