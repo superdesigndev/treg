@@ -214,6 +214,9 @@ _TABLE: list[Signature] = [
     # same answer a wrong token gets. Apify also reads a `token` query parameter, and every Apify row
     # refuses one on treg's key, so only treg's token can reach Apify there.
     Signature("apify", 401, r'"type"\s*:\s*"user-or-token-not-found"', "balance"),
+    # FraudNova refuses a check with 402 {"success": false, "message": "Insufficient credits."} when
+    # the prepaid balance is zero; batch routes answer 200 with per-item insufficient_credits instead.
+    Signature("fraudnova", 402, r'"message"\s*:\s*"insufficient credits', "balance"),
     # Tomba: a route's spent allowance is a 429 "You have reached your usage limit", with no Retry-After.
     Signature("tomba", 429, r"reached your usage limit", "quota", tripwire=True),
     # Fish Audio: too many requests in flight is a 429 "exceeded your current concurrency limit", no Retry-After.
