@@ -194,6 +194,10 @@ _TABLE: list[Signature] = [
     # HLR Lookup answers an empty account with a 200 whose `results[0].error` is
     # INSUFFICIENT_CREDIT (its docs; the catalog row's `expect` already keeps it unbilled).
     Signature("hlrlookup", 200, r'"error"\s*:\s*"insufficient_credit"', "balance"),
+    # MailVeri answers an empty credit pool with HTTP 200 {"error": 2, "message": "Insufficient
+    # credits to verify ...", "credits_used": 0}; `expect` already marks error != 0 unbilled.
+    Signature("mailveri", 200, r'"error"\s*:\s*2\b', "balance"),
+    Signature("mailveri", 429, r"", "burst"),
     # MiniMax answers HTTP 200 with its own code in `base_resp`: 1008 is an empty account balance on
     # every model; 2013 (invalid parameters) is the caller's.
     Signature("minimax", 200, r'"base_resp"\s*:\s*\{[^{}]*"status_code"\s*:\s*1008\b', "balance"),

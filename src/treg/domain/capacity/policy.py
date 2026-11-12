@@ -140,6 +140,7 @@ _RATE_LIMITS: dict[str, dict] = {
     "filtrat": {"limit": 1800, "window_s": 60, "source": "docs"},
     # treg's finder key (its own Filtrat account) is limited to 400 searches a minute.
     "filtrat-finder": {"limit": 400, "window_s": 60, "source": "docs"},
+    "mailveri": {"limit": 10, "window_s": 1, "source": "docs"},
     # The published 60 requests/second is shared across enrichment and result polling. Leave
     # headroom for account checks and manual use of the same key; BYOK bypasses this pace.
     "dropcontact": {"limit": 30, "window_s": 1, "source": "policy"},
@@ -327,6 +328,8 @@ _CONCURRENCY: dict[str, int] = {
     # 503 SERVER_BUSY) and, separately, finder searches on treg's finder key.
     "filtrat": 90,
     "filtrat-finder": 70,
+    # MailVeri allows at most 5 single-email checks in flight per account (429 above that).
+    "mailveri": 5,
     # GetLeads.io publishes no concurrency cap for the account. Add "getleadsio": N here once one
     # is agreed; its request rate is the GetLeads.io line in `_RATE_LIMITS`.
 }
