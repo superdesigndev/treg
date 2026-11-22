@@ -153,6 +153,21 @@ async def _mixed_day() -> list[int]:
     return ids
 
 
+async def test_recount_keeps_fallback_counts_across_slices_and_appends(clients):
+    ids = await _insert(_row(), _row(call_ref="legacy:r1", status_code=502),
+                        _row(call_ref="primary:r2", routed_fallback=False),
+                        _row(), _row(routed_fallback=True))
+    await _fold()
+    await _correct(ids[:1])
+    assert await _slice() is False
+    await _insert(_row(status_code=503, routed_fallback=True))
+    await _fold()
+    await _finish()
+    bucket = await _bucket()
+    assert (bucket.n, bucket.ok, bucket.bad) == (6, 4, 2)
+    assert (bucket.fallback_ok, bucket.fallback_bad) == (1, 2)
+
+
 async def test_a_day_larger_than_a_run_finishes_and_equals_one_whole_recount(clients, monkeypatch):
     ids = await _mixed_day()
     await _fold()

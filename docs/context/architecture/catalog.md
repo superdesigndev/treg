@@ -40,6 +40,7 @@ sources:
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
   - src/treg/alembic/versions/0155_routed_cost_day.py
   - src/treg/alembic/versions/0172_endpoint_refusals.py
+  - src/treg/alembic/versions/0182_callrecord_routed_fallback.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
   - src/treg/catalog/id_aliases.yaml
@@ -1014,7 +1015,12 @@ team's own key are unaffected.
   stop. `stats.with_refusals` is the score with them. No reader uses it: search order, routing and
   every page keep the published score. `treg-worker catalog refusals` prints both scores for the
   tools and jobs that would move.
-- **Below `MIN_SAMPLES` decided calls only the count is published**: caller 4xxs cannot lift a rate
+- **Router fallback attempts do not depress `ok_rate`**: `ok_rate` and `decided` (in catalog
+  observations and the `/rankings` reliability boards) count **first-choice calls** only: direct
+  calls plus the first non-skipped attempt of each routed call (`CallRecord.routed_fallback` is
+  `False`, or `NULL` without a `:r<n>` fallback suffix for `n >= 1`). `EndpointDayStat.fallback_ok`
+  and `fallback_bad` subtract fallback attempts without altering total `samples` or `ok` volume.
+- **Below `MIN_SAMPLES` decided first-choice calls only the count is published**: caller 4xxs and fallback attempts cannot lift a rate
   into view, and on a quiet endpoint a rate could expose one team's outcome.
 - **Sample size is always visible**, so `100% (8)` cannot beat `99% (121)` by looking rounder.
   `last_ok` is the last success; a `verified:` stamp shown in its place is marked as a claim.

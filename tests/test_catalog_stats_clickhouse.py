@@ -34,7 +34,7 @@ ASYNC = "wiza.people.email.find"
 ROUTED = "treg.people.email.find"
 COLUMNS = ("id", "org_id", "status_code", "created_at", "kind", "endpoint_id", "credential_tier",
            "cost_observed_micro", "cost_charged_micro", "duration_ms", "refused_by", "hit", "outcome", "verdict",
-           "route_cost_hit")
+           "route_cost_hit", "call_ref", "routed_fallback")
 _databases = itertools.count()
 
 
@@ -43,7 +43,7 @@ def login():
     name, url = f"catalogstats_{os.getpid()}_{next(_databases)}", urlsplit(ADMIN)
     _admin(f"CREATE DATABASE {name}")
     _admin(TABLE.replace("_loaded_at DateTime64", "hit Nullable(UInt8), outcome Nullable(String), "
-                         "verdict Nullable(String), _loaded_at DateTime64", 1), name)
+                         "verdict Nullable(String), routed_fallback Nullable(Bool), _loaded_at DateTime64", 1), name)
     _admin(f"CREATE USER {name} IDENTIFIED BY 'reader' DEFAULT DATABASE {name} SETTINGS readonly = 2")
     _admin(f"GRANT SELECT({', '.join(COLUMNS)}) ON {name}.callrecord TO {name}")
     yield name, f"{url.scheme}://{url.hostname}:{url.port}"
@@ -91,7 +91,7 @@ async def _stored() -> tuple[dict, dict]:
     async with session_maker() as db:
         days = {(d.endpoint_id, d.day): (d.n, d.ok, d.bad, d.last_ok_at, d.hits, d.hit_decided, d.paid_hits,
                                          d.free_misses, d.latency_seen, sorted(d.latency_sample), d.verdicts or {},
-                                         d.limited, d.limited_teams)
+                                         d.fallback_ok, d.fallback_bad, d.limited, d.limited_teams)
                 for d in (await db.execute(select(EndpointDayStat))).scalars()}
         costs = {(c.endpoint_id, c.day, c.org_id): (c.calls, c.hits, c.charged_micro)
                  for c in (await db.execute(select(RoutedCostDay))).scalars()}
@@ -118,6 +118,9 @@ def _mixed(now: datetime) -> list[dict]:
     rows += [dict(created_at=now - timedelta(minutes=pick.randrange(5, 3000)), org_id=pick.choice((1, 2)),
                   endpoint_id=ROUTED, route_cost_hit=pick.choice((True, False)),
                   cost_charged_micro=pick.choice((None, 700))) for _ in range(40)]
+    rows += [dict(created_at=now - timedelta(minutes=12), status_code=status, call_ref=ref,
+                  routed_fallback=flag) for status, ref, flag in (
+                      (200, "legacy:r1", None), (502, "direct", True), (200, "first:r2", False))]
     rows += [dict(created_at=now - timedelta(minutes=10 + n % 3), org_id=1 + n % 3, status_code=429, duration_ms=20,
                   credential_tier=("platform", "byok")[n % 7 == 0], kind=("call", "async_poll")[n % 11 == 0])
              for n in range(90)]
@@ -223,7 +226,7 @@ def _answers(monkeypatch, now: datetime, calls: dict[str, int], fail: str = "", 
             raise clickhouse.ClickHouseUnavailable("down")
         if "groupArraySample" not in sql or params["since"].hour or not calls.get(day):
             return []
-        return [[EP, 200, None, None, None, None, calls[day], str(params["since"]), calls[day], [10] * calls[day]]]
+        return [[EP, 200, None, None, None, None, 0, calls[day], str(params["since"]), calls[day], [10] * calls[day]]]
     monkeypatch.setattr(clickhouse, "query", query)
     monkeypatch.setattr(clickhouse, "JOB_RETRY_S", 0)
 
@@ -364,6 +367,31 @@ async def test_a_mark_stays_until_its_day_is_counted(clients, monkeypatch):
     async with session_maker() as db:
         assert (await db.execute(select(EndpointStatDirty.day))).scalars().all() == ["2026-10-19"]
     assert await _counted("2026-10-15") == 6 and await _counted("2026-10-19") == 5
+
+
+async def test_grouped_fallback_counts_survive_replacing_and_comparing_a_day(clients, monkeypatch):
+    day = datetime(2026, 10, 20)
+
+    async def query(sql, params, **_):
+        if "groupArraySample" not in sql:
+            return []
+        return [[EP, status, None, None, None, None, fallback, calls, str(day), 0, []]
+                for status, fallback, calls in ((200, 0, 6), (200, 1, 2), (502, 1, 3))]
+
+    monkeypatch.setattr(clickhouse, "query", query)
+    grouped = await catalog_stats_clickhouse.read_day(day, 11, day + timedelta(hours=1))
+    tally = grouped.tallies[EP]
+    assert (tally.n, tally.ok, tally.bad, tally.fallback_ok, tally.fallback_bad) == (11, 8, 3, 2, 3)
+    async with session_maker() as db:
+        assert await catalog_stats.replace_day(db, "2026-10-20", grouped, NOON) == 1
+        await db.commit()
+        stored = await catalog_stats.stored_day(db, "2026-10-20")
+        assert stored.tallies[EP].first_choice_counts() == (6, 0)
+        tally.fallback_bad = 0
+        diff = catalog_stats_clickhouse.difference(stored, grouped)
+        assert diff["fallback_bad"] == {"endpoints": 1, "calls": 3}
+        assert diff["largest_ok_rate_move"]["by"] == 0.3333
+        assert await catalog_stats.replace_day(db, "2026-10-20", grouped, NOON) == 1
 
 
 async def test_a_day_with_the_same_counts_becomes_trusted(clients, monkeypatch):
