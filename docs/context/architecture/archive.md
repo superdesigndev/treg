@@ -458,8 +458,12 @@ the body; what makes it safe is that the row belongs to the team and names
 bytes that team already received. A metered answer is returned as its caller received it: with
 `strip_reported_charge` on, without the provider's reported charge unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
-provider's bytes, which repeat hits settle from. A routed parent has no link of its own and lists its
-`children`, audited before the parent, so the lookup reads the hour before the parent's row. Its
+provider's bytes, which repeat hits settle from. Without an ordinary archive link, the result route
+can return the metered task's terminal JSON with `origin: async_terminal`, including under a routed
+pending parent's id. It looks up the task within the caller's team and pinned tags, closes the
+task's lookup session before reading the snapshot and masks the answer with the task's provider
+credentials before paging it. Otherwise a routed parent lists its `children`, audited before the
+parent, so the lookup reads the hour before the parent's row. Its
 `served_call_ref` names the one child whose answer the caller received and `served_content_hash`
 the sha256 of the bytes it returned as `raw` ([data-model](data-model.md)). The reader, with no
 scan of the team's history: read the child row by that exact ref; its own archived answer counts
