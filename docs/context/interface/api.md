@@ -8,6 +8,7 @@ sources:
   - src/treg/web/media-videos.json
   - src/treg/web/sitetrack.js
   - src/treg/api.py
+  - src/treg/mcp_output.py
   - src/treg/bootstrap_handlers.py
   - src/treg/bootstrap_http.py
   - tests/test_csp_report_only.py
@@ -320,6 +321,21 @@ object with its keys in another order or other whitespace is the same request
 call in `detail.call_id`. Over MCP it is the `idempotency_key` argument and a replay carries
 `replayed: true`; `call_result` lists the team's recent calls and reads one's stored answer
 (`GET /calls`, `GET /calls/{id}/result`). Storage rules: [money](../architecture/money.md).
+
+On the team MCP surface, `call` and `call_media` show up to 20 KiB of text or compact JSON
+in a 28 KiB JSON envelope that includes call and charge metadata. The same JSON appears in the
+text block and `structuredContent`. The in-process relay captures up to 64 KiB of text so
+pretty-printed JSON can fit after compaction. A successful textual async submission can retain
+up to 8 MiB internally for the task endpoint's digest check. Oversized text returns a bounded
+head and tail when available, with the call receipt. A call id can look up whether an answer was
+archived, subject to the archive's size, licence and retention rules.
+
+Successful PNG, JPEG, GIF, WebP and audio responses up to 1 MiB use native MCP content, with
+metadata in `structuredContent`. SVG is text. Other binary results carry download guidance and
+the provider's HTTP(S) content location when supplied.
+
+When a stored page exceeds the MCP envelope, `_fit_result_page` sends fewer characters
+and updates `page.next_offset` to the first character still unread.
 
 ### `X-Treg-Keep-Reported-Charge` on `/call/`
 
