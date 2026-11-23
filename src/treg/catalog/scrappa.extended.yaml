@@ -8,17 +8,17 @@
 # The price is the operation's maximum credits; a call settles on the X-Credits-Charged header
 # (the core file's defaults), so a range such as 1 to 50 pages bills only what was fetched.
 # `platform` is the shared-taxonomy platform the data is about; Google surfaces fold into `google`.
-# Left out: 2 own-account route(s) (account, auth, zapier), 13 POST route(s) that need a request body, and 2244 route(s) in 416 source(s) with no platform in capabilities.yaml.
+# Left out: 2 own-account route(s) (account, auth, zapier), 10 POST route(s) that need a request body, and 3239 route(s) in 618 source(s) with no platform in capabilities.yaml.
 # No row carries a test_request: bulk verification is catalog_verify_extended.py's job.
 
 provider: scrappa
 source:
   method: openapi x-credits
-  ingested: '2026-11-18'
+  ingested: '2026-12-02'
   spec_urls:
   - https://scrappa.co/api/docs/openapi.json
 endpoints:
-- id: scrappa.x.airbnb-listing
+- id: scrappa.airbnb-listing
   added: '2026-11-18'
   platform: airbnb
   method: GET
@@ -51,7 +51,7 @@ endpoints:
         required: false
         note: Number of adults, 1 to 16. Defaults to 1.
         example: 2
-- id: scrappa.x.airbnb-reviews
+- id: scrappa.airbnb-reviews
   added: '2026-11-18'
   platform: airbnb
   method: GET
@@ -78,7 +78,7 @@ endpoints:
         type: integer
         required: false
         note: Number of reviews to skip. Use next_offset from the previous response. Defaults to 0.
-- id: scrappa.x.airbnb-search
+- id: scrappa.airbnb-search
   added: '2026-11-18'
   platform: airbnb
   method: GET
@@ -144,7 +144,7 @@ endpoints:
         type: string
         required: false
         note: Cursor from the previous response next_cursor field. Omit for the first page.
-- id: scrappa.x.amazon-autocomplete
+- id: scrappa.amazon-autocomplete
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -172,7 +172,7 @@ endpoints:
       limit:
         type: integer
         required: false
-- id: scrappa.x.amazon-best-sellers-category
+- id: scrappa.amazon-best-sellers-category
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -201,7 +201,7 @@ endpoints:
       page:
         type: integer
         required: false
-- id: scrappa.x.amazon-categories
+- id: scrappa.amazon-categories
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -230,7 +230,7 @@ endpoints:
         type: string
         required: true
         example: electronics
-- id: scrappa.x.amazon-category-products
+- id: scrappa.amazon-category-products
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -268,7 +268,7 @@ endpoints:
         - review-rank
         - date-desc-rank
         example: review-rank
-- id: scrappa.x.amazon-customers-say-asin
+- id: scrappa.amazon-customers-say-asin
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -293,7 +293,7 @@ endpoints:
         - US
         - DE
         example: US
-- id: scrappa.x.amazon-deals
+- id: scrappa.amazon-deals
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -324,7 +324,7 @@ endpoints:
         type: boolean
         required: false
         example: true
-- id: scrappa.x.amazon-featured-reviews-asin
+- id: scrappa.amazon-featured-reviews-asin
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -356,7 +356,7 @@ endpoints:
         - AU
         - IN
         example: DE
-- id: scrappa.x.amazon-influencer-handle
+- id: scrappa.amazon-influencer-handle
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -380,7 +380,7 @@ endpoints:
         enum:
         - US
         example: US
-- id: scrappa.x.amazon-media-reviews-asin
+- id: scrappa.amazon-media-reviews-asin
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -412,7 +412,7 @@ endpoints:
         - AU
         - IN
         example: DE
-- id: scrappa.x.amazon-new-releases-category
+- id: scrappa.amazon-new-releases-category
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -441,7 +441,7 @@ endpoints:
       page:
         type: integer
         required: false
-- id: scrappa.x.amazon-offers-asin
+- id: scrappa.amazon-offers-asin
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -476,7 +476,7 @@ endpoints:
         - new
         - usedGood
         example: new
-- id: scrappa.x.amazon-product-asin
+- id: scrappa.amazon-product-asin
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -501,7 +501,7 @@ endpoints:
         - US
         - DE
         example: US
-- id: scrappa.x.amazon-promotion-promotionid
+- id: scrappa.amazon-promotion-promotionid
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -537,7 +537,7 @@ endpoints:
       page_token:
         type: string
         required: false
-- id: scrappa.x.amazon-rating-summary-asin
+- id: scrappa.amazon-rating-summary-asin
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -562,7 +562,7 @@ endpoints:
         - US
         - DE
         example: US
-- id: scrappa.x.amazon-search
+- id: scrappa.amazon-search
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -627,7 +627,7 @@ endpoints:
       node:
         type: integer
         required: false
-- id: scrappa.x.amazon-seller-sellerid
+- id: scrappa.amazon-seller-sellerid
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -658,7 +658,7 @@ endpoints:
       seller_id:
         type: string
         required: true
-- id: scrappa.x.amazon-seller-sellerid-products
+- id: scrappa.amazon-seller-sellerid-products
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -689,7 +689,7 @@ endpoints:
       seller_id:
         type: string
         required: true
-- id: scrappa.x.amazon-seller-sellerid-reviews
+- id: scrappa.amazon-seller-sellerid-reviews
   added: '2026-11-18'
   platform: amazon
   method: GET
@@ -733,7 +733,7 @@ endpoints:
         - 365d
         - lifetime
         example: lifetime
-- id: scrappa.x.apple-maps-place
+- id: scrappa.apple-maps-place
   added: '2026-11-18'
   platform: apple-maps
   method: GET
@@ -771,7 +771,7 @@ endpoints:
         - it-IT
         - ja-JP
   note: 'Send one of: muid + place_id + auid.'
-- id: scrappa.x.apple-maps-reviews
+- id: scrappa.apple-maps-reviews
   added: '2026-11-18'
   platform: apple-maps
   method: GET
@@ -803,8 +803,8 @@ endpoints:
         type: integer
         required: false
         enum:
-        - '1'
-- id: scrappa.x.apple-maps-search
+        - 1
+- id: scrappa.apple-maps-search
   added: '2026-11-18'
   platform: apple-maps
   method: GET
@@ -843,7 +843,7 @@ endpoints:
       radius_km:
         type: number
         required: false
-- id: scrappa.x.baidu-autocomplete
+- id: scrappa.baidu-autocomplete
   added: '2026-11-18'
   platform: baidu
   method: GET
@@ -862,7 +862,7 @@ endpoints:
         required: true
         note: Partial search query.
         example: artificial intelligence
-- id: scrappa.x.baidu-developer-search
+- id: scrappa.baidu-developer-search
   added: '2026-11-18'
   platform: baidu
   method: GET
@@ -881,7 +881,7 @@ endpoints:
         required: true
         note: Search query.
         example: Laravel API
-- id: scrappa.x.baidu-images
+- id: scrappa.baidu-images
   added: '2026-11-18'
   platform: baidu
   method: GET
@@ -900,7 +900,7 @@ endpoints:
         required: true
         note: Search query.
         example: Shanghai skyline
-- id: scrappa.x.baidu-maps
+- id: scrappa.baidu-maps
   added: '2026-11-18'
   platform: baidu
   method: GET
@@ -929,7 +929,7 @@ endpoints:
         required: false
         note: 'Result page from 0 to 3, 10 places per page. Default: 0.'
         example: 0
-- id: scrappa.x.baidu-news
+- id: scrappa.baidu-news
   added: '2026-11-18'
   platform: baidu
   method: GET
@@ -964,7 +964,7 @@ endpoints:
         - month
         - year
         example: week
-- id: scrappa.x.baidu-search
+- id: scrappa.baidu-search
   added: '2026-11-18'
   platform: baidu
   method: GET
@@ -983,7 +983,7 @@ endpoints:
         required: true
         note: Search query.
         example: artificial intelligence
-- id: scrappa.x.baidu-translation-suggestions
+- id: scrappa.baidu-translation-suggestions
   added: '2026-11-18'
   platform: baidu
   method: GET
@@ -1002,7 +1002,7 @@ endpoints:
         required: true
         note: Word or phrase to look up.
         example: hello
-- id: scrappa.x.baidu-trending
+- id: scrappa.baidu-trending
   added: '2026-11-18'
   platform: baidu
   method: GET
@@ -1019,7 +1019,7 @@ endpoints:
       query:
         type: string
         required: true
-- id: scrappa.x.bilibili-comments
+- id: scrappa.bilibili-comments
   added: '2026-11-18'
   platform: bilibili
   method: GET
@@ -1057,7 +1057,7 @@ endpoints:
         required: false
         note: Page size, max 20. Defaults to 20.
         example: 20
-- id: scrappa.x.bilibili-search
+- id: scrappa.bilibili-search
   added: '2026-11-18'
   platform: bilibili
   method: GET
@@ -1114,7 +1114,7 @@ endpoints:
         type: integer
         required: false
         note: Category filter, 0=all.
-- id: scrappa.x.bilibili-user
+- id: scrappa.bilibili-user
   added: '2026-11-18'
   platform: bilibili
   method: GET
@@ -1132,7 +1132,7 @@ endpoints:
         required: true
         note: Uploader mid.
         example: 3546597933714079
-- id: scrappa.x.bilibili-user-videos
+- id: scrappa.bilibili-user-videos
   added: '2026-11-18'
   platform: bilibili
   method: GET
@@ -1167,7 +1167,7 @@ endpoints:
         required: false
         note: Page size. Defaults to 20.
         example: 20
-- id: scrappa.x.bilibili-video
+- id: scrappa.bilibili-video
   added: '2026-11-18'
   platform: bilibili
   method: GET
@@ -1190,7 +1190,7 @@ endpoints:
         required: false
         note: One of bvid or aid is required. Video aid. Alternative to bvid.
   note: 'Send one of: bvid + aid.'
-- id: scrappa.x.bilibili-video-tags
+- id: scrappa.bilibili-video-tags
   added: '2026-11-18'
   platform: bilibili
   method: GET
@@ -1208,7 +1208,7 @@ endpoints:
         required: true
         note: BV video identifier.
         example: BV1rpWjevEip
-- id: scrappa.x.bing-autocomplete
+- id: scrappa.bing-autocomplete
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1239,7 +1239,7 @@ endpoints:
         type: string
         required: false
         note: 'Interface language, for example en or de. Default: the language of mkt.'
-- id: scrappa.x.bing-images
+- id: scrappa.bing-images
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1337,7 +1337,7 @@ endpoints:
         enum:
         - any
         - public_domain
-- id: scrappa.x.bing-maps
+- id: scrappa.bing-maps
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1372,7 +1372,7 @@ endpoints:
         required: false
         note: 'Maximum places (1-10). Default: 10.'
         example: 5
-- id: scrappa.x.bing-news
+- id: scrappa.bing-news
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1416,7 +1416,7 @@ endpoints:
         - week
         - month
         example: day
-- id: scrappa.x.bing-product
+- id: scrappa.bing-product
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1451,7 +1451,7 @@ endpoints:
         required: true
         note: 'Product token: the offer_id of an item from /api/bing/shopping (digits only).'
         example: '471566297076'
-- id: scrappa.x.bing-reverse-image
+- id: scrappa.bing-reverse-image
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1481,7 +1481,7 @@ endpoints:
         type: string
         required: false
         note: 'Interface language. Default: the language of mkt.'
-- id: scrappa.x.bing-search
+- id: scrappa.bing-search
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1531,7 +1531,7 @@ endpoints:
         type: boolean
         required: false
         note: 'Set to true to include the raw HTML in the response. Default: false.'
-- id: scrappa.x.bing-shopping
+- id: scrappa.bing-shopping
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1566,7 +1566,7 @@ endpoints:
         required: false
         note: Page number (1-5), about 36 products per page.
         example: 1
-- id: scrappa.x.bing-suggestions
+- id: scrappa.bing-suggestions
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1597,7 +1597,7 @@ endpoints:
         type: string
         required: false
         note: 'Interface language, for example en or de. Default: the language of mkt.'
-- id: scrappa.x.bing-videos
+- id: scrappa.bing-videos
   added: '2026-11-18'
   platform: bing
   method: GET
@@ -1640,7 +1640,7 @@ endpoints:
         - week
         - month
         example: week
-- id: scrappa.x.bluesky-followers
+- id: scrappa.bluesky-followers
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1675,7 +1675,7 @@ endpoints:
         enum:
         - latest
         - top
-- id: scrappa.x.bluesky-following
+- id: scrappa.bluesky-following
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1710,7 +1710,7 @@ endpoints:
         enum:
         - latest
         - top
-- id: scrappa.x.bluesky-likes
+- id: scrappa.bluesky-likes
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1737,7 +1737,7 @@ endpoints:
         type: string
         required: false
         note: Opaque pagination cursor.
-- id: scrappa.x.bluesky-posts
+- id: scrappa.bluesky-posts
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1752,10 +1752,12 @@ endpoints:
   input:
     queryParams:
       uris:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Post AT-URIs. Repeat the key or pass a comma-separated list. Maximum 25.
-- id: scrappa.x.bluesky-profile
+- id: scrappa.bluesky-profile
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1774,7 +1776,7 @@ endpoints:
         required: true
         note: Handle or DID.
         example: bsky.app
-- id: scrappa.x.bluesky-profiles
+- id: scrappa.bluesky-profiles
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1789,10 +1791,12 @@ endpoints:
   input:
     queryParams:
       actors:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Handles or DIDs. Repeat the key, or pass a comma-separated list. Maximum 25.
-- id: scrappa.x.bluesky-quotes
+- id: scrappa.bluesky-quotes
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1819,7 +1823,7 @@ endpoints:
         type: string
         required: false
         note: Opaque pagination cursor.
-- id: scrappa.x.bluesky-relationships
+- id: scrappa.bluesky-relationships
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1831,7 +1835,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.bluesky-reposts
+- id: scrappa.bluesky-reposts
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1858,7 +1862,7 @@ endpoints:
         type: string
         required: false
         note: Opaque pagination cursor.
-- id: scrappa.x.bluesky-resolve-handle
+- id: scrappa.bluesky-resolve-handle
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1877,7 +1881,7 @@ endpoints:
         required: true
         note: AT Protocol handles are lowercase; normalisation happens before validation.
         example: bsky.app
-- id: scrappa.x.bluesky-search-posts
+- id: scrappa.bluesky-search-posts
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -1942,61 +1946,91 @@ endpoints:
         required: false
         note: Only posts before this timestamp. Both generations.
       authors:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Restrict to these authors. V2 only, plural key.
       hashtags:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Restrict to these hashtags. V2 only, plural key.
       domains:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Restrict to posts linking these domains. V2 only.
       urls:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
       languages:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
       embeddedAtUris:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
       tag:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: 'Restrict to these hashtags. V1 only. This is the one plural filter on V1: repeat the key or pass a comma-separated list, and multiple tags are AND-matched.'
       excludeAuthors:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Exclude these authors. V2 only, plural key. Accepted and forwarded; upstream effect unverified.
       excludeHashtags:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Exclude these hashtags. V2 only, plural key. Accepted and forwarded; upstream effect unverified.
       excludeMentions:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Exclude these mentions. V2 only, plural key. Accepted and forwarded; upstream effect unverified.
       excludeDomains:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Exclude posts linking these domains. V2 only. Accepted and forwarded; upstream effect unverified.
       excludeUrls:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Exclude posts linking these URLs. V2 only. Accepted and forwarded; upstream effect unverified.
       excludeLanguages:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Exclude these language codes. V2 only. Accepted and forwarded; upstream effect unverified.
       excludeEmbeddedAtUris:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Exclude posts embedding these records. V2 only. Accepted and forwarded; upstream effect unverified.
       mentions:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
       allTime:
         type: boolean
         required: false
@@ -2017,7 +2051,7 @@ endpoints:
         type: boolean
         required: false
         note: Rejected with 422. This filter only narrows results for a viewer, and public Bluesky search is always read anonymously, so it could never do anything.
-- id: scrappa.x.bluesky-search-users
+- id: scrappa.bluesky-search-users
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -2045,7 +2079,7 @@ endpoints:
         type: string
         required: false
         note: Opaque pagination cursor.
-- id: scrappa.x.bluesky-thread
+- id: scrappa.bluesky-thread
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -2088,7 +2122,7 @@ endpoints:
       above:
         type: integer
         required: false
-- id: scrappa.x.bluesky-typeahead-users
+- id: scrappa.bluesky-typeahead-users
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -2111,7 +2145,7 @@ endpoints:
         type: integer
         required: false
         note: Maximum suggestions, 1-100.
-- id: scrappa.x.bluesky-user-posts
+- id: scrappa.bluesky-user-posts
   added: '2026-11-18'
   platform: bluesky
   method: GET
@@ -2155,7 +2189,7 @@ endpoints:
         type: boolean
         required: false
         note: Include pinned posts in the feed.
-- id: scrappa.x.booking-destinations
+- id: scrappa.booking-destinations
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2184,7 +2218,7 @@ endpoints:
         required: false
         note: 3-letter currency code (e.g. EUR, USD).
         example: EUR
-- id: scrappa.x.booking-facilities
+- id: scrappa.booking-facilities
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2239,7 +2273,7 @@ endpoints:
         type: string
         required: false
         note: Three-letter currency code (e.g. EUR, USD).
-- id: scrappa.x.booking-hotel
+- id: scrappa.booking-hotel
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2267,7 +2301,7 @@ endpoints:
         required: false
         note: Hotel slug from the Booking.com URL (e.g. ritz-paris). The trailing .html is optional.
         example: ritz-paris
-- id: scrappa.x.booking-photos
+- id: scrappa.booking-photos
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2323,7 +2357,7 @@ endpoints:
         type: string
         required: false
         note: Three-letter currency code (e.g. EUR, USD).
-- id: scrappa.x.booking-prices
+- id: scrappa.booking-prices
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2361,6 +2395,10 @@ endpoints:
         type: integer
         required: false
         note: Number of children (0-20).
+      children_ages:
+        type: string
+        required: false
+        note: Comma-separated age of each child (0-17), one per child, e.g. 4,9. Needed for reliable results when group_children is above 0.
       no_rooms:
         type: integer
         required: false
@@ -2390,7 +2428,7 @@ endpoints:
         type: string
         required: false
         note: 3-letter currency code (e.g. EUR, USD).
-- id: scrappa.x.booking-review-scores
+- id: scrappa.booking-review-scores
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2445,7 +2483,7 @@ endpoints:
         type: string
         required: false
         note: Three-letter currency code (e.g. EUR, USD).
-- id: scrappa.x.booking-reviews
+- id: scrappa.booking-reviews
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2501,7 +2539,7 @@ endpoints:
         - score_desc
         - score_asc
         example: recent_desc
-- id: scrappa.x.booking-rooms
+- id: scrappa.booking-rooms
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2559,12 +2597,12 @@ endpoints:
         type: string
         required: false
         note: 3-letter currency code (e.g. EUR, USD).
-- id: scrappa.x.booking-search
+- id: scrappa.booking-search
   added: '2026-11-18'
   platform: booking
   method: GET
   path: /booking/search
-  summary: Fetches a Booking.com search results page and returns structured property cards (name, URL, image, review score, location, price).
+  summary: Searches Booking.com and returns structured property cards (name, URL, image, review score, review count, location, price).
   name: Search hotels on Booking.com
   price:
     value: '1'
@@ -2581,12 +2619,12 @@ endpoints:
       checkin:
         type: string
         required: false
-        note: Check-in date (YYYY-MM-DD). Required for property cards to render.
+        note: Check-in date (YYYY-MM-DD). Required for prices.
         example: '2026-06-01'
       checkout:
         type: string
         required: false
-        note: Check-out date (YYYY-MM-DD). Required for property cards to render.
+        note: Check-out date (YYYY-MM-DD). Required for prices.
         example: '2026-06-04'
       group_adults:
         type: integer
@@ -2597,6 +2635,10 @@ endpoints:
         type: integer
         required: false
         note: Number of children (0-20).
+      children_ages:
+        type: string
+        required: false
+        note: Comma-separated age of each child (0-17), one per child, e.g. 4,9. Needed for reliable results when group_children is above 0.
       no_rooms:
         type: integer
         required: false
@@ -2626,7 +2668,7 @@ endpoints:
         type: string
         required: false
         note: 3-letter currency code (e.g. EUR, USD).
-- id: scrappa.x.booking-search-by-url
+- id: scrappa.booking-search-by-url
   added: '2026-11-18'
   platform: booking
   method: GET
@@ -2645,7 +2687,7 @@ endpoints:
         required: true
         note: Full Booking.com search or destination URL.
         example: https://www.booking.com/searchresults.html?ss=Paris
-- id: scrappa.x.duckduckgo-maps
+- id: scrappa.duckduckgo-maps
   added: '2026-11-18'
   platform: duckduckgo
   method: GET
@@ -2687,7 +2729,7 @@ endpoints:
         type: integer
         required: false
         note: 'Maximum places (1-20). Default: 20.'
-- id: scrappa.x.duckduckgo-news
+- id: scrappa.duckduckgo-news
   added: '2026-11-18'
   platform: duckduckgo
   method: GET
@@ -2735,7 +2777,7 @@ endpoints:
         type: string
         required: false
         note: Only articles published on or after this date (YYYY-MM-DD, UTC).
-- id: scrappa.x.duckduckgo-search
+- id: scrappa.duckduckgo-search
   added: '2026-11-18'
   platform: duckduckgo
   method: GET
@@ -2777,7 +2819,7 @@ endpoints:
         required: false
         note: Result offset for pagination (0, 10, 25...). Use the next_start value from a previous response. Defaults to 0.
         example: 0
-- id: scrappa.x.ebay-autocomplete
+- id: scrappa.ebay-autocomplete
   added: '2026-11-18'
   platform: ebay
   method: GET
@@ -2796,7 +2838,7 @@ endpoints:
         required: true
         note: Partial search query, e.g. coffee.
         example: coffee
-- id: scrappa.x.ebay-categories
+- id: scrappa.ebay-categories
   added: '2026-11-18'
   platform: ebay
   method: GET
@@ -2827,7 +2869,7 @@ endpoints:
         required: false
         note: 'Levels to return, 1 to 3. Default: 3.'
         example: 2
-- id: scrappa.x.ebay-item
+- id: scrappa.ebay-item
   added: '2026-11-18'
   platform: ebay
   method: GET
@@ -2846,7 +2888,7 @@ endpoints:
         required: true
         note: eBay item id from search, e.g. 307202596125.
         example: '307202596125'
-- id: scrappa.x.ebay-product-reviews
+- id: scrappa.ebay-product-reviews
   added: '2026-11-18'
   platform: ebay
   method: GET
@@ -2882,7 +2924,7 @@ endpoints:
         type: integer
         required: false
         note: Only reviews with this star rating, 1 to 5. Cannot be combined with sort.
-- id: scrappa.x.ebay-seller
+- id: scrappa.ebay-seller
   added: '2026-11-18'
   platform: ebay
   method: GET
@@ -2910,7 +2952,7 @@ endpoints:
         - co.uk
         - de
         - com.au
-- id: scrappa.x.ebay-seller-feedback
+- id: scrappa.ebay-seller-feedback
   added: '2026-11-18'
   platform: ebay
   method: GET
@@ -2984,12 +3026,12 @@ endpoints:
         required: false
         note: 'Feedback per page. Allowed: 25, 50, 100, 200. Default: 25.'
         enum:
-        - '25'
-        - '50'
-        - '100'
-        - '200'
+        - 25
+        - 50
+        - 100
+        - 200
         example: 25
-- id: scrappa.x.etsy-product
+- id: scrappa.etsy-product
   added: '2026-11-18'
   platform: etsy
   method: GET
@@ -3013,7 +3055,7 @@ endpoints:
         note: One of url or listing_id is required. Numeric listing id. Use this or url.
         example: '1241528786'
   note: 'Send one of: url + listing_id.'
-- id: scrappa.x.facebook-event
+- id: scrappa.facebook-event
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3031,7 +3073,7 @@ endpoints:
         required: true
         note: Facebook event numeric id
         example: '3304701543049439'
-- id: scrappa.x.facebook-event-post
+- id: scrappa.facebook-event-post
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3049,7 +3091,7 @@ endpoints:
         required: true
         note: Full Facebook permalink for the event post
         example: https://www.facebook.com/events/3304701543049439/permalink/1234567890/
-- id: scrappa.x.facebook-events
+- id: scrappa.facebook-events
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3072,7 +3114,7 @@ endpoints:
         required: false
         note: 'Location filter: a city, region or country'
         example: Berlin
-- id: scrappa.x.facebook-group
+- id: scrappa.facebook-group
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3090,7 +3132,7 @@ endpoints:
         required: true
         note: Facebook group numeric id
         example: '1234567890'
-- id: scrappa.x.facebook-group-posts
+- id: scrappa.facebook-group-posts
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3108,7 +3150,7 @@ endpoints:
         required: true
         note: Facebook group numeric id
         example: '1234567890'
-- id: scrappa.x.facebook-marketplace-browse
+- id: scrappa.facebook-marketplace-browse
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3126,7 +3168,7 @@ endpoints:
         required: false
         note: City slug for the browse feed, e.g. sanfrancisco
         example: sanfrancisco
-- id: scrappa.x.facebook-marketplace-item
+- id: scrappa.facebook-marketplace-item
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3144,7 +3186,7 @@ endpoints:
         required: true
         note: Marketplace listing id, as returned by the search or browse endpoint
         example: '1901234567890123'
-- id: scrappa.x.facebook-marketplace-search
+- id: scrappa.facebook-marketplace-search
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3167,7 +3209,7 @@ endpoints:
         required: false
         note: Facebook Marketplace city slug (e.g. dc) or numeric Facebook location id
         example: sanfrancisco
-- id: scrappa.x.facebook-page
+- id: scrappa.facebook-page
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3185,7 +3227,7 @@ endpoints:
         required: true
         note: Facebook page handle, without the @ or the facebook.com prefix
         example: nasa
-- id: scrappa.x.facebook-page-about
+- id: scrappa.facebook-page-about
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3203,7 +3245,7 @@ endpoints:
         required: true
         note: Facebook page handle, without the @ or the facebook.com prefix
         example: nasa
-- id: scrappa.x.facebook-page-events
+- id: scrappa.facebook-page-events
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3221,7 +3263,7 @@ endpoints:
         required: true
         note: Facebook page handle, without the @ or the facebook.com prefix
         example: nasa
-- id: scrappa.x.facebook-photo
+- id: scrappa.facebook-photo
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3239,7 +3281,7 @@ endpoints:
         required: true
         note: Photo fbid, or a full photo permalink
         example: '1644708703691166'
-- id: scrappa.x.facebook-photos
+- id: scrappa.facebook-photos
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3257,7 +3299,7 @@ endpoints:
         required: true
         note: Facebook page or profile handle, without the @ or the facebook.com prefix
         example: nasa
-- id: scrappa.x.facebook-post
+- id: scrappa.facebook-post
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3275,7 +3317,7 @@ endpoints:
         required: true
         note: Full Facebook permalink for the post
         example: https://www.facebook.com/nasa/posts/1234567890
-- id: scrappa.x.facebook-profile
+- id: scrappa.facebook-profile
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3293,7 +3335,7 @@ endpoints:
         required: true
         note: Facebook profile handle, without the @ or the facebook.com prefix
         example: zuck
-- id: scrappa.x.facebook-profile-about
+- id: scrappa.facebook-profile-about
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3311,7 +3353,7 @@ endpoints:
         required: true
         note: Facebook profile handle, without the @ or the facebook.com prefix
         example: zuck
-- id: scrappa.x.facebook-profile-feed
+- id: scrappa.facebook-profile-feed
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3329,7 +3371,7 @@ endpoints:
         required: true
         note: Facebook profile handle, without the @ or the facebook.com prefix
         example: Microsoft
-- id: scrappa.x.facebook-reel
+- id: scrappa.facebook-reel
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3347,7 +3389,7 @@ endpoints:
         required: true
         note: Full Facebook permalink for the reel
         example: https://www.facebook.com/reel/9876543210
-- id: scrappa.x.facebook-reels
+- id: scrappa.facebook-reels
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3365,7 +3407,7 @@ endpoints:
         required: true
         note: Facebook page or profile handle, without the @ or the facebook.com prefix
         example: discover
-- id: scrappa.x.facebook-search-profiles
+- id: scrappa.facebook-search-profiles
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3388,7 +3430,7 @@ endpoints:
         required: false
         note: Maximum profiles to return, 1 to 50. One search page holds about a dozen
         example: 10
-- id: scrappa.x.facebook-videos
+- id: scrappa.facebook-videos
   added: '2026-11-18'
   platform: facebook
   method: GET
@@ -3406,7 +3448,7 @@ endpoints:
         required: true
         note: Facebook page handle, without the @ or the facebook.com prefix
         example: nasa
-- id: scrappa.x.github-repository
+- id: scrappa.github-repository
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3430,7 +3472,7 @@ endpoints:
         required: true
         note: '`..` passes the name regex on its own and would let a caller address something other than the repository it named.'
         example: framework
-- id: scrappa.x.github-repository-activity
+- id: scrappa.github-repository-activity
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3453,7 +3495,7 @@ endpoints:
         required: true
         note: '`..` passes the name regex on its own and would let a caller address something other than the repository it named.'
         example: framework
-- id: scrappa.x.github-repository-branches
+- id: scrappa.github-repository-branches
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3485,7 +3527,7 @@ endpoints:
         type: integer
         required: false
         note: Rows per page, 1-100. GitHub caps most list routes at 100.
-- id: scrappa.x.github-repository-commits
+- id: scrappa.github-repository-commits
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3535,7 +3577,7 @@ endpoints:
       until:
         type: string
         required: false
-- id: scrappa.x.github-repository-compare-commits
+- id: scrappa.github-repository-compare-commits
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3569,7 +3611,7 @@ endpoints:
         required: true
         note: Head ref of the comparison, e.g. a branch or tag.
         example: 13.x
-- id: scrappa.x.github-repository-compare-files
+- id: scrappa.github-repository-compare-files
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3603,7 +3645,7 @@ endpoints:
         required: true
         note: Head ref of the comparison, e.g. a branch or tag.
         example: 13.x
-- id: scrappa.x.github-repository-compare-patch
+- id: scrappa.github-repository-compare-patch
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3636,7 +3678,7 @@ endpoints:
         required: true
         note: Head ref of the comparison, e.g. a branch or tag.
         example: 13.x
-- id: scrappa.x.github-repository-contributors
+- id: scrappa.github-repository-contributors
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3671,7 +3713,7 @@ endpoints:
       anon:
         type: boolean
         required: false
-- id: scrappa.x.github-repository-files
+- id: scrappa.github-repository-files
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3705,7 +3747,7 @@ endpoints:
         required: false
         note: Branch, tag or commit sha. Defaults to the repository default branch where GitHub allows it.
         example: 13.x
-- id: scrappa.x.github-repository-files-at-ref
+- id: scrappa.github-repository-files-at-ref
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3733,7 +3775,7 @@ endpoints:
         required: true
         note: Branch, tag or commit sha.
         example: 13.x
-- id: scrappa.x.github-repository-issues
+- id: scrappa.github-repository-issues
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3795,7 +3837,7 @@ endpoints:
       since:
         type: string
         required: false
-- id: scrappa.x.github-repository-issues-number-comments
+- id: scrappa.github-repository-issues-number-comments
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3833,7 +3875,7 @@ endpoints:
         type: integer
         required: false
         note: Rows per page, 1-100. GitHub caps most list routes at 100.
-- id: scrappa.x.github-repository-languages
+- id: scrappa.github-repository-languages
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3857,7 +3899,7 @@ endpoints:
         required: true
         note: '`..` passes the name regex on its own and would let a caller address something other than the repository it named.'
         example: framework
-- id: scrappa.x.github-repository-pulls-number
+- id: scrappa.github-repository-pulls-number
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3887,7 +3929,7 @@ endpoints:
         required: true
         note: Repository name without the owner, e.g. framework.
         example: framework
-- id: scrappa.x.github-repository-raw-file
+- id: scrappa.github-repository-raw-file
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3921,7 +3963,7 @@ endpoints:
         required: true
         note: Branch, tag or commit sha.
         example: 13.x
-- id: scrappa.x.github-repository-readme
+- id: scrappa.github-repository-readme
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3949,7 +3991,7 @@ endpoints:
         type: string
         required: false
         note: Branch, tag or commit sha. Defaults to the repository default branch where GitHub allows it.
-- id: scrappa.x.github-repository-releases
+- id: scrappa.github-repository-releases
   added: '2026-11-18'
   platform: github
   method: GET
@@ -3980,7 +4022,7 @@ endpoints:
         type: integer
         required: false
         note: Rows per page, 1-100. GitHub caps most list routes at 100.
-- id: scrappa.x.github-repository-tags
+- id: scrappa.github-repository-tags
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4012,7 +4054,7 @@ endpoints:
         type: integer
         required: false
         note: Rows per page, 1-100. GitHub caps most list routes at 100.
-- id: scrappa.x.github-repository-tree
+- id: scrappa.github-repository-tree
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4045,7 +4087,7 @@ endpoints:
         required: false
         note: Walk the entire tree instead of one level.
         example: true
-- id: scrappa.x.github-search-repositories
+- id: scrappa.github-search-repositories
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4089,7 +4131,7 @@ endpoints:
         required: false
         note: Results per page, 1-100. Defaults to 30.
         example: 10
-- id: scrappa.x.github-trending-developers
+- id: scrappa.github-trending-developers
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4119,7 +4161,7 @@ endpoints:
         type: string
         required: false
         note: Filter by the language developers speak, e.g. en. Omit for no filter.
-- id: scrappa.x.github-trending-repositories
+- id: scrappa.github-trending-repositories
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4150,7 +4192,7 @@ endpoints:
         type: string
         required: false
         note: Filter by the language developers speak, e.g. en. Omit for no filter.
-- id: scrappa.x.github-user
+- id: scrappa.github-user
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4169,7 +4211,7 @@ endpoints:
         required: true
         note: GitHub account login, e.g. torvalds.
         example: torvalds
-- id: scrappa.x.github-user-activity
+- id: scrappa.github-user-activity
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4188,7 +4230,7 @@ endpoints:
         required: true
         note: GitHub account login, e.g. torvalds.
         example: taylorotwell
-- id: scrappa.x.github-user-contributions
+- id: scrappa.github-user-contributions
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4211,7 +4253,7 @@ endpoints:
         required: false
         note: Last calendar day to include, YYYY-MM-DD. Use it to read a historical year.
         example: '2025-12-31'
-- id: scrappa.x.github-user-counts
+- id: scrappa.github-user-counts
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4229,7 +4271,7 @@ endpoints:
         required: true
         note: GitHub account login, e.g. torvalds.
         example: github
-- id: scrappa.x.github-user-events
+- id: scrappa.github-user-events
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4256,7 +4298,7 @@ endpoints:
         type: integer
         required: false
         note: Rows per page, 1-100. GitHub caps most list routes at 100.
-- id: scrappa.x.github-user-followers
+- id: scrappa.github-user-followers
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4283,7 +4325,7 @@ endpoints:
         type: integer
         required: false
         note: Rows per page, 1-100. GitHub caps most list routes at 100.
-- id: scrappa.x.github-user-following
+- id: scrappa.github-user-following
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4310,7 +4352,7 @@ endpoints:
         type: integer
         required: false
         note: Rows per page, 1-100. GitHub caps most list routes at 100.
-- id: scrappa.x.github-user-repositories
+- id: scrappa.github-user-repositories
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4359,7 +4401,7 @@ endpoints:
         - all
         - owner
         - member
-- id: scrappa.x.github-user-starred
+- id: scrappa.github-user-starred
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4386,7 +4428,7 @@ endpoints:
         type: integer
         required: false
         note: Rows per page, 1-100. GitHub caps most list routes at 100.
-- id: scrappa.x.github-user-tabs
+- id: scrappa.github-user-tabs
   added: '2026-11-18'
   platform: github
   method: GET
@@ -4419,7 +4461,7 @@ endpoints:
       page:
         type: integer
         required: false
-- id: scrappa.x.glassdoor-companies-autocomplete
+- id: scrappa.glassdoor-companies-autocomplete
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4436,7 +4478,7 @@ endpoints:
         type: string
         required: true
         example: google
-- id: scrappa.x.glassdoor-companies-benefits
+- id: scrappa.glassdoor-companies-benefits
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4453,7 +4495,7 @@ endpoints:
         type: integer
         required: true
         example: 9079
-- id: scrappa.x.glassdoor-companies-interviews
+- id: scrappa.glassdoor-companies-interviews
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4486,7 +4528,7 @@ endpoints:
         - NEUTRAL
         - NEGATIVE
         example: POSITIVE
-- id: scrappa.x.glassdoor-companies-jobs
+- id: scrappa.glassdoor-companies-jobs
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4537,7 +4579,7 @@ endpoints:
       max_salary:
         type: integer
         required: false
-- id: scrappa.x.glassdoor-companies-overview
+- id: scrappa.glassdoor-companies-overview
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4554,7 +4596,7 @@ endpoints:
         type: integer
         required: true
         example: 9079
-- id: scrappa.x.glassdoor-companies-photos
+- id: scrappa.glassdoor-companies-photos
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4578,7 +4620,7 @@ endpoints:
         type: integer
         required: false
         example: 3
-- id: scrappa.x.glassdoor-companies-reviews
+- id: scrappa.glassdoor-companies-reviews
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4602,7 +4644,7 @@ endpoints:
         type: integer
         required: false
         example: 2
-- id: scrappa.x.glassdoor-companies-search
+- id: scrappa.glassdoor-companies-search
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4626,7 +4668,7 @@ endpoints:
         type: integer
         required: false
         example: 2
-- id: scrappa.x.glassdoor-jobs-details
+- id: scrappa.glassdoor-jobs-details
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4643,7 +4685,7 @@ endpoints:
         type: integer
         required: true
         example: 1010309552286
-- id: scrappa.x.glassdoor-jobs-search
+- id: scrappa.glassdoor-jobs-search
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4663,7 +4705,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.glassdoor-locations-search
+- id: scrappa.glassdoor-locations-search
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4680,7 +4722,7 @@ endpoints:
         type: string
         required: true
         example: new york
-- id: scrappa.x.glassdoor-salaries
+- id: scrappa.glassdoor-salaries
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4708,7 +4750,7 @@ endpoints:
         type: integer
         required: false
         example: 2
-- id: scrappa.x.glassdoor-salaries-estimate
+- id: scrappa.glassdoor-salaries-estimate
   added: '2026-11-18'
   platform: glassdoor
   method: GET
@@ -4749,7 +4791,7 @@ endpoints:
         - SEVEN_TO_NINE
         - TEN_TO_FOURTEEN
         example: FOUR_TO_SIX
-- id: scrappa.x.flights-airlines
+- id: scrappa.flights-airlines
   added: '2026-11-18'
   platform: google
   method: GET
@@ -4761,7 +4803,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.flights-airports
+- id: scrappa.flights-airports
   added: '2026-11-18'
   platform: google
   method: GET
@@ -4773,7 +4815,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.flights-autocomplete
+- id: scrappa.flights-autocomplete
   added: '2026-11-18'
   platform: google
   method: GET
@@ -4802,7 +4844,7 @@ endpoints:
         required: false
         note: Country/region code, 2 characters (e.g., us, de).
         example: us
-- id: scrappa.x.flights-booking-details
+- id: scrappa.flights-booking-details
   added: '2026-11-18'
   platform: google
   method: GET
@@ -4883,7 +4925,7 @@ endpoints:
         type: string
         required: false
         note: Currency code for prices and fare options (e.g., USD, EUR, GBP)
-- id: scrappa.x.flights-calendar
+- id: scrappa.flights-calendar
   added: '2026-11-18'
   platform: google
   method: GET
@@ -4934,7 +4976,7 @@ endpoints:
       hl:
         type: string
         required: false
-- id: scrappa.x.flights-deals
+- id: scrappa.flights-deals
   added: '2026-11-18'
   platform: google
   method: GET
@@ -4968,7 +5010,7 @@ endpoints:
         type: string
         required: false
         example: en
-- id: scrappa.x.flights-explore
+- id: scrappa.flights-explore
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5025,7 +5067,7 @@ endpoints:
         type: integer
         required: false
         note: Maximum flight price. Destinations keep their row; only the over-cap flight offers are dropped. No second upstream call.
-- id: scrappa.x.flights-v2-date-range
+- id: scrappa.flights-v2-date-range
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5108,12 +5150,12 @@ endpoints:
         required: false
         note: Carry-on bag count. Only 0 is currently supported.
         enum:
-        - '0'
+        - 0
       api_version:
         type: integer
         required: false
         enum:
-        - '2'
+        - 2
       from_date:
         type: string
         required: true
@@ -5128,7 +5170,7 @@ endpoints:
         type: integer
         required: false
         note: 'Duration of trip in days (1-30, default: 7)'
-- id: scrappa.x.flights-v2-round-trip
+- id: scrappa.flights-v2-round-trip
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5209,12 +5251,12 @@ endpoints:
         required: false
         note: Carry-on bag count. Only 0 is currently supported.
         enum:
-        - '0'
+        - 0
       api_version:
         type: integer
         required: false
         enum:
-        - '2'
+        - 2
       departure_date:
         type: string
         required: true
@@ -5237,8 +5279,10 @@ endpoints:
         - duration
         - emissions
       airlines:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Filter by airline IATA codes (e.g., ["AA", "UA", "DL"] or "AA,UA,DL")
       include_baggage:
         type: boolean
@@ -5272,7 +5316,7 @@ endpoints:
         type: integer
         required: false
         note: Maximum price in the search currency. Filters out flights more expensive than this.
-- id: scrappa.x.google-ads-transparency-ad
+- id: scrappa.google-ads-transparency-ad
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5296,7 +5340,7 @@ endpoints:
         required: true
         note: Creative id beginning with CR.
         example: CR09241904563038978049
-- id: scrappa.x.google-ads-transparency-ads
+- id: scrappa.google-ads-transparency-ads
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5345,7 +5389,7 @@ endpoints:
         type: string
         required: false
         note: Continuation token from the previous page.
-- id: scrappa.x.google-ads-transparency-advertisers
+- id: scrappa.google-ads-transparency-advertisers
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5376,7 +5420,7 @@ endpoints:
         type: boolean
         required: false
         note: Set true to also collapse a supplied domain to its registrable parent, so it can be passed straight to the ads route. Costs no extra upstream lookup.
-- id: scrappa.x.google-ai-mode-search
+- id: scrappa.google-ai-mode-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5417,7 +5461,7 @@ endpoints:
         type: string
         required: false
         note: Opaque session token from a previous response; pass it back to continue the conversation.
-- id: scrappa.x.google-events
+- id: scrappa.google-events
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5462,7 +5506,7 @@ endpoints:
         type: integer
         required: false
         note: Zero-based offset. The events pack has one page, so start above 0 returns no events.
-- id: scrappa.x.google-events-details
+- id: scrappa.google-events-details
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5481,7 +5525,7 @@ endpoints:
         required: true
         note: The event_token of an event from /api/google-events. Valid for 15 minutes.
         example: eyJpZCI6Ii9nLzExejlxeXpqY18i...
-- id: scrappa.x.google-finance-historical
+- id: scrappa.google-finance-historical
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5534,7 +5578,7 @@ endpoints:
         type: string
         required: false
         note: 'Country code (default: us)'
-- id: scrappa.x.google-finance-indices
+- id: scrappa.google-finance-indices
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5561,7 +5605,7 @@ endpoints:
         type: string
         required: false
         note: 'Country code (default: us)'
-- id: scrappa.x.google-finance-intraday
+- id: scrappa.google-finance-intraday
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5593,7 +5637,7 @@ endpoints:
         type: string
         required: false
         note: 'Country code (default: us)'
-- id: scrappa.x.google-finance-markets
+- id: scrappa.google-finance-markets
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5636,7 +5680,7 @@ endpoints:
         - americas
         - europe-middle-east-africa
         - asia-pacific
-- id: scrappa.x.google-finance-quote
+- id: scrappa.google-finance-quote
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5675,7 +5719,7 @@ endpoints:
         type: string
         required: false
         note: 'Country code (default: us)'
-- id: scrappa.x.google-finance-search
+- id: scrappa.google-finance-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5704,7 +5748,7 @@ endpoints:
         required: false
         note: 'Country code (default: us)'
         example: us
-- id: scrappa.x.google-forums-search
+- id: scrappa.google-forums-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5742,7 +5786,7 @@ endpoints:
       num:
         type: integer
         required: false
-- id: scrappa.x.google-hotels-autocomplete
+- id: scrappa.google-hotels-autocomplete
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5781,7 +5825,7 @@ endpoints:
         - location
         - hotel
         - all
-- id: scrappa.x.google-hotels-photos
+- id: scrappa.google-hotels-photos
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5818,7 +5862,7 @@ endpoints:
         type: string
         required: false
         example: us
-- id: scrappa.x.google-hotels-price-calendar
+- id: scrappa.google-hotels-price-calendar
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5851,9 +5895,9 @@ endpoints:
         type: integer
         required: false
         enum:
-        - '1'
-        - '2'
-        - '4'
+        - 1
+        - 2
+        - 4
         example: 2
       currency:
         type: string
@@ -5865,7 +5909,7 @@ endpoints:
       gl:
         type: string
         required: false
-- id: scrappa.x.google-hotels-reviews
+- id: scrappa.google-hotels-reviews
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5896,7 +5940,7 @@ endpoints:
       next_page_token:
         type: string
         required: false
-- id: scrappa.x.google-local-services-search
+- id: scrappa.google-local-services-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5925,7 +5969,7 @@ endpoints:
         required: false
         note: Country code (2 letters, e.g. us, de).
         example: us
-- id: scrappa.x.google-local-search
+- id: scrappa.google-local-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5960,7 +6004,7 @@ endpoints:
       start:
         type: integer
         required: false
-- id: scrappa.x.google-patents-details
+- id: scrappa.google-patents-details
   added: '2026-11-18'
   platform: google
   method: GET
@@ -5979,7 +6023,7 @@ endpoints:
         required: true
         note: Required
         example: US9789384B1
-- id: scrappa.x.google-patents-search
+- id: scrappa.google-patents-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6051,7 +6095,7 @@ endpoints:
         type: string
         required: false
         note: 'Assignee/company name filter. Example: `Tesla Inc,Apple Inc`'
-- id: scrappa.x.google-related-questions
+- id: scrappa.google-related-questions
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6085,7 +6129,7 @@ endpoints:
         note: Country code (2 letters, e.g. us, de).
         example: us
   note: 'Send one of: q + next_page_token.'
-- id: scrappa.x.google-short-videos-search
+- id: scrappa.google-short-videos-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6121,7 +6165,7 @@ endpoints:
       page:
         type: integer
         required: false
-- id: scrappa.x.google-translate
+- id: scrappa.google-translate
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6543,7 +6587,7 @@ endpoints:
         - yua
         - zu
         example: de
-- id: scrappa.x.google-trends-autocomplete
+- id: scrappa.google-trends-autocomplete
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6570,7 +6614,7 @@ endpoints:
         type: string
         required: false
         note: 2-letter language code for results
-- id: scrappa.x.google-trends-interest-by-region
+- id: scrappa.google-trends-interest-by-region
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6628,7 +6672,7 @@ endpoints:
         type: string
         required: false
         note: Language code for results (e.g., en, en-US, de-DE)
-- id: scrappa.x.google-trends-related
+- id: scrappa.google-trends-related
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6680,7 +6724,7 @@ endpoints:
         - news
         - youtube
         - shopping
-- id: scrappa.x.google-trends-trending-now
+- id: scrappa.google-trends-trending-now
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6709,10 +6753,10 @@ endpoints:
         required: false
         note: 'Trending window in hours: 4, 24, 48 or 168 (7 days)'
         enum:
-        - '4'
-        - '24'
-        - '48'
-        - '168'
+        - 4
+        - 24
+        - 48
+        - 168
         example: 24
       num_news:
         type: integer
@@ -6736,7 +6780,7 @@ endpoints:
         type: integer
         required: false
         note: Keep only trends whose categories contain this category id (e.g., 17 for Sports)
-- id: scrappa.x.google-books-isbn
+- id: scrappa.google-books-isbn
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6754,7 +6798,7 @@ endpoints:
         type: string
         required: true
         example: '9780441172719'
-- id: scrappa.x.google-books-search
+- id: scrappa.google-books-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6831,7 +6875,7 @@ endpoints:
       country:
         type: string
         required: false
-- id: scrappa.x.google-books-volume
+- id: scrappa.google-books-volume
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6849,7 +6893,7 @@ endpoints:
         type: string
         required: true
         example: B1hSG45JCX4C
-- id: scrappa.x.google-lens
+- id: scrappa.google-lens
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6882,7 +6926,7 @@ endpoints:
         - exact_matches
         - visual_matches
         example: visual_matches
-- id: scrappa.x.google-news-decode
+- id: scrappa.google-news-decode
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6914,7 +6958,7 @@ endpoints:
         required: false
         example: us
   note: 'Send one of: article_id + url.'
-- id: scrappa.x.google-news-headlines
+- id: scrappa.google-news-headlines
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6936,7 +6980,7 @@ endpoints:
         type: string
         required: false
         example: us
-- id: scrappa.x.google-news-local
+- id: scrappa.google-news-local
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6962,7 +7006,7 @@ endpoints:
         type: string
         required: false
         example: us
-- id: scrappa.x.google-news-publication
+- id: scrappa.google-news-publication
   added: '2026-11-18'
   platform: google
   method: GET
@@ -6994,7 +7038,7 @@ endpoints:
         required: false
         example: us
   note: 'Send one of: domain + publication_token.'
-- id: scrappa.x.google-news-search
+- id: scrappa.google-news-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7035,7 +7079,7 @@ endpoints:
         type: string
         required: false
         example: us
-- id: scrappa.x.google-news-stories
+- id: scrappa.google-news-stories
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7073,7 +7117,7 @@ endpoints:
         type: string
         required: false
         example: us
-- id: scrappa.x.google-news-story
+- id: scrappa.google-news-story
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7099,7 +7143,7 @@ endpoints:
         type: string
         required: true
         example: us
-- id: scrappa.x.google-news-topic
+- id: scrappa.google-news-topic
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7140,7 +7184,7 @@ endpoints:
         required: false
         example: us
   note: 'Send one of: topic + topic_token.'
-- id: scrappa.x.google-play-apps-product
+- id: scrappa.google-play-apps-product
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7232,7 +7276,7 @@ endpoints:
         type: string
         required: false
         note: pagination.next_page_token from a previous response, to load the next page of reviews. Send the same filters again.
-- id: scrappa.x.google-play-audiobooks-product
+- id: scrappa.google-play-audiobooks-product
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7325,7 +7369,7 @@ endpoints:
         type: string
         required: false
         note: pagination.next_page_token from a previous response, to load the next page of reviews. Send the same filters again.
-- id: scrappa.x.google-play-books
+- id: scrappa.google-play-books
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7354,7 +7398,7 @@ endpoints:
         required: false
         enum:
         - US
-- id: scrappa.x.google-play-books-product
+- id: scrappa.google-play-books-product
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7447,7 +7491,7 @@ endpoints:
         type: string
         required: false
         note: pagination.next_page_token from a previous response, to load the next page of reviews. Send the same filters again.
-- id: scrappa.x.google-play-charts
+- id: scrappa.google-play-charts
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7544,7 +7588,7 @@ endpoints:
         - JP
         - BR
         - IN
-- id: scrappa.x.google-play-details
+- id: scrappa.google-play-details
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7637,7 +7681,7 @@ endpoints:
         type: string
         required: false
         note: pagination.next_page_token from a previous response, to load the next page of reviews. Send the same filters again.
-- id: scrappa.x.google-play-developer
+- id: scrappa.google-play-developer
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7672,7 +7716,7 @@ endpoints:
         - JP
         - BR
         - IN
-- id: scrappa.x.google-play-movies
+- id: scrappa.google-play-movies
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7702,7 +7746,7 @@ endpoints:
         required: false
         enum:
         - US
-- id: scrappa.x.google-play-movies-product
+- id: scrappa.google-play-movies-product
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7795,7 +7839,7 @@ endpoints:
         type: string
         required: false
         note: pagination.next_page_token from a previous response, to load the next page of reviews. Send the same filters again.
-- id: scrappa.x.google-play-product
+- id: scrappa.google-play-product
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7888,7 +7932,7 @@ endpoints:
         type: string
         required: false
         note: pagination.next_page_token from a previous response, to load the next page of reviews. Send the same filters again.
-- id: scrappa.x.google-play-product-reviews
+- id: scrappa.google-play-product-reviews
   added: '2026-11-18'
   platform: google
   method: GET
@@ -7983,7 +8027,7 @@ endpoints:
         type: string
         required: false
         note: pagination.next_page_token from a previous response, to load the next page of reviews. Send the same filters again.
-- id: scrappa.x.google-play-search
+- id: scrappa.google-play-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8027,7 +8071,7 @@ endpoints:
         enum:
         - '1'
         - '2'
-- id: scrappa.x.google-play-similar
+- id: scrappa.google-play-similar
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8062,7 +8106,7 @@ endpoints:
         - JP
         - BR
         - IN
-- id: scrappa.x.google-play-tv-product
+- id: scrappa.google-play-tv-product
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8155,7 +8199,7 @@ endpoints:
         type: string
         required: false
         note: pagination.next_page_token from a previous response, to load the next page of reviews. Send the same filters again.
-- id: scrappa.x.google-scholar
+- id: scrappa.google-scholar
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8202,9 +8246,9 @@ endpoints:
         required: false
         note: 0 for relevance, 1 for recent abstracts, or 2 for all recent additions.
         enum:
-        - '0'
-        - '1'
-        - '2'
+        - 0
+        - 1
+        - 2
       cites:
         type: string
         required: false
@@ -8214,7 +8258,7 @@ endpoints:
         required: false
         note: One of q, cites or cluster is required. Numeric publication ID for an all-versions search. Must be used alone.
   note: 'Send one of: q + cites + cluster.'
-- id: scrappa.x.google-scholar-author
+- id: scrappa.google-scholar-author
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8253,7 +8297,7 @@ endpoints:
         enum:
         - title
         - pubdate
-- id: scrappa.x.google-scholar-author-citation
+- id: scrappa.google-scholar-author-citation
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8282,7 +8326,7 @@ endpoints:
         required: false
         note: Two-letter interface language, optionally with a region. Defaults to en.
         example: en
-- id: scrappa.x.google-scholar-author-co-authors
+- id: scrappa.google-scholar-author-co-authors
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8306,7 +8350,7 @@ endpoints:
         required: false
         note: Two-letter interface language, optionally with a region. Defaults to en.
         example: en
-- id: scrappa.x.google-scholar-cite
+- id: scrappa.google-scholar-cite
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8330,7 +8374,7 @@ endpoints:
         required: false
         note: Two-letter interface language, optionally with a region. Defaults to en.
         example: en
-- id: scrappa.x.google-shopping
+- id: scrappa.google-shopping
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8387,7 +8431,7 @@ endpoints:
         type: string
         required: false
         note: Opaque Google Shopping filter token. Cannot be used with small_business.
-- id: scrappa.x.google-shopping-filters
+- id: scrappa.google-shopping-filters
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8424,7 +8468,7 @@ endpoints:
         type: string
         required: false
         note: Filter token from an earlier call. The page then shows the applied options as selected.
-- id: scrappa.x.google-shopping-merchant-urls
+- id: scrappa.google-shopping-merchant-urls
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8472,7 +8516,7 @@ endpoints:
         type: string
         required: false
         note: 'Comma separated offer ids (offers[].offer_id of /product) to resolve. Default: the first offers of the product.'
-- id: scrappa.x.google-shopping-product
+- id: scrappa.google-shopping-product
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8516,7 +8560,7 @@ endpoints:
         required: false
         note: 'Two-letter interface language. Default: en.'
         example: en
-- id: scrappa.x.google-sports
+- id: scrappa.google-sports
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8549,7 +8593,7 @@ endpoints:
         - de
         - gb
         example: us
-- id: scrappa.x.google-videos
+- id: scrappa.google-videos
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8608,15 +8652,15 @@ endpoints:
         required: false
         note: Set to 1 to disable automatic spelling correction, 0 to allow it.
         enum:
-        - '0'
-        - '1'
+        - 0
+        - 1
       filter:
         type: integer
         required: false
         note: Set to 1 to omit near-duplicate results (default), 0 to keep them.
         enum:
-        - '0'
-        - '1'
+        - 0
+        - 1
       start:
         type: integer
         required: false
@@ -8625,7 +8669,7 @@ endpoints:
         type: integer
         required: false
         note: Page number (starts at 1).
-- id: scrappa.x.maps-advanced-search
+- id: scrappa.maps-advanced-search
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8686,7 +8730,7 @@ endpoints:
         type: string
         required: false
         note: Comma-separated list of fields to return (e.g., name,rating,review_count).
-- id: scrappa.x.maps-autocomplete
+- id: scrappa.maps-autocomplete
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8726,7 +8770,7 @@ endpoints:
         required: false
         note: 'Google domain to use for the search. Examples: google.com, google.de, google.com.br, google.co.uk.'
   note: 'Send one of: query + q.'
-- id: scrappa.x.maps-business-details
+- id: scrappa.maps-business-details
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8753,7 +8797,7 @@ endpoints:
         type: string
         required: false
         note: 'Country/region code for geo-filtering. Default: us'
-- id: scrappa.x.maps-contributor-reviews
+- id: scrappa.maps-contributor-reviews
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8782,7 +8826,7 @@ endpoints:
         required: false
         note: Country/region code for the upstream payload.
         example: us
-- id: scrappa.x.maps-directions
+- id: scrappa.maps-directions
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8823,7 +8867,7 @@ endpoints:
         type: string
         required: false
         note: Country/region code for geo-filtering.
-- id: scrappa.x.maps-photo-meta
+- id: scrappa.maps-photo-meta
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8856,7 +8900,7 @@ endpoints:
         required: false
         note: 'Country/region code for the upstream payload. Default: us'
         example: us
-- id: scrappa.x.maps-photos
+- id: scrappa.maps-photos
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8883,7 +8927,7 @@ endpoints:
         type: integer
         required: false
         note: Maximum number of photos to return (1-20).
-- id: scrappa.x.maps-popular-times
+- id: scrappa.maps-popular-times
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8911,7 +8955,7 @@ endpoints:
         required: false
         note: Optional exact name of the place, for example Katz's Delicatessen New York. It replaces the name lookup. The Google result must show the same name, otherwise the request answers 404.
   note: 'Send one of: business_id + place_id.'
-- id: scrappa.x.maps-posts
+- id: scrappa.maps-posts
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8944,7 +8988,7 @@ endpoints:
         required: false
         note: Country/region code for the upstream payload.
         example: us
-- id: scrappa.x.maps-review
+- id: scrappa.maps-review
   added: '2026-11-18'
   platform: google
   method: GET
@@ -8968,7 +9012,7 @@ endpoints:
         required: true
         note: Google Maps business identifier in google_id (0x...:0x...) or place_id (ChIJ...) format.
         example: 0x60188b88b7d8f7ab:0x2133080e9923eaac
-- id: scrappa.x.search-advanced
+- id: scrappa.search-advanced
   added: '2026-11-18'
   platform: google
   method: GET
@@ -9074,15 +9118,15 @@ endpoints:
         required: false
         note: 'Exclude auto-corrected results (default: 1). Set 0 to allow auto-correction; results for a different query are rejected.'
         enum:
-        - '0'
-        - '1'
+        - 0
+        - 1
       filter:
         type: integer
         required: false
         note: Enable/disable similar/omitted filters (0 or 1)
         enum:
-        - '0'
-        - '1'
+        - 0
+        - 1
       tbm:
         type: string
         required: false
@@ -9097,9 +9141,9 @@ endpoints:
       udm:
         type: integer
         required: false
-        note: 'Set 14 to request Google''s Web tab: plain web results without AI overview, related questions and other modules. Use it for site: searches, where the default tab can mix in other sites on later pages. Cannot be combined with tbm.'
+        note: 'Set 14 to request Google''s Web tab: plain web results only, without AI overview, related questions, related searches, ads and other modules. Recommended when you only need the organic results (rank tracking, link lists, research): Web tab p'
         enum:
-        - '14'
+        - 14
       start:
         type: integer
         required: false
@@ -9145,7 +9189,7 @@ endpoints:
         - '1'
         - 'true'
         - 'false'
-- id: scrappa.x.search-advanced-place
+- id: scrappa.search-advanced-place
   added: '2026-11-18'
   platform: google
   method: GET
@@ -9177,7 +9221,7 @@ endpoints:
         required: false
         note: Country code (e.g. us, pl). Defaults to the gl in detail_url.
   note: 'Send one of: detail_url + svid.'
-- id: scrappa.x.search-ai-overview
+- id: scrappa.search-ai-overview
   added: '2026-11-18'
   platform: google
   method: GET
@@ -9214,7 +9258,7 @@ endpoints:
         type: string
         required: false
         note: Encoded location, passed through when provided.
-- id: scrappa.x.search-light
+- id: scrappa.search-light
   added: '2026-11-18'
   platform: google
   method: GET
@@ -9241,11 +9285,11 @@ endpoints:
       start:
         type: integer
         required: false
-        note: Starting index for offset-based pagination (0-170). Mutually exclusive with "page".
+        note: Starting index for offset-based pagination (0-100). Google serves at most about 100 results per query, so a larger start returns 422 at once and is never billed. Mutually exclusive with "page".
       page:
         type: integer
         required: false
-        note: 'Page number for pagination (1-10, default: 1). Mutually exclusive with "start". Internally converted to a start offset after validation.'
+        note: 'Page number for pagination (1-10, default: 1). Google serves at most about 100 results per query, so the offset (page - 1) × num must be 100 or less: with num=20 use page 1-6. A deeper page returns 422 at once and is never billed. Mutually '
       hl:
         type: string
         required: false
@@ -9286,8 +9330,8 @@ endpoints:
         required: false
         note: 'Duplicate-content filter: 1 to omit near-duplicate results (default), 0 to keep them.'
         enum:
-        - '0'
-        - '1'
+        - 0
+        - 1
       rights:
         type: string
         required: false
@@ -9298,7 +9342,7 @@ endpoints:
         - cc_sharealike
         - cc_noncommercial
         - cc_nonderived
-- id: scrappa.x.hackernews-item
+- id: scrappa.hackernews-item
   added: '2026-11-18'
   platform: hackernews
   method: GET
@@ -9322,7 +9366,7 @@ endpoints:
         required: false
         note: Include the full nested comment tree. Defaults to true. When false, the comments field is omitted.
         example: true
-- id: scrappa.x.hackernews-search
+- id: scrappa.hackernews-search
   added: '2026-11-18'
   platform: hackernews
   method: GET
@@ -9372,7 +9416,7 @@ endpoints:
         type: integer
         required: false
         note: Only results created at or before this unix timestamp.
-- id: scrappa.x.hackernews-stories
+- id: scrappa.hackernews-stories
   added: '2026-11-18'
   platform: hackernews
   method: GET
@@ -9408,7 +9452,7 @@ endpoints:
         required: false
         note: Stories per page, 1-30. Defaults to 20.
         example: 20
-- id: scrappa.x.hackernews-user
+- id: scrappa.hackernews-user
   added: '2026-11-18'
   platform: hackernews
   method: GET
@@ -9432,7 +9476,7 @@ endpoints:
         required: false
         note: Include the submitted item ids. Defaults to true. When false, the submitted field is omitted.
         example: true
-- id: scrappa.x.indeed-autocomplete
+- id: scrappa.indeed-autocomplete
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9474,7 +9518,7 @@ endpoints:
       count:
         type: integer
         required: false
-- id: scrappa.x.indeed-companies-jobs
+- id: scrappa.indeed-companies-jobs
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9514,7 +9558,7 @@ endpoints:
         type: string
         required: false
   note: 'Send one of: company + employer_key.'
-- id: scrappa.x.indeed-companies-profile
+- id: scrappa.indeed-companies-profile
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9547,7 +9591,7 @@ endpoints:
         - DE
         example: US
   note: 'Send one of: company + employer_key.'
-- id: scrappa.x.indeed-companies-reviews
+- id: scrappa.indeed-companies-reviews
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9601,7 +9645,7 @@ endpoints:
       fjobtitle:
         type: string
         required: false
-- id: scrappa.x.indeed-companies-salaries
+- id: scrappa.indeed-companies-salaries
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9632,7 +9676,7 @@ endpoints:
         type: string
         required: false
         example: warehouse
-- id: scrappa.x.indeed-companies-search
+- id: scrappa.indeed-companies-search
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9659,7 +9703,7 @@ endpoints:
         - UK
         - DE
         example: US
-- id: scrappa.x.indeed-jobs
+- id: scrappa.indeed-jobs
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9734,7 +9778,7 @@ endpoints:
         type: string
         required: false
         note: 'Geolocation/country for localized results. 2-letter country code (e.g., US, DE, GB, FR). Default: US'
-- id: scrappa.x.indeed-jobs-details
+- id: scrappa.indeed-jobs-details
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9761,7 +9805,7 @@ endpoints:
         - UK
         - DE
         example: US
-- id: scrappa.x.indeed-salaries-estimate
+- id: scrappa.indeed-salaries-estimate
   added: '2026-11-18'
   platform: indeed
   method: GET
@@ -9792,7 +9836,7 @@ endpoints:
         - DE
         - UK
         example: US
-- id: scrappa.x.instagram-audio-reels
+- id: scrappa.instagram-audio-reels
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9815,7 +9859,7 @@ endpoints:
         type: string
         required: false
         note: Pagination cursor from previous response (next_max_id)
-- id: scrappa.x.instagram-hashtags-search
+- id: scrappa.instagram-hashtags-search
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9834,7 +9878,7 @@ endpoints:
         required: true
         note: Search keyword (e.g. nature)
         example: nature
-- id: scrappa.x.instagram-post
+- id: scrappa.instagram-post
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9858,7 +9902,7 @@ endpoints:
         required: false
         note: One of url or shortcode is required. Instagram post shortcode (e.g., DUBtwxGEqz2). Use when you do not have a full URL.
   note: 'Send one of: url + shortcode.'
-- id: scrappa.x.instagram-post-comments
+- id: scrappa.instagram-post-comments
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9881,7 +9925,7 @@ endpoints:
         type: string
         required: false
         note: Pagination cursor from previous response (next_max_id)
-- id: scrappa.x.instagram-search-popular
+- id: scrappa.instagram-search-popular
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9900,7 +9944,7 @@ endpoints:
         required: true
         note: Topic keyword (e.g. nature, green nature)
         example: nature
-- id: scrappa.x.instagram-user
+- id: scrappa.instagram-user
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9917,7 +9961,7 @@ endpoints:
       username:
         type: string
         required: true
-- id: scrappa.x.instagram-user-basic
+- id: scrappa.instagram-user-basic
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9936,7 +9980,7 @@ endpoints:
         required: true
         note: Numeric Instagram user ID
         example: '787132'
-- id: scrappa.x.instagram-user-embed
+- id: scrappa.instagram-user-embed
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9955,7 +9999,7 @@ endpoints:
         required: true
         note: Instagram username (without @)
         example: natgeo
-- id: scrappa.x.instagram-user-highlights-highlight-id
+- id: scrappa.instagram-user-highlights-highlight-id
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9972,7 +10016,7 @@ endpoints:
       highlight_id:
         type: string
         required: true
-- id: scrappa.x.instagram-user-posts
+- id: scrappa.instagram-user-posts
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -9995,7 +10039,7 @@ endpoints:
         type: string
         required: false
         note: Pagination cursor from previous response (next_max_id)
-- id: scrappa.x.instagram-user-reels
+- id: scrappa.instagram-user-reels
   added: '2026-11-18'
   platform: instagram
   method: GET
@@ -10023,7 +10067,7 @@ endpoints:
         required: false
         note: Pagination cursor from previous response (next_max_id)
   note: 'Send one of: username + user_id.'
-- id: scrappa.x.kick-v1-categories
+- id: scrappa.kick-v1-categories
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10035,7 +10079,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.kick-v1-categories-top
+- id: scrappa.kick-v1-categories-top
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10047,7 +10091,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.kick-v1-categories-subcategory-slug-clips
+- id: scrappa.kick-v1-categories-subcategory-slug-clips
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10089,7 +10133,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.kick-v1-channels-slug
+- id: scrappa.kick-v1-channels-slug
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10108,7 +10152,7 @@ endpoints:
         required: true
         note: Kick channel slug, for example xqc.
         example: xqc
-- id: scrappa.x.kick-v1-channels-slug-clips
+- id: scrappa.kick-v1-channels-slug-clips
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10149,7 +10193,7 @@ endpoints:
         type: string
         required: false
         note: Opaque cursor returned as pagination.next_cursor by the previous page.
-- id: scrappa.x.kick-v1-channels-slug-featured-livestreams
+- id: scrappa.kick-v1-channels-slug-featured-livestreams
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10174,7 +10218,7 @@ endpoints:
         required: false
         note: Page number.
         example: 1
-- id: scrappa.x.kick-v1-channels-slug-livestream
+- id: scrappa.kick-v1-channels-slug-livestream
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10193,7 +10237,7 @@ endpoints:
         required: true
         note: Kick channel slug.
         example: xqc
-- id: scrappa.x.kick-v1-channels-slug-playback-url
+- id: scrappa.kick-v1-channels-slug-playback-url
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10212,7 +10256,7 @@ endpoints:
         required: true
         note: Kick channel slug.
         example: xqc
-- id: scrappa.x.kick-v1-channels-slug-videos
+- id: scrappa.kick-v1-channels-slug-videos
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10254,7 +10298,7 @@ endpoints:
         type: integer
         required: false
         note: Maximum VODs returned by the unpaginated fallback, up to 100.
-- id: scrappa.x.kick-v1-clips
+- id: scrappa.kick-v1-clips
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10291,7 +10335,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.kick-v1-clips-clip-id
+- id: scrappa.kick-v1-clips-clip-id
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10310,7 +10354,7 @@ endpoints:
         required: true
         note: Clip identifier returned by a clip feed.
         example: clip_abc123
-- id: scrappa.x.kick-v1-languages
+- id: scrappa.kick-v1-languages
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10322,7 +10366,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.kick-v1-leaderboard
+- id: scrappa.kick-v1-leaderboard
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10352,7 +10396,7 @@ endpoints:
         type: integer
         required: false
         note: Maximum entries returned, up to 100.
-- id: scrappa.x.kick-v1-livestreams
+- id: scrappa.kick-v1-livestreams
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10403,7 +10447,7 @@ endpoints:
         type: string
         required: false
         note: Opaque cursor for the previous page. Cursor feed only; rejected with feed=featured.
-- id: scrappa.x.kick-v1-search
+- id: scrappa.kick-v1-search
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10430,7 +10474,7 @@ endpoints:
         - rich
         - slim
         example: rich
-- id: scrappa.x.kick-v1-subcategories
+- id: scrappa.kick-v1-subcategories
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10442,7 +10486,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.kick-v1-subcategories-subcategory-slug
+- id: scrappa.kick-v1-subcategories-subcategory-slug
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10461,7 +10505,7 @@ endpoints:
         required: true
         note: Subcategory slug from the subcategories endpoint.
         example: just-chatting
-- id: scrappa.x.kick-v1-tags-trending
+- id: scrappa.kick-v1-tags-trending
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10473,7 +10517,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.kick-v1-video-video-uuid
+- id: scrappa.kick-v1-video-video-uuid
   added: '2026-11-18'
   platform: kick
   method: GET
@@ -10492,7 +10536,7 @@ endpoints:
         required: true
         note: VOD UUID returned by the channel videos endpoint.
         example: 0f6c2f1e-4d1a-4a4e-9f5e-1f2a3b4c5d6e
-- id: scrappa.x.lazada-product
+- id: scrappa.lazada-product
   added: '2026-11-18'
   platform: lazada
   method: GET
@@ -10528,7 +10572,7 @@ endpoints:
         - vn
         example: sg
   note: 'Send one of: item_id + url.'
-- id: scrappa.x.lazada-reviews
+- id: scrappa.lazada-reviews
   added: '2026-11-18'
   platform: lazada
   method: GET
@@ -10571,7 +10615,7 @@ endpoints:
         - relevance
         - newest
         example: newest
-- id: scrappa.x.lazada-search
+- id: scrappa.lazada-search
   added: '2026-11-18'
   platform: lazada
   method: GET
@@ -10635,7 +10679,7 @@ endpoints:
         type: boolean
         required: false
   note: 'Send one of: query + category.'
-- id: scrappa.x.lazada-shop
+- id: scrappa.lazada-shop
   added: '2026-11-18'
   platform: lazada
   method: GET
@@ -10664,7 +10708,7 @@ endpoints:
         - ph
         - vn
         example: sg
-- id: scrappa.x.lazada-shop-products
+- id: scrappa.lazada-shop-products
   added: '2026-11-18'
   platform: lazada
   method: GET
@@ -10714,13 +10758,14 @@ endpoints:
       max_price:
         type: number
         required: false
-- id: scrappa.x.linkedin-ads-detail
+- id: scrappa.linkedin-ads-detail
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/ads/detail
   summary: Get one public Ad Library ad by its numeric ID, including the targeting panel.
   name: LinkedIn Ad Detail
+  people_data: false
   price:
     value: '1'
     currency: credit
@@ -10733,13 +10778,14 @@ endpoints:
         required: true
         note: Numeric LinkedIn Ad Library ad ID, as returned by the Ads Search endpoint.
         example: 541239876501
-- id: scrappa.x.linkedin-ads-search
+- id: scrappa.linkedin-ads-search
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/ads/search
   summary: Search the public LinkedIn Ad Library.
   name: LinkedIn Ads Search
+  people_data: false
   price:
     value: '1'
     currency: credit
@@ -10753,8 +10799,10 @@ endpoints:
         note: Search phrase.
         example: analytics platform
       countries:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Repeatable 2-letter country code (e.g., countries[]=US&countries[]=DE).
       dateOption:
         type: string
@@ -10779,13 +10827,14 @@ endpoints:
         type: string
         required: false
         note: Continuation token from a previous response, for the next page. It is one separately billed lookup.
-- id: scrappa.x.linkedin-company-posts
+- id: scrappa.linkedin-company-posts
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/company/posts
   summary: Get a company's public posts from its landing page.
   name: LinkedIn Company Posts
+  people_data: true
   price:
     value: '1'
     currency: credit
@@ -10798,13 +10847,14 @@ endpoints:
         required: true
         note: 'LinkedIn company slug, e.g. tesla-motors. Use the slug, not the brand name: /company/tesla/ does not exist while /company/tesla-motors/ does.'
         example: microsoft
-- id: scrappa.x.linkedin-job
+- id: scrappa.linkedin-job
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/job
   summary: Scrape public LinkedIn job posting data including title, company, location, description, and application details.
   name: Get LinkedIn Job
+  people_data: false
   price:
     value: '1'
     currency: credit
@@ -10825,13 +10875,14 @@ endpoints:
         type: integer
         required: false
         note: Maximum age of cached results in seconds
-- id: scrappa.x.linkedin-jobs-search
+- id: scrappa.linkedin-jobs-search
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/jobs/search
   summary: Search LinkedIn job listing pages via Google Search with an automatic LinkedIn jobs site filter.
   name: LinkedIn Jobs Search
+  people_data: false
   price:
     value: '1'
     currency: credit
@@ -10851,11 +10902,11 @@ endpoints:
       start:
         type: integer
         required: false
-        note: Starting index for pagination (0-170). Mutually exclusive with page.
+        note: Starting index for pagination (0-100). Google serves at most about 100 results per query, so a larger start returns 422 at once and is never billed. Mutually exclusive with page.
       page:
         type: integer
         required: false
-        note: Page number for pagination (1-10). Mutually exclusive with start.
+        note: 'Page number for pagination (1-10). Google serves at most about 100 results per query, so the offset (page - 1) × num must be 100 or less: with num=20 use page 1-6. A deeper page returns 422 at once and is never billed. Mutually exclusive wi'
       hl:
         type: string
         required: false
@@ -10896,8 +10947,8 @@ endpoints:
         required: false
         note: 'Duplicate-content filter: 1 to omit near-duplicate results (default), 0 to keep them.'
         enum:
-        - '0'
-        - '1'
+        - 0
+        - 1
       rights:
         type: string
         required: false
@@ -10908,13 +10959,14 @@ endpoints:
         - cc_sharealike
         - cc_noncommercial
         - cc_nonderived
-- id: scrappa.x.linkedin-post
+- id: scrappa.linkedin-post
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/post
   summary: Scrape public LinkedIn post/article data including content, author, engagement metrics, and comments.
   name: Get LinkedIn Post
+  people_data: true
   price:
     value: '1'
     currency: credit
@@ -10935,13 +10987,14 @@ endpoints:
         type: integer
         required: false
         note: Maximum age of cached results in seconds
-- id: scrappa.x.linkedin-post-transcript
+- id: scrappa.linkedin-post-transcript
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/post/transcript
   summary: Fetch a public post together with its comment bodies.
   name: Get LinkedIn Post Transcript
+  people_data: true
   price:
     value: '1'
     currency: credit
@@ -10959,13 +11012,14 @@ endpoints:
         note: One of url or activity_id is required. Numeric LinkedIn activity ID. Provide this or url. Always treated as an activity URN; pass a share as its share URL to fetch it as a share.
         example: '7123456789012345678'
   note: 'Send one of: url + activity_id.'
-- id: scrappa.x.linkedin-posts-search
+- id: scrappa.linkedin-posts-search
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/posts/search
   summary: Search public LinkedIn posts by keyword.
   name: LinkedIn Posts Search
+  people_data: true
   price:
     value: '1'
     currency: credit
@@ -10986,11 +11040,11 @@ endpoints:
       start:
         type: integer
         required: false
-        note: Zero-based pagination offset (0-170). Cannot be used together with page.
+        note: Starting index for pagination (0-100). Google serves at most about 100 results per query, so a larger start returns 422 at once and is never billed. Mutually exclusive with page.
       page:
         type: integer
         required: false
-        note: Page number for pagination (1-10). Cannot be used together with start.
+        note: 'Page number for pagination (1-10). Google serves at most about 100 results per query, so the offset (page - 1) × num must be 100 or less: with num=20 use page 1-6. A deeper page returns 422 at once and is never billed. Mutually exclusive wi'
       hl:
         type: string
         required: false
@@ -11031,8 +11085,8 @@ endpoints:
         required: false
         note: 'Duplicate-content filter: 1 to omit near-duplicate results (default), 0 to keep them.'
         enum:
-        - '0'
-        - '1'
+        - 0
+        - 1
       rights:
         type: string
         required: false
@@ -11043,13 +11097,14 @@ endpoints:
         - cc_sharealike
         - cc_noncommercial
         - cc_nonderived
-- id: scrappa.x.linkedin-profile
+- id: scrappa.linkedin-profile
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/profile
   summary: Scrape public LinkedIn profile data including experience, education, articles, and more.
   name: Get LinkedIn Profile
+  people_data: true
   price:
     value: '1'
     currency: credit
@@ -11075,13 +11130,14 @@ endpoints:
         required: false
         note: Maximum age of cached results in seconds
   note: 'Send one of: url + profile_id.'
-- id: scrappa.x.linkedin-search
+- id: scrappa.linkedin-search
   added: '2026-11-18'
   platform: linkedin
   method: GET
   path: /linkedin/search
   summary: Search LinkedIn profiles and posts via Google.
   name: LinkedIn Search
+  people_data: true
   price:
     value: '1'
     currency: credit
@@ -11101,11 +11157,11 @@ endpoints:
       start:
         type: integer
         required: false
-        note: Starting index for pagination (0-170). Mutually exclusive with page.
+        note: Starting index for pagination (0-100). Google serves at most about 100 results per query, so a larger start returns 422 at once and is never billed. Mutually exclusive with page.
       page:
         type: integer
         required: false
-        note: Page number for pagination (1-10). Mutually exclusive with start.
+        note: 'Page number for pagination (1-10). Google serves at most about 100 results per query, so the offset (page - 1) × num must be 100 or less: with num=20 use page 1-6. A deeper page returns 422 at once and is never billed. Mutually exclusive wi'
       hl:
         type: string
         required: false
@@ -11146,8 +11202,8 @@ endpoints:
         required: false
         note: 'Duplicate-content filter: 1 to omit near-duplicate results (default), 0 to keep them.'
         enum:
-        - '0'
-        - '1'
+        - 0
+        - 1
       rights:
         type: string
         required: false
@@ -11158,7 +11214,7 @@ endpoints:
         - cc_sharealike
         - cc_noncommercial
         - cc_nonderived
-- id: scrappa.x.medium-post
+- id: scrappa.medium-post
   added: '2026-11-18'
   platform: medium
   method: GET
@@ -11177,7 +11233,7 @@ endpoints:
         required: true
         note: 'Medium post id, e.g. e8864c83702e. Example: e8864c83702e.'
         example: e8864c83702e
-- id: scrappa.x.medium-search
+- id: scrappa.medium-search
   added: '2026-11-18'
   platform: medium
   method: GET
@@ -11204,7 +11260,7 @@ endpoints:
         type: integer
         required: false
         note: 0-based page number. Defaults to 0.
-- id: scrappa.x.medium-tag
+- id: scrappa.medium-tag
   added: '2026-11-18'
   platform: medium
   method: GET
@@ -11231,7 +11287,7 @@ endpoints:
         type: string
         required: false
         note: Relay cursor from the previous response next_after field. Omit for the first page.
-- id: scrappa.x.medium-user
+- id: scrappa.medium-user
   added: '2026-11-18'
   platform: medium
   method: GET
@@ -11257,7 +11313,7 @@ endpoints:
         type: string
         required: false
         note: Cursor from the previous response next_from field. Omit for the first page.
-- id: scrappa.x.naver-autocomplete
+- id: scrappa.naver-autocomplete
   added: '2026-11-18'
   platform: naver
   method: GET
@@ -11276,7 +11332,7 @@ endpoints:
         required: true
         note: Search query for autocomplete suggestions (max 500 characters).
         example: 맛집
-- id: scrappa.x.naver-maps
+- id: scrappa.naver-maps
   added: '2026-11-18'
   platform: naver
   method: GET
@@ -11314,8 +11370,8 @@ endpoints:
         required: false
         note: Only 1 is accepted. Naver serves one page of up to 50 places per query.
         enum:
-        - '1'
-- id: scrappa.x.naver-search
+        - 1
+- id: scrappa.naver-search
   added: '2026-11-18'
   platform: naver
   method: GET
@@ -11351,10 +11407,10 @@ endpoints:
         required: false
         note: 'Sort order: 0=relevance (default), 1=date, 2=age.'
         enum:
-        - '0'
-        - '1'
-        - '2'
-- id: scrappa.x.pinterest-board
+        - 0
+        - 1
+        - 2
+- id: scrappa.pinterest-board
   added: '2026-11-18'
   platform: pinterest
   method: GET
@@ -11383,7 +11439,7 @@ endpoints:
         note: One of board_id, username or slug is required. Board slug, as it appears in the board URL. Percent-encoded and NFD-composed slugs are normalised to the same NFC lookup.
         example: living-room-inspo
   note: 'Send one of: board_id + username + slug.'
-- id: scrappa.x.pinterest-board-pins
+- id: scrappa.pinterest-board-pins
   added: '2026-11-18'
   platform: pinterest
   method: GET
@@ -11420,7 +11476,7 @@ endpoints:
         required: false
         note: Pagination token from a previous response.
   note: 'Send one of: board_id + username + slug.'
-- id: scrappa.x.pinterest-pin
+- id: scrappa.pinterest-pin
   added: '2026-11-18'
   platform: pinterest
   method: GET
@@ -11439,7 +11495,7 @@ endpoints:
         required: true
         note: The Pinterest pin id, as it appears in a pin URL.
         example: '1900024839723552'
-- id: scrappa.x.pinterest-search
+- id: scrappa.pinterest-search
   added: '2026-11-18'
   platform: pinterest
   method: GET
@@ -11467,7 +11523,7 @@ endpoints:
         type: string
         required: false
         note: Pagination token from a previous response.
-- id: scrappa.x.pinterest-user-boards
+- id: scrappa.pinterest-user-boards
   added: '2026-11-18'
   platform: pinterest
   method: GET
@@ -11495,7 +11551,7 @@ endpoints:
         type: string
         required: false
         note: Pagination token from a previous response.
-- id: scrappa.x.pinterest-user-profile
+- id: scrappa.pinterest-user-profile
   added: '2026-11-18'
   platform: pinterest
   method: GET
@@ -11514,7 +11570,7 @@ endpoints:
         required: true
         note: Pinterest username, without the @ prefix.
         example: haliexo
-- id: scrappa.x.producthunt-categories
+- id: scrappa.producthunt-categories
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11550,7 +11606,7 @@ endpoints:
         required: false
         enum:
         - name
-- id: scrappa.x.producthunt-categories-slug
+- id: scrappa.producthunt-categories-slug
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11591,7 +11647,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-collections
+- id: scrappa.producthunt-collections
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11628,7 +11684,7 @@ endpoints:
         required: false
         enum:
         - name
-- id: scrappa.x.producthunt-forums
+- id: scrappa.producthunt-forums
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11664,7 +11720,7 @@ endpoints:
         required: false
         enum:
         - name
-- id: scrappa.x.producthunt-forums-slug
+- id: scrappa.producthunt-forums-slug
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11705,7 +11761,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-leaderboard-daily
+- id: scrappa.producthunt-leaderboard-daily
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11744,7 +11800,7 @@ endpoints:
       after:
         type: string
         required: false
-- id: scrappa.x.producthunt-leaderboard-monthly
+- id: scrappa.producthunt-leaderboard-monthly
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11783,7 +11839,7 @@ endpoints:
       after:
         type: string
         required: false
-- id: scrappa.x.producthunt-leaderboard-weekly
+- id: scrappa.producthunt-leaderboard-weekly
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11822,7 +11878,7 @@ endpoints:
       after:
         type: string
         required: false
-- id: scrappa.x.producthunt-leaderboard-yearly
+- id: scrappa.producthunt-leaderboard-yearly
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11861,7 +11917,7 @@ endpoints:
       after:
         type: string
         required: false
-- id: scrappa.x.producthunt-makers-username
+- id: scrappa.producthunt-makers-username
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11903,7 +11959,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-posts-search
+- id: scrappa.producthunt-posts-search
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11941,7 +11997,7 @@ endpoints:
         required: false
         enum:
         - name
-- id: scrappa.x.producthunt-posts-slug
+- id: scrappa.producthunt-posts-slug
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -11981,7 +12037,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-posts-slug-comments
+- id: scrappa.producthunt-posts-slug-comments
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12022,7 +12078,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-posts-slug-comments-comment-replies
+- id: scrappa.producthunt-posts-slug-comments-comment-replies
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12063,7 +12119,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-products-search
+- id: scrappa.producthunt-products-search
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12101,7 +12157,7 @@ endpoints:
         required: false
         enum:
         - name
-- id: scrappa.x.producthunt-products-slug
+- id: scrappa.producthunt-products-slug
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12141,7 +12197,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-products-slug-launches
+- id: scrappa.producthunt-products-slug-launches
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12182,7 +12238,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-products-slug-reviews
+- id: scrappa.producthunt-products-slug-reviews
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12223,7 +12279,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-topics
+- id: scrappa.producthunt-topics
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12260,7 +12316,7 @@ endpoints:
         required: false
         enum:
         - name
-- id: scrappa.x.producthunt-topics-slug
+- id: scrappa.producthunt-topics-slug
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12300,7 +12356,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.producthunt-topics-slug-posts
+- id: scrappa.producthunt-topics-slug-posts
   added: '2026-11-18'
   platform: producthunt
   method: GET
@@ -12341,7 +12397,7 @@ endpoints:
         - YEARLY_RANK
         - VOTES
         - SCORE
-- id: scrappa.x.reddit-autocomplete
+- id: scrappa.reddit-autocomplete
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12366,7 +12422,7 @@ endpoints:
       nsfw:
         type: boolean
         required: false
-- id: scrappa.x.reddit-domain
+- id: scrappa.reddit-domain
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12408,7 +12464,7 @@ endpoints:
       limit:
         type: integer
         required: false
-- id: scrappa.x.reddit-oembed
+- id: scrappa.reddit-oembed
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12426,7 +12482,7 @@ endpoints:
         type: string
         required: true
         example: https://www.reddit.com/r/pics/comments/1xhsecz/title/
-- id: scrappa.x.reddit-popular
+- id: scrappa.reddit-popular
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12473,7 +12529,7 @@ endpoints:
       limit:
         type: integer
         required: false
-- id: scrappa.x.reddit-post
+- id: scrappa.reddit-post
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12491,7 +12547,7 @@ endpoints:
         type: string
         required: true
         example: 1xhsecz
-- id: scrappa.x.reddit-search-posts
+- id: scrappa.reddit-search-posts
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12543,7 +12599,7 @@ endpoints:
         type: integer
         required: false
         example: 10
-- id: scrappa.x.reddit-search-subreddits
+- id: scrappa.reddit-search-subreddits
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12568,7 +12624,7 @@ endpoints:
         type: integer
         required: false
         example: 10
-- id: scrappa.x.reddit-search-users
+- id: scrappa.reddit-search-users
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12593,7 +12649,7 @@ endpoints:
         type: integer
         required: false
         example: 10
-- id: scrappa.x.reddit-subreddit
+- id: scrappa.reddit-subreddit
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12614,7 +12670,7 @@ endpoints:
       rules:
         type: boolean
         required: false
-- id: scrappa.x.reddit-subreddit-posts
+- id: scrappa.reddit-subreddit-posts
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12659,7 +12715,7 @@ endpoints:
       limit:
         type: integer
         required: false
-- id: scrappa.x.reddit-user-comments
+- id: scrappa.reddit-user-comments
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12703,7 +12759,7 @@ endpoints:
       limit:
         type: integer
         required: false
-- id: scrappa.x.reddit-user-overview
+- id: scrappa.reddit-user-overview
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12745,7 +12801,7 @@ endpoints:
       limit:
         type: integer
         required: false
-- id: scrappa.x.reddit-user-posts
+- id: scrappa.reddit-user-posts
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12788,7 +12844,7 @@ endpoints:
       limit:
         type: integer
         required: false
-- id: scrappa.x.reddit-user-profile
+- id: scrappa.reddit-user-profile
   added: '2026-11-18'
   platform: reddit
   method: GET
@@ -12806,7 +12862,7 @@ endpoints:
         type: string
         required: true
         example: spez
-- id: scrappa.x.rumble-categories
+- id: scrappa.rumble-categories
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -12824,7 +12880,7 @@ endpoints:
         required: false
         note: Maximum categories to return, up to 50.
         example: 50
-- id: scrappa.x.rumble-channels-profile
+- id: scrappa.rumble-channels-profile
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -12842,7 +12898,7 @@ endpoints:
         required: true
         note: Internal channel identifier, as returned by /api/rumble/channels/search.
         example: _c3640215
-- id: scrappa.x.rumble-channels-search
+- id: scrappa.rumble-channels-search
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -12869,7 +12925,7 @@ endpoints:
         required: false
         note: Results per page, up to 99. Defaults to 20.
         example: 20
-- id: scrappa.x.rumble-channels-videos
+- id: scrappa.rumble-channels-videos
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -12903,7 +12959,7 @@ endpoints:
         enum:
         - date
         - views
-- id: scrappa.x.rumble-search-autocomplete
+- id: scrappa.rumble-search-autocomplete
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -12926,7 +12982,7 @@ endpoints:
         required: false
         note: Maximum suggestions to return, up to 20. Applied to the merged suggestions list and to each of channels and categories.
         example: 10
-- id: scrappa.x.rumble-videos-comments
+- id: scrappa.rumble-videos-comments
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -12958,7 +13014,7 @@ endpoints:
         note: Comments per page, up to 25.
         example: 25
   note: 'Send one of: video_id + url.'
-- id: scrappa.x.rumble-videos-details
+- id: scrappa.rumble-videos-details
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -12981,7 +13037,7 @@ endpoints:
         required: false
         note: One of video_id or url is required. Canonical video URL containing the numeric identifier. Used when video_id is omitted.
   note: 'Send one of: video_id + url.'
-- id: scrappa.x.rumble-videos-related
+- id: scrappa.rumble-videos-related
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -13004,7 +13060,7 @@ endpoints:
         required: false
         note: One of video_id or url is required. Canonical video URL containing the numeric identifier. Used when video_id is omitted.
   note: 'Send one of: video_id + url.'
-- id: scrappa.x.rumble-videos-search
+- id: scrappa.rumble-videos-search
   added: '2026-11-18'
   platform: rumble
   method: GET
@@ -13060,7 +13116,7 @@ endpoints:
         enum:
         - shorts
         - long-form
-- id: scrappa.x.shopify-app
+- id: scrappa.shopify-app
   added: '2026-11-18'
   platform: shopify
   method: GET
@@ -13089,7 +13145,7 @@ endpoints:
         enum:
         - en
         - de
-- id: scrappa.x.shopify-products
+- id: scrappa.shopify-products
   added: '2026-11-18'
   platform: shopify
   method: GET
@@ -13117,7 +13173,7 @@ endpoints:
       collection:
         type: string
         required: false
-- id: scrappa.x.shopify-reviews
+- id: scrappa.shopify-reviews
   added: '2026-11-18'
   platform: shopify
   method: GET
@@ -13157,7 +13213,7 @@ endpoints:
         type: integer
         required: false
         note: Page number. Page 1 is the first page.
-- id: scrappa.x.shopify-search
+- id: scrappa.shopify-search
   added: '2026-11-18'
   platform: shopify
   method: GET
@@ -13191,7 +13247,7 @@ endpoints:
         type: integer
         required: false
         note: Page number. Page 1 is the first page.
-- id: scrappa.x.snapchat-discover
+- id: scrappa.snapchat-discover
   added: '2026-11-18'
   platform: snapchat
   method: GET
@@ -13219,7 +13275,7 @@ endpoints:
         type: integer
         required: false
         note: 'Max stories per section. Default: 20.'
-- id: scrappa.x.snapchat-profile
+- id: scrappa.snapchat-profile
   added: '2026-11-18'
   platform: snapchat
   method: GET
@@ -13243,7 +13299,7 @@ endpoints:
         required: false
         note: 'Locale override. Default: en-US.'
         example: en-US
-- id: scrappa.x.snapchat-spotlight
+- id: scrappa.snapchat-spotlight
   added: '2026-11-18'
   platform: snapchat
   method: GET
@@ -13271,7 +13327,7 @@ endpoints:
         type: string
         required: false
         note: 'Locale override. Default: en-US.'
-- id: scrappa.x.snapchat-spotlight-feed
+- id: scrappa.snapchat-spotlight-feed
   added: '2026-11-18'
   platform: snapchat
   method: GET
@@ -13294,7 +13350,7 @@ endpoints:
         type: integer
         required: false
         note: 'Max stories to return. Default: 24.'
-- id: scrappa.x.soundcloud-comments
+- id: scrappa.soundcloud-comments
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13330,7 +13386,7 @@ endpoints:
         required: false
         note: 'Maximum number of comments (default: 20)'
         example: 20
-- id: scrappa.x.soundcloud-playlists
+- id: scrappa.soundcloud-playlists
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13348,7 +13404,7 @@ endpoints:
         required: true
         note: SoundCloud numeric playlist id
         example: '2000000000'
-- id: scrappa.x.soundcloud-playlists-tracks
+- id: scrappa.soundcloud-playlists-tracks
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13378,7 +13434,7 @@ endpoints:
         required: false
         note: Member offset for paging a truncated playlist
         example: 0
-- id: scrappa.x.soundcloud-playlists-trending
+- id: scrappa.soundcloud-playlists-trending
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13401,7 +13457,7 @@ endpoints:
         required: false
         note: Selection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles
+- id: scrappa.soundcloud-profiles
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13420,7 +13476,7 @@ endpoints:
         required: true
         note: SoundCloud numeric user id, e.g. 12345678
         example: '12345678'
-- id: scrappa.x.soundcloud-profiles-activity
+- id: scrappa.soundcloud-profiles-activity
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13449,7 +13505,7 @@ endpoints:
         required: false
         note: Activity offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-albums
+- id: scrappa.soundcloud-profiles-albums
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13478,7 +13534,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-followers
+- id: scrappa.soundcloud-profiles-followers
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13507,7 +13563,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-followings
+- id: scrappa.soundcloud-profiles-followings
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13536,7 +13592,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-likes
+- id: scrappa.soundcloud-profiles-likes
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13565,7 +13621,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-links
+- id: scrappa.soundcloud-profiles-links
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13584,7 +13640,7 @@ endpoints:
         required: true
         note: SoundCloud user URN (soundcloud:users:12345678); a bare user id is accepted too
         example: soundcloud:users:12345678
-- id: scrappa.x.soundcloud-profiles-playlists
+- id: scrappa.soundcloud-profiles-playlists
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13613,7 +13669,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-playlists-without-albums
+- id: scrappa.soundcloud-profiles-playlists-without-albums
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13641,7 +13697,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-spotlight
+- id: scrappa.soundcloud-profiles-spotlight
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13670,7 +13726,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-top-tracks
+- id: scrappa.soundcloud-profiles-top-tracks
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13699,7 +13755,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-profiles-tracks
+- id: scrappa.soundcloud-profiles-tracks
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13728,7 +13784,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-recent-tracks
+- id: scrappa.soundcloud-recent-tracks
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13752,7 +13808,7 @@ endpoints:
         required: false
         note: 'Maximum number of tracks (default: 20)'
         example: 20
-- id: scrappa.x.soundcloud-resolve
+- id: scrappa.soundcloud-resolve
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13771,7 +13827,7 @@ endpoints:
         required: true
         note: SoundCloud URL to resolve (q is accepted as an alias)
         example: https://soundcloud.com/artist/night-drive
-- id: scrappa.x.soundcloud-search
+- id: scrappa.soundcloud-search
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13810,7 +13866,7 @@ endpoints:
         required: false
         note: Result offset for paging
         example: 0
-- id: scrappa.x.soundcloud-search-suggestions
+- id: scrappa.soundcloud-search-suggestions
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13834,7 +13890,7 @@ endpoints:
         required: false
         note: 'Maximum number of suggestions (default: 20)'
         example: 20
-- id: scrappa.x.soundcloud-tracks
+- id: scrappa.soundcloud-tracks
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13853,7 +13909,7 @@ endpoints:
         required: true
         note: SoundCloud numeric track id
         example: '1000000000'
-- id: scrappa.x.soundcloud-tracks-comments
+- id: scrappa.soundcloud-tracks-comments
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13890,7 +13946,7 @@ endpoints:
         required: false
         note: 'Maximum number of comments (default: 20)'
         example: 20
-- id: scrappa.x.soundcloud-tracks-likers
+- id: scrappa.soundcloud-tracks-likers
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13919,7 +13975,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-tracks-related
+- id: scrappa.soundcloud-tracks-related
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13948,7 +14004,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-tracks-reposters
+- id: scrappa.soundcloud-tracks-reposters
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -13977,7 +14033,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.soundcloud-users-related-artists
+- id: scrappa.soundcloud-users-related-artists
   added: '2026-11-18'
   platform: soundcloud
   method: GET
@@ -14006,7 +14062,7 @@ endpoints:
         required: false
         note: Collection offset for paging
         example: 0
-- id: scrappa.x.spotify-album
+- id: scrappa.spotify-album
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14025,7 +14081,7 @@ endpoints:
         required: true
         note: Spotify album id or spotify:album:… URI
         example: 4yP0hdKOZPNshxUOjY0cZj
-- id: scrappa.x.spotify-album-tracks
+- id: scrappa.spotify-album-tracks
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14053,7 +14109,7 @@ endpoints:
         type: boolean
         required: false
         note: Return every track
-- id: scrappa.x.spotify-artist
+- id: scrappa.spotify-artist
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14072,7 +14128,7 @@ endpoints:
         required: true
         note: Spotify artist id or spotify:artist:… URI
         example: 4tZwfgrHOc3mvqYlEYSvVi
-- id: scrappa.x.spotify-artist-discography
+- id: scrappa.spotify-artist-discography
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14100,7 +14156,7 @@ endpoints:
         required: false
         note: Release offset
         example: 0
-- id: scrappa.x.spotify-artist-related
+- id: scrappa.spotify-artist-related
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14118,7 +14174,7 @@ endpoints:
         required: true
         note: Spotify artist id or spotify:artist:… URI
         example: 4tZwfgrHOc3mvqYlEYSvVi
-- id: scrappa.x.spotify-artist-top-tracks
+- id: scrappa.spotify-artist-top-tracks
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14136,7 +14192,7 @@ endpoints:
         required: true
         note: Spotify artist id or spotify:artist:… URI
         example: 4tZwfgrHOc3mvqYlEYSvVi
-- id: scrappa.x.spotify-charts-key
+- id: scrappa.spotify-charts-key
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14163,7 +14219,7 @@ endpoints:
         type: boolean
         required: false
         note: Return every track
-- id: scrappa.x.spotify-discovery-audio-mix-seed
+- id: scrappa.spotify-discovery-audio-mix-seed
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14181,7 +14237,7 @@ endpoints:
         required: true
         note: Spotify track id to seed the mix from
         example: 2Foc5Q5nqNiosCNqttzHof
-- id: scrappa.x.spotify-episode
+- id: scrappa.spotify-episode
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14199,7 +14255,7 @@ endpoints:
         required: true
         note: Spotify episode id or spotify:episode:… URI
         example: 7makk4oTQel546B0PZlDM5
-- id: scrappa.x.spotify-get-many
+- id: scrappa.spotify-get-many
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14214,14 +14270,16 @@ endpoints:
   input:
     queryParams:
       ids:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Spotify ids or URIs to look up (max 50)
       type:
         type: string
         required: false
         note: Entity type for bare ids
-- id: scrappa.x.spotify-playlist
+- id: scrappa.spotify-playlist
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14239,7 +14297,7 @@ endpoints:
         required: true
         note: Spotify playlist id or spotify:playlist:… URI
         example: 37i9dQZF1DXcBWIGoYBM5M
-- id: scrappa.x.spotify-playlist-tracks
+- id: scrappa.spotify-playlist-tracks
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14267,7 +14325,7 @@ endpoints:
         type: boolean
         required: false
         note: Return every track
-- id: scrappa.x.spotify-search
+- id: scrappa.spotify-search
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14295,7 +14353,7 @@ endpoints:
         required: false
         note: Result offset
         example: 0
-- id: scrappa.x.spotify-search-suggestions
+- id: scrappa.spotify-search-suggestions
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14313,7 +14371,7 @@ endpoints:
         required: true
         note: Partial query to complete
         example: daft
-- id: scrappa.x.spotify-show
+- id: scrappa.spotify-show
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14331,7 +14389,7 @@ endpoints:
         required: true
         note: Spotify show id or spotify:show:… URI
         example: 4rOoJ6Egrf8K2IrywzwOMk
-- id: scrappa.x.spotify-show-episodes
+- id: scrappa.spotify-show-episodes
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14359,7 +14417,7 @@ endpoints:
         type: boolean
         required: false
         note: Return every episode
-- id: scrappa.x.spotify-track
+- id: scrappa.spotify-track
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14377,7 +14435,7 @@ endpoints:
         required: true
         note: Spotify track id or spotify:track:… URI
         example: 2Foc5Q5nqNiosCNqttzHof
-- id: scrappa.x.spotify-track-colors
+- id: scrappa.spotify-track-colors
   added: '2026-11-18'
   platform: spotify
   method: GET
@@ -14395,7 +14453,7 @@ endpoints:
         required: true
         note: Spotify image id or spotify:image:… URI
         example: ab67616d00001e0219a88dd5c7118e87d7b1619e
-- id: scrappa.x.stackoverflow-answers
+- id: scrappa.stackoverflow-answers
   added: '2026-11-18'
   platform: stackoverflow
   method: GET
@@ -14438,7 +14496,7 @@ endpoints:
         type: integer
         required: false
         note: Items per page, 1-100. Defaults to 30.
-- id: scrappa.x.stackoverflow-comments
+- id: scrappa.stackoverflow-comments
   added: '2026-11-18'
   platform: stackoverflow
   method: GET
@@ -14479,7 +14537,7 @@ endpoints:
         type: integer
         required: false
         note: Items per page, 1-100. Defaults to 30.
-- id: scrappa.x.stackoverflow-question
+- id: scrappa.stackoverflow-question
   added: '2026-11-18'
   platform: stackoverflow
   method: GET
@@ -14498,7 +14556,7 @@ endpoints:
         required: true
         note: Stack Overflow question id, e.g. 11227809.
         example: 11227809
-- id: scrappa.x.stackoverflow-search
+- id: scrappa.stackoverflow-search
   added: '2026-11-18'
   platform: stackoverflow
   method: GET
@@ -14547,7 +14605,7 @@ endpoints:
         required: false
         note: Items per page, 1-100. Defaults to 30.
   note: 'Send one of: q + tagged.'
-- id: scrappa.x.steam-app
+- id: scrappa.steam-app
   added: '2026-11-18'
   platform: steam
   method: GET
@@ -14576,7 +14634,7 @@ endpoints:
         required: false
         note: Steam language code. Defaults to english.
         example: english
-- id: scrappa.x.steam-profile
+- id: scrappa.steam-profile
   added: '2026-11-18'
   platform: steam
   method: GET
@@ -14598,7 +14656,7 @@ endpoints:
         type: boolean
         required: false
         note: Include level and count data from the SSR HTML (vanity names only). Defaults to false.
-- id: scrappa.x.steam-reviews
+- id: scrappa.steam-reviews
   added: '2026-11-18'
   platform: steam
   method: GET
@@ -14697,7 +14755,7 @@ endpoints:
         type: boolean
         required: false
         note: Include the review histogram. Defaults to false.
-- id: scrappa.x.steam-search
+- id: scrappa.steam-search
   added: '2026-11-18'
   platform: steam
   method: GET
@@ -14726,7 +14784,7 @@ endpoints:
         required: false
         note: 2-letter country code for pricing currency. Defaults to US.
         example: US
-- id: scrappa.x.substack-comments
+- id: scrappa.substack-comments
   added: '2026-11-18'
   platform: substack
   method: GET
@@ -14750,7 +14808,7 @@ endpoints:
         required: true
         note: 'Post ID from the archive or post detail. Example: 219413798.'
         example: '219413798'
-- id: scrappa.x.substack-post
+- id: scrappa.substack-post
   added: '2026-11-18'
   platform: substack
   method: GET
@@ -14774,7 +14832,7 @@ endpoints:
         required: true
         note: 'Post slug from the archive or post URL. Example: destroying-the-west-in-order-to-save.'
         example: destroying-the-west-in-order-to-save
-- id: scrappa.x.substack-posts
+- id: scrappa.substack-posts
   added: '2026-11-18'
   platform: substack
   method: GET
@@ -14813,7 +14871,7 @@ endpoints:
         required: false
         note: Posts per page (1-25). Defaults to 12.
         example: 2
-- id: scrappa.x.substack-publication
+- id: scrappa.substack-publication
   added: '2026-11-18'
   platform: substack
   method: GET
@@ -14832,7 +14890,118 @@ endpoints:
         required: true
         note: 'Substack publication subdomain. Example: slowboring.'
         example: slowboring
-- id: scrappa.x.telegram-channels-username
+- id: scrappa.taobao-category
+  added: '2026-11-23'
+  platform: taobao
+  method: GET
+  path: /taobao/category
+  summary: <p>List the products published on one public Taobao category page.
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  input:
+    queryParams:
+      id:
+        type: string
+        required: true
+        example: '1512'
+- id: scrappa.taobao-item
+  added: '2026-11-23'
+  platform: taobao
+  method: GET
+  path: /taobao/item
+  summary: <p>Open one public Taobao item with the item_id_str returned by search.
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  input:
+    queryParams:
+      id:
+        type: string
+        required: true
+        example: NnA1ek1CdXZMRTBpaEE4WUpxeUtnQT09
+- id: scrappa.taobao-search
+  added: '2026-11-23'
+  platform: taobao
+  method: GET
+  path: /taobao/search
+  summary: <p>Search the public logged-out Taobao catalogue.
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: phone
+      page:
+        type: integer
+        required: false
+      sort:
+        type: string
+        required: false
+        enum:
+        - default
+        - price_asc
+        - price_desc
+      min_price:
+        type: number
+        required: false
+      max_price:
+        type: number
+        required: false
+      site:
+        type: string
+        required: false
+        enum:
+        - world
+        - sg
+        - my
+        - th
+        - jp
+        - ca
+- id: scrappa.taobao-shop
+  added: '2026-11-23'
+  platform: taobao
+  method: GET
+  path: /taobao/shop
+  summary: <p>Open a public Taobao shop with the numeric shop id returned by search or item.
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  input:
+    queryParams:
+      id:
+        type: string
+        required: true
+        example: '107922698'
+- id: scrappa.taobao-suggest
+  added: '2026-11-23'
+  platform: taobao
+  method: GET
+  path: /taobao/suggest
+  summary: <p>Return public autocomplete keywords and their weights for a query.
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: phone
+- id: scrappa.telegram-channels-username
   added: '2026-11-18'
   platform: telegram
   method: GET
@@ -14850,7 +15019,7 @@ endpoints:
         type: string
         required: true
         example: telegram
-- id: scrappa.x.telegram-channels-username-posts
+- id: scrappa.telegram-channels-username-posts
   added: '2026-11-18'
   platform: telegram
   method: GET
@@ -14873,7 +15042,7 @@ endpoints:
         required: false
         note: Post id cursor for backwards pagination. Pass the lowest id of the previous page. It stops at the oldest post of the channel and is never 0.
         example: 459
-- id: scrappa.x.telegram-channels-username-search
+- id: scrappa.telegram-channels-username-search
   added: '2026-11-18'
   platform: telegram
   method: GET
@@ -14896,7 +15065,7 @@ endpoints:
         required: true
         note: Search text, passed through unmodified. Cyrillic and CJK queries are supported. A query with no matches returns 200 with an empty list.
         example: apps
-- id: scrappa.x.telegram-posts-username-post-id
+- id: scrappa.telegram-posts-username-post-id
   added: '2026-11-18'
   platform: telegram
   method: GET
@@ -14922,7 +15091,7 @@ endpoints:
         type: boolean
         required: false
         note: Return the surrounding post window alongside the target post. The target post is the same either way.
-- id: scrappa.x.threads-oembed
+- id: scrappa.threads-oembed
   added: '2026-11-18'
   platform: threads
   method: GET
@@ -14941,7 +15110,7 @@ endpoints:
         required: true
         note: Full Threads post permalink.
         example: https://www.threads.net/@nasa/post/DXF7y9nl2dj
-- id: scrappa.x.threads-post
+- id: scrappa.threads-post
   added: '2026-11-18'
   platform: threads
   method: GET
@@ -14965,7 +15134,7 @@ endpoints:
         required: true
         note: Post code from the permalink.
         example: DXF7y9nl2dj
-- id: scrappa.x.threads-profile
+- id: scrappa.threads-profile
   added: '2026-11-18'
   platform: threads
   method: GET
@@ -14983,7 +15152,7 @@ endpoints:
         required: true
         note: Threads handle without the leading @.
         example: natgeo
-- id: scrappa.x.threads-search
+- id: scrappa.threads-search
   added: '2026-11-18'
   platform: threads
   method: GET
@@ -15002,7 +15171,7 @@ endpoints:
         required: true
         note: 'Search text, or a hashtag with a leading #.'
         example: climate
-- id: scrappa.x.threads-search-users
+- id: scrappa.threads-search-users
   added: '2026-11-18'
   platform: threads
   method: GET
@@ -15020,7 +15189,7 @@ endpoints:
         required: true
         note: Name, handle fragment, or keyword to match accounts by.
         example: nasa
-- id: scrappa.x.threads-tag
+- id: scrappa.threads-tag
   added: '2026-11-18'
   platform: threads
   method: GET
@@ -15039,7 +15208,7 @@ endpoints:
         required: true
         note: 'Hashtag name without the leading #.'
         example: nature
-- id: scrappa.x.threads-user-posts
+- id: scrappa.threads-user-posts
   added: '2026-11-18'
   platform: threads
   method: GET
@@ -15061,7 +15230,7 @@ endpoints:
         type: integer
         required: false
         note: Optional numeric primary key. Supplying it skips the handle-resolution lookup.
-- id: scrappa.x.threads-user-replies
+- id: scrappa.threads-user-replies
   added: '2026-11-18'
   platform: threads
   method: GET
@@ -15084,7 +15253,7 @@ endpoints:
         type: integer
         required: false
         note: Optional numeric primary key. Supplying it skips the handle-resolution lookup.
-- id: scrappa.x.tiktok-ads-details
+- id: scrappa.tiktok-ads-details
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15103,7 +15272,7 @@ endpoints:
         required: true
         note: TikTok Creative Center ad URL.
         example: https://ads.tiktok.com/business/creativecenter/topads/7611853750504914952/
-- id: scrappa.x.tiktok-challenges-details
+- id: scrappa.tiktok-challenges-details
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15128,7 +15297,7 @@ endpoints:
         note: One of challenge_id or challenge_name is required. Challenge slug or name.
         example: cosplay
   note: 'Send one of: challenge_id + challenge_name.'
-- id: scrappa.x.tiktok-challenges-posts
+- id: scrappa.tiktok-challenges-posts
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15167,7 +15336,7 @@ endpoints:
         note: Pagination cursor from a previous response. Omit for the first page.
         example: '0'
   note: 'Send one of: challenge_id + challenge_name.'
-- id: scrappa.x.tiktok-challenges-search
+- id: scrappa.tiktok-challenges-search
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15196,7 +15365,7 @@ endpoints:
         required: false
         note: Pagination cursor from a previous response. Omit for the first page.
         example: '0'
-- id: scrappa.x.tiktok-collections-details
+- id: scrappa.tiktok-collections-details
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15215,7 +15384,7 @@ endpoints:
         required: true
         note: TikTok collection identifier.
         example: '7407052572801993503'
-- id: scrappa.x.tiktok-collections-list
+- id: scrappa.tiktok-collections-list
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15249,7 +15418,7 @@ endpoints:
         note: Pagination cursor from a previous response. Omit for the first page.
         example: '0'
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-collections-posts
+- id: scrappa.tiktok-collections-posts
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15278,7 +15447,7 @@ endpoints:
         required: false
         note: Pagination cursor from a previous response. Omit for the first page.
         example: '0'
-- id: scrappa.x.tiktok-comments-list
+- id: scrappa.tiktok-comments-list
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15307,7 +15476,7 @@ endpoints:
         required: false
         note: Pagination cursor.
         example: '0'
-- id: scrappa.x.tiktok-comments-replies
+- id: scrappa.tiktok-comments-replies
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15341,7 +15510,7 @@ endpoints:
         required: false
         note: Pagination cursor from a previous response. Omit for the first page.
         example: '0'
-- id: scrappa.x.tiktok-feed-list
+- id: scrappa.tiktok-feed-list
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15365,7 +15534,7 @@ endpoints:
         required: false
         note: Number of videos to return.
         example: 10
-- id: scrappa.x.tiktok-feed-search
+- id: scrappa.tiktok-feed-search
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15407,7 +15576,7 @@ endpoints:
         type: integer
         required: false
         note: Optional upstream sort type value for feed search ordering.
-- id: scrappa.x.tiktok-live-details
+- id: scrappa.tiktok-live-details
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15426,7 +15595,7 @@ endpoints:
         required: true
         note: TikTok live room ID, taken from the creator live lookup.
         example: '7300000000000000000'
-- id: scrappa.x.tiktok-music-details
+- id: scrappa.tiktok-music-details
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15445,7 +15614,7 @@ endpoints:
         required: true
         note: TikTok music URL or music ID.
         example: '7002634556977908485'
-- id: scrappa.x.tiktok-music-posts
+- id: scrappa.tiktok-music-posts
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15474,7 +15643,7 @@ endpoints:
         required: false
         note: Pagination cursor from a previous response. Omit for the first page.
         example: '0'
-- id: scrappa.x.tiktok-playlists-details
+- id: scrappa.tiktok-playlists-details
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15493,7 +15662,7 @@ endpoints:
         required: true
         note: TikTok mix or playlist identifier.
         example: '7659874208872221471'
-- id: scrappa.x.tiktok-playlists-list
+- id: scrappa.tiktok-playlists-list
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15527,7 +15696,7 @@ endpoints:
         note: Pagination cursor from a previous response. Omit for the first page.
         example: '0'
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-playlists-posts
+- id: scrappa.tiktok-playlists-posts
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15556,7 +15725,7 @@ endpoints:
         required: false
         note: Pagination cursor from a previous response. Omit for the first page.
         example: '0'
-- id: scrappa.x.tiktok-regions
+- id: scrappa.tiktok-regions
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15568,7 +15737,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.tiktok-search-suggestions
+- id: scrappa.tiktok-search-suggestions
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15587,7 +15756,7 @@ endpoints:
         required: true
         note: Search text to get suggestions for (up to 100 characters).
         example: cat
-- id: scrappa.x.tiktok-transcript
+- id: scrappa.tiktok-transcript
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15616,7 +15785,7 @@ endpoints:
         note: Caption language code such as en, de or en-US. Defaults to the original language of the video. An unavailable language answers 404 language_not_available.
         example: en
   note: 'Send one of: url + video_id.'
-- id: scrappa.x.tiktok-trending-hashtags
+- id: scrappa.tiktok-trending-hashtags
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15640,10 +15809,10 @@ endpoints:
         required: false
         note: Trend window in days. Accepts 7 or 30. Defaults to 7.
         enum:
-        - '7'
-        - '30'
+        - 7
+        - 30
         example: 7
-- id: scrappa.x.tiktok-user-favorites
+- id: scrappa.tiktok-user-favorites
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15681,7 +15850,7 @@ endpoints:
         note: Send the cursor of the previous answer. Omit for the first page.
         example: '0'
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-user-followers
+- id: scrappa.tiktok-user-followers
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15715,7 +15884,7 @@ endpoints:
         note: 'Page marker: send the time value of the previous answer.'
         example: 0
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-user-following
+- id: scrappa.tiktok-user-following
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15749,7 +15918,7 @@ endpoints:
         note: 'Page marker: send the time value of the previous answer.'
         example: 0
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-user-live
+- id: scrappa.tiktok-user-live
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15773,7 +15942,7 @@ endpoints:
         required: false
         note: Number of live rooms to return (1-30). Defaults to 30.
         example: 30
-- id: scrappa.x.tiktok-user-posts
+- id: scrappa.tiktok-user-posts
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15807,7 +15976,7 @@ endpoints:
         note: Pagination cursor for fetching the next page of results.
         example: '0'
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-user-profile
+- id: scrappa.tiktok-user-profile
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15831,7 +16000,7 @@ endpoints:
         required: false
         note: One of unique_id or user_id is required. Numeric TikTok user ID.
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-user-search
+- id: scrappa.tiktok-user-search
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15860,7 +16029,7 @@ endpoints:
         required: false
         note: Pagination cursor from the previous response. Pass this value with the same `keywords` query when `hasMore` is true.
         example: '0'
-- id: scrappa.x.tiktok-user-similar
+- id: scrappa.tiktok-user-similar
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15890,7 +16059,7 @@ endpoints:
         note: Number of users to return (1-50).
         example: 20
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-user-story
+- id: scrappa.tiktok-user-story
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15914,7 +16083,7 @@ endpoints:
         required: false
         note: One of unique_id or user_id is required. Numeric TikTok user ID.
   note: 'Send one of: unique_id + user_id.'
-- id: scrappa.x.tiktok-video
+- id: scrappa.tiktok-video
   added: '2026-11-18'
   platform: tiktok
   method: GET
@@ -15937,7 +16106,7 @@ endpoints:
         type: boolean
         required: false
         note: Send true or 1 to get the HD playback URL (hdplay). Without it, hdplay is null. Accepts true/false or 1/0.
-- id: scrappa.x.tripadvisor-place
+- id: scrappa.tripadvisor-place
   added: '2026-11-18'
   platform: tripadvisor
   method: GET
@@ -15961,7 +16130,7 @@ endpoints:
         required: false
         note: 'Locale for the localized name (e.g. en-US, de-DE). Default: en-US'
         example: en-US
-- id: scrappa.x.tripadvisor-reviews
+- id: scrappa.tripadvisor-reviews
   added: '2026-11-18'
   platform: tripadvisor
   method: GET
@@ -15992,7 +16161,7 @@ endpoints:
         type: string
         required: false
         note: 'Only reviews written in this language (e.g. en, de, es). Default: all languages'
-- id: scrappa.x.tripadvisor-search
+- id: scrappa.tripadvisor-search
   added: '2026-11-18'
   platform: tripadvisor
   method: GET
@@ -16028,7 +16197,7 @@ endpoints:
         - restaurant
         - attraction
         - destination
-- id: scrappa.x.trustpilot-businesses
+- id: scrappa.trustpilot-businesses
   added: '2026-11-18'
   platform: trustpilot
   method: GET
@@ -16075,10 +16244,10 @@ endpoints:
         required: false
         note: Minimum trustscore (3.0, 4.0, 4.5)
         enum:
-        - '3.0'
-        - '4.0'
-        - '4.5'
-- id: scrappa.x.trustpilot-categories
+        - 3.0
+        - 4.0
+        - 4.5
+- id: scrappa.trustpilot-categories
   added: '2026-11-18'
   platform: trustpilot
   method: GET
@@ -16089,7 +16258,8 @@ endpoints:
     currency: USD
     unit: call
   provenance: null
-- id: scrappa.x.trustpilot-company-details
+  settle: null
+- id: scrappa.trustpilot-company-details
   added: '2026-11-18'
   platform: trustpilot
   method: GET
@@ -16136,7 +16306,7 @@ endpoints:
         - pt-BR
         - pt-PT
         - sv-SE
-- id: scrappa.x.trustpilot-countries
+- id: scrappa.trustpilot-countries
   added: '2026-11-18'
   platform: trustpilot
   method: GET
@@ -16148,7 +16318,8 @@ endpoints:
     currency: USD
     unit: call
   provenance: null
-- id: scrappa.x.truthsocial-featured-truth
+  settle: null
+- id: scrappa.truthsocial-featured-truth
   added: '2026-11-18'
   platform: truthsocial
   method: GET
@@ -16159,7 +16330,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.truthsocial-live-shows
+- id: scrappa.truthsocial-live-shows
   added: '2026-11-18'
   platform: truthsocial
   method: GET
@@ -16171,7 +16342,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.truthsocial-post
+- id: scrappa.truthsocial-post
   added: '2026-11-18'
   platform: truthsocial
   method: GET
@@ -16190,7 +16361,7 @@ endpoints:
         required: true
         note: Status id of the truth.
         example: '113000000000000000'
-- id: scrappa.x.truthsocial-profile
+- id: scrappa.truthsocial-profile
   added: '2026-11-18'
   platform: truthsocial
   method: GET
@@ -16208,7 +16379,7 @@ endpoints:
         required: true
         note: Account handle without or with a leading @.
         example: realdonaldtrump
-- id: scrappa.x.truthsocial-tag-timeline
+- id: scrappa.truthsocial-tag-timeline
   added: '2026-11-18'
   platform: truthsocial
   method: GET
@@ -16234,7 +16405,7 @@ endpoints:
         type: string
         required: false
         note: Cursor from a previous response.
-- id: scrappa.x.truthsocial-user-posts
+- id: scrappa.truthsocial-user-posts
   added: '2026-11-18'
   platform: truthsocial
   method: GET
@@ -16281,7 +16452,7 @@ endpoints:
         type: boolean
         required: false
         note: Not verified on this endpoint; it may have no effect.
-- id: scrappa.x.truthsocial-video
+- id: scrappa.truthsocial-video
   added: '2026-11-18'
   platform: truthsocial
   method: GET
@@ -16299,7 +16470,7 @@ endpoints:
         required: true
         note: external_video_id from a media attachment.
         example: v7c2ykw
-- id: scrappa.x.twitch-channel
+- id: scrappa.twitch-channel
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16317,7 +16488,7 @@ endpoints:
         type: string
         required: true
         note: Twitch channel login name.
-- id: scrappa.x.twitch-channels
+- id: scrappa.twitch-channels
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16332,10 +16503,12 @@ endpoints:
   input:
     queryParams:
       logins:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Comma-separated Twitch channel login names (max 100).
-- id: scrappa.x.twitch-clip
+- id: scrappa.twitch-clip
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16353,7 +16526,7 @@ endpoints:
         type: string
         required: true
         note: Twitch clip slug from a clips listing. Clip detail is keyed by slug only.
-- id: scrappa.x.twitch-clips
+- id: scrappa.twitch-clips
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16395,7 +16568,7 @@ endpoints:
         - LAST_WEEK
         - LAST_MONTH
         - ALL_TIME
-- id: scrappa.x.twitch-game
+- id: scrappa.twitch-game
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16417,7 +16590,7 @@ endpoints:
         type: integer
         required: false
         note: Number of live streams in the game (max 30).
-- id: scrappa.x.twitch-game-clips
+- id: scrappa.twitch-game-clips
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16443,7 +16616,7 @@ endpoints:
         type: string
         required: false
         note: Cursor from a previous response.
-- id: scrappa.x.twitch-games
+- id: scrappa.twitch-games
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16465,7 +16638,7 @@ endpoints:
         type: string
         required: false
         note: Cursor from a previous response.
-- id: scrappa.x.twitch-schedule
+- id: scrappa.twitch-schedule
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16491,7 +16664,7 @@ endpoints:
         type: string
         required: false
         note: Any date inside the desired week (YYYY-MM-DD). Defaults to the current week.
-- id: scrappa.x.twitch-search
+- id: scrappa.twitch-search
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16529,7 +16702,7 @@ endpoints:
         type: string
         required: false
         note: VODs cursor (data.videos.cursor).
-- id: scrappa.x.twitch-search-games
+- id: scrappa.twitch-search-games
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16555,7 +16728,7 @@ endpoints:
         type: string
         required: false
         note: Next-page cursor from a previous response (data.page_info.end_cursor).
-- id: scrappa.x.twitch-search-streams
+- id: scrappa.twitch-search-streams
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16581,7 +16754,7 @@ endpoints:
         type: string
         required: false
         note: Next-page cursor from a previous response (data.page_info.end_cursor).
-- id: scrappa.x.twitch-search-users
+- id: scrappa.twitch-search-users
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16607,7 +16780,7 @@ endpoints:
         type: string
         required: false
         note: Next-page cursor from a previous response (data.page_info.end_cursor).
-- id: scrappa.x.twitch-streams
+- id: scrappa.twitch-streams
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16636,7 +16809,7 @@ endpoints:
         enum:
         - VIEWER_COUNT
         - RECENT
-- id: scrappa.x.twitch-suggestions
+- id: scrappa.twitch-suggestions
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16658,7 +16831,7 @@ endpoints:
         type: boolean
         required: false
         note: Include offline channel suggestions for richer results.
-- id: scrappa.x.twitch-tags
+- id: scrappa.twitch-tags
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16680,7 +16853,7 @@ endpoints:
         type: integer
         required: false
         note: Max tags (max 100).
-- id: scrappa.x.twitch-team
+- id: scrappa.twitch-team
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16698,7 +16871,7 @@ endpoints:
         type: string
         required: true
         note: Exact Twitch team name. No team search exists upstream, so the name must be exact.
-- id: scrappa.x.twitch-video
+- id: scrappa.twitch-video
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16716,7 +16889,7 @@ endpoints:
         type: string
         required: true
         note: Twitch video id.
-- id: scrappa.x.twitch-videos
+- id: scrappa.twitch-videos
   added: '2026-11-18'
   platform: twitch
   method: GET
@@ -16742,7 +16915,7 @@ endpoints:
         type: integer
         required: false
         note: Page number, starting at 1, newest videos first; there is no cursor.
-- id: scrappa.x.walmart-autocomplete
+- id: scrappa.walmart-autocomplete
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -16763,7 +16936,7 @@ endpoints:
       department:
         type: string
         required: false
-- id: scrappa.x.walmart-browse
+- id: scrappa.walmart-browse
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -16806,7 +16979,7 @@ endpoints:
         enum:
         - us
         - ca
-- id: scrappa.x.walmart-categories
+- id: scrappa.walmart-categories
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -16827,7 +17000,7 @@ endpoints:
       page:
         type: integer
         required: false
-- id: scrappa.x.walmart-deals
+- id: scrappa.walmart-deals
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -16856,7 +17029,7 @@ endpoints:
       page:
         type: integer
         required: false
-- id: scrappa.x.walmart-offers
+- id: scrappa.walmart-offers
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -16882,7 +17055,7 @@ endpoints:
       slug:
         type: string
         required: false
-- id: scrappa.x.walmart-product
+- id: scrappa.walmart-product
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -16908,7 +17081,7 @@ endpoints:
       slug:
         type: string
         required: false
-- id: scrappa.x.walmart-reviews
+- id: scrappa.walmart-reviews
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -16950,7 +17123,7 @@ endpoints:
         enum:
         - us
         - ca
-- id: scrappa.x.walmart-search
+- id: scrappa.walmart-search
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -16998,7 +17171,7 @@ endpoints:
         enum:
         - us
         - ca
-- id: scrappa.x.walmart-seller
+- id: scrappa.walmart-seller
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -17015,7 +17188,7 @@ endpoints:
         type: string
         required: true
         example: '102538181'
-- id: scrappa.x.walmart-seller-products
+- id: scrappa.walmart-seller-products
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -17040,7 +17213,7 @@ endpoints:
       page:
         type: integer
         required: false
-- id: scrappa.x.walmart-store
+- id: scrappa.walmart-store
   added: '2026-11-18'
   platform: walmart
   method: GET
@@ -17058,7 +17231,7 @@ endpoints:
         type: string
         required: true
         example: '100'
-- id: scrappa.x.weibo-hot-search
+- id: scrappa.weibo-hot-search
   added: '2026-11-18'
   platform: weibo
   method: GET
@@ -17070,7 +17243,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.weibo-post
+- id: scrappa.weibo-post
   added: '2026-11-18'
   platform: weibo
   method: GET
@@ -17094,7 +17267,7 @@ endpoints:
         required: false
         note: Include the first page of hot comments. Defaults to true.
         example: true
-- id: scrappa.x.weibo-posts
+- id: scrappa.weibo-posts
   added: '2026-11-18'
   platform: weibo
   method: GET
@@ -17118,7 +17291,7 @@ endpoints:
         required: false
         note: '1-based page number. Anonymous visitors: page 1 only. Defaults to 1.'
         example: 1
-- id: scrappa.x.weibo-user
+- id: scrappa.weibo-user
   added: '2026-11-18'
   platform: weibo
   method: GET
@@ -17137,7 +17310,7 @@ endpoints:
         required: true
         note: 'Weibo user ID (numeric string). Example: 7857214613.'
         example: '7857214613'
-- id: scrappa.x.wikipedia-article
+- id: scrappa.wikipedia-article
   added: '2026-11-18'
   platform: wikipedia
   method: GET
@@ -17174,7 +17347,7 @@ endpoints:
         - sv
         - zh
         example: en
-- id: scrappa.x.wikipedia-search
+- id: scrappa.wikipedia-search
   added: '2026-11-18'
   platform: wikipedia
   method: GET
@@ -17219,7 +17392,7 @@ endpoints:
         type: integer
         required: false
         note: Results per page, 1-50. Defaults to 20.
-- id: scrappa.x.x-twitter-community
+- id: scrappa.x-twitter-community
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17236,7 +17409,7 @@ endpoints:
         type: string
         required: true
         example: '1493446837214187523'
-- id: scrappa.x.x-twitter-community-posts
+- id: scrappa.x-twitter-community-posts
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17254,7 +17427,7 @@ endpoints:
         type: string
         required: true
         example: '1493446837214187523'
-- id: scrappa.x.x-twitter-notes
+- id: scrappa.x-twitter-notes
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17272,7 +17445,7 @@ endpoints:
         type: string
         required: true
         example: '1234567890123456789'
-- id: scrappa.x.x-twitter-profile
+- id: scrappa.x-twitter-profile
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17299,7 +17472,7 @@ endpoints:
         type: string
         required: false
   note: 'Send one of: handle + rest_id.'
-- id: scrappa.x.x-twitter-profile-articles
+- id: scrappa.x-twitter-profile-articles
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17323,7 +17496,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.x-twitter-profile-followers
+- id: scrappa.x-twitter-profile-followers
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17347,7 +17520,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.x-twitter-profile-following
+- id: scrappa.x-twitter-profile-following
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17371,7 +17544,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.x-twitter-profile-media
+- id: scrappa.x-twitter-profile-media
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17394,7 +17567,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.x-twitter-search-tweets
+- id: scrappa.x-twitter-search-tweets
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17421,7 +17594,7 @@ endpoints:
       lang:
         type: string
         required: false
-- id: scrappa.x.x-twitter-search-typeahead
+- id: scrappa.x-twitter-search-typeahead
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17442,7 +17615,7 @@ endpoints:
       result_type:
         type: string
         required: false
-- id: scrappa.x.x-twitter-search-users
+- id: scrappa.x-twitter-search-users
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17469,7 +17642,7 @@ endpoints:
       lang:
         type: string
         required: false
-- id: scrappa.x.x-twitter-trends
+- id: scrappa.x-twitter-trends
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17490,7 +17663,7 @@ endpoints:
       count:
         type: integer
         required: false
-- id: scrappa.x.x-twitter-tweet
+- id: scrappa.x-twitter-tweet
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17507,7 +17680,7 @@ endpoints:
         type: string
         required: true
         example: '1234567890123456789'
-- id: scrappa.x.x-twitter-tweet-conversation
+- id: scrappa.x-twitter-tweet-conversation
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17540,7 +17713,7 @@ endpoints:
       lang:
         type: string
         required: false
-- id: scrappa.x.x-twitter-tweet-media
+- id: scrappa.x-twitter-tweet-media
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17557,7 +17730,7 @@ endpoints:
         type: string
         required: true
         example: '1234567890123456789'
-- id: scrappa.x.x-twitter-tweet-quotes
+- id: scrappa.x-twitter-tweet-quotes
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17581,7 +17754,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.x-twitter-tweet-reposts
+- id: scrappa.x-twitter-tweet-reposts
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17605,7 +17778,7 @@ endpoints:
       cursor:
         type: string
         required: false
-- id: scrappa.x.x-twitter-tweet-text
+- id: scrappa.x-twitter-tweet-text
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17623,7 +17796,7 @@ endpoints:
         type: string
         required: true
         example: '1234567890123456789'
-- id: scrappa.x.x-twitter-tweet-thread
+- id: scrappa.x-twitter-tweet-thread
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17641,7 +17814,7 @@ endpoints:
         type: string
         required: true
         example: '1234567890123456789'
-- id: scrappa.x.x-twitter-tweet-transcript
+- id: scrappa.x-twitter-tweet-transcript
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17659,7 +17832,7 @@ endpoints:
         type: string
         required: true
         example: '1234567890123456789'
-- id: scrappa.x.x-twitter-tweet-video
+- id: scrappa.x-twitter-tweet-video
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17677,7 +17850,7 @@ endpoints:
         type: string
         required: true
         example: '1234567890123456789'
-- id: scrappa.x.x-twitter-user-tweets
+- id: scrappa.x-twitter-user-tweets
   added: '2026-11-18'
   platform: x
   method: GET
@@ -17709,7 +17882,7 @@ endpoints:
       since:
         type: string
         required: false
-- id: scrappa.x.yahoo-images
+- id: scrappa.yahoo-images
   added: '2026-11-18'
   platform: yahoo
   method: GET
@@ -17806,7 +17979,7 @@ endpoints:
         - share_commercial
         - modify
         - modify_commercial
-- id: scrappa.x.yahoo-search
+- id: scrappa.yahoo-search
   added: '2026-11-18'
   platform: yahoo
   method: GET
@@ -17834,7 +18007,7 @@ endpoints:
         required: false
         note: Results per page are fixed upstream.
         enum:
-        - '7'
+        - 7
       vm:
         type: string
         required: false
@@ -17855,7 +18028,7 @@ endpoints:
         type: string
         required: false
         note: Tracking surface id (e.g., "piv-web")
-- id: scrappa.x.yahoo-videos
+- id: scrappa.yahoo-videos
   added: '2026-11-18'
   platform: yahoo
   method: GET
@@ -17908,7 +18081,7 @@ endpoints:
         - mtv
         - cbsnews
         - foxnews
-- id: scrappa.x.yandex-images
+- id: scrappa.yandex-images
   added: '2026-11-18'
   platform: yandex
   method: GET
@@ -17967,7 +18140,7 @@ endpoints:
         - png
         - gif
   note: 'Send one of: text + url.'
-- id: scrappa.x.yandex-search
+- id: scrappa.yandex-search
   added: '2026-11-18'
   platform: yandex
   method: GET
@@ -18019,8 +18192,8 @@ endpoints:
         type: integer
         required: false
         enum:
-        - '1'
-- id: scrappa.x.yandex-suggest
+        - 1
+- id: scrappa.yandex-suggest
   added: '2026-11-18'
   platform: yandex
   method: GET
@@ -18046,7 +18219,7 @@ endpoints:
         - ru
         - tr
         example: en
-- id: scrappa.x.yandex-videos
+- id: scrappa.yandex-videos
   added: '2026-11-18'
   platform: yandex
   method: GET
@@ -18083,7 +18256,7 @@ endpoints:
         - medium
         - long
         example: short
-- id: scrappa.x.yelp-business
+- id: scrappa.yelp-business
   added: '2026-11-18'
   platform: yelp
   method: GET
@@ -18101,7 +18274,7 @@ endpoints:
         required: true
         note: 'Yelp business alias (the last part of the yelp.com/biz URL) or the 22 character business id. Example: gary-danko-san-francisco.'
         example: gary-danko-san-francisco
-- id: scrappa.x.yelp-menu
+- id: scrappa.yelp-menu
   added: '2026-11-18'
   platform: yelp
   method: GET
@@ -18117,7 +18290,7 @@ endpoints:
       business:
         type: string
         required: true
-- id: scrappa.x.yelp-reviews
+- id: scrappa.yelp-reviews
   added: '2026-11-18'
   platform: yelp
   method: GET
@@ -18156,7 +18329,7 @@ endpoints:
         type: string
         required: false
         note: Cursor from the previous response next_after field. Omit for the first page.
-- id: scrappa.x.yelp-search
+- id: scrappa.yelp-search
   added: '2026-11-18'
   platform: yelp
   method: GET
@@ -18188,7 +18361,7 @@ endpoints:
         type: integer
         required: false
         note: Page number, starting at 1. Yelp answers at most 25 results per search, so later pages run out. Follow has_more and next_page. Defaults to 1.
-- id: scrappa.x.youtube-channel
+- id: scrappa.youtube-channel
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18212,7 +18385,7 @@ endpoints:
         required: false
         note: 'One of channel_id or channelId is required. YouTube channel ID (alias: channel_id)'
   note: 'Send one of: channel_id + channelId.'
-- id: scrappa.x.youtube-channel-community
+- id: scrappa.youtube-channel-community
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18240,7 +18413,7 @@ endpoints:
         required: false
         note: Token for pagination from previous response
   note: 'Send one of: channel_id + channelId.'
-- id: scrappa.x.youtube-channel-playlists
+- id: scrappa.youtube-channel-playlists
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18264,7 +18437,7 @@ endpoints:
         required: false
         note: 'One of channel_id or channelId is required. YouTube channel ID (alias: channel_id)'
   note: 'Send one of: channel_id + channelId.'
-- id: scrappa.x.youtube-channel-videos
+- id: scrappa.youtube-channel-videos
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18315,7 +18488,7 @@ endpoints:
         required: false
         note: Token for pagination from previous response
   note: 'Send one of: channel_id + channelId.'
-- id: scrappa.x.youtube-chapters
+- id: scrappa.youtube-chapters
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18339,7 +18512,7 @@ endpoints:
         required: false
         note: One of video_id or videoId is required. YouTube video ID (11 characters). Alias for video_id.
   note: 'Send one of: video_id + videoId.'
-- id: scrappa.x.youtube-comments
+- id: scrappa.youtube-comments
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18362,7 +18535,7 @@ endpoints:
         type: integer
         required: false
         note: Number of comments
-- id: scrappa.x.youtube-locales
+- id: scrappa.youtube-locales
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18374,7 +18547,7 @@ endpoints:
     currency: credit
     per: 1
     unit: call
-- id: scrappa.x.youtube-playlist
+- id: scrappa.youtube-playlist
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18393,7 +18566,11 @@ endpoints:
         required: true
         note: YouTube playlist ID
         example: PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf
-- id: scrappa.x.youtube-related
+      continuation:
+        type: string
+        required: false
+        note: Token for the next page from pagination.continuationToken of the previous response
+- id: scrappa.youtube-related
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18416,7 +18593,7 @@ endpoints:
         type: integer
         required: false
         note: 'Number of videos (default: 20, max: 50)'
-- id: scrappa.x.youtube-suggestions
+- id: scrappa.youtube-suggestions
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18443,7 +18620,7 @@ endpoints:
         type: string
         required: false
         note: Country code (e.g., US).
-- id: scrappa.x.youtube-trending
+- id: scrappa.youtube-trending
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18480,7 +18657,7 @@ endpoints:
         type: string
         required: false
         note: Continuation token from a previous response, used to fetch the next page.
-- id: scrappa.x.youtube-video
+- id: scrappa.youtube-video
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18504,7 +18681,7 @@ endpoints:
         required: false
         note: 'One of video_id or videoId is required. YouTube video ID (alias: video_id)'
   note: 'Send one of: video_id + videoId.'
-- id: scrappa.x.youtube-videoid-transcript
+- id: scrappa.youtube-videoid-transcript
   added: '2026-11-18'
   platform: youtube
   method: GET
@@ -18549,7 +18726,7 @@ endpoints:
         type: string
         required: false
         note: Country code for localized upstream video info lookups (e.g., US).
-- id: scrappa.x.zillow-agent
+- id: scrappa.zillow-agent
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18567,7 +18744,7 @@ endpoints:
         required: true
         note: The last part of the agent profile URL, for example McConnellGroup. The agent search returns it as screen_name.
         example: McConnellGroup
-- id: scrappa.x.zillow-agent-listings
+- id: scrappa.zillow-agent-listings
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18603,7 +18780,7 @@ endpoints:
         - FOR_SALE
         - FOR_RENT
         example: FOR_SALE
-- id: scrappa.x.zillow-agent-reviews
+- id: scrappa.zillow-agent-reviews
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18648,23 +18825,25 @@ endpoints:
         - desc
         example: desc
       service_provided_type_ids:
-        type: array[integer]
+        type: array
         required: false
+        items:
+          type: integer
+          enum:
+          - 1
+          - 2
+          - 3
+          - 4
+          - 5
+          - 6
+          - 7
+          - 9
+          - 10
+          - 11
+          - 12
+          - 999
         note: 'Only reviews for these service types: 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12 or 999.'
-        enum:
-        - '1'
-        - '2'
-        - '3'
-        - '4'
-        - '5'
-        - '6'
-        - '7'
-        - '9'
-        - '10'
-        - '11'
-        - '12'
-        - '999'
-- id: scrappa.x.zillow-agent-sold
+- id: scrappa.zillow-agent-sold
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18698,7 +18877,7 @@ endpoints:
         enum:
         - FOR_SALE
         - FOR_RENT
-- id: scrappa.x.zillow-agents
+- id: scrappa.zillow-agents
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18722,25 +18901,29 @@ endpoints:
         note: Page number, 1 to 25.
         example: 1
       specialties:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
+          enum:
+          - first-time-home-buyers
+          - investment-properties
+          - rentals
+          - military-or-veterans
+          - luxury-homes
+          - new-construction
+          - property-management
+          - senior-communities
+          - relocation
+          - foreclosure
+          - lot-or-land
+          - vacation-short-term-rentals
         note: One or more of first-time-home-buyers, investment-properties, rentals, military-or-veterans, luxury-homes, new-construction, property-management, senior-communities, relocation, foreclosure, lot-or-land, vacation-short-term-rentals.
-        enum:
-        - first-time-home-buyers
-        - investment-properties
-        - rentals
-        - military-or-veterans
-        - luxury-homes
-        - new-construction
-        - property-management
-        - senior-communities
-        - relocation
-        - foreclosure
-        - lot-or-land
-        - vacation-short-term-rentals
       languages:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
         note: Spoken languages in lower case, for example spanish or french. The agent has to speak all of them.
       is_top_agent:
         type: boolean
@@ -18754,7 +18937,7 @@ endpoints:
         type: boolean
         required: false
         note: Only agents who work with sellers.
-- id: scrappa.x.zillow-autocomplete
+- id: scrappa.zillow-autocomplete
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18777,7 +18960,7 @@ endpoints:
         type: integer
         required: false
         note: Maximum number of results, 1 to 20.
-- id: scrappa.x.zillow-building
+- id: scrappa.zillow-building
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18809,7 +18992,7 @@ endpoints:
         required: false
         note: One of slug, lot_id, latitude or longitude is required. Longitude of the building.
   note: 'Send one of: slug + lot_id + latitude + longitude.'
-- id: scrappa.x.zillow-comps
+- id: scrappa.zillow-comps
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18832,7 +19015,7 @@ endpoints:
         type: string
         required: false
         note: Optional listing id of the form 39001_2599756, taken from a for-sale search row. Most requests do not need it.
-- id: scrappa.x.zillow-landing-pages
+- id: scrappa.zillow-landing-pages
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18851,7 +19034,7 @@ endpoints:
         required: false
         note: Maximum landing pages to return, up to 2000.
         example: 25
-- id: scrappa.x.zillow-market-data
+- id: scrappa.zillow-market-data
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18921,7 +19104,7 @@ endpoints:
         type: integer
         required: false
         note: Matching places to skip before the page starts. Use it to reach places past the first 500.
-- id: scrappa.x.zillow-open-houses
+- id: scrappa.zillow-open-houses
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18944,7 +19127,7 @@ endpoints:
         required: false
         note: Page number, 1 to max_page (at most 20).
         example: 1
-- id: scrappa.x.zillow-photo
+- id: scrappa.zillow-photo
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18974,7 +19157,7 @@ endpoints:
         - p_c
         - p_t
         example: p_f
-- id: scrappa.x.zillow-photos
+- id: scrappa.zillow-photos
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -18989,10 +19172,12 @@ endpoints:
   input:
     queryParams:
       zpid:
-        type: array[integer]
+        type: array
         required: false
+        items:
+          type: integer
         note: Up to 3 Zillow property ids, each a positive 32-bit integer.
-- id: scrappa.x.zillow-property
+- id: scrappa.zillow-property
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -19007,10 +19192,12 @@ endpoints:
   input:
     queryParams:
       zpid:
-        type: array[integer]
+        type: array
         required: false
+        items:
+          type: integer
         note: Up to 3 Zillow property ids, each a positive 32-bit integer.
-- id: scrappa.x.zillow-property-history
+- id: scrappa.zillow-property-history
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -19031,7 +19218,7 @@ endpoints:
       alt_id:
         type: string
         required: false
-- id: scrappa.x.zillow-rentals
+- id: scrappa.zillow-rentals
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -19129,7 +19316,7 @@ endpoints:
         required: false
         note: Only rentals with laundry in the unit.
         example: true
-- id: scrappa.x.zillow-schools
+- id: scrappa.zillow-schools
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -19144,8 +19331,10 @@ endpoints:
   input:
     queryParams:
       school_ids:
-        type: array[integer]
+        type: array
         required: false
+        items:
+          type: integer
         note: One of north_latitude or school_ids is required. Resolve specific schools by id instead of searching an area.
       north_latitude:
         type: number
@@ -19176,7 +19365,7 @@ endpoints:
         required: false
         note: Schools per page, up to 50.
   note: 'Send one of: north_latitude + school_ids.'
-- id: scrappa.x.zillow-search
+- id: scrappa.zillow-search
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -19222,8 +19411,10 @@ endpoints:
         required: false
         note: Western bound of an explicit bounding box.
       region_ids:
-        type: array[integer]
+        type: array
         required: false
+        items:
+          type: integer
         note: Region ids from the autocomplete endpoint, up to 20.
       region_id_type:
         type: integer
@@ -19301,20 +19492,22 @@ endpoints:
         required: false
         note: Earliest construction year.
       home_statuses:
-        type: array[string]
+        type: array
         required: false
+        items:
+          type: string
+          enum:
+          - newConstruction
+          - forRent
+          - auction
+          - foreclosed
+          - fsbo
+          - recentlySold
+          - foreclosure
+          - comingSoon
+          - preforeclosure
+          - fsba
         note: 'Statuses from one listing type only: for-sale statuses (fsba, fsbo, newConstruction, comingSoon, auction, foreclosure, foreclosed, preforeclosure), forRent, or recentlySold. Defaults to every for-sale status, or forRent when listing_categor'
-        enum:
-        - newConstruction
-        - forRent
-        - auction
-        - foreclosed
-        - fsbo
-        - recentlySold
-        - foreclosure
-        - comingSoon
-        - preforeclosure
-        - fsba
       keywords:
         type: string
         required: false
@@ -19340,7 +19533,7 @@ endpoints:
         required: false
         note: Rows per page. page * page_size must not exceed 1000.
         example: 20
-- id: scrappa.x.zillow-value-chart
+- id: scrappa.zillow-value-chart
   added: '2026-11-18'
   platform: zillow
   method: GET
@@ -19376,7 +19569,7 @@ endpoints:
         - 5y
         - 10y
         example: 1y
-- id: scrappa.x.zillow-zestimate-accuracy
+- id: scrappa.zillow-zestimate-accuracy
   added: '2026-11-18'
   platform: zillow
   method: GET
