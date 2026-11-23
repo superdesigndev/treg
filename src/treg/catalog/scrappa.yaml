@@ -38,7 +38,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.serp.organic.json
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -64,7 +63,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.serp.maps.json
     capability: google.serp.maps
-    platform: google
     scope: any_account
     method: GET
     path: /maps/simple-search
@@ -90,7 +88,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.maps.reviews.json
     capability: google.maps.reviews
-    platform: google
     scope: any_account
     method: GET
     path: /maps/reviews
@@ -117,7 +114,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.serp.news.json
     capability: google.serp.news
-    platform: google
     scope: any_account
     method: GET
     path: /google/news
@@ -143,7 +139,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.serp.images.json
     capability: google.serp.images
-    platform: google
     scope: any_account
     method: GET
     path: /images
@@ -170,7 +165,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.serp.autocomplete.json
     capability: google.serp.autocomplete
-    platform: google
     scope: any_account
     method: GET
     path: /search-light/autocomplete
@@ -193,7 +187,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.keywords.trends.json
     capability: google.keywords.trends
-    platform: google
     scope: any_account
     method: GET
     path: /google-trends/interest
@@ -219,7 +212,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.flights.search.json
     capability: google.flights.search
-    platform: google
     scope: any_account
     method: GET
     path: /flights/one-way
@@ -248,7 +240,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.hotels.search.json
     capability: google.hotels.search
-    platform: google
     scope: any_account
     method: GET
     path: /google-hotels/search
@@ -277,7 +268,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.google.jobs.search.json
     capability: google.jobs.search
-    platform: google
     scope: any_account
     method: GET
     path: /google/jobs
@@ -305,7 +295,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.youtube.search.videos.json
     capability: youtube.search.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/search
@@ -332,7 +321,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.youtube.video.captions.json
     capability: youtube.video.captions
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/transcript
@@ -357,7 +345,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.trustpilot.business.reviews.json
     capability: trustpilot.business.reviews
-    platform: trustpilot
     scope: any_account
     method: GET
     path: /trustpilot/company-reviews
@@ -386,7 +373,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.trustpilot.search.businesses.json
     capability: trustpilot.search.businesses
-    platform: trustpilot
     scope: any_account
     method: GET
     path: /trustpilot/company-search
@@ -411,7 +397,6 @@ endpoints:
     verified: '2026-11-18'
     example_response: examples/scrappa.linkedin.company.profile.json
     capability: linkedin.company.profile
-    platform: linkedin
     scope: any_account
     method: GET
     path: /linkedin/company
