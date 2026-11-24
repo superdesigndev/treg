@@ -467,6 +467,7 @@ _UNRECORDED_SIGNATURE = {
     "getxapi",  # plan credits remain; its out-of-credit answer is undocumented and unobserved
     "descovo",  # funded plan credits remain; its 402 error code is undocumented and unobserved
     "surfe",  # mobile credits not emptied; its documented 402 was not forced (the bare 402 rule covers it)
+    "getprospect",  # two independent pools (email credits; USD wallet for verifications) and per-bucket 429s: any provider-wide lock would block calls the other pool still pays for, and its 402s/429s are never charged
     "adyntel",  # no balance endpoint; documented 402 does not uniquely prove wallet exhaustion
     "branddev", "brightdata", "coresignal", "crustdata",
     "diffbot", "exa", "fiber-ai", "finnhub", "justoneapi",
