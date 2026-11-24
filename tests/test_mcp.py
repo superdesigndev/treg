@@ -579,6 +579,52 @@ async def test_the_output_schema_does_not_BREAK_the_error_paths(clients):
     assert "hint" in out or "detail" in out, "the recovery instruction must survive the schema"
 
 
+async def test_task_status_auth_errors_use_the_standard_shape(clients):
+    import jsonschema
+
+    from treg.mcp import mcp as server
+
+    schema = next(tool.output_schema for tool in await server.list_tools()
+                  if tool.name == "task_status")
+    token = "not-a-real-token"
+    async with mcp_session(clients) as c:
+        balance = await _call_tool(c, "balance", {}, token)
+        r = await _rpc(c, "tools/call", {
+            "name": "task_status", "arguments": {"call_id": "unknown"},
+        }, token)
+        result = r.json()["result"]
+        assert {k: v for k, v in result["structuredContent"].items() if v is not None} == balance
+        assert isinstance(balance["error"], str) and balance["hint"]
+        jsonschema.validate(result["structuredContent"], schema)
+
+
+def test_task_status_bounds_oversized_error_and_keeps_retry_after():
+    from httpx import Response
+
+    from treg import jsontext
+    from treg.mcp import _TASK_BODY_BYTES, _TASK_CHAT_BODY_BYTES, _task_answer
+
+    standard = _task_answer(Response(200, json={
+        "state": "error", "status": "\\" * 12000, "retry_after": 2,
+        "error": {"retryable": True, "message": "busy" * 600_000},
+    }), "a-call")
+    assert standard["call_id"] == "a-call" and standard["state"] == "error"
+    assert standard["retry_after"] == 2
+    assert len(jsontext.dumps_bytes(standard["error"])) <= 2048
+    assert len(jsontext.dumps_bytes(standard["status"])) <= 2048
+    assert len(jsontext.dumps_bytes(standard, separators=(",", ":"))) <= _TASK_BODY_BYTES
+
+    hosted_chat = _task_answer(Response(200, json={
+        "state": "error", "status": "\\" * 12000, "retry_after": 2,
+        "error": {"retryable": True, "message": "busy" * 55_000},
+    }), "a-call", limit=_TASK_CHAT_BODY_BYTES)
+    assert hosted_chat["call_id"] == "a-call" and hosted_chat["state"] == "error"
+    assert hosted_chat["retry_after"] == 2
+    assert len(jsontext.dumps_bytes(hosted_chat["error"])) <= 2048
+    assert len(jsontext.dumps_bytes(hosted_chat["status"])) <= 2048
+    assert len(jsontext.dumps_bytes(hosted_chat, separators=(",", ":"))) <= _TASK_CHAT_BODY_BYTES
+
+
 async def test_the_schema_tolerates_NULLS_not_just_missing_keys(clients):
     """`total=False` says a key may be ABSENT; it does not say the value may be null, and nulls reach
     the client from two directions. Real rows carry them — a registered tool with no description, an
