@@ -1,0 +1,32 @@
+{
+  "summary": "Jess at Ironbark Motors confirmed this is the right number for Dana Reid, the owner, though Dana was not on the line. Jess advised calling after 3 pm and asking for her, since she is usually in the workshop during the day.",
+  "callId": "00000000-0000-4000-8000-000000000000",
+  "to": "+61251541342",
+  "answeredAt": "2026-12-24T02:37:54.30914+00:00",
+  "endedAt": "2026-12-24T02:38:21.957423+00:00",
+  "billableMinutes": 1,
+  "status": "completed",
+  "answers": {
+    "right_person": true,
+    "answered_by": "Jess, at Ironbark Motors",
+    "best_way_to_reach": "Call after three in the afternoon and ask for Dana Reid, who is the owner and usually in the workshop during the day."
+  },
+  "transcript": [
+    {
+      "speaker": "agent",
+      "text": "Hi, is that Dana Reid?"
+    },
+    {
+      "speaker": "person",
+      "text": "Ironbark Motors, Jess speaking."
+    },
+    {
+      "speaker": "agent",
+      "text": "Thanks Jess. I'm"
+    },
+    {
+      "speaker": "person",
+      "text": "This is Jess, but you've got the right number for Dana Reid. She's the owner and she's in the workshop most of the day. If you ring after three in the afternoon and ask for her, that's your best chance of reaching her."
+    }
+  ]
+}
