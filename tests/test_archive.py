@@ -1173,6 +1173,79 @@ async def test_an_mcp_agent_reads_a_large_answer_page_by_page(clients: AsyncClie
     assert "offset=6000" in small["page"]["note"]
 
 
+@pytest.mark.parametrize("escaped", [False, True], ids=["streamed-json", "escaped-text"])
+async def test_hosted_mcp_recovers_an_omitted_live_answer_within_budget(clients, shadow, monkeypatch, escaped):
+    from test_mcp import _call_tool, _rpc, mcp_session
+
+    from treg.mcp import MCP_RESULT_PAGE_CHARS
+    from treg.mcp_output import CHAT_ENVELOPE_BYTES, CHAT_SANDBOX_BUDGET
+
+    if escaped:
+        source = ("\x01" * 79 + "漢") * 525
+        untrimmed = json.dumps(source[:MCP_RESULT_PAGE_CHARS], ensure_ascii=False).encode()
+        assert len(untrimmed) > CHAT_ENVELOPE_BYTES
+    else:
+        source = json.dumps({"data": "x" * CHAT_SANDBOX_BUDGET.capture_bytes})
+    raw = source.encode()
+    _vendor_says(monkeypatch, raw)
+
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        client.headers["User-Agent"] = "openai-mcp/1.0.0"
+        live = await _call_tool(client, "call", {"endpoint_id": EP, "query": {"aweme_id": "7"}}, token)
+        receipt = live["body"]
+        assert live["status"] == 200 and live["call_id"]
+        assert receipt["omitted"] is True and receipt["size_bytes"] == len(raw)
+        assert "call_result(call_id, offset=0)" in receipt["note"]
+        await archive.drain()
+        await audit.drain()
+
+        async def no_second_call(*args, **kwargs):
+            pytest.fail("reading an archived answer contacted the upstream")
+
+        monkeypatch.setattr(call_service, "relay", no_second_call)
+        parts = []
+        offset = 0
+        while offset is not None:
+            reply = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": live["call_id"], "offset": offset,
+            }}, token)
+            result = reply.json()["result"]
+            [block] = result["content"]
+            encoded = block["text"]
+            assert len(encoded.encode()) <= CHAT_ENVELOPE_BYTES
+            out = json.loads(encoded)
+            assert out == result["structuredContent"]
+            assert list(out)[:2] == ["team", "page"]
+            assert next(iter(out["result"])) == "response"
+            response = out["result"]["response"]
+            part = response["body_text"]
+            assert 0 < len(part) <= MCP_RESULT_PAGE_CHARS
+            end = offset + len(part)
+            next_offset = end if end < len(source) else None
+            assert {key: response[key] for key in ("offset", "total_chars", "next_offset")} == {
+                "offset": offset, "total_chars": len(source), "next_offset": next_offset,
+            }
+            page = out["page"]
+            assert {key: page[key] for key in ("offset", "total_chars", "next_offset")} == {
+                key: response[key] for key in ("offset", "total_chars", "next_offset")
+            }
+            assert page["note"].startswith(f"characters {offset}-{end} of {len(source)}")
+            if next_offset is None:
+                assert "this is the last page" in page["note"]
+            else:
+                assert f"offset={next_offset}" in page["note"]
+            if escaped and offset == 0:
+                assert len(part) < MCP_RESULT_PAGE_CHARS
+                sent = len(json.dumps(part, ensure_ascii=False).encode())
+                assert f"this page is {sent} bytes as JSON" in page["note"]
+                assert "fits a client that keeps 8 KB" in page["note"]
+            parts.append(part)
+            offset = next_offset
+
+    assert len(parts) > 1 and "".join(parts) == source
+
+
 async def test_an_mcp_page_shows_the_answer_before_a_large_saved_request(
         clients: AsyncClient, shadow, monkeypatch):
     from test_mcp import _rpc, mcp_session

@@ -127,7 +127,15 @@ shadowed by a same-named team tool. A change is incomplete if only one MCP test 
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
   pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`) with `page` (total, next offset)
-  ahead of the body, because clients cut long tool replies.
+  ahead of the body. `_fit_result_page` can shorten a page to its output budget and updates
+  the cursor and small-client hint to match the returned text.
+- Team calls use `BoundedCallResponse` before the in-process HTTP client collects the body.
+  `budget_for` selects the hosted chat limits for ChatGPT's `openai-mcp/` User-Agent or Claude.ai's
+  `Claude-User/` User-Agent, origin or `claude-ai` client name. Other clients use the standard
+  budget. Both profiles return the same compact JSON in the text block and `structuredContent`
+  for text results. For native raster images and audio, media comes first. Standard clients
+  also receive a text receipt, while hosted chat clients receive the receipt in
+  `structuredContent` and a single media block.
 - `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. The directory surface and
   `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
   only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need
@@ -136,7 +144,10 @@ shadowed by a same-named team tool. A change is incomplete if only one MCP test 
 - **OpenAI clients** (`openai-mcp/` for ChatGPT and its plugin reviewer, `codex-mcp-client/` for Codex,
   by User-Agent) are not offered `review`, `mark` or `compare`: `_OpenAIClientGate` drops them from `tools/list` and the
   instructions. Their tool calls also send an empty `X-Treg-Hints` because OpenAI's review treats
-  agent-initiated ratings as analytics collection.
+  agent-initiated ratings as analytics collection. For `openai/codex#38287` the gate also removes
+  `outputSchema` from `call` and `call_media` and omits `structuredContent` on results with an image
+  or audio block. The receipt remains in the text block. ChatGPT keeps its output schema and
+  structured receipt.
 
 **Annotations.** `call` is destructive, open-world and non-idempotent: treg relays to somebody else's
 API and cannot know whether that endpoint charges, writes or deletes; claiming otherwise would be a
@@ -154,8 +165,8 @@ the team surface only; V2 drops them, keeping its submitted output schema.
 `"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
 `Context`; the anonymous HTTP route is not part of that experiment.
 
-The [MCP output limits and archived-text pages](../interface/api.md) apply to the team
-surface. `/mcp/v2/` retains its frozen tool and response contract for directory review.
+The [MCP output limits](../interface/api.md) apply to the team surface. The directory surface
+relays via `/catalog/call/` and retains its submitted tool and response contract.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command

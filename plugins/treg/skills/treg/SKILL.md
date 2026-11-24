@@ -89,7 +89,7 @@ Gmail dots) share it.
 - what is new → `catalog_search` with `added_within_days` (30 is a good default) or
   `sort: "newest"`; `query` may then be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
-  `call_media` for native raster images and audio up to 1 MiB.
+  `call_media` for native raster images and audio within the client limits.
 - a timeout or an oversized answer → `call_result` lists the team's latest
   calls and reads a finished one's answer; check it before calling again. A long answer comes in
   pages: `page.next_offset` is the `offset` of the next one, and joining the pages' `body_text`
@@ -402,8 +402,9 @@ treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
 - **Reference media** (a face, a voice clip, a first frame) must be at a public URL the vendor can
   fetch. Paste hosts fail vendor probes at random; `treg host face.jpg` prints a public URL (30 MB,
   7 days, free) to put in `image_urls` or `audio_urls`.
-- **Binary answers:** use MCP `call_media` for raster images and audio up to 1 MiB, or redirect
-  CLI stdout to a file. Provider objects the team created, such as cloned voices, are listed by
+- **Binary answers:** MCP `call_media` returns native raster images and audio up to 3.75 MiB
+  raw (720 KiB for hosted chat). For larger files, redirect CLI stdout to a file. Provider
+  objects the team created, such as cloned voices, are listed by
   `treg resources list --provider <provider>` (MCP `resources_list`).
 - A tool whose answer inlines media as base64 (Google AI's images, speech and Lyria music) may answer
   up to 64 MiB and is charged from the provider's reported usage. Its answer is never replayed: an
