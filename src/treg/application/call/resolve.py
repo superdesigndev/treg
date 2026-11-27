@@ -2474,7 +2474,7 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
                        settlement_basis=call_cost.basis(cat, ep, hold, terminal=bool(ep.get("async"))),
                        request_data=request_data, terms=terms,
                        worst_case_micro=call_cost.worst_case_micro(ep, cat))
-    raw_cost = ep.get("cost") or {}
+    raw_cost = {k: v for k, v in (ep.get("cost") or {}).items() if k != "table_default"}
     cv = cat.cost_view(raw_cost, service) if raw_cost else None
     info_est, info_unit = _marketplace_pricing(service, ep["id"], cv, query, body)
     request_data = settlement_basis.request_evidence(

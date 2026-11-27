@@ -762,6 +762,15 @@ def configure_provider_labels() -> None:
     catalog_store.configure_provider_labels(label)
 
 
+def configure_table_price() -> None:
+    """Composition seam: the catalog quotes a price table at what the call runtime's pricer holds
+    for its default request, so the domain never imports the call runtime."""
+    from .application.call import cost as call_cost
+    from .domain.catalog import store as catalog_store
+
+    catalog_store.configure_table_price(call_cost.table_price)
+
+
 def configure_agent_payments() -> None:
     """Composition seam: the payment rails the settings turn on. The protocol SDKs load only here,
     and only when the feature is on (docs/context/architecture/agent-payments.md)."""
@@ -989,6 +998,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     from . import api as api_module
     from .application.call import keyslots
 
+    configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()
     configure_agent_payments()

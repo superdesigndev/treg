@@ -397,6 +397,13 @@ cost:
   [money](money.md).
 - Display: `_table_floor` computes the cheapest row into `cost.table_min`, served as `usd_min`
   beside `usd` (still the ceiling reserve and eligibility read), so every surface shows `$low-$high`.
+- Quote: at load a table is priced for its default request (`store.default_request`: each field's
+  declared `default`, a required field's `test_request` value, else the one value its enum admits)
+  by the pricer the hold uses (`call.cost.table_price`, wired in through
+  `store.configure_table_price`) into `cost.table_default`, served as `usd_default`.
+  `usd_per_call` in search and get and the sibling ranking's price read it (`Catalog.advertised_usd`)
+  unless the row declares a `display`; a default request no row prices quotes the fallback, as
+  before. Hold, settle and eligibility never read it, and a call's frozen basis never carries it.
   A table whose every row multiplies by a recognized meter field (`duration` in seconds, `max_steps`
   in steps) is also quoted as a unit rate (`rate_usd_min`, `rate_usd`, `rate_unit`).
 
