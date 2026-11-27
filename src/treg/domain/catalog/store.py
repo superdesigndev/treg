@@ -1792,8 +1792,8 @@ def rerank(rows: list[tuple[dict, float]], stats: dict[str, dict],
         return 0 if tier == "good" else 2 if tier == "bad" else 1
 
     def price(ep: dict) -> float:
-        cost = (cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")) or {}
-        usd = cost.get("usd")
+        cost = cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")
+        usd = cat.advertised_usd(cost) if cat else (cost or {}).get("usd")
         return float(usd) if isinstance(usd, (int, float)) else float("inf")
 
     # Evidence outranks curation — a core row that has never once answered is not the better

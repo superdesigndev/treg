@@ -265,6 +265,9 @@ def test_a_price_table_is_quoted_at_its_default_call_and_still_held_at_its_ceili
     # A default call no row prices is the fallback's: quoted at the ceiling, as before.
     assert views["demo.web.open"]["usd_default"] == views["demo.web.open"]["usd"] == 0.5
     assert [cat.advertised_usd(v) for v in views.values()] == [0.4, 0.2, 0.5]
+    # Equal-scoring search rows tie-break on the quote: $0.4 (held at $0.8) before a flat $0.5.
+    ranked = store.rerank([(cat.by_id["demo.web.open"], 1.0), (cat.by_id["old.web.old"], 1.0)], {}, cat)
+    assert [ep["id"] for ep, _ in ranked] == ["old.web.old", "demo.web.open"]
     shown = cat.cost_view({**cat.by_id["old.web.old"]["cost"], "display": {"unit": "call", "maximum": True}}, "old")
     assert cat.advertised_usd(shown) == shown["display_usd"] == 0.8
 

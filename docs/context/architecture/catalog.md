@@ -403,9 +403,9 @@ cost:
   declared `default`, a required field's `test_request` value, else the one value its enum admits)
   by the pricer the hold uses (`call.cost.table_price`, wired in through
   `store.configure_table_price`) into `cost.table_default`, served as `usd_default`.
-  `usd_per_call` in search and get and the sibling ranking's price read it (`Catalog.advertised_usd`)
-  unless the row declares a `display`; a default request no row prices quotes the fallback, as
-  before. Hold, settle and eligibility never read it, and a call's frozen basis never carries it.
+  `usd_per_call` in search and get, the sibling ranking's price and search's equal-score tie-break
+  (`store.rerank`) read it (`Catalog.advertised_usd`) unless the row declares a `display`; a
+  default request no row prices quotes the fallback, as before. Hold, settle and eligibility never read it, and a call's frozen basis never carries it.
 
 ### Request- and response-derived billing declarations
 
