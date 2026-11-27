@@ -1793,7 +1793,8 @@ def rerank(rows: list[tuple[dict, float]], stats: dict[str, dict],
 
     def price(ep: dict) -> float:
         cost = cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")
-        usd = cat.advertised_usd(cost) if cat else (cost or {}).get("usd")
+        usd = cat.advertised_usd(cost) if cat else None
+        usd = usd if usd is not None else (cost or {}).get("usd")
         return float(usd) if isinstance(usd, (int, float)) else float("inf")
 
     # Evidence outranks curation — a core row that has never once answered is not the better
