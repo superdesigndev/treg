@@ -432,6 +432,7 @@ endpoints:
     docs_url: https://docs.diffbot.com/reference/event
 
   - id: diffbot.x.crawl-create
+    echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     added: '2026-07-28'
     kind: account
     tier: extended
@@ -453,8 +454,8 @@ endpoints:
         urlCrawlPattern: {type: string, required: false, note: "restrict which discovered links get crawled"}
         urlProcessPattern: {type: string, required: false, note: "restrict which crawled pages get sent to the Extract API"}
         crawlDelay: {type: number, required: false, note: "seconds between requests to the same domain"}
-        useProxies: {type: boolean, required: false}
-        obeyRobots: {type: boolean, required: false, note: "set 0 to bypass robots.txt"}
+        useProxies: {type: [boolean, integer], required: false}
+        obeyRobots: {type: [boolean, integer], required: false, note: "set 0 to bypass robots.txt"}
         notifyEmail: {type: string, required: false}
         notifyWebhook: {type: string, required: false}
         repeat: {type: number, required: false, note: "days between automatic re-crawls"}
@@ -473,6 +474,7 @@ endpoints:
     docs_url: https://docs.diffbot.com/reference/create-a-crawl
 
   - id: diffbot.x.crawl-manage
+    echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     kind: account
     tier: extended
     capability: web.scrape.job.status
@@ -518,6 +520,7 @@ endpoints:
     docs_url: https://docs.diffbot.com/reference/retrieve-crawl-job-data
 
   - id: diffbot.x.bulk-create
+    echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     added: '2026-07-28'
     kind: account
     tier: extended
@@ -612,6 +615,7 @@ endpoints:
     docs_url: https://docs.diffbot.com/reference/introduction-to-natural-language-api
 
   - id: diffbot.x.account
+    echoes_credential: true  # the answer's token member is the account token
     kind: account
     tier: extended
     platform: web

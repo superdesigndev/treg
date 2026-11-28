@@ -24,15 +24,29 @@ Everything else in this file is guidance; these are the contract, and they win o
    An operator's exact org/endpoint protective call allowance applies to every credential tier;
    it counts admitted logical calls, not money or provider credits.
    This temporary allowance permits calls when Redis state cannot be confirmed; it is not a durable cap.
+   One more own-key refusal, off by default (`TREG_OWN_KEY_CREDIT_HOLD_S`): after a streak of
+   out-of-credit answers from the provider on one team's own key for one endpoint, treg answers
+   that key's next direct calls to that endpoint itself, before sending, with a typed 402 that
+   quotes the provider's last answer, for a fixed short hold that held calls cannot renew.
 2. A hold (the balance `reserve` sets aside for one call) is settled or released exactly once, on
-   every path: timeout, cancellation and exceptions included.
-3. A request holds zero database connections while upstream, object-storage or payment-rail
+   every path: timeout, cancellation and exceptions included. A call of a team the operator put on
+   the allowance (`allowance.listed`: named in `money_allowance_org_ids`, or every team under
+   `money_allowance_all_orgs`, never one in `money_allowance_excluded_org_ids`) may instead take
+   its reservation from the team's allowance (one standing hold, mirrored in a shared counter);
+   that take is charged or given back exactly once on the same paths, and a take that is never
+   finished stays in the allowance hold, never spent and never charged, until the hold is closed.
+   A routed child's take (only under `money_allowance_routed_org_ids` or
+   `money_allowance_routed_all_orgs`) is finished by its routed parent, as its hold would be.
+3. A request holds zero database connections while upstream, object-storage, KMS or payment-rail
    (chain or facilitator) I/O is in flight. Keep `reserve` and `settle` separate; read archive
-   pointers, close the session, then fetch bytes; verify or settle a payment, then open the session.
+   pointers, close the session, then fetch bytes; verify or settle a payment, then open the session;
+   end the transaction before a credential is opened or sealed.
 4. Plain `/call/` is a faithful relay: the injected credential (on treg's shared key, one of treg's
    accounts for the provider, chosen per call and fixed for anything an account created; on a
    connection to treg's own Meta app it also carries `appsecret_proof`, the HMAC of the injected
-   token with the app secret, replacing any caller value), the transport headers listed in
+   token with the app secret, replacing any caller value; a credential half the provider reads
+   from the URL path, such as an account id bound to the key, fills only its own `{name}` path
+   segment), the transport headers listed in
    `src/treg/infra/upstream/relay.py`, and (on treg's shared key only) the per-org and, for pinned
    agents, per-pin re-scoping of the caller's `Idempotency-Key`, treg's own `User-Agent` in place
    of the caller's, and, where the provider file names a `client_header`, treg's opaque per-team code
@@ -46,43 +60,84 @@ Everything else in this file is guidance; these are the contract, and they win o
    binding with `location: "json"` explicitly parses and reserializes the top-level JSON object; it
    is not byte-faithful and must never be used with an upstream that signs or hashes the raw body.
    Never add upstream-specific modeling.
-   One more rewrite, on 4xx/5xx only: every spelling of an injected credential the provider echoes
-   back in an error body is masked (`***`) before the caller, an idempotent replay or the evidence
-   row sees it. The error body is read whole (gzip/deflate decoded) up to 8 MiB; on a credentialed
-   call one that cannot be scanned is replaced whole, never relayed as a prefix.
+   One more rewrite: every spelling of an injected credential the provider echoes back in an error
+   body is masked (`***`) before the caller, an idempotent replay or the evidence row sees it, on
+   every row, owned free polls included. The error body is read whole (gzip/deflate decoded) up to
+   8 MiB; on a credentialed call one that cannot be scanned is replaced whole, never relayed as a
+   prefix. Any other answer (a status below 400) is masked the same way only on a catalog row
+   marked `echoes_credential` (a provider that writes the credential into successful answers:
+   Meta's Graph rows, whose paging links carry `access_token`), before the caller, an idempotent
+   replay, a task record or the archive sees it, and only where the application holds it whole: a
+   metered answer or an owned free poll, both read whole already (a marked row's free answer on
+   treg's key is read whole too, never streamed unread); an own-key 2xx, read whole up to
+   `archive_max_body_bytes`, asked for identity when the archive records the row, otherwise with
+   the request keeping only the caller's gzip and deflate and up to the larger of that and 2 MiB
+   when it names a task; and an archive hit, also masked with treg's own credentials for its
+   provider. Only spellings of 8 or more characters that are not all digits, never a whole-body
+   replacement. Relayed exactly as without this rewrite: every answer of a row not so marked, and
+   on a marked row an own-key 1xx or 3xx answer, one past that bound (it streams on, never cut), a
+   spooled answer, one treg cannot decode whole (br, zstd, a multi-member gzip, or one past 8 MiB
+   decoded) and one whose credentials cannot be rendered. So on a row not so marked, an answer
+   that quotes a credential reaches the caller as received, is stored as received on a call on
+   treg's key, and is served so on other teams' hits; marking the row is the remedy. Stored copies
+   are masked with treg's own credentials for the provider off the call path: the archive refresh
+   worker stores a refreshed answer masked on every row, terminal task evidence is stored masked
+   on a marked row and as received on any other, and `GET /calls/{id}/result`, Activity, the review
+   judge and the staff archive panel mask every row's stored copy when they read it. Error bodies
+   aside, on a row not so marked the call path renders no spelling and searches no answer. A
+   recording on a team's own credential is stored as received, since an answer holding a spelling
+   of it is never recorded.
    One more, on a metered 2xx and only while the deploy switch `TREG_STRIP_REPORTED_CHARGE` is on
    (off by default): the member the row's settlement reads the provider's own charge from
    (`settle.reported.path`, or `cost.reported_charge.path` in today's spelling) is removed after
    settlement and outcome, every other byte as sent, live and archive hits alike, before the caller
    or an idempotent replay sees it. The archive keeps the answer whole; a call sending
    `X-Treg-Keep-Reported-Charge: true` keeps the member.
+   One more, on every answer: the invitation headers `X-Treg-Hint`, `X-Treg-Hint-Text` and
+   `X-Treg-Review` are treg's own, so an upstream's copies are removed before treg decides its
+   invitation; clients show their text as treg's ([feedback](docs/context/architecture/feedback.md)).
+   One replacement, on treg's shared key only: an answer the capacity signature table reads as
+   treg's account out of money or out of its period allowance (`balance` or `quota`, any status, a
+   2xx included), that overflow did not serve and that settled at zero, reaches the caller,
+   uncharged, as the typed 503 `provider_capacity_unavailable` with `Retry-After`; a masked copy of
+   the provider's answer stays in the call's error evidence, and a routed call skips that provider.
+   A team's own key is relayed unchanged.
    A live-verified free catalog endpoint may declare an anonymous fallback; its empty binding list
    omits credential injection but does not strip or rewrite caller headers.
-   Routed endpoints and overflow wrap the child's answer and say so; they never alter it. A routed
+   Routed endpoints and overflow wrap the child's answer and say so; they never alter it. With
+   `X-Treg-Route-Strict-Filters`, the wrap's `output` leaves out list rows whose own field clearly
+   breaks a filter the caller sent (the contract's `row_filters`); an answer left with no row asks at
+   most 2 more providers, each billed as usual (Max-Cost caps the total), and reports it in
+   `_treg.strict_filtered`; `raw` keeps the child's body whole. A routed
    call reads each child's answer up to the same 8 MiB; a larger one is that child's unbilled error. With
    `X-Treg-Route-Verify`, an email or phone find makes one more linked child call (the check), with its own
-   hold and charge, and reports it in `_treg.verification`; the find's answer is not altered. With
+   reservation and charge, and reports it in `_treg.verification`; the find's answer is not altered. With
    `X-Treg-Route-Confirm`, an email find keeps asking providers after a hit until another returns the
    same address, each attempt billed as usual, and reports it in `_treg.confirmation`; the answer
    returned is the first provider's, unaltered. With `X-Treg-Route-Decisive`, an email check keeps
    asking providers until one answers valid or invalid, each attempt billed as usual, and reports it
-   in `_treg.decision`; the answer returned is the deciding provider's, unaltered. Responses needing settlement or ownership evidence are buffered by the application
+   in `_treg.decision`; the answer returned is the deciding provider's, unaltered. With
+   `X-Treg-Route-Domain-Match: strict`, an email find that sent a domain keeps asking providers past a
+   hit at another mail domain, each attempt billed as usual, at most two more such hits; the answer
+   returned is the first on-domain hit, or else the first off-domain one, unaltered and flagged
+   (`_treg.domain_match: false`). Responses needing settlement or ownership evidence are buffered by the application
    up to 8 MiB; exceeding that limit fails without charging, never returns a successful prefix.
    An endpoint declaring `spooled_response` (inline media) instead reads its metered 2xx to an
    unlinked temp file under a per-body cap and per-process budget, settles from only the paths its
    row reads (usage meters, `expect` success leaf), then relays the file byte for byte; it is never
    archived or replayed.
-   Authorized free final fetches needing no body evidence stream in full.
+   Free answers needing no body evidence (an authorized final fetch, or a free `utility` reference
+   list with no ownership rule) stream in full, save on a row marked `echoes_credential`.
    `/table/` runs the same call through the same road and returns it as rows and columns; it never
    changes what `/call/` returns (docs/context/architecture/table.md).
    A keyless agent-payments call (no treg credential of any kind) has its payment credential
-   (`Authorization: Payment …`, `PAYMENT-SIGNATURE`, `X-PAYMENT`) consumed
+   (`Authorization: Payment …`, `PAYMENT-SIGNATURE`, `X-PAYMENT`, `SIGN-IN-WITH-X`) consumed
    by treg and removed before the relay; nothing else it sent changes. A request carrying any treg
    credential is never read for a payment (docs/context/architecture/agent-payments.md).
    A 2xx async answer is read whole (bounded) to record the task it names, then relayed byte for
-   byte; one too large streams untouched and is not recorded. `/tasks/{call_id}` polls that task
-   through the same road and reads the answer with the descriptor; it never changes what `/call/`
-   returns (docs/context/architecture/tasks.md).
+   byte save the credential masking above on a marked row; one too large streams untouched and is
+   not recorded. `/tasks/{call_id}` polls that task through the same road and reads the answer
+   with the descriptor; it never changes what `/call/` returns (docs/context/architecture/tasks.md).
 5. Balances change only through money's six entries: grant, topup, reserve, settle, release,
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
@@ -160,10 +215,16 @@ agents then built against a constitution that was wrong.
   credentials, catalog prices and balances (plus, when a policy extension asks `call_admission`,
   the team's first owner and whether it ever bought credit), and writes only what
   `tests/test_call_architecture.py`
-  allowlists (the ledger entries, idempotency claims, OAuth refresh, audit and telemetry, first-call
+  allowlists (the ledger entries, the allowance counter, its refills and queued call charges,
+  idempotency claims, OAuth refresh, audit and telemetry, first-call
   markers, tag budgets, capacity marks, overflow spend, the member's daily-cap slot, the per-team
   archive-question marks, durable provider-resource ownership, the task an async answer names,
-  Redis org/endpoint quota admission counters, and the shared provider rate window's members). Extend the
+  Redis org/endpoint quota admission counters, the shared provider rate window's members, a
+  throttled team's shared in-flight places (money.md "Team backpressure"), a
+  sampled routed call's short-lived pairwise-comparison marker, and the short-lived per-team
+  balance-empty mark a confirmed balance refusal leaves in the shared store, and the
+  short-lived own-key out-of-credit mark a streak of out-of-credit answers on a team's own key
+  leaves there). Extend the
   test's allowlist in the same PR as any new write, and expect the reviewer to ask why.
 - **The tool hub** (`application/hub/`, behind `TREG_HUB_ENABLED`) runs a maker's recipe as ordinary
   calls: every step goes through `execute_call` under its own hold, a catalog step as the caller and
@@ -188,9 +249,11 @@ agents then built against a constitution that was wrong.
   bought credit and `own_key_required` for one that did, naming the remedy and never the rule. A
   slow or failing extension allows the call, and a call on the team's own credential is never asked.
 - **Agent payments** (behind `TREG_AGENT_PAYMENTS_ENABLED`). A keyless caller's payment confirmed
-  on chain is an ordinary `topup` on its wallet's payer team (`governance.teams.make_payer_team`:
-  a machine user, a member with no token); the call then runs the normal road as that team. What
-  a call does not use stays as that team's credit. `application/agent_payments.py` is the only
+  on chain is an ordinary `topup` on its wallet's payer team, one per (network, address)
+  (`governance.teams.make_payer_team`: a machine user, a member with no token); the call then runs
+  the normal road as that team. What a call does not use stays as that team's credit, which a
+  later call draws with a signed proof that moves no money (MPP's zero-amount charge, x402's
+  sign-in-with-x). `application/agent_payments.py` is the only
   writer of `AgentPayment`; the protocol SDKs live only in `infra/agent_payments/`. A payment whose
   settlement went unanswered is resolved by `treg-worker agentpay reconcile` from the chain: the
   same `topup`, under the same reference, only for a transfer that landed. See
@@ -212,14 +275,15 @@ agents then built against a constitution that was wrong.
 
 `expose_dev_code` (dev OTP only on a local sqlite database, `config.py`), the call-time SSRF check
 (`infra/upstream/ssrf.py`), the fail-loud missing-Fernet-key check in `verify_db`, and
-the unconditional `POST /run` denial (`api.py`). Server-side CLI execution is disabled for every
-caller; an executable allow-list and rlimits are not an isolation boundary. Read the fragment before
-touching any of them.
+the unconditional `POST /run` denial (`api.py`). The server holds no CLI execution code; the route
+only tells old clients so. Do not bring it back: an executable allow-list and rlimits are not an
+isolation boundary. Read the fragment before touching any of them.
 
 ## Development
 
 ```bash
-uv run --with pytest-xdist pytest -n auto -q   # daily local default (same shape as CI)
+uv run --frozen python -m pytest -q tests/test_x.py   # while working: the files you touch
+uv run --with pytest-xdist pytest -n auto -q   # once, before opening the PR (SQLite)
 uv run --frozen python -m pytest -q            # serial: debugging one test, or order
 uv run treg --help                             # the CLI from this checkout
 uv run python -m treg                          # the server
@@ -230,9 +294,16 @@ scripts/dev-local.sh up                        # live dev stack on :18790 with i
 TREG_GO_BUILD=1 uv run --with pytest-xdist pytest tests/cli_go -n auto   # its parity with the Python CLI
 ```
 
-xdist is pulled via `--with`, not the lockfile — same as CI. Every test process gets its own
+While working, run the test files your change touches, in seconds; run the whole suite once,
+before opening the PR. CI runs the whole suite on Postgres on every push, so a whole local run
+after each edit only repeats it, slower.
+
+xdist is pulled via `--with`, not the lockfile, as in CI. Every test process gets its own
 database (a sqlite file per pid; under `TREG_TEST_DB_URL`, a Postgres database per xdist worker),
-so parallel runs and side-by-side runs never share one.
+so parallel runs and side-by-side runs never share one. CI runs the whole suite on Postgres, where
+production runs, and only a few local-development files on SQLite: a test must pass on both, and
+Postgres enforces what SQLite lets by (foreign keys, 32-bit integers, no dev sign-in code; seed
+teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`).
 
 - **Dependencies change through `uv add` or `uv lock`, never by hand.** `pyproject.toml` pins
   `required-version` so an old uv refuses to run instead of rewriting `uv.lock`; CI uses `--locked`.
@@ -323,3 +394,12 @@ chooses only in the two disclosed cases of non-negotiable 4.
 - This repository is public: flag anything the Public repository section says must not be
   committed.
 - Skip speculative edge cases: report a bug only with a concrete path real usage can hit.
+- Flag as P1 a degraded mode (a fallback, fail-open path, breaker or retry window) that can stay
+  on after its cause is gone. Work it skips must not extend it; a new real failure may restart
+  its timer. A test must show that once the dependency recovers it exits within its stated
+  bound while traffic continues.
+- When a change moves work from the key-value store or a queue onto the database on the call or
+  money path, follow the real path: which rows it contends on, how many pool connections are held
+  while it waits, and what bounds its concurrency. Ask for that evidence when the PR lacks it.
+  Flag P1 when fallback traffic, from one team or several at once, can exhaust the shared pool and
+  block other calls.

@@ -25,7 +25,12 @@ from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
 from ..domain.identity.access import require_superadmin
-from ..domain.governance.teams import cascade_delete_org, delete_membership, drop_member_deny_rules
+from ..domain.governance.teams import (
+    cascade_delete_org,
+    delete_membership,
+    drop_member_deny_rules,
+    lock_allowance_holds,
+)
 
 
 app = APIRouter()
@@ -658,6 +663,7 @@ async def admin_archive_body(
     from ..models import ArchiveKey as AK
     from ..models import ArchiveSnapshot as AS
     from .. import archive_bodies
+    from ..application.call.evidence import platform_answer_mask
 
     key = (await db.execute(select(AK).where(AK.key_hash == key_hash))).scalars().one_or_none()
     if key is None:
@@ -676,6 +682,7 @@ async def admin_archive_body(
     body = await archive_bodies.read(pointer, "admin")
     text = None
     if body is not None:
+        body = platform_answer_mask(key.provider).answer(body)
         try:
             text = body.decode("utf-8")
         except UnicodeDecodeError:
@@ -867,6 +874,7 @@ async def admin_delete_user(
     for m in mem:
         await delete_membership(db, m, actor_email=principal)
     await db.flush()
+    await lock_allowance_holds(db, list(affected))  # every team this may delete, in one order
     emptied = []
     for oid in affected:
         survivors = (

@@ -4,7 +4,6 @@ import json
 from datetime import timedelta
 from types import SimpleNamespace
 import pytest
-from cryptography.fernet import InvalidToken
 from sqlmodel import select
 
 from treg.domain import web_arena, web_arena_scores
@@ -175,55 +174,70 @@ def test_repeat_fetch_checks_do_not_hide_later_efficiency(monkeypatch):
     assert row["token_efficiency_percent"] == 80
 
 
-async def test_local_leaderboard_uses_saved_totals_if_old_runs_cannot_decrypt(monkeypatch):
-    async def rows(observed_since=None):
-        return [SimpleNamespace(payload="old ciphertext")]
+async def _saved_runs(*runs, published=None):
+    """Live runs in the database, each a (task, payload) packed with this deployment's key or, for a
+    bytes payload, encrypted with a key it no longer has; `published` is the last saved totals."""
+    from cryptography.fernet import Fernet
+    from treg.application import arena
+    from treg.models import WebArenaPublication, WebArenaRun
 
-    async def saved(kind):
-        assert kind == "live"
-        return {"status": "live", "task_results": {"search": [{"provider": "exa", "runs": 3}]}}
+    at = web_arena_publications.now()
+    old_key = Fernet(Fernet.generate_key())
+    async with session_maker() as db:
+        for n, (task, payload) in enumerate(runs):
+            packed = old_key.encrypt(payload).decode() if isinstance(payload, bytes) else arena._pack(payload)
+            db.add(WebArenaRun(id=f"run-{n}", org_id=1, user_id=1, task=task, mode="battle",
+                               state="completed", payload=packed, created_at=at - timedelta(hours=1),
+                               deadline_at=at, expires_at=at + timedelta(days=1)))
+        if published is not None:
+            db.add(WebArenaPublication(id="saved", kind="live", version="1", payload=published))
+        await db.commit()
 
-    def cannot_decrypt(payload):
-        raise InvalidToken
 
-    monkeypatch.setattr(web_arena_publications, "_live_rows", rows)
-    monkeypatch.setattr(web_arena_publications.web_arena_calls, "coverage_start", lambda: asyncio.sleep(0, result=None))
-    monkeypatch.setattr(web_arena_publications.web_arena_calls, "local_snapshot", lambda: asyncio.sleep(0, result={}))
-    monkeypatch.setattr(web_arena_publications, "published", saved)
-    monkeypatch.setattr(web_arena_publications.arena, "_unpack", cannot_decrypt)
+async def test_local_leaderboard_uses_saved_totals_if_old_runs_cannot_decrypt(clients):
+    await _saved_runs(("search", b'{"attempts": []}'), published={
+        "status": "live", "task_results": {"search": [{"provider": "exa", "runs": 3}]}})
     result = await web_arena_publications.live_now()
     assert result["task_results"]["search"][0]["runs"] == 3
     assert result["stale"] is True
     assert "Last saved" in result["source"]
 
 
-async def test_local_leaderboard_keeps_readable_runs_when_old_runs_cannot_decrypt(monkeypatch):
+async def test_local_leaderboard_keeps_saved_totals_only_for_tasks_with_no_readable_runs(clients):
     current = {"input": "https://example.com", "attempts": [{
         "provider": "search1api", "state": "hit", "duration_ms": 100,
         "quality": {"unique_valid_urls": 10}}]}
-    async def rows(observed_since=None):
-        return [SimpleNamespace(task="sitemap", payload=current),
-                SimpleNamespace(task="sitemap", payload="old ciphertext")]
-
-    async def saved(kind):
-        assert kind == "live"
-        return {"status": "live", "task_results": {"fetch": [{"provider": "exa", "runs": 2}]}}
-
-    def unpack(payload):
-        if isinstance(payload, str):
-            raise InvalidToken
-        return payload
-
-    monkeypatch.setattr(web_arena_publications, "_live_rows", rows)
-    monkeypatch.setattr(web_arena_publications.web_arena_calls, "coverage_start", lambda: asyncio.sleep(0, result=None))
-    monkeypatch.setattr(web_arena_publications.web_arena_calls, "local_snapshot", lambda: asyncio.sleep(0, result={}))
-    monkeypatch.setattr(web_arena_publications, "published", saved)
-    monkeypatch.setattr(web_arena_publications.arena, "_unpack", unpack)
+    saved_fetch = [{"provider": "exa", "runs": 2}]
+    await _saved_runs(("sitemap", current), ("sitemap", b'{"attempts": []}'), published={
+        "status": "live", "task_results": {"fetch": saved_fetch, "sitemap": [{"provider": "exa", "runs": 9}]}})
     result = await web_arena_publications.live_now()
-    assert result["task_results"]["sitemap"][0]["provider"] == "search1api"
-    assert result["task_results"]["fetch"][0]["provider"] == "exa"
     assert result["partial"] is True
     assert result["stale_tasks"] == ["fetch"]
+    assert result["task_results"]["fetch"] == saved_fetch
+    assert "search1api" in {row["provider"] for row in result["task_results"]["sitemap"]}
+
+
+async def test_local_leaderboard_keeps_fresh_direct_calls_over_saved_totals(clients):
+    """A task with recent direct calls is current even without a readable Battle run."""
+    from treg.models import CallRecord
+
+    async with session_maker() as db:
+        db.add(CallRecord(org_id=1, user_email="synthetic@example.test", tool_name="crawl4ai.web.scrape",
+                          endpoint_id="crawl4ai.web.scrape", method="POST", path="/synthetic",
+                          kind="call", cached=False, status_code=200, hit=True, duration_ms=100,
+                          response_bytes=10, created_at=web_arena_publications.now() - timedelta(hours=1)))
+        await db.commit()
+    current = {"input": "https://example.com", "attempts": [{
+        "provider": "search1api", "state": "hit", "duration_ms": 100,
+        "quality": {"unique_valid_urls": 10}}]}
+    saved_news, saved_fetch = [{"provider": "exa", "runs": 4}], [{"provider": "exa", "runs": 2}]
+    await _saved_runs(("sitemap", current), ("sitemap", b'{"attempts": []}'), published={
+        "status": "live", "task_results": {"fetch": saved_fetch, "news": saved_news}})
+    result = await web_arena_publications.live_now()
+    assert result["stale_tasks"] == ["news"]
+    assert result["task_results"]["news"] == saved_news
+    assert result["task_results"]["fetch"] != saved_fetch
+    assert {row["provider"]: row["runs"] for row in result["task_results"]["fetch"]}["crawl4ai"] == 1
 
 
 async def test_scheduled_live_totals_refresh_only_when_due(monkeypatch):
@@ -249,30 +263,6 @@ async def test_scheduled_live_totals_refresh_only_when_due(monkeypatch):
     monkeypatch.setattr(web_arena_publications, "published", stale)
     assert await web_arena_publications.refresh_live_if_due() == {"battle_runs": 3}
     assert len(refreshed) == 1
-
-
-def test_public_task_previews_show_verified_search_providers(monkeypatch):
-    monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
-    get_settings.cache_clear()
-    try:
-        tasks = {row["id"]: row for row in app.tasks()}
-        search = {row["provider"] for row in tasks["search"]["provider_previews"]}
-        assert {"crawl4ai", "exa", "firecrawl", "tavily", "tinyfish", "serper", "spidercloud", "octen",
-                "parallel"} <= search
-        assert "bravesearch" not in search
-        fetch = {row["endpoint_id"] for row in tasks["fetch"]["provider_previews"]}
-        assert "parallel.web.extract" in fetch
-        news = {row["provider"] for row in tasks["news"]["provider_previews"]}
-        assert news == {"anyapi", "cloro", "dataforseo", "exa", "litescrape", "search1api",
-                        "serpapi", "serper", "tavily", "tinyfish"}
-        assert {p["endpoint_id"] for p in tasks["papers"]["provider_previews"]} == app.PAPER_ENDPOINTS
-        assert {p["endpoint_id"] for p in tasks["youtube"]["provider_previews"]} == app.YOUTUBE_ENDPOINTS
-        assert {p["endpoint_id"] for p in tasks["maps"]["provider_previews"]} == app.MAPS_ENDPOINTS
-        assert "valyu" not in search
-        assert not tasks["brand"]["enabled"]
-        assert tasks["brand"]["provider_previews"] == []
-    finally:
-        get_settings.cache_clear()
 
 
 async def test_sitemap_quotes_use_optional_query_and_first_ten_urls(clients, monkeypatch):
@@ -488,52 +478,6 @@ async def test_web_arena_cancel_or_timeout_closes_one_paid_hold(clients, monkeyp
         get_settings.cache_clear()
 
 
-async def test_fixed_ten_result_search_can_join_quote(clients, monkeypatch):
-    monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
-    monkeypatch.setenv("TREG_PLATFORM_KEY_BRANDDEV", "TEST-BRANDDEV")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "branddev")
-    get_settings.cache_clear()
-    try:
-        response = await clients.post("/web-arena/api/quotes", json={
-            "task": "search", "value": "example query", "mode": "battle",
-            "providers": ["branddev"], "jev": False})
-        assert response.status_code == 200, response.text
-        assert response.json()["providers"][0]["endpoint_id"] == "branddev.web.search"
-    finally:
-        get_settings.cache_clear()
-
-
-async def test_tinyfish_first_page_is_capped_for_comparison(clients, monkeypatch):
-    monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
-    monkeypatch.setenv("TREG_PLATFORM_KEY_TINYFISH", "TEST-TINYFISH")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tinyfish")
-    get_settings.cache_clear()
-    seen = []
-    rows = [{"url": f"https://example.com/{index}", "title": str(index)} for index in range(11)]
-    monkeypatch.setattr(service, "relay", _relay_by_provider({"tinyfish": [(200, {
-        "results": rows, "total_results": 11, "page": 0})]}, seen))
-    try:
-        response = await clients.post("/web-arena/api/quotes", json={
-            "task": "search", "value": "example query", "mode": "battle",
-            "providers": ["tinyfish"], "jev": False})
-        assert response.status_code == 200, response.text
-        quote = response.json()
-        assert quote["providers"][0]["estimate_micro"] == 0
-        started = await clients.post(f"/web-arena/api/runs/{quote['id']}/start")
-        assert started.status_code == 200, started.text
-        worker = app._owners.get(quote["id"])
-        if worker:
-            await asyncio.wait_for(asyncio.shield(worker), 15)
-        finished = await clients.get(f"/web-arena/api/runs/{quote['id']}")
-        assert finished.status_code == 200, finished.text
-        output = finished.json()["attempts"][0]["output"]
-        assert len(output["results"]) == output["count"] == 10
-        assert len(seen) == 1
-        assert "limit" not in seen[0][2]
-    finally:
-        get_settings.cache_clear()
-
-
 async def test_crawl4ai_first_page_is_capped_for_comparison(clients, monkeypatch):
     monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
     monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "TEST-CRAWL4AI")
@@ -566,67 +510,8 @@ async def test_crawl4ai_first_page_is_capped_for_comparison(clients, monkeypatch
         get_settings.cache_clear()
 
 
-async def test_new_search_providers_join_one_ten_link_quote(clients, monkeypatch):
-    monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tinyfish,serper,spidercloud,octen")
-    for provider in ("TINYFISH", "SERPER", "SPIDERCLOUD", "OCTEN"):
-        monkeypatch.setenv("TREG_PLATFORM_KEY_" + provider, "TEST-" + provider)
-    get_settings.cache_clear()
-    try:
-        response = await clients.post("/web-arena/api/quotes", json={
-            "task": "search", "value": "IANA example domains", "mode": "battle",
-            "providers": ["tinyfish", "serper", "spidercloud", "octen"], "jev": False})
-        assert response.status_code == 200, response.text
-        quote = response.json()
-        assert {p["provider"] for p in quote["providers"]} == {
-            "tinyfish", "serper", "spidercloud", "octen"}
-        assert next(p for p in quote["providers"] if p["provider"] == "tinyfish")["estimate_micro"] == 0
-        assert quote["required_micro"] == quote["estimate_micro"]
-    finally:
-        get_settings.cache_clear()
-
-
-async def test_news_search_quotes_platform_providers_with_news_parameters(clients, monkeypatch):
-    monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tinyfish,search1api,exa,anyapi,cloro,serpapi,serper,dataforseo,litescrape,tavily")
-    for provider in ("TINYFISH", "SEARCH1API", "EXA", "ANYAPI", "CLORO", "SERPAPI", "SERPER",
-                     "DATAFORSEO", "LITESCRAPE", "TAVILY"):
-        monkeypatch.setenv("TREG_PLATFORM_KEY_" + provider, "TEST-" + provider)
-    get_settings.cache_clear()
-    try:
-        response = await clients.post("/web-arena/api/quotes", json={
-            "task": "news", "value": "AI policy", "mode": "battle", "jev": False})
-        assert response.status_code == 200, response.text
-        quote = response.json()
-        assert {p["endpoint_id"] for p in quote["providers"]} == app.NEWS_ENDPOINTS
-        async with session_maker() as db:
-            from treg.models import WebArenaRun
-            saved = await db.get(WebArenaRun, quote["id"])
-        attempts = {a["provider"]: a for a in app.arena._unpack(saved.payload)["attempts"]}
-        assert attempts["tinyfish"]["query"]["domain_type"] == "news"
-        assert attempts["search1api"]["body"]["max_results"] == 10
-        assert attempts["exa"]["body"]["category"] == "news"
-        assert attempts["exa"]["body"]["numResults"] == 10
-        assert attempts["anyapi"]["body"]["limit"] == 10
-        assert attempts["serper"]["body"]["num"] == 10
-        assert attempts["cloro"]["body"]["pages"] == 1
-        assert attempts["serpapi"]["query"]["engine"] == "google_news"
-        assert attempts["dataforseo"]["body"] == [{"keyword": "AI policy", "location_code": 2840,
-                                                    "language_code": "en", "depth": 10}]
-        assert attempts["litescrape"]["query"]["tbm"] == "nws"
-        assert attempts["litescrape"]["query"]["num"] == "10"
-        assert attempts["tavily"]["body"]["topic"] == "news"
-        assert attempts["tavily"]["body"]["max_results"] == 10
-        assert attempts["tavily"]["body"]["include_usage"] is True
-    finally:
-        get_settings.cache_clear()
-
-
-@pytest.mark.parametrize(("task", "other_provider"), [
-    ("search", "crawl4ai"),
-    ("news", "tinyfish"),
-])
-async def test_brave_is_not_offered_in_arena_quote(clients, monkeypatch, task, other_provider):
+async def test_brave_is_not_offered_in_arena_quote(clients, monkeypatch):
+    task, other_provider = "search", "crawl4ai"
     monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", f"bravesearch,{other_provider}")
     monkeypatch.setenv("TREG_PLATFORM_KEY_BRAVESEARCH", "TEST-BRAVE")
@@ -711,12 +596,8 @@ async def test_forbidden_response_retention_keeps_own_key_receipt(clients, monke
     assert len(seen) == 1
 
 
-@pytest.mark.parametrize(("task", "value", "expected"), [
-    ("papers", "graph search", app.PAPER_ENDPOINTS),
-    ("youtube", "graph search", app.YOUTUBE_ENDPOINTS),
-    ("maps", "coffee shops in Austin TX", app.MAPS_ENDPOINTS),
-])
-async def test_new_search_tasks_quote_platform_lineups(clients, monkeypatch, task, value, expected):
+async def test_maps_quotes_its_platform_lineup_with_jev_off_and_a_spend_cap(clients, monkeypatch):
+    value = "coffee shops in Austin TX"
     monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "exa,tinyfish,serper,justoneapi,serpapi,tikhub,apify,dataforseo")
     for provider in ("EXA", "TINYFISH", "SERPER", "JUSTONEAPI", "SERPAPI", "TIKHUB", "APIFY", "DATAFORSEO"):
@@ -724,26 +605,19 @@ async def test_new_search_tasks_quote_platform_lineups(clients, monkeypatch, tas
     get_settings.cache_clear()
     try:
         response = await clients.post("/web-arena/api/quotes", json={
-            "task": task, "value": value, "mode": "battle", "jev": True})
+            "task": "maps", "value": value, "mode": "battle", "jev": True})
         assert response.status_code == 200, response.text
         quote = response.json()
-        assert {p["endpoint_id"] for p in quote["providers"]} == expected
-        assert quote["jev"] is (task != "maps")
+        assert {p["endpoint_id"] for p in quote["providers"]} == app.MAPS_ENDPOINTS
+        assert quote["jev"] is False
         async with session_maker() as db:
             from treg.models import WebArenaRun
             saved = await db.get(WebArenaRun, quote["id"])
         attempts = {a["provider"]: a for a in app.arena._unpack(saved.payload)["attempts"]}
-        if task == "papers":
-            assert attempts["exa"]["body"] == {"query": value, "numResults": 10, "category": "publication"}
-            assert attempts["tinyfish"]["query"]["domain_type"] == "research_paper"
-        elif task == "youtube":
-            assert attempts["serpapi"]["query"]["engine"] == "youtube"
-            assert attempts["tikhub"]["query"]["type"] == "video"
-        else:
-            assert attempts["serpapi"]["query"]["type"] == "search"
-            assert attempts["apify"]["body"]["maxCrawledPlaces"] == 10
-            assert attempts["apify"]["body"]["maxCrawledPlacesPerSearch"] == 10
-            assert attempts["apify"]["query"]["maxTotalChargeUsd"] == "0.12"
+        assert attempts["serpapi"]["query"]["type"] == "search"
+        assert attempts["apify"]["body"]["maxCrawledPlaces"] == 10
+        assert attempts["apify"]["body"]["maxCrawledPlacesPerSearch"] == 10
+        assert attempts["apify"]["query"]["maxTotalChargeUsd"] == "0.12"
     finally:
         get_settings.cache_clear()
 

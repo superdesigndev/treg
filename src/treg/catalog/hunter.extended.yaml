@@ -21,19 +21,25 @@ endpoints:
         required: false
         note: natural-language description of the companies to find; either query or at least one filter is required
       headquarters_location:
-        type: string
+        type: [object, string]
+        note: "{include, exclude}: arrays of {continent}, {business_region}, {country} (ISO-2), with state, county or city"
         required: false
       industry:
-        type: string
+        type: [object, string]
+        note: "{include, exclude}: arrays of Hunter industry names"
         required: false
       headcount:
-        type: string
+        type: [array, string]
+        items: {type: string}
+        note: "ranges: 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10001+"
         required: false
       company_type:
-        type: string
+        type: [object, string]
+        note: "{include, exclude}: arrays such as privately held, public company, non profit"
         required: false
       technology:
-        type: string
+        type: [object, string]
+        note: "{include, exclude, match}: technology slugs; match is any or all"
         required: false
       limit:
         type: integer
@@ -336,6 +342,7 @@ endpoints:
     body:
       handles:
         type: array
+        items: {type: string}
         required: true
         note: array of opaque handles from a prior multi-domain-search response, max 100 per request
     bodyType: json
@@ -379,9 +386,13 @@ endpoints:
     error: charged
     free_when: &hunter-no-person [{path: response, op: present}, {path: response.data.person.name.fullName, op: absent}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}, *hunter-no-person]}}
+  # Hunter does not enrich webmail addresses (400 invalid_email naming a webmail); another provider may.
   miss:
-    status: [404]
-    means: "no record for that email — an expected outcome (and free, per the cost note), not an API failure; do not retry"
+    status: [404, 400]
+    when: {any: [{path: response.errors.0.id, op: equals, value: not_found},
+                 [{path: response.errors.0.id, op: equals, value: invalid_email},
+                  {path: response.errors.0.details, op: contains, value: webmail}]]}
+    means: "no record for that email, or a webmail address Hunter does not enrich — an expected outcome (and free, per the cost note), not an API failure; do not retry"
   docs_url: https://hunter.io/api-documentation/v2#email-enrichment
   verified: '2026-07-28'
   added: '2026-07-28'
@@ -782,10 +793,12 @@ endpoints:
     body:
       emails:
         type: array
+        items: {type: string}
         required: false
         note: one of emails | leads
       leads:
         type: array
+        items: {type: string}
         required: false
     bodyType: json
     note: enrolling a recipient can trigger a REAL outreach email — never call this blind; deliberately no test_request
@@ -812,6 +825,7 @@ endpoints:
     body:
       emails:
         type: array
+        items: {type: string}
         required: false
     bodyType: json
   untestable: requires a real campaign id and enrolled recipients; mutating

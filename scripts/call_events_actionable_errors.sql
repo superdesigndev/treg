@@ -42,6 +42,7 @@ classified AS (
     SELECT *,
            CASE WHEN refused_by IS NULL THEN 'upstream' ELSE 'treg' END AS refuser,
            CASE
+               WHEN status_code = 499 AND refused_by IS NOT NULL THEN 'caller_disconnected'
                WHEN refused_by IN ('balance', 'cap') THEN 'caller_balance_or_cap'
                WHEN refused_by = 'policy' THEN 'caller_policy'
                WHEN refused_by IN ('retired', 'paused') THEN 'treg_policy'
@@ -49,6 +50,7 @@ classified AS (
                WHEN refused_by = 'capacity' THEN 'treg_capacity'
                WHEN refused_by = 'resolution' THEN 'not_found'
                WHEN refused_by = 'auth' THEN 'caller_auth'
+               WHEN refused_by = 'payment' THEN 'payment_required'
                WHEN refused_by IS NOT NULL THEN 'other'
                WHEN status_code IN (401, 402, 403) AND credential_tier IN ('credential', 'tool')
                    THEN 'caller_provider_account'
@@ -65,15 +67,15 @@ classified AS (
 )
 SELECT CASE WHEN grouping(endpoint_id) = 1 THEN 'total' ELSE 'endpoint' END AS level,
        error_class,
-       error_class IN ('caller_auth', 'caller_balance_or_cap', 'caller_policy',
-                       'caller_provider_account') AS caller_side,
+       error_class IN ('caller_auth', 'caller_balance_or_cap', 'caller_disconnected',
+                       'caller_policy', 'caller_provider_account', 'payment_required') AS caller_side,
        refuser, credential_tier, provider, endpoint_id,
        count(*) AS calls,
        count(*) FILTER (WHERE parent_ref IS NULL) AS root_calls
 FROM classified, params
 WHERE params.include_caller_side
-   OR error_class NOT IN ('caller_auth', 'caller_balance_or_cap', 'caller_policy',
-                          'caller_provider_account')
+   OR error_class NOT IN ('caller_auth', 'caller_balance_or_cap', 'caller_disconnected',
+                          'caller_policy', 'caller_provider_account', 'payment_required')
 GROUP BY GROUPING SETS ((error_class, refuser),
                         (error_class, refuser, credential_tier, provider, endpoint_id))
 ORDER BY level DESC, calls DESC

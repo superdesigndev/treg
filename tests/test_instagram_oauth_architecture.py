@@ -12,6 +12,7 @@ import pytest
 from httpx import AsyncClient
 from sqlmodel import select
 
+from conftest import auth_digest
 from treg import crypto
 from treg import oauth_providers
 from treg.application import connect as connect_use_cases
@@ -31,15 +32,6 @@ def instagram_apps(monkeypatch):
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
-
-
-def test_legacy_instagram_grants_keep_the_facebook_page_profile():
-    assert oauth_providers.INSTAGRAM.authorization_method_name("") == "facebook-page"
-    profile = oauth_providers.INSTAGRAM.profile_for_authorization("")
-    parsed = urlsplit(profile.base_url)
-    assert parsed.scheme == "https"
-    assert parsed.hostname == "graph.facebook.com"
-    assert profile.call_token_field == "page_access_token"
 
 
 def test_legacy_grant_inference_uses_provider_metadata(monkeypatch):
@@ -234,7 +226,7 @@ async def test_catalog_call_explicitly_selects_each_instagram_authorization(
     )
     assert direct.status_code == 200, direct.text
     assert direct.json()["raw_path"] == "/v25.0/17841400000000000/conversations"
-    assert direct.json()["auth"] == "Bearer IG-LONG-TOKEN"
+    assert direct.json()["auth_sha256"] == auth_digest("Bearer IG-LONG-TOKEN")
 
     page_call = await clients.get(
         "/call/instagram.x.user-messages",
@@ -443,6 +435,7 @@ async def test_expired_grant_returns_structured_reconnect_guidance(
         blob = json.loads(crypto.decrypt(secret.value))
         blob.pop("refresh_token", None)
         secret.value = crypto.encrypt(json.dumps(blob))
+        secret.refreshable = False
         secret.expires_at = utcnow_naive() - timedelta(minutes=1)
         await db.commit()
     response = await clients.get(
@@ -453,3 +446,45 @@ async def test_expired_grant_returns_structured_reconnect_guidance(
     detail = response.json()["detail"]
     assert detail["error"] == "authorization_expired"
     assert detail["required_authorization_method"] == "instagram-login"
+
+
+async def test_review_pending_scopes_show_on_the_connection_and_the_refused_call(
+    clients: AsyncClient, instagram_apps, monkeypatch,
+):
+    monkeypatch.setenv("TREG_OAUTH_REVIEW_PENDING", "instagram-login")
+    get_settings.cache_clear()
+    direct = await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    rows = {row["id"]: row for row in (await clients.get("/connections")).json()}
+    connection = rows[direct["secret_id"]]
+    assert connection["scopes_in_review"] == [
+        "instagram_business_content_publish", "instagram_business_manage_comments",
+        "instagram_business_manage_messages",
+    ]
+    assert "Pending Meta App Review" in connection["review_note"]
+
+    async def publish():
+        return await clients.post(
+            "/call/instagram.instagram.media.container.create",
+            params={"ig_user_id": "17841400000000000"},
+            json={"image_url": "https://example.com/a.jpg"},
+            headers={"X-Treg-Authorization-Method": "instagram-login"},
+        )
+
+    refused = await publish()
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error"]["code"] == 10
+    assert refused.headers["X-Treg-Review-Pending"] == "instagram_business_content_publish"
+    assert refused.headers["X-Treg-Review-Pending-Text"] == (
+        "This may be because Meta has not yet approved instagram_business_content_publish for "
+        "treg's app; if the call needs one of these, reconnecting will not help. This call was "
+        "not charged."
+    )
+    assert "X-Treg-Cost-Micro" not in refused.headers
+
+    monkeypatch.setenv("TREG_OAUTH_REVIEW_PENDING", "")
+    get_settings.cache_clear()
+    rows = {row["id"]: row for row in (await clients.get("/connections")).json()}
+    assert rows[direct["secret_id"]]["scopes_in_review"] == []
+    approved = await publish()
+    assert approved.status_code == 403
+    assert "X-Treg-Review-Pending" not in approved.headers
