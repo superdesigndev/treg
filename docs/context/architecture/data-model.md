@@ -64,7 +64,6 @@ sources:
   - src/treg/alembic/versions/0116_stamped_baseline_indexes.py
   - tests/test_stamped_baseline_indexes_migration.py
   - src/treg/alembic/versions/0117_callrecord_drop_unused_indexes.py
-  - tests/test_callrecord_drop_unused_indexes_migration.py
   - src/treg/alembic/versions/0070_api_key_spend_rollup.py
   - src/treg/alembic/versions/0072_callrecord_call_ref_index.py
   - src/treg/alembic/versions/0073_org_flow_control_version.py
@@ -103,7 +102,6 @@ sources:
   - src/treg/application/auth.py
   - tests/test_postgres_reset.py
   - tests/test_alembic_expand_safety.py
-  - tests/test_redundant_index_migration.py
   - tests/test_api_keys.py
   - tests/test_money_timing.py
   - tests/test_money_admission_reporting.py
@@ -207,7 +205,8 @@ Rollups and analytics tables are optional read models: they never determine a mo
   team never makes its creator attributable again. Not unique, so a racing second team leaves a second
   row rather than failing the signup.
 - **`DenyRule`**: an empty field means any, so a rule with only `method="DELETE"` blocks every
-  delete. `delete_project` sweeps rules naming the project.
+  delete, a request that asks its upstream to run it as DELETE included ([proxy-model](proxy-model.md),
+  "Authorization and deny rules"). `delete_project` sweeps rules naming the project.
 - **`Tool.bindings`** is a list and a request applies all of them (google-ads is an OAuth bearer
   plus a `developer-token` header); injection is in [auth-secrets](auth-secrets.md).
 - **Enterprise SSO**: team deletion removes the team-scoped rows before the `Org`, and an active
@@ -247,6 +246,31 @@ versions, a reviewer on every reviewed row, a publisher on every published row, 
 publication state on a version that is not approved. Allocating versions, validating the rule JSON
 and keeping snapshots immutable are the private admin's job; the call path never reads the table
 ([route-rules.md](route-rules.md)). A schema downgrade deletes the saved history.
+
+## Call-path tables have no foreign key to `org`
+
+The tables in `ORG_ROWS_WITHOUT_FOREIGN_KEY` (`domain/governance/teams.py`) keep `org_id` (indexed)
+but no foreign key, one revision per table from 0130. A foreign key makes every insert take
+`FOR KEY SHARE` on the team's `org` row, the row every balance write updates. Locks of different
+transactions on one row are recorded as a MultiXact, a new one each time another transaction
+joins, so a busy team's concurrent inserts and balance writes keep writing MultiXacts that grow
+with the number of lockers. On PostgreSQL 16 the MultiXact SLRUs are a few fixed pages behind one
+lock each, shared by the whole server: once they thrash, inserts of every team wait on
+`MultiXactOffsetSLRU`.
+
+Team deletion deletes these tables in its walk and once more after the team row: that DELETE waits
+for every transaction that updated the row and lets none update it after, so a row a call
+committed while the walk ran is taken too (`tests/test_org_delete_race_postgres.py`). A table joins
+the list only when no write to it can commit after the team row is gone: each of its writers
+updates the team row first, share-locks it (the allowance fold, once per fold, since a fold of
+unpaid or late-queued charges may touch no balance, block or hold of the team's), claims a row the
+deletion also deletes, or writes through a foreign key that still stands. `CallRecord` keeps its foreign key for that reason: the audit queue writes it
+from memory after the call, holding no lock on anything of the team's, so without the constraint a
+row with the caller's email, tags and error evidence could land after the team is gone.
+
+Each drop takes ACCESS EXCLUSIVE on the child table and on `org`, bounded by the revision's own
+`SET LOCAL lock_timeout`; a timeout leaves the earlier drops applied (rolling back from there:
+[deploy](../ops/deploy.md), "Rolling back past a revision").
 
 ## `CallRecord` and `LedgerEntry`: indexes are throughput
 
@@ -302,8 +326,13 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 - `kind`: `call`, `local_run`, or `async_poll` (an authorized free status read, excluded from
   `/calls` before pagination).
 - `refused_by`: a treg refusal's mechanism; null for an upstream answer (`payment` is an
-  agent-payments 402 asking a keyless caller to pay or prove its wallet). `endpoint_stats` excludes
+  agent-payments 402 asking a keyless caller to pay or prove its wallet; `own_credit` a call on a
+  team's own key held after a streak of out-of-credit answers). `endpoint_stats` excludes
   refused rows.
+- `api_key_prefix` on a call-surface 401 (no team, no key resolved) names the refused credential's
+  owner without keeping it (`managed_keys.refused_credential_label`): the 12-character
+  `safe_prefix` of a `treg_` key, `uid:<id>` plus its pinned team for an identity token whose
+  signature verifies, `unrecognized` for any other string, and null when no token was sent.
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
 - `upstream_ms`: from sending the request until the answer is read (or headers arrive, when it
@@ -381,6 +410,16 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The row keeps `archive_key_hash` /
   `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` after its session
   closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.
+  On PostgreSQL only one run goes at a time (`infra.db.only_one_run`). The trim does not re-read the
+  live day each run: it starts after `resume_after`, the last id up to which every row was decided,
+  which the worker saves in `Ephemeral` after each committed page. A row stays undecided while it
+  is a live pending claim (not expired, renewed within `IDEMPOTENCY_STALE_PENDING_S`), younger than
+  `min_age_s`, its archive key was skipped by `FOR SHARE SKIP LOCKED`, or the time budget ran out
+  before its update; a dead claim is passed over and kept. The walk stops at the first page whose
+  rows were all claimed less than `min_age_s` ago (the claim time is `expires_at` less the window:
+  a lease renewal rewrites `created_at`, never `expires_at`), and at the budget, checked before
+  every update. A row passed over before its archive link existed keeps its own copy until it
+  expires.
 
 ## Caller tags (`X-Treg-Meta`)
 
@@ -431,8 +470,14 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   additive release can roll back; any other unknown stamp is refused.
 - `dispose_engine()` closes pooled connections before a maintenance event loop exits, so a later
   loop never inherits connections bound to a closed one.
-- `reset_db()` is test-only: it deletes every row, rewinds Postgres sequences and stamps head,
-  rebuilding the schema only when its column-and-index fingerprint changed.
+- `reset_db()` is test-only: it deletes every row (one probe names the tables holding any, and only
+  those are emptied), rewinds Postgres sequences and stamps head, rebuilding the schema only when
+  its column-and-index fingerprint changed. The fingerprint is read only after some engine in the
+  process ran DDL (a listener on every `Engine`, installed by the first reset, so a server never
+  carries it), and only then are the pools disposed, so no connection keeps a statement prepared
+  against an old table; otherwise pooled connections live on into the next test, as a server's do
+  between requests. It works a few tables per transaction: Postgres's lock table is shared by every
+  database on the server, and parallel test workers each locking every table at once exhaust it.
 - `TREG_READ_DATABASE_URL` adds `read_session_maker`, read-only by default (PostgreSQL read-only
   transactions, SQLite `PRAGMA query_only`); these guard accidents, not deliberate SQL. Failures
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
@@ -497,7 +542,8 @@ Their contract for anyone changing them: they issue no SQL, add no awaits to mon
 never change a transaction boundary or swallow an exception or cancellation, and carry no SQL text,
 parameters, amounts, exception messages, keys or tokens. Org and call ids appear only in bounded
 slow-operation logs, never as aggregate dimensions. A backend PID is reusable, so join trace records
-by `app_txn_id` and time interval. PostHog is a lossy diagnostic sink, never evidence that a charge
+by `app_txn_id` and time interval. A pool behind a connection pooler records no backend PID: the
+id its client sees is the pooler's. PostHog is a lossy diagnostic sink, never evidence that a charge
 committed; short-lived workers are verified from their local exit summary. The quota fail-open
 summary is described in [org-endpoint quotas](org-endpoint-quota.md#store-contract).
 
