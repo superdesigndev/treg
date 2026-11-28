@@ -3226,7 +3226,7 @@ CLORO = OAuthProvider(
     ),
     setup_note=(
         "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
-        "Google AI Mode / Bing AI Mode / Gemini 6, "
+        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
         "ChatGPT 7, each including the +2 sync surcharge; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
         "month. Connecting spends nothing — the probe is the free credit-balance route."
@@ -3236,8 +3236,8 @@ CLORO = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="SEO",
     summary=(
-        "Ask ChatGPT, Gemini, Google AI Mode and Bing AI Mode a prompt from supported countries and "
-        "read the answer and its cited sources as structured data — plus "
+        "Ask ChatGPT, Gemini, Google AI Mode, Bing AI Mode and Meta AI a prompt from supported "
+        "countries and read the answer and its cited sources as structured data — plus "
         "Google Search, Google News and Bing Search SERPs."
     ),
     base_url="https://api.cloro.dev",
