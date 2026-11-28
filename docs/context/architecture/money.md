@@ -67,6 +67,10 @@ sources:
   - src/treg/application/key_spend_rollup.py
   - src/treg/alembic/versions/0070_api_key_spend_rollup.py
   - tests/test_key_spend_rollup.py
+  - src/treg/domain/money/tag_rollup.py
+  - src/treg/application/tag_spend_rollup.py
+  - src/treg/alembic/versions/0140_tagspend_day_rollup.py
+  - tests/test_tag_spend_rollup.py
   - src/treg/domain/referrals.py
   - src/treg/api.py
   - src/treg/application/signup.py
@@ -2057,6 +2061,25 @@ older `ix_tagspend_org_dim_val_created`, the same key without the included colum
 `TagSpend` read filters on a leading part of `(org_id, dim, val, created_at)`, the rest go by
 `hold_id`. The settle update rewrites an included column, so it cannot be a HOT update; it rarely
 was one before the column was included either.
+
+**Tag spend rollup** (`domain/money/tag_rollup.py`, filled by `application/tag_spend_rollup.py`,
+the `treg-worker tagspend rollup` cron). `TagSpendDay` holds, per tag value and closed UTC day, the
+sum and count of its **settled** `TagSpend` rows; `TagSpendRollupCursor` (one row) says the days in
+`[first_day, next_day)` are rolled up completely and no other day is. It is a cache of rows that no
+longer change, not a second authority: a settled row is stamped with its settle (or fold) instant,
+so nothing settled is written into a day that has ended, and an open hold's row is never rolled up.
+Nothing reads it yet.
+
+The worker rolls a day once it ended an hour ago (`GRACE`, far longer than any money transaction
+between stamping a row and committing it), reads it in hour slices over `TagSpend.created_at`, each
+its own short read, then replaces the day's rows and moves the cursor in one transaction holding
+the cursor row, so overlapping runs never write a day twice and a reader sees a day wholly on one
+side. Rows of a deleted team are left out under a key-share lock on its row, and team deletion
+clears `TagSpendDay` with the team (it is in `ORG_ROWS_WITHOUT_FOREIGN_KEY`). The first run starts
+at the first day of the current month; `--max-days` caps one run and the next resumes. Once a UTC
+day, after catching up, the last two rolled days are summed again and replaced where they differ,
+with a `tagspend rollup recheck differs` warning: a settled row that committed after its day was
+rolled up.
 
 **Tag caps are SOFT and must never be sold as hard.** A per-tag total is an aggregate, so concurrent
 calls can each read a compliant figure; overshoot is bounded by concurrency times the estimate, which
