@@ -14,11 +14,14 @@ source:
 # real rewrite and names the failure otherwise; accepted_draws counts the model rewrites that made
 # it into the shipped text. A key comes from
 # POST /api/agent/keys with no browser; a bad key
-# answers 401 {"error":"invalid api key"} (no key at all: 401 "not signed in"). The X scorer reads X
+# answers 401 {"error":"invalid api key"} (no key at all: 401 "not signed in"). A rewrite that comes
+# back with no usable draft at all - every model draw empty or thrown, or the time budget gone
+# before the first draw - answers 503 {"error":"upstream_unavailable","retry_after_s":30}: an
+# upstream failure, released, not billed; retry after the stated delay. The X scorer reads X
 # timelines: a malformed handle answers 400 invalid handle and an account that does not exist 404;
 # only X throttling or an upstream failure answers 503 x_unavailable with retry_after_s, which is
 # released, not billed.
-limits: "Rewrite: 10,000 words a call. Scoring: no published cap. Free account: 200 words a month. X scoring is cached; a cold handle takes a few seconds and a 503 x_unavailable carries retry_after_s."
+limits: "Rewrite: 10,000 words a call. Scoring: no published cap. Free account: 200 words a month. X scoring is cached; a cold handle takes a few seconds and a 503 x_unavailable carries retry_after_s. A rewrite whose every model draw comes back empty answers 503 upstream_unavailable with retry_after_s and is not billed."
 pricing_url: https://besthumanizer.app/pricing
 
 defaults:
@@ -79,7 +82,7 @@ endpoints:
     path: /api/humanize
     name: "Rewrite text to read human"
     summary: "Rewrite prose so it reads less machine-written and return the rewrite with the style score and band before and after."
-    note: "A rewrite takes up to about 30 seconds. Text under five sentences is still rewritten and charged, but its before and after scores carry no band. fallback_reason is empty on a real rewrite and names the failure otherwise ('mechanical-only', 'mechanical-plus-surgery', 'below-band', 'no-ai-binding'). A rewrite that does not clear the band is not charged: words_debited is 0 and not_billed is true."
+    note: "A rewrite takes up to about 30 seconds. Text under five sentences is still rewritten and charged, but its before and after scores carry no band. fallback_reason is empty on a real rewrite and names the failure otherwise; a rewrite that does not clear the band is not charged (words_debited 0, not_billed true)."
     input:
       bodyType: json
       body:
