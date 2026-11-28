@@ -71,6 +71,7 @@ sources:
   - src/treg/application/tag_spend_rollup.py
   - src/treg/alembic/versions/0140_tagspend_day_rollup.py
   - tests/test_tag_spend_rollup.py
+  - tests/test_tag_spend_rollup_postgres.py
   - src/treg/domain/referrals.py
   - src/treg/api.py
   - src/treg/application/signup.py
@@ -2084,8 +2085,13 @@ The worker rolls a day once it ended an hour ago (`GRACE`, far longer than any m
 between stamping a row and committing it), reads it in hour slices over `TagSpend.created_at`, each
 its own short read, then replaces the day's rows and moves the cursor in one transaction holding
 the cursor row, so overlapping runs never write a day twice and a reader sees a day wholly on one
-side. Rows of a deleted team are left out under a key-share lock on its row, and team deletion
-clears `TagSpendDay` with the team (it is in `ORG_ROWS_WITHOUT_FOREIGN_KEY`). The first run starts
+side. The transaction takes the rollup rows first and the team rows last, the order a team's
+deletion takes them in: it deletes and inserts the day's rows, then locks the teams they name
+`FOR KEY SHARE` (which a balance update does not wait for) and deletes the rows of any team already
+gone. A deletion that took a team's rollup rows first makes the replace wait for it; one that comes
+later waits on the key-share lock, and its pass after the team row (`ORG_ROWS_WITHOUT_FOREIGN_KEY`)
+takes the rows it could not see. The recheck compares without locking and replaces the same way.
+The first run starts
 at the first day of the current month; `--max-days` caps one run and the next resumes. Once a UTC
 day, after catching up, the last two rolled days are summed again and replaced where they differ,
 with a `tagspend rollup recheck differs` warning: a settled row that committed after its day was

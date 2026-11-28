@@ -67,28 +67,40 @@ async def settled_sums(db: AsyncSession, start: datetime, end: datetime) -> dict
     return {(int(org), dim, val): (int(amount), int(n)) for org, dim, val, amount, n in rows}
 
 
-async def live_orgs(db: AsyncSession, org_ids: set[int]) -> set[int]:
-    """The teams of `org_ids` that still exist, held (key share) until this transaction ends, so a
-    team's deletion waits for these rows and then takes them, as it does the fold's."""
+async def live_orgs(db: AsyncSession, org_ids: set[int], *, lock: bool = False) -> set[int]:
+    """The teams of `org_ids` that still exist. With `lock`, each is held FOR KEY SHARE until this
+    transaction ends: a team's deletion (its DELETE of the team row) waits for it, a balance
+    update does not."""
     ordered = sorted(org_ids)
     live: set[int] = set()
     for i in range(0, len(ordered), _WRITE_BATCH):
-        live |= set((await db.execute(
-            select(Org.id).where(Org.id.in_(ordered[i:i + _WRITE_BATCH])).order_by(Org.id)
-            .with_for_update(key_share=True))).scalars().all())
+        query = select(Org.id).where(Org.id.in_(ordered[i:i + _WRITE_BATCH])).order_by(Org.id)
+        if lock:
+            query = query.with_for_update(read=True, key_share=True)
+        live |= set((await db.execute(query)).scalars().all())
     return live
 
 
 async def replace_day(db: AsyncSession, day: str, sums: dict[Key, tuple[int, int]]) -> None:
-    """Make `day`'s rows exactly `sums` (deleted teams left out)."""
+    """Make `day`'s rows exactly `sums`, deleted teams left out.
+
+    The rollup rows first, the team rows last: the order a team's deletion takes them in (its
+    rollup rows in the walk, then the team row). A deletion that took a team's rows first makes
+    the DELETE below wait until it commits; one that comes after the INSERT cannot see these rows
+    and deletes them in its pass after the team row, or else the team row is still there and its
+    DELETE waits on the lock taken here. A team already gone loses its rows before the commit."""
     await db.execute(delete(TagSpendDay).where(TagSpendDay.day == day))
-    live = await live_orgs(db, {key[0] for key in sums})
     at = _now()
     rows = [{"org_id": org, "dim": dim, "val": val, "day": day, "amount_micro": amount,
              "calls": n, "updated_at": at}
-            for (org, dim, val), (amount, n) in sorted(sums.items()) if org in live]
+            for (org, dim, val), (amount, n) in sorted(sums.items())]
     for i in range(0, len(rows), _WRITE_BATCH):
         await db.execute(TagSpendDay.__table__.insert(), rows[i:i + _WRITE_BATCH])
+    orgs = {key[0] for key in sums}
+    gone = sorted(orgs - await live_orgs(db, orgs, lock=True))
+    for i in range(0, len(gone), _WRITE_BATCH):
+        await db.execute(delete(TagSpendDay).where(
+            TagSpendDay.day == day, TagSpendDay.org_id.in_(gone[i:i + _WRITE_BATCH])))
 
 
 async def day_rows(db: AsyncSession, day: str) -> dict[Key, tuple[int, int]]:
