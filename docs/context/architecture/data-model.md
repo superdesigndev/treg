@@ -205,7 +205,8 @@ Rollups and analytics tables are optional read models: they never determine a mo
   team never makes its creator attributable again. Not unique, so a racing second team leaves a second
   row rather than failing the signup.
 - **`DenyRule`**: an empty field means any, so a rule with only `method="DELETE"` blocks every
-  delete. `delete_project` sweeps rules naming the project.
+  delete, a request that asks its upstream to run it as DELETE included ([proxy-model](proxy-model.md),
+  "Authorization and deny rules"). `delete_project` sweeps rules naming the project.
 - **`Tool.bindings`** is a list and a request applies all of them (google-ads is an OAuth bearer
   plus a `developer-token` header); injection is in [auth-secrets](auth-secrets.md).
 - **Enterprise SSO**: team deletion removes the team-scoped rows before the `Org`, and an active
@@ -325,8 +326,13 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
 - `kind`: `call`, `local_run`, or `async_poll` (an authorized free status read, excluded from
   `/calls` before pagination).
 - `refused_by`: a treg refusal's mechanism; null for an upstream answer (`payment` is an
-  agent-payments 402 asking a keyless caller to pay or prove its wallet). `endpoint_stats` excludes
+  agent-payments 402 asking a keyless caller to pay or prove its wallet; `own_credit` a call on a
+  team's own key held after a streak of out-of-credit answers). `endpoint_stats` excludes
   refused rows.
+- `api_key_prefix` on a call-surface 401 (no team, no key resolved) names the refused credential's
+  owner without keeping it (`managed_keys.refused_credential_label`): the 12-character
+  `safe_prefix` of a `treg_` key, `uid:<id>` plus its pinned team for an identity token whose
+  signature verifies, `unrecognized` for any other string, and null when no token was sent.
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
 - `upstream_ms`: from sending the request until the answer is read (or headers arrive, when it

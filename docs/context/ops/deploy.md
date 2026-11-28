@@ -450,6 +450,16 @@ and money-worker process must use the same store and rollout settings; no migrat
 `TREG_MONEY_ADMISSION_ORG_IDS` selects an opt-in subset (`[]` = all orgs). Wait, lease and retry
 semantics are in [money](../architecture/money.md#optional-admission-before-the-settlement-session).
 
+`TREG_MONEY_EMPTY_MARK_TTL_S` (default `0`, off) is the lifetime in seconds of the balance-empty
+mark: a team refused for its balance is refused again from a mark in the key-value store, before
+the admission lease and the database, until a credit clears the mark or it expires
+([money](../architecture/money.md#the-balance-empty-mark)). It needs no migration and is safe to
+turn off at any time: marks already written expire on their own. Use a few seconds (10 at
+most); the value is also the longest a team can keep being refused after money arrives if a
+clear is lost. Set it on
+every process that moves money (web and workers) with the same `TREG_KV_URL`: a process with it
+off credits a balance without clearing the mark, which then waits out its lifetime.
+
 `TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose untagged free platform calls skip
 the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
 `TREG_HOLDLESS_FREE_ALL_ORGS` (default `false`) does the same for every org except those in
@@ -479,8 +489,11 @@ run side by side. With the switch off, removing an id
 returns that org's new calls to the hold path at once; no migration is needed. With the switch
 on, removing an id only stops its own skip lines: the org stays on, and counted, until it is excluded. The allowance's
 background loop (`application/allowance_sweep.py`) applies queued charges to the ledger and
-closes idle allowances. It runs in the `all` and `control` roles and is one more consumer of
-the `background` pool, which is one connection larger per process for it. At most
+closes idle allowances. It runs in the `all` and `control` roles and is two more consumers of
+the `background` pool, which is two connections larger per process for it: the pass, and the
+lane that folds the stalest starved team beside it. A `TREG_DB_POOL_OVERRIDES` that sets
+`background.pool_size` must leave room for both, or the lane waits for a slot the pool's other
+consumers hold. At most
 `TREG_MONEY_ALLOWANCE_FOLD_SHARDS` processes (default 4) fold at once, each over its own share of
 the teams; raise it when the queue's oldest charge keeps growing and the database has room, or
 set `1` to go back to one process folding every team. The listing it folds by needs revision
@@ -676,6 +689,12 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
 - **`billing reconcile`** checks the top-ups Stripe collected against the ledger
   ([money](../architecture/money.md), "Reconciliation against Stripe"); run it at least daily with an
   overlapping `--hours`. It exits 1 on a gap and posts to `TREG_OPS_SLACK_WEBHOOK_URL` when set.
+- **`billing autotopup-blocked`** posts the paying teams their own auto top-up settings are refusing
+  ([money](../architecture/money.md), "An operator hears when a team's own settings refuse it"); run
+  it hourly with `TREG_OPS_SLACK_WEBHOOK_URL` set. It reads `callrecord` outside the rollup cursors,
+  but only per team through `(org_id, created_at)`, two hours of each team already below its
+  threshold, so a run reads no more rows than those teams sent. It reads the replica when the
+  read database URL is set, pages the candidates by id, and takes one short transaction per team.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are

@@ -30,7 +30,7 @@ from ...domain import money as ledger
 from ...domain.governance import budgets as budget_policy
 from ...domain.money import allowance
 from ...infra import db as infra_db
-from ...infra import kv, money_admission
+from ...infra import kv, money_admission, team_backpressure
 from ...infra.db import session_maker
 from ...infra.money_session import bound_lock_wait, lock_timed_out, money_session
 from ...models import Org
@@ -388,7 +388,11 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
 
     Queued charges are the background loop's to fold (`allowance_sweep`), not a refill's: calls
     wait on a refill. The one exception is a frozen counter, where the whole queue is folded
-    here so the balance read after it is the true one."""
+    here so the balance read after it is the true one.
+
+    Calls wait on a refill, so it claims the next turn on the team's money admission ahead of
+    the team's own exact-path traffic. The frozen counter's refill holds the lease for the whole
+    queue and waits in line."""
     store, settings, sizing = kv.store(), get_settings(), _sizing()
     # Sized to the team's spend, the refill reads the pace in the same script as the state: it
     # asks the store nothing a refill to the chunk does not.
@@ -401,11 +405,13 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
     available, seen_frozen, thawed, counter_epoch, run = state[:5]
     target = max(settings.money_allowance_chunk_micro, need_micro)
     grow_to = _sized_target(state[5], state[6], target) if sizing else None
+    fold_all = seen_frozen != thawed
     try:
         async with (
             money_lock(org_id),
             money_admission.admit(
-                money_admission.require_balance_orgs([org_id]), operation="reserve"),
+                money_admission.require_balance_orgs([org_id]), operation="reserve",
+                priority=not fold_all),
             money_session(session_maker()) as db,
         ):
             await ledger.reap_stale_holds(db, org_id=org_id)
@@ -413,7 +419,7 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
             # queued charge is applied and the balance read after that, not after one batch.
             result = await allowance.refill_allowance_in_transaction(
                 db, org_id, max(0, target - available), daily_cap_micro=daily_cap_micro,
-                fold_limit=0, fold_all=seen_frozen != thawed,
+                fold_limit=0, fold_all=fold_all,
                 counter_epoch=counter_epoch, fresh_add_micro=target, counter_micro=available,
                 current_team=functools.partial(_current_team, org_id), grow_to_micro=grow_to,
                 balance_percent=settings.money_allowance_refill_balance_percent,
@@ -423,6 +429,7 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
         _refill_turned_away.set(True)
         log.info("allowance_refill_admission_busy org_id=%s need=%s counter_before=%s",
                  org_id, need_micro, available)
+        team_backpressure.note_admission_timeout(org_id)
         return False
     if result.epoch != counter_epoch:
         # The counter read was built for another hold. Publishing this one replaces it, and
@@ -799,34 +806,57 @@ async def onto_balance(org_id: int, amount_micro: int) -> bool:
     Waits for the lease no longer than a call waits for a refill. False is a refusal, not a
     confirmed shortfall: the balance and the counter are read apart, and the lease, the store
     or the give-back may fail. Opens its own sessions: call it with none held."""
+    return (await onto_balance_or_short(org_id, amount_micro)).moved
+
+
+class Onto(NamedTuple):
+    """`onto_balance`'s answer, and whether the refusal is a confirmed shortfall (`short`): the
+    database alone said the money is not there, wherever it sits, and no counter was asked."""
+
+    moved: bool
+    short: bool = False
+
+
+async def still_short(org_id: int, amount_micro: int) -> bool:
+    """Whether the team's money, wherever it sits (`allowance.credit_bound`), is below
+    `amount_micro` now: one statement on its own session. False when it cannot be read."""
+    try:
+        async with session_maker() as db:
+            return await allowance.credit_bound(db, org_id) < amount_micro
+    except Exception:
+        log.warning("reading the credit bound of org %s failed", org_id, exc_info=True)
+        return False
+
+
+async def onto_balance_or_short(org_id: int, amount_micro: int) -> Onto:
     async with session_maker() as db:
         free = await allowance.unheld_free(db, org_id)
         if free >= amount_micro:
-            return True
+            return Onto(True)
         if not enabled_for(org_id) or await allowance.credit_bound(db, org_id) < amount_micro:
-            return False
+            return Onto(False, short=True)
     async with _team_lease(org_id) as lease:
         if lease != "acquired":
-            return False
+            return Onto(False)
         async with session_maker() as db:
             free = await allowance.unheld_free(db, org_id)
         if free >= amount_micro:
-            return True
+            return Onto(True)
         state = await _counter_state(org_id)
         if state is None or not state[1] or state[0] < amount_micro - free:
-            return False
+            return Onto(False)
         try:
             returned = await _give_back(org_id, state[1])
         except money_admission.AdmissionTimeout:
-            return False
+            return Onto(False)
         except Exception:
             # The call is refused as it would have been: never an error of the give-back's own.
             log.error("returning the allowance of org %s for the exact path failed", org_id,
                       exc_info=True)
-            return False
+            return Onto(False)
     if returned:
         log.info("allowance_given_back org_id=%s returned=%s", org_id, returned)
-    return free + returned >= amount_micro
+    return Onto(free + returned >= amount_micro)
 
 
 async def balance_for(org_id: int, shown_micro: int, need_micro: int) -> int:

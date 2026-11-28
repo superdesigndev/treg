@@ -93,9 +93,12 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "worker.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker catalog stats`; same reasoning as `worker.py`.
     "application/catalog_stats.py": {API},
+    # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.
+    "application/autotopup_watch.py": {"read_session_maker"},
     # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
     # across a Jev request.
     "application/review_judge.py": {API},
+    "application/compare_judge.py": {API},
     # Runs only inside `treg-worker reviews body-pilot`; same reasoning as `worker.py`. Reads only,
     # and no session is held across an archive read or a Jev request.
     "application/review_body_pilot.py": {API},
