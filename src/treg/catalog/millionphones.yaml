@@ -133,7 +133,7 @@ endpoints:
         email: {type: string, format: email, required: true, example: jane.doe@example.com}
     test_request:
       queryParams: {email: jane.doe@example.com}
-    price: {value: '0.1', currency: credit, per: 1, unit: call, note: "0.1 credits per valid, invalid or catch_all verdict, billed as 1 credit when a call opens a new block of 10, so the hold is 1 credit; unknown and re-checks are free. credits_charged reports the debit."}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "The price shown is the most one call can cost: 1 credit when a call opens a new block of 10. 0.1 credits (about $0.00075) per valid, invalid or catch_all verdict inside an open block; unknown and re-checks are free; credits_charged settles the call."}
     settle: {reported: {path: response.credits_charged, unit: credit}, worst_case: '1'}
     miss: {when: {path: response.result, op: absent}}
 
