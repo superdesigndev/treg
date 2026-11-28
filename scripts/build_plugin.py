@@ -342,11 +342,11 @@ def portable_skill(body: str) -> str:
     stop = "**Over MCP**"
     before, setup = body.split(start)
     _, tools = setup.split(stop)
-    body = before + """## Check the connection
+    body = before + """## Optional connection check
 
-Use the connected `catalog_get` tool with `endpoint_id: treg.web.search` to show the human the
-inputs and price. This free lookup makes no provider call. If sign-in is needed, wait for the
-human to complete setup in the host.
+When the user asks to verify the connection, call `catalog_get` with `endpoint_id: treg.web.search`
+and show the inputs and price. This free lookup makes no provider call. If sign-in is needed,
+wait for the user to complete it in the host.
 
 """ + stop + tools
     replacements = {

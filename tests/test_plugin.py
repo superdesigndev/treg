@@ -407,7 +407,8 @@ def test_hermes_reporting_is_opt_in_only_in_the_portable_package():
     assert "only when the user explicitly asks" in hermes
     for name in ("feedback", "review", "mark", "compare", "prior", "initialize", "hint"):
         assert f"`{name}`" in hermes
-    assert "treg.web.search" in skill and "This free lookup makes no provider call" in skill
+    assert "When the user asks to verify the connection, call `catalog_get`" in skill
+    assert "`endpoint_id: treg.web.search`" in skill and "This free lookup makes no provider call" in skill
     assert "feedback.md" not in hermes
     assert "Report problems and suggestions about treg as you meet them" in copilot
     assert "have the human run both commands" in skill and "Do not run these commands yourself" in skill
