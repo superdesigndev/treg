@@ -2046,10 +2046,12 @@ the allowance: the fold of its charge, settled at once; "Allowance"), each carry
 total, across dimensions double-counts, so every report names its key). `amount_micro` tracks the
 hold: estimate in flight, consumed figure at settle, deleted on release. Hence two deliberately
 separate reads: `tag_spent_since` (cap, counts in-flight work and errs toward refusing) and
-`tag_invoice_since` (invoice, settled rows only). Do not deduplicate them. The cap read sums a
-window of up to a month inside the reserve's money session, under the team's money admission
-lease; a heap fetch per row of a busy tag's month holds the lease long enough to turn every other
-reserve of the team into `money_admission_timeout`. `ix_tagspend_org_dim_val_created_amount`
+`tag_invoice_since` (invoice, settled rows only). Do not deduplicate them. The cap read runs
+inside the reserve's money session, under the team's money admission lease; a read that grows with
+a busy tag's month holds the lease long enough to turn every other reserve of the team into
+`money_admission_timeout`, and re-summing the month on every capped call was among the database's
+costliest statements. So the monthly window's closed days come from the rollup below, and the
+`TagSpend` part of the read is today plus what the rollup has not reached. `ix_tagspend_org_dim_val_created_amount`
 carries `amount_micro` and `settled`, so the `TagSpend` sums of both reads can be index-only
 scans. That covers only the `TagSpend` half of the cap read (its queued `CallCharge` sum is a
 separate aggregate), and it skips only heap pages vacuum has marked all-visible, so recently
@@ -2068,7 +2070,15 @@ sum and count of its **settled** `TagSpend` rows; `TagSpendRollupCursor` (one ro
 `[first_day, next_day)` are rolled up completely and no other day is. It is a cache of rows that no
 longer change, not a second authority: a settled row is stamped with its settle (or fold) instant,
 so nothing settled is written into a day that has ended, and an open hold's row is never rolled up.
-Nothing reads it yet.
+`tag_spent_since` reads the cursor, then in one statement: `TagSpend` before the rolled days, the
+rolled days from `TagSpendDay`, every **open hold's** row dated in the rolled days (correlated per
+hold of the team on `hold_id`, since an unsettled row lives exactly as long as its hold, and every
+close goes through `_claim_hold` with its tag rows; a join or `IN` lets a generic plan scan the
+rolled range instead), `TagSpend` from `next_day` on, and the queued charges. A run that rolls a day
+up between the cursor read and the statement leaves that day read from `TagSpend`, counted once. A
+window starting mid-day takes only whole days from the rollup. With no cursor, or a window the
+rollup does not reach (the daily cap: today is never rolled up), the read is the plain `TagSpend`
+sum. Invoices and `tag_calls_since` do not read the rollup.
 
 The worker rolls a day once it ended an hour ago (`GRACE`, far longer than any money transaction
 between stamping a row and committing it), reads it in hour slices over `TagSpend.created_at`, each
@@ -2079,7 +2089,8 @@ clears `TagSpendDay` with the team (it is in `ORG_ROWS_WITHOUT_FOREIGN_KEY`). Th
 at the first day of the current month; `--max-days` caps one run and the next resumes. Once a UTC
 day, after catching up, the last two rolled days are summed again and replaced where they differ,
 with a `tagspend rollup recheck differs` warning: a settled row that committed after its day was
-rolled up.
+rolled up is under-counted by the cap until then. If the cron stops, the cap reads the days after
+the cursor from `TagSpend` and only slows down; nothing it counts goes missing.
 
 **Tag caps are SOFT and must never be sold as hard.** A per-tag total is an aggregate, so concurrent
 calls can each read a compliant figure; overshoot is bounded by concurrency times the estimate, which

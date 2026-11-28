@@ -1,8 +1,10 @@
-"""The tag spend rollup (`treg-worker tagspend rollup`).
+"""The tag spend rollup (`treg-worker tagspend rollup`) and the cap read that uses it.
 
-What these pin: that only settled rows of days closed for the grace are rolled up, once; that a
-capped run resumes; that the recheck repairs a day a late row missed; and that a deleted team's
-rows stay out.
+What these pin: that the cap read (`tag_spent_since`) gives exactly what summing every tag row of the
+window gives, whatever the rollup holds, including open holds from rolled days, queued allowance
+charges and windows that start mid-day or before the rollup; that only settled rows of days closed
+for the grace are rolled up, once; that the recheck repairs a day a late row missed; and that a
+reserve still refuses at the cap across the day and month boundaries.
 """
 
 from __future__ import annotations
@@ -11,12 +13,19 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 
 from treg.application import tag_spend_rollup as rollup
+from treg.application.call import reserve as call_reserve
+from treg.application.call.intake import CallMeta
+from treg.application.call.types import ReservationFailed
+from treg.domain import money as ledger
 from treg.domain.governance import teams
 from treg.infra.db import reset_db, session_maker
-from treg.models import Org, TagSpend, TagSpendDay, TagSpendRollupCursor
+from treg.models import (
+    CallCharge, Hold, Membership, Org, TagBudget, TagSpend, TagSpendDay, TagSpendRollupCursor, User,
+)
+from treg.domain.identity.access import Caller
 
 NOW = datetime(2026, 10, 20, 12)
 MONTH = datetime(2026, 10, 1)
@@ -44,6 +53,22 @@ async def _add(*rows) -> None:
         await db.commit()
 
 
+async def _raw(org_id: int, since: datetime, val: str = "c1") -> int:
+    """The cap read before the rollup: every tag row of the window plus queued charges."""
+    async with session_maker() as db:
+        rows = (await db.execute(select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
+            TagSpend.org_id == org_id, TagSpend.dim == "customer", TagSpend.val == val,
+            TagSpend.created_at >= since))).scalar_one()
+        queued = (await db.execute(select(func.coalesce(func.sum(CallCharge.amount_micro), 0)).where(
+            *ledger._queued_tag(org_id, "customer", val)))).scalar_one()
+    return int(rows) + int(queued)
+
+
+async def _spent(org_id: int, since: datetime, val: str = "c1") -> int:
+    async with session_maker() as db:
+        return await ledger.tag_spent_since(db, org_id, "customer", val, since)
+
+
 async def _days(org_id: int) -> dict[str, tuple[int, int]]:
     async with session_maker() as db:
         rows = (await db.execute(select(TagSpendDay).where(TagSpendDay.org_id == org_id))).scalars().all()
@@ -54,6 +79,70 @@ async def _cursor() -> tuple[str, str] | None:
     async with session_maker() as db:
         state = await db.get(TagSpendRollupCursor, "tagspend")
         return None if state is None else (state.first_day, state.next_day)
+
+
+async def _month_of_rows(org_id: int, other: int) -> None:
+    """A month of a busy tag: settled spend every day, an open hold from an earlier day, a hold
+    opened today, rows of other values and teams that must stay out, and a queued charge."""
+    rows = []
+    for day in range(1, 21):
+        at = MONTH + timedelta(days=day - 1)
+        rows += [_row(org_id, at + timedelta(hours=1), 100 * day),
+                 _row(org_id, at + timedelta(hours=23, minutes=59), 7),
+                 _row(org_id, at + timedelta(hours=5), 1_000, val="c2"),
+                 _row(other, at + timedelta(hours=5), 50_000)]
+    async with session_maker() as db:
+        # An open hold from the 3rd: its row is not settled and must count at its estimate.
+        db.add(Hold(id="h-old", org_id=org_id, amount_micro=900, created_at=MONTH + timedelta(days=2)))
+        rows.append(_row(org_id, MONTH + timedelta(days=2, hours=3), 900, settled=False, hold="h-old"))
+        db.add(Hold(id="h-today", org_id=org_id, amount_micro=40, created_at=NOW))
+        rows.append(_row(org_id, NOW, 40, settled=False, hold="h-today"))
+        # A queued allowance charge for the tag, its rows still to be written by the fold.
+        db.add(CallCharge(call_id="q1", org_id=org_id, amount_micro=333, endpoint_id="e",
+                          meta={"tags": {"customer": "c1"}}))
+        db.add_all(rows)
+        await db.commit()
+
+
+SINCES = [MONTH, MONTH + timedelta(days=4), MONTH + timedelta(days=2, hours=6), NOW.replace(hour=0),
+          MONTH - timedelta(days=30), NOW - timedelta(hours=1), datetime(2000, 1, 1)]
+
+
+async def test_the_cap_read_equals_the_whole_sum_whatever_the_rollup_holds(orgs):
+    org_id, other = orgs
+    await _month_of_rows(org_id, other)
+    expected = {since: await _raw(org_id, since) for since in SINCES}
+    # Nothing rolled up yet, part of the month, all of it.
+    assert {since: await _spent(org_id, since) for since in SINCES} == expected
+    await rollup.refresh(session_maker, now=MONTH + timedelta(days=9, hours=2), max_days=40)
+    assert await _cursor() == ("2026-10-01", "2026-10-10")
+    assert {since: await _spent(org_id, since) for since in SINCES} == expected
+    await rollup.refresh(session_maker, now=NOW, max_days=40)
+    assert await _cursor() == ("2026-10-01", "2026-10-20")
+    assert {since: await _spent(org_id, since) for since in SINCES} == expected
+    assert {since: await _spent(org_id, since, "c2") for since in SINCES} == {
+        since: await _raw(org_id, since, "c2") for since in SINCES}
+    # The open hold from a rolled day is what the cap counts until it settles.
+    assert await _spent(org_id, MONTH) == await _raw(org_id, MONTH) and "2026-10-03/c1" in await _days(org_id)
+    assert (await _days(org_id))["2026-10-03/c1"] == (300 + 7, 2)
+
+
+async def test_settling_or_releasing_an_old_hold_moves_its_money_out_of_the_rolled_days(orgs):
+    org_id, other = orgs
+    await _month_of_rows(org_id, other)
+    await rollup.refresh(session_maker, now=NOW, max_days=40)
+    before = await _spent(org_id, MONTH)
+    async with session_maker() as db:
+        await db.execute(update(TagSpend).where(TagSpend.hold_id == "h-old").values(
+            amount_micro=600, settled=True, created_at=NOW))
+        await db.execute(Hold.__table__.delete().where(Hold.id == "h-old"))
+        await db.commit()
+    assert await _spent(org_id, MONTH) == before - 300 == await _raw(org_id, MONTH)
+    async with session_maker() as db:
+        await db.execute(TagSpend.__table__.delete().where(TagSpend.hold_id == "h-today"))
+        await db.execute(Hold.__table__.delete().where(Hold.id == "h-today"))
+        await db.commit()
+    assert await _spent(org_id, MONTH) == before - 340 == await _raw(org_id, MONTH)
 
 
 async def test_only_settled_rows_of_days_closed_for_the_grace_are_rolled_up(orgs):
@@ -89,11 +178,12 @@ async def test_the_recheck_replaces_a_day_a_late_row_missed(orgs, caplog):
     await rollup.refresh(session_maker, now=MONTH + timedelta(days=1, hours=2))
     # A settled row stamped on the 1st that committed after the 1st was rolled up.
     await _add(_row(org_id, MONTH + timedelta(hours=23, minutes=59, seconds=59), 5))
+    assert await _spent(org_id, MONTH) == 10  # low by the late row until the recheck
     got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=2, hours=2))
     assert got["rechecked"] == [{"day": "2026-10-01", "org_id": org_id, "dim": "customer",
                                  "rolled": (10, 1), "recounted": (15, 2)}]
     assert "recheck differs" in caplog.text
-    assert await _days(org_id) == {"2026-10-01/c1": (15, 2)}
+    assert await _spent(org_id, MONTH) == 15 == await _raw(org_id, MONTH)
     # Once a day.
     assert (await rollup.refresh(session_maker, now=MONTH + timedelta(days=2, hours=3)))["rechecked"] == []
 
@@ -111,3 +201,100 @@ async def test_a_deleted_team_gets_no_rollup_rows_and_its_rows_go_with_it(orgs):
     await _add(_row(other, MONTH + timedelta(days=1, hours=1), 10))
     await rollup.refresh(session_maker, now=MONTH + timedelta(days=2, hours=2))
     assert await _days(other) == {} and "2026-10-02/c1" not in await _days(org_id)
+
+
+# ---- the cap at the reserve ---------------------------------------------------------------------
+async def _caller(org_id: int) -> Caller:
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        user = User(email=f"{uuid4().hex}@example.invalid")
+        db.add(user)
+        await db.flush()
+        membership = Membership(user_id=user.id, org_id=org_id, role="owner", token_hash=uuid4().hex)
+        db.add(membership)
+        await db.commit()
+        for row in (org, user, membership):
+            await db.refresh(row)
+            db.expunge(row)
+        return Caller(membership, user, org, None)
+
+
+async def _check(caller: Caller, add: int) -> dict | None:
+    async with session_maker() as db:
+        try:
+            await call_reserve._enforce_tag_budgets(caller, CallMeta(tags={"customer": "c1"}), db,
+                                                    add_micro=add)
+        except ReservationFailed as exc:
+            return exc.detail
+    return None
+
+
+async def _budget(org_id: int, **caps) -> None:
+    async with session_maker() as db:
+        await db.execute(TagBudget.__table__.delete().where(TagBudget.org_id == org_id))
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", auto=False, **caps))
+        await db.commit()
+
+
+async def _clock(monkeypatch, today: datetime) -> None:
+    monkeypatch.setattr(call_reserve, "_day_start_utc", lambda: today.replace(hour=0, minute=0))
+    monkeypatch.setattr(call_reserve, "_month_start_utc", lambda: today.replace(day=1, hour=0, minute=0))
+
+
+async def test_the_monthly_cap_refuses_on_rolled_days_open_holds_and_queued_charges(orgs, monkeypatch):
+    """Just past midnight of the 20th: the 1st to the 18th are rolled up, the 19th is still in the
+    grace and read from the tag rows."""
+    org_id, other = orgs
+    today = datetime(2026, 10, 20, 0, 30)
+    await _clock(monkeypatch, today)
+    await _month_of_rows(org_id, other)
+    assert (await rollup.refresh(session_maker, now=today))["next_day"] == "2026-10-19"
+    spent = await _raw(org_id, MONTH)
+    assert spent == await _spent(org_id, MONTH)
+    await _budget(org_id, monthly_cap_micro=spent + 100)
+    caller = await _caller(org_id)
+    assert await _check(caller, 100) is None
+    refused = await _check(caller, 101)
+    assert refused["error"] == "tag_spend_cap_reached" and refused["period"] == "month"
+    assert refused["spent_micro"] == spent
+    # The queued charge and the open hold from a rolled day are part of what refused.
+    async with session_maker() as db:
+        await db.execute(CallCharge.__table__.delete().where(CallCharge.call_id == "q1"))
+        await db.commit()
+    assert await _check(caller, 100 + 333) is None
+    assert (await _check(caller, 101 + 333))["spent_micro"] == spent - 333
+    async with session_maker() as db:  # the old hold is released
+        await db.execute(TagSpend.__table__.delete().where(TagSpend.hold_id == "h-old"))
+        await db.execute(Hold.__table__.delete().where(Hold.id == "h-old"))
+        await db.commit()
+    assert await _check(caller, 100 + 333 + 900) is None
+    assert (await _check(caller, 101 + 333 + 900))["spent_micro"] == spent - 333 - 900
+
+
+async def test_a_new_month_starts_from_zero_but_still_counts_queued_charges(orgs, monkeypatch):
+    org_id, other = orgs
+    today = datetime(2026, 11, 1, 2)
+    await _clock(monkeypatch, today)
+    await _month_of_rows(org_id, other)
+    await rollup.refresh(session_maker, now=NOW)  # the first run, in October
+    await rollup.refresh(session_maker, now=today)
+    assert await _cursor() == ("2026-10-01", "2026-11-01")
+    november = today.replace(hour=0)
+    assert await _spent(org_id, november) == await _raw(org_id, november) == 333
+    await _budget(org_id, monthly_cap_micro=333)
+    caller = await _caller(org_id)
+    refused = await _check(caller, 1)
+    assert refused["period"] == "month" and refused["spent_micro"] == 333
+
+
+async def test_the_daily_cap_reads_today_from_the_tag_rows(orgs, monkeypatch):
+    org_id, other = orgs
+    today = NOW.replace(hour=0)
+    await _clock(monkeypatch, NOW)
+    await _month_of_rows(org_id, other)
+    await rollup.refresh(session_maker, now=NOW)
+    spent_today = await _raw(org_id, today)
+    assert spent_today == await _spent(org_id, today) == 2_000 + 7 + 40 + 333
+    await _budget(org_id, daily_cap_micro=spent_today)
+    refused = await _check(await _caller(org_id), 1)
+    assert refused["period"] == "day" and refused["spent_micro"] == spent_today
