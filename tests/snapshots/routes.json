@@ -361,6 +361,66 @@
     "methods": [
       "POST"
     ],
+    "name": "submit_mark",
+    "path": "/marks"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_marks",
+    "path": "/admin/marks"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "next_comparison",
+    "path": "/comparisons/next"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "submit_comparison",
+    "path": "/comparisons"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "cli_events",
+    "path": "/cli/events"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "cli_latest",
+    "path": "/cli/latest"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "cli_latest_download",
+    "path": "/cli/latest/{platform}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
     "name": "publish_hub_tool",
     "path": "/hub/tools"
   },
@@ -509,6 +569,23 @@
     ],
     "name": "auth_github_callback",
     "path": "/auth/github/callback"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "auth_social_check_page",
+    "path": "/auth/social/check"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "auth_social_check",
+    "path": "/auth/social/check"
   },
   {
     "kind": "APIRoute",
@@ -735,6 +812,32 @@
       "GET",
       "HEAD"
     ],
+    "name": "install_ps1",
+    "path": "/install.ps1"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "install_sh_linked",
+    "path": "/i/{code}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "ad_link_mint",
+    "path": "/i"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "selfhost_sh",
     "path": "/selfhost.sh"
   },
@@ -834,6 +937,78 @@
       "GET",
       "HEAD"
     ],
+    "name": "web_access_skill_md",
+    "path": "/skills/web-access/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "recruit_skill_md",
+    "path": "/skills/recruit/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "follower_analysis_skill_md",
+    "path": "/skills/follower-analysis/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "doomscroll_skill_md",
+    "path": "/skills/doomscroll/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "jev_memory_skill_md",
+    "path": "/skills/jev-memory/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rea_growth_skill_md",
+    "path": "/skills/rea-growth/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rea_marketing_skill_md",
+    "path": "/skills/rea-marketing/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_ugc_video_skill_md",
+    "path": "/skills/ai-ugc-video/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "feedback_md",
     "path": "/feedback.md"
   },
@@ -906,6 +1081,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "claude_plugin_page",
+    "path": "/plugins/claude"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "sheets_page",
+    "path": "/sheets"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "agent_setup_js",
     "path": "/agent-setup.js"
   },
@@ -915,8 +1108,17 @@
       "GET",
       "HEAD"
     ],
-    "name": "adtrack_js",
-    "path": "/adtrack.js"
+    "name": "click_id_js",
+    "path": "/click-id.js"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "captcha_js",
+    "path": "/captcha.js"
   },
   {
     "kind": "APIRoute",
@@ -987,6 +1189,69 @@
       "GET",
       "HEAD"
     ],
+    "name": "aigc_page",
+    "path": "/aigc"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "aeo_page",
+    "path": "/aeo"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rea_growth_page",
+    "path": "/rea-growth"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rea_marketing_page",
+    "path": "/rea-marketing"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "social_search_page",
+    "path": "/social"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rea_growth_md",
+    "path": "/rea-growth.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "showcase_page",
+    "path": "/showcase"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "people_search_page",
     "path": "/people-search"
   },
@@ -996,8 +1261,106 @@
       "GET",
       "HEAD"
     ],
+    "name": "start_page",
+    "path": "/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "leads_signals_page",
     "path": "/leads-signals"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "jobs_api_page",
+    "path": "/jobs-api"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "recruit_page",
+    "path": "/recruit"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "web_access_page",
+    "path": "/web-access"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "doomscroll_page",
+    "path": "/doomscroll"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "gtm_engineering_page",
+    "path": "/gtm-engineering"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "gtm_engineering_md",
+    "path": "/gtm-engineering.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "follower_analysis_page",
+    "path": "/follower-analysis"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "follower_board_json",
+    "path": "/follower-analysis/board.json"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "follower_board_entry",
+    "path": "/follower-analysis/board/{handle}.json"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "follower_board_save",
+    "path": "/follower-analysis/board"
   },
   {
     "kind": "APIRoute",
@@ -1042,6 +1405,24 @@
     ],
     "name": "blog_people_search_bench",
     "path": "/blog/people-search-bench"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "blog_security_incident_2026_10_23",
+    "path": "/blog/security-incident-2026-10-23"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "blog_jobspipe_and_treg",
+    "path": "/blog/jobspipe-and-treg"
   },
   {
     "kind": "APIRoute",
@@ -1118,6 +1499,15 @@
       "HEAD"
     ],
     "name": "oauth_protected_resource",
+    "path": "/.well-known/oauth-protected-resource/mcp/"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "oauth_protected_resource",
     "path": "/.well-known/oauth-protected-resource/mcp"
   },
   {
@@ -1128,6 +1518,15 @@
     ],
     "name": "oauth_protected_resource",
     "path": "/.well-known/oauth-protected-resource"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "oauth_protected_resource_v2",
+    "path": "/.well-known/oauth-protected-resource/mcp/v2/"
   },
   {
     "kind": "APIRoute",
@@ -1191,6 +1590,42 @@
     ],
     "name": "well_known_lead_signals_md",
     "path": "/.well-known/skills/lead-signals/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "well_known_web_access_md",
+    "path": "/.well-known/skills/web-access/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "well_known_recruit_md",
+    "path": "/.well-known/skills/recruit/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "well_known_doomscroll_md",
+    "path": "/.well-known/skills/doomscroll/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "well_known_follower_analysis_md",
+    "path": "/.well-known/skills/follower-analysis/SKILL.md"
   },
   {
     "kind": "APIRoute",
@@ -1292,14 +1727,6 @@
     "methods": [
       "POST"
     ],
-    "name": "register_user",
-    "path": "/users"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "POST"
-    ],
     "name": "create_org",
     "path": "/orgs"
   },
@@ -1326,8 +1753,26 @@
       "GET",
       "HEAD"
     ],
+    "name": "vendor_console_me",
+    "path": "/vendor-console/me"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "list_orgs",
     "path": "/orgs"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "home",
+    "path": "/home"
   },
   {
     "kind": "APIRoute",
@@ -1383,61 +1828,8 @@
     "methods": [
       "POST"
     ],
-    "name": "demo_sandbox_mint",
-    "path": "/demo/sandbox"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "demo_sandbox_live",
-    "path": "/demo/sandbox/live"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "POST"
-    ],
-    "name": "stripe_webhook",
-    "path": "/stripe/webhook"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "landing_stripe_feed",
-    "path": "/landing/stripe-feed"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "demo_sandbox_skill",
-    "path": "/demo/sandbox/skill"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "skill_samples",
-    "path": "/skills/samples"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "skill_install",
-    "path": "/skills/{name}/install.sh"
+    "name": "onboard_team",
+    "path": "/onboard/team"
   },
   {
     "kind": "APIRoute",
@@ -1495,8 +1887,26 @@
       "GET",
       "HEAD"
     ],
+    "name": "list_admins",
+    "path": "/orgs/{org_id}/admins"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "org_usage",
     "path": "/orgs/{org_id}/usage"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "usage_spend",
+    "path": "/orgs/{org_id}/usage/spend"
   },
   {
     "kind": "APIRoute",
@@ -1653,10 +2063,136 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "sso_status",
+    "path": "/orgs/{org_id}/sso"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "sso_domains",
+    "path": "/orgs/{org_id}/sso/domains"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "sso_blocked_members",
+    "path": "/orgs/{org_id}/sso/blocked"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "sso_restore_member",
+    "path": "/orgs/{org_id}/sso/blocked/{user_id}/restore"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "sso_checkout",
+    "path": "/orgs/{org_id}/sso/checkout"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "sso_setup",
+    "path": "/orgs/{org_id}/sso/setup/{intent}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "sso_invite_it",
+    "path": "/orgs/{org_id}/sso/invite-it"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "sso_idp_start",
+    "path": "/auth/sso/idp/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "sso_start",
+    "path": "/auth/sso/{org_slug}/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "sso_discover",
+    "path": "/auth/sso/discover"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "sso_callback",
+    "path": "/auth/sso/callback"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "sso_enforce",
+    "path": "/orgs/{org_id}/sso/enforce"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "sso_cancel",
+    "path": "/orgs/{org_id}/sso/cancel"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "sso_workos_webhook",
+    "path": "/auth/sso/workos/webhook"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "PATCH"
     ],
     "name": "set_member_cap",
     "path": "/orgs/{org_id}/members/{user_id}/cap"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PATCH"
+    ],
+    "name": "set_member_spend_cap",
+    "path": "/orgs/{org_id}/members/{user_id}/spend-cap"
   },
   {
     "kind": "APIRoute",
@@ -1743,6 +2279,24 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "agent_connection",
+    "path": "/orgs/{org_id}/agents/{user_id}/connection"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "team_first_call",
+    "path": "/orgs/{org_id}/first-call"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "POST"
     ],
     "name": "agent_checkin",
@@ -1773,6 +2327,15 @@
     ],
     "name": "list_api_keys",
     "path": "/orgs/{org_id}/api-keys"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "api_key_spend",
+    "path": "/orgs/{org_id}/api-keys/spend"
   },
   {
     "kind": "APIRoute",
@@ -2287,8 +2850,35 @@
       "GET",
       "HEAD"
     ],
+    "name": "admin_share",
+    "path": "/admin/share"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_shadow",
+    "path": "/admin/shadow"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "admin_calls",
     "path": "/admin/calls"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_daily",
+    "path": "/admin/daily"
   },
   {
     "kind": "APIRoute",
@@ -2316,6 +2906,32 @@
     ],
     "name": "admin_kv",
     "path": "/admin/kv"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_referral_user_by_email",
+    "path": "/admin/referrals/users"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_referral_user",
+    "path": "/admin/referrals/users/{user_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PUT"
+    ],
+    "name": "admin_set_referral_affiliate",
+    "path": "/admin/referrals/users/{user_id}/affiliate"
   },
   {
     "kind": "APIRoute",
@@ -2472,6 +3088,15 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "agent_payment_credit",
+    "path": "/agentpay/credit"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "DELETE",
       "GET",
       "HEAD",
@@ -2482,6 +3107,64 @@
     ],
     "name": "call_catalog_endpoint",
     "path": "/catalog/call/{rest:path}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE",
+      "GET",
+      "HEAD",
+      "OPTIONS",
+      "PATCH",
+      "POST",
+      "PUT"
+    ],
+    "name": "table_tool",
+    "path": "/table/{rest:path}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "table_columns",
+    "path": "/table-columns/{tool_id:path}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "table_account",
+    "path": "/table-account"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "task_submission",
+    "path": "/tasks/{call_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "task_look",
+    "path": "/tasks/{call_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "activity_feed",
+    "path": "/activity"
   },
   {
     "kind": "APIRoute",
@@ -2642,6 +3325,356 @@
     ],
     "name": "arena_verification_start",
     "path": "/arena/runs/{run_id}/attempts/{attempt_id}/verification/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "web_arena_page",
+    "path": "/web-arena"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "web_arena_old_leaderboard",
+    "path": "/web-arena/leaderboard"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "web_arena_asset",
+    "path": "/web-arena/{asset}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "web_arena_tasks",
+    "path": "/web-arena/api/tasks"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "web_arena_leaderboard",
+    "path": "/web-arena/api/leaderboard"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "web_arena_quote",
+    "path": "/web-arena/api/quotes"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "web_arena_start",
+    "path": "/web-arena/api/runs/{run_id}/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "web_arena_history",
+    "path": "/web-arena/api/runs"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "web_arena_run",
+    "path": "/web-arena/api/runs/{run_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "web_arena_cancel",
+    "path": "/web-arena/api/runs/{run_id}/cancel"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "web_arena_rating",
+    "path": "/web-arena/api/runs/{run_id}/attempts/{attempt_id}/rating"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "showcase_leaderboard",
+    "path": "/showcase/leaderboard"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "showcase_my_votes",
+    "path": "/showcase/votes/me"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "showcase_vote",
+    "path": "/showcase/vote"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "showcase_my_teams",
+    "path": "/showcase/my-teams"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "showcase_team_apps",
+    "path": "/showcase/teams/{org_id}/apps"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "showcase_apply",
+    "path": "/showcase/teams/{org_id}/apps"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PATCH"
+    ],
+    "name": "showcase_edit",
+    "path": "/showcase/apps/{app_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "showcase_withdraw",
+    "path": "/showcase/apps/{app_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "showcase_team_keys",
+    "path": "/showcase/teams/{org_id}/keys"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PUT"
+    ],
+    "name": "showcase_set_usage",
+    "path": "/showcase/apps/{app_id}/usage"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "showcase_remove",
+    "path": "/showcase/apps/{app_id}/remove"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "staff_queue",
+    "path": "/admin/showcase/apps"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "staff_app",
+    "path": "/admin/showcase/apps/{app_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "staff_approve",
+    "path": "/admin/showcase/apps/{app_id}/approve"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "staff_reject",
+    "path": "/admin/showcase/apps/{app_id}/reject"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "staff_hide",
+    "path": "/admin/showcase/apps/{app_id}/hide"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PATCH"
+    ],
+    "name": "staff_edit",
+    "path": "/admin/showcase/apps/{app_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "staff_create",
+    "path": "/admin/showcase/teams/{org_id}/apps"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "staff_team",
+    "path": "/admin/showcase/teams/{org_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "staff_upload",
+    "path": "/admin/images/{kind}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "staff_staged_image",
+    "path": "/admin/images/staging/{key:path}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rankings_page",
+    "path": "/rankings"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rankings_board",
+    "path": "/rankings/data/{board}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "compare_hub",
+    "path": "/compare"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "compare_page",
+    "path": "/compare/{slug}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "upload_image",
+    "path": "/images/{kind}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "staged_image",
+    "path": "/images/staging/{key:path}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "public_image",
+    "path": "/media-files/{key:path}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PUT"
+    ],
+    "name": "set_my_avatar",
+    "path": "/me/avatar"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PUT"
+    ],
+    "name": "set_team_avatar",
+    "path": "/orgs/{org_id}/avatar"
   },
   {
     "kind": "APIRoute",

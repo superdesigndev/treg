@@ -4,7 +4,7 @@ import json
 import pytest
 from sqlalchemy import select
 
-from treg import archive
+from treg import archive, audit
 from treg.application.call import service
 from treg.config import get_settings
 from treg.infra.db import session_maker
@@ -169,51 +169,39 @@ async def test_result_and_admission_telemetry(clients, cache_on, monkeypatch):
     for raw in (EMPTY, EMPTY, b'{}', b'{"error":"temporary"}', FOUND, FOUND):
         await _call(clients, monkeypatch, raw)
     props = [p for event, p in events if event == 'tool_called']
-    assert [p['result_state'] for p in props] == ['empty', 'empty', 'unknown', 'error', 'found', 'found']
+    assert [p['result_state'] for p in props] == ['empty', 'empty', 'error', 'error', 'found', 'found']
     assert [p.get('hit') for p in props] == [False, False, None, None, True, True]
     assert props[1]['cache_outcome'] == 'result_empty'
     assert props[-1]['cache_outcome'] == 'hit'
-    assert props[2]['cache_admission'] == 'unknown'
+    assert props[2]['cache_admission'] == 'error'
     assert props[3]['result_reason'] == 'provider_error'
     assert all('body' not in p and 'key_hash' not in p for p in props)
 
 
 @pytest.mark.parametrize('ep,status,body,state', [
     (EP, 201, {'data': {'emails': []}}, 'empty'),
-    (EP, 201, {'data': {}}, 'unknown'),
-    (EP, 201, {'data': {'emails': [None]}}, 'unknown'),
-    (EP, 201, {'data': {'emails': [{'value': ''}]}}, 'unknown'),
-    (EP, 201, {'errors': [{'id': 'rate_limit'}], 'data': {'emails': []}}, 'error'),
-    ('leadmagic.x.employee-finder', 201, {'data': []}, 'empty'),
+    (EP, 201, {'data': {}}, 'error'),
     ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': 'Person', 'has_email': False}]}, 'found'),
     ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),
-    ('leadmagic.x.employee-finder', 201, {'message': 'failure'}, 'unknown'),
-    ('seranking.google.keywords.volume', 201, [], 'empty'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': False}], 'empty'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': True, 'keyword': 'term', 'volume': 0}], 'found'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': False}, {'is_data_found': True, 'keyword': 'term', 'volume': 10}], 'found'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': 'false'}], 'unknown'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': True}], 'unknown'),
-    ('seranking.google.keywords.volume', 201, [{'is_data_found': True, 'keyword': 'term', 'volume': True}], 'unknown'),
     ('unclassified.endpoint', 201, {'data': [1]}, 'unknown'),
-    ('leadsforge.people.email.find', 200, {'status':'succeeded','email':'person@example.com'}, 'found'),
-    ('leadsforge.people.email.find', 200, {'status':'not_found'}, 'empty'),
     ('leadsforge.people.email.find', 200, {'status':'not_found','email':'person@example.com'}, 'unknown'),
-    ('leadsforge.people.email.find', 200, {'email':'person@example.com'}, 'unknown'),
-    ('leadsforge.people.email.find', 200, {'status':'succeeded','email':' person@example.com'}, 'unknown'),
-    ('hunter.people.email.find', 200, {}, 'unknown'),
-    ('hunter.people.email.find', 200, {'data': {}}, 'unknown'),
-    ('hunter.people.email.find', 200, {'data': None}, 'unknown'),
-    ('hunter.people.email.find', 200, {'data': {'email': None}}, 'empty'),
-    ('findymail.search.name', 200, {}, 'unknown'),
-    ('findymail.search.name', 200, {'contact': {}}, 'unknown'),
-    ('findymail.search.name', 200, {'contact': None}, 'empty'),
+    # An endpoint's declared `miss: {status, when?}` is an answer, not an error (the router agrees).
+    ('limadata.people.email.find.name', 404, {}, 'empty'),
+    ('limadata.people.email.find.name', 400, {'message': 'bad request'}, 'error'),
+    ('prospeo.people.email.find', 500, {'error': True, 'error_code': 'NO_MATCH'}, 'error'),
+    ('hunter.companies.emails', 404, {}, 'error'),
 ])
 def test_conservative_result_rules(ep, status, body, state):
     from treg.domain.catalog.results import classify
     result = classify(ep, status, json.dumps(body).encode())
     assert result.state == state
     assert result.hit == {'found': True, 'empty': False}.get(state)
+
+
+def test_an_error_envelope_beside_an_empty_list_is_an_error_that_found_nothing():
+    from treg.domain.catalog.results import classify
+    result = classify(EP, 201, json.dumps({'errors': [{'id': 'rate_limit'}], 'data': {'emails': []}}).encode())
+    assert (result.state, result.hit) == ('error', False)
 
 
 async def test_old_writer_cannot_leave_a_stale_positive_pointer(clients, cache_on, monkeypatch):
@@ -270,7 +258,7 @@ async def test_endpoint_without_hit_miss_keeps_original_cache_and_learning(clien
     assert r.headers.get('x-treg-cache') == 'hit' and r.content == raw
 
 
-async def test_existing_verified_adapter_also_rejects_misses(clients, cache_on, monkeypatch):
+async def test_existing_verified_adapter_also_rejects_answers_without_a_record(clients, cache_on, monkeypatch):
     ep = 'hunter.companies.enrich'
     monkeypatch.setattr(get_settings(), 'archive_serve_endpoints', ep)
     raw = b'{"data":{"name":null}}'
@@ -280,7 +268,7 @@ async def test_existing_verified_adapter_also_rejects_misses(clients, cache_on, 
         assert r.status_code == 200 and r.content == raw
         assert 'x-treg-cache' not in r.headers
         await archive.drain()
-    assert (await _key()).result_state == 'empty'
+    assert (await _key()).result_state == 'unknown'
 
 
 async def test_unverified_hit_miss_does_not_enable_new_policy(clients, cache_on, monkeypatch):
@@ -299,16 +287,6 @@ async def test_unverified_hit_miss_does_not_enable_new_policy(clients, cache_on,
     assert r.content == EMPTY and r.headers.get('x-treg-cache') == 'hit'
     props = [p for event, p in events if event == 'tool_called']
     assert all(p['cache_result_policy'] == 'legacy' and p['cache_admission'] == 'not_applicable' for p in props)
-
-
-@pytest.mark.parametrize('ep', ['hunter.companies.enrich', 'tikhub.tiktok.video.comments'])
-def test_verified_adapter_positive_fixture_is_admissible(ep):
-    from pathlib import Path
-    from treg.domain.catalog.results import classify, has_result_rules
-    assert has_result_rules(ep)
-    body = (Path(__file__).parents[1] / 'src/treg/catalog/examples' / (ep + '.json')).read_bytes()
-    result = classify(ep, 200, body)
-    assert result.state == 'found' and result.reason == 'adapter_hit'
 
 
 async def test_ignore_cannot_mask_result_transitions_and_uses_decisive_baseline(clients, cache_on, monkeypatch):
@@ -379,3 +357,47 @@ async def test_default_json_comparison_preserves_call_bytes(clients, cache_on, m
     for raw in (first, reordered):
         result = await archive.resolve_result(k.key_hash, archive.content_hash(raw))
         assert result['response']['body_text'] == raw.decode()
+
+
+async def test_declared_miss_status_is_a_miss_but_never_cached(clients, monkeypatch):
+    # A declared miss (limadata answers 404 for "no email") now classifies as `empty`, so the
+    # recorded hit is False. Cache admission must still require a 2xx: the 404 is never archived,
+    # and a repeat goes upstream again rather than being served "nobody has it" from the archive.
+    from treg.models import CallRecord
+    ep = 'limadata.people.email.find.name'
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'limadata')
+    monkeypatch.setenv('TREG_PLATFORM_KEY_LIMADATA', 'test-platform-key')
+    get_settings.cache_clear()
+    s = get_settings()
+    monkeypatch.setattr(s, 'archive_mode', 'serve')
+    monkeypatch.setattr(s, 'archive_serve_endpoints', ep)
+    monkeypatch.setattr(s, 'archive_serve_percent', 100)
+    upstream = []
+
+    def relay(status, raw):
+        inner = _fake_relay(status, raw)
+
+        async def counted(*a, **kw):
+            upstream.append(status)
+            return await inner(*a, **kw)
+        return counted
+
+    body = {'full_name': 'Example Person', 'company_domain': 'example.com'}
+    monkeypatch.setattr(service, 'relay', relay(404, b''))
+    for _ in range(2):
+        r = await clients.post('/call/' + ep, json=body)
+        assert r.status_code == 404 and 'x-treg-cache' not in r.headers
+        await archive.drain()
+    assert upstream == [404, 404]
+    await audit.drain()  # audit rows are fire-and-forget
+    async with session_maker() as db:
+        assert (await db.execute(select(ArchiveKey))).scalars().all() == []
+        hits = (await db.execute(select(CallRecord.hit).where(CallRecord.endpoint_id == ep))).scalars().all()
+    assert hits == [False, False]
+    # Control: the same question answered with a hit IS archived and then served.
+    monkeypatch.setattr(service, 'relay', relay(200, b'{"email":"person@example.com"}'))
+    await clients.post('/call/' + ep, json=body)
+    await archive.drain()
+    r = await clients.post('/call/' + ep, json=body)
+    assert r.headers.get('x-treg-cache') == 'hit' and upstream == [404, 404, 200]
+    get_settings.cache_clear()

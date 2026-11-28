@@ -25,8 +25,8 @@ endpoints:
         search_type: {type: string, required: true, enum: [web], example: web}
         max_results: {type: integer, required: false, default: 10, min: 1, max: 20, example: 1}
         country: {type: string, required: false, example: US}
-        search_domain_filter: {type: "array[string]", required: false, maxItems: 20}
-        search_language_filter: {type: "array[string]", required: false, maxItems: 10}
+        search_domain_filter: {type: array, items: {type: string}, required: false, maxItems: 20}
+        search_language_filter: {type: array, items: {type: string}, required: false, maxItems: 10}
         search_context_size: {type: string, required: false, enum: [low, medium, high]}
       note: "One successful request costs $0.005, including a no-result response. This row accepts one query; a raw own-key tool can use the full upstream API."
     test_request: {body: {query: "IANA reserved example domains", search_type: web, max_results: 3}}
@@ -41,6 +41,7 @@ endpoints:
       confidence: verified
       note: "Search bills each successful POST once, including a no-result response; there are no token charges."
     verified: '2026-09-29'
+    added: '2026-09-29'
     docs_url: https://docs.perplexity.ai/docs/search/quickstart
     example_response: examples/perplexity.web.search.json
 
@@ -61,8 +62,8 @@ endpoints:
         search_type: {type: string, required: true, enum: [fast], example: fast}
         max_results: {type: integer, required: false, default: 10, min: 1, max: 20, example: 1}
         country: {type: string, required: false, example: US}
-        search_domain_filter: {type: "array[string]", required: false, maxItems: 20}
-        search_language_filter: {type: "array[string]", required: false, maxItems: 10}
+        search_domain_filter: {type: array, items: {type: string}, required: false, maxItems: 20}
+        search_language_filter: {type: array, items: {type: string}, required: false, maxItems: 10}
         search_context_size: {type: string, required: false, enum: [low, medium, high]}
       note: "Use standard Search for rare, difficult or ambiguous questions. Fast Search has the same response shape and costs $0.001 per successful request."
     test_request: {body: {query: "IANA reserved example domains", search_type: fast, max_results: 3}}
@@ -77,6 +78,7 @@ endpoints:
       confidence: verified
       note: "Fast Search bills each successful POST once; there are no token charges."
     verified: '2026-09-29'
+    added: '2026-09-29'
     docs_url: https://docs.perplexity.ai/docs/search/fast-search
     example_response: examples/perplexity.web.search.fast.json
 
@@ -96,10 +98,9 @@ endpoints:
         preset: {type: string, required: true, enum: [fast], example: fast}
         input: {type: string, required: true, example: "What is example.com used for?"}
         max_steps: {type: integer, required: true, enum: [1], example: 1}
-        max_tool_calls: {type: integer, required: true, enum: [1], example: 1}
         max_output_tokens: {type: integer, required: true, min: 1, max: 512, example: 160}
-      note: "The $0.01 hold is an estimate, not a price cap; successful responses settle the reported usage.cost.total_cost. The curated tool limits steps, tool calls and output tokens. Use your own raw tool for other models, tools or streaming."
-    test_request: {body: {preset: fast, input: "What is example.com used for? Answer in one sentence with a citation.", max_steps: 1, max_tool_calls: 1, max_output_tokens: 160}}
+      note: "The $0.01 hold is an estimate; the reported usage.cost.total_cost can exceed it. This tool limits steps and output tokens. Use your own raw tool for other models, tools or streaming."
+    test_request: {body: {preset: fast, input: "What is example.com used for? Answer in one sentence with a citation.", max_steps: 1, max_output_tokens: 160}}
     cost:
       type: per_call
       value: 0.01
@@ -114,6 +115,7 @@ endpoints:
       confidence: verified
       note: "Variable token and tool charge. A bounded live request reported $0.00125, including one $0.001 Fast Search invocation."
     verified: '2026-09-29'
+    added: '2026-09-29'
     docs_url: https://docs.perplexity.ai/docs/agent-api/quickstart
     example_response: examples/perplexity.web.answer.fast.json
 
@@ -133,10 +135,9 @@ endpoints:
         preset: {type: string, required: true, enum: [low], example: low}
         input: {type: string, required: true, example: "What is example.com used for?"}
         max_steps: {type: integer, required: true, min: 1, max: 3, example: 2}
-        max_tool_calls: {type: integer, required: true, min: 1, max: 3, example: 2}
         max_output_tokens: {type: integer, required: true, min: 1, max: 1024, example: 256}
-      note: "The $0.02 hold is an estimate, not a price cap; successful responses settle the reported usage.cost.total_cost. The curated tool limits steps, tool calls and output tokens. Use your own raw tool for other models, tools or streaming."
-    test_request: {body: {preset: low, input: "What is example.com used for? Answer in one sentence with a citation.", max_steps: 2, max_tool_calls: 2, max_output_tokens: 256}}
+      note: "The $0.02 hold is an estimate; the reported usage.cost.total_cost can exceed it. This tool limits steps and output tokens. Use your own raw tool for other models, tools or streaming."
+    test_request: {body: {preset: low, input: "What is example.com used for? Answer in one sentence with a citation.", max_steps: 2, max_output_tokens: 256}}
     cost:
       type: per_call
       value: 0.02
@@ -151,10 +152,12 @@ endpoints:
       confidence: verified
       note: "Variable token and tool charge. A bounded live request reported $0.00303, including one $0.0025 standard Search invocation."
     verified: '2026-09-29'
+    added: '2026-09-29'
     docs_url: https://docs.perplexity.ai/docs/agent-api/quickstart
     example_response: examples/perplexity.web.answer.low.json
 
   - id: perplexity.web.research.medium
+    added: '2026-09-29'
     capability: web.answer.research
     platform: web
     domain: answer
@@ -172,10 +175,9 @@ endpoints:
         input: {type: string, required: true, example: "Compare the purposes of example.com and example.org with citations."}
         background: {type: boolean, required: true, enum: [true], example: true}
         max_steps: {type: integer, required: false, min: 1, max: 20}
-        max_tool_calls: {type: integer, required: false, min: 1, max: 40}
         max_output_tokens: {type: integer, required: false, min: 1, max: 8192}
       note: "Only your own key can run this tool. Completed and incomplete runs report usage.cost.total_cost; cancelled runs did not report cost in live tests."
-    test_request: {body: {preset: medium, input: "Compare the purposes of example.com and example.org with citations.", background: true, max_steps: 2, max_tool_calls: 2, max_output_tokens: 1200}}
+    test_request: {body: {preset: medium, input: "Compare the purposes of example.com and example.org with citations.", background: true, max_steps: 2, max_output_tokens: 1200}}
     cost:
       type: per_success
       value: null
@@ -202,6 +204,7 @@ endpoints:
       interval: 3
 
   - id: perplexity.web.research.status
+    added: '2026-09-29'
     kind: utility
     capability: web.answer.status
     platform: web
@@ -223,6 +226,7 @@ endpoints:
     example_response: examples/perplexity.web.research.status.json
 
   - id: perplexity.web.research.cancel
+    added: '2026-09-29'
     kind: utility
     capability: web.answer.cancel
     platform: web

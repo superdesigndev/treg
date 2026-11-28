@@ -16,7 +16,10 @@ document at the ad-kit heading and refuses to emit anything after it.
 Needs `markdown` (pip install markdown) — a build-time dependency only, never imported by
 the shipped package.
 """
-import re, pathlib, html
+import re
+import pathlib
+import html
+import json as json_mod
 import markdown as md
 
 HERE = pathlib.Path(__file__).parent
@@ -443,8 +446,6 @@ def render_faq(title, body, label=None):
     return (f'<section><div class="wrap">{lab}<h2>{html.escape(title)}</h2>{inner}</div></section>')
 
 
-import json as json_mod
-
 
 def generate_jsonld(slug, h1, category):
     """Generate JSON-LD for BreadcrumbList and FAQPage."""
@@ -524,7 +525,7 @@ TEMPLATE = """<!doctype html>
 <body data-page="{page_id}">
 
 <div class="navwrap"><nav class="nav">
-  <a class="brand" href="/"><span class="glyph">&#9626;</span> treg.to</a>
+  <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
   <div class="links">
     <a class="hidem" href="/tutorial">docs</a>
     <a class="hidem" href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">repo</a>
@@ -536,7 +537,7 @@ TEMPLATE = """<!doctype html>
 
 <footer>
   <div class="foot-in">
-    <a class="brand" href="/"><span class="glyph">&#9626;</span> treg.to</a>
+    <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
     <span class="note">100% open source</span>
     <span class="sp"></span>
     <a href="/resources">resources</a><a href="/tutorial">docs</a><a href="/llms.txt">llms.txt</a>
@@ -604,7 +605,7 @@ TEMPLATE = """<!doctype html>
 }})();
 </script>
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 </body>
 </html>
 """
@@ -716,7 +717,7 @@ HUB = """<!doctype html>
 <body data-page="hub">
 
 <div class="navwrap"><nav class="nav">
-  <a class="brand" href="/"><span class="glyph">&#9626;</span> treg.to</a>
+  <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
   <div class="links">
     <a class="hidem" href="/tutorial">docs</a>
     <a class="hidem" href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">repo</a>
@@ -751,7 +752,7 @@ HUB = """<!doctype html>
 
 <footer>
   <div class="foot-in">
-    <a class="brand" href="/"><span class="glyph">&#9626;</span> treg.to</a>
+    <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
     <span class="note">100% open source</span>
     <span class="sp"></span>
     <a href="/resources">resources</a><a href="/tutorial">docs</a><a href="/llms.txt">llms.txt</a>
@@ -761,7 +762,7 @@ HUB = """<!doctype html>
 </footer>
 
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 </body>
 </html>
 """

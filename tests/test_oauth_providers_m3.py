@@ -67,11 +67,6 @@ def test_default_capability_is_the_broadest():
     } & requested
 
 
-def test_airscale_is_registered():
-    assert "airscale" in P.REGISTRY
-    assert P.REGISTRY["airscale"].service == "airscale"
-
-
 # ---- X's two quirks ----------------------------------------------------------------------
 async def test_x_consent_url_carries_a_pkce_challenge(clients: AsyncClient, all_apps):
     d = (await clients.post("/oauth/start", json={"provider": "x"})).json()
@@ -104,6 +99,22 @@ async def test_tiktok_consent_url_uses_client_key_not_client_id(clients: AsyncCl
     q = _q((await clients.post("/oauth/start", json={"provider": "tiktok"})).json())
     assert q["client_key"] == ["tiktok-cid"]
     assert "client_id" not in q
+
+
+async def test_tiktok_pkce_only_on_a_localhost_callback(clients: AsyncClient, all_apps, monkeypatch):
+    """TikTok treats a localhost redirect as a desktop app and requires PKCE there, hashed as hex
+    SHA-256 (not base64url). A web callback sends no challenge, as before."""
+    import hashlib
+    q = _q((await clients.post("/oauth/start", json={"provider": "tiktok"})).json())
+    assert "code_challenge" not in q
+    monkeypatch.setattr(get_settings(), "public_url", "http://localhost:18790")
+    started = (await clients.post("/oauth/start", json={"provider": "tiktok"})).json()
+    q = _q(started)
+    async with session_maker() as db:
+        pending = (await db.execute(select(PendingOAuth).where(
+            PendingOAuth.state == started["state"]))).scalar_one()
+    assert q["code_challenge"] == [hashlib.sha256(pending.code_verifier.encode()).hexdigest()]
+    assert q["code_challenge_method"] == ["S256"]
 
 
 async def test_tiktok_comma_joins_its_scopes(clients: AsyncClient, all_apps):

@@ -1,7 +1,6 @@
 import { storageSet, storageRemove } from './storage.js'
 
 export default {
-// ---- Phase 2a: org lifecycle (writes; all endpoints already exist) ----
     async joinByCode(){ const code=(this.joinCode||'').trim(); if(!code){ this.joinErr='Enter the invite code.'; return; } this.joinBusy=true; this.joinErr='';
       try{ const r=await this.api('/invites/accept',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code, email:this.me})});
         this.showJoin=false; this.joinCode=''; await this.loadAll(); this.switchOrg({slug:r.org}); }
@@ -15,10 +14,14 @@ async createOrg(){ const name=(this.newOrgName||'').trim(); if(!name){ this.orgE
         this.newOrg=false; this.newOrgName=''; await this.loadAll(); this.switchOrg({slug:o.org}); }
       catch(e){ this.orgErr='Could not create: '+(e.detail||e.status); } finally{ this.orgBusy=false; } },
 async loadOrgAdmin(){ this.orgMembers=[]; this.orgMembersLoaded=false; this.orgInvites=[]; this.lastInvite=null;
-      if(!this.canAdmin && !['keys','danger'].includes(this.orgTab)) this.orgTab='keys';
+      // '#billing' is where a 402 sends everyone, but only admins can add funds: a member who lands
+      // there is told whom to ask instead of meeting a tab that is not theirs.
+      this.memberFunds=!this.canAdmin && this.orgTab==='billing';
+      if(this.memberFunds) this.loadTeamAdmins();
+      if(!this.canAdmin && !['keys','danger','sso'].includes(this.orgTab)) this.orgTab='keys';
       this.orgErr=''; this.confirmDel=''; this.confirmLeave=false; this.confirmRemove=null;
       if(!this.activeOrgId) return; const id=this.activeOrgId, live=this.ticket('orgAdmin');
-      const keys=this.loadApiKeys();
+      const keys=this.loadApiKeys(); this.loadApiKeySpend();
       if(!this.canAdmin){ await keys; return; }
       this.agentErr=''; this.confirmAgent=null;
       const get=path=>this.api('/orgs/'+id+path);
@@ -26,13 +29,17 @@ async loadOrgAdmin(){ this.orgMembers=[]; this.orgMembersLoaded=false; this.orgI
       // the same roster (an agent IS a membership). The optional ones fall back to empty.
       try{ const [members, invites, projects, deny, cliDeny, agents, observed]=await Promise.all([
              get('/members'), get('/invites'), get('/projects'), get('/deny'),
-             get('/policy/cli-deny').catch(()=>[]), get('/agents').catch(()=>[]), get('/agents/observed').catch(()=>[]), keys]);
+             get('/policy/cli-deny').catch(()=>[]), get('/agents').catch(()=>[]), this.reportApi('/orgs/'+id+'/agents/observed').catch(()=>[]), keys]);
            if(!live()) return;
            this.orgMembers=members; this.orgMembersLoaded=true; this.orgInvites=invites;
            this.projects=projects; this.denyRules=deny; this.cliDeny=cliDeny; this.agents=agents;
            const sel={}; this.projects.forEach(p=>{ sel[p.id]=true; }); this.agentProjSel=sel;
            this.observedAgents=observed; }
       catch(e){ if(!live()) return; this.orgMembersLoaded=true; this.orgErr='Load team failed: '+(e.detail||e.status); } },
+async loadTeamAdmins(){ this.teamAdmins=null; if(!this.activeOrgId) return;
+      const live=this.ticket('teamAdmins');
+      const admins=await this.api('/orgs/'+this.activeOrgId+'/admins').catch(()=>[]);
+      if(live()) this.teamAdmins=admins; },
 async loadMyUsage(){ if(!this.activeOrgId){ this.myUsage=null; return; }
       const live=this.ticket('myUsage');
       const usage=await this.api('/usage/me').catch(()=>null);
@@ -48,6 +55,16 @@ async setCap(m, val){ const cap=this.capValue(val);
       catch(e){ this.orgErr='Set cap failed: '+(e.detail||e.status); }
       await this.loadOrgAdmin(); },
 // reload → reverts the input to the true cap on failure
+// A member's own dollar limit: empty follows the team default (null), "none" is no limit (-1).
+// Returns an error message, or '' when saved (or nothing changed).
+async setSpendCap(m, val){ const t=String(val??'').trim().toLowerCase();
+      const micro=t==='none' ? -1 : this.usdValue(t);
+      if(Number.isNaN(micro)){ await this.loadOrgAdmin(); return 'Daily spend must be a dollar amount.'; }
+      if(micro===m.daily_spend_cap_micro) return '';
+      let err='';
+      try{ await this.api('/orgs/'+this.activeOrgId+'/members/'+m.user_id+'/spend-cap',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({daily_spend_cap_micro:micro})}); }
+      catch(e){ err='Could not save the spend limit: '+(e.detail||e.status); }
+      await this.loadOrgAdmin(); return err; },
     async sendInvite(){ const email=(this.inviteEmail||'').trim(); if(!email){ this.orgErr='Enter an email address to invite.'; return; }
       // Invites attach to an email - the server only trims/lowercases, so guard the format here or a
       // typo like "foo bar" becomes a permanently-unacceptable dead invite cluttering the list.

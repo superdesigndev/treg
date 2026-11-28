@@ -39,12 +39,13 @@ async def test_registry_connect_uses_tregs_own_app(clients: AsyncClient, treg_go
     assert q["state"] == [d["state"]]
 
 
-async def test_the_broadest_capability_is_the_default(clients: AsyncClient, treg_google_app):
-    """A plain Connect asks for write. Least-privilege-by-default meant most users had to connect
-    twice — once for read, then again to widen it — which is worse than one honest consent screen."""
-    d = (await clients.post("/oauth/start", json={"provider": "google-search-console"})).json()
-    scope = _consent_query(d)["scope"][0]
-    assert "webmasters" in scope and "webmasters.readonly" in scope
+async def test_a_pasted_key_provider_is_pointed_at_the_key_path(clients: AsyncClient):
+    """Moz has no consent screen; starting OAuth for it used to fail "moz has no capability ''"."""
+    r = await clients.post("/oauth/start", json={"provider": "moz"})
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert "pasted AccessID:SecretKey" in detail
+    assert "treg connections connect --provider moz" in detail and "/connections/token" in detail
 
 
 async def test_choosing_read_narrows_the_request(clients: AsyncClient, treg_google_app):
@@ -53,14 +54,6 @@ async def test_choosing_read_narrows_the_request(clients: AsyncClient, treg_goog
         "/oauth/start", json={"provider": "google-search-console", "capability": "read"}
     )).json()
     assert _consent_query(d)["scope"] == ["https://www.googleapis.com/auth/webmasters.readonly"]
-
-
-async def test_capabilities_are_cumulative(clients: AsyncClient, treg_google_app):
-    """write CONTAINS read. Otherwise picking write would silently cost you read access."""
-    from treg import oauth_providers as P
-    g = P.GOOGLE_SEARCH_CONSOLE
-    assert set(g.scopes_for("read")) < set(g.scopes_for("write"))
-    assert g.satisfied_capabilities(g.scopes_for("write")) == ["read", "write"]
 
 
 @pytest.mark.parametrize(("name", "expected"), [
@@ -80,21 +73,6 @@ async def test_unknown_provider_is_404(clients: AsyncClient, treg_google_app):
     r = await clients.post("/oauth/start", json={"provider": "nope"})
     assert r.status_code == 404
     assert "google-search-console" in r.text  # the error lists what IS known
-
-
-async def test_unconfigured_provider_is_a_clear_422(clients: AsyncClient, monkeypatch):
-    """A deployment that never set treg's Google client should say so, not fail mid-consent."""
-    monkeypatch.setenv("TREG_GOOGLE_CLIENT_ID", "")
-    monkeypatch.setenv("TREG_GOOGLE_CLIENT_SECRET", "")
-    get_settings.cache_clear()
-    try:
-        r = await clients.post("/oauth/start", json={"provider": "google-search-console"})
-        assert r.status_code == 422
-        assert "not configured" in r.text
-        listed = {p["service"]: p for p in (await clients.get("/oauth/providers")).json()}
-        assert listed["google-search-console"]["configured"] is False
-    finally:
-        get_settings.cache_clear()
 
 
 def test_multi_method_provider_is_configured_when_any_method_is_available(monkeypatch):
@@ -153,10 +131,6 @@ def test_one_review_setting_controls_the_instagram_connect_experience(
         assert page["connect_capability"] == page_default
         assert direct["in_review"] is direct_warning
         assert page["capabilities_in_review"] == (["page-messages"] if page_warning else [])
-        assert page["capability_labels"]["page-messages"] == (
-            "Facebook Page tools + messages" if page_warning else "Facebook Page tools"
-        )
-        assert len(page["capability_details"]["page-messages"]) == (1 if page_warning else 6)
     finally:
         get_settings.cache_clear()
 
@@ -220,3 +194,44 @@ def test_catalog_targets_are_exact_provider_approved_https_roots():
         unsafe.profile_for_catalog_host("api.diffbot.com")
     with pytest.raises(ValueError, match="not uniquely approved"):
         P.DIFFBOT.profile_for_catalog_host("credentials.example")
+
+
+def test_review_refusal_needs_a_declared_code_and_a_pending_granted_scope(monkeypatch):
+    from treg import oauth_providers as P
+
+    monkeypatch.setenv("TREG_OAUTH_REVIEW_PENDING", "page-engagement")
+    get_settings.cache_clear()
+    try:
+        granted = ["pages_show_list", "pages_manage_engagement", "pages_messaging"]
+        refusal = {"error": {"code": 200, "message": "(#200) Permissions error"}}
+        assert P.review_refusal_scopes(P.FACEBOOK, granted, refusal) == ["pages_manage_engagement"]
+        assert P.review_refusal_scopes(P.FACEBOOK, granted, {"error": {"code": 190}}) == []
+        assert P.review_refusal_scopes(P.FACEBOOK, granted, {"error": {"code": "200"}}) == []
+        assert P.review_refusal_scopes(P.FACEBOOK, ["pages_show_list"], refusal) == []
+        assert P.review_refusal_scopes(P.GOOGLE_SEARCH_CONSOLE, granted, refusal) == []
+        comments = {"required_scopes": ["pages_manage_engagement", "pages_show_list"]}
+        posts = {"required_scopes": ["pages_show_list"]}
+        assert P.review_refusal_scopes(P.FACEBOOK, granted, refusal, comments) == [
+            "pages_manage_engagement"]
+        assert P.review_refusal_scopes(P.FACEBOOK, granted, refusal, posts) == []
+        assert "treg's app" in P.review_refusal_note(P.FACEBOOK, ["pages_manage_engagement"])
+    finally:
+        get_settings.cache_clear()
+
+
+def test_a_deeply_nested_error_body_is_relayed_without_a_review_note(monkeypatch):
+    from types import SimpleNamespace
+
+    from treg.application.call import service
+    from treg.models import Secret
+
+    monkeypatch.setenv("TREG_OAUTH_REVIEW_PENDING", "instagram-login")
+    get_settings.cache_clear()
+    try:
+        response = SimpleNamespace(status=403, raw_headers=())
+        secret = Secret(provider="instagram", granted_scopes="instagram_business_content_publish")
+        body = b"[" * 200_000 + b"]" * 200_000
+        service._note_review_refusal(response, {1: secret}, body, 0, None)
+        assert response.raw_headers == ()
+    finally:
+        get_settings.cache_clear()

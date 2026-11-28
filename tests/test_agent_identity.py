@@ -23,10 +23,11 @@ from sqlmodel import select
 
 from conftest import make_upstream
 
-from treg import crypto
+from treg import audit, crypto
 from treg.api import app
 from treg.infra.db import reset_db, session_maker
 from treg.models import IdempotentCall, Membership, Org, User
+from conftest import email_code
 
 
 def _h(t: str) -> dict:
@@ -96,10 +97,7 @@ async def test_agent_can_call_but_cannot_act_as_a_user(env):
 async def test_no_login_door_can_resolve_an_agent_address(env):
     """The address is unroutable, but the block is explicit so no door can hand a human the identity."""
     email = (await _agent(env))["email"]
-    # open registration must not squat/reuse the address
-    r = await env.c.post("/users", json={"email": email})
-    assert r.status_code == 403 and "cannot be used to sign in" in r.text
-    # nor the email one-time-code door: refused up front, so no code is ever minted for it
+    # the email one-time-code door refuses it up front, so no code is ever minted for it
     r = await env.c.post("/auth/email/start", json={"email": email})
     assert r.status_code == 403 and "cannot be used to sign in" in r.text
 
@@ -107,13 +105,18 @@ async def test_no_login_door_can_resolve_an_agent_address(env):
 async def test_the_verify_door_is_blocked_even_if_a_code_were_obtained(env):
     """Belt and braces: `_find_or_create_user` is the choke point EVERY door shares, so even handed a
     valid code (dev mode returns one for a real address) an agent address cannot be signed in."""
+    from sqlalchemy import update
+    from treg.application.auth import OTP_NS
+    from treg.models import Ephemeral
     email = (await _agent(env, name="sneak"))["email"]
-    # mint a real code for a REAL address, then try to redeem it against the agent address
-    started = await env.c.post("/auth/email/start", json={"email": "human@x.dev"})
-    code = started.json().get("dev_code")
-    assert code, "dev mode should return the code in the test env"
+    # mint a real code for a REAL address, then move it onto the agent address: /start refuses to
+    # mint one there, so this is the only way to hand the verify door a code it would accept
+    code = await email_code(env.c, "human@x.dev")
+    async with session_maker() as s:
+        await s.execute(update(Ephemeral).where(Ephemeral.ns == OTP_NS, Ephemeral.k == "human@x.dev").values(k=email))
+        await s.commit()
     r = await env.c.post("/auth/email/verify", json={"email": email, "code": code})
-    assert r.status_code != 200, r.text
+    assert r.status_code == 403 and r.json()["detail"] == "this address cannot be used to sign in", r.text
     async with session_maker() as s:
         rows = (await s.execute(select(User).where(User.email == email))).scalars().all()
     assert len(rows) == 1, "no second identity may be created for an agent address"
@@ -228,10 +231,15 @@ async def test_agent_inherits_its_own_daily_cap(env):
     assert (await env.c.get("/call/alpha/ok", headers=_h(env.owner))).status_code == 200
 
 
-async def test_agent_traffic_is_attributed_to_the_agent(env):
+@pytest.mark.parametrize("defer_audit", [False, True])
+async def test_agent_traffic_is_attributed_to_the_agent(env, monkeypatch, defer_audit):
     """Per-agent logging falls out of identity: CallRecord already stamps user_email."""
+    if defer_audit:
+        # A call can finish before its background audit writer gets a turn.
+        monkeypatch.setattr(audit, "_schedule", lambda coro: coro.close())
     a = await _agent(env, name="logger")
     assert (await env.c.get("/call/alpha/ok", headers=_h(a["token"]))).status_code == 200
+    await audit.drain()  # Attribution reads persisted audit rows, not response completion.
     calls = (await env.c.get("/calls", headers=_h(env.owner))).json()
     assert any(c["user_email"] == a["email"] and c["tool_name"] == "alpha" for c in calls), calls
 

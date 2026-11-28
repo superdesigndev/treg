@@ -75,6 +75,18 @@ def test_no_dead_internal_link(field: str):
 USECASE = "/use-cases/find-professional-emails"
 
 
+async def test_use_case_note_heading_keeps_decimal_prices_together(clients: AsyncClient):
+    """A note's first sentence becomes its heading; the decimal point of a price does not end it."""
+    import re
+    pages = [slug for slug, spec in agent_pages.USE_CASE_PAGES.items()
+             if any(re.search(r"\d\.\d", note) for note in spec.get("notes", []))]
+    assert pages, "no use-case note carries a decimal to check"
+    for slug in pages:
+        response = await clients.get(f"/use-cases/{slug}")
+        assert response.status_code == 200, slug
+        assert not re.search(r"\d\.</h4><p>\d", response.text), slug
+
+
 async def test_non_canonical_casing_redirects_to_the_one_spelling(clients: AsyncClient):
     """Lookups are case-insensitive, but the request's own bytes must never be rendered into the
     canonical / alternate / breadcrumb (CodeQL py/reflective-xss) — and `/agents/ChatGPT` serving a
@@ -169,6 +181,8 @@ def test_every_workflow_step_capability_and_endpoint_exist():
                 # a judgement step is priced from DECISION_STEPS, the one table that carries its rate
                 dec = agent_pages.DECISION_STEPS[ep_id]
                 assert dec["usd"] and dec["unit"] and dec["link"].startswith("/"), (key, name, ep_id)
+                # the .md twin prints this id as a tool, so an agent reading it will try to call it
+                assert cat.by_id.get(ep_id), (key, name, ep_id)
                 continue
             # the same filter the page applies: a routed meta-row would render as provider "treg"
             # with no price and drop out of the live total
@@ -177,18 +191,19 @@ def test_every_workflow_step_capability_and_endpoint_exist():
             assert ep_id in {e["id"] for e in eps}, (key, name, ep_id)
 
 
-async def test_pages_off_the_shared_shell_carry_adtrack(clients: AsyncClient):
-    """Every page rendered through `_page()` must load `/adtrack.js` exactly once.
+async def test_pages_off_the_shared_shell_carry_attribution(clients: AsyncClient):
+    """Every page rendered through `_page()` loads `/sitetrack.js` and `/click-id.js` exactly once.
 
-    Without it no `treg_ad` cookie is set, so `org.ad_gclid` stays NULL and `adsconv.queue()`
-    no-ops: a paid click can sign up and make its first call and Google never hears about it,
+    Without `/click-id.js` no `treg_ad` cookie is set, so `org.ad_gclid` stays NULL and
+    `adsconv.queue()` no-ops: a paid click can sign up and make its first call and Google never
+    hears about it. Without `/sitetrack.js` a search visitor landing here sends no pageview and gets
+    no `treg_utm` cookie, and the next page they open counts them as direct traffic. Both fail
     silently. `_page()` is the one shell, so one of its callers stands for all of them.
-
-    `/sitetrack.js` is deliberately NOT asserted here; see `_page()`'s docstring.
     """
     r = await clients.get("/use-cases/verify-an-email")
     assert r.status_code == 200
-    assert r.text.count('<script src="/adtrack.js"></script>') == 1
+    assert r.text.count('<script src="/sitetrack.js"></script>') == 1
+    assert r.text.count('<script src="/click-id.js"></script>') == 1
 
 
 async def test_possessive_slug_redirects_hold_in_every_shape_they_were_live(clients: AsyncClient):
@@ -228,3 +243,199 @@ async def test_every_workflow_csv_route_serves(clients: AsyncClient):
         r = await clients.get(f"/workflows/{slug}.csv")
         assert r.status_code == 200, (slug, r.status_code)
         assert r.headers["content-type"].startswith("text/csv"), slug
+
+
+# ------------------------------------------------------------------ agent pages that are their own page
+
+def _visible_words(page: str) -> list[str]:
+    """The words a reader sees: text nodes outside <script> and <style>, via the stdlib parser."""
+    from html.parser import HTMLParser
+
+    class _Text(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.skip, self.parts = 0, []
+
+        def handle_starttag(self, tag, attrs):
+            self.skip += tag in ("script", "style")
+
+        def handle_endtag(self, tag):
+            self.skip -= tag in ("script", "style") and self.skip > 0
+
+        def handle_data(self, data):
+            if not self.skip:
+                self.parts.append(data)
+
+    p = _Text()
+    p.feed(page)
+    return " ".join(p.parts).split()
+
+
+async def test_focused_agent_pages_are_not_the_template_with_a_name_swapped(clients: AsyncClient):
+    """The first agent pages were one template with the name swapped, 95-98% identical, and Google
+    left all but one "Discovered - currently not indexed". An agent with `focus` and a `guide` must
+    read as its own page: well under that overlap with the template page."""
+    import difflib
+    base = _visible_words((await clients.get("/agents/chatgpt")).text)
+    focused = [a for a, s in agent_pages.AGENTS.items() if s.get("focus") and s.get("guide")]
+    assert {"claude-code", "hermes"} <= set(focused)
+    for agent in focused:
+        words = _visible_words((await clients.get(f"/agents/{agent}")).text)
+        ratio = difflib.SequenceMatcher(None, base, words, autojunk=False).ratio()
+        assert ratio < 0.75, (agent, round(ratio, 3))
+
+
+async def test_agent_guides_name_real_endpoints_and_live_links(clients: AsyncClient):
+    """A guide is hand-written, so nothing derives it from the catalog. Every `treg call <id>` it
+    prints must exist, and every internal link it carries must answer, or the page teaches a call
+    that 404s."""
+    import re
+    ids = {e["id"] for e in catalog_store.load().endpoints}
+    for agent, spec in agent_pages.AGENTS.items():
+        for g in spec.get("guide") or ():
+            for eid in re.findall(r"treg call ([\w.\-]+)", g["html"]):
+                assert eid in ids, (agent, eid)
+            for href in re.findall(r'href="(/[^"#]*)', g["html"]):
+                r = await clients.get(href)
+                assert r.status_code == 200, (agent, href, r.status_code)
+        for category in spec.get("focus") or ():
+            assert category in agent_pages.CATEGORY_BLURBS, (agent, category)
+
+
+async def test_a_focused_agent_page_still_reaches_every_category(clients: AsyncClient):
+    """`focus` prints two categories in full; the rest must still be one click away, in the HTML and
+    in the .md twin, so the page stays the map of what the agent can do."""
+    for agent, spec in agent_pages.AGENTS.items():
+        if not spec.get("focus"):
+            continue
+        page = (await clients.get(f"/agents/{agent}")).text
+        md = (await clients.get(f"/agents/{agent}.md")).text
+        for category, _jobs in agent_pages.USE_CASES:
+            slug = agent_pages.category_slug(category)
+            if category in spec["focus"]:
+                assert f'id="{slug}"' in page, (agent, category)
+            else:
+                assert f'href="/use-cases#{slug}"' in page, (agent, category)
+                assert f"/use-cases#{slug})" in md, (agent, category)
+
+
+def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch):
+    """`treg mcp install` detects Hermes but only prints a manual hint (the light CLI writes no YAML);
+    the page shows the full block. Both must name the same MCP URL and the same config shape, and
+    the page must use Hermes's registered tool names (mcp__<server>__<tool>, double underscores)."""
+    import re
+    from treg import mcp_install
+    monkeypatch.setitem(mcp_install.MANUAL_AGENTS["hermes"], "marker", lambda: True)
+    # only=["hermes"] skips every auto-written agent, so nothing on this machine is touched
+    out = mcp_install.install_mcp(base_url="https://treg.to", token="t", only=["hermes"])
+    assert out["results"] == []
+    (display, how), = out["manual"]
+    assert display == "Hermes" and "~/.hermes/config.yaml" in how and "mcp_servers" in how and "Bearer" in how
+    spec = agent_pages.AGENTS["hermes"]
+    block = spec["guide"][0]["html"]
+    assert "mcp_servers:" in block and f'url: "{out["mcp_url"]}"' in block and "Bearer" in block
+    steps = " ".join(spec["install_steps"])
+    assert re.findall(r"mcp__treg__\w+", steps) and not re.findall(r"mcp_treg_\w+", steps)
+
+
+def test_agent_titles_fit_a_search_result():
+    """A title past ~65 characters is cut in the result page; the census count is formatted in,
+    so check with today's numbers."""
+    from treg.routers.web import _catalog_census
+    n_eps, n_plats = _catalog_census()
+    for agent, spec in agent_pages.AGENTS.items():
+        title = spec["title"].format(n=f"{n_eps:,}", p=str(n_plats))
+        assert len(title) <= 65, (agent, len(title), title)
+
+
+async def test_a_focused_page_keeps_every_category_anchor(clients: AsyncClient):
+    """Collapsing a category into the "Everything else" table must not break links to
+    /agents/<agent>#<category> that worked when the full table was there."""
+    from treg.routers.web import _anchor
+    for agent, spec in agent_pages.AGENTS.items():
+        if not spec.get("focus"):
+            continue
+        page = (await clients.get(f"/agents/{agent}")).text
+        for category, _jobs in agent_pages.USE_CASES:
+            assert f'id="{_anchor(category)}"' in page, (agent, category)
+
+
+# ------------------------------------------------------------------ lead-list workflow, /jev, Monid
+
+LEAD_LIST = "/workflows/find-and-verify-a-lead-list"
+
+
+async def test_the_lead_list_page_names_claude_and_carries_its_tested_section(clients: AsyncClient):
+    """The page uses its spec's example agent (other workflows keep the default), its title and
+    description fit a results page, and its hand-written sections reach both the HTML and the .md
+    twin, tables kept as tables, cell for cell."""
+    import html as html_mod
+    import json
+    import re
+    spec = agent_pages.WORKFLOWS["find-and-verify-a-lead-list"]
+    page = (await clients.get(LEAD_LIST)).text
+    title = re.search(r"<title>(.*?)</title>", page).group(1)
+    assert len(title) <= 65, title
+    desc = re.search(r'name="description" content="([^"]*)"', page).group(1)
+    assert len(desc) <= 155, desc
+    assert "What Claude Code calls" in page and "What ChatGPT calls" not in page
+    other = next(s for s in agent_pages.WORKFLOWS if s != "find-and-verify-a-lead-list")
+    assert "What Claude Code calls" not in (await clients.get(f"/workflows/{other}")).text
+    md = (await clients.get(LEAD_LIST + ".md")).text
+    rows = 0
+    for section in spec["sections"]:
+        assert f'id="{section["id"]}"' in page and f"## {section['h2']}" in md
+        for tr in re.findall(r"<tr>(.*?)</tr>", section["html"], re.S):
+            cells = [html_mod.unescape(re.sub(r"<[^>]+>", "", c)).strip()
+                     for c in re.findall(r"<t[hd]>(.*?)</t[hd]>", tr, re.S)]
+            assert "| " + " | ".join(cells) + " |" in md, cells
+            rows += 1
+    assert rows, "the spec's sections carry no table to check"
+    faqs = [q for q, _a in spec["faq"]]
+    ld = [json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)]
+    faq_ld = next(x for x in (y for b in ld for y in (b if isinstance(b, list) else [b])) if x.get("@type") == "FAQPage")
+    assert [q["name"] for q in faq_ld["mainEntity"]] == faqs
+
+
+async def test_jev_page_embeds_the_walkthrough_and_links_the_lead_list(clients: AsyncClient):
+    """/jev carries the walkthrough video as a click-to-load poster with VideoObject markup, links
+    the lead-list run from the buyer-signal recipe, and keeps its visible FAQ and FAQPage in step."""
+    import html as html_mod
+    import json
+    import re
+    page = (await clients.get("/jev")).text
+    assert "data-yt=" in page and "<iframe" not in page.split('id="walkthrough"')[1][:2000]
+    # the site sends no referrer and YouTube's player refuses to start without one (error 153)
+    assert "f.referrerPolicy = 'strict-origin-when-cross-origin'" in page
+    blocks = [json.loads(m) for m in re.findall(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)]
+    video = next(b for b in blocks if b.get("@type") == "VideoObject")
+    assert video["hasPart"] and all(c["startOffset"] < c["endOffset"] for c in video["hasPart"])
+    assert f'href="{LEAD_LIST}"' in page and (await clients.get(LEAD_LIST)).status_code == 200
+    faq = next(b for b in blocks if b.get("@type") == "FAQPage")
+    faq_html = page.split('id="faq"', 1)[1].split("</section>", 1)[0]
+    visible = [html_mod.unescape(q) for q in re.findall(r"<summary>(.*?)</summary>", faq_html)]
+    assert visible and [q["name"] for q in faq["mainEntity"]] == visible  # same questions, same order
+
+
+async def test_no_served_page_mentions_monid(clients: AsyncClient):
+    """Monid is named on its own comparison page (`/compare/treg-vs-monid`) and the comparison hub,
+    and nowhere else: not in a bench table or copy. The overflow code that routes through it is
+    backend and never rendered."""
+    import re
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "src" / "treg" / "web"
+    for f in web.rglob("*"):
+        if f.suffix in {".html", ".md", ".txt", ".js", ".css", ".json"}:
+            assert "monid" not in f.read_text(encoding="utf-8", errors="ignore").lower(), str(f)
+    # Every page the sitemap lists, plus the .md twins of the pages that have one. Catalog and
+    # provider pages are generated from the catalog, which has no such provider.
+    sitemap = (await clients.get("/sitemap.xml")).text
+    paths = sorted({re.sub(r"^https?://[^/]+", "", u) for u in re.findall(r"<loc>([^<]+)</loc>", sitemap)})
+    paths = [p for p in paths if not p.startswith(("/catalog/", "/tools/", "/compare"))]
+    paths += [p + ".md" for p in paths if p.startswith(("/agents/", "/workflows/", "/use-cases/"))]
+    paths += ["/gtm-engineering.md", "/llms.txt"]
+    assert "/blog/work-email-finding-bench" in paths and "/gtm-engineering" in paths
+    for path in paths:
+        r = await clients.get(path)
+        if r.status_code == 200:
+            assert "monid" not in r.text.lower(), path

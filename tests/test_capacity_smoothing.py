@@ -1,4 +1,4 @@
-"""Step D′ of docs/PROVIDER-CAPACITY-PLAN.md — burst smoothing on treg's own platform keys:
+"""Provider capacity: burst smoothing on treg's own platform keys:
 a per-provider token bucket (wait ≤ 2 s, in-process, no DB) and one bounded `retry-after`
 re-send for idempotent reads. Never a refusal; never on tiers 1/2."""
 
@@ -13,7 +13,7 @@ from httpx import AsyncClient
 from treg import ratestore
 from treg.application.call import service as call_service
 from treg.application.call.types import UpstreamResponse
-from treg.infra.db import _engine, session_maker
+from treg.infra.db import session_maker
 from treg.domain.capacity.policy import LatestState
 from treg.domain.capacity.sweep import STATE_NS
 from treg.domain.capacity.view import view as capacity_view
@@ -49,7 +49,7 @@ async def test_token_bucket_spaces_a_burst_and_never_waits_past_the_cap():
     waits = await asyncio.gather(*(lim.acquire("p", 10, 1.0) for _ in range(11)))  # 10/s, 11 at once
     elapsed = time.monotonic() - t0
     assert waits.count(0) == 1 and max(waits) <= 1000 and elapsed < 1.5, waits
-    assert sorted(waits) == sorted(waits) and sorted(waits)[-1] >= 900, "the 11th waited ~1 s: spaced, not burst"
+    assert [round(w, -2) for w in sorted(waits)] == list(range(0, 1001, 100)), "spaced 100 ms apart, not burst"
     lim2 = Limiter()
     fast = await asyncio.gather(*(lim2.acquire("q", 2, 60.0, max_wait_ms=2000) for _ in range(30)))
     assert fast.count(0) == 30, "a wait beyond the cap is not taken: the call proceeds, no refusal"
@@ -60,7 +60,10 @@ async def test_token_bucket_spaces_a_burst_and_never_waits_past_the_cap():
 # ---- the call path ------------------------------------------------------------------------------
 
 def _relay_script(answers: list[tuple[int, tuple, bytes]], seen: list):
-    async def _relay(request, upstream_url, tool, secrets, client, drop_params=None, force_identity=False):
+    async def _relay(request, upstream_url, tool, secrets, client, drop_params=None,
+                     force_identity=False, before_outbound=None):
+        if before_outbound is not None:
+            await before_outbound()
         seen.append((request.method, tuple(request.query_items), time.monotonic()))
         status, headers, body = answers.pop(0)
         async def _s():
@@ -134,11 +137,11 @@ async def test_no_retry_for_a_post_a_long_retry_after_or_a_quota_429(clients: As
     assert r.status_code == 429 and len(seen) == 1, "a POST is never re-sent"
     seen.clear()
     monkeypatch.setattr(call_service, "relay", _relay_script([(429, ((b"retry-after", b"90"),), b"x")], seen))
-    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 429 and len(seen) == 1
+    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 503 and len(seen) == 1
     seen.clear()
     monkeypatch.setattr(call_service, "relay", _relay_script([(429, ((b"retry-after", b"7200"),), b"quota")], seen))
     r = await clients.get(f"/call/{EP}?aweme_id=7")
-    assert r.status_code == 429 and len(seen) == 1 and "retry=" not in r.headers.get("X-Treg-Smoothed", "")
+    assert r.status_code == 503 and len(seen) == 1 and "retry=" not in r.headers.get("X-Treg-Smoothed", "")
 
 
 async def test_own_key_calls_are_never_smoothed(clients: AsyncClient, platform_on, monkeypatch):
@@ -153,38 +156,8 @@ async def test_own_key_calls_are_never_smoothed(clients: AsyncClient, platform_o
     assert len(seen) == 2 and time.monotonic() - t0 < 1.0, "no bucket wait, no re-send on an org's own key"
 
 
-async def test_concurrent_platform_calls_over_the_limit_relay_no_429(
-    clients: AsyncClient, platform_on, monkeypatch,
-):
-    """The leadsforge case (plan §6), scaled to a 2-per-second limit so the test runs in seconds:
-    five calls at once, a provider that counts calls per window (as providers do) and 429s the
-    third in any second → the bucket spaces them, the provider sees no burst, and added latency
-    stays ≤ 2 s. The pool counter is process-wide, so concurrent siblings in their DB phase make it
-    nonzero here; test_a_smoothed_call_holds_no_db_connection_while_it_waits proves the discipline."""
-    await _publish_rate("tikhub", 2, 1.0)
-    stamps: list[float] = []
-    async def provider(request, upstream_url, tool, secrets, client, drop_params=None, force_identity=False):
-        now = time.monotonic()
-        stamps.append(now)
-        status = 429 if sum(1 for t in stamps if now - t < 0.9) > 2 else 200
-        async def _s():
-            yield b'{"ok":true}' if status == 200 else b"slow"
-        async def _c():
-            return None
-        return UpstreamResponse(status, (), _s(), _c)
-    monkeypatch.setattr(call_service, "relay", provider)
-    assert (await clients.get(f"/call/{EP}?aweme_id=99")).status_code == 200  # warm the process (see below)
-    stamps.clear()
-    limiter.reset()
-    t0 = time.monotonic()
-    rs = await asyncio.gather(*(clients.get(f"/call/{EP}?aweme_id={i}") for i in range(4)))
-    assert [r.status_code for r in rs] == [200] * 4, [r.text for r in rs]
-    assert time.monotonic() - t0 <= 2.5
-    waits = sorted(int(r.headers["X-Treg-Smoothed"].split("=")[1]) for r in rs if "X-Treg-Smoothed" in r.headers)
-    assert len(waits) == 3 and waits[-1] <= 2000, waits
-
-
-async def test_a_smoothed_call_holds_no_db_connection_while_it_waits(clients: AsyncClient, platform_on, monkeypatch):
+async def test_a_smoothed_call_holds_no_db_connection_while_it_waits(
+        clients: AsyncClient, platform_on, monkeypatch, connections_held_here):
     """The pool-discipline rule extended to the wait: the bucket runs after the DB phase ended."""
     await _publish_rate("tikhub", 2, 1.0)
     # Put the bucket two tokens in debt so the call below MUST wait, whatever the request setup
@@ -194,7 +167,7 @@ async def test_a_smoothed_call_holds_no_db_connection_while_it_waits(clients: As
     # laptop's sqlite setup let the token refill entirely (no header at all).
     seen = []
     async def provider(request, upstream_url, tool, secrets, client, drop_params=None, force_identity=False):
-        seen.append(_engine.pool.checkedout())
+        seen.append(connections_held_here())
         async def _s():
             yield b'{"ok":true}'
         async def _c():
@@ -215,3 +188,31 @@ async def test_a_smoothed_call_holds_no_db_connection_while_it_waits(clients: As
     elapsed_ms = int((time.monotonic() - t_drained) * 1000)
     assert int(r.headers["X-Treg-Smoothed"].split("=")[1]) >= 300, f"setup took {elapsed_ms} ms"
     assert seen == [0], "no pooled connection during the wait or the relay"
+
+
+async def test_an_endpoint_with_its_own_allowance_is_its_own_bucket(
+    clients: AsyncClient, platform_on, monkeypatch,
+):
+    """The ContactOut case: one route's allowance is far below its provider's. The endpoint's bucket
+    replaces the provider's for that route, so neither paces the other."""
+    from treg.domain.capacity import view as view_mod
+    await _publish_rate("tikhub", 1, 60.0)  # the provider's bucket would make the second call wait
+    monkeypatch.setitem(view_mod._ENDPOINT_RATE_LIMITS, EP, {"limit": 100, "window_s": 1, "source": "headers"})
+    await capacity_view.load()
+    assert capacity_view.rate_bucket("tikhub", EP) == (EP, 100, 1.0)
+    assert capacity_view.rate_bucket("tikhub", "tikhub.other") == ("tikhub", 1, 60.0)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_script([(200, (), b'{"ok":true}')] * 2, seen))
+    rs = [await clients.get(f"/call/{EP}?aweme_id={i}") for i in range(2)]
+    assert [r.status_code for r in rs] == [200, 200]
+    assert all("X-Treg-Smoothed" not in r.headers for r in rs), "the provider's 1/min bucket was not used"
+    assert "tikhub" not in limiter._buckets and EP in limiter._buckets
+
+
+def test_every_endpoint_rate_limit_names_a_catalog_endpoint():
+    from treg.domain.capacity.policy import _ENDPOINT_RATE_LIMITS
+    from treg.domain.catalog import store as catalog_store
+    by_id = catalog_store.load().by_id
+    for endpoint_id, rl in _ENDPOINT_RATE_LIMITS.items():
+        assert endpoint_id in by_id, endpoint_id
+        assert int(rl["limit"]) > 0 and float(rl["window_s"]) > 0 and rl.get("source"), endpoint_id

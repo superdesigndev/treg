@@ -12,13 +12,10 @@ tourSteps(){ return this.tourData.steps; },
 tourStep(){ return this.tourSteps[this.tourI]; },
 tourParts(){ return [...new Set(this.tourSteps.map(s=>s.part))]; },
 agentPromptText(){ return this.buildAgentPrompt(this.agentGuide); },
-// The whole vendor pitch is two sentences: the hosted /vendor-listing page carries the real
-    // instructions, so this prompt only has to name the repo, the page, and the contact email.
-    vendorPromptText(){ return `Help me create a PR to treg (https://github.com/superdesigndev/treg) that adds our API to its tool catalog. Follow the instructions at ${this.proxy}/vendor-listing — and include our contact email in the PR description so the maintainers can reach us to arrange live verification.`; },
 // What to actually DO with a freshly minted agent token, in the three shapes people need.
     agentSnippet(){ const a=this.newAgent||this.snipAgent||((this.newApiKey&&this.newApiKey.assigned_type==='agent')?this.newApiKey:null); if(!a) return '';
       const base=this.proxy||location.origin, org=a.org||this.activeSlugNow;
-      const tok=a.token||a.secret||this.agentTokens[a.user_id]||'$TREG_TOKEN';  // hash-stored server-side; real value only if minted this page-load
+      const tok=a.token||a.secret||'$TREG_TOKEN';  // hash-stored server-side; real value only if minted this page-load
       if(this.agentSnip==='env'){
         return [
           '# Where to persist these, per agent harness:',
@@ -89,7 +86,7 @@ rosterMembers(){  // one roster: each person, then the agents they minted, then 
         obs.filter(o=>o.member===h.email).forEach(o=>out.push({...o, is_observed:true, key:'o'+o.member+'/'+o.client})); });
       agents.filter(a=>!humans.some(h=>h.email===a.created_by)).forEach(a=>out.push({...a, key:'u'+a.user_id}));
       return out; },
-agentConnected(){ const n=this.newAgent; if(!n) return false;
-      const row=(this.agents||[]).find(a=>a.user_id===n.user_id); return !!(row&&row.connected); },
+agentConnectionTarget(){ return this.newAgent || (this.newApiKey?.assigned_type==='agent' ? this.newApiKey : null); },
+agentConnected(){ return !!this.agentConnectionTarget?.connected; },
 isOwner(){ return this.activeRole==='owner'; }
 }

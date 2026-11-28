@@ -1,3 +1,4 @@
+import { parseTabHash } from './navigation.js'
 import { markRaw } from 'vue'
 
 // Agents' verdicts read the way Steam reads user reviews: the positive share (a partly useful verdict
@@ -16,8 +17,7 @@ const REVIEW_LABELS = ['Overwhelmingly negative', 'Very negative', 'Negative', '
   'Mostly positive', 'Positive', 'Very positive', 'Overwhelmingly positive']
 
 export default {
-// ---- endpoint catalog (/catalog/*) ----
-    // The catalog is additive: every failure here leaves the marketplace exactly as it was, so a
+    // The catalog is additive: every failure here leaves the catalog exactly as it was, so a
     // server that predates these routes shows no platform shelf rather than an error.
     async loadPlatforms(){
       if(this.plats.loaded || this.plats.loading) return;
@@ -44,9 +44,9 @@ platUrl(slug, cap){ const tail=cap ? '/'+encodeURIComponent(cap) : '';
       return this.publicCatalog ? '/catalog/'+encodeURIComponent(slug)+tail : '/app#platform/'+encodeURIComponent(slug)+tail; },
 // The PUBLIC catalog lives at real paths (/catalog, /catalog/<slug>), not hash routes, because
     // a hash is never a distinct URL to a crawler and the whole catalog was therefore unindexable.
-    // Same Vue views as the signed-in marketplace — this is one UI, not a second implementation.
+    // Same Vue views as the signed-in catalog - this is one UI, not a second implementation.
     catalogFromPath(p){
-      if(p==='/catalog' || p==='/catalog/') return {view:'connections', slug:null};
+      if(p==='/catalog' || p==='/catalog/') return {view:'catalog', slug:null};
       if(p==='/search' || p==='/search/') return {view:'find', slug:null};
       const m=/^\/catalog\/([^/]+)(?:\/[^/]+)?\/?$/.exec(p||'');
       return m ? {view:'platform', slug:decodeURIComponent(m[1])} : null;
@@ -55,26 +55,26 @@ platUrl(slug, cap){ const tail=cap ? '/'+encodeURIComponent(cap) : '';
     // not only via back/forward. '#billing' is the name 402 bodies and emails use for "add funds";
     // billing lives on the Team pane's Billing tab, so it aliases there.
     viewFromHash(){ let v=(location.hash||'').replace('#','');
+      const tabbed=parseTabHash(location.hash);
+      if(tabbed){ this._tabRoute=tabbed; return tabbed.view; }
       if(v==='billing'){ this.orgTab='billing'; v='orgs'; }
-      return ['tools','orgs','activity','usage','admin','help','secrets','start','resources','connections','referrals','hub'].includes(v)?v:null; },
+      return ['tools','orgs','activity','usage','admin','help','secrets','start','resources','catalog','connections','referrals','hub'].includes(v)?v:null; },
 // Land on a public catalog URL (see catalogFromPath): the finder page, a platform shelf, or the index.
     openCatalogRoute(r){
       if(r.view==='find'){ this.view='find'; this.loadPlatforms(); return; }
-      if(r.slug) this.openPlatform(r.slug, true); else this.go('connections', true); },
+      if(r.slug) this.openPlatform(r.slug, true); else this.go('catalog', true); },
 openPlatform(slug, fromPop, cap){ this.resetConfirms();
       if(cap===undefined) cap = fromPop ? this.platCapFromLocation() : null;
-      // The ledger has no comparison pages: the control arm reads one's address as its shelf.
-      if(this.catalogLegacy) cap=null;
-      this.catalogEnroll(cap).then(()=>{ if(this.view==='platform' && this.platSlug===slug)
-        this.catalogTrack(cap ? 'catalog_comparison_viewed' : 'catalog_platform_viewed', cap ? {compare:cap} : {}); });
       // Moving between a shelf and one of its comparisons keeps the loaded shelf: the page is the same
       // payload read another way, so only the address and the view state change.
       const same = this.view==='platform' && this.platSlug===slug && (this.platData || this.platLoading);
+      if(this.platSlug!==slug) this.platSetupOpen=false;
       this.detail=null; this.platSlug=slug; this.view='platform'; this.platCap=cap||null; this.drawerTool=null;
       this.epTab={}; this.platCopied='';
       if(!same){ this.platEx={}; this.platQ=''; this.epInfo={};
         if(this.find.scope) this.findExit(); }     // a shelf's answer belongs to that shelf
       this.platComparisonSort={key:'price', dir:'asc'};
+      this.catalogTrack(cap ? 'catalog_comparison_viewed' : 'catalog_platform_viewed', cap ? {compare:cap} : {});
       // A public visitor stays on the indexable /catalog/<slug> URL; a signed-in one keeps the
       // in-app hash route. Same view either way — only the address bar differs.
       if(!fromPop) history.pushState({platform:slug}, '', this.platUrl(slug, cap));
@@ -85,7 +85,7 @@ openPlatform(slug, fromPop, cap){ this.resetConfirms();
       // Connected/not-connected is a member fact and the endpoint needs a session; a public
       // visitor has none, so skip it rather than fire a guaranteed 401 on every shelf view.
       if(!this.publicCatalog && !this.providers.length) this.loadConnections();
-      this.loadPlatform(); },
+      return this.loadPlatform(); },     // the shelf's data, for a caller that acts on it once loaded
 // Where a provider name leads: the public provider page signed out, the provider's page in the app
     // signed in. Both list every tool the provider serves.
     provUrl(service){ return this.publicCatalog ? '/tools/'+encodeURIComponent(service) : '/app/marketplace/'+encodeURIComponent(service); },
@@ -154,11 +154,14 @@ async loadPlatform(){ if(!this.platSlug) return;
         ? 'No catalog for this platform on this server yet.'
         : 'Could not load the endpoint catalog'+(e.detail?': '+e.detail:'.'); }
       finally{ if(live()) this.platLoading=false; } },
+    platNameHit(p, q){
+      const providers=(p.providers||[]).flatMap(s=>[s, this.plats.providers[s]||'']);
+      const names=[p.label||'', p.slug||'', ...providers].map(s=>s.toLowerCase());
+      const compact=q.replace(/[^a-z0-9]/g,'');
+      return names.some(name=>name.includes(q) || (compact && name.replace(/[^a-z0-9]/g,'').includes(compact))); },
 // Tile furniture. Catalog labels carry a parenthetical or an em-dash gloss ("Google Search
-    // (SERPs, keyword data)") that reads as noise under a logo — the tile shows the name, the
+    // (SERPs, keyword data)") that reads as noise under a logo - the tile shows the name, the
     // title attribute keeps the whole thing.
-    // The name filter behind the Catalog search box, shared by the shelves and the tab counts.
-    platNameHit(p, q){ return ((p.label||'')+' '+(p.slug||'')+' '+(p.providers||[]).join(' ')).toLowerCase().includes(q); },
 platShort(label){ return String(label||'').split(' — ')[0].split(' (')[0].trim(); },
 platInitial(pl){ return (this.platShort(pl.label)||pl.slug||'?').slice(0,1).toUpperCase(); },
 // Deterministic hue from the slug: an undrawn platform keeps the same colour across reloads
@@ -166,7 +169,7 @@ platInitial(pl){ return (this.platShort(pl.label)||pl.slug||'?').slice(0,1).toUp
     platTileBg(slug){ let h=0; const s=String(slug||'');
       for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))%360;
       return 'hsl('+h+' 44% 42%)'; },
-// The catalog bills in several currencies, so every price the marketplace SHOWS is the server's
+// The catalog bills in several currencies, so every price the catalog SHOWS is the server's
     // computed `usd` — one unit, so two numbers on the same screen can actually be compared. The
     // native amount rides along as a muted suffix wherever the provider bills in something else, so
     // nobody has to wonder whether we invented the figure.
@@ -228,7 +231,7 @@ costNative(c){ return c && c.display_unit ? '' : this.nativeAmount(c); },
     // alone, as early reviews.
     verdictPct(r, v){ return Math.round(r.share[v]*100)+'% '+this.verdictLabel(v).toLowerCase(); },
 verdictLabel(v){ return ({useful:'Useful', partly:'Partly useful', not_useful:'Not useful'})[v]||v; },
-verdictClient(c){ return ({'claude-code':'Claude Code', codex:'Codex', cursor:'Cursor', 'claude-connector':'Claude', cli:'treg CLI', pi:'Pi'})[c]||''; },
+verdictClient(c){ return ({'claude-code':'Claude Code', codex:'Codex', cursor:'Cursor', 'claude-connector':'Claude', cli:'treg CLI', pi:'Pi', 'copilot-cli':'Copilot CLI', 'copilot-vscode':'Copilot in VS Code'})[c]||''; },
 verdictDate(d){ try{ const m=String(d).length===7;   // a review carries only its month
       return new Date(d+(m?'-01':'')+'T00:00:00Z').toLocaleDateString('en-US', m ? {month:'short', year:'numeric', timeZone:'UTC'} : {month:'short', day:'numeric', timeZone:'UTC'}); }catch(err){ return d; } },
 // How a provider authorizes: the member's connection registry when signed in, else the open
@@ -237,6 +240,11 @@ verdictDate(d){ try{ const m=String(d).length===7;   // a review carries only it
       || (this.platData&&this.platData.providers||{})[service]; return (p&&p.auth_kind)||''; },
 endpointAccessLabel(e){
       if(e.kind==='routed') return 'Routed platform call';
+      if(e.platform_auth==='anonymous'){   // a keyless row: free with no key only where this server serves it
+        const r=this.provRecord(e.provider);
+        if(r && r.enabled===false){ if(r.auth_kind==='public') return 'Not enabled on this server'; }
+        else return 'Free, no key';
+      }
       if(e.id==='fishaudio.voices.list') return 'Team voices + BYOK';
       const p=this.providers.find(p=>p.service===e.provider)
         || (this.platData&&this.platData.providers||{})[e.provider] || {};
@@ -263,16 +271,22 @@ endpointConnectLabel(e){
     },
 // Whether a REGISTRY connection to this provider is still metered. Connecting usually ends the
     // billing question — the account you connect is the licence — but a `metered` provider bills
-    // treg's own app per use (X since Feb 2026), so those calls are debited from the team balance
+    // treg's own app per use, so those calls are debited from the team balance
     // no matter whose account made them. `/providers` carries the flag, and the deployment's
     // TREG_OAUTH_BILLED_PROVIDERS decides whether it is set, so the price a browser shows follows
     // the kill switch instead of hard-coding today's answer.
     catMetered(service){
       const p=this.providers.find(x=>x.service===service); return !!(p && p.metered); },
-// A platform is callable today if ANY provider serving it is connected — the card is browsing,
-    // not routing, so which one it is stays a question for the platform page.
-    platConnected(pl){ return ((pl&&pl.providers)||[]).some(s=>this.catConnected(s)); },
-platConnNames(pl){ return ((pl&&pl.providers)||[]).filter(s=>this.catConnected(s)).map(s=>this.provName(s)).join(', '); },
+    // A provider this deployment paused (/meta `paused_providers`): its name and message, or null.
+    providerPaused(service){ return ((this.meta&&this.meta.paused_providers)||{})[service]||null; },
+// A platform every provider of which is paused: its tile and shelf say so instead of selling it.
+    platPaused(pl){ const ps=(pl&&pl.providers)||[]; return ps.length>0 && ps.every(s=>this.providerPaused(s)); },
+    platOwn(pl){ return ((pl&&pl.providers)||[]).filter(s=>this.catConnected(s)); },
+// What a platform's personal mark means when the team holds a credential for one of its providers:
+    // not that the platform works (every platform works, on treg's key) but that calls there use yours.
+    platConnTitle(pl){ const own=this.platOwn(pl);
+      const what=own.some(s=>!this.pastedCredential(this.providerIndex.get(s))) ? 'your account' : 'your key';
+      return 'Calls to '+own.map(s=>this.provName(s)).join(', ')+' use '+what+', unmetered. The rest run on treg\'s key.'; },
 // The endpoint's inputs, grouped by where they go. Query first, then path, then body: the order
     // you fill them in for the common GET, and the order the provider's own docs tend to use.
     paramSections(e){
@@ -285,6 +299,13 @@ platConnNames(pl){ return ((pl&&pl.providers)||[]).filter(s=>this.catConnected(s
       add('headers','Headers', i.headers);
       add('body','Body', i.body, i.bodyType);
       return out; },
+// A declared type in a few words, the way `treg catalog get` says it: `array of string`,
+    // `boolean or string`, `string (url)`.
+    paramType(spec){
+      const t=spec&&spec.type; if(!t) return '';
+      const inner=t==='array' && spec.items ? this.paramType(spec.items) : '';
+      const label=Array.isArray(t) ? t.join(' or ') : inner ? 'array of '+inner : String(t);
+      return spec.format ? label+' ('+spec.format+')' : label; },
 // Examples arrive as real JSON values, so an array or object has to be stringified rather than
     // rendered as "[object Object]".
     fmtExample(v){ return (typeof v==='object') ? JSON.stringify(v) : String(v); },
@@ -334,6 +355,7 @@ capCheapest(eps){
       const n={domain:'domain', website:'website', name:'name', email:'email', linkedin_url:'LinkedIn URL',
                linkedin_handle:'LinkedIn handle', query:'query'};
       return acc.map(a=>a.map(x=>n[x]||x.replace(/_/g,' ')).join(' + ')); },
+    callsOf(e){ return (e && e.observed && e.observed.samples) || 0; },
 // 141059 → "141k": a count beside a percentage is its denominator, not a figure to read digit by digit.
     // Volumes are shown by band, never exact: how much traffic one provider gets through treg, or how
     // many teams rated it, is not something a comparison needs to the unit.
@@ -369,11 +391,31 @@ usefulOf(e){ return e.reviews && e.reviews.share ? reviewSummary(e.reviews) : nu
     // public branch offers BYOK (which is true for every provider) rather than guessing Connect.
     mkKnown(service){ return this.providers.some(p=>p.service===service)
       || (this.publicCatalog && !!((this.platData&&this.platData.providers||{})[service])); },
+// A provider's record wherever the dashboard has one: the Connect listing, the open platform payload,
+// or the provider page's own record (a keyless public provider is only in the last two).
+provRecord(service){ const d=this.mkToolData, own=d && d.provider && d.provider.service===service ? d.provider : null;
+      return this.providers.find(p=>p.service===service) || (this.platData&&this.platData.providers||{})[service] || own || null; },
 mkOauth(service){ const p=this.providers.find(x=>x.service===service); return !!p && p.auth_kind==='oauth'; },
+// Is this call served with no provider key? The server's answer decides: a team key or tool, or
+// treg's key, is injected even on a keyless row; a keyless row nobody serves yet needs no key either.
+tryKeyless(ep, access){
+      const tier=access && access.tier;
+      if(tier==='anonymous') return true;
+      if(['tool','credential','platform','routed'].includes(tier)) return false;
+      // refused: only a public provider's row has no key to give; a key provider's row takes the team's key
+      const r=this.provRecord(ep.provider);
+      return ep.platform_auth==='anonymous' && !!r && r.auth_kind==='public'; },
+// Why "Try it" cannot run a tool for this team: the server's own words first, a keyless public row's
+// refusal never reads as needing a key.
+tryUnavailableMessage(ep, access){
+      if(access && access.missing_message) return access.missing_message;
+      if(ep.platform_auth==='anonymous') return (access && access.detail) || 'This free public API is not served here.';
+      return this.mkOauth(ep.provider) ? 'Can\'t run this here yet — connect '+(ep.provider_display||ep.provider)+' first, then Run.'
+        : 'This endpoint needs a key. Use the AI Agent / CLI / API tab, or bring your own.'; },
 // `providers` comes from /connections, which needs a session. On a public catalog URL there is
     // none, so fall back to the display name the OPEN catalog response already carries — otherwise
     // every provider on a public shelf would render as its bare slug.
-    provName(service){ const p=this.providers.find(x=>x.service===service); if(p) return p.display_name;
+    provName(service){ const p=this.providerIndex.get(service); if(p) return p.display_name;
       const c=(this.platData&&this.platData.providers||{})[service];
       return (c&&c.display_name) || this.plats.providers[service] || service; },
 // Provider-wide facts, served once per provider on the platform response rather than copied
@@ -436,15 +478,10 @@ setEpTab(e, tab){
       // A duration-priced table (video models) is quoted per second, the way the model is sold.
       if(c.rate_unit && typeof c.rate_usd==='number'){
         const lo=c.rate_usd_min, hi=c.rate_usd;
-        return (typeof lo==='number' && lo<hi ? '$'+this.usdNum(lo)+'-$'+this.usdNum(hi) : '$'+this.usdNum(hi))+'/'+c.rate_unit; }
+        return (typeof lo==='number' && lo<hi ? '$'+this.usdNum(lo)+'-\u200b$'+this.usdNum(hi) : '$'+this.usdNum(hi))+'/'+c.rate_unit; }
       // Any other price table (image models) is a range: cheapest row up to the validated ceiling.
-      if(typeof c.usd_min==='number' && c.usd_min<c.usd) return '$'+this.usdNum(c.usd_min)+'-$'+this.usdNum(c.usd)+'/'+unit;
+      // The zero-width space after the dash is the range's only break point: "$0.0066-$0.013/success"
+      // is otherwise one word, and a phone-width price cell cannot hold it.
+      if(typeof c.usd_min==='number' && c.usd_min<c.usd) return '$'+this.usdNum(c.usd_min)+'-\u200b$'+this.usdNum(c.usd)+'/'+unit;
       return '$'+this.usdNum(c.usd)+'/'+unit; },
-costTitle(c){ if(!c) return 'The catalog has no price for this endpoint';
-      if(c.display_unit) return this.costLabel(c)+(c.note ? ' — '+c.note : '');
-      const nat=this.nativeAmount(c);
-      return [c.note,
-              nat ? 'billed as '+nat+'/'+this.priceUnit(c.type)+', converted at the catalog’s FX rate' : '',
-              c.value==null&&c.type!=='free' ? 'billed '+c.type.replace(/_/g,' ')+' — the provider does not publish the rate, check your plan in their dashboard' : ''].filter(Boolean).join(' — ')
-        || 'What this endpoint costs at the provider'; }
 }

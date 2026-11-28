@@ -7,15 +7,15 @@ source:
   openapi: https://api.moltsets.com/openapi.json
   curated: '2026-09-16'
 pricing_url: https://moltsets.com/pricing
-limits: "$27 plan: enrichment 1,000 records/5h and 5,000/week; search 500/5h and 2,500/week; request limits are 5x the corresponding 5h record limits. Rolling windows are reported by get_account."
+limits: "Enrichment 15,000 records/5h and 75,000/week; search 7,500 records/5h and 37,500/week. Request limits are 5x the corresponding 5h record limits. Rolling windows are reported by get_account."
 expect: &found
   json_path: status
   equals: ok
+  # A 200 `not_found` is a free miss, not a failure: the adapter's `miss` judges it.
+  misses: [not_found]
 proposed_capabilities:
   linkedin.profile.search: Find professional profiles by name and company
   people.audiences.maid: Convert an email to mobile advertising IDs
-  people.audiences.sha256: Convert a business email to personal-email SHA-256 hashes
-  people.audiences.hashes: Resolve business and personal email hashes from a professional profile
   companies.identify.ip: Identify companies associated with an IP address
 endpoints:
 - id: moltsets.people.search
@@ -67,6 +67,7 @@ endpoints:
     note: One ordinary record per result; misses and errors are free.
   platform_blocked: Variable result counts cannot yet be settled safely from the generic response contract; connect your own MoltSets key.
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.people.search.json
   docs_url: https://docs.moltsets.com/api-reference/search-people
 
@@ -101,6 +102,7 @@ endpoints:
   cost: *record_cost
   platform_blocked: Variable result counts cannot yet be settled safely from the generic response contract; connect your own MoltSets key.
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.companies.search.json
   docs_url: https://docs.moltsets.com/api-reference/search-companies
 
@@ -126,6 +128,7 @@ endpoints:
   cost: *record_cost
   platform_blocked: Full searches can return multiple records and count_only has different pricing; connect your own MoltSets key.
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.linkedin.profile.search.json
   docs_url: https://docs.moltsets.com/api-reference/search-linkedin-profile
 
@@ -160,6 +163,7 @@ endpoints:
     note: One ordinary record on status ok; status not_found and errors are free.
   expect: *found
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.people.email.find.name.json
   docs_url: https://docs.moltsets.com/api-reference/search-business-email-by-name
 
@@ -184,6 +188,7 @@ endpoints:
   cost: *success_cost
   expect: *found
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.name.json
   docs_url: https://docs.moltsets.com/api-reference/search-business-profile-by-name
 - id: moltsets.people.enrich.email
@@ -203,6 +208,7 @@ endpoints:
   cost: *success_cost
   expect: *found
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.email.json
   docs_url: https://docs.moltsets.com/api-reference/reverse-email-lookup
 
@@ -223,6 +229,7 @@ endpoints:
   cost: *success_cost
   expect: *found
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.linkedin.json
   docs_url: https://docs.moltsets.com/api-reference/reverse-linkedin-lookup
 
@@ -240,12 +247,13 @@ endpoints:
   cost: *success_cost
   expect: *found
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.maid.json
   docs_url: https://docs.moltsets.com/api-reference/email-to-maid
 
 - id: moltsets.people.audiences.sha256
   domain: contacts
-  capability: people.audiences.sha256
+  capability: people.audience.email_hash
   platform: people
   scope: any_account
   method: POST
@@ -256,13 +264,14 @@ endpoints:
   test_request: {body: {email: nobody-20260916@example.invalid}}
   cost: *success_cost
   expect: *found
-  verified: '2026-09-16'
+  verified: '2026-11-25'
+  added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.sha256.json
   docs_url: https://docs.moltsets.com/api-reference/business-email-to-sha256
 
 - id: moltsets.people.audiences.hashes
   domain: contacts
-  capability: people.audiences.hashes
+  capability: people.audience.email_hash
   platform: people
   scope: any_account
   method: POST
@@ -270,10 +279,12 @@ endpoints:
   name: Resolve email hashes from profile
   summary: Resolve business and personal email hashes from a professional profile
   input: *linkedin_input
+  note: Returns SHA-256 and MD5 hashes of the person's business and personal emails. Each *_array field is one hash as a string when the person has one email of that kind.
   test_request: {body: {linkedin_url: https://linkedin.com/in/treg-nonexistent-20260916}}
   cost: *success_cost
   expect: *found
-  verified: '2026-09-16'
+  verified: '2026-11-25'
+  added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.hashes.json
   docs_url: https://docs.moltsets.com/api-reference/linkedin-to-sha256
 
@@ -291,6 +302,7 @@ endpoints:
   cost: *success_cost
   expect: *found
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.linkedin.profile.from-email.json
   docs_url: https://docs.moltsets.com/api-reference/email-to-linkedin
 
@@ -311,5 +323,6 @@ endpoints:
   cost: *success_cost
   expect: *found
   verified: '2026-09-16'
+  added: '2026-09-16'
   example_response: examples/moltsets.companies.identify.ip.json
   docs_url: https://docs.moltsets.com/api-reference/ip-to-company

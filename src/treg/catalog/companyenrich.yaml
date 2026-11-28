@@ -6,16 +6,19 @@ source:
                                                     # (e.g. https://docs.companyenrich.com/reference/post_people-search.md).
                                                     # The fragments all declare servers: https://api.companyenrich.com.
   curated: '2026-08-20'
-limits: "500 requests/minute per IP globally; per-user route limits scale with plan (60/min Starter, 120/min Pro, 600/min Scale). Autocomplete/lookup routes use a separate per-user bucket."
+limits: "500 requests/minute per IP globally; per-user route limits scale with plan (30/min Starter, 60/min Pro, 300/min Scale). Autocomplete/lookup routes use a separate per-user bucket."
 pricing_url: https://companyenrich.com/pricing
 
-# CURATED + LIVE-VERIFIED 2026-08-20 against a real trial key (500 credits). Everything with a
-# `verified:` stamp below was called for real and its example response is the truncated, PII-scrubbed
-# body that came back.
+defaults:
+  provenance: {source: docs, source_url: 'https://docs.companyenrich.com/docs/credits.md', checked: '2026-11-25', confidence: verified}
+  settle: {reported: {header: x-credit-cost, unit: credit, missing: 0}}
+
+# Everything with a `verified:` stamp below was called for real and its example response is the
+# truncated, PII-scrubbed body that came back.
 #
 # BILLING. One shared credit pool, spent per call or per RESULT depending on the route. The account
-# route GET /me returns {credits:{used,total}}, so the meter is readable — every paid cost block here
-# was confirmed by calling the endpoint and watching `used` move by exactly the documented amount:
+# route GET /me returns {credits:{used,total}}, and every charged answer carries its exact charge in
+# the `x-credit-cost` header (absent on a free answer). Prices:
 #   enrich 1 · get-by-id 1 · workforce 5 · company search 1/company · similar 5/company
 #   people search 2/person · people get 2 · people lookup 5 · people email 10
 # The SEARCH routes are the ones to watch: `pageSize` IS the price (1 credit per company, 2 per
@@ -39,7 +42,6 @@ pricing_url: https://companyenrich.com/pricing
 #     so the poll endpoints below are the honest interface. They are free, so polling is free.
 
 proposed_capabilities:
-  companies.autocomplete: "Autocomplete a company by partial domain or name"
   companies.enrich.bulk.start: "Queue a bulk company-enrichment job"
   companies.enrich.bulk.status: "Check a bulk company-enrichment job"
   companies.enrich.bulk.list: "List your bulk company-enrichment jobs"
@@ -60,7 +62,6 @@ proposed_capabilities:
   people.email.bulk.start: "Queue a bulk work-email lookup job"
   people.email.bulk.status: "Check a bulk work-email lookup job"
   account.jobs.list: "List every background job on your account"
-  account.jobs.get: "Get one background job's details"
 
 endpoints:
 
@@ -70,9 +71,6 @@ endpoints:
   - id: companyenrich.companies.enrich
     domain: companies
     capability: companies.enrich
-    miss:
-      status: 404
-      means: "`Company could not be found` — no company behind this domain, an expected outcome; NOTE this route is per_call, so the request itself is still billed"
     platform: companies
     scope: any_account
     method: GET
@@ -82,23 +80,21 @@ endpoints:
     input:
       queryParams:
         domain: {type: string, required: true, note: "company domain, no protocol or www; max 1024 chars", example: "stripe.com"}
-        expand: {type: "array[string]", required: false, note: "repeat the parameter per expansion. `workforce` adds the department headcount block and costs 5 EXTRA credits", example: "workforce"}
+        expand: {type: array, items: {type: string}, required: false, note: "repeat the parameter per expansion. `workforce` adds the department headcount block and costs 5 EXTRA credits", example: "workforce"}
       note: "the preferred lookup — one domain maps to exactly one company. A domain with no company behind it returns HTTP 404, not an empty body. The response carries firmographics, description, industries, NAICS, socials, technologies and funding."
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      table:
+        - {when: [{path: query.expand, op: absent}], value: '1'}
+      fallback: {value: '6', note: "with expand=workforce"}
       currency: credit
-      per: 1
       unit: call
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "1 credit per call. VERIFIED live 2026-08-20 by reading GET /me before and after — the credit meter moved by exactly 1. `expand=workforce` adds 5 credits."
+      note: "1 credit per call; `expand=workforce` adds 5. A 404 (no company) is free."
+    miss: {status: [404], ok_when: {path: response.name, op: absent}, means: "`Company could not be found`: no company behind this domain; free"}
     docs_url: https://docs.companyenrich.com/reference/get_companies-enrich
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.enrich.json
 
   - id: companyenrich.companies.enrich.by_properties
@@ -106,9 +102,6 @@ endpoints:
       ignore_paths: ["updated_at"]
     domain: companies
     capability: companies.enrich
-    miss:
-      status: 404
-      means: "`Company could not be found` — an expected outcome; NOTE this route is per_call, so the request itself is still billed"
     platform: companies
     scope: any_account
     method: POST
@@ -125,23 +118,21 @@ endpoints:
         instagramUrl: {type: string, required: false, note: "company Instagram profile URL"}
         youTubeUrl: {type: string, required: false, note: "company YouTube channel URL"}
       queryParams:
-        expand: {type: "array[string]", required: false, note: "`workforce` costs 5 EXTRA credits"}
+        expand: {type: array, items: {type: string}, required: false, note: "`workforce` costs 5 EXTRA credits"}
       note: "at least ONE of the seven properties must be supplied. Use this only when you do not have a domain — the domain route is deterministic, this one is a best-match and can resolve to the wrong company for a generic name. Supplying both a name and a social URL narrows it considerably."
     test_request:
       body: {name: "Anthropic", linkedinUrl: "https://www.linkedin.com/company/anthropicresearch"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      table:
+        - {when: [{path: query.expand, op: absent}], value: '1'}
+      fallback: {value: '6', note: "with expand=workforce"}
       currency: credit
-      per: 1
       unit: call
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "1 credit per call, VERIFIED against the live credit meter 2026-08-20."
+      note: "1 credit per call; `expand=workforce` adds 5. A 404 is free."
+    miss: {status: [404], ok_when: {path: response.name, op: absent}, means: "`Company could not be found`: free"}
     docs_url: https://docs.companyenrich.com/reference/post_companies-enrich
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.enrich.by_properties.json
 
   - id: companyenrich.companies.enrich.batch
@@ -155,25 +146,23 @@ endpoints:
     summary: "Enriches a list of companies using their domain names — up to 50 domains per request"
     input:
       body:
-        domains: {type: "array[string]", required: true, note: "1-50 company domains. THIS IS THE PRICE DIAL — 1 credit per domain enriched", example: ["stripe.com", "anthropic.com"]}
+        domains: {type: array, items: {type: string}, required: true, note: "1-50 company domains. THIS IS THE PRICE DIAL — 1 credit per domain enriched", example: ["stripe.com", "anthropic.com"]}
       queryParams:
-        expand: {type: "array[string]", required: false, note: "`workforce` costs 5 EXTRA credits per company"}
+        expand: {type: array, items: {type: string}, required: false, note: "`workforce` costs 5 EXTRA credits per company"}
       note: "returns a plain ARRAY of company objects (not an envelope). This is the synchronous batch — it answers in the same request. For more than 50 domains use the async bulk job (companyenrich.companies.enrich.bulk.start), which takes up to 10,000."
     test_request:
       body: {domains: ["stripe.com", "anthropic.com"]}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      table:
+        - {when: [{path: query.expand, op: absent}], value: '1'}
+      fallback: {value: '6', note: "with expand=workforce"}
       currency: credit
-      per: 1
       unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "1 credit per domain enriched. VERIFIED 2026-08-20: a 2-domain batch moved the credit meter by exactly 2."
+      note: "1 credit per unique company found; a domain with no company (null) is free, and a repeated domain is charged once. `expand=workforce` adds 5 per company."
+    reserve: {entities: {from: body.domains, max: 50}}
     docs_url: https://docs.companyenrich.com/reference/post_companies-enrich-batch
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.enrich.batch.json
 
   - id: companyenrich.companies.get
@@ -188,23 +177,20 @@ endpoints:
     input:
       queryParams:
         id: {type: string, required: true, note: "the UUID returned in the `id` field of any enrich or search result", example: "0192577c-1d7a-715c-a5b7-1b9b530445e0"}
-        expand: {type: "array[string]", required: false, note: "`workforce` costs 5 EXTRA credits"}
+        expand: {type: array, items: {type: string}, required: false, note: "`workforce` costs 5 EXTRA credits"}
       note: "re-fetching by id costs the same 1 credit as enriching by domain, so cache the enrich response rather than round-tripping ids."
     test_request:
       queryParams: {id: "0192577c-1d7a-715c-a5b7-1b9b530445e0"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      table:
+        - {when: [{path: query.expand, op: absent}], value: '1'}
+      fallback: {value: '6', note: "with expand=workforce"}
       currency: credit
-      per: 1
       unit: call
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "1 credit per call, VERIFIED against the live credit meter 2026-08-20."
+      note: "1 credit per call; `expand=workforce` adds 5. A 404 is free."
     docs_url: https://docs.companyenrich.com/reference/get_companies
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.get.json
 
   - id: companyenrich.companies.workforce
@@ -215,7 +201,7 @@ endpoints:
     method: GET
     path: /companies/workforce
     name: "Company headcount by department, with history"
-    summary: "Returns workforce insights for a single company — observed employee count, range bucket, and headcounts grouped by root departments"
+    summary: "Returns workforce insights for a single company — employee count, range bucket, and headcounts grouped by root departments"
     input:
       queryParams:
         domain: {type: string, required: false, note: "company domain — supply EXACTLY ONE of domain or id", example: "stripe.com"}
@@ -223,19 +209,10 @@ endpoints:
       note: "the strongest signal in this provider. Returns observed_employee_count, employee_count_range, department_headcount across 14 root departments (engineering_technical, sales, c_suite, …), unclassified_headcount, and a `history` array of the same shape per month — that history is what makes growth rates computable without repeated polling."
     test_request:
       queryParams: {domain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 5
-      currency: credit
-      per: 1
-      unit: call
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "5 credits per SUCCESSFUL call. VERIFIED 2026-08-20 against the live credit meter."
+    price: {value: '5', currency: credit, unit: call, note: "5 credits per successful call; a 404 is free."}
     docs_url: https://docs.companyenrich.com/reference/get_companies-workforce
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.workforce.json
 
   - id: companyenrich.companies.autocomplete
@@ -253,9 +230,12 @@ endpoints:
       note: "FREE, so this is the correct way to turn a fuzzy company name into a canonical domain BEFORE spending a credit on enrichment. Returns {domain, name, logoUrl} only."
     test_request:
       queryParams: {query: "stripe"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20 — the credit meter did not move'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_companies-autocomplete
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.autocomplete.json
 
   # ---------------------------------------------------------------------------------------------
@@ -274,53 +254,53 @@ endpoints:
     summary: "Searches companies based on given criteria — name, domain, industry, employees, revenue, founded year, and more"
     input:
       body:
-        page: {type: integer, required: false, note: "1-based page number; page * pageSize may not exceed 10,000 — past that use the scroll route", example: 1}
+        page: {type: integer, required: false, note: "1-based page number; page * pageSize is at most 10,000; past that, use the scroll route", example: 1}
         pageSize: {type: integer, required: false, note: "1-100, default 10. THIS IS THE PRICE — 1 credit per company returned", example: 1}
         query: {type: string, required: false, note: "free-text match on company name and domain, max 250 chars"}
         semanticQuery: {type: string, required: false, note: "natural-language description of the companies you want; costs 2 credits per company instead of 1", example: "companies that sell payment infrastructure to developers"}
         semanticWeight: {type: number, required: false, note: "0-1, default 0.7 — higher favours semantic similarity over the structured filters"}
-        technologies: {type: "array[string]", required: false, note: "technology-stack names; resolve them first with the free /technologies/autocomplete", example: ["stripe"]}
-        keywords: {type: "array[string]", required: false, note: "description keywords; resolve them first with the free /keywords/autocomplete"}
-        countries: {type: "array[string]", required: false, note: "ISO 3166-1 alpha-2 codes", example: ["US"]}
-        regions: {type: "array[string]", required: false, note: "region ids from the free GET /geo/regions"}
-        states: {type: "array[integer]", required: false, note: "state ids from the free POST /geo/states"}
-        cities: {type: "array[integer]", required: false, note: "city ids from the free POST /geo/cities"}
-        employees: {type: "array[string]", required: false, note: "employee-count buckets, e.g. 1-10, 5K-10K, over-10K"}
-        reportedEmployees: {type: "array[string]", required: false, note: "same buckets, but the externally reported figure"}
-        workforceSize: {type: "array[object]", required: false, note: "absolute headcount ranges, finer-grained than the buckets"}
+        technologies: {type: array, items: {type: string}, required: false, note: "technology-stack names; resolve them first with the free /technologies/autocomplete", example: ["stripe"]}
+        keywords: {type: array, items: {type: string}, required: false, note: "description keywords; resolve them first with the free /keywords/autocomplete"}
+        countries: {type: array, items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes", example: ["US"]}
+        regions: {type: array, items: {type: string}, required: false, note: "region ids from the free GET /geo/regions"}
+        states: {type: array, items: {type: integer}, required: false, note: "state ids from the free POST /geo/states"}
+        cities: {type: array, items: {type: integer}, required: false, note: "city ids from the free POST /geo/cities"}
+        employees: {type: array, items: {type: string}, required: false, note: "employee-count buckets, e.g. 1-10, 5K-10K, over-10K"}
+        reportedEmployees: {type: array, items: {type: string}, required: false, note: "same buckets, but the externally reported figure"}
+        workforceSize: {type: array, items: {type: object}, required: false, note: "absolute headcount ranges, finer-grained than the buckets"}
         workforceGrowth: {type: object, required: false, note: "filter by headcount growth rate over a window"}
-        revenue: {type: "array[string]", required: false, note: "revenue buckets, e.g. over-1b"}
-        category: {type: "array[string]", required: false, note: "b2b, b2c, b2g, saas, marketplace, service-provider …"}
-        type: {type: "array[string]", required: false, note: "private, public, nonprofit, educational, government"}
-        naicsCode: {type: "array[integer]", required: false, note: "2-6 digit NAICS; a short code matches all its children"}
+        revenue: {type: array, items: {type: string}, required: false, note: "revenue buckets, e.g. over-1b"}
+        category: {type: array, items: {type: string}, required: false, note: "b2b, b2c, b2g, saas, marketplace, service-provider …"}
+        type: {type: array, items: {type: string}, required: false, note: "private, public, nonprofit, educational, government"}
+        naicsCode: {type: array, items: {type: integer}, required: false, note: "2-6 digit NAICS; a short code matches all its children"}
         foundedYear: {type: object, required: false, note: "range object, e.g. {min: 2015, max: 2022}"}
-        fundingRounds: {type: "array[string]", required: false, note: "seed, series-a, …"}
+        fundingRounds: {type: array, items: {type: string}, required: false, note: "seed, debt_financing, angel, venture, series_a, series_b, series_c, series_d, series_e, series_f, series_g, series_h, other; hyphen forms like series-a are rejected", example: ["series_a"]}
         fundingAmount: {type: object, required: false, note: "range object in USD"}
         fundingYear: {type: object, required: false, note: "range object"}
-        require: {type: "array[string]", required: false, note: "features that MUST be present on the company record"}
+        require: {type: array, items: {type: string}, required: false, note: "features that MUST be present on the company record"}
         exclude: {type: object, required: false, note: "domains/companies to drop; the per-search exclude cap is plan-bound (500 Starter → 50,000 Scale)"}
         categoryOperator: {type: string, required: false, note: "and | or — how multiple `category` values combine"}
         keywordsOperator: {type: string, required: false, note: "and | or"}
         technologiesOperator: {type: string, required: false, note: "and | or"}
-        lists: {type: "array[integer]", required: false, note: "restrict to saved list ids (dashboard feature, plan-gated)"}
+        lists: {type: array, items: {type: integer}, required: false, note: "restrict to saved list ids (dashboard feature, plan-gated)"}
       queryParams:
-        expand: {type: "array[string]", required: false, note: "`workforce` costs 5 EXTRA credits PER COMPANY returned — expensive on a search"}
+        expand: {type: array, items: {type: string}, required: false, note: "`workforce` costs 5 EXTRA credits PER COMPANY returned — expensive on a search"}
       note: "ALWAYS call companyenrich.companies.search.count first: it is free and tells you the match total, so you never buy an unexpectedly large page. An empty result set still bills the 1-credit minimum. Deep pagination past 10,000 rows requires the scroll route."
     test_request:
       body: {pageSize: 1, page: 1, technologies: ["stripe"], countries: ["US"]}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      table:
+        - {when: [{path: query.expand, op: absent}], value: '1'}
+      fallback: {value: '6', note: "with expand=workforce"}
       currency: credit
-      per: 1
       unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "1 credit PER COMPANY RETURNED — `pageSize` is the price. 1-credit minimum when nothing matches. A `semanticQuery` search is 2 credits per company instead. VERIFIED 2026-08-20: pageSize 1 moved the meter by exactly 1."
+      note: "1 credit per company returned (`pageSize` is the price), and one company's credits on an empty page. A `semanticQuery` search is 2 credits per company; `expand=workforce` adds 5 per company."
+    reserve: {rows: {param: body.pageSize, default: {value: 10, source: observed}, max: 100}}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}], means: "an empty page; CompanyEnrich bills it one row's credits"}
+    bill: {miss: 1}
     docs_url: https://docs.companyenrich.com/reference/post_companies-search
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.search.json
 
   - id: companyenrich.companies.search.scroll
@@ -339,19 +319,13 @@ endpoints:
       note: "identical filter set to companyenrich.companies.search (every field listed there applies here) — only the pagination differs: a cursor instead of a page number, and no 10,000-row ceiling. Prefer this for any full-audience export you intend to walk; prefer the async export job for anything over a few thousand rows."
     test_request:
       body: {pageSize: 1, technologies: ["stripe"], countries: ["US"]}
-    cost:
-      type: per_result
-      value: 1
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "1 credit per company returned, 1-credit minimum on an empty page. VERIFIED live 2026-08-20."
+    price: {value: '1', currency: credit, unit: record, note: "1 credit per company returned, and one company's credits on an empty page."}
+    reserve: {rows: {param: body.pageSize, default: {value: 20, source: legacy}, max: 100}}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}], means: "an empty page; CompanyEnrich bills it one row's credits"}
+    bill: {miss: 1}
     docs_url: https://docs.companyenrich.com/reference/post_companies-search-scroll
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.search.scroll.json
 
   - id: companyenrich.companies.search.count
@@ -365,17 +339,21 @@ endpoints:
     summary: "Returns the total count of companies matching the given search criteria without retrieving the actual results"
     input:
       body:
-        technologies: {type: "array[string]", required: false, note: "same filter object as companyenrich.companies.search — every field there is accepted here", example: ["stripe"]}
-        countries: {type: "array[string]", required: false, note: "ISO alpha-2 codes", example: ["US"]}
+        technologies: {type: array, items: {type: string}, required: false, note: "same filter object as companyenrich.companies.search — every field there is accepted here", example: ["stripe"]}
+        countries: {type: array, items: {type: string}, required: false, note: "ISO alpha-2 codes", example: ["US"]}
       note: "FREE and it takes the entire search filter object, so it is the correct first call of any audience-building loop: tune filters here at zero cost, then spend credits once on the real search. Returns {count, total} where `count` is capped at the plan's page limit and `total` is the true match count."
     test_request:
       body: {technologies: ["stripe"], countries: ["US"]}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20 — the credit meter did not move'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/post_companies-search-count
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.search.count.json
 
   - id: companyenrich.companies.search.preview
+    added: '2026-08-20'
     domain: companies
     capability: companies.search
     platform: companies
@@ -386,16 +364,15 @@ endpoints:
     summary: "Returns the top 25 results for free, perfect for previewing search results before running a full search"
     input:
       body:
-        technologies: {type: "array[string]", required: false, note: "same filter object as companyenrich.companies.search"}
-        countries: {type: "array[string]", required: false, note: "ISO alpha-2 codes"}
+        technologies: {type: array, items: {type: string}, required: false, note: "same filter object as companyenrich.companies.search"}
+        countries: {type: array, items: {type: string}, required: false, note: "ISO alpha-2 codes"}
       note: "PLAN-GATED. Only accounts on the vendor's top tier can call this; every other plan gets HTTP 403 with detail 'Your plan does not include access to preview functionality.' Check `capabilities.previews` on GET /me before calling. When available it is strictly better than paying for a first page."
     test_request:
       body: {technologies: ["stripe"], countries: ["US"]}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free where the plan allows it; the plan requirement, not the credit price, is the gate'}
+    price: {value: '0', currency: USD, unit: call, note: "Free where the plan includes previews; the plan, not the credit price, is the gate."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/post_companies-search-preview
-    # NOT VERIFIED: the test credential is a trial account with capabilities.previews=false. The route
-    # answered 403 with the plan-upgrade message on 2026-08-20 — the path and auth are therefore proven
-    # correct, but no successful response was observed, so no example is committed.
 
   # ---------------------------------------------------------------------------------------------
   # Similar companies (lookalikes)
@@ -411,30 +388,24 @@ endpoints:
     summary: "Finds similar companies to the given company by id or domain — at most 100 companies are returned per request"
     input:
       body:
-        domains: {type: "array[string]", required: false, note: "1-10 seed domains; the result is similar to the SET, so several seeds sharpen the profile", example: ["stripe.com"]}
+        domains: {type: array, items: {type: string}, required: false, note: "1-10 seed domains; the result is similar to the SET, so several seeds sharpen the profile", example: ["stripe.com"]}
         domain: {type: string, required: false, note: "DEPRECATED single-seed form — use `domains`"}
         page: {type: integer, required: false, note: "1-based page number", example: 1}
         pageSize: {type: integer, required: false, note: "1-100. THIS IS THE PRICE — 5 credits per company returned", example: 1}
         similarityWeight: {type: number, required: false, note: "-1 to 1, default 0; higher weights raw similarity over the structured filters"}
         minScore: {type: number, required: false, note: "0-1 floor on the similarity score"}
-        countries: {type: "array[string]", required: false, note: "narrow the lookalikes by geography — every companyenrich.companies.search filter is accepted here too"}
-        employees: {type: "array[string]", required: false, note: "narrow by size bucket"}
+        countries: {type: array, items: {type: string}, required: false, note: "narrow the lookalikes by geography — every companyenrich.companies.search filter is accepted here too"}
+        employees: {type: array, items: {type: string}, required: false, note: "narrow by size bucket"}
       note: "THE MOST EXPENSIVE ROW-PRICED ROUTE — 5 credits per company, so a default pageSize of 10 is 50 credits. Call companyenrich.companies.similar.count first (free) and set pageSize explicitly, every time."
     test_request:
       body: {domains: ["stripe.com"], pageSize: 1, page: 1}
-    cost:
-      type: per_result
-      value: 5
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "5 credits PER COMPANY RETURNED, and 5 credits even when nothing matches. VERIFIED 2026-08-20: pageSize 1 moved the credit meter by exactly 5."
+    price: {value: '5', currency: credit, unit: record, note: "5 credits per company returned, and 5 on an empty page."}
+    reserve: {rows: {param: body.pageSize, default: {value: 20, source: legacy}, max: 100}}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}], means: "an empty page; CompanyEnrich bills it one row's credits"}
+    bill: {miss: 1}
     docs_url: https://docs.companyenrich.com/reference/post_companies-similar
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.similar.json
 
   - id: companyenrich.companies.similar.scroll
@@ -448,25 +419,19 @@ endpoints:
     summary: "Finds similar companies with cursor-based pagination — allows paginating into more than 10.000 results"
     input:
       body:
-        domains: {type: "array[string]", required: false, note: "1-10 seed domains", example: ["stripe.com"]}
+        domains: {type: array, items: {type: string}, required: false, note: "1-10 seed domains", example: ["stripe.com"]}
         pageSize: {type: integer, required: false, note: "1-100. THIS IS THE PRICE — 5 credits per company returned", example: 1}
         cursor: {type: string, required: false, note: "omit for the first page, then pass `next_cursor` from the previous response"}
       note: "same filters and same 5-credit-per-row price as companyenrich.companies.similar; only the pagination differs. At 5 credits a row, walking a lookalike list this way gets expensive fast — the async export job reserves credits up front and is the safer shape for large pulls."
     test_request:
       body: {domains: ["stripe.com"], pageSize: 1}
-    cost:
-      type: per_result
-      value: 5
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "5 credits per company returned, 5 on an empty page. VERIFIED live 2026-08-20."
+    price: {value: '5', currency: credit, unit: record, note: "5 credits per company returned, and 5 on an empty page."}
+    reserve: {rows: {param: body.pageSize, default: {value: 20, source: legacy}, max: 100}}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}], means: "an empty page; CompanyEnrich bills it one row's credits"}
+    bill: {miss: 1}
     docs_url: https://docs.companyenrich.com/reference/post_companies-similar-scroll
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.similar.scroll.json
 
   - id: companyenrich.companies.similar.count
@@ -480,14 +445,17 @@ endpoints:
     summary: "Returns the total count of similar companies matching the given search criteria without retrieving the actual results"
     input:
       body:
-        domains: {type: "array[string]", required: false, note: "1-10 seed domains", example: ["stripe.com"]}
+        domains: {type: array, items: {type: string}, required: false, note: "1-10 seed domains", example: ["stripe.com"]}
         minScore: {type: number, required: false, note: "0-1 similarity floor — raise it here for free until the count looks right"}
       note: "FREE, and the single most valuable call on this provider given similar-company rows cost 5 credits each. Tune `minScore` and the filters against the count until the audience is the size you want, then buy exactly that many rows."
     test_request:
       body: {domains: ["stripe.com"]}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20 — the credit meter did not move'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/post_companies-similar-count
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.similar.count.json
 
   # ---------------------------------------------------------------------------------------------
@@ -505,26 +473,32 @@ endpoints:
     resource_ownership:
       produces:
         - {kind: job, path: job_id}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: companyenrich.companies.enrich.bulk.status
+        param: {in: pathParams, name: jobId}
+      status:
+        path: status
+        progress: [pending, processing]
+        success: [completed]
+        failure: []
+        billed_failure: [failed]
+      result: {path: results_url}
+      interval: 10
     input:
       body:
-        domains: {type: "array[string]", required: true, note: "1-10,000 company domains. THIS IS THE PRICE — 1 credit per domain successfully enriched, charged on completion", example: ["anthropic.com"]}
+        domains: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 10000, note: "1-10,000 company domains. THIS IS THE PRICE — 1 credit per domain successfully enriched, charged on completion", example: ["anthropic.com"]}
         webhook_url: {type: string, required: false, note: "callback URL fired on completion. Not usable through a proxied call — poll companyenrich.companies.enrich.bulk.status instead, which is free"}
-      note: "returns {job_id, status, total_domains, estimated_credits} in milliseconds and does the work in the background. Credits are charged ON COMPLETION and only for domains that actually enriched, so `estimated_credits` is an upper bound. Poll the status route (free) until status is `completed`, then download `results_url`."
+      note: "returns {job_id, status, total_domains, estimated_credits} in milliseconds and does the work in the background. Credits are charged ON COMPLETION and only for domains that enriched, so `estimated_credits` is an upper bound. Poll the status route (free) until status is `completed`, then download `results_url`."
     test_request:
       body: {domains: ["anthropic.com"]}
-    cost:
-      type: per_result
-      value: 1
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "1 credit per domain SUCCESSFULLY enriched, charged when the job completes (not at submission). VERIFIED 2026-08-20: a 1-domain job reported credits_charged 1 on completion and the account meter moved by 1."
+    price: {value: '1', currency: credit, unit: record, note: "1 credit per domain enriched, charged when the job completes, never at submission."}
+    reserve: {entities: {from: body.domains, max: 10000}}
+    settle: {usage: {path: response.credits_charged, unit: credit}}
     docs_url: https://docs.companyenrich.com/reference/post_companies-enrich-bulk
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.enrich.bulk.start.json
 
   - id: companyenrich.companies.enrich.bulk.status
@@ -536,17 +510,21 @@ endpoints:
     path: /companies/enrich/bulk/{jobId}
     name: "Check a bulk enrichment job"
     summary: "Returns the current status of a bulk enrichment job — once completed, includes the results_url to download the enrichment results"
+    kind: utility
     resource_ownership:
       requires: {kind: job, param: jobId}
     input:
       pathParams:
         jobId: {type: string, required: true, note: "the `job_id` returned by companyenrich.companies.enrich.bulk.start", example: "01a01ca2-932a-7b00-bc07-9417bb2a2b58"}
-      note: "the poll half of the async pair, and FREE — so poll as often as you like. status goes pending → processing → completed; `credits_charged` stays 0 until completion, then reports the real spend. `results_url` is a pre-signed download link that only appears on the completed response. Observed end-to-end time for a 1-domain job: about 30 seconds."
+      note: "the poll half of the async pair, and FREE: poll at the job's interval. status goes pending → processing → completed; `credits_charged` stays 0 until completion, then reports the real spend. `results_url` is a pre-signed download link that only appears on the completed response. A 1-domain job takes about 30 seconds."
     test_request:
       pathParams: {jobId: "01a01ca2-932a-7b00-bc07-9417bb2a2b58"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20 — polling did not move the credit meter'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_companies-enrich-bulk-jobid
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.enrich.bulk.status.json
 
   - id: companyenrich.companies.enrich.bulk.jobs
@@ -566,9 +544,12 @@ endpoints:
       note: "FREE. Each row carries credits_charged, so this doubles as the spend audit for bulk enrichment."
     test_request:
       queryParams: {pageSize: 5}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_companies-enrich-bulk-jobs
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.enrich.bulk.jobs.json
 
   - id: companyenrich.companies.search.async.start
@@ -583,28 +564,40 @@ endpoints:
     resource_ownership:
       produces:
         - {kind: company_search_job, path: job_id}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: companyenrich.companies.search.async.status
+        param: {in: pathParams, name: jobId}
+      status:
+        path: status
+        progress: [pending, processing]
+        success: [completed]
+        failure: []
+        billed_failure: [failed]
+      result: {path: results_url}
+      interval: 10
     input:
       body:
-        count: {type: integer, required: true, note: "how many companies to export, up to 50,000. THIS IS THE PRICE — credits are RESERVED at submission and settled on completion", example: 1}
+        count: {type: integer, required: true, min: 1, max: 50000, note: "how many companies to export, up to 50,000. THIS IS THE PRICE — 1 credit a company (5 with `similar`), charged on completion", example: 1}
         search: {type: object, required: false, note: "a companyenrich.companies.search filter object — supply this OR `similar`, not both", example: {technologies: ["stripe"], countries: ["US"]}}
         similar: {type: object, required: false, note: "a companyenrich.companies.similar filter object; rows then cost 5 credits each, not 1"}
         webhook_url: {type: string, required: false, note: "callback on completion; poll the free status route instead when calling through a proxy"}
-      note: "the right shape for any large pull — it reserves credits up front so you cannot be surprised, and the response echoes `total_matching` next to `requested_count` so you can see how much of the audience you asked for. Poll companyenrich.companies.search.async.status for the download URL."
+      note: "the right shape for any large pull: the response echoes `total_matching` next to `requested_count` so you can see how much of the audience you asked for. Poll companyenrich.companies.search.async.status for the download URL."
     test_request:
       body: {count: 1, search: {technologies: ["stripe"], countries: ["US"]}}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      table:
+      - {when: [{path: body.similar, op: present}], value: '5'}
+      fallback: {value: '1', note: "a search export: one credit a company"}
       currency: credit
-      per: 1
       unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "1 credit per company returned when exporting a standard search (5 per company when the job wraps a `similar` search), reserved at creation and settled on completion. VERIFIED 2026-08-20: a count-1 search export reported credits_charged 1."
+      note: "1 credit per company exported (5 when the job wraps a `similar` search), charged when the job completes."
+    reserve: {rows: {param: body.count, max: 50000}}
+    settle: {usage: {path: response.credits_charged, unit: credit}}
     docs_url: https://docs.companyenrich.com/reference/post_companies-search-async
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.search.async.start.json
 
   - id: companyenrich.companies.search.async.status
@@ -616,6 +609,7 @@ endpoints:
     path: /companies/search/async/{jobId}
     name: "Check a company-search export job"
     summary: "Returns the current status of a search export job — once completed, includes the results_url to download the export results"
+    kind: utility
     resource_ownership:
       requires: {kind: company_search_job, param: jobId}
     input:
@@ -624,9 +618,12 @@ endpoints:
       note: "FREE poll. Reports exported_count against requested_count and total_matching, and the settled credits_charged once complete. `results_url` is a pre-signed link present only on the completed response."
     test_request:
       pathParams: {jobId: "01a01ca2-97b9-7aa3-94d8-b34128beaef5"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_companies-search-async-jobid
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.search.async.status.json
 
   - id: companyenrich.companies.search.async.jobs
@@ -646,9 +643,12 @@ endpoints:
       note: "FREE. Every row carries credits_charged, so this is the spend audit for company exports."
     test_request:
       queryParams: {pageSize: 3}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_companies-search-async-jobs
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.companies.search.async.jobs.json
 
   # ---------------------------------------------------------------------------------------------
@@ -665,13 +665,13 @@ endpoints:
     summary: "Searches people based on given criteria using page-based pagination"
     input:
       body:
-        page: {type: integer, required: false, note: "1-based; page * pageSize may not exceed 10,000 — past that use the scroll route", example: 1}
+        page: {type: integer, required: false, note: "1-based; page * pageSize is at most 10,000; past that, use the scroll route", example: 1}
         pageSize: {type: integer, required: false, note: "1-100, default 10. THIS IS THE PRICE — 2 credits per PERSON returned, so a default page costs 20 credits", example: 1}
-        domains: {type: "array[string]", required: false, note: "employer domains, up to 2,500 — the usual way to enumerate a company's staff", example: ["stripe.com"]}
-        positionQuery: {type: "array[string]", required: false, note: "free-text matches on the person's CURRENT job title; resolve real titles first with the free /positions/autocomplete", example: ["Chief Executive Officer"]}
-        seniority: {type: "array[string]", required: false, note: "one or more of owner, founder, c-suite, partner, vp, head, director, manager, senior, entry, intern. NOTE the hyphen in `c-suite` — an underscore is rejected with a bodyless HTTP 400", example: ["c-suite"]}
-        department: {type: "array[string]", required: false, note: "hierarchical department slugs, e.g. c-suite/finance-executive, engineering-technical/data-science"}
-        countries: {type: "array[string]", required: false, note: "ISO 3166-1 alpha-2 codes"}
+        domains: {type: array, items: {type: string}, required: false, note: "employer domains, up to 2,500 — the usual way to enumerate a company's staff", example: ["stripe.com"]}
+        positionQuery: {type: array, items: {type: string}, required: false, note: "free-text matches on the person's CURRENT job title; resolve real titles first with the free /positions/autocomplete", example: ["Chief Executive Officer"]}
+        seniority: {type: array, items: {type: string}, required: false, note: "one or more of owner, founder, c-suite, partner, vp, head, director, manager, senior, entry, intern. NOTE the hyphen in `c-suite` — an underscore is rejected with a bodyless HTTP 400", example: ["c-suite"]}
+        department: {type: array, items: {type: string}, required: false, note: "hierarchical department slugs, e.g. c-suite/finance-executive, engineering-technical/data-science"}
+        countries: {type: array, items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes"}
         query: {type: string, required: false, note: "free-text match on the employer's name and domain, max 250 chars"}
         companyFilter: {type: object, required: false, note: "a nested company lookup — search people at companies matching firmographic criteria rather than a fixed domain list"}
         atCurrentCompanyAfter: {type: string, required: false, note: "UTC date — only people who joined their current employer after it; the job-change signal"}
@@ -681,23 +681,17 @@ endpoints:
         education: {type: object, required: false, note: "school/degree filter"}
         exclude: {type: object, required: false, note: "people or companies to drop from the results"}
       queryParams:
-        expand: {type: "array[string]", required: false, note: "`education` adds the education block at extra credit cost per person"}
+        expand: {type: array, items: {type: string}, required: false, note: "`education` adds the education block at extra credit cost per person"}
       note: "BILLS PER RESULT — 2 credits per person, with a 2-credit minimum when nothing matches. There is no free count route for people (unlike companies), so keep pageSize at 1 while you tune filters. Results carry name, location, socials.linkedin_url and the full `experiences` array with position, seniority and department per role — but NOT an email address; that is a separate, dearer call (companyenrich.people.email)."
     test_request:
       body: {pageSize: 1, page: 1, domains: ["stripe.com"], seniority: ["c-suite"]}
-    cost:
-      type: per_result
-      value: 2
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "2 credits PER PERSON RETURNED — pageSize is the price — with a 2-credit minimum on an empty result. VERIFIED 2026-08-20: pageSize 1 moved the credit meter by exactly 2."
+    price: {value: '2', currency: credit, unit: record, note: "2 credits per person returned (`pageSize` is the price), and one person's credits on an empty page. `expand=education` adds 1 per person."}
+    reserve: {rows: {param: body.pageSize, default: {value: 10, source: docs}, max: 100}}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}], means: "an empty page; CompanyEnrich bills it one row's credits"}
+    bill: {miss: 1}
     docs_url: https://docs.companyenrich.com/reference/post_people-search
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.search.json
 
   - id: companyenrich.people.search.scroll
@@ -713,24 +707,18 @@ endpoints:
       body:
         pageSize: {type: integer, required: false, note: "1-100. THIS IS THE PRICE — 2 credits per person returned", example: 1}
         cursor: {type: string, required: false, note: "omit for the first page, then pass `next_cursor` from the previous response"}
-        domains: {type: "array[string]", required: false, note: "employer domains, up to 2,500", example: ["stripe.com"]}
-        positionQuery: {type: "array[string]", required: false, note: "matches on current job title", example: ["Chief Executive Officer"]}
+        domains: {type: array, items: {type: string}, required: false, note: "employer domains, up to 2,500", example: ["stripe.com"]}
+        positionQuery: {type: array, items: {type: string}, required: false, note: "matches on current job title", example: ["Chief Executive Officer"]}
       note: "identical filter set to companyenrich.people.search — every field there applies — with a cursor instead of a page number and no 10,000-row ceiling. For anything large, the async people export reserves credits up front and is safer."
     test_request:
       body: {pageSize: 1, domains: ["stripe.com"], positionQuery: ["Chief Executive Officer"]}
-    cost:
-      type: per_result
-      value: 2
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "2 credits per person returned, 2-credit minimum on an empty page. VERIFIED live 2026-08-20."
+    price: {value: '2', currency: credit, unit: record, note: "2 credits per person returned, and one person's credits on an empty page."}
+    reserve: {rows: {param: body.pageSize, default: {value: 20, source: legacy}, max: 100}}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}], means: "an empty page; CompanyEnrich bills it one row's credits"}
+    bill: {miss: 1}
     docs_url: https://docs.companyenrich.com/reference/post_people-search-scroll
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.search.scroll.json
 
   - id: companyenrich.people.get
@@ -745,31 +733,19 @@ endpoints:
     input:
       queryParams:
         id: {type: integer, required: true, note: "the numeric `id` from a people search, lookup or email response", example: 256474769}
-        expand: {type: "array[string]", required: false, note: "`education` adds the education block at extra credit cost"}
+        expand: {type: array, items: {type: string}, required: false, note: "`education` adds the education block at extra credit cost"}
       note: "re-fetching a person costs the same 2 credits as returning them from a search, so cache search results rather than round-tripping ids."
     test_request:
       queryParams: {id: 256474769}
-    cost:
-      type: per_call
-      value: 2
-      currency: credit
-      per: 1
-      unit: call
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "2 credits per call. VERIFIED against the live credit meter 2026-08-20."
+    price: {value: '2', currency: credit, unit: call, note: "2 credits per call; `expand=education` adds 1. A 404 is free."}
     docs_url: https://docs.companyenrich.com/reference/get_people
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.get.json
 
   - id: companyenrich.people.lookup
     domain: people
     capability: people.enrich
-    miss:
-      status: 404
-      means: "`Person could not be found` — an expected outcome and free; do not retry the same email"
     platform: people
     scope: any_account
     method: POST
@@ -780,23 +756,15 @@ endpoints:
       body:
         email: {type: string, required: true, note: "a work email address; free-mail domains will not resolve to a company", example: "patrick@stripe.com"}
       queryParams:
-        expand: {type: "array[string]", required: false, note: "`education` adds the education block at extra credit cost"}
-      note: "READ THE MECHANISM BEFORE TRUSTING THE ANSWER. This is not a mailbox lookup — the provider resolves the employer from the domain and then guesses which employee the local part refers to, from that company's address patterns. Verified live 2026-08-20: `patrick@stripe.com` returned a Stripe employee named Patrick, but NOT the Patrick that address belongs to. Treat the result as a candidate, and confirm it against the returned experiences before acting on it."
+        expand: {type: array, items: {type: string}, required: false, note: "`education` adds the education block at extra credit cost"}
+      note: "READ THE MECHANISM BEFORE TRUSTING THE ANSWER. This is not a mailbox lookup — the provider resolves the employer from the domain and then guesses which employee the local part refers to, from that company's address patterns. For example, `patrick@stripe.com` returns a Stripe employee named Patrick, but NOT the Patrick that address belongs to. Treat the result as a candidate, and confirm it against the returned experiences before acting on it."
     test_request:
       body: {email: "patrick@stripe.com"}
-    cost:
-      type: per_success
-      value: 5
-      currency: credit
-      per: 1
-      unit: call
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "5 credits per SUCCESSFUL call. VERIFIED against the live credit meter 2026-08-20."
+    price: {value: '5', currency: credit, unit: call, note: "5 credits per successful call; `expand=education` adds 1. A 404 is free."}
+    miss: {status: [404], ok_when: {path: response.name, op: absent}, means: "`Person could not be found`: free; do not retry the same email"}
     docs_url: https://docs.companyenrich.com/reference/post_people-lookup
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.lookup.json
 
   - id: companyenrich.people.email
@@ -815,19 +783,11 @@ endpoints:
       note: "BETA, and the priciest single call in this provider at 10 credits. Takes a person ID, not a name — so a full name-to-email flow is people search (2 credits) then this (10). Returns a `status` of found | not-found | pending | unavailable plus a `certainty` grade (verified live: 'very-high'); a `pending` status means the lookup is still running and you should re-request. Billing is for NEWLY accessed found emails only, so re-requesting an address you already resolved is free."
     test_request:
       queryParams: {id: 256474769, domain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 10
-      currency: credit
-      per: 1
-      unit: call
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "10 credits per newly accessed FOUND email — a not-found or a repeat of an address you already bought is free. VERIFIED 2026-08-20: the credit meter moved by exactly 10 on the first resolve, and a later bulk job re-requesting the same address reported credits_charged 0."
+    price: {value: '10', currency: credit, unit: call, note: "10 credits per newly accessed found email. A not-found, pending or unavailable answer, and an address the account already accessed, are free."}
+    miss: {status: [404], ok_when: {path: response.status, op: in, value: [not-found, pending, unavailable]}, means: "no email found yet, or none to find; free"}
     docs_url: https://docs.companyenrich.com/reference/get_people-email
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.email.json
 
   - id: companyenrich.people.email.bulk.start
@@ -842,26 +802,32 @@ endpoints:
     resource_ownership:
       produces:
         - {kind: people_email_job, path: job_id}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: companyenrich.people.email.bulk.status
+        param: {in: pathParams, name: jobId}
+      status:
+        path: status
+        progress: [pending, processing]
+        success: [completed]
+        failure: []
+        billed_failure: [failed]
+      result: {path: results_url}
+      interval: 10
     input:
       body:
-        items: {type: "array[object]", required: true, note: "1-1,000 objects of {person_id (required, integer), domain (optional string)}. NOTE the field is `person_id`, not `id` — using `id` is rejected with a bodyless HTTP 400", example: [{person_id: 256474769, domain: "stripe.com"}]}
+        items: {type: array, items: {type: object}, required: true, minItems: 1, maxItems: 1000, note: "1-1,000 objects of {person_id (required, integer), domain (optional string)}. NOTE the field is `person_id`, not `id` — using `id` is rejected with a bodyless HTTP 400", example: [{person_id: 256474769, domain: "stripe.com"}]}
         webhook_url: {type: string, required: false, note: "callback on completion; poll the free status route instead when calling through a proxy"}
       note: "the batch form of companyenrich.people.email. Returns {job_id, status, total_requests, estimated_credits} immediately; `estimated_credits` assumes every lookup succeeds and is charged fresh, so it is a strict upper bound. Completed jobs report found_count / not_found_count / unavailable_count separately."
     test_request:
       body: {items: [{person_id: 256474769, domain: "stripe.com"}]}
-    cost:
-      type: per_success
-      value: 10
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: documented
-      note: "up to 10 credits per item, charged on completion for newly accessed FOUND emails only — not-found items and addresses already bought are free. The live 2026-08-20 test job completed with credits_charged 0 because its one address had been resolved minutes earlier by the single-lookup route, which confirms the already-accessed exemption but leaves the 10-credit case documented rather than observed here."
+    price: {value: '10', currency: credit, unit: record, note: "Up to 10 credits per item, charged when the job completes, for newly accessed found emails only: not-found items and addresses the account already accessed are free."}
+    reserve: {entities: {from: body.items, max: 1000}}
+    settle: {usage: {path: response.credits_charged, unit: credit}}
     docs_url: https://docs.companyenrich.com/reference/post_people-email-bulk
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.email.bulk.start.json
 
   - id: companyenrich.people.email.bulk.status
@@ -873,6 +839,7 @@ endpoints:
     path: /people/email/bulk/{jobId}
     name: "Check a bulk work-email lookup job"
     summary: "Returns the current status of a bulk person email enrichment job — once completed, includes the results_url to download the full results"
+    kind: utility
     resource_ownership:
       requires: {kind: people_email_job, param: jobId}
     input:
@@ -881,9 +848,12 @@ endpoints:
       note: "FREE poll. Breaks the outcome down into found_count / not_found_count / unavailable_count and reports the settled credits_charged, so it is also the receipt. `results_url` is a pre-signed download link present only once the job completes."
     test_request:
       pathParams: {jobId: "01a01ca3-7120-7ee5-beba-a7bc64de4ea7"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_people-email-bulk-jobid
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.email.bulk.status.json
 
   - id: companyenrich.people.search.async.start
@@ -898,32 +868,38 @@ endpoints:
     resource_ownership:
       produces:
         - {kind: people_search_job, path: job_id}
+    async:
+      id_from: job_id
+      poll:
+        endpoint: companyenrich.people.search.async.status
+        param: {in: pathParams, name: jobId}
+      status:
+        path: status
+        progress: [pending, processing]
+        success: [completed]
+        failure: []
+        billed_failure: [failed]
+      result: {path: results_url}
+      interval: 10
     input:
       body:
-        count: {type: integer, required: true, note: "how many people to export, up to 50,000. THIS IS THE PRICE — 2 credits each, reserved at submission", example: 1}
-        domains: {type: "array[string]", required: false, note: "employer domains, up to 2,500", example: ["stripe.com"]}
-        seniority: {type: "array[string]", required: false, note: "owner, founder, c-suite, partner, vp, head, director, manager, senior, entry, intern", example: ["c-suite"]}
-        department: {type: "array[string]", required: false, note: "hierarchical department slugs"}
-        positionQuery: {type: "array[string]", required: false, note: "matches on current job title"}
-        countries: {type: "array[string]", required: false, note: "ISO alpha-2 codes"}
+        count: {type: integer, required: true, min: 1, max: 50000, note: "how many people to export, up to 50,000. THIS IS THE PRICE — 2 credits each, reserved at submission", example: 1}
+        domains: {type: array, items: {type: string}, required: false, note: "employer domains, up to 2,500", example: ["stripe.com"]}
+        seniority: {type: array, items: {type: string}, required: false, note: "owner, founder, c-suite, partner, vp, head, director, manager, senior, entry, intern", example: ["c-suite"]}
+        department: {type: array, items: {type: string}, required: false, note: "hierarchical department slugs"}
+        positionQuery: {type: array, items: {type: string}, required: false, note: "matches on current job title"}
+        countries: {type: array, items: {type: string}, required: false, note: "ISO alpha-2 codes"}
         companyFilter: {type: object, required: false, note: "nested firmographic company filter"}
         webhook_url: {type: string, required: false, note: "callback on completion; poll the free status route instead when calling through a proxy"}
       note: "takes the same filters as companyenrich.people.search, flattened alongside a required `count`. The response echoes `total_matching` next to `requested_count`, which is the closest thing this provider offers to a free people count — the estimate arrives before the rows are built, though the credits are already reserved by then."
     test_request:
       body: {count: 1, domains: ["stripe.com"], seniority: ["c-suite"]}
-    cost:
-      type: per_result
-      value: 2
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://companyenrich.com/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "2 credits per person returned, reserved when the job is created and settled on completion. VERIFIED 2026-08-20: a count-1 export reported credits_charged 2."
+    price: {value: '2', currency: credit, unit: record, note: "2 credits per person exported, charged when the job completes."}
+    reserve: {rows: {param: body.count, max: 50000}}
+    settle: {usage: {path: response.credits_charged, unit: credit}}
     docs_url: https://docs.companyenrich.com/reference/post_people-search-async
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.search.async.start.json
 
   - id: companyenrich.people.search.async.status
@@ -935,17 +911,21 @@ endpoints:
     path: /people/search/async/{jobId}
     name: "Check a people-search export job"
     summary: "Returns the current status of a person search export job — once completed, includes the results_url to download the export results"
+    kind: utility
     resource_ownership:
       requires: {kind: people_search_job, param: jobId}
     input:
       pathParams:
         jobId: {type: string, required: true, note: "the `job_id` from companyenrich.people.search.async.start", example: "01a01ca3-32df-70c8-bb03-8060f181e9fc"}
-      note: "FREE poll. Observed end-to-end time for a 1-row export: about 30 seconds. `results_url` is a pre-signed download link present only on the completed response."
+      note: "FREE poll. A 1-row export takes about 30 seconds. `results_url` is a pre-signed download link present only on the completed response."
     test_request:
       pathParams: {jobId: "01a01ca3-32df-70c8-bb03-8060f181e9fc"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_people-search-async-jobid
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.search.async.status.json
 
   - id: companyenrich.people.search.async.jobs
@@ -965,9 +945,12 @@ endpoints:
       note: "FREE. Every row carries credits_charged, so this is the spend audit for people exports."
     test_request:
       queryParams: {pageSize: 3}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_people-search-async-jobs
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.people.search.async.jobs.json
 
   # ---------------------------------------------------------------------------------------------
@@ -992,9 +975,12 @@ endpoints:
       note: "FREE, and the ONE view across every async job type — the per-type job lists only show their own kind. Each row carries credits_charged, so this is the account-wide spend audit for async work."
     test_request:
       queryParams: {pageSize: 5}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_jobs
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.jobs.list.json
 
   - id: companyenrich.jobs.get
@@ -1013,9 +999,12 @@ endpoints:
       note: "FREE. The type-agnostic detail view — it reports id, type, status, title, timestamps and credits_charged, but NOT the results_url. To download results, poll the type-specific status route instead."
     test_request:
       pathParams: {jobId: "01a01ca2-932a-7b00-bc07-9417bb2a2b58"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_jobs-jobid
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.jobs.get.json
 
   # ---------------------------------------------------------------------------------------------
@@ -1034,9 +1023,12 @@ endpoints:
       note: "FREE, takes no parameters, and returns the entire taxonomy as {name, naicsCodes[]} — including the hierarchical forms ('Agriculture/Crops'). This is the mapping table between the `industry`/`industries` strings on a company record and the `naicsCode` filter on search, so fetch it once and cache it."
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_industries
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.industries.list.json
 
   - id: companyenrich.keywords.autocomplete
@@ -1054,9 +1046,12 @@ endpoints:
       note: "FREE. Returns a flat array of strings. The `keywords` filter on company search matches against this controlled vocabulary, so resolve here first — an invented keyword silently matches nothing and you still pay the 1-credit search minimum."
     test_request:
       queryParams: {query: "payment"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_keywords-autocomplete
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.keywords.autocomplete.json
 
   - id: companyenrich.technologies.autocomplete
@@ -1074,9 +1069,12 @@ endpoints:
       note: "FREE. Returns a flat array of lowercase technology slugs. Same rule as keywords — the `technologies` search filter only matches these exact strings, so resolve here before paying for a search."
     test_request:
       queryParams: {query: "stripe"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_technologies-autocomplete
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.technologies.autocomplete.json
 
   - id: companyenrich.positions.autocomplete
@@ -1091,12 +1089,15 @@ endpoints:
     input:
       queryParams:
         query: {type: string, required: true, note: "partial job title", example: "chief exec"}
-      note: "FREE, and disproportionately useful because people search has no free count route: this shows you the real title strings in the index ('Chief Executive Officer & Co-Founder', 'Interim Chief Executive Officer') before you spend 2 credits per row on a `positionQuery` that may match nothing."
+      note: "FREE, and disproportionately useful because people search has no free count route: this shows you the real title strings in the index ('Chief Executive Officer & Co-Founder', 'Interim Chief Executive Officer') before you spend 2 credits per row on a `positionQuery` that matches nothing."
     test_request:
       queryParams: {query: "chief exec"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_positions-autocomplete
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.positions.autocomplete.json
 
   - id: companyenrich.geo.regions
@@ -1112,9 +1113,12 @@ endpoints:
       note: "FREE, no parameters. Returns hierarchical region ids ('Africa', 'Africa/Eastern Africa') each with the ISO country codes it contains — these ids are what the `regions` filter on company search accepts, and the embedded country lists let you expand a region into `countries` yourself."
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_geo-regions
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.geo.regions.json
 
   - id: companyenrich.geo.country.get
@@ -1132,9 +1136,12 @@ endpoints:
       note: "FREE. Returns {code, name, latitude, longitude} — the cheap way to confirm a country code is one this provider recognises before using it in a `countries` filter."
     test_request:
       pathParams: {countryCode: "US"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_geo-countries-countrycode
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.geo.country.get.json
 
   - id: companyenrich.geo.countries.search
@@ -1148,14 +1155,17 @@ endpoints:
     summary: "Searches countries by name — returns up to 100 countries per page"
     input:
       body:
-        query: {type: string, required: false, note: "country name. WHOLE WORDS ONLY — verified live 2026-08-20: 'United States' and 'Ireland' match, but the prefix 'germ' returns zero items. Omit it to page through every country", example: "United States"}
+        query: {type: string, required: false, note: "country name. WHOLE WORDS ONLY: 'United States' and 'Ireland' match, but the prefix 'germ' returns zero items. Omit it to page through every country", example: "United States"}
         page: {type: integer, required: false, note: "1-based page number"}
       note: "FREE. Name-to-code resolution for the `countries` filter. Because matching is whole-word rather than prefix, feed it a full country name, not a fragment."
     test_request:
       body: {query: "United States"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/post_geo-countries
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.geo.countries.search.json
 
   - id: companyenrich.geo.states.search
@@ -1170,14 +1180,17 @@ endpoints:
     input:
       body:
         query: {type: string, required: false, note: "state or province name; prefixes DO work here ('cali' matched California)", example: "cali"}
-        countryCodes: {type: "array[string]", required: false, note: "ISO alpha-2 codes to scope the search", example: ["US"]}
+        countryCodes: {type: array, items: {type: string}, required: false, note: "ISO alpha-2 codes to scope the search", example: ["US"]}
         page: {type: integer, required: false, note: "1-based page number"}
       note: "FREE. Returns numeric state `id`s — those integers, not the names, are what the `states` filter on company search takes."
     test_request:
       body: {query: "cali", countryCodes: ["US"]}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/post_geo-states
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.geo.states.search.json
 
   - id: companyenrich.geo.cities.search
@@ -1192,14 +1205,17 @@ endpoints:
     input:
       body:
         query: {type: string, required: false, note: "city name; prefixes work ('san fran' matched three San Francisco entries)", example: "san fran"}
-        countryCodes: {type: "array[string]", required: false, note: "ISO alpha-2 codes to scope the search", example: ["US"]}
+        countryCodes: {type: array, items: {type: string}, required: false, note: "ISO alpha-2 codes to scope the search", example: ["US"]}
         page: {type: integer, required: false, note: "1-based page number"}
       note: "FREE. Returns numeric city `id`s for the `cities` filter. Expect near-duplicates for one metro ('San Francisco', 'City and County of San Francisco', 'South San Francisco') — pass all the ids you mean, or you will silently narrow the audience."
     test_request:
       body: {query: "san fran", countryCodes: ["US"]}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20'}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/post_geo-cities
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.geo.cities.search.json
 
   # ---------------------------------------------------------------------------------------------
@@ -1219,7 +1235,10 @@ endpoints:
       note: "FREE, no parameters, and the registry's probe. Returns credits.{used,total} — a readable meter, which is what let every cost block in this file be confirmed rather than transcribed: call it, make the call, call it again. Also returns capabilities.{lists, previews, companySearchLimit, peopleSearchLimit}, which is how you find out whether the plan-gated preview routes will work before calling them."
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented FREE and confirmed live 2026-08-20; auth is still required, so a bad key is rejected with 401'}
+    price: {value: '0', currency: USD, unit: call, note: "Free; a bad key is still refused with 401."}
+    provenance: null
+    settle: null
     docs_url: https://docs.companyenrich.com/reference/get_me
     verified: '2026-08-20'
+    added: '2026-08-20'
     example_response: examples/companyenrich.account.me.json

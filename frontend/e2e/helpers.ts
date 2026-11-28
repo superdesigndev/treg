@@ -1,7 +1,4 @@
-import { expect, type Page, type Route } from '@playwright/test'
-import tool from './fixtures/hub-tool.json' with { type: 'json' }
-import health from './fixtures/hub-health.json' with { type: 'json' }
-import run from './fixtures/hub-run.json' with { type: 'json' }
+import { expect, type Page } from '@playwright/test'
 
 export const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
 
@@ -13,38 +10,21 @@ export async function signIn(page: Page, who = 'browser', team = 'Browser test t
   const code = await page.getByText(/dev code \d{6}/).innerText()
   await page.getByPlaceholder('6-digit code').fill(code.match(/\d{6}/)![0])
   await page.getByRole('dialog', { name: 'Sign in' }).getByRole('button', { name: 'Sign in', exact: true }).click()
-  await page.getByPlaceholder('Team name, e.g. Superdesign').fill(team)
-  await page.getByRole('button', { name: 'Create team →', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Set up your team' }).getByText('Which agent are you using?', { exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Skip', exact: true }).click()
+  // The first team is made for a new account; rename it so specs can find it by name.
+  await expect(page.getByText(/^We made your team/)).toBeVisible()
+  const welcome = page.getByRole('dialog', { name: 'Set up your team' })
+  await expect(welcome.getByText('Which agent are you using?', { exact: true })).toBeVisible()
+  await welcome.getByRole('link', { name: 'Skip', exact: true }).click()
+  await expect(welcome).toBeHidden()
+  const [org] = await page.evaluate(() => fetch('/orgs', { credentials: 'include' }).then(r => r.json()))
+  const renamed = await page.evaluate(([id, slug, name]) => fetch(`/orgs/${id}`, {
+    method: 'PATCH', credentials: 'include', headers: { 'content-type': 'application/json', 'x-treg-org': slug },
+    body: JSON.stringify({ name }),
+  }).then(r => r.ok), [org.org_id, org.slug, team] as const)
+  expect(renamed).toBe(true)
+  await page.reload()
   await expect(page.getByRole('navigation', { name: 'Primary navigation' })).toBeVisible()
 }
-
-/** The browser-test server runs with the hub off; this answers its routes with shapes captured live. */
-export async function hubOn(page: Page) {
-  await page.route('**/meta', async route => route.fulfill(json({ ...(await (await route.fetch()).json()), hub: true })))
-  await page.route('**/hub/tools/mine', route => route.fulfill(json([tool])))
-  await page.route('**/hub/tools/*/earnings*', route => route.fulfill(json(
-    { tool_id: tool.tool_id, days: 90, earned_micro: 0, runs: 0, avg_price_micro: 0, by_day: [] })))
-  await page.route('**/hub/tools/*/health', route => route.fulfill(json(health)))
-  await page.route('**/hub/runs/*', route => route.fulfill(json(run)))
-}
-
-/** The browser-test server sells no balance; this makes its real /billing answer say it does. */
-export async function billingOn(page: Page) {
-  await page.route('**/billing', async (route: Route) =>
-    route.fulfill(json({ ...(await (await route.fetch()).json()), configured: true })))
-}
-
-export async function openTopUp(page: Page) {
-  await page.goto('/app#orgs')
-  await page.getByRole('button', { name: 'Billing', exact: true }).click()
-  await page.getByRole('button', { name: 'Top up', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Top up credits' })).toBeVisible()
-}
-
-export const hubTool = tool
-export const hubRun = run
 
 /** The page never scrolls sideways: wide tables and code scroll inside themselves, the rest wraps. */
 export const fitsWidth = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
@@ -91,7 +71,8 @@ export async function textCollisions(page: Page, rows: string): Promise<string[]
       const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         const text = node.textContent!.trim()
-        if (!text || !node.parentElement?.getClientRects().length) continue
+        // Text hidden with visibility (a closed tooltip) keeps its box but paints nothing.
+        if (!text || !node.parentElement?.getClientRects().length || !node.parentElement.checkVisibility({ visibilityProperty: true })) continue
         const range = document.createRange(); range.selectNodeContents(node)
         for (const r of range.getClientRects()) {
           const box = clip(r, node, row)
@@ -109,19 +90,4 @@ export async function textCollisions(page: Page, rows: string): Promise<string[]
     }
     return [...new Set(found)]
   }, rows)
-}
-
-// PostHog stood in by a stub that answers the catalog-v2 flag (state/catalogExperiment.js) with
-// `variant` and records what the page reads (`__ph.reads`), registers and captures.
-export async function stubPostHog(page: Page, variant: string | null) {
-  await page.addInitScript(v => {
-    const w = window as any
-    w.__ph = { reads: [] as string[], registered: {} as Record<string, unknown>, events: [] as [string, any][] }
-    w.posthog = {
-      onFeatureFlags(cb: () => void) { setTimeout(cb, 50) },
-      getFeatureFlag(key: string) { w.__ph.reads.push(key); return v ?? undefined },
-      register(props: Record<string, unknown>) { Object.assign(w.__ph.registered, props) },
-      capture(name: string, props: any) { w.__ph.events.push([name, props]) },
-    }
-  }, variant)
 }

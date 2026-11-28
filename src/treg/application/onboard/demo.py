@@ -89,7 +89,7 @@ async def provision(db: AsyncSession, owner: User, team_name: str) -> dict:
     await managed_keys.ensure_default_key(db, owner_membership, owner)
 
     # fake teammates — reuse the same User row across demo orgs (email is unique)
-    for full_name, handle, role in TEAMMATES:
+    for _full_name, handle, role in TEAMMATES:
         email = f"{handle}@{DEMO_DOMAIN}"
         u = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
         if u is None:
@@ -155,16 +155,16 @@ async def reset(db: AsyncSession, owner: User) -> dict:
     return {"removed": removed}
 
 
-# ---- dashboard narrative: user builds the team by hand; we seed the tool + auto-join one teammate ----
+# Dashboard narrative: the user builds the team by hand; we seed the tool + auto-join one teammate.
 GUIDED_TEAMMATE = {"name": "Alex Rivera", "email": f"alex@{DEMO_DOMAIN}", "role": "member"}
 
 
-async def seed_tool(db: AsyncSession, org: Org, owner_email: str) -> dict:
+async def seed_tool(db: AsyncSession, org: Org, owner_email: str, sealed_value: str) -> dict:
     """Pre-seed the working echo tool (+ its secret) into the user's own team, so the no-key call
-    works without tool-setup friction. Idempotent."""
+    works without tool-setup friction. Idempotent. `sealed_value` is the echo key, already sealed."""
     if (await db.execute(select(Tool).where(Tool.org_id == org.id, Tool.name == DEMO_TOOL))).scalar_one_or_none() is not None:
         return {"tool": DEMO_TOOL, "reused": True}
-    secret = Secret(org_id=org.id, name="echo-key", owner=owner_email, kind="env", value=crypto.encrypt(DEMO_SECRET_VALUE))
+    secret = Secret(org_id=org.id, name="echo-key", owner=owner_email, kind="env", value=sealed_value)
     db.add(secret)
     await db.flush()
     db.add(Tool(org_id=org.id, name=DEMO_TOOL, owner=owner_email, base_url=DEMO_BASE, host="postman-echo.com",

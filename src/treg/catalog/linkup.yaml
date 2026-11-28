@@ -1,13 +1,12 @@
 provider: linkup
+# Not catalogued: account-wide task listing, mixed batch Tasks, closed-beta Extract and the
+# undocumented Responses route.
 source:
   docs: https://docs.linkup.so/pages/documentation/get-started/introduction
   openapi: https://api.linkup.so/v1/openapi.json
   curated: '2026-09-29'
 pricing_url: https://docs.linkup.so/pages/documentation/platform/pricing
 limits: "Search and Fetch allow 10 requests/second per organization. Research polling should not exceed one request/second. HTTP 429 can mean insufficient credit or excess concurrency."
-proposed_capabilities:
-  web.extract.structured: Extract typed JSON from one web page
-
 endpoints:
   - id: linkup.web.search
     capability: web.search
@@ -26,8 +25,8 @@ endpoints:
         depth: {type: string, required: true, enum: [flash, fast, standard, deep], example: flash}
         outputType: {type: string, required: true, enum: [searchResults, sourcedAnswer, structured], example: searchResults}
         maxResults: {type: number, required: false, min: 1, max: 20, example: 5}
-        includeDomains: {type: "array[string]", required: false, maxItems: 100}
-        excludeDomains: {type: "array[string]", required: false}
+        includeDomains: {type: array, items: {type: string}, required: false, maxItems: 100}
+        excludeDomains: {type: array, items: {type: string}, required: false}
         fromDate: {type: string, required: false, note: "ISO date YYYY-MM-DD."}
         toDate: {type: string, required: false, note: "ISO date YYYY-MM-DD."}
         structuredOutputSchema: {type: string, required: false, note: "JSON Schema encoded as a string; required for structured output."}
@@ -60,6 +59,7 @@ endpoints:
       confidence: documented
       note: "Search is billed per successful request by depth and output type."
     verified: '2026-09-29'
+    added: '2026-09-28'
     docs_url: https://docs.linkup.so/pages/documentation/endpoints/search/reference
     example_response: examples/linkup.web.search.json
 
@@ -76,7 +76,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        url: {type: string, required: true, format: uri, example: "https://example.com"}
+        url: {type: string, required: true, format: url, example: "https://example.com"}
         mode: {type: string, required: false, default: standard, enum: [standard, pro]}
         renderJs: {type: boolean, required: false, default: false}
         extractImages: {type: boolean, required: false, default: false}
@@ -98,6 +98,7 @@ endpoints:
       confidence: documented
       note: "Markdown Fetch is billed per successful request by mode and JavaScript rendering."
     verified: '2026-09-29'
+    added: '2026-09-28'
     docs_url: https://docs.linkup.so/pages/documentation/endpoints/fetch/reference
     example_response: examples/linkup.web.fetch.json
 
@@ -114,7 +115,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        url: {type: string, required: true, format: uri, example: "https://example.com"}
+        url: {type: string, required: true, format: url, example: "https://example.com"}
         schema: {type: object, required: true, example: {type: object, properties: {title: {type: string}}}}
         instructions: {type: string, required: false, note: "Additional extraction guidance; maximum 4,000 characters."}
         mode: {type: string, required: false, default: standard, enum: [standard, pro]}
@@ -137,6 +138,7 @@ endpoints:
       confidence: documented
       note: "A supplied schema adds $0.001 to the mode and JavaScript rendering price."
     verified: '2026-09-29'
+    added: '2026-09-28'
     docs_url: https://docs.linkup.so/pages/documentation/endpoints/fetch/reference
     example_response: examples/linkup.web.fetch.structured.json
 
@@ -157,8 +159,8 @@ endpoints:
         outputType: {type: string, required: true, enum: [sourcedAnswer, structured], example: sourcedAnswer}
         reasoningDepth: {type: string, required: true, enum: [S, M, L, XL], example: S}
         mode: {type: string, required: false, default: auto, enum: [answer, auto, investigate, research]}
-        includeDomains: {type: "array[string]", required: false, maxItems: 100}
-        excludeDomains: {type: "array[string]", required: false}
+        includeDomains: {type: array, items: {type: string}, required: false, maxItems: 100}
+        excludeDomains: {type: array, items: {type: string}, required: false}
         fromDate: {type: string, required: false, note: "ISO date YYYY-MM-DD."}
         toDate: {type: string, required: false, note: "ISO date YYYY-MM-DD."}
         structuredOutputSchema: {type: string, required: false, note: "JSON Schema encoded as a string; required for structured output."}
@@ -180,6 +182,7 @@ endpoints:
       confidence: documented
       note: "Research price depends on reasoningDepth, not mode. Linkup documents that errors deduct no credit; treg releases a failed task's hold."
     verified: '2026-09-29'
+    added: '2026-09-28'
     docs_url: https://docs.linkup.so/pages/documentation/endpoints/research/post
     example_response: examples/linkup.web.answer.json
     async:
@@ -214,5 +217,6 @@ endpoints:
     test_request: {pathParams: {id: "499df310-0eab-4b2d-97f6-fa79a6d66d86"}}
     cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling does not consume Linkup credit."}
     verified: '2026-09-29'
+    added: '2026-09-28'
     docs_url: https://docs.linkup.so/pages/documentation/endpoints/research/get
     example_response: examples/linkup.web.answer.status.json

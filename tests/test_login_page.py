@@ -197,9 +197,15 @@ async def test_approve_rejects_bad_login_id(web):
 
 
 # ---- the email door end-to-end: start → verify → approve → poll -----------------------------
-async def test_email_door_completes_the_handshake(web):
+async def test_email_door_completes_the_handshake(web, monkeypatch):
+    sent = []
+
+    async def capture_otp(email, code, **kwargs):
+        sent.append(code)
+
+    monkeypatch.setattr("treg.email.send_otp", capture_otp)
     start = await web.post("/auth/email/start", json={"email": "new@x.dev"})
-    code = start.json()["dev_code"]  # TREG_EMAIL_DEV_MODE=true in conftest
+    code = start.json().get("dev_code") or sent[0]  # Postgres deliberately never exposes dev codes.
     verify = await web.post("/auth/email/verify", json={"email": "new@x.dev", "code": code})
     assert verify.status_code == 200 and web.cookies.get("treg_session")  # verify set the session
     lid, code = await _start(web)
@@ -212,6 +218,17 @@ async def test_email_door_completes_the_handshake(web):
 async def test_start_mints_a_login_id_and_code(web):
     d = (await web.post("/auth/cli/start")).json()
     assert len(d["login_id"]) >= 8 and len(d["code"]) == 4  # server issues both; the code is short
+
+
+async def test_login_page_asks_for_the_typed_code_and_ignores_the_link(web):
+    """The pairing code only proves anything if the user types it from their own terminal; a code an
+    older CLI still appends to the link (#code=...) must never fill it in."""
+    uid = await _seed_user()
+    web.cookies.set("treg_session", sess.make_session(uid))
+    r = await web.get(f"/login?cli={LID}")
+    assert r.status_code == 200
+    assert 'id="paircode"' in r.text
+    assert "location.hash" not in r.text
 
 
 async def test_approve_requires_a_started_login_and_matching_code(web):

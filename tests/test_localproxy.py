@@ -7,8 +7,6 @@ before interception exists (P2):
 - a connection to a host we do not intercept is copied **byte for byte** and no certificate is ever
   generated for it;
 - the trust bundle we hand the agent is the system roots **plus** ours, never ours alone.
-
-See docs/LOCAL-PROXY-PLAN.md §Testing.
 """
 
 from __future__ import annotations
@@ -872,7 +870,11 @@ async def test_a_transient_failure_never_empties_a_working_allow_list(treg):
     client = treg.client()
     try:
         task = asyncio.create_task(lp.refresh_hosts_forever(cfg, client, interval=0))
-        await asyncio.sleep(0.05)
+
+        async def the_next_poll_after_the_500():
+            while len(treg.seen) < 2:
+                await asyncio.sleep(0)
+        await asyncio.wait_for(the_next_poll_after_the_500(), 2)
         task.cancel()
     finally:
         await client.aclose()

@@ -6,26 +6,30 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel, ValidationError
+from pydantic_core import PydanticCustomError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .. import convert as _convert
-from .. import crypto, health, sandbox as demo_sandbox
+from .. import health
 from .. import providers as _providers
 from .. import skills as _skills
 from ..application import connect as connect_use_cases
 from ..config import get_settings
+from ..domain.connections import refresh as connection_refresh
+from ..infra import credential_cipher
 from ..infra.db import get_session
 from ..domain.governance import access as access_policy
-from ..domain.governance import sandbox as sandbox_policy
 from ..domain.tools import SecretOwnershipError, ToolConfigError
 from ..domain.tools import bindings as binding_rules
 from ..domain.tools import bundles as bundle_rules
+from ..domain.tools import names as name_rules
 from ..domain.identity.access import (
     Caller,
     _can_manage,
@@ -38,11 +42,9 @@ from ..models import Bundle, Secret, Tool
 from .orgs import _resolve_project
 
 
-# The app alias preserves the moved handlers' original decorator text byte-for-byte.
 app = APIRouter()
 crud_router = app
 
-# Moved helpers retain their api.py-relative provider import while Stage 3 preserves source bytes.
 sys.modules.setdefault("treg.routers.providers", _providers)
 sys.modules.setdefault("treg.routers.convert", _convert)
 sys.modules.setdefault("treg.routers.skills", _skills)
@@ -55,15 +57,25 @@ def _require_tool_use_http(caller: Caller, tool: Tool) -> None:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 
 
+def _check_name(name: str) -> str:
+    try:
+        return name_rules.check_name(name)
+    except ValueError as exc:
+        raise PydanticCustomError("name", str(exc)) from exc
+
+
+Name = Annotated[str, AfterValidator(_check_name)]
+
+
 class SecretIn(BaseModel):
-    name: str
+    name: Name
     value: str
     kind: str = "env"
     bundle_id: int | None = None
 
 
 class SecretUpdate(BaseModel):
-    name: str | None = None
+    name: Name | None = None
     value: str | None = None
     kind: str | None = None
 
@@ -89,17 +101,13 @@ async def create_secret(
     body: SecretIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
     _require_can_register(caller)
-    try:
-        await sandbox_policy.enforce_sandbox_cap(
-            sandbox=demo_sandbox.is_sandbox(caller.org), org_id=caller.org_id,
-            model=Secret, cap=demo_sandbox.MAX_SECRETS, noun="secrets", db=db)
-    except sandbox_policy.SandboxLimitError as exc:
-        raise HTTPException(status_code=422, detail=(
-            f"the sandbox is limited to {exc.cap} {exc.noun} — sign up for more")) from exc
     await _validate_bundle_id(body.bundle_id, caller.org_id, db)
+    await db.commit()  # seal with no transaction held: KMS is network I/O
+    sealed = await credential_cipher.seal(body.value, org_id=caller.org_id)
     secret = Secret(
         org_id=caller.org_id, name=body.name, owner=caller.email, kind=body.kind,
-        value=crypto.encrypt(body.value), bundle_id=body.bundle_id,
+        value=sealed, bundle_id=body.bundle_id,
+        refreshable=connection_refresh.refreshable_flag(body.kind, body.value),
     )
     db.add(secret)
     await db.commit()
@@ -129,7 +137,7 @@ async def update_secret(
         raise HTTPException(status_code=404, detail="secret not found")
     if not _can_manage(caller, secret):
         raise HTTPException(status_code=403, detail="only the creator or an admin can edit this secret")
-    _require_not_live_demo_secret(caller, secret)
+    await db.commit()  # open and seal with no transaction held: KMS is network I/O
     fields = body.model_dump(exclude_unset=True)
     # A connection's name is also its tools' names; renaming only the secret strands them.
     if secret.provider and fields.get("name", secret.name) != secret.name:
@@ -142,14 +150,22 @@ async def update_secret(
     # JSON value (else the tool silently 502s later) and reset the now-meaningless health verdict.
     if "kind" in fields and fields["kind"] != secret.kind:
         if fields["kind"] in ("oauth", "secret_file"):
-            raw = fields["value"] if "value" in fields else crypto.decrypt(secret.value)
+            raw = (fields["value"] if "value" in fields
+                   else await credential_cipher.unseal(secret.value, org_id=secret.org_id))
             try:
                 json.loads(raw)
             except (ValueError, TypeError):
-                raise HTTPException(status_code=422, detail=f"kind {fields['kind']!r} needs a JSON value")
+                # from None: a JSONDecodeError keeps the whole document, here the decrypted secret
+                raise HTTPException(status_code=422, detail=f"kind {fields['kind']!r} needs a JSON value") from None
         secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
+    if "kind" in fields or "value" in fields:
+        kind = fields.get("kind", secret.kind)
+        plaintext = (fields["value"] if "value" in fields else
+                     await credential_cipher.unseal(secret.value, org_id=secret.org_id)
+                     if kind == "oauth" else "")
+        secret.refreshable = connection_refresh.refreshable_flag(kind, plaintext)
     if "value" in fields:
-        fields["value"] = crypto.encrypt(fields["value"])  # re-encrypt on rotate
+        fields["value"] = await credential_cipher.seal(fields["value"], org_id=secret.org_id)
         # The value is exactly what health measures — a rotation invalidates the prior verdict.
         secret.health_status, secret.health_detail, secret.health_checked_at = "unknown", "", None
     for k, v in fields.items():
@@ -167,7 +183,6 @@ async def delete_secret(
         raise HTTPException(status_code=404, detail="secret not found")
     if not _can_manage(caller, secret):
         raise HTTPException(status_code=403, detail="only the creator or an admin can delete this secret")
-    _require_not_live_demo_secret(caller, secret)
     # bindings live in a JSON column — scan tools IN THIS ORG (registry-scale N is small).
     tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
     if any(b.get("secret_id") == secret_id for t in tools for b in t.bindings):
@@ -179,14 +194,6 @@ async def delete_secret(
     await db.delete(secret)
     await db.commit()
     return {"deleted": secret_id}
-
-
-def _require_not_live_demo_secret(caller: Caller, secret: Secret) -> None:
-    """Companion guard for the seeded STRIPE_KEY the live tool is bound to."""
-    if (demo_sandbox.is_sandbox(caller.org) and get_settings().demo_stripe_key
-            and secret.name == "STRIPE_KEY"):
-        raise HTTPException(status_code=403, detail=(
-            "STRIPE_KEY powers the live stripe demo — add your own keys instead"))
 
 
 async def _validate_bundle_id(bundle_id: int | None, org_id: int, db: AsyncSession) -> None:
@@ -201,7 +208,7 @@ def _secret_view(s: Secret) -> dict:
 
 
 class ToolIn(BaseModel):
-    name: str
+    name: Name
     base_url: str
     bundle_id: int | None = None
     # Multi-binding (explicit) — each: {secret_id, injector, location, name, format, secret_field}
@@ -215,12 +222,12 @@ class ToolIn(BaseModel):
     secret_field: str = "access_token"
     health_check: dict | None = None  # {method, path, expect_status}
     examples: list[dict] | None = None  # [{method, path, note}]
-    cli: dict | None = None  # local-run profile for `treg run` (docs/CLI-RUN-PLAN.md)
+    cli: dict | None = None  # local-run profile for `treg run`
     project: str | int | None = None  # project slug or id; None = org-wide (the default)
 
 
 class ToolUpdate(BaseModel):
-    name: str | None = None  # a rename; a connection's tool renames the connection with it
+    name: Name | None = None  # a rename; a connection's tool renames the connection with it
     base_url: str | None = None
     bindings: list[dict] | None = None
     health_check: dict | None = None
@@ -232,8 +239,8 @@ class ToolUpdate(BaseModel):
 def _host_of(url: str) -> str:
     try:
         return urlsplit(url).netloc.lower()
-    except ValueError:  # e.g. unbalanced IPv6 brackets "http://[::1" → don't 500, reject the input
-        raise HTTPException(status_code=422, detail="base_url is not a valid URL")
+    except ValueError as exc:  # e.g. unbalanced IPv6 brackets "http://[::1" → don't 500, reject the input
+        raise HTTPException(status_code=422, detail="base_url is not a valid URL") from exc
 
 
 def _normalize_scheme(rest: str) -> str:
@@ -255,22 +262,17 @@ def _flat_binding(body: ToolIn) -> dict:
     }
 
 
-def _require_not_live_demo_tool(caller: Caller, tool: Tool) -> None:
-    """The sandbox's seeded live-wire tool (`stripe`, pinned base) is the demo's centerpiece —
-    editing or removing it would break the visitor's own live pane, so refuse. Only the seeded
-    name is frozen; visitor-created tools stay fully editable. No-op outside sandboxes / with
-    the wire off."""
-    if (demo_sandbox.is_sandbox(caller.org) and get_settings().demo_stripe_key
-            and tool.name == "stripe" and demo_sandbox.is_live_tool(tool)):
+def _require_admin_for_dotted_names(caller: Caller, names) -> None:
+    if any("." in n for n in names) and not _role_at_least(caller.role, "admin"):
         raise HTTPException(status_code=403, detail=(
-            "the live stripe demo endpoint is part of the sandbox — add your own endpoints instead"))
+            "a tool name containing a dot needs the admin or owner role"))
 
 
 def _require_public_base_url(base_url: str) -> None:
     """A tool's base_url is fetched server-side by the proxy — reject internal / loopback / cloud-metadata
     targets so a member can't turn `treg call` into an SSRF (e.g. base_url=169.254.169.254). Reuses the
     same block-list the webhook path already uses. DNS names are allowed (best-effort)."""
-    if not health.safe_webhook_url(base_url):
+    if not health.safe_webhook_url(base_url, fold_trailing_dot=get_settings().proxy_ssrf_check):
         raise HTTPException(status_code=422, detail=(
             "base_url must be a public http(s) address — loopback, private, link-local, and cloud-"
             "metadata hosts are refused"))
@@ -321,29 +323,12 @@ async def _validate_cli_secrets(cli: dict | None, caller: Caller, db: AsyncSessi
         raise HTTPException(status_code=422, detail=exc.detail) from exc
 
 
-def _allowed_server_bins() -> set[str]:
-    """The commands `treg run --server` may execute: catalog-known CLIs + an admin allow-list. Blocks a
-    member naming `bash`/`python` to run arbitrary code as the server user (docs/CLI-RUN-PLAN.md Option A)."""
-    from . import providers as prov
-    bins = {(e.get("cli") or {}).get("bin") for e in prov.CATALOG}
-    bins.discard(None)
-    extra = get_settings().run_allowed_bins
-    bins |= {b.strip() for b in extra.split(",") if b.strip()}
-    return bins  # type: ignore[return-value]
-
-
 @app.post("/tools")
 async def create_tool(
     body: ToolIn, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
     _require_can_register(caller)
-    try:
-        await sandbox_policy.enforce_sandbox_cap(
-            sandbox=demo_sandbox.is_sandbox(caller.org), org_id=caller.org_id,
-            model=Tool, cap=demo_sandbox.MAX_TOOLS, noun="endpoints", db=db)
-    except sandbox_policy.SandboxLimitError as exc:
-        raise HTTPException(status_code=422, detail=(
-            f"the sandbox is limited to {exc.cap} {exc.noun} — sign up for more")) from exc
+    _require_admin_for_dotted_names(caller, [body.name])
     if body.bindings is not None:
         bindings = body.bindings
     elif body.secret_id is not None:
@@ -365,8 +350,8 @@ async def create_tool(
     db.add(tool)
     try:
         await db.commit()
-    except IntegrityError:
-        raise HTTPException(status_code=409, detail=f"tool name {body.name!r} already exists in this org")
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail=f"tool name {body.name!r} already exists in this org") from exc
     return _tool_view(tool)
 
 
@@ -376,7 +361,7 @@ async def list_tools(
 ) -> list[dict]:
     rows = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
     # The per-member tool ACL hides what it gates: a restricted member's listing shows only their tools.
-    return [_tool_view(t) for t in rows if access_policy._tool_usable(caller, t)]
+    return [_tool_view(t) for t in access_policy.usable_tools(caller, rows)]
 
 
 @app.get("/tools/by-name/{name}")
@@ -405,7 +390,6 @@ async def update_tool(
         raise HTTPException(status_code=404, detail="tool not found")
     if not _can_manage(caller, tool):
         raise HTTPException(status_code=403, detail="only the creator or an admin can edit this tool")
-    _require_not_live_demo_tool(caller, tool)
     fields = body.model_dump(exclude_unset=True)
     if "base_url" in fields and fields["base_url"] is None:  # NOT-NULL column + feeds _host_of — 422, not 500
         raise HTTPException(status_code=422, detail="base_url cannot be null")
@@ -453,7 +437,6 @@ async def delete_tool(
         raise HTTPException(status_code=404, detail="tool not found")
     if not _can_manage(caller, tool):
         raise HTTPException(status_code=403, detail="only the creator or an admin can delete this tool")
-    _require_not_live_demo_tool(caller, tool)
     await db.delete(tool)
     await db.commit()
     return {"deleted": tool_id}
@@ -470,12 +453,7 @@ def _tool_view(t: Tool) -> dict:
         "health_check": t.health_check,
         "examples": t.examples or [],
         "cli": t.cli,
-        # Server-computed so the dashboard never guesses: a run needs a cli profile, an allow-listed bin
-        # (server config the client can't see), AND a server-injectable auth mechanism — a config_file /
-        # device CLI authenticates from the member's own machine, so it's local-only (default "env" keeps
-        # every pre-auth_mechanism tool server-runnable as before).
-        "server_runnable": (bool(t.cli) and (t.cli.get("bin") or t.name) in _allowed_server_bins()
-                            and (t.cli.get("auth_mechanism") or "env") in ("env", "argv")),
+        "server_runnable": False,
         "project_id": t.project_id,  # None = org-wide
         "bundle_id": t.bundle_id,
     }
@@ -483,17 +461,16 @@ def _tool_view(t: Tool) -> dict:
 
 class BundleUpdate(BaseModel):
     recipe: str | None = None  # edit the SKILL.md text of a recipe/skill bundle
-    # (Run metadata moved to Tool.cli — a tool with a cli profile is runnable.)
 
 
 class SkillSecretIn(BaseModel):
-    local_name: str  # name within the skill; bindings reference it by this
+    local_name: Name  # name within the skill; bindings reference it by this
     value: str
     kind: str = "env"
 
 
 class SkillToolIn(BaseModel):
-    name: str
+    name: Name
     base_url: str
     bindings: list[dict] = []  # each binding's "secret" is a local_name, resolved server-side
     health_check: dict | None = None  # optional {method, path, expect_status}
@@ -502,7 +479,7 @@ class SkillToolIn(BaseModel):
 
 
 class SkillIn(BaseModel):
-    name: str
+    name: Name
     recipe: str = ""  # the SKILL.md text
     files: dict[str, str] = {}  # companion files {relpath: content} — the rest of the skill folder
     secrets: list[SkillSecretIn] = []
@@ -525,7 +502,6 @@ class SkillImportIn(BaseModel):
     env_values: dict[str, str] = {}  # user-filled values for env secrets missing from the upload
 
 
-# A second router keeps local grant/report between CRUD and skills in the legacy route order.
 app = APIRouter()
 skill_router = app
 
@@ -545,22 +521,26 @@ _sanitize_bundle_files = bundle_rules.sanitize_bundle_files
 
 async def _register_skill_bundle(body: SkillIn, caller: Caller, db: AsyncSession) -> dict:
     _require_can_register(caller)
-    if demo_sandbox.is_sandbox(caller.org):  # a skill import would create unlimited tools/secrets, past the cap
-        raise HTTPException(status_code=403, detail="skill import is disabled in the sandbox")
+    _require_admin_for_dotted_names(caller, [t.name for t in body.tools])
     names = [s.local_name for s in body.secrets]  # bindings reference secrets by local_name
     dupes = sorted({n for n in names if names.count(n) > 1})
     if dupes:  # a duplicate would silently orphan the first secret (only the last id is kept)
         raise HTTPException(status_code=422, detail=f"duplicate secret local_name(s): {dupes}")
     files = _sanitize_bundle_files(body.files)  # drop unsafe paths / secrets before persisting
+    # Credentials are sealed with no transaction held (KMS is network I/O), so the bundle's rows
+    # still commit together below.
+    await db.commit()
+    sealed = [await credential_cipher.seal(s.value, org_id=caller.org_id) for s in body.secrets]
     bundle = Bundle(org_id=caller.org_id, name=body.name, owner=caller.email, recipe=body.recipe, files=files)
     db.add(bundle)
     await db.flush()  # assign bundle.id without committing yet
 
     local_to_id: dict[str, int] = {}
-    for s in body.secrets:
+    for s, value in zip(body.secrets, sealed):
         secret = Secret(
             org_id=caller.org_id, name=s.local_name, owner=caller.email, kind=s.kind,
-            value=crypto.encrypt(s.value), bundle_id=bundle.id,
+            value=value, bundle_id=bundle.id,
+            refreshable=connection_refresh.refreshable_flag(s.kind, s.value),
         )
         db.add(secret)
         await db.flush()
@@ -599,8 +579,8 @@ async def _register_skill_bundle(body: SkillIn, caller: Caller, db: AsyncSession
 
     try:
         await db.commit()
-    except IntegrityError:
-        raise HTTPException(status_code=409, detail="a tool name in this skill already exists in this org")
+    except IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="a tool name in this skill already exists in this org") from exc
     return await _bundle_view(bundle.id, db)
 
 
@@ -662,8 +642,6 @@ async def analyze_skill_folder(
     """Classify an uploaded skill folder WITHOUT registering — the dashboard's verify step. Same
     classifier as `treg upload skills`: recipe-only vs contract vs generated, plus readiness gaps."""
     _require_can_register(caller)
-    if demo_sandbox.is_sandbox(caller.org):
-        raise HTTPException(status_code=403, detail="skill import is disabled in the sandbox")
     _check_upload_size(body.files)
     from . import providers as prov, convert, skills as sk_mod
     root = _materialize_skill_files(body.files)
@@ -679,7 +657,7 @@ async def analyze_skill_folder(
             for s in d.secrets:
                 if s.get("file"):
                     secs.append({"name": s["name"], "source": "file", "ref": s["file"],
-                                 "present": (Path(d.path) / s["file"]).is_file()})
+                                 "present": sk_mod.secret_file_present(Path(d.path), s["file"])})
                 elif s.get("env"):
                     secs.append({"name": s["name"], "source": "env", "ref": s["env"],
                                  "present": s["env"] in env_names})
@@ -700,8 +678,6 @@ async def import_skill_folder(
     """Register selected skills from an uploaded folder: scan → build the payload (secret VALUES from
     the uploaded files / provided env values) → register each as a bundle. Mirrors `treg upload skills`."""
     _require_can_register(caller)
-    if demo_sandbox.is_sandbox(caller.org):
-        raise HTTPException(status_code=403, detail="skill import is disabled in the sandbox")
     _check_upload_size(body.files)
     from . import skills as sk, providers as prov
     root = _materialize_skill_files(body.files)
@@ -744,6 +720,9 @@ async def import_skill_folder(
                 results.append({"name": d.name, "ok": True, "kind": d.kind})
             except HTTPException as exc:
                 results.append({"name": d.name, "ok": False, "error": str(exc.detail)})
+            except ValidationError as exc:
+                results.append({"name": d.name, "ok": False,
+                                "error": "; ".join(e["msg"] for e in exc.errors(include_input=False))})
             except Exception:  # noqa: BLE001 -- report per-skill, never 500 the batch
                 # A generic message — a raw exception string could echo a fragment of an uploaded secret.
                 results.append({"name": d.name, "ok": False, "error": "registration failed"})
@@ -847,6 +826,9 @@ async def delete_bundle(
         await db.delete(t)
     for s in bundle_secrets:
         await db.delete(s)
+    # The models declare no relationships, so one flush may delete the bundle before the rows whose
+    # foreign keys reference it, which Postgres refuses.
+    await db.flush()
     await db.delete(bundle)
     await db.commit()
     return {"deleted": bundle_id}

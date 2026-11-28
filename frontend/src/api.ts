@@ -4,9 +4,18 @@ export interface RequestOptions extends Omit<RequestInit, 'headers'> {
   encode?: boolean
 }
 
+function readable(detail: unknown): unknown {
+  if (!Array.isArray(detail)) return detail
+  const messages = detail.map(d => d?.msg).filter((m): m is string => typeof m === 'string')
+  return messages.length ? messages.join('; ') : detail
+}
+
 export class ApiError extends Error {
-  constructor(public status: number, public detail: unknown = undefined) {
-    super(typeof detail === 'string' ? detail : `HTTP ${status}`)
+  public detail: unknown
+  constructor(public status: number, detail: unknown = undefined) {
+    const shown = readable(detail)
+    super(typeof shown === 'string' ? shown : `HTTP ${status}`)
+    this.detail = shown
   }
 }
 
@@ -58,4 +67,21 @@ export async function requestJson<T = unknown>(
     throw new ApiError(response.status, body?.detail)
   }
   return response.json()
+}
+
+/** A dashboard report refused with 429 (its server-side gate is full, or it ran out of time) is
+ * retried after each wait in turn; any other failure, or the last refusal, is thrown. */
+export async function withReportRetry<T>(
+  run: () => Promise<T>,
+  waitsMs: readonly number[] = [1000, 2000, 4000],
+  sleep: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms)),
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run()
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.status !== 429 || attempt >= waitsMs.length) throw err
+      await sleep(waitsMs[attempt])
+    }
+  }
 }

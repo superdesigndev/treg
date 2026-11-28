@@ -51,6 +51,7 @@ _CONNECT_HTTP_ERRORS = {
     "unknown_connection": 404,
     "invalid_provider": 422,
     "invalid_token_provider": 422,
+    "pasted_secret_provider": 422,
     "invalid_token": 422,
     "provider_unreachable": 502,
     "unknown_state": 404,
@@ -66,6 +67,7 @@ _CONNECT_HTTP_ERRORS = {
     "invalid_name": 422,
     "name_taken": 409,
     "name_in_use": 409,
+    "provider_paused": 503,
 }
 
 
@@ -124,6 +126,8 @@ async def oauth_callback(
         return _auth_page("Connect failed", "This authorization link expired. Start the connect again.", ok=False, status=400)
     if outcome.kind == "authorization_failed":
         return _auth_page("Connect failed", "Authorization failed. You can close this tab and try again.", ok=False, status=400)
+    if outcome.kind == "exchange_retry":
+        return _auth_page("Connect paused", "Could not reach the provider just now. Reload this page to try again.", ok=False, status=502)
     if outcome.kind == "exchange_failed":
         return _auth_page("Connect failed", "Token exchange failed. You can close this tab and try again.", ok=False, status=502)
     return _auth_page("Connected", "You can close this tab and return to the terminal.")

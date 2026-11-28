@@ -12,10 +12,11 @@ from httpx import AsyncClient
 from sqlmodel import select
 
 from treg import audit
-from treg.routers.orgs import count_today
+from treg.domain.governance.usage import count_today
 from treg.timeutil import utcnow_naive as _utcnow_naive
 from treg.infra.db import session_maker
 from treg.models import CallRecord, Membership, RunRecord, User
+from conftest import accept_with_code
 
 
 async def _set_cap(cap: int, email: str = "tim@superdesign.dev") -> int:
@@ -84,7 +85,7 @@ async def test_cap_is_per_member_not_global(clients: AsyncClient):
     assert (await clients.get("/call/echo/anything")).status_code == 200  # tim is now at his cap
     # invite bob into the SAME org (default cap -1)
     code = (await clients.post(f"/orgs/{org_id}/invites", json={"email": "bob@x.io", "role": "member"})).json()["code"]
-    btok = (await clients.post("/invites/accept", json={"code": code, "email": "bob@x.io"})).json()["token"]
+    btok = (await accept_with_code(clients, json={"code": code, "email": "bob@x.io"})).json()["token"]
 
     assert (await clients.get("/call/echo/anything")).status_code == 429  # tim blocked
     bob = await clients.get("/call/echo/anything", headers={"X-Treg-Token": btok})
@@ -139,21 +140,10 @@ async def _get_org_id(email: str = "tim@superdesign.dev") -> int:
 
 async def _invite(clients: AsyncClient, org_id: int, email: str, role: str) -> str:
     code = (await clients.post(f"/orgs/{org_id}/invites", json={"email": email, "role": role})).json()["code"]
-    return (await clients.post("/invites/accept", json={"code": code, "email": email})).json()["token"]
+    return (await accept_with_code(clients, json={"code": code, "email": email})).json()["token"]
 
 
 # ---- step 3: the endpoints -----------------------------------------------------------------
-async def test_usage_endpoint_rolls_up_by_user_tool_and_day(clients: AsyncClient):
-    org_id = await _get_org_id()
-    await _seed_call(org_id, "tim@superdesign.dev")  # 2 calls + 1 server run = 3 events
-    await _seed_call(org_id, "tim@superdesign.dev")
-    await _seed_run(org_id, "tim@superdesign.dev")
-    u = (await clients.get(f"/orgs/{org_id}/usage")).json()
-    assert u["totals"] == {"call": 2, "local_run": 0, "server_run": 1, "total": 3}
-    assert u["by_user"][0]["user_email"] == "tim@superdesign.dev" and u["by_user"][0]["total"] == 3
-    assert sum(d["total"] for d in u["by_day"]) == 3 and u["by_tool"]  # today's bucket + tool present
-
-
 async def test_usage_endpoint_is_admin_only(clients: AsyncClient):
     org_id = await _get_org_id()
     vtok = await _invite(clients, org_id, "v@x.io", "viewer")

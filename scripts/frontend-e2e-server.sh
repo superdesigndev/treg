@@ -16,6 +16,8 @@ export TREG_RESEND_API_KEY=
 export TREG_POSTHOG_KEY=
 export TREG_INTERCOM_APP_ID=
 export TREG_PLATFORM_PROVIDERS=
+# Every browser sign-in comes from this one address; per-email windows still apply.
+export TREG_RATE_LIMIT_EXEMPT_IPS=127.0.0.1
 export PORT="$TREG_E2E_PORT"
 export TREG_SECRET_KEY="$(uv run --project "$ROOT" python -m treg keygen)"
 export TREG_SESSION_SECRET=local-disposable-browser-tests
