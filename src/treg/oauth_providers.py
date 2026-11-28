@@ -3950,6 +3950,39 @@ MAPSDATA = OAuthProvider(
 )
 
 
+MAPSDATAIO = OAuthProvider(
+    service="mapsdataio",
+    display_name="Mapsdata.io",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="md_live_…",
+    token_header="X-Api-Key",
+    token_format="{secret}",
+    setup_url="https://www.mapsdata.io/settings?tab=developer",
+    setup_action_label="Get your Mapsdata.io API key",
+    setup_steps=(
+        "Sign in to Mapsdata.io and open Settings, then Developer.",
+        "Create an API key and copy the md_live_ value.",
+    ),
+    setup_note=(
+        "Business discovery without contact enrichment is free. Contact enrichment uses "
+        "Pay-on-Find credits only for data returned: 1 for a business email, 2 for an "
+        "owner or decision-maker email, and 5 for a direct owner phone per business."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Find local businesses and enrich them with owners, verified emails, direct phones, "
+        "social profiles, and Google Maps details."
+    ),
+    base_url="https://api.mapsdata.io/api/v1",
+    docs_url="https://api.mapsdata.io/docs",
+    probe_path="/account",  # free; a bogus X-Api-Key answers 401 {"detail":"Invalid API key."}
+)
+
+
 LEADSFORGE = OAuthProvider(
     service="leadsforge",
     display_name="LeadsForge",
@@ -4683,7 +4716,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, MAPSDATAIO,
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,
