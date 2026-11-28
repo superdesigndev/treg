@@ -1,6 +1,7 @@
-"""The tag spend rollup against real concurrent PostgreSQL transactions: the rollup and a team's
-deletion take their locks in one order whichever comes first, and the rollup's lock on a team never
-holds up a balance update.
+"""The tag spend rollup against real concurrent PostgreSQL transactions: a settle still open past
+its day's end keeps the day out of the rollup, so the cap never reads low; the rollup and a team's
+deletion take their locks in one order whichever comes first; the rollup's lock on a team never
+holds up a balance update; and a settle's stamp is never earlier than its transaction's start.
 
 Opt in with TREG_TEST_DB_URL naming a disposable local database.
 """
@@ -15,6 +16,7 @@ import pytest
 from sqlalchemy import func, select, text, update
 
 from treg.application import tag_spend_rollup as rollup
+from treg.domain import money
 from treg.domain.governance import teams
 from treg.domain.money import tag_rollup
 from treg.infra.db import reset_db, session_maker
@@ -46,6 +48,17 @@ def _row(org_id: int, at: datetime, amount: int) -> TagSpend:
                     amount_micro=amount, settled=True, created_at=at)
 
 
+async def _spent(org_id: int) -> int:
+    async with session_maker() as db:
+        return await money.tag_spent_since(db, org_id, "customer", "c1", MONTH)
+
+
+async def _committed(org_id: int) -> int:
+    async with session_maker() as db:
+        return int((await db.execute(select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
+            TagSpend.org_id == org_id, TagSpend.created_at >= MONTH))).scalar_one())
+
+
 async def _rollup_rows(org_id: int) -> int:
     async with session_maker() as db:
         return (await db.execute(select(func.count()).select_from(TagSpendDay)
@@ -66,6 +79,30 @@ async def _waiting_on_a_lock(pid: int) -> None:
             await db.commit()
             await asyncio.sleep(0.02)
     raise AssertionError(f"backend {pid} never waited on a lock")
+
+
+async def test_a_settle_still_open_past_midnight_keeps_its_day_out_and_the_cap_never_low(postgres):
+    org_id = await _team()
+    async with session_maker() as db:
+        db.add(_row(org_id, MONTH + timedelta(hours=3), 10))
+        await db.commit()
+    # A settle that stamped its row a moment before the 1st ended and has not committed yet.
+    late = session_maker()
+    late.add(_row(org_id, MONTH + timedelta(hours=23, minutes=59, seconds=59), 5))
+    await late.flush()
+
+    got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=1, hours=2), wait_s=0.2)
+    assert got["waiting"] == 1 and got["rolled"] == []
+    assert await _spent(org_id) == await _committed(org_id) == 10
+
+    await late.commit()
+    await late.close()
+    assert await _spent(org_id) == await _committed(org_id) == 15
+    got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=1, hours=2), wait_s=0.2)
+    assert got["waiting"] == 0 and got["rolled"] == ["2026-10-01"]
+    async with session_maker() as db:
+        assert await tag_rollup.day_rows(db, "2026-10-01") == {(org_id, "customer", "c1"): (15, 2)}
+    assert await _spent(org_id) == await _committed(org_id) == 15
 
 
 async def _rolled_team() -> int:
@@ -137,3 +174,21 @@ async def test_a_deletion_after_the_rollup_wrote_waits_for_it_and_leaves_no_row(
     async with session_maker() as db:
         assert await db.get(Org, org_id) is None
     assert await _rollup_rows(org_id) == 0
+
+
+async def test_a_settle_stamps_its_tag_rows_after_its_transaction_began(postgres):
+    """The rule the open-transaction wait rests on."""
+    org_id = await _team()
+    async with session_maker() as db:
+        await money.grant(db, org_id, amount_micro=1_000_000)
+        await db.commit()
+        call_id = await money.reserve(db, org_id, "test.rollup", 1_000, tags={"customer": "c1"})
+    async with session_maker() as db:
+        await money.settle_in_transaction(db, call_id, 1_000)
+        await db.flush()
+        began = (await db.execute(text(
+            "SELECT (xact_start AT TIME ZONE 'UTC') FROM pg_stat_activity "
+            "WHERE pid = pg_backend_pid()"))).scalar_one()
+        stamp = (await db.execute(select(TagSpend.created_at).where(TagSpend.hold_id == call_id))).scalar_one()
+        await db.commit()
+    assert stamp >= began

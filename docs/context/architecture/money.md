@@ -2081,22 +2081,32 @@ window starting mid-day takes only whole days from the rollup. With no cursor, o
 rollup does not reach (the daily cap: today is never rolled up), the read is the plain `TagSpend`
 sum. Invoices and `tag_calls_since` do not read the rollup.
 
-The worker rolls a day once it ended an hour ago (`GRACE`, far longer than any money transaction
-between stamping a row and committing it), reads it in hour slices over `TagSpend.created_at`, each
-its own short read, then replaces the day's rows and moves the cursor in one transaction holding
-the cursor row, so overlapping runs never write a day twice and a reader sees a day wholly on one
-side. The transaction takes the rollup rows first and the team rows last, the order a team's
-deletion takes them in: it deletes and inserts the day's rows, then locks the teams they name
-`FOR KEY SHARE` (which a balance update does not wait for) and deletes the rows of any team already
-gone. A deletion that took a team's rollup rows first makes the replace wait for it; one that comes
-later waits on the key-share lock, and its pass after the team row (`ORG_ROWS_WITHOUT_FOREIGN_KEY`)
-takes the rows it could not see. The recheck compares without locking and replaces the same way.
-The first run starts
-at the first day of the current month; `--max-days` caps one run and the next resumes. Once a UTC
-day, after catching up, the last two rolled days are summed again and replaced where they differ,
-with a `tagspend rollup recheck differs` warning: a settled row that committed after its day was
-rolled up is under-counted by the cap until then. If the cron stops, the cap reads the days after
-the cursor from `TagSpend` and only slows down; nothing it counts goes missing.
+A day is rolled up only once no row stamped in it can still commit. **Stamping rule**: a settled
+tag row's stamp is taken inside the transaction that writes it, after that transaction's first
+statement (`settle` and `settle_to` claim the hold first, a fold locks the team first), so it is
+never earlier than the transaction's start (`test_tag_spend_rollup_postgres.py` pins it for
+`settle`). A new writer of settled rows must keep it. So once `SKEW` (ten minutes, an allowance for
+the app hosts' clocks against the database's) has passed since a day ended, every transaction that
+could still write into it began before that moment. The worker takes the database's time, waits up
+to `WAIT_S` until every client transaction of the database that began before it has ended
+(`pg_stat_activity`, which shows the app role its own sessions), and rolls nothing on this run
+while one is still open (`waiting` in its output, and a warning). A long transaction anywhere on
+the database therefore only delays the rollup; the cap meanwhile reads those days from `TagSpend`.
+
+The worker then reads the day in hour slices over `TagSpend.created_at`, each its own short read,
+and replaces the day's rows and moves the cursor in one transaction holding the cursor row, so
+overlapping runs never write a day twice and a reader sees a day wholly on one side. The
+transaction takes the rollup rows first and the team rows last, the order a team's deletion takes
+them in: it deletes and inserts the day's rows, then locks the teams they name `FOR KEY SHARE`
+(which a balance update does not wait for) and deletes the rows of any team already gone. A
+deletion that took a team's rollup rows first makes the replace wait for it; one that comes later
+waits on the key-share lock, and its pass after the team row (`ORG_ROWS_WITHOUT_FOREIGN_KEY`) takes
+the rows it could not see. The recheck compares without locking and replaces the same way. The
+first run starts at the first day of the current month; `--max-days` caps one run and the next
+resumes. Once a UTC day, after catching up, the last two rolled days are
+summed again and replaced where they differ, with a `tagspend rollup recheck differs` warning: a net
+for a row stamped against the rule. If the cron stops, the cap reads the days after the cursor from
+`TagSpend` and only slows down; nothing it counts goes missing.
 
 **Tag caps are SOFT and must never be sold as hard.** A per-tag total is an aggregate, so concurrent
 calls can each read a compliant figure; overshoot is bounded by concurrency times the estimate, which

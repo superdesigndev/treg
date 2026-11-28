@@ -2,9 +2,11 @@
 
 What these pin: that the cap read (`tag_spent_since`) gives exactly what summing every tag row of the
 window gives, whatever the rollup holds, including open holds from rolled days, queued allowance
-charges and windows that start mid-day or before the rollup; that only settled rows of days closed
-for the grace are rolled up, once; that the recheck repairs a day a late row missed; and that a
-reserve still refuses at the cap across the day and month boundaries.
+charges and windows that start mid-day or before the rollup; that only settled rows of days that
+ended the clock-skew allowance ago are rolled up, once, and none while an older transaction is
+open; that the recheck repairs a day a stray row was stamped into; and that a reserve still refuses
+at the cap across the day and month boundaries. The open-transaction wait itself, against real
+concurrent transactions, is in test_tag_spend_rollup_postgres.py.
 """
 
 from __future__ import annotations
@@ -145,15 +147,15 @@ async def test_settling_or_releasing_an_old_hold_moves_its_money_out_of_the_roll
     assert await _spent(org_id, MONTH) == before - 340 == await _raw(org_id, MONTH)
 
 
-async def test_only_settled_rows_of_days_closed_for_the_grace_are_rolled_up(orgs):
+async def test_only_settled_rows_of_days_ended_the_skew_ago_are_rolled_up(orgs):
     org_id, _ = orgs
     await _add(_row(org_id, MONTH + timedelta(hours=1), 10),
                _row(org_id, MONTH + timedelta(hours=2), 99, settled=False),
                _row(org_id, MONTH + timedelta(days=1, hours=1), 20))
-    # Just past midnight of the 3rd: the 2nd ended less than the grace ago.
-    got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=2, minutes=30))
+    # Just past midnight of the 3rd: the 2nd ended less than the clock-skew allowance ago.
+    got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=2, minutes=5))
     assert got["rolled"] == ["2026-10-01"] and await _days(org_id) == {"2026-10-01/c1": (10, 1)}
-    got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=2, hours=1, minutes=1))
+    got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=2, minutes=11))
     assert got["rolled"] == ["2026-10-02"]
     assert await _days(org_id) == {"2026-10-01/c1": (10, 1), "2026-10-02/c1": (20, 1)}
     # A re-run rolls nothing twice.
@@ -172,13 +174,32 @@ async def test_a_capped_run_resumes_where_it_stopped(orgs):
     assert len(await _days(org_id)) == 6
 
 
-async def test_the_recheck_replaces_a_day_a_late_row_missed(orgs, caplog):
+async def test_nothing_is_rolled_while_an_older_transaction_is_open(orgs, monkeypatch):
+    org_id, _ = orgs
+    await _add(_row(org_id, MONTH + timedelta(hours=1), 10))
+    calls = []
+
+    async def still_open(session_factory, *, wait_s):
+        calls.append(wait_s)
+        return 2
+    monkeypatch.setattr(rollup, "open_writers", still_open)
+    got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=3), wait_s=0.1)
+    assert got["waiting"] == 2 and got["rolled"] == [] and calls == [0.1]
+    assert await _cursor() == ("2026-10-01", "2026-10-01") and await _days(org_id) == {}
+    assert await _spent(org_id, MONTH) == 10
+    # Nothing to roll: no wait at all.
+    calls.clear()
+    await rollup.refresh(session_maker, now=MONTH + timedelta(minutes=30))
+    assert calls == []
+
+
+async def test_the_recheck_replaces_a_day_a_stray_row_was_stamped_into(orgs, caplog):
+    """A row stamped into a day that had ended breaks the stamping rule the rollup rests on; the
+    recheck is the net that repairs the day if one ever does."""
     org_id, _ = orgs
     await _add(_row(org_id, MONTH + timedelta(hours=1), 10))
     await rollup.refresh(session_maker, now=MONTH + timedelta(days=1, hours=2))
-    # A settled row stamped on the 1st that committed after the 1st was rolled up.
     await _add(_row(org_id, MONTH + timedelta(hours=23, minutes=59, seconds=59), 5))
-    assert await _spent(org_id, MONTH) == 10  # low by the late row until the recheck
     got = await rollup.refresh(session_maker, now=MONTH + timedelta(days=2, hours=2))
     assert got["rechecked"] == [{"day": "2026-10-01", "org_id": org_id, "dim": "customer",
                                  "rolled": (10, 1), "recounted": (15, 2)}]
@@ -242,10 +263,10 @@ async def _clock(monkeypatch, today: datetime) -> None:
 
 
 async def test_the_monthly_cap_refuses_on_rolled_days_open_holds_and_queued_charges(orgs, monkeypatch):
-    """Just past midnight of the 20th: the 1st to the 18th are rolled up, the 19th is still in the
-    grace and read from the tag rows."""
+    """Just past midnight of the 20th: the 1st to the 18th are rolled up, the 19th ended less than
+    the clock-skew allowance ago and is read from the tag rows."""
     org_id, other = orgs
-    today = datetime(2026, 10, 20, 0, 30)
+    today = datetime(2026, 10, 20, 0, 5)
     await _clock(monkeypatch, today)
     await _month_of_rows(org_id, other)
     assert (await rollup.refresh(session_maker, now=today))["next_day"] == "2026-10-19"

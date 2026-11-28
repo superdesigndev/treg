@@ -1,32 +1,63 @@
 """Roll closed UTC days of settled `TagSpend` into `TagSpendDay` (the `treg-worker tagspend rollup`
 cron), so a monthly tag cap reads a row per day instead of every tag row of the month.
 
-A day is rolled up once it ended at least `GRACE` ago: a settled row is stamped inside the money
-transaction that writes it, and the grace is far longer than any such transaction, so by then every
-row stamped in the day has committed. The day is read in `CHUNK` slices, each its own short read,
-then written in one transaction that also moves the cursor, so a cap read sees a day either wholly
-here or wholly in `TagSpend`. The first run starts at the first day of the current month.
+A day is rolled up only once no row stamped in it can still commit. A settled row's stamp is taken
+inside the transaction that writes it, after that transaction's first statement (`settle` claims
+the hold first, a fold locks the team first), so it is never earlier than the transaction's start.
+So once `SKEW` (an allowance for the app hosts' clocks against the database's) has passed since a
+day ended, every transaction that can still write into it began before now; the run waits, up to
+`WAIT_S`, until every client transaction open at that moment has ended (`pg_stat_activity`), and
+rolls nothing while one is still open. The day is then read in `CHUNK` slices, each its own short
+read, and written in one transaction that also moves the cursor, so a cap read sees a day either
+wholly here or wholly in `TagSpend`. The first run starts at the first day of the current month.
 
 The safety net: once a UTC day, the last `RECHECK_DAYS` rolled days are summed again and replaced
-where they differ, with a warning. A difference means a settled row committed after its day was
-rolled up; until the recheck, a cap read counted it low by that row.
+where they differ, with a warning. A difference means a row was stamped into a day that had ended,
+which the stamping rule above forbids.
 
 Holds no session across the slices, and commits once per day written.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
+
+from sqlalchemy import text
 
 from ..domain.money import tag_rollup
 from ..infra.db import session_maker
 from ..timeutil import utcnow_naive
 
-GRACE = timedelta(hours=1)
+SKEW = timedelta(minutes=10)
+WAIT_S = 30.0
 CHUNK = timedelta(hours=1)
 RECHECK_DAYS = 2
 log = logging.getLogger("treg.ledger")
+# Transactions of other client sessions of this database that began before :t0. Money writers
+# connect with the app's own role, whose sessions this one can always see.
+_OPEN_BEFORE = text(
+    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+    "AND backend_type = 'client backend' AND pid <> pg_backend_pid() AND xact_start < :t0")
+
+
+async def open_writers(session_factory, *, wait_s: float = WAIT_S) -> int:
+    """0 once every client transaction open at the call has ended, else how many still are after
+    `wait_s`. Always 0 on SQLite, which has one writer at a time and no activity view."""
+    async with session_factory() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            return 0
+        t0 = (await db.execute(text("SELECT statement_timestamp()"))).scalar_one()
+        await db.commit()
+        deadline = time.monotonic() + wait_s
+        while True:
+            still = int((await db.execute(_OPEN_BEFORE, {"t0": t0})).scalar_one())
+            await db.commit()
+            if still == 0 or time.monotonic() >= deadline:
+                return still
+            await asyncio.sleep(0.5)
 
 
 def _month_start(at: datetime) -> str:
@@ -49,18 +80,25 @@ async def _sum_day(session_factory, day: str) -> dict[tag_rollup.Key, tuple[int,
 
 
 async def refresh(session_factory=session_maker, *, now: datetime | None = None,
-                  max_days: int = 40) -> dict:
-    """Roll up to `max_days` closed days, then the daily recheck once caught up.
-    Returns `{rolled: [days], rows, next_day, caught_up, rechecked: [differences]}`."""
+                  max_days: int = 40, wait_s: float = WAIT_S) -> dict:
+    """Roll up to `max_days` closed days, then the daily recheck once caught up. Returns
+    `{rolled: [days], rows, next_day, caught_up, waiting, rechecked: [differences]}`, where
+    `waiting` counts the transactions still open that kept this run from rolling anything."""
     at = now or utcnow_naive()
-    closed_before = tag_rollup.day_str(at - GRACE)  # days before this one have ended GRACE ago
-    first = _month_start(at - GRACE)
+    closed_before = tag_rollup.day_str(at - SKEW)  # days before this one ended SKEW ago
+    first = _month_start(at - SKEW)
     rolled: list[str] = []
     rows = 0
     async with session_factory() as db:
         state = await tag_rollup.cursor(db, first_day=first)
         day = state.next_day
         await db.commit()
+    waiting = await open_writers(session_factory, wait_s=wait_s) if day < closed_before else 0
+    if waiting:
+        log.warning("tagspend rollup waits: %s transactions older than the run are still open; "
+                    "nothing rolled", waiting)
+        return {"rolled": [], "rows": 0, "next_day": day, "caught_up": False,
+                "waiting": waiting, "rechecked": []}
     while day < closed_before and len(rolled) < max_days:
         sums = await _sum_day(session_factory, day)
         async with session_factory() as db:
@@ -80,7 +118,7 @@ async def refresh(session_factory=session_maker, *, now: datetime | None = None,
     caught_up = day >= closed_before
     rechecked = await _recheck(session_factory, at, first) if caught_up else []
     return {"rolled": rolled, "rows": rows, "next_day": day, "caught_up": caught_up,
-            "rechecked": rechecked}
+            "waiting": 0, "rechecked": rechecked}
 
 
 async def _recheck(session_factory, at: datetime, first: str) -> list[dict]:

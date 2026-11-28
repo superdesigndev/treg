@@ -669,8 +669,10 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
   because the next run clears the old rollup and backfills again.
 - **`tagspend rollup`** rolls closed UTC days of settled tag spend into `TagSpendDay`, which the
   monthly tag spend cap reads instead of the month's tag rows. Run it hourly. Its first run starts at
-  the first day of the current month; `--max-days` caps one run. If it stops, the cap reads the days
-  after its cursor from `tagspend` and slows down as they grow; it never counts less.
+  the first day of the current month; `--max-days` caps one run. A run rolls nothing while a client
+  transaction older than the run is still open after `WAIT_S` (`waiting` in its output). If it stops
+  or keeps waiting, the cap reads the days after its cursor from `tagspend` and slows down as they
+  grow; it never counts less.
 - **`catalog stats`** also repairs marked endpoint/day buckets within `--max-dirty-buckets`,
   `--max-repair-seconds` and `--bucket-timeout-seconds` (zero pauses repairs, not folding). Web
   readers read only these summaries: missing or stale worker evidence shows reliability as
