@@ -1,0 +1,102 @@
+provider: cloudflare
+source:
+  docs: https://developers.cloudflare.com/api/
+  openapi: https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json
+  curated: '2026-11-28'
+limits: "1,200 requests per 5 minutes per user, across the dashboard, API keys and API tokens"
+pricing_url: https://developers.cloudflare.com/fundamentals/api/reference/limits/
+
+# The caller's own Cloudflare account through their own API token: the API has no per-call price,
+# and a token only sees the zones it was scoped to, so every row is own_account and free.
+# Read-only on purpose: writes (DNS, routes, custom hostnames) change live traffic.
+# Every answer is the v4 envelope {success, errors, messages, result}.
+proposed_capabilities:
+  cloudflare.zones.list: "List the zones (domains) a Cloudflare token can see"
+  cloudflare.dns.records.list: "List a Cloudflare zone's DNS records"
+  cloudflare.custom_hostnames.list: "List a Cloudflare zone's custom hostnames (Cloudflare for SaaS)"
+  cloudflare.workers.routes.list: "List a Cloudflare zone's Workers routes"
+defaults:
+  provenance: {source: docs, source_url: 'https://developers.cloudflare.com/fundamentals/api/reference/limits/', checked: '2026-11-28', confidence: documented}
+  expect: {path: response.success, op: equals, value: true}
+endpoints:
+  - id: cloudflare.cloudflare.zones.list
+    added: '2026-11-28'
+    capability: cloudflare.zones.list
+    platform: cloudflare
+    scope: own_account
+    method: GET
+    path: /zones
+    name: "List your Cloudflare zones"
+    summary: "List the zones (domains) your Cloudflare token can see, with id, status, plan, name servers and account"
+    input:
+      queryParams:
+        name: {type: string, required: false, note: "exact domain name to find one zone", example: "example.com"}
+        status: {type: string, required: false, enum: [initializing, pending, active, moved], example: active}
+        page: {type: integer, required: false, min: 1, note: "default 1", example: 1}
+        per_page: {type: integer, required: false, min: 5, max: 50, note: "default 20", example: 5}
+    test_request:
+      queryParams: {per_page: 5}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://developers.cloudflare.com/api/resources/zones/methods/list/
+
+  - id: cloudflare.cloudflare.dns.records.list
+    added: '2026-11-28'
+    capability: cloudflare.dns.records.list
+    platform: cloudflare
+    scope: own_account
+    method: GET
+    path: /zones/{zone_id}/dns_records
+    name: "List a zone's DNS records"
+    summary: "List a Cloudflare zone's DNS records with type, name, content, TTL and whether each is proxied"
+    input:
+      pathParams:
+        zone_id: {type: string, required: true, note: "the zone's id, from cloudflare.cloudflare.zones.list", example: "023e105f4ecef8ad9ca31a8372d0c353"}
+      queryParams:
+        type: {type: string, required: false, note: "record type: A, AAAA, CNAME, MX, TXT, ...", example: CNAME}
+        name: {type: string, required: false, note: "exact record name (FQDN)", example: "www.example.com"}
+        page: {type: integer, required: false, min: 1, note: "default 1", example: 1}
+        per_page: {type: integer, required: false, min: 5, note: "default 100", example: 5}
+    test_request:
+      pathParams: {zone_id: "023e105f4ecef8ad9ca31a8372d0c353"}
+      queryParams: {per_page: 5}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://developers.cloudflare.com/api/resources/dns/subresources/records/methods/list/
+
+  - id: cloudflare.cloudflare.custom_hostnames.list
+    added: '2026-11-28'
+    capability: cloudflare.custom_hostnames.list
+    platform: cloudflare
+    scope: own_account
+    method: GET
+    path: /zones/{zone_id}/custom_hostnames
+    name: "List a zone's custom hostnames"
+    summary: "List a Cloudflare for SaaS zone's custom hostnames with their hostname and SSL validation status"
+    input:
+      pathParams:
+        zone_id: {type: string, required: true, note: "the zone's id, from cloudflare.cloudflare.zones.list", example: "023e105f4ecef8ad9ca31a8372d0c353"}
+      queryParams:
+        hostname: {type: string, required: false, note: "fully qualified hostname to match", example: "app.example.com"}
+        page: {type: integer, required: false, min: 1, note: "default 1", example: 1}
+        per_page: {type: integer, required: false, min: 5, max: 1000, note: "default 20", example: 5}
+    test_request:
+      pathParams: {zone_id: "023e105f4ecef8ad9ca31a8372d0c353"}
+      queryParams: {per_page: 5}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://developers.cloudflare.com/api/resources/custom_hostnames/methods/list/
+
+  - id: cloudflare.cloudflare.workers.routes.list
+    added: '2026-11-28'
+    capability: cloudflare.workers.routes.list
+    platform: cloudflare
+    scope: own_account
+    method: GET
+    path: /zones/{zone_id}/workers/routes
+    name: "List a zone's Workers routes"
+    summary: "List the Workers routes on a Cloudflare zone: each URL pattern and the Worker script it runs"
+    input:
+      pathParams:
+        zone_id: {type: string, required: true, note: "the zone's id, from cloudflare.cloudflare.zones.list", example: "023e105f4ecef8ad9ca31a8372d0c353"}
+    test_request:
+      pathParams: {zone_id: "023e105f4ecef8ad9ca31a8372d0c353"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://developers.cloudflare.com/api/resources/workers/subresources/routes/methods/list/

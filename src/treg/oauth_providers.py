@@ -4626,6 +4626,34 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+
+# The team's own Cloudflare account through a user API token. The API itself is free; every row
+# is own_account (a token only sees the zones it was scoped to).
+CLOUDFLARE = OAuthProvider(
+    service="cloudflare",
+    display_name="Cloudflare",
+    auth_kind="key",
+    token_label="API token",
+    token_placeholder="your Cloudflare API token",
+    setup_url="https://dash.cloudflare.com/profile/api-tokens",
+    setup_action_label="Create a Cloudflare API token",
+    setup_steps=(
+        "In the Cloudflare dashboard open My Profile, then API Tokens, and click Create Token.",
+        "Start from the \"Read all resources\" template, or give Zone, DNS and Workers Routes read "
+        "access to the zones the agent should see.",
+        "Copy the token (it is shown once).",
+    ),
+    setup_note="The API is free; Cloudflare allows 1,200 requests per 5 minutes per user.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Read your own Cloudflare zones: DNS records, custom hostnames and Workers routes.",
+    base_url="https://api.cloudflare.com/client/v4",
+    docs_url="https://developers.cloudflare.com/api/",
+    probe_path="/user/tokens/verify",  # free; a bad token gets HTTP 401 {"errors": [{"code": 1000}]}
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4656,6 +4684,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Infrastructure: the team's own account
+        CLOUDFLARE,
     )
 }
 
