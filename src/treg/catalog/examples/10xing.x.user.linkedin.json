@@ -1,0 +1,17 @@
+{
+  "request_id": "457af36e-dabb-4eb9-8ae3-1659bfb87fcc",
+  "found": true,
+  "x_username": "arvidkahl",
+  "x_url": "https://x.com/arvidkahl",
+  "linkedin_url": "https://www.linkedin.com/in/arvidkahl",
+  "name": "Arvid Kahl",
+  "confidence": 95,
+  "evidence": [
+    "Full name matches and both profiles identify audiohook."
+  ],
+  "method": "corroborated_search",
+  "reason": null,
+  "checked_at": "2026-11-28T08:15:57Z",
+  "cost": 0.05,
+  "currency": "USD"
+}

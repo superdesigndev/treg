@@ -4626,6 +4626,25 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+TENXING = OAuthProvider(
+    service="10xing", display_name="10X.ing", auth_kind="key",
+    token_label="API key", token_placeholder="your dedicated 10X.ing API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://10x.ing/x-to-linkedin/api.md",
+    setup_action_label="Request a 10X.ing API key",
+    setup_steps=("Request a dedicated API key from the 10X.ing operator.",
+                 "Paste the key here; never use the upstream treg token."),
+    setup_note="X-to-LinkedIn matching. Successful matches cost USD 0.05; misses and errors cost zero.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find a corroborated public LinkedIn profile from an X account.",
+    base_url="https://10x.ing", docs_url="https://10x.ing/x-to-linkedin/api.md",
+    # A missing required account returns 422 for a valid key, 401 for a bad key, without research.
+    probe_path="/v1/x-to-linkedin", probe_method="POST", probe_json={},
+    probe_reject_statuses=(401, 403), probe_deferred_statuses=(429, 500, 502, 503),
+    token_ok_field="error", token_ok_value="invalid_x_account",
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4633,6 +4652,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
+        TENXING,
         ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,

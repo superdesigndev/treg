@@ -1,0 +1,51 @@
+provider: 10xing
+source:
+  docs: https://10x.ing/x-to-linkedin/api.md
+  openapi: https://10x.ing/x-to-linkedin/openapi.json
+  curated: '2026-11-28'
+limits: '20 new attempts/minute and 100/day per key; 1000/day globally; fixed UTC buckets'
+pricing_url: https://10x.ing/x-to-linkedin/api.md
+proposed_capabilities:
+  x.user.linkedin: 'Find the LinkedIn profile belonging to an X account'
+endpoints:
+  - id: 10xing.x.user.linkedin
+    domain: people
+    capability: x.user.linkedin
+    platform: x
+    scope: any_account
+    method: POST
+    path: /v1/x-to-linkedin
+    name: Find a LinkedIn profile from an X account
+    summary: 'X handle or profile URL to a corroborated LinkedIn profile, evidence, and confidence score'
+    docs_url: https://10x.ing/x-to-linkedin/api.md
+    input:
+      body:
+        x_account:
+          type: string
+          required: true
+          maxLength: 512
+          example: arvidkahl
+          note: 'X handle, @handle, or x.com/twitter.com profile URL; not a post URL'
+    test_request:
+      body: {x_account: arvidkahl}
+    cost:
+      type: per_success
+      value: 0.05
+      currency: USD
+      per: 1
+      unit: call
+      source: docs
+      source_url: https://10x.ing/x-to-linkedin/api.md
+      checked: '2026-11-28'
+      confidence: documented
+      note: 'USD 0.05 per new successful match. Misses, errors and same-key replays report cost 0.'
+      reported_charge: {path: cost, unit: usd}
+    miss:
+      status: 200
+      when: 'found == false'
+      means: 'X profile was unavailable or no unique corroborated LinkedIn match was found'
+    expect: {json_path: found, equals: true, misses: [false]}
+    verified: '2026-11-28'
+    example_response: examples/10xing.x.user.linkedin.json
+    added: '2026-11-28'
+    note: 'Confidence is a heuristic score, not a probability. Provider errors return 502, not a miss. Bearer key required. No invitation sending or browser session.'
