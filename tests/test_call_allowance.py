@@ -3841,26 +3841,26 @@ async def test_the_stalest_starved_team_is_folded_beside_the_pass_until_its_queu
     assert balance == GRANT - 20 * 400, "each charge settled once"
 
 
-async def test_a_team_the_lane_cannot_have_gets_its_starved_turn_and_the_lane_ends_first(
+async def test_a_team_whose_own_sessions_hold_its_lease_is_still_folded_beside_the_pass(
         org_id, store, monkeypatch, caplog):
-    """The team's own sessions hold its lease all pass: the lane commits nothing, counts no
-    skip, and is over before the starved turns, where the team gets its turn as before."""
-    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
+    """The team's own sessions hold its lease all pass. The lane's folds take no lease: the
+    team is folded beside the pass all the same, the lease left to its holder, and the lane is
+    over before the pass is."""
     other = await _team_beside(org_id)
     await _queue_charge(org_id, "held", 900)
     await _queue_charge(other, "fresh", 5)
     store.leases[runtime.money_key(org_id)] = "a session that never ends"
     _slow_for(monkeypatch, other, 0.2)
     with caplog.at_level(logging.INFO, logger="treg.money_allowance"):
-        assert await allowance_sweep.fold_queued_once(session_maker, shard=_ONE_SHARE) == 1
-    assert await _queued(org_id) == 1
+        assert await allowance_sweep.fold_queued_once(session_maker, shard=_ONE_SHARE) == 2
+    assert await _queued(org_id) == 0
+    assert store.leases[runtime.money_key(org_id)] == "a session that never ends"
     assert not [t for t in asyncio.all_tasks()
                 if "_fold_behind" in repr(t.get_coro())], "the lane does not outlive its pass"
     messages = [r.getMessage() for r in caplog.records]
-    assert any(m.startswith(f"allowance_fold_behind org_id={org_id} ") and "folded=0 " in m
+    assert any(m.startswith(f"allowance_fold_behind org_id={org_id} ") and "folded=1 " in m
                for m in messages)
-    assert any(m.startswith(f"allowance_fold_starved org_id={org_id} ") for m in messages)
-    assert runtime.fold_claim_key(org_id) not in store.leases
+    assert not any(m.startswith("allowance_fold_starved") for m in messages)
 
 
 async def test_a_pass_cancelled_while_its_lane_folds_leaves_no_lease_and_no_lane(
@@ -3901,6 +3901,7 @@ async def test_a_short_pass_still_gives_its_one_hot_team_the_whole_try_it_had_in
     monkeypatch.setattr(allowance_sweep, "_FOLD_BATCH", 2)
     monkeypatch.setattr(allowance_sweep, "_FOLD_BATCHES_PER_PASS", 5)
     monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.05)
+    monkeypatch.setattr(get_settings(), "money_allowance_fold_lane_workers", 1)
     for index in range(30):
         await _queue_charge(org_id, f"alone-{index}", 900)
     fold = allowance.fold_charges_in_transaction
@@ -3916,7 +3917,7 @@ async def test_a_short_pass_still_gives_its_one_hot_team_the_whole_try_it_had_in
     assert await _queued(org_id) == 30 - folded
     [line] = [r.getMessage() for r in caplog.records
               if r.getMessage().startswith("allowance_fold_behind")]
-    assert "folded=10 visits=1 " in line
+    assert "folded=10 batches=5 " in line
 
 
 async def test_a_pass_over_every_team_while_the_store_cannot_answer_starts_no_lane(

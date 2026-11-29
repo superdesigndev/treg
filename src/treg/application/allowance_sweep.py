@@ -67,7 +67,7 @@ _STARVED_TURN_S = 10.0
 # theirs after every other team, from one budget per pass, then are tried once as any other.
 _STARVED_TEAMS_MAX = 100
 # The stalest starved team is folded beside the pass rather than once in it (`_fold_behind`); a
-# visit that committed nothing is tried again after this pause.
+# batch whose rows stayed locked is tried again after this pause.
 _BEHIND_RETRY_S = 0.05
 _LEASE_POLL_S = 0.005
 _LEASE_MS = 5000
@@ -232,6 +232,10 @@ async def _connect_within(db, until: float) -> None:
 
 def fold_shards() -> int:
     return get_settings().money_allowance_fold_shards
+
+
+def fold_lane_workers() -> int:
+    return get_settings().money_allowance_fold_lane_workers
 
 
 def pass_key(shard: allowance.Shard) -> str:
@@ -493,36 +497,85 @@ async def fold_queued_once(session_maker, *, keep_going: Callable[[], bool] = _a
 async def _fold_behind(session_maker, org_id: int, oldest, *,
                        first_visit: Callable[[], bool],
                        keep_going: Callable[[], bool]) -> _Visit:
-    """Fold the stalest starved team of a pass beside the pass, visit after visit, until its
-    queue is empty or `keep_going` says the pass is over. A team that queues faster than one
-    visit a pass applies is otherwise folded only while the pass is at it, a few batches in
-    a pass that spends the rest of its time on the share's other teams. A visit that commits
-    nothing (the team's own requests hold its lease, its lock or its admission) is not
-    counted as a skip; the lane tries again after `_BEHIND_RETRY_S`. The first visit is the
-    try the team had in its place, whole however soon the rest of the pass is over (only the
-    pass's own `first_visit` stops it), so a short pass never folds less of it than that try
-    did; the visits after it stop with the pass. A fold that failed ends
-    the lane. A team whose queue the lane did not empty gets its starved turn after the pass.
-    The visits are the pass's own: one at a time, each a batch per transaction under the
-    team's lease, so the lane adds one connection to the pass's one. One
-    `allowance_fold_behind` line per lane that made a visit."""
-    total, committed, visits, last = 0, False, 0, _Visit()
-    try:
-        while first_visit() if not visits else keep_going():
-            last = await _visit_team(session_maker, org_id, oldest, note=False,
-                                     keep_going=first_visit if not visits else keep_going)
-            visits += 1
-            total += last.calls
-            committed = committed or last.committed
-            if last.drained or last.skipped == "failed":
-                break
-            if not last.committed:
-                await asyncio.sleep(_BEHIND_RETRY_S)
-    finally:
-        if visits:
-            log.info("allowance_fold_behind org_id=%s waited_s=%s folded=%s visits=%s drained=%s",
-                     org_id, _waited_s(oldest), total, visits, last.drained)
-    return _Visit(total, committed, last.drained, last.skipped)
+    """Fold the stalest starved team of a pass beside the pass, until its queue is empty or
+    `keep_going` says the pass is over. A team that queues faster than one visit a pass applies
+    is otherwise folded only while the pass is at it, a few batches in a pass that spends the
+    rest of its time on the share's other teams.
+
+    `fold_lane_workers()` folds run at once (one where there are no row locks), each a batch per
+    transaction (`_lane`). Writing a batch's journal is most of a fold's time and locks nothing
+    the team's other money writers take, so the folds write theirs side by side and wait for
+    each other only for the short apply under the hold's row lock
+    (`allowance.fold_charges_in_transaction`): the team settles about that many times as fast as
+    one fold does. They take no lease, lock or admission of the team: the team's own requests
+    hold those, and the fold has no need to keep them out; the row locks and `LOCK_WAIT_MS`
+    bound what it waits for. Each fold's first batches are the try the team had in its place,
+    whole however soon the rest of the pass is over (only the pass's own `first_visit` stops
+    them), so a short pass never folds less of it than that try did; the batches after them
+    stop with the pass. A team whose queue the lane did not empty gets its starved turn after
+    the pass. One `allowance_fold_behind` line per lane that committed or tried a batch."""
+    workers = fold_lane_workers() if _row_locks() else 1
+    began = time.monotonic()
+    caught_up = asyncio.Event()
+    lanes = await asyncio.gather(*(
+        _lane(session_maker, org_id, oldest, caught_up,
+              first_visit=first_visit, keep_going=keep_going)
+        for _ in range(workers)))
+    total = sum(lane.calls for lane in lanes)
+    batches = sum(lane.batches for lane in lanes)
+    drained = caught_up.is_set() and not any(lane.skipped == "failed" for lane in lanes)
+    skipped = next((lane.skipped for lane in lanes if lane.skipped is not None), None)
+    if batches:
+        log.info("allowance_fold_behind org_id=%s waited_s=%s folded=%s batches=%s workers=%s "
+                 "seconds=%.1f drained=%s", org_id, _waited_s(oldest), total, batches, workers,
+                 time.monotonic() - began, drained)
+    return _Visit(total, any(lane.committed for lane in lanes), drained, skipped)
+
+
+class _Lane(NamedTuple):
+    calls: int
+    batches: int
+    committed: bool
+    drained: bool
+    skipped: str | None
+
+
+async def _lane(session_maker, org_id: int, oldest, caught_up: asyncio.Event, *,
+                first_visit: Callable[[], bool], keep_going: Callable[[], bool]) -> _Lane:
+    """One of `_fold_behind`'s folds: a batch per transaction until a batch of any of them
+    comes back short (`caught_up`: the queue is down to what the folds in flight hold, and
+    every one of them stops after its batch, so the lane does not go on as one fold), the pass
+    is over, or this fold fails. Its first `_FOLD_BATCHES_PER_PASS` batches go on while
+    `first_visit` does, the rest while `keep_going` does. A batch whose rows stayed locked past
+    `LOCK_WAIT_MS` is tried again after `_BEHIND_RETRY_S`; such a stop is counted
+    (`_note_skip`), as a fold that failed is."""
+    total, batches, committed, skipped = 0, 0, False, None
+    while not caught_up.is_set() and (
+            first_visit if batches < _FOLD_BATCHES_PER_PASS else keep_going)():
+        batches += 1
+        try:
+            async with money_session(session_maker()) as db:
+                await bound_lock_wait(db)
+                folded = await allowance.fold_charges_in_transaction(
+                    db, org_id, limit=_FOLD_BATCH)
+                await db.commit()
+        except Exception as exc:
+            if not lock_timed_out(exc):
+                log.error("folding the queued charges of org %s failed", org_id, exc_info=True)
+                _note_skip("fold", org_id, "failed", oldest)
+                return _Lane(total, batches, committed, False, "failed")
+            _note_skip("fold", org_id, "lock_timeout", oldest)
+            skipped = "lock_timeout"
+            await asyncio.sleep(_BEHIND_RETRY_S)
+            continue
+        committed, skipped = True, None
+        total += folded.calls
+        allowance_backpressure.note_folded(org_id)
+        if folded.claimed < _FOLD_BATCH:
+            caught_up.set()
+            allowance_backpressure.note_drained(org_id)
+            return _Lane(total, batches, committed, True, None)
+    return _Lane(total, batches, committed, caught_up.is_set(), skipped)
 
 
 def _starved(oldest) -> bool:

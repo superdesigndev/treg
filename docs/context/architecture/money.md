@@ -725,8 +725,9 @@ past the bound do not make every new team scan them.
   transaction (`fold_queued_once`), on the background pool; a pass that folded something is followed by the next at once. An idle share pauses for
   every process (its holder keeps the lease through the pause), and the process goes on to the
   other shares; it pauses only once every share is taken or pausing. Request processes only queue charges: neither a refill nor the charge writer folds.
-  So the connections folding uses are two per process running a pass over a share (the pass
-  and its lane, below), at most two per share, one per process when the store cannot answer, whatever the traffic and however many teams are busy, and none
+  So the connections folding uses are, per process running a pass over a share, the pass's one
+  and its lane's `money_allowance_fold_lane_workers` (below), the same number per share, one per
+  process when the store cannot answer, whatever the traffic and however many teams are busy, and none
   of them comes from the pool requests use. A team
   another process is working on (its lease is taken) is skipped, not waited for; so is a team
   whose other money sessions hold the admission lease (the fold asks `admit` to refuse after a
@@ -775,17 +776,29 @@ past the bound do not make every new team scan them.
   single high-rate team, folded only during its visit, falls further behind every pass. So in a
   pass that holds its share's lease, the stalest team of the pass's first page, when it is
   starved, is not folded in its place: a lane
-  (`_fold_behind`) folds it visit after visit, as a plain try (no claim, a short admission wait,
-  skips not counted), for as long as the pass runs, pausing `_BEHIND_RETRY_S` after a visit
-  that committed nothing. Its first visit is the whole try the team had in its place, so a pass
-  over before the lane begins (the team alone in its share) still folds that much of it; later
-  visits stop between batches once the pass is over (or its lease is lost), and the lane is
-  over before the starved turns begin; a cancelled pass cancels it. A team whose
+  (`_fold_behind`) folds it for as long as the pass runs, with
+  `money_allowance_fold_lane_workers` folds at once (default 2; one where there are no row
+  locks), each a batch per transaction (`_lane`). A fold's time is the insert of its batch's
+  journal, which locks nothing the team's other money writers take (above, `CallCharge`), so the
+  folds write theirs side by side, each on rows no other claimed, and wait for each other only
+  for the short apply under the hold's row lock: the team settles about that many times as fast
+  as one fold does. A fold that runs alone is bound by that insert on a ledger large enough that
+  its random-keyed indexes do not stay in memory, whatever the batch size, since the cost is per
+  row. The lane's folds take no lease, lock or admission of
+  the team, which the team's own requests hold most of the time (a lane that needed the lease
+  committed nothing for whole passes); the row locks, bounded by `LOCK_WAIT_MS`, are what they
+  wait for, and a batch whose rows stayed locked is tried again after `_BEHIND_RETRY_S`. The
+  first `_FOLD_BATCHES_PER_PASS` batches of each fold are the whole try the team had in its
+  place, so a pass over before the lane begins (the team alone in its share) still folds that
+  much of it; later batches stop once the pass is over (or its lease is lost), and the lane is
+  over before the starved turns begin; a cancelled pass cancels it. A batch of any fold that
+  comes back short ends the lane: the queue is down to what the folds in flight hold, and a lane
+  left to its fuller folds would go on as one. A team whose
   queue the lane did not empty takes the first starved turn, as it would have without the lane.
-  It logs one `allowance_fold_behind` line per lane that made a visit (charges folded, visits,
-  whether the queue emptied). The lane is one team at a time, each batch under the team's lease
-  and lock like any other fold, so it adds one background connection to the pass's one and no
-  second writer of the team. A pass over every team, which every process runs when the store
+  It logs one `allowance_fold_behind` line per lane that tried a batch (charges folded,
+  batches, folds, seconds, whether the queue emptied). The lane is one team at a time, so it
+  adds its folds' connections to the pass's one. A pass over every team, which every process
+  runs when the store
   cannot answer, starts no lane: each would see the same stalest team first and hold a
   connection on its row locks, so the bound of one lane per share holds only with the lease.
   A pause of new allowance takes was not chosen: the
