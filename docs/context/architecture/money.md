@@ -973,9 +973,10 @@ releasing it; a mark it cannot settle is dropped and the hold released, so a bad
 a team's reserves failing. The mark carries the archived question the settle pays for, and the
 reaper does what any settle does around the ledger, through the hooks `settle_retry` registers
 (`money.set_owed_settle_hooks`; the archive and the allowance counter are not money's to import):
-it writes the paid-question mark in the same savepoint, so a hit after it is still priced as a
-repeat, and a settle that took more than its hold of a team with an allowance hands over the
-counter's freeze after the commit. Overflow spend stays with the in-memory retry. So a process that dies with closes still
+it writes the paid-question mark and an overflow call's spend in the same savepoint, so a hit
+after it is still priced as a repeat and the aggregator's daily budget counts the real cost, and
+a settle that took more than its hold of a team with an allowance hands over the counter's freeze
+after the commit. A hold found gone therefore means every write of its settle landed. So a process that dies with closes still
 queued does not refund them, and a hold the retry has not reached by the reaper's age is still
 charged. Whichever of the two claims the hold first closes it; the other finds it gone and writes
 nothing, including a retry of a settle whose commit landed but was reported failed.

@@ -40,6 +40,7 @@ log = logging.getLogger("treg.ledger")
 # The reaper's settle of a marked hold does what a settle here does around the ledger.
 ledger.set_owed_settle_hooks(ledger.OwedSettleHooks(
     note_archive_use=archive.note_org_use_in_transaction,
+    add_overflow_spend=overflow_spend_ledger.add_in_transaction,
     overran=allowance_runtime.overran, freeze=allowance_runtime.freeze))
 
 _FIRST_PAUSE_S = 1.0
@@ -94,7 +95,10 @@ async def hand_over(item: Retry) -> None:
         loop = asyncio.get_running_loop()
         if _task is None or _task.done() or _task.get_loop() is not loop:
             _task = loop.create_task(_run(), name="treg-settle-retry")
-    owed = [(c.call_id, pending_settle.Pending(c.actual_micro, dict(c.meta or {}), use))
+    # The overflow spend is the batch's, written once with the close that writes it.
+    owed = [(c.call_id, pending_settle.Pending(
+                c.actual_micro, dict(c.meta or {}), use,
+                item.overflow_spend if len(item.closes) == 1 else None))
             for c, use in zip(item.closes, item.archive_uses) if c.settle]
     if owed and not await pending_settle.remember(owed):
         log.warning("settle_retry pending-settle marks not written for %s; a crash before the "

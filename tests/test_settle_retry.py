@@ -361,3 +361,23 @@ async def test_a_reaper_settle_that_overran_its_hold_freezes_the_allowance_count
         await ledger.reap_stale_holds(db, org_id=org_id)
     assert asked == [(org_id, ledger.with_margin(900), 500)]
     assert frozen == [org_id]
+
+
+async def test_the_reaper_settling_an_overflow_call_records_its_spend(clients, platform_on):
+    """The aggregator's daily budget counts what an overflow call cost, whichever path settles it."""
+    from treg.domain.capacity import overflow_spend
+
+    org_id, _ = await _org(clients)
+    async with session_maker() as db:
+        call_id = await ledger.reserve(db, org_id, "e.overflow", 500)
+    await settle_retry.hand_over(settle_retry.Retry(
+        closes=[ledger.HoldClose(call_id, True, 450, "", {"provider": "p"})],
+        payer_org_ids=[org_id], reserved_micro=[500], archive_uses=[None],
+        overflow_spend=("agg-test", 450, 20), what="e.overflow"))
+    await _crash()
+    await _age(call_id)
+    async with session_maker() as db:
+        await ledger.reap_stale_holds(db, org_id=org_id)
+        assert await overflow_spend.spent_today(db, "agg-test") == 450
+    holds, entries, _ = await _state(org_id)
+    assert holds == [] and [(k, c) for k, c, _ in entries] == [("settle", call_id)]

@@ -31,12 +31,14 @@ _READ_WAIT_S = 0.1
 
 class Pending(NamedTuple):
     """What the failed settle would have written: the provider's cost (None: the hold's amount),
-    the settle entry's meta, and the archived question it pays for (org id, key hash), whose
-    paid-question mark goes with the settle."""
+    the settle entry's meta, the archived question it pays for (org id, key hash), whose
+    paid-question mark goes with the settle, and the overflow spend the settle records
+    (aggregator, cost, delta against treg's direct price)."""
 
     actual_micro: int | None
     meta: dict
     archive_use: tuple[int, str] | None = None
+    overflow_spend: tuple[str, int, int] | None = None
 
 
 def _key(call_id: str) -> str:
@@ -49,7 +51,8 @@ async def remember(items: Iterable[tuple[str, Pending]]) -> bool:
     written = await asyncio.gather(*(
         store.set_text(_key(call_id), json.dumps(
             {"actual_micro": pending.actual_micro, "meta": pending.meta,
-             "archive_use": list(pending.archive_use) if pending.archive_use else None},
+             "archive_use": list(pending.archive_use) if pending.archive_use else None,
+             "overflow_spend": list(pending.overflow_spend) if pending.overflow_spend else None},
             separators=(",", ":"), default=str), TTL_S)
         for call_id, pending in items))
     return all(written)
@@ -74,6 +77,7 @@ async def read(call_ids: list[str]) -> dict[str, Pending]:
             actual = value.get("actual_micro")
             meta = value.get("meta")
             use = value.get("archive_use")
+            spend = value.get("overflow_spend")
         except (ValueError, AttributeError):
             continue
         if (actual is not None and (type(actual) is not int or actual < 0)) or not isinstance(meta, dict):
@@ -81,7 +85,12 @@ async def read(call_ids: list[str]) -> dict[str, Pending]:
         if use is not None and not (isinstance(use, list) and len(use) == 2
                                     and type(use[0]) is int and isinstance(use[1], str)):
             continue
-        found[call_id] = Pending(actual, meta, (use[0], use[1]) if use else None)
+        if spend is not None and not (isinstance(spend, list) and len(spend) == 3
+                                      and isinstance(spend[0], str)
+                                      and all(type(v) is int for v in spend[1:])):
+            continue
+        found[call_id] = Pending(actual, meta, (use[0], use[1]) if use else None,
+                                 (spend[0], spend[1], spend[2]) if spend else None)
     return found
 
 

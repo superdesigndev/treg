@@ -379,7 +379,8 @@ _DERIVED_WRITE_FILES = {
     },
     _SRC / "domain" / "money" / "__init__.py": {
         "reap_stale_holds", "release", "MemberSpend", "empty_balance.credited",
-        "_settle_owed", "pending_settle.forget", "hooks.note_archive_use", "hooks.freeze",
+        "_settle_owed", "pending_settle.forget", "hooks.note_archive_use", "hooks.add_overflow_spend",
+        "hooks.freeze",
     },
 }
 _EXPECTED_DERIVED_WRITE_SITES = {
@@ -399,6 +400,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     # a marked hold the reaper settles: its paid-question mark and allowance freeze, through the
     # hooks settle_retry registers
     ("domain/money/__init__.py", "_settle_owed", "hooks.note_archive_use"),
+    ("domain/money/__init__.py", "_settle_owed", "hooks.add_overflow_spend"),
     ("domain/money/__init__.py", "_settle_owed", "hooks.freeze"),
     ("application/call/service.py", "_execute_call", "compare_app.mark_eligible"),
     ("application/compare.py", "mark_eligible", "store.set_text"),

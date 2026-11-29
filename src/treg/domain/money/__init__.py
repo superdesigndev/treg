@@ -908,12 +908,14 @@ async def reap_stale_holds(db: AsyncSession, *, org_id: int | None = None, limit
 
 class OwedSettleHooks(NamedTuple):
     """What the application does around a settle, which the reaper's settle of a marked hold
-    must do too: write the paid-question mark (`archive.note_org_use_in_transaction`), ask in the
-    transaction whether the settle owes the team's allowance counter a freeze
-    (`allowance.overran`), and hand that freeze over after the commit (`allowance.freeze`). The
-    archive and the allowance counter are not money's to import, so `settle_retry` registers them."""
+    must do too: write the paid-question mark (`archive.note_org_use_in_transaction`), record an
+    overflow call's spend (`overflow_spend.add_in_transaction`), ask in the transaction whether
+    the settle owes the team's allowance counter a freeze (`allowance.overran`), and hand that
+    freeze over after the commit (`allowance.freeze`). None of these are money's to import, so
+    `settle_retry` registers them."""
 
     note_archive_use: Callable[[AsyncSession, int, str], Awaitable[None]]
+    add_overflow_spend: Callable[[AsyncSession, str, int, int], Awaitable[object]]
     overran: Callable[[AsyncSession, int, int, int], Awaitable[bool]]
     freeze: Callable[[int], object]
 
@@ -946,6 +948,9 @@ async def _settle_owed(db: AsyncSession, call_id: str, pending: pending_settle.P
                 if pending.archive_use is not None:
                     with money_stage(db, "archive_use"):
                         await hooks.note_archive_use(db, *pending.archive_use)
+                if pending.overflow_spend is not None:
+                    with money_stage(db, "overflow_spend"):
+                        await hooks.add_overflow_spend(db, *pending.overflow_spend)
                 overran = await hooks.overran(db, hold.org_id, consumed, hold.amount_micro)
         if hold is not None:
             await db.commit()
