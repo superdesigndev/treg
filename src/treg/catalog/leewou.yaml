@@ -1,0 +1,311 @@
+provider: leewou
+source:
+  docs: https://api.leewou.com/docs
+  openapi: https://api.leewou.com/v1/openapi.json
+  curated: 2026-11-30
+limits: "Per key, per second: search 3 (bursts of 10), profile 5 (20), report 2 (10), contacts 2 (10), live data 3 (15), filter values 10 (30); at most 20 requests a second per key in all. Over a limit: 429 with Retry-After."
+pricing_url: https://leewou.com/developers/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://leewou.com/developers/pricing', checked: '2026-11-30', confidence: documented}
+endpoints:
+  # --- discovery -------------------------------------------------------------------------------
+  - id: leewou.creators.search
+    added: '2026-11-29'
+    capability: creators.search
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/search
+    name: "Find creators by niche, size and audience"
+    summary: "Find creators by keywords, followers, engagement, location and language, and by audience country, gender, age, language and interests; up to 50 per page, 10,000 deep"
+    note: "Location, interest, language and topic values come from the free filter-value routes; place names such as \"France\" also work. Interest and brand filters are Instagram-only. Audience shares are fractions (0.3 = 30%)."
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        filters: {type: object, required: false, note: "{creator: {...}, content: {...}, audience: {...}}, e.g. creator.followers {min, max}, creator.engagement_rate {min}, creator.locations [\"France\"], content.keywords \"vegan recipes\", audience.locations [{location, min_share}], audience.gender {value, min_share}, audience.ages [{range, min_share}]", example: {creator: {followers: {min: 20000, max: 300000}}, audience: {locations: [{location: "United States", min_share: 0.3}]}}}
+        sort: {type: object, required: false, note: "{by, direction}; by is followers, engagement_rate, avg_likes, avg_views, follower_growth, keyword_relevance, audience_relevance and more. Default: relevance when topics or a lookalike is set, else followers", example: {by: "engagement_rate"}}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        page_size: {type: integer, required: false, min: 1, max: 50, default: 15, note: "creators per page; each one returned costs a credit", example: 5}
+    test_request:
+      body: {platform: "instagram", filters: {content: {keywords: "astronomy"}, creator: {followers: {min: 100000}}}, page_size: 1}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "per creator returned; an empty page is free"}
+    reserve: {rows: {param: body.page_size, default: {value: 15, source: docs}, max: 50}}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {when: {path: response.creators, op: empty}}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.lookalike
+    added: '2026-11-29'
+    capability: creators.lookalike
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/search
+    name: "Find creators similar to a reference creator"
+    summary: "Find creators whose audience resembles a reference creator's (Instagram, TikTok, YouTube), or whose content does (Instagram, YouTube), with the same size, location and audience filters as search"
+    note: "The reference creator is left out of its own results, so a page holds one creator fewer than page_size: ask for at least 2."
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        filters: {type: object, required: true, note: "audience.similar_to (any platform) or content.similar_to (Instagram, YouTube): one handle; combine with creator.followers or creator.locations to narrow", example: {audience: {similar_to: "natgeo"}}}
+        page_size: {type: integer, required: false, min: 1, max: 50, default: 15, example: 5}
+    test_request:
+      body: {platform: "instagram", filters: {audience: {similar_to: "natgeo"}}, page_size: 2}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "per creator returned; an empty page is free"}
+    reserve: {rows: {param: body.page_size, default: {value: 15, source: docs}, max: 50}}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {when: {path: response.creators, op: empty}}
+    docs_url: https://api.leewou.com/docs
+
+  # --- one creator --------------------------------------------------------------------------------
+  - id: leewou.creators.profile
+    added: '2026-11-29'
+    capability: creators.profile
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/profile
+    name: "Get a creator's live profile and stats"
+    summary: "Get a creator's profile read live: followers, posts, average likes, comments and views, engagement rate, bio and links"
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        username: {type: string, required: true, note: "handle with or without @, or a profile link; YouTube also takes a channel id (UC…)", example: "natgeo"}
+    test_request:
+      body: {platform: "instagram", username: "natgeo"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "no public creator with this handle on this platform"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.analytics
+    added: '2026-11-29'
+    capability: creators.analytics
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/report
+    name: "Get a creator's audience, fake followers and growth"
+    summary: "Get a creator's full report: audience and engagers by country, city, age, gender, language and interests; credibility and follower types; engagement benchmark; monthly growth; estimated post prices; top and sponsored posts; lookalikes"
+    note: "format summary returns a compact digest sized for agents. A 503 data_collecting with Retry-After means the report is being computed: retry after that delay."
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        username: {type: string, required: true, note: "handle with or without @", example: "natgeo"}
+        sections: {type: array, items: {type: string}, required: false, note: "any of stats, benchmark, growth, pricing, content, posts, audience, engagers, similar, contacts; default all; the price is the same", example: ["stats", "audience"]}
+        format: {type: string, required: false, enum: [full, summary], default: full, example: "summary"}
+    test_request:
+      body: {platform: "instagram", username: "redbull", format: "summary"}
+    price: {value: '80', currency: credit, per: 1, unit: call, note: "the same creator is free again for 30 days"}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "no creator with this handle, or the account is private or unavailable"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.profile.contacts
+    added: '2026-11-29'
+    capability: creators.profile
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /creators/contacts
+    name: "Get a creator's public contacts"
+    summary: "Get the contacts a creator publishes: emails, phone numbers and links to other accounts and sites"
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        username: {type: string, required: true, note: "handle with or without @", example: "natgeo"}
+    test_request:
+      body: {platform: "instagram", username: "redbull"}
+    price: {value: '20', currency: credit, per: 1, unit: call, note: "only when an email, phone or link is found; nothing found is free"}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {when: [{path: response.emails, op: empty}, {path: response.phones, op: empty}, {path: response.links, op: empty}]}
+    docs_url: https://api.leewou.com/docs
+
+  # --- live posts --------------------------------------------------------------------------------
+  - id: leewou.creators.posts
+    added: '2026-11-29'
+    capability: creators.posts
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /live/posts
+    name: "List a creator's latest posts, read live"
+    summary: "List a creator's latest Instagram posts, reels, tagged posts or stories, TikTok videos, or YouTube videos, shorts or lives, with stats, media and captions"
+    note: "Page sizes vary by platform and type (1 to about 50 posts): follow next_cursor. An empty page still costs its credits."
+    input:
+      body:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        username: {type: string, required: true, note: "handle with or without @, or a profile link; YouTube also takes a channel id (UC…)", example: "natgeo"}
+        type: {type: string, required: false, enum: [posts, reels, tagged, stories, videos, shorts, lives], note: "Instagram: posts (default), reels, tagged, stories. TikTok: videos. YouTube: videos (default), shorts, lives", example: "posts"}
+        sort: {type: string, required: false, enum: [latest, popular], note: "TikTok and YouTube; default latest", example: "latest"}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page", example: ""}
+    test_request:
+      body: {platform: "instagram", username: "natgeo"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "no public account with this handle on this platform"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.post.details
+    added: '2026-11-29'
+    capability: creators.post.details
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /live/post
+    name: "Get one post, reel or video from its link"
+    summary: "Get one Instagram, TikTok or YouTube post, reel, video or short from its link, with fresh stats, media and caption"
+    input:
+      body:
+        url: {type: string, required: true, note: "the post, reel, video or short link", example: "https://www.youtube.com/watch?v=KTDJiVpSDTI"}
+        platform: {type: string, required: false, enum: [instagram, tiktok, youtube], note: "read from the link when left out", example: "youtube"}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=KTDJiVpSDTI"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "nothing at this link, or the post was removed"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.post.details.comments
+    added: '2026-11-29'
+    capability: creators.post.details
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /live/comments
+    name: "List the comments on a post, reel or video"
+    summary: "List the comments on an Instagram, TikTok or YouTube post, reel, video or short, top or newest first, each with a reference to read its replies"
+    input:
+      body:
+        url: {type: string, required: true, note: "the post, reel, video or short link", example: "https://www.youtube.com/watch?v=KTDJiVpSDTI"}
+        platform: {type: string, required: false, enum: [instagram, tiktok, youtube], example: "youtube"}
+        sort: {type: string, required: false, enum: [top, newest], note: "default newest on Instagram, top on TikTok and YouTube", example: "top"}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page", example: ""}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=KTDJiVpSDTI"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "nothing at this link, or the post was removed"}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.post.details.transcript
+    added: '2026-11-29'
+    capability: creators.post.details
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /live/transcript
+    name: "Get the transcript of a video, reel or short"
+    summary: "Get what is said in an Instagram, TikTok or YouTube video, reel or short, as text and as timed lines when available"
+    input:
+      body:
+        url: {type: string, required: true, note: "a video, reel or short link", example: "https://www.youtube.com/watch?v=KTDJiVpSDTI"}
+        platform: {type: string, required: false, enum: [instagram, tiktok, youtube], example: "youtube"}
+        language: {type: string, required: false, note: "preferred language code (YouTube and TikTok), e.g. en", example: "en"}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=KTDJiVpSDTI"}
+    price: {value: '4', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "the video has no speech or captions, or nothing is at this link"}
+    docs_url: https://api.leewou.com/docs
+
+  # --- free helpers ------------------------------------------------------------------------------
+  - id: leewou.creators.filters.values
+    added: '2026-11-29'
+    capability: creators.filters.values
+    platform: creators
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /dictionaries/locations
+    name: "Look up location values for creator search"
+    summary: "Look up countries and cities by name, with the ids creator and audience location filters take"
+    input:
+      queryParams:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        query: {type: string, required: true, note: "a place name or its start", example: "Paris"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 10, example: 5}
+    test_request:
+      queryParams: {platform: "instagram", query: "Paris", limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.filters.values.languages
+    added: '2026-11-29'
+    capability: creators.filters.values
+    platform: creators
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /dictionaries/languages
+    name: "List language values for creator search"
+    summary: "List the languages creators post in on a platform, most common first, with their ISO 639-1 codes"
+    input:
+      queryParams:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+    test_request:
+      queryParams: {platform: "instagram"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.filters.values.interests
+    added: '2026-11-29'
+    capability: creators.filters.values
+    platform: creators
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /dictionaries/interests
+    name: "List interest values for creator search"
+    summary: "List the interest categories that creator and audience interest filters take (Instagram)"
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [instagram], default: instagram, example: "instagram"}
+    test_request:
+      queryParams: {platform: "instagram"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.creators.filters.values.topics
+    added: '2026-11-29'
+    capability: creators.filters.values
+    platform: creators
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /dictionaries/topics
+    name: "Look up topic tags for creator search"
+    summary: "Look up the topic tags close to a word on a platform, for the content topics filter"
+    input:
+      queryParams:
+        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
+        query: {type: string, required: true, note: "a word, with or without #", example: "vegan"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 15, example: 5}
+    test_request:
+      queryParams: {platform: "instagram", query: "vegan", limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.leewou.com/docs
+
+  - id: leewou.account.usage
+    added: '2026-11-29'
+    capability: account.usage
+    platform: account
+    scope: own_account
+    kind: account
+    domain: account
+    method: GET
+    path: /account/credits
+    name: "Check your Leewou credit balance"
+    summary: "Check the credits left, credits set aside for running jobs, and when each grant expires"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.leewou.com/docs
+
+# Ids and wording as influencers.club proposed them, so both providers share one capability per job.
+proposed_capabilities:
+  creators.lookalike: "Find creators similar to a reference creator"
+  creators.filters.values: "Look up valid filter values (locations, languages, interests)"
+  creators.profile: "Get a creator's profile, contacts and stats"
+  creators.analytics: "Get a creator's performance analytics and audience"
+  creators.posts: "List a creator's recent posts with engagement"
+  creators.post.details: "Get one post's data, comments or transcript"
