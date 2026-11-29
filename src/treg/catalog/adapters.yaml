@@ -3358,6 +3358,11 @@ adapters:
     in: {q: body.q}
     out: {results: organic, count: "len(organic)"}
     miss: "coalesce(organic, []) == []"
+  # The same Google Scholar paper rows, under AnyAPI's output envelope.
+  anyapi.google.scholar:
+    accepts: [[q]]
+    in: {q: body.query}
+    out: {results: output.data.results, count: "len(output.data.results)"}
   search1api.web.search:
     accepts: [[q]]
     max: {limit: 50}
@@ -3708,6 +3713,14 @@ adapters:
     in: {url: body.url}
     in_expr: {body.limit: limit}
     out: {pages: output.data.items, count: "len(output.data.items)"}
+  # Basic extraction is the row's verified request; a request past 20 pages skips it.
+  tavily.web.crawl:
+    accepts: [[url]]
+    in: {url: body.url}
+    in_expr: {body.limit: limit}
+    const: {body.extract_depth: basic}
+    max: {limit: 20}
+    out: {pages: results, count: "len(results)"}
 
   # ---- Fetchin LinkedIn reads ---------------------------------------------------------------
   fetchinio.linkedin.user.profile:

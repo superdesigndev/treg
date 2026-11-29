@@ -1287,6 +1287,7 @@ endpoints:
   example_response: examples/anyapi.google.patents.json
   observed_time: 1.58
 - id: anyapi.google.scholar
+  capability: google.serp.scholar
   platform: google
   domain: scholar
   method: POST
@@ -1312,6 +1313,9 @@ endpoints:
     source_url: https://api.getanyapi.com/v1/apis/google.scholar
     checked: '2026-09-11'
     confidence: verified
+  miss:
+    when:
+      any: [{path: response.output.data.results, op: absent}, {path: response.output.data.results, op: empty}]
   docs_url: https://getanyapi.com/api/google/scholar
   test_request:
     body:

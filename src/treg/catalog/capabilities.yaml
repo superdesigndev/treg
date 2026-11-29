@@ -195,6 +195,7 @@ capabilities:
   google.serp.local: "Get Google Local Finder (local pack) results for a keyword"
   google.serp.news: "Get Google News results for a keyword"
   google.serp.ai_mode: "Get Google AI Mode results for a keyword"
+  google.serp.scholar: "Get Google Scholar publications for a query"
   google.keywords.trends: "Keyword popularity over time (Google Trends or a trends index)"
   google.keywords.volume: "Keyword volume, CPC & competition"
   google.keywords.ideas: "Get related keyword ideas"
