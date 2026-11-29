@@ -3767,11 +3767,13 @@ adapters:
     out: {posts: elements, next_cursor: pagination.paginationToken}
     paging: {cursor: queryParams.paginationToken}
     miss: "elements == []"
-  # The page URL's last segment is the universal name the row's live request sends.
+  # A /company/ URL's last segment is the universal name the row's live request sends; any other
+  # page URL (/showcase/, /school/) goes whole to `company`, which takes a company URL.
   harvestapi.linkedin.company.posts:
     accepts: [[linkedin_url], [linkedin_id]]
     in: {linkedin_id: queryParams.companyId}
-    in_expr: {queryParams.companyUniversalName: "linkedin_handle(linkedin_url)"}
+    in_expr: {queryParams.companyUniversalName: "linkedin_handle(linkedin_url)",
+              queryParams.company: "choose(linkedin_handle(linkedin_url) == null, linkedin_url, null)"}
     test_identity: {linkedin_url: "https://www.linkedin.com/company/google"}
     const: {queryParams.page: "1"}
     out: {posts: elements, count: "len(elements)"}
