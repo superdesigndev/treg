@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event, select, text, update
+from sqlalchemy import event, select, update
 from sqlalchemy.exc import DBAPIError
 
 from treg.application import allowance_sweep
@@ -689,7 +689,8 @@ async def _statements(run) -> list[str]:
 
 
 async def test_the_charge_writer_decides_a_charges_hold_inside_a_real_transaction(org_id, store):
-    """PostgreSQL: the hold guard held shared, a plain read of the hold, then the insert. SQLite
+    """PostgreSQL: the hold guard held shared, the hold read under a key-share lock, then the
+    insert. SQLite
     has no advisory locks and begins its transaction at the first write, so there the insert
     comes first and the hold is read under the lock it took."""
     epoch = await runtime.take(org_id, 600)
@@ -701,7 +702,7 @@ async def test_the_charge_writer_decides_a_charges_hold_inside_a_real_transactio
         assert insert < hold
     else:
         guard = next(i for i, text in enumerate(seen) if "pg_advisory_xact_lock_shared" in text)
-        assert guard < hold < insert and " for " not in seen[hold]
+        assert guard < hold < insert and seen[hold].endswith("for key share")
         assert any("idle_in_transaction_session_timeout" in text for text in seen[:guard])
 
 
@@ -771,25 +772,50 @@ async def test_a_charge_write_waits_for_a_close_in_progress_and_owes_the_balance
 
 
 @pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
-async def test_a_charge_write_takes_no_row_lock_on_the_hold(org_id, store):
-    """A row lock on the hold beside the folds' and refills' updates made PostgreSQL write a
-    MultiXact per charge write. The writer holds the hold guard instead and leaves the row as it
-    was: its `xmax` has not moved, and another transaction locks it at once."""
+async def test_a_charge_write_waits_for_a_close_from_before_the_guard(org_id, store, monkeypatch):
+    """A rolling deploy: a process from before the guard closes the hold under its row lock
+    alone. The writer's key-share lock still makes the write wait for that close, find no
+    hold, and report that the charge took from the balance."""
     epoch = await runtime.take(org_id, 600)
-    hold_id = allowance.allowance_id(org_id)
-    xmax = text("SELECT xmax::text FROM hold WHERE id = :id")
-    async with session_maker() as db:
-        before = (await db.execute(xmax, {"id": hold_id})).scalar_one()
-    charge = allowance.Charge("unlocked", org_id, "e.metered", 400, None, 600, epoch)
+
+    async def no_guard(db, org_id):
+        return None
+
+    monkeypatch.setattr(allowance, "_guard_hold", no_guard)
+    async with session_maker() as closer:
+        await allowance.close_allowance_in_transaction(closer, org_id, reason="test")
+        charge = allowance.Charge("mixed-old-close", org_id, "e.metered", None, None, 600, epoch)
+        writing = asyncio.create_task(runtime._ChargeWriter._write([(charge, None)]))
+        await asyncio.sleep(0.3)
+        assert not writing.done(), "waiting for the close"
+        await closer.commit()
+    assert await asyncio.wait_for(writing, 5) == {org_id}, "the charge took from the balance"
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_close_waits_for_a_charge_write_from_before_the_guard(org_id, store):
+    """A rolling deploy: a process from before the guard writes a charge under its key-share
+    lock alone. The close's row lock waits for it, and applies the charge to its own hold."""
+    epoch = await runtime.take(org_id, 600)
+    before, held = await _state(org_id)
+    charge = allowance.Charge("mixed-old-write", org_id, "e.metered", None, None, 600, epoch)
     async with session_maker() as writer:
-        assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
-        assert await allowance.record_charges(writer, [charge]) == {"unlocked"}
-        async with session_maker() as other:
-            assert (await other.execute(xmax, {"id": hold_id})).scalar_one() == before
-            await other.execute(text("SELECT 1 FROM hold WHERE id = :id FOR UPDATE NOWAIT"),
-                                {"id": hold_id})
-            await other.rollback()
+        await writer.execute(select(Hold.id).where(Hold.id == allowance.allowance_id(org_id))
+                             .with_for_update(read=True, key_share=True))
+        assert await allowance.record_charges(writer, [charge]) == {"mixed-old-write"}
+
+        async def close() -> allowance.Closed:
+            async with session_maker() as db:
+                closed = await allowance.close_allowance_in_transaction(db, org_id, reason="test")
+                await db.commit()
+                return closed
+
+        closing = asyncio.create_task(close())
+        await asyncio.sleep(0.3)
+        assert not closing.done(), "waiting for the write"
         await writer.commit()
+    assert (await asyncio.wait_for(closing, 5)).folded.calls == 1
+    assert await _state(org_id) == (before + held - 600, 0), "the hold paid for its call"
 
 
 async def test_deleting_a_team_locks_its_allowance_hold_before_its_queued_charges(org_id, store):
