@@ -552,8 +552,9 @@ async def _billing_reconcile(args) -> int:
 
 
 async def _billing_autotopup_blocked(args) -> int:
-    """Post the paying teams whose auto top-up settings are refusing their calls: those that started
-    this hour every run, and every one still refused once a day at `--digest-hour`."""
+    """Post the paying teams whose auto top-up is held against their wish (a declined card, a limit):
+    those that started this hour every run, and every one still refused once a day at
+    `--digest-hour`. The JSON report keeps every team, the ones that chose auto top-up off included."""
     from datetime import datetime, timezone
     from .application import autotopup_watch
     from .config import get_settings
@@ -564,7 +565,7 @@ async def _billing_autotopup_blocked(args) -> int:
     blocked = await autotopup_watch.find_blocked(min_refusals=args.min_refusals)
     print(json.dumps(autotopup_watch.to_json(blocked), sort_keys=True, default=str))
     digest = datetime.now(timezone.utc).hour == args.digest_hour
-    to_post = [b for b in blocked if digest or b.new]
+    to_post = [b for b in blocked if b.posted and (digest or b.new)]
     webhook = get_settings().ops_slack_webhook_url
     if to_post and webhook:
         await slack.post(webhook, autotopup_watch.alert(to_post))
