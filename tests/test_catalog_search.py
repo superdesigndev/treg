@@ -21,7 +21,7 @@ from treg.models import SearchLog, SearchMiss
 
 JOB = "people.email.find"            # 25 vendors, a routed row
 JOB2 = "people.email.verify"         # 13 vendors, a routed row
-PLAIN = "companies.jobs.detail"       # vendors, no routed row
+PLAIN = "web.crawl"                  # vendors, no routed row
 
 
 def _v2(monkeypatch, **over):
@@ -110,7 +110,7 @@ def test_a_member_the_judge_rated_on_its_own_leads_its_job():
 def test_a_listed_hub_tool_joins_its_job_without_a_lexical_gate_and_never_a_none_page():
     cat = catalog_store.load()
     g, unit = _job(cat, PLAIN, 0.9)
-    hub_ep = {"id": "hub-abc", "kind": "hub", "provider": "maker-team", "capability": PLAIN, "name": "My job reader"}
+    hub_ep = {"id": "hub-abc", "kind": "hub", "provider": "maker-team", "capability": PLAIN, "name": "My crawler"}
     other = {"id": "hub-xyz", "kind": "hub", "provider": "maker-team", "capability": "people.search", "name": "Other"}
     page, total, jobs, hidden = cs.agent_page(_found(find.STRONG, [g]), cat, 25,
                                               hub=[(hub_ep, 3.0), (other, 3.0)], steer=True)

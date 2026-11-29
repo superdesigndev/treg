@@ -3713,14 +3713,6 @@ adapters:
     in: {url: body.url}
     in_expr: {body.limit: limit}
     out: {pages: output.data.items, count: "len(output.data.items)"}
-  # Basic extraction is the row's verified request; a request past 20 pages skips it.
-  tavily.web.crawl:
-    accepts: [[url]]
-    in: {url: body.url}
-    in_expr: {body.limit: limit}
-    const: {body.extract_depth: basic}
-    max: {limit: 20}
-    out: {pages: results, count: "len(results)"}
 
   # ---- Fetchin LinkedIn reads ---------------------------------------------------------------
   fetchinio.linkedin.user.profile:

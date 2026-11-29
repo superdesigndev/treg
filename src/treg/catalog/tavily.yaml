@@ -226,6 +226,5 @@ endpoints:
     settle: {count: {path: response.results}}
     # A 204 carries no result and is free; every other answer is charged by its count.
     bill: {error: charged}
-    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     docs_url: https://docs.tavily.com/documentation/api-reference/endpoint/crawl
     example_response: examples/tavily.web.crawl.json
