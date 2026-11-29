@@ -1366,10 +1366,14 @@ its children take from the allowance (`routed_allowance`): a free child is never
 parent has nothing to decide for it, and a keyed root is then marked in flight, which is what a
 stale idempotency claim reads while no child holds anything. For an org listed in
 `holdless_free_org_ids` (default `[]`: none), or every org with `holdless_free_all_orgs` except
-`holdless_free_excluded_org_ids` (the excluded list wins), with no `Idempotency-Key` (its $0
-hold is what a stale claim reads while the call runs) and with no caller tags (`X-Treg-Meta`
+`holdless_free_excluded_org_ids` (the excluded list wins), and with no caller tags (`X-Treg-Meta`
 or a pin), `_platform_reserve(allow_holdless=True)` sets `mk.holdless` instead of reserving: no Hold,
-LedgerEntry or TagSpend, no money admission, no balance-row lock. Only the platform daily-cap and
+LedgerEntry or TagSpend, no money admission, no balance-row lock. A call with an `Idempotency-Key`
+is first marked in flight in the shared store (`mk.holdless_mark`), which a stale claim reads in
+place of the $0 hold ("Idempotency and retries"); the mark is cleared when the call settles, is
+cancelled or is refused by a limit, and otherwise expires once the claim's lease stops renewing
+it. A keyed call the store will not mark, or any keyed call without a shared store, keeps its $0
+hold. Only the platform daily-cap and
 member-limit reads run, so a team past its cap, or a member past their limit, is still refused.
 The member read never reaps stale holds (that writes, and only money admission may): an expired
 hold can keep a member refused until their next paid reserve reaps it. `_platform_settle` then writes nothing; a computed
@@ -2016,7 +2020,8 @@ still pay the provider twice.
   child of it could carry (`_routed_child_ids`: `rN` below its plan's widest possible size, `v`,
   `u`, and their attempts) are read past it, since a fold delayed by a backlog (which deletes the
   queued row it settles) or a task's worker can settle later.
-- An allowance call has no hold to show it is still running, so a stale claim also asks the shared
+- An allowance call, or a keyed holdless free call, has no hold to show it is still running, so a
+  stale claim also asks the shared
   store for the owner's in-flight mark (`kv.call_in_flight`, `IN_FLIGHT_MARK_MS`): a mark, or a
   store that cannot answer, is money in flight (409) like an open hold, unless the ledger already
   speaks for the owner: an entry of its own (a reserve, so it took a hold; a settle, so its
@@ -2032,7 +2037,9 @@ still pay the provider twice.
   (`_MARK_RENEW_S`), queued, being written or unconfirmed alike (set, not only extended, so a
   store that restarted gets them back within one period), and clears one only once its charge
   is known written, even after the call has answered or been cancelled.
-  A process that dies leaves it to expire before the claim reads stale.
+  A process that dies leaves it to expire before the claim reads stale. A holdless free call
+  charges nothing, so its mark is cleared when it settles or is cancelled
+  (`reserve.clear_holdless_mark`), and a claim it left reads as `idempotency_outcome_unknown`.
 - A reserve admission 429 never reaches `_store_idempotent`; `_stamp_call_exit` releases its pending
   claim (both MCP surfaces too). If that cleanup fails twice, the row stays pending until the
   stale-claim resolver stores 410 `idempotency_outcome_unknown` when no money evidence exists.

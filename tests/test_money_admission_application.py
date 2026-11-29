@@ -1402,7 +1402,8 @@ async def test_all_orgs_holdless_except_the_excluded(
         ["reserve", "settle"] if excluded else [])
 
 
-async def test_keyed_free_platform_call_keeps_its_hold(clients, icypeas_platform_on, monkeypatch):
+async def test_keyed_free_platform_call_keeps_its_hold_without_a_shared_store(
+        clients, icypeas_platform_on, monkeypatch):
     await _allow_holdless(clients, monkeypatch)
     probe = AdmissionProbe(monkeypatch)
     probe.allow.set()
@@ -1414,6 +1415,31 @@ async def test_keyed_free_platform_call_keeps_its_hold(clients, icypeas_platform
     finally:
         probe.close()
     assert sorted(await _ledger_rows(response.headers["X-Treg-Call-Id"])) == ["reserve", "settle"]
+
+
+async def test_keyed_free_platform_call_is_marked_instead_of_held_and_replays(
+        clients, icypeas_platform_on, monkeypatch):
+    from treg.infra import kv
+
+    store = kv.LocalStore()
+    monkeypatch.setattr(kv, "store", lambda: store)
+    monkeypatch.setattr(kv, "configured", lambda: True)
+    await _allow_holdless(clients, monkeypatch)
+    probe = AdmissionProbe(monkeypatch)
+    probe.allow.set()
+    try:
+        headers = {"Idempotency-Key": "free-keyed-2"}
+        first = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY, headers=headers)
+        assert first.status_code == 200, first.text
+        again = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY, headers=headers)
+        assert probe.calls == []
+    finally:
+        probe.close()
+    call_ref = first.headers["X-Treg-Call-Id"]
+    assert (again.status_code, again.content) == (200, first.content)
+    assert again.headers["X-Treg-Call-Id"] == call_ref, "the retry was replayed, not run again"
+    assert await _ledger_rows(call_ref) == []
+    assert await store.call_in_flight(call_ref) is False
 
 
 async def test_tagged_free_platform_call_keeps_its_hold(clients, icypeas_platform_on, monkeypatch):

@@ -412,6 +412,9 @@ class MarketplaceCall:
     async_owner_call_id: str | None = None
     # Reserved with no hold (`holdless_eligible` and an untagged caller): settle has nothing to close.
     holdless: bool = False
+    # The call_ref of a keyed holdless call, marked in flight in the shared store: cleared when it
+    # settles or is cancelled, or it expires once the claim's lease stops renewing it.
+    holdless_mark: str | None = None
     # Reserved from the team's allowance counter of this epoch, not a hold (money.md "Allowance").
     allowance_epoch: int | None = None
     # That reserve marked the call in flight in the shared store (a keyed call): cleared once its

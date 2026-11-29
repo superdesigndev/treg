@@ -195,11 +195,13 @@ _DATAPLANE_DERIVED_WRITES = {
         (call_allowance._ChargeWriter._write_team, "allowance.record_charges"),
         (call_allowance._ChargeWriter._write_team, "archive.note_org_uses_in_transaction"),
     ),
-    # A keyed call on the allowance has no hold, so it marks itself running in the shared store
-    # (one self-expiring key per call), renewed with its claim's lease and cleared once its charge
-    # is written; a stale claim reads it as money in flight.
+    # A keyed call on the allowance, or a keyed holdless free call, has no hold, so it marks
+    # itself running in the shared store (one self-expiring key per call), renewed with its
+    # claim's lease and cleared once its charge is written (or, charging nothing, once it ends);
+    # a stale claim reads it as money in flight.
     "allowance_in_flight_mark": (
         (reserve._platform_reserve, "idempotency.mark_in_flight"),
+        (reserve.clear_holdless_mark, "idempotency.clear_in_flight"),
         (idempotency.mark_in_flight, "mark_call_in_flight"),
         (idempotency._hold_claim_lease, "renew_call_in_flight"),
         (idempotency.clear_in_flight, "clear_call_in_flight"),
@@ -399,6 +401,9 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     # the charge is written, or at once when the take was refused
     ("application/call/reserve.py", "_platform_reserve", "idempotency.mark_in_flight"),
     ("application/call/reserve.py", "_platform_reserve", "idempotency.clear_in_flight"),
+    # a keyed holdless free call's mark, its $0 hold's stand-in, cleared when it settles,
+    # is cancelled or is refused by a limit
+    ("application/call/reserve.py", "clear_holdless_mark", "idempotency.clear_in_flight"),
     ("application/call/allowance.py", "_committed", "clear_calls_in_flight"),
     # a keyed routed root's mark, held while its children take, cleared once nothing keeps it
     ("application/call/allowance.py", "release_mark", "clear_calls_in_flight"),
