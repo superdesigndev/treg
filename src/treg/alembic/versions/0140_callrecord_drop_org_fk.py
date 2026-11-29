@@ -24,7 +24,9 @@ exclusive. The `org_id` indexes stay.
 Dropping it scans nothing, but it takes ACCESS EXCLUSIVE on `callrecord` and on `org`, and while it
 waits for them every later query on either table queues behind it. `SET LOCAL lock_timeout`
 bounds that wait for this revision alone; a timeout fails the upgrade with the earlier revisions
-applied, and `python -m treg upgrade` resumes here.
+applied, and `python -m treg upgrade` resumes here. The constraint can instead be dropped ahead of
+the deploy, at a quiet moment with a shorter lock wait; this revision then finds it gone and
+takes no lock.
 
 Rollback floor: older code runs unchanged without the constraint, so the code can go back without
 the downgrade (a forward commit that keeps this file); its audit writer takes no guard, so a row
@@ -35,6 +37,7 @@ downgrade adds the constraint back NOT VALID, which checks only new rows and sca
 """
 from collections.abc import Sequence
 
+import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0140"
@@ -57,8 +60,19 @@ def upgrade() -> None:
         with op.batch_alter_table("callrecord", naming_convention=_NAMING_CONVENTION) as batch:
             batch.drop_constraint(_SQLITE_FK_NAME, type_="foreignkey")
         return
+    # `DROP CONSTRAINT IF EXISTS` takes ACCESS EXCLUSIVE on `callrecord` even when there is no
+    # constraint to drop, so a database where it was already dropped (by hand, ahead of the
+    # deploy) is not locked again.
+    if not _constraint_exists():
+        return
     op.execute("SET LOCAL lock_timeout = '1s'")
     op.execute(f"ALTER TABLE callrecord DROP CONSTRAINT IF EXISTS {_POSTGRES_FK_NAME}")
+
+
+def _constraint_exists() -> bool:
+    return op.get_bind().execute(sa.text(
+        "SELECT 1 FROM pg_constraint WHERE conname = :name AND conrelid = 'callrecord'::regclass"),
+        {"name": _POSTGRES_FK_NAME}).first() is not None
 
 
 def downgrade() -> None:

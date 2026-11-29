@@ -282,7 +282,9 @@ a batch held the busiest teams' rows share-locked for minutes, feeding the conte
 
 Each drop takes ACCESS EXCLUSIVE on the child table and on `org`, bounded by the revision's own
 `SET LOCAL lock_timeout`; a timeout leaves the earlier drops applied (rolling back from there:
-[deploy](../ops/deploy.md), "Rolling back past a revision").
+[deploy](../ops/deploy.md), "Rolling back past a revision"). 0140 checks `pg_constraint` first and takes no
+lock when the constraint is already gone, so it can be dropped by hand ahead of the deploy, at a
+quiet moment and with a shorter lock wait.
 
 ## `CallRecord` and `LedgerEntry`: indexes are throughput
 
