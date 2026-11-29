@@ -74,6 +74,7 @@ from ...models import (
     Secret,
     TagBudget,
     TagSpend,
+    TagSpendDay,
     TableDoc,
     TeamDatabase,
     Tool,
@@ -303,6 +304,7 @@ ORG_SCOPED_MODELS = (
     TagBudget,
     MemberSpend,  # likewise: its rows reference a Hold
     TagSpend,  # before the money tables it attributes: its rows reference a Hold that is about to go
+    TagSpendDay,  # the tag spend rollup: a deleted team's history goes with it
     CallCharge,  # calls not yet applied to the blocks that are about to go
     CallTask, AsyncResourceRecord, ProviderResource, AsyncTaskRecord, LedgerEntry, Hold, CreditBlock,
     OAuthCode, OAuthRefresh,   # grants naming a team that no longer exists
@@ -327,7 +329,7 @@ ORG_SCOPED_MODELS = (
 # Tables that name their team with no foreign key (data-model.md, "Call-path tables have no
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
-ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, LedgerEntry, CallRecord)
+ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord)
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")

@@ -13,6 +13,7 @@
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
+    treg-worker tagspend rollup [--max-days 40]      # roll closed days of settled tag spend into per-tag daily sums
     treg-worker showcase activity                    # add new calls to the /showcase activity rows (hourly)
     treg-worker rankings refresh                     # rebuild the public /rankings boards from the day stats (hourly)
     treg-worker media sweep                          # delete public pictures nothing uses any more (daily)
@@ -523,6 +524,15 @@ async def _spend_rollup(args) -> int:
     await verify_db()
     result = await refresh(max_rows=args.max_rows, max_recount_seconds=args.max_recount_seconds)
     print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+async def _tagspend_rollup(args) -> int:
+    from .infra.db import verify_db
+    from .application.tag_spend_rollup import refresh
+
+    await verify_db()
+    print(json.dumps(await refresh(max_days=args.max_days), sort_keys=True))
     return 0
 
 
@@ -1083,6 +1093,12 @@ def main(argv: list[str] | None = None) -> int:
     rollup.add_argument("--max-recount-seconds", type=float, default=60.0,
                         help="time one run spends on the daily recount; the next run resumes it")
     rollup.set_defaults(fn=_spend_rollup)
+    tagspend = sub.add_parser("tagspend", help="tag spend read models derived from the tag rows")
+    tagspendsub = tagspend.add_subparsers(dest="cmd", required=True)
+    trollup = tagspendsub.add_parser("rollup", help="roll closed UTC days of settled tag spend into per-tag daily sums")
+    trollup.add_argument("--max-days", type=_positive_int, default=40,
+                         help="days to roll up in one run; the next run resumes from the cursor")
+    trollup.set_defaults(fn=_tagspend_rollup)
     bill = sub.add_parser("billing", help="prepaid balance top-ups")
     billsub = bill.add_subparsers(dest="cmd", required=True)
     breconcile = billsub.add_parser("reconcile", help="check every top-up Stripe collected against the ledger")

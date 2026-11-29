@@ -65,6 +65,7 @@ sources:
   - tests/test_stamped_baseline_indexes_migration.py
   - src/treg/alembic/versions/0117_callrecord_drop_unused_indexes.py
   - src/treg/alembic/versions/0070_api_key_spend_rollup.py
+  - src/treg/alembic/versions/0141_tagspend_day_rollup.py
   - src/treg/alembic/versions/0072_callrecord_call_ref_index.py
   - src/treg/alembic/versions/0073_org_flow_control_version.py
   - tests/test_org_flow_control_schema.py
@@ -134,6 +135,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `EndpointDayStat`, `EndpointStatCursor` | `application/catalog_stats.py` (dirty markers: `infra/catalog_stat_dirty.py`) |
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
+| `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
 | `CapacityPolicy`, `CapacitySnapshot` | `treg-worker capacity sweep`, never the call path ([capacity](../ops/capacity.md)) |
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
 | `OverflowSpend` | the overflow child's settle transaction (and the shadow probe); not a balance |

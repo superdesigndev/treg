@@ -67,6 +67,11 @@ sources:
   - src/treg/application/key_spend_rollup.py
   - src/treg/alembic/versions/0070_api_key_spend_rollup.py
   - tests/test_key_spend_rollup.py
+  - src/treg/domain/money/tag_rollup.py
+  - src/treg/application/tag_spend_rollup.py
+  - src/treg/alembic/versions/0141_tagspend_day_rollup.py
+  - tests/test_tag_spend_rollup.py
+  - tests/test_tag_spend_rollup_postgres.py
   - src/treg/domain/referrals.py
   - src/treg/api.py
   - src/treg/application/signup.py
@@ -2063,10 +2068,12 @@ the allowance: the fold of its charge, settled at once; "Allowance"), each carry
 total, across dimensions double-counts, so every report names its key). `amount_micro` tracks the
 hold: estimate in flight, consumed figure at settle, deleted on release. Hence two deliberately
 separate reads: `tag_spent_since` (cap, counts in-flight work and errs toward refusing) and
-`tag_invoice_since` (invoice, settled rows only). Do not deduplicate them. The cap read sums a
-window of up to a month inside the reserve's money session, under the team's money admission
-lease; a heap fetch per row of a busy tag's month holds the lease long enough to turn every other
-reserve of the team into `money_admission_timeout`. `ix_tagspend_org_dim_val_created_amount`
+`tag_invoice_since` (invoice, settled rows only). Do not deduplicate them. The cap read runs
+inside the reserve's money session, under the team's money admission lease; a read that grows with
+a busy tag's month holds the lease long enough to turn every other reserve of the team into
+`money_admission_timeout`, and re-summing the month on every capped call was among the database's
+costliest statements. So the monthly window's closed days come from the rollup below, and the
+`TagSpend` part of the read is today plus what the rollup has not reached. `ix_tagspend_org_dim_val_created_amount`
 carries `amount_micro` and `settled`, so the `TagSpend` sums of both reads can be index-only
 scans. That covers only the `TagSpend` half of the cap read (its queued `CallCharge` sum is a
 separate aggregate), and it skips only heap pages vacuum has marked all-visible, so recently
@@ -2078,6 +2085,53 @@ older `ix_tagspend_org_dim_val_created`, the same key without the included colum
 `TagSpend` read filters on a leading part of `(org_id, dim, val, created_at)`, the rest go by
 `hold_id`. The settle update rewrites an included column, so it cannot be a HOT update; it rarely
 was one before the column was included either.
+
+**Tag spend rollup** (`domain/money/tag_rollup.py`, filled by `application/tag_spend_rollup.py`,
+the `treg-worker tagspend rollup` cron). `TagSpendDay` holds, per tag value and closed UTC day, the
+sum and count of its **settled** `TagSpend` rows; `TagSpendRollupCursor` (one row) says the days in
+`[first_day, next_day)` are rolled up completely and no other day is. It is a cache of rows that no
+longer change, not a second authority: a settled row is stamped with its settle (or fold) instant,
+so nothing settled is written into a day that has ended, and an open hold's row is never rolled up.
+`tag_spent_since` reads the cursor, then in one statement: `TagSpend` before the rolled days, the
+rolled days from `TagSpendDay`, every **open hold's** row dated in the rolled days (correlated per
+hold of the team on `hold_id`, since an unsettled row lives exactly as long as its hold, and every
+close goes through `_claim_hold` with its tag rows; a join or `IN` lets a generic plan scan the
+rolled range instead), `TagSpend` from `next_day` on, and the queued charges. A run that rolls a day
+up between the cursor read and the statement leaves that day read from `TagSpend`, counted once. A
+window starting mid-day takes only whole days from the rollup. With no cursor, or a window the
+rollup does not reach (the daily cap: today is never rolled up), the read is the plain `TagSpend`
+sum. Invoices and `tag_calls_since` do not read the rollup.
+
+A day is rolled up only once no row stamped in it can still commit. **Stamping rule**: a settled
+tag row's stamp is taken inside the transaction that writes it, after that transaction's first
+statement (`settle` and `settle_to` claim the hold first, a fold locks the team first), so it is
+never earlier than the transaction's start (`test_tag_spend_rollup_postgres.py` pins it for
+`settle`). A new writer of settled rows must keep it. Each run takes one instant `t0` from the
+database's clock and decides both halves with it; the cron host's own clock decides nothing. A day
+is closed once it ended `SKEW` (ten minutes, an allowance for an app host's clock against the
+database's) before `t0`, so a transaction that begins after `t0` stamps at or after the end of every
+closed day. The worker then waits up to `WAIT_S` until every client transaction of the database
+that began before `t0` has ended (`pg_stat_activity`), and rolls nothing on this run while one is
+still open (`waiting` in its output, and a warning). PostgreSQL shows another role's session to a
+role without `pg_read_all_stats` with its type and transaction start NULL; such a session counts as
+open, so the worker's role must see every session (superuser or `pg_read_all_stats`) or it never
+rolls a day. A long transaction anywhere on the database therefore only delays the rollup; the cap
+meanwhile reads those days from `TagSpend`.
+
+The worker then reads the day in hour slices over `TagSpend.created_at`, each its own short read,
+and replaces the day's rows and moves the cursor in one transaction holding the cursor row, so
+overlapping runs never write a day twice and a reader sees a day wholly on one side. The
+transaction takes the rollup rows first and the team rows last, the order a team's deletion takes
+them in: it deletes and inserts the day's rows, then locks the teams they name `FOR KEY SHARE`
+(which a balance update does not wait for) and deletes the rows of any team already gone. A
+deletion that took a team's rollup rows first makes the replace wait for it; one that comes later
+waits on the key-share lock, and its pass after the team row (`ORG_ROWS_WITHOUT_FOREIGN_KEY`) takes
+the rows it could not see. The recheck compares without locking and replaces the same way. The
+first run starts at the first day of the current month; `--max-days` caps one run and the next
+resumes. Once a UTC day, after catching up, the last two rolled days are
+summed again and replaced where they differ, with a `tagspend rollup recheck differs` warning: a net
+for a row stamped against the rule. If the cron stops, the cap reads the days after the cursor from
+`TagSpend` and only slows down; nothing it counts goes missing.
 
 **Tag caps are SOFT and must never be sold as hard.** A per-tag total is an aggregate, so concurrent
 calls can each read a compliant figure; overshoot is bounded by concurrency times the estimate, which
