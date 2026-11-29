@@ -187,3 +187,27 @@ async def test_a_team_that_never_turned_auto_top_up_on_is_named_as_paying_by_han
     await _team(c, "manual@x.dev", refused=30, autotopup_enabled=False, autotopup_consented_at=None)
     [b] = await watch.find_blocked(min_refusals=20)
     assert b.limit == watch.LIMIT_OFF and "never turned on" in b.detail
+
+
+async def test_only_teams_held_against_their_wish_are_posted(c, monkeypatch, capsys):
+    declined = await _team(c, "declined@x.dev", refused=30, autotopup_enabled=False,
+                           autotopup_disabled_reason="max_attempts:card_declined")
+    capped = await _team(c, "capped@x.dev", refused=30, autotopup_failures=3)
+    switched_off = await _team(c, "off@x.dev", refused=30, autotopup_enabled=False)
+    by_hand = await _team(c, "byhand@x.dev", refused=30, autotopup_enabled=False, autotopup_consented_at=None)
+    monkeypatch.setattr(get_settings(), "ops_slack_webhook_url", "https://hooks.slack.test/ops", raising=False)
+    monkeypatch.setattr(infra_db, "verify_db", _schema_ok)
+    posted: list[str] = []
+
+    async def post(url, text, **kw):
+        posted.append(text)
+
+    monkeypatch.setattr(slack, "post", post)
+    assert await worker._billing_autotopup_blocked(argparse.Namespace(min_refusals=20, digest_hour=_now().hour)) == 0
+    report = {r["org_id"]: r for r in json.loads(capsys.readouterr().out.strip().splitlines()[-1])}
+    assert set(report) == {declined, capped, switched_off, by_hand}
+    assert report[switched_off]["chosen_by_team"] and report[by_hand]["chosen_by_team"]
+    assert not report[declined]["chosen_by_team"] and not report[capped]["chosen_by_team"]
+    [text] = posted
+    assert f"team {declined}," in text and f"team {capped}," in text
+    assert f"team {switched_off}," not in text and f"team {by_hand}," not in text

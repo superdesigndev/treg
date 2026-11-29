@@ -52,6 +52,13 @@ class Blocked:
     settled_last_hour: int
     balance_micro: int
     min_refusals: int = 1
+    chosen_by_team: bool = False
+
+    @property
+    def posted(self) -> bool:
+        """Auto top-up is held against the team's wish. A team that switched it off, or never turned
+        it on and pays by hand, chose that and is left to the JSON report."""
+        return not self.chosen_by_team
 
     @property
     def new(self) -> bool:
@@ -162,7 +169,8 @@ async def _read_teams(db, orgs: list[Org], *, now: datetime, min_refusals: int) 
             org_id=org.id, name=org.name or org.slug or "", owner_email=await billing.owner_email(db, org.id),
             limit=limit, detail=detail, refused_last_hour=int(last_hour), refused_hour_before=int(hour_before or 0),
             spent_last_hour_micro=-int(spent or 0), settled_last_hour=int(settled or 0),
-            balance_micro=int(org.balance_micro or 0), min_refusals=min_refusals))
+            balance_micro=int(org.balance_micro or 0), min_refusals=min_refusals,
+            chosen_by_team=not org.autotopup_enabled and not org.autotopup_disabled_reason))
         await db.commit()
     return found
 
