@@ -92,7 +92,7 @@ async def test_a_pool_timeout_in_a_limit_check_is_a_503_not_a_cap(
         assert await ledger.balance_of(db, org_id) == before, "nothing was reserved"
     await audit.drain()
     row = (await clients.get("/calls")).json()[0]
-    assert row["status_code"] == 503 and row["refused_by"] != "cap"
+    assert row["status_code"] == 503 and row["refused_by"] == "capacity"
 
 
 async def test_a_free_holdless_call_is_admitted_when_its_limits_cannot_be_read(
