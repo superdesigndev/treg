@@ -539,7 +539,7 @@ async def _grant_audit(db: AsyncSession, caller: Caller, tool_name: str, method:
     run-report can prove it follows a real grant. One insert; this is not the hot proxy path."""
     # `callrecord` has no foreign key to `org` (data-model.md): the guard keeps a team's deletion
     # from leaving this row behind.
-    if not await team_guard.share_if_there(db, caller.org_id):
+    if not await team_guard.share_if_there(db, caller.org_id, guard=team_guard.AUDIT_GUARD):
         raise HTTPException(404, "team not found")
     rec = CallRecord(org_id=caller.org_id, user_email=caller.email, tool_name=tool_name,
                      method=method, path=path[:500], status_code=status, kind="local_run",

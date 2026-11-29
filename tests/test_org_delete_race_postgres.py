@@ -256,7 +256,7 @@ async def test_an_audit_batch_leaves_out_a_team_being_deleted_and_keeps_the_othe
 
     deleted, other = await _team(), await _team()
     deletion = session_maker()
-    await team_guard.exclusive(deletion, deleted)
+    await team_guard.exclusive(deletion, deleted, guard=team_guard.AUDIT_GUARD)
     try:
         assert await asyncio.wait_for(
             audit._write_batch([_audit_row(deleted), _audit_row(other)]), 5)
@@ -274,18 +274,32 @@ async def test_an_audit_batch_leaves_out_a_team_that_is_gone(postgres):
     assert (await _call_records(there), await _call_records(there + 10_000)) == (1, 0)
 
 
-@pytest.mark.parametrize("sweep", [True, False], ids=["swept", "without-the-sweep"])
-async def test_an_audit_batch_committed_while_its_team_is_deleted_goes_with_the_team(
-        postgres, monkeypatch, sweep):
+def _correction(org_id: int, call_ref: str) -> tuple:
     from treg import audit
+
+    return (audit._AsyncHitUpdate, {"call_id": call_ref, "endpoint_id": "t", "org_id": org_id,
+                                    "hit": True, "verdict": "ok", "charged_micro": None})
+
+
+async def _recorded_call(org_id: int) -> str:
     from treg.models import CallRecord
 
-    if not sweep:
-        monkeypatch.setattr(teams, "ORG_ROWS_WITHOUT_FOREIGN_KEY", tuple(
-            model for model in teams.ORG_ROWS_WITHOUT_FOREIGN_KEY if model is not CallRecord))
-    org_id = await _team()
+    call_ref = uuid4().hex
+    async with session_maker() as db:
+        db.add(CallRecord(org_id=org_id, user_email="race@example.com", tool_name="t",
+                          method="POST", path="/call/t", status_code=202, call_ref=call_ref,
+                          endpoint_id="t"))
+        await db.commit()
+    return call_ref
 
-    # The batch has taken the team's guard and flushed its row, and stops before its commit.
+
+async def test_a_batch_that_got_in_first_commits_before_the_deletion_walks(postgres, monkeypatch):
+    """A new row and a correction to an existing one, in one batch that holds the audit guard:
+    the deletion waits for it before locking any row, then takes both rows."""
+    from treg import audit
+
+    org_id = await _team()
+    call_ref = await _recorded_call(org_id)
     flushed, go_on = asyncio.Event(), asyncio.Event()
     mark_dirty = audit.mark_dirty
 
@@ -296,7 +310,8 @@ async def test_an_audit_batch_committed_while_its_team_is_deleted_goes_with_the_
         await mark_dirty(session, dirty)
 
     monkeypatch.setattr(audit, "mark_dirty", paused)
-    batch = asyncio.create_task(audit._write_batch([_audit_row(org_id)]))
+    batch = asyncio.create_task(audit._write_batch([_correction(org_id, call_ref),
+                                                    _audit_row(org_id)]))
     await asyncio.wait_for(flushed.wait(), 5)
 
     async def delete_team() -> None:
@@ -307,22 +322,39 @@ async def test_an_audit_batch_committed_while_its_team_is_deleted_goes_with_the_
 
     pid: asyncio.Future = asyncio.get_running_loop().create_future()
     deletion = asyncio.create_task(delete_team())
-    # The walk read `callrecord` before the batch committed; the deletion now waits for the
-    # batch's guard.
     await _waiting_on_a_lock(await pid)
     go_on.set()
     assert await asyncio.wait_for(batch, 10)
     await asyncio.wait_for(deletion, 10)
-    assert await _call_records(org_id) == (0 if sweep else 1)
+    assert await _call_records(org_id) == 0
+
+
+async def test_a_batch_after_the_deletion_started_waits_on_nothing_and_writes_nothing(postgres):
+    """The deletion has walked `callrecord`, locking the team's rows, and has not committed; a
+    batch with a correction to one of them and a new row neither waits nor writes."""
+    from treg import audit
+
+    org_id = await _team()
+    call_ref = await _recorded_call(org_id)
+    deletion = session_maker()
+    try:
+        await teams.cascade_delete_org(await deletion.get(Org, org_id), deletion)
+        await deletion.flush()
+        assert await asyncio.wait_for(audit._write_batch(
+            [_correction(org_id, call_ref), _audit_row(org_id)]), 5)
+        await deletion.commit()
+    finally:
+        await deletion.close()
+    assert await _call_records(org_id) == 0
 
 
 async def test_a_single_audit_row_waits_for_a_deletion_and_finds_no_team(postgres):
-    """The synchronous writers (`/agents/checkin`, a local run's grant) ask the guard first."""
+    """The synchronous writers (`/agents/checkin`, a local run's grant) ask the audit guard first."""
     from treg.infra import team_guard
 
     org_id = await _team()
     async with session_maker() as db:
-        assert await team_guard.share_if_there(db, org_id)
+        assert await team_guard.share_if_there(db, org_id, guard=team_guard.AUDIT_GUARD)
 
     async def delete_team() -> None:
         async with session_maker() as db:
@@ -335,7 +367,8 @@ async def test_a_single_audit_row_waits_for_a_deletion_and_finds_no_team(postgre
     deletion = asyncio.create_task(delete_team())
     await asyncio.wait_for(started.wait(), 5)
     async with session_maker() as db:
-        writer = asyncio.create_task(team_guard.share_if_there(db, org_id))
+        writer = asyncio.create_task(
+            team_guard.share_if_there(db, org_id, guard=team_guard.AUDIT_GUARD))
         await asyncio.sleep(0.2)
         assert not writer.done(), "the writer waits for the deletion's guard"
         go_on.set()

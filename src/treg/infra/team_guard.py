@@ -21,29 +21,36 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.types import Integer
 
-# The two-key form of PostgreSQL's advisory locks: this namespace, then the team's id.
+# The two-key form of PostgreSQL's advisory locks: a namespace, then the team's id. Two guards,
+# because a deletion takes them at different points of its walk:
+# - TEAM_GUARD, the fold's: exclusive just before the team row, after the blocks and holds a fold
+#   may be waiting on, so a fold holding it shared never waits for the deletion.
+# - AUDIT_GUARD, the `callrecord` writers': exclusive before the walk, so a batch holding it shared
+#   never waits on a `callrecord` row the walk has locked.
 TEAM_GUARD = 0x7465616D  # "team"
+AUDIT_GUARD = 0x61756474  # "audt"
 
 
 def _postgres(db: AsyncSession) -> bool:
     return db.get_bind().dialect.name == "postgresql"
 
 
-async def share(db: AsyncSession, org_id: int) -> None:
+async def share(db: AsyncSession, org_id: int, *, guard: int = TEAM_GUARD) -> None:
     """Hold the team's guard shared until this transaction ends, waiting while a deletion of the
     team holds it (bounded by the transaction's `lock_timeout`, when it set one)."""
     if _postgres(db):
-        await db.execute(select(func.pg_advisory_xact_lock_shared(TEAM_GUARD, org_id)))
+        await db.execute(select(func.pg_advisory_xact_lock_shared(guard, org_id)))
 
 
-async def share_if_there(db: AsyncSession, org_id: int) -> bool:
+async def share_if_there(db: AsyncSession, org_id: int, *, guard: int = TEAM_GUARD) -> bool:
     """`share`, then whether the team still exists: what a writer of one team's row asks before
     the insert a foreign key would otherwise have rejected."""
-    await share(db, org_id)
+    await share(db, org_id, guard=guard)
     return (await db.execute(text("SELECT 1 FROM org WHERE id = :id"), {"id": org_id})).first() is not None
 
 
-async def try_share(db: AsyncSession, org_ids: Iterable[int]) -> set[int]:
+async def try_share(db: AsyncSession, org_ids: Iterable[int], *,
+                    guard: int = TEAM_GUARD) -> set[int]:
     """Hold the guard shared of each team that no deletion holds or waits for, without waiting,
     until this transaction ends. Returns the teams whose guard this transaction now holds."""
     wanted = sorted(set(org_ids))
@@ -53,12 +60,12 @@ async def try_share(db: AsyncSession, org_ids: Iterable[int]) -> set[int]:
         text("SELECT id FROM unnest(:ids) AS t(id) "
              "WHERE pg_try_advisory_xact_lock_shared(:ns, id)")
         .bindparams(bindparam("ids", type_=ARRAY(Integer))),
-        {"ids": wanted, "ns": TEAM_GUARD})
+        {"ids": wanted, "ns": guard})
     return set(rows.scalars())
 
 
-async def exclusive(db: AsyncSession, org_id: int) -> None:
+async def exclusive(db: AsyncSession, org_id: int, *, guard: int = TEAM_GUARD) -> None:
     """Hold the team's guard exclusive until this transaction ends: wait for every writer holding
     it shared to end, and keep new ones out (a waiting request already turns `try_share` away)."""
     if _postgres(db):
-        await db.execute(select(func.pg_advisory_xact_lock(TEAM_GUARD, org_id)))
+        await db.execute(select(func.pg_advisory_xact_lock(guard, org_id)))

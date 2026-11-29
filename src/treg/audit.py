@@ -264,26 +264,28 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
 
 
 async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> list[tuple[type, dict]]:
-    """The rows to write: a `CallRecord` of a team that is gone or being deleted is left out.
+    """The rows to write: a `CallRecord`, or a correction to one, of a team that is gone or being
+    deleted is left out.
 
     `callrecord` names its team with no foreign key (revision 0140), so this is what the foreign
-    key used to reject. Each team's guard (`infra/team_guard.py`) is held shared until the batch
-    commits, without waiting: a deletion that started first turns it away, and one that starts
-    after waits for this batch and deletes its rows. PostgreSQL only, where the foreign key was
+    key used to reject. Each team's audit guard (`infra/team_guard.py`) is held shared until the
+    batch commits, without waiting: a deletion that started first turns it away, and one that
+    starts after waits for this batch before its walk and deletes its rows. PostgreSQL only, where the foreign key was
     enforced."""
     if session.get_bind().dialect.name != "postgresql":
         return rows
     named = {fields["org_id"] for model, fields in rows
-             if model is CallRecord and fields.get("org_id") is not None}
+             if model in (CallRecord, _AsyncHitUpdate) and fields.get("org_id") is not None}
     if not named:
         return rows
-    guarded = await team_guard.try_share(session, named)
+    guarded = await team_guard.try_share(session, named, guard=team_guard.AUDIT_GUARD)
     there = set((await session.execute(select(Org.id).where(Org.id.in_(sorted(guarded)))))
                 .scalars()) if guarded else set()
     if there == named:
         return rows
     kept = [(model, fields) for model, fields in rows
-            if model is not CallRecord or fields.get("org_id") is None or fields["org_id"] in there]
+            if model not in (CallRecord, _AsyncHitUpdate) or fields.get("org_id") is None
+            or fields["org_id"] in there]
     logging.getLogger("treg.audit").info(
         "audit rows of %d team(s) gone or being deleted left out: %d row(s)",
         len(named - there), len(rows) - len(kept))

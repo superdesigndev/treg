@@ -271,20 +271,24 @@ still stands. The guard is a transaction-scoped advisory lock keyed by the team'
 holds it exclusive just before it deletes the team row, so it waits for every writer already
 holding it and keeps later ones out. It writes nothing to the team row, so no MultiXact. `CallRecord` (0140) is the
 exception: the audit queue writes it from memory after the call, in batches of many teams' rows,
-holding nothing of the team's. Its writer holds the guard shared of every team in the batch
-without waiting (`pg_try_advisory_xact_lock_shared`) and leaves out the rows of a team whose guard
-it cannot get (a deletion holds or waits for it) or that is gone, so no row with the caller's
-email, tags and error evidence lands after the team. The two synchronous writers (`/agents/checkin`,
-a local run's grant) hold the guard shared, waiting, and answer 404 once the team is gone
+holding nothing of the team's. Its writer holds the audit guard (`AUDIT_GUARD`, a second key)
+shared of every team in the batch, new rows and corrections alike, without waiting
+(`pg_try_advisory_xact_lock_shared`), and leaves out the rows of a team whose guard it cannot get
+(a deletion holds or waits for it) or that is gone, so no row with the caller's email, tags and
+error evidence lands after the team. The deletion takes this guard exclusive before its walk, not
+before the team row: a batch holding it may update one of the team's existing rows, and the walk
+must not have locked that row yet. The two synchronous writers (`/agents/checkin`,
+a local run's grant) hold the audit guard shared, waiting, and answer 404 once the team is gone
 (`team_guard.share_if_there`). Its foreign key had made each batch
 share-lock every team it named until it committed; once MultiXact contention slowed each check,
 a batch held the busiest teams' rows share-locked for minutes, feeding the contention.
 
 Each drop takes ACCESS EXCLUSIVE on the child table and on `org`, bounded by the revision's own
 `SET LOCAL lock_timeout`; a timeout leaves the earlier drops applied (rolling back from there:
-[deploy](../ops/deploy.md), "Rolling back past a revision"). 0140 checks `pg_constraint` first and takes no
-lock when the constraint is already gone, so it can be dropped by hand ahead of the deploy, at a
-quiet moment and with a shorter lock wait.
+[deploy](../ops/deploy.md), "Rolling back past a revision"). 0140 checks `pg_constraint` first (in the emitted SQL when
+offline) and takes no lock when the constraint is already gone, so it can be dropped by hand ahead
+of the deploy ([deploy](../ops/deploy.md), "Dropping a constraint ahead of the deploy"); it waits
+the migration session's `lock_timeout`, with no override of its own.
 
 ## `CallRecord` and `LedgerEntry`: indexes are throughput
 

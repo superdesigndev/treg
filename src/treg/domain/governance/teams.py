@@ -555,6 +555,9 @@ async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
     THE one way a team leaves the database - owner delete, admin force-delete and the onboarding
     demo reset all come through here. Do not grow a private copy of this
     list."""
+    # Before any row of the walk is locked: a `callrecord` writer holding this guard commits
+    # first, and the walk and the last pass take its rows; a later one leaves them out.
+    await team_guard.exclusive(db, org.id, guard=team_guard.AUDIT_GUARD)
     # OAuthGrant names its mutable team `current_org_id` to distinguish family authority from the
     # immutable `OAuthRefresh.org_id` provenance. A family can name this team on EITHER side: after
     # a move, only a retired provenance row still names the former team. Deleting just that row
@@ -609,8 +612,8 @@ async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
     # the FK walk in the guard test never sees these rows; they are the team's all the same. A
     # deletion that should also clear the object store runs `archive_erasure.erase_org` first.
     await erase_archive_rows(db, org.id)
-    # Waits for every writer holding the team's guard (a fold past its team check, an audit
-    # batch) and keeps new ones out, so the last pass below takes what they wrote.
+    # Waits for every fold past its team check and keeps new ones out, so the last pass below
+    # takes what they wrote.
     await team_guard.exclusive(db, org.id)
     await db.delete(org)
     await db.flush()
