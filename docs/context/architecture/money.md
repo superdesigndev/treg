@@ -1349,8 +1349,10 @@ to the submission row whichever is written first, with the amount the task close
 `cost_charged_micro` (0 on a release or a timeout), so a sum over `callrecord` counts async charges.
 A charge alone does not mark the endpoint's stats for a recount. A 2xx that is not an accepted submission
 (`_submission_rejected`: not JSON, fails `expect`, no task id or an off-allow-list poll URL) never
-becomes a row and settles at the provider-reported charge, else zero. If the row cannot be
-persisted, the request path releases with `async_task_not_recorded` and an ERROR alert.
+becomes a row and settles at the provider-reported charge, else zero. A row write the database
+refused (a pool timeout, a refused connection, any driver error) gets one more fresh transaction
+after half a second, which first looks for a row the failed one committed. If the row still cannot
+be persisted, the request path releases with `async_task_not_recorded` and an ERROR alert.
 
 Routed tools and Enrich Arena wait through the shared async bridge; every poll still uses the ordinary
 call path, so BYOK stays unmetered and platform polls enforce ownership. Server-created polls

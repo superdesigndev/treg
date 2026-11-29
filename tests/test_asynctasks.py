@@ -978,6 +978,40 @@ async def test_pending_row_write_failure_releases_the_hold_and_alerts(
     assert entry.meta.get("reason") == "async_task_not_recorded"
 
 
+@pytest.mark.parametrize("committed", [False, True])
+async def test_a_pending_row_write_the_pool_timed_out_is_tried_once_more(
+    clients: AsyncClient, monkeypatch, replicate_platform, committed,
+):
+    """A busy database gets one more transaction before the task is given up as unrecorded; a
+    first write that committed and then reported failure is found, not written twice."""
+    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+    original = task_app._write_pending
+    tries: list[int] = []
+
+    async def busy_once(*args, **kwargs):
+        tries.append(1)
+        if len(tries) == 1:
+            if committed:
+                await original(*args, **kwargs)
+            raise PoolTimeoutError("QueuePool limit reached")
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(task_app, "_write_pending", busy_once)
+    response = await _submit(clients, monkeypatch, {
+        "id": "prediction-retried",
+        "urls": {"get": "https://api.replicate.com/v1/predictions/retried"},
+    })
+    assert response.status_code == 201
+    call_id = response.headers["X-Treg-Call-Id"]
+    assert len(tries) == (1 if committed else 2)
+    async with session_maker() as db:
+        assert (await db.get(AsyncTaskRecord, call_id)).status == "pending"
+        assert await db.get(Hold, call_id) is not None
+        assert (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.call_id == call_id, LedgerEntry.kind == "release"))).first() is None
+
+
 async def _fund_purchased(clients: AsyncClient) -> None:
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     async with session_maker() as db:

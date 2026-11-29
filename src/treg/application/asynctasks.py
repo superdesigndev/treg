@@ -12,6 +12,7 @@ from datetime import timedelta
 import httpx
 from urllib.parse import quote
 from sqlalchemy import select, update
+from sqlalchemy.exc import DBAPIError
 
 from .. import archive, audit, call_events as event_sink, oauth_providers
 from ..config import TREG_USER_AGENT
@@ -21,7 +22,7 @@ from ..domain import money as ledger
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog.results import classify, has_result_rules, verdict
 from ..domain.money import settlement
-from ..infra.db import session_maker
+from ..infra.db import DB_BUSY_ERRORS, session_maker
 from ..infra import money_admission
 from ..infra.money_session import money_session
 from ..infra.upstream.relay import relay
@@ -74,6 +75,24 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
     extracted = asynctasks.extract_submission(mk.async_descriptor or {}, json.loads(body))
     task_id, poll_url, error = extracted.task_id, extracted.poll_url, ""
     due = now + min(timedelta(seconds=60), asynctasks.max_age(mk.async_descriptor))
+    try:
+        reserved = await _write_pending(mk, org_id, tags, basis, task_id, poll_url, error, now, due)
+    except (*DB_BUSY_ERRORS, DBAPIError):
+        # One more fresh transaction, as a settle gets: a busy database must not leave a task the
+        # provider accepted unobserved. The first may have committed before it failed.
+        await asyncio.sleep(0.5)
+        async with session_maker() as db:
+            written = await db.get(AsyncTaskRecord, str(mk.call_id))
+            reserved = int(written.reserved_micro) if written is not None else None
+        if reserved is None:
+            reserved = await _write_pending(
+                mk, org_id, tags, basis, task_id, poll_url, error, now, due)
+    mk.call_id = None
+    return reserved
+
+
+async def _write_pending(mk, org_id: int, tags: dict | None, basis: dict, task_id, poll_url,
+                         error: str, now, due) -> int:
     async with session_maker() as db:
         hold = await db.get(Hold, mk.call_id)
         if hold is None:
@@ -96,9 +115,9 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
                     and (result.get("fetch_param") or {}).get("value_from")
                     == (row.descriptor or {}).get("id_from")):
                 await _remember_resource(db, row, f"fetch:{result['fetch']}", task_id)
+        reserved = int(hold.amount_micro)
         await db.commit()
-    mk.call_id = None
-    return int(hold.amount_micro)
+    return reserved
 
 
 async def remember_relayed_task(call_id: str, org_id: int, endpoint_id: str, descriptor: dict,
