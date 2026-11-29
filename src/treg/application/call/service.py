@@ -354,6 +354,15 @@ def _outcome(status_code: int, refused_by: str | None, *, answered: bool) -> str
     return "ok" if status_code < 400 else "vendor_error"
 
 
+def _child_refusal(props: dict, exc: CallFailure) -> dict:
+    """A deferred direct-attempt event, restated as the overflow child's own reservation refusal
+    the caller got instead. The direct attempt's audit row stays as it was."""
+    refused = _refusal_kind(exc.status_code)
+    return props | {"status_code": exc.status_code, "refused_by": refused,
+                    "outcome": _outcome(exc.status_code, refused, answered=False),
+                    "failure_kind": exc.log_kind or exc.kind}
+
+
 _CHILD_FAILURE_STATUSES = frozenset({401, 402, 403, 418, 429})
 # Refused before anything was spent, so the call slot `authorize_call` took is given back.
 _MEMBER_SPEND_REFUSALS = frozenset({"member_spend_cap_reached", "member_spend_cap_unavailable"})
@@ -1486,7 +1495,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             await _finish_cancelled_call(request, mk, call_ref, trusted_org_id=caller_org)
             raise
         except CallFailure as exc:
-            _capture(pending)
+            _capture(pending if keep_refusal else _child_refusal(pending, exc))
             request.state.call_cost_micro = 0
             if exc.kind in _MEMBER_SPEND_REFUSALS:
                 await return_daily_slot(caller, slot_day)
@@ -2187,7 +2196,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     # A refused overflow reservation adds nothing to that completed attempt.
                     outcome = None
                 else:
-                    _capture(pending)
+                    _capture(_child_refusal(pending, exc))
                     request.state.call_cost_micro = 0
                     raise
             if outcome is not None and outcome.failure is not None:

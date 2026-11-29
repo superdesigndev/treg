@@ -541,7 +541,9 @@ A failed attempt's `tool_called` also carries `failure_kind`: the `CallFailure` 
 its coarse mechanism, so a `cap` splits into `team_backpressure`, `money_admission_timeout`,
 `money_statement_timeout`, `tag_spend_cap_reached`, `member_spend_cap_reached` and the rest. A
 routed call's refused children each emit their own event with theirs; an answer overflow served
-carries none.
+carries none. When the overflow child's own reservation is refused, that one event states the
+refusal the caller got (status, `refused_by`, `failure_kind`), while the direct attempt's row keeps
+what the vendor answered; an overflow that answers nothing keeps the vendor's status.
 
 Exceptional exits are recorded once, guarded by the audit marker:
 
