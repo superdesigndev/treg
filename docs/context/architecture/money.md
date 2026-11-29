@@ -794,21 +794,25 @@ past the bound do not make every new team scan them.
   (`_fold_behind`) folds it for as long as the pass runs, with
   `money_allowance_fold_lane_workers` folds at once (default 2; one where there are no row
   locks), each a batch per transaction (`_lane`). A fold's time is the insert of its batch's
-  journal, which locks nothing the team's other money writers take (above, `CallCharge`), so the
-  folds write theirs side by side, each on rows no other claimed, and wait for each other only
+  journal, which, with `money_allowance_fold_journal_first` on, locks nothing the team's other
+  money writers take (above, `CallCharge`), so the folds write theirs side by side, each on rows no other claimed, and wait for each other only
   for the short apply under the hold's row lock: the team settles about that many times as fast
   as one fold does. A fold that runs alone is bound by that insert on a ledger large enough that
   its random-keyed indexes do not stay in memory, whatever the batch size, since the cost is per
   row. The lane's folds take no lease, lock or admission of
   the team, which the team's own requests hold most of the time (a lane that needed the lease
   committed nothing for whole passes); the row locks, bounded by `LOCK_WAIT_MS`, are what they
-  wait for, and a batch whose rows stayed locked is tried again after `_BEHIND_RETRY_S`. The
+  wait for, and a batch whose rows stayed locked is tried again after `_BEHIND_RETRY_S` while
+  the pass runs (once it is over, that fold stops, so the other teams' turns do not wait on rows
+  someone else holds). The
   first `_FOLD_BATCHES_PER_PASS` batches of each fold are the whole try the team had in its
   place, so a pass over before the lane begins (the team alone in its share) still folds that
   much of it; later batches stop once the pass is over (or its lease is lost), and the lane is
   over before the starved turns begin; a cancelled pass cancels it. A batch of any fold that
   comes back short ends the lane: the queue is down to what the folds in flight hold, and a lane
-  left to its fuller folds would go on as one. A team whose
+  left to its fuller folds would go on as one. The lane counts the queue as emptied (lifting the
+  team's backpressure) only if it reads empty once every fold has ended: a sibling's batch may
+  have rolled back and put its rows back. A team whose
   queue the lane did not empty takes the first starved turn, as it would have without the lane.
   It logs one `allowance_fold_behind` line per lane that tried a batch (charges folded,
   batches, folds, seconds, whether the queue emptied). The lane is one team at a time, so it

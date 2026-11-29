@@ -3955,6 +3955,45 @@ async def test_a_short_pass_still_gives_its_one_hot_team_the_whole_try_it_had_in
     assert "folded=10 batches=5 " in line
 
 
+async def test_a_lane_whose_short_batch_left_rows_queued_does_not_count_the_team_drained(
+        org_id, store, monkeypatch):
+    """One fold's batch comes back short while a sibling's rolled back and put its rows back:
+    the queue is not empty, so the team keeps its backpressure and its starved turn."""
+    monkeypatch.setattr(allowance_sweep, "_row_locks", lambda: True)
+    monkeypatch.setattr(get_settings(), "money_allowance_fold_lane_workers", 2)
+    await _queue_charge(org_id, "put-back", 900)
+    drained: list[int] = []
+    monkeypatch.setattr(allowance_sweep.allowance_backpressure, "note_drained", drained.append)
+
+    async def claims_nothing(db, team, **kwargs):  # the sibling holds the row, then lets it go
+        return allowance.Folded()
+
+    monkeypatch.setattr(allowance, "fold_charges_in_transaction", claims_nothing)
+    visit = await allowance_sweep._fold_behind(
+        session_maker, org_id, None, first_visit=lambda: True, keep_going=lambda: True)
+    assert not visit.drained and drained == []
+    assert await _queued(org_id) == 1
+
+
+async def test_a_lane_stops_retrying_locked_rows_once_its_pass_is_over(
+        org_id, store, monkeypatch):
+    """The pass is over and the team's rows stay locked: each of the lane's folds tries once
+    and stops, rather than holding up the other teams' turns after the pass for a whole try."""
+    monkeypatch.setattr(allowance_sweep, "_row_locks", lambda: True)
+    monkeypatch.setattr(get_settings(), "money_allowance_fold_lane_workers", 2)
+    await _queue_charge(org_id, "locked", 900)
+    tries: list[int] = []
+
+    async def locked(db, team, **kwargs):
+        tries.append(team)
+        raise DBAPIError("SELECT", None, Exception("canceling statement due to lock timeout"))
+
+    monkeypatch.setattr(allowance, "fold_charges_in_transaction", locked)
+    visit = await allowance_sweep._fold_behind(
+        session_maker, org_id, None, first_visit=lambda: True, keep_going=lambda: False)
+    assert len(tries) == 2 and not visit.drained and visit.skipped == "lock_timeout"
+
+
 async def test_a_pass_over_every_team_while_the_store_cannot_answer_starts_no_lane(
         org_id, store, monkeypatch, caplog):
     """The store cannot answer, so every process runs a pass over every team, and each would

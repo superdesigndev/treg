@@ -503,8 +503,9 @@ async def _fold_behind(session_maker, org_id: int, oldest, *,
     rest of its time on the share's other teams.
 
     `fold_lane_workers()` folds run at once (one where there are no row locks), each a batch per
-    transaction (`_lane`). Writing a batch's journal is most of a fold's time and locks nothing
-    the team's other money writers take, so the folds write theirs side by side and wait for
+    transaction (`_lane`). Writing a batch's journal is most of a fold's time and, with the
+    journal written first (`money_allowance_fold_journal_first`), locks nothing the team's
+    other money writers take, so the folds write theirs side by side and wait for
     each other only for the short apply under the hold's row lock
     (`allowance.fold_charges_in_transaction`): the team settles about that many times as fast as
     one fold does. They take no lease, lock or admission of the team: the team's own requests
@@ -513,7 +514,8 @@ async def _fold_behind(session_maker, org_id: int, oldest, *,
     whole however soon the rest of the pass is over (only the pass's own `first_visit` stops
     them), so a short pass never folds less of it than that try did; the batches after them
     stop with the pass. A team whose queue the lane did not empty gets its starved turn after
-    the pass. One `allowance_fold_behind` line per lane that committed or tried a batch."""
+    the pass. The lane counts as having emptied the queue only if the queue is empty once every
+    fold has ended. One `allowance_fold_behind` line per lane that committed or tried a batch."""
     workers = fold_lane_workers() if _row_locks() else 1
     began = time.monotonic()
     caught_up = asyncio.Event()
@@ -524,6 +526,12 @@ async def _fold_behind(session_maker, org_id: int, oldest, *,
     total = sum(lane.calls for lane in lanes)
     batches = sum(lane.batches for lane in lanes)
     drained = caught_up.is_set() and not any(lane.skipped == "failed" for lane in lanes)
+    if drained:
+        # One fold's short batch says only what that fold could claim: a sibling's batch may
+        # have rolled back since and put its rows back. Asked once every fold has ended.
+        drained = not await _still_queued(session_maker, org_id)
+        if drained:
+            allowance_backpressure.note_drained(org_id)
     skipped = next((lane.skipped for lane in lanes if lane.skipped is not None), None)
     if batches:
         log.info("allowance_fold_behind org_id=%s waited_s=%s folded=%s batches=%s workers=%s "
@@ -547,8 +555,9 @@ async def _lane(session_maker, org_id: int, oldest, caught_up: asyncio.Event, *,
     every one of them stops after its batch, so the lane does not go on as one fold), the pass
     is over, or this fold fails. Its first `_FOLD_BATCHES_PER_PASS` batches go on while
     `first_visit` does, the rest while `keep_going` does. A batch whose rows stayed locked past
-    `LOCK_WAIT_MS` is tried again after `_BEHIND_RETRY_S`; such a stop is counted
-    (`_note_skip`), as a fold that failed is."""
+    `LOCK_WAIT_MS` is tried again after `_BEHIND_RETRY_S` while `keep_going` does, and ends the
+    fold once the pass is over; such a stop is counted (`_note_skip`), as a fold that failed
+    is."""
     total, batches, committed, skipped = 0, 0, False, None
     while not caught_up.is_set() and (
             first_visit if batches < _FOLD_BATCHES_PER_PASS else keep_going)():
@@ -566,6 +575,10 @@ async def _lane(session_maker, org_id: int, oldest, caught_up: asyncio.Event, *,
                 return _Lane(total, batches, committed, False, "failed")
             _note_skip("fold", org_id, "lock_timeout", oldest)
             skipped = "lock_timeout"
+            if not keep_going():
+                # The pass is over: its other teams' turns wait for this lane, not for rows
+                # someone else holds. The team gets its starved turn after the pass.
+                break
             await asyncio.sleep(_BEHIND_RETRY_S)
             continue
         committed, skipped = True, None
@@ -573,9 +586,17 @@ async def _lane(session_maker, org_id: int, oldest, caught_up: asyncio.Event, *,
         allowance_backpressure.note_folded(org_id)
         if folded.claimed < _FOLD_BATCH:
             caught_up.set()
-            allowance_backpressure.note_drained(org_id)
             return _Lane(total, batches, committed, True, None)
     return _Lane(total, batches, committed, caught_up.is_set(), skipped)
+
+
+async def _still_queued(session_maker, org_id: int) -> bool:
+    try:
+        async with session_maker() as db:
+            return await allowance.has_queued_charges(db, org_id)
+    except Exception:
+        log.error("reading the queued charges of org %s failed", org_id, exc_info=True)
+        return True
 
 
 def _starved(oldest) -> bool:
