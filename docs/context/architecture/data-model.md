@@ -283,11 +283,10 @@ a local run's grant) hold the audit guard shared, waiting, and answer 404 once t
 share-lock every team it named until it committed; once MultiXact contention slowed each check,
 a batch held the busiest teams' rows share-locked for minutes, feeding the contention.
 
-The same trade holds off `org`: the allowance charge writer takes `FOR KEY SHARE` on the team's
-allowance hold row, which every fold and refill updates, and writes a MultiXact there per charge
-write. A third key, the hold guard (`HOLD_GUARD`), is to replace that lock: the writer holds it
-shared, and whatever may delete the hold takes it exclusive first. The writer keeps the row lock
-until every closer takes the guard ([money](money.md), "Allowance: one hold for many
+The same trade holds off `org`: the allowance charge writer once took `FOR KEY SHARE` on the
+team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per
+charge write. It holds a third key, the hold guard (`HOLD_GUARD`), shared instead, and whatever
+may delete the hold takes it exclusive first ([money](money.md), "Allowance: one hold for many
 calls").
 
 Each drop takes ACCESS EXCLUSIVE on the child table and on `org`, bounded by the revision's own
