@@ -1602,7 +1602,7 @@ def _money_queue_busy_after(monkeypatch, admitted: int) -> None:
 
 
 async def test_routed_busy_money_queue_is_treg_refusal_not_a_provider_failure(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, enrichment_on, monkeypatch, posthog_events,
 ):
     _money_queue_busy_after(monkeypatch, 0)
     seen = []
@@ -1622,6 +1622,9 @@ async def test_routed_busy_money_queue_is_treg_refusal_not_a_provider_failure(
     assert int(response.headers["Retry-After"]) >= 1
     assert seen == [], "no provider is asked against the same busy queue"
     assert await _balance(clients) == before
+    children = [e["properties"] for e in await posthog_events()]
+    assert children and {(p["refused_by"], p["failure_kind"]) for p in children} == {
+        ("cap", "money_admission_timeout")}
 
 
 async def test_routed_refusal_after_a_paid_hit_keeps_the_answer(

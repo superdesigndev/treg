@@ -536,6 +536,13 @@ rules between telemetry and cache admission and inspects only already-buffered b
 ([archive result admission](archive.md#result-admission)). Overflow keeps both attempt rows under
 one call reference but emits one product event (`defer_analytics`).
 
+A failed attempt's `tool_called` also carries `failure_kind`: the `CallFailure` kind (its
+`log_kind` where it has one), a fixed name from `FAILURE_KINDS`, never detail. `refused_by` keeps
+its coarse mechanism, so a `cap` splits into `team_backpressure`, `money_admission_timeout`,
+`money_statement_timeout`, `tag_spend_cap_reached`, `member_spend_cap_reached` and the rest. A
+routed call's refused children each emit their own event with theirs; an answer overflow served
+carries none.
+
 Exceptional exits are recorded once, guarded by the audit marker:
 
 | Exit | Event |

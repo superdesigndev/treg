@@ -1201,7 +1201,8 @@ it is on only while a trigger is set and the shared store is configured.
   `money_backpressure_max_in_flight` places shared by every process (the provider concurrency
   lease on `treg:team-backpressure-slots:v1:<org>`, renewed, released when `execute_call` ends,
   freed by expiry if its process dies). With every place taken the call is refused at once: 429
-  `team_backpressure` (blame `treg`, `refused_by: cap`) with `max_in_flight`, `retry_after_s` and
+  `team_backpressure` (blame `treg`, `refused_by: cap`, and `failure_kind: team_backpressure` on
+  `tool_called`, which tells it from an admission timeout) with `max_in_flight`, `retry_after_s` and
   a `Retry-After` between `money_admission_retry_after_s` and twice it. No allowance take, hold,
   admission lease, session or upstream request starts, and no org/endpoint quota unit is used:
   that admission comes after the reserve. Routed children, hub steps and retries of the same

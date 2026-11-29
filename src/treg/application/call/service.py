@@ -1184,7 +1184,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 _tool_called_props(request, tool_name=ep["id"], status_code=mkexc.status_code,
                                    call_ref=call_ref, own_tool=False, refused_by=refused,
                                    answered=False)
-                | {"provider": ep.get("provider"), "endpoint_id": ep["id"], "capacity_signal": None},
+                | {"provider": ep.get("provider"), "endpoint_id": ep["id"], "capacity_signal": None,
+                   "failure_kind": mkexc.log_kind or mkexc.kind},
                 groups={"team": caller.org.slug})
             raise
         tool, upstream_url, drop_params = mk.tool, mk.upstream, mk.consumed
@@ -1366,6 +1367,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             own_tool=mk is None, refused_by=refused_by, answered=answered, duration_ms=duration_ms,
             cached=served_hit, smoothed=" ".join(smoothed) or None, hit=hit,
             response_bytes=response_bytes)
+        if failure is not None:
+            props["failure_kind"] = failure.log_kind or failure.kind
         if mk is not None:
             props |= {"provider": mk.provider, "endpoint_id": mk.endpoint_id,
                       "tier": mk.tier, "metered": mk.metered, "cost_type": mk.cost_type,
