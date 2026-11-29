@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from collections.abc import Callable
 from datetime import timedelta
 from uuid import uuid4
 
@@ -32,6 +33,11 @@ async def org_id():
         await ledger.grant(db, org.id, amount_micro=GRANT)
         await db.commit()
         return org.id
+
+
+@pytest.fixture
+def journal_first(monkeypatch):
+    monkeypatch.setattr(get_settings(), "money_allowance_fold_journal_first", True)
 
 
 async def _invariant(org_id: int) -> int:
@@ -849,15 +855,10 @@ async def test_a_fold_corrects_the_entries_and_tag_rows_of_charges_the_blocks_fa
     assert await _invariant(org_id) == 0
 
 
-@postgres_only
-async def test_a_fold_writes_its_entries_before_it_locks_the_teams_money(org_id):
-    """The insert of a batch's entries is most of a fold's time. It comes after the hold guard
-    and the claim, and before the hold row and the blocks are locked, so another
-    money writer of the team waits for none of it."""
+async def _fold_statements(org_id: int) -> tuple[list[str], Callable[..., int]]:
+    """The statements of one fold of the team, and where the first naming all of some words is."""
     from sqlalchemy import event
 
-    await _open(org_id, 10_000)
-    await _record(org_id, 100, 200)
     statements: list[str] = []
     engine = session_maker.kw["bind"].sync_engine
 
@@ -877,15 +878,147 @@ async def test_a_fold_writes_its_entries_before_it_locks_the_teams_money(org_id)
         assert found, (needles, statements)
         return found[0]
 
-    guard, claim = first("pg_advisory_xact_lock_shared"), first("DELETE FROM callcharge")
-    journal = first("INSERT INTO ledgerentry")
-    locks = [first("FROM hold", "FOR NO KEY UPDATE"), first("FROM creditblock", "FOR UPDATE")]
-    assert guard < claim < journal < min(locks), statements
-    assert "SKIP LOCKED" in statements[claim]
+    return statements, first
 
 
 @postgres_only
-async def test_folds_of_one_team_claim_different_charges_and_apply_each_once(org_id):
+async def test_a_fold_writes_its_entries_before_it_locks_the_teams_money(org_id, journal_first):
+    """The insert of a batch's entries is most of a fold's time. It comes after the guards and
+    the claim, and before the hold row and the blocks are locked, so another
+    money writer of the team waits for none of it."""
+    await _open(org_id, 10_000)
+    await _record(org_id, 100, 200)
+    statements, first = await _fold_statements(org_id)
+    guard = first("pg_advisory_xact_lock_shared")
+    claim, delete = first("FROM callcharge", "SKIP LOCKED"), first("DELETE FROM callcharge")
+    journal = first("INSERT INTO ledgerentry")
+    locks = [first("FROM hold", "FOR NO KEY UPDATE"), first("FROM creditblock", "FOR UPDATE")]
+    assert guard < claim < delete < journal < min(locks), statements
+
+
+@postgres_only
+async def test_until_journal_first_is_on_a_fold_locks_the_hold_before_it_claims(org_id):
+    """The order every earlier build takes: a process of one folding beside a process of this
+    one during a deploy waits on the hold row, never on a claimed row the other waits behind."""
+    await _open(org_id, 10_000)
+    await _record(org_id, 100, 200)
+    statements, first = await _fold_statements(org_id)
+    hold = first("FROM hold", "FOR NO KEY UPDATE")
+    assert hold < first("FROM callcharge", "SKIP LOCKED") < first("INSERT INTO ledgerentry")
+
+
+@postgres_only
+async def test_a_fold_claims_no_more_than_its_limit_after_the_queue_was_emptied_and_refilled(
+        org_id, journal_first):
+    """Statistics taken while the queue was empty: the plan of a claim then runs its locking
+    subquery once per queued row, and with SKIP LOCKED each run finds rows the last did not."""
+    from sqlalchemy import text
+
+    await _open(org_id, 100_000)
+    for round_ in range(3):
+        async with session_maker() as db:
+            await db.execute(text("ANALYZE callcharge"))
+            await db.commit()
+        await _record(org_id, *([10] * 250), prefix=f"round-{round_}")
+        claimed = []
+        while True:
+            async with session_maker() as db:
+                folded = await allowance.fold_charges_in_transaction(db, org_id, limit=100)
+                await db.commit()
+            claimed.append(folded.calls)
+            if folded.calls < 100:
+                break
+        assert claimed == [100, 100, 50], claimed
+    async with session_maker() as db:
+        settled = (await db.execute(select(LedgerEntry.call_id).where(
+            LedgerEntry.org_id == org_id, LedgerEntry.kind == "settle"))).scalars().all()
+    assert len(settled) == len(set(settled)) == 750
+    assert await _invariant(org_id) == GRANT - 100_000
+
+
+async def test_a_charge_larger_than_the_ledger_column_settles_what_the_blocks_hold(org_id):
+    """A queued charge is BIGINT, an entry INTEGER: the provisional entry stays in range, and
+    the fold settles what the blocks hold."""
+    huge = 3_000_000_000
+    await _record(org_id, huge)
+    async with session_maker() as db:
+        folded = await allowance.fold_charges_in_transaction(db, org_id)
+        await db.commit()
+    assert folded.calls == 1 and folded.consumed_micro == GRANT
+    entry = (await _settles(org_id))["call-0"]
+    assert entry.amount_micro == -GRANT and entry.meta["block_shortfall_micro"] == huge - GRANT
+    assert await _invariant(org_id) == 0
+
+
+async def test_a_batch_written_before_midnight_and_applied_after_counts_in_the_new_day(
+        org_id, monkeypatch):
+    """The batch's journal is stamped yesterday; the day has turned by the time it is applied.
+    Its entries and tag rows carry the instant the daily counter counts by."""
+    from treg.models import TagSpend
+
+    async with session_maker() as db:
+        await allowance.record_charges(db, [allowance.Charge(
+            "late", org_id, "e.metered", 300, meta={"tags": {"customer": "c-1"}})])
+        await db.commit()
+    real, calls = allowance._now, []
+
+    def turning():
+        calls.append(1)
+        return real() - timedelta(days=1) if len(calls) == 1 else real()
+
+    monkeypatch.setattr(allowance, "_now", turning)
+    async with session_maker() as db:
+        await allowance.fold_charges_in_transaction(db, org_id)
+        await db.commit()
+    entry = (await _settles(org_id))["late"]
+    assert entry.created_at.date() == real().date()
+    async with session_maker() as db:
+        [tag] = (await db.execute(select(TagSpend).where(TagSpend.org_id == org_id))).scalars()
+    assert tag.created_at == entry.created_at
+    assert await _daily_counter_agrees(org_id) == 300
+
+
+@postgres_only
+@pytest.mark.parametrize("drain", ["partial_close", "frozen_refill"])
+async def test_a_drain_waits_for_a_fold_that_claimed_rows_before_it_reads_the_balance(
+        org_id, journal_first, drain):
+    """A fold has claimed the team's rows and not committed. A caller that applies the whole
+    queue before it acts on the balance waits for it, rather than passing over its rows."""
+    await _open(org_id, 10_000)
+    await _record(org_id, *([100] * 5))
+    holder = session_maker()
+
+    async def drained():
+        async with session_maker() as db:
+            if drain == "partial_close":
+                result = await allowance.close_allowance_in_transaction(
+                    db, org_id, reason="test", release_micro=1_000)
+            else:
+                result = await allowance.refill_allowance_in_transaction(
+                    db, org_id, 0, fold_limit=0, fold_all=True)
+            await db.commit()
+            return result
+
+    try:
+        claimed = await allowance.fold_charges_in_transaction(holder, org_id, limit=3)
+        waiting = asyncio.create_task(drained())
+        await asyncio.sleep(0.3)
+        assert not waiting.done(), "the drain waits for the fold"
+        await holder.commit()
+    finally:
+        await holder.close()
+    result = await asyncio.wait_for(waiting, 5)
+    assert claimed.calls == 3 and result.folded.calls == 2
+    async with session_maker() as db:
+        assert (await db.execute(select(CallCharge))).first() is None
+    assert len(await _settles(org_id)) == 5
+    await _invariant(org_id)
+    await _daily_counter_agrees(org_id)
+
+
+@postgres_only
+async def test_folds_of_one_team_claim_different_charges_and_apply_each_once(
+        org_id, journal_first):
     """Folds of one team side by side: each claims rows no other has claimed, writes its
     entries without waiting, and waits only to apply them. Every charge is settled once."""
     from sqlalchemy import text

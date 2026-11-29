@@ -33,9 +33,10 @@ _ROW_S = 0.002
 
 
 @pytest.fixture
-async def org_id():
+async def org_id(monkeypatch):
     await reset_db()
     get_settings().platform_margin = 0
+    monkeypatch.setattr(get_settings(), "money_allowance_fold_journal_first", True)
     async with session_maker() as db:
         org = Org(id=int(uuid4().hex[:7], 16) + 1, name="lane", slug=uuid4().hex)
         db.add(org)

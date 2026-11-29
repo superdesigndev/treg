@@ -146,19 +146,34 @@ already queued. `allowance.fold_charges_in_transaction` applies up to a batch of
 team's queued rows: it deletes the rows it claims, writes each call's `settle` entry stamped with
 the fold's instant (not the call's, so a reader that pages the ledger by time never has a row
 appear behind its cursor), then locks the team's allowance hold and blocks and draws each charge
-from the blocks in the usual order. The journal comes first because writing it is most of a
-fold's time: the batch's entries go into `ledgerentry`, whose primary key and `call_id` index are
+from the blocks in the usual order. That is the order with `money_allowance_fold_journal_first`
+on; off (the default), the fold locks the hold before it claims, the order every earlier build
+takes, since a fold of an earlier build waits for a claimed row while it holds the hold row and
+would deadlock with a journal-first fold holding the one and waiting for the other. The switch
+goes on once no process of an earlier build is left ([deploy](../ops/deploy.md)). The journal
+comes first because writing it is most of a fold's time: the batch's entries go into `ledgerentry`, whose primary key and `call_id` index are
 keyed by random ids, so the insert reads index pages a row at a time, and nothing waits for it,
 since it locks nothing another money writer of the team takes. Each entry is written as if the
-blocks cover all of its charge; the few a shortfall leaves drawing less (and their tag rows) are
-corrected under the locks, before the commit, so no reader ever sees the first figure. A claim
-passes over rows another transaction has claimed (`FOR UPDATE SKIP LOCKED`), so folds of one team
+blocks cover all of its charge, at most what the INTEGER amount columns hold (a queued charge is
+BIGINT); the few a shortfall leaves drawing another amount (and their tag rows) are corrected
+under the locks, before the commit, so no reader ever sees the first figure. A batch written
+before midnight UTC and applied after it is stamped again with the apply's instant, the one the
+daily counter's update counts the day by. A claim passes over rows another transaction has
+claimed (`FOR UPDATE SKIP LOCKED`), chosen in one statement and deleted by id in the next: a
+locking subquery inside the delete can be run once per queued row by the plan (it is, once the
+statistics were taken while the queue was empty), and each run then skips to rows the last did
+not lock, so one delete took more than its batch. So folds of one team
 take different rows and run side by side, each waiting for the others only for the short apply
 under the hold's row lock; no claimer waits on a claimed row, so none can wait on one while
 holding the hold row another claimer waits for. The fold holds the team's hold guard shared from
 its first statement, so a team's deletion and a close that deletes the hold, which take it
 exclusive before anything else of the team, wait for the fold to commit rather than lock a row
-it goes on to need. What the calls set aside comes out of the allowance hold; their overruns, and what the hold
+it goes on to need. It holds the team's fold guard shared too (after the hold guard), which a
+caller that must apply the whole queue before it acts on the balance (a frozen counter's refill,
+a close) takes exclusive before it locks the hold row (`_wait_for_folds`): rows a fold has
+claimed are its own until it commits, and a drain that passed over them would size a refill or
+return money against a balance they have yet to come out of. Such a drain then waits for queued
+rows rather than skipping them. What the calls set aside comes out of the allowance hold; their overruns, and what the hold
 cannot cover, come straight out of the balance, as an overrun does at `settle`. A charge names
 the hold its call set money aside from (`callcharge.hold_created_at`, revision 0111), and only
 that hold pays for it: a charge written late, after its hold was closed and another opened,

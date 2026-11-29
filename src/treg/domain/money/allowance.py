@@ -143,19 +143,25 @@ async def fold_charges_in_transaction(db: AsyncSession, org_id: int, *,
     straight out of the balance, as an overrun does at `settle`. Must run before any other money write in the transaction, and
     once per transaction: a second fold would lock the blocks again (see `_apply_charges`).
 
-    The journal first, the locks after (`_journal`): writing a batch's entries is most of a
-    fold's time, and it takes no lock another money writer of the team waits for, so several
-    folds of one team run side by side and wait for each other only while they apply what they
-    wrote. Each claims queue rows no other fold has claimed (`_claim_charges`). The hold guard,
-    held shared from the first statement, is what a team's deletion and a close that deletes the
-    hold take exclusive before anything else of the team, so neither can be holding a row this
-    fold goes on to lock.
+    With `money_allowance_fold_journal_first` on, the journal first, the locks after
+    (`_journal`): writing a batch's entries is most of a fold's time, and it takes no lock
+    another money writer of the team waits for, so several folds of one team run side by side
+    and wait for each other only while they apply what they wrote. Off, the hold row first, the
+    order earlier builds take, so a process of one folding beside a process of this one waits
+    for it rather than deadlocking. Each claims queue rows no other fold has claimed
+    (`_claim_charges`). The hold guard, held shared from the first statement, is what a team's
+    deletion and a close that deletes the hold take exclusive before anything else of the team,
+    so neither can be holding a row this fold goes on to lock; the fold guard, after it, is what
+    a drain of the whole queue takes exclusive (`_wait_for_folds`).
     """
     mark_money(db, "fold", org_id=org_id)
     if limit <= 0:
         return Folded()
     with money_stage(db, "lock_allowance"):
         await team_guard.share(db, org_id, guard=team_guard.HOLD_GUARD)
+        await team_guard.share(db, org_id, guard=team_guard.FOLD_GUARD)
+    if not get_settings().money_allowance_fold_journal_first:
+        return await _fold(db, org_id, await _lock_allowance(db, org_id, keeps=True), limit)
     claimed = await _claim_charges(db, org_id, limit)
     if not claimed:
         return Folded()
@@ -164,24 +170,43 @@ async def fold_charges_in_transaction(db: AsyncSession, org_id: int, *,
                                  journal)
 
 
-async def _claim_charges(db: AsyncSession, org_id: int, limit: int) -> list:
+async def _claim_charges(db: AsyncSession, org_id: int, limit: int, *,
+                         skip_locked: bool = True) -> list:
     """Take up to `limit` of the team's queued rows out of the queue. A row another transaction
     has claimed is passed over, not waited for: it is that fold's, and a fold waiting on it here
-    while it waits on a lock held here would deadlock."""
+    while it waits on a lock held here would deadlock. A full drain (`_claim_all_charges`) has
+    waited for every fold first, and waits for the rows instead.
+
+    The rows are chosen in one statement and deleted by their ids in the next: a locking
+    subquery inside the delete can be run again by the plan, and with SKIP LOCKED each run
+    finds rows the last one did not, so the delete took more than `limit`."""
     with money_stage(db, "claim_charges"):
+        ids = list((await db.execute(
+            select(CallCharge.call_id).where(CallCharge.org_id == org_id).limit(limit)
+            .with_for_update(skip_locked=skip_locked))).scalars())
+        if not ids:
+            return []
         return list((await db.execute(
-            delete(CallCharge).where(CallCharge.call_id.in_(
-                select(CallCharge.call_id).where(CallCharge.org_id == org_id).limit(limit)
-                .with_for_update(skip_locked=True)))
+            delete(CallCharge).where(CallCharge.call_id.in_(ids))
             .returning(CallCharge.call_id, CallCharge.endpoint_id, CallCharge.amount_micro,
                        CallCharge.meta, CallCharge.created_at, CallCharge.overrun_micro,
                        CallCharge.hold_created_at))).all())
 
 
+async def _wait_for_folds(db: AsyncSession, org_id: int) -> None:
+    """Wait for every fold of the team in progress and keep new ones out until this transaction
+    ends: for a caller that must apply the whole queue (`_claim_all_charges`) before it acts on
+    the balance, before it locks the hold row. A fold holds the guard shared from its first
+    statement, and the rows it has claimed are its own until it commits; without this a drain
+    would pass over them and read a balance they have yet to come out of."""
+    with money_stage(db, "lock_allowance"):
+        await team_guard.exclusive(db, org_id, guard=team_guard.FOLD_GUARD)
+
+
 async def _claim_all_charges(db: AsyncSession, org_id: int) -> list:
     claimed: list = []
     while True:
-        batch = await _claim_charges(db, org_id, FOLD_BATCH)
+        batch = await _claim_charges(db, org_id, FOLD_BATCH, skip_locked=False)
         claimed.extend(batch)
         if len(batch) < FOLD_BATCH:
             return claimed
@@ -219,21 +244,28 @@ def _settle_meta(row, drawn: int, shortfall: int) -> dict:
             "charged_at": row.created_at.isoformat()}
 
 
+# The largest amount the ledger's and the tag rows' INTEGER columns hold. A queued charge is
+# BIGINT, so `_journal` writes no more than this provisionally; the blocks decide what is drawn.
+_ENTRY_MAX_MICRO = 2**31 - 1
+
+
 async def _journal(db: AsyncSession, org_id: int, claimed: list) -> list[_Written]:
     """Write each claimed charge's `settle` entry and tag rows, stamped with one instant, as if
-    the blocks cover all of it, before any lock of the team's money is taken: the insert of a
-    batch's entries is most of a fold's time. `_settle_journal` corrects, before the commit,
-    the few a shortfall leaves drawing less; nobody else sees the rows until then."""
+    the blocks cover all of it (no more than the columns hold), before any lock of the team's
+    money is taken: the insert of a batch's entries is most of a fold's time. `_settle_journal`
+    corrects, before the commit, the few a shortfall leaves drawing another amount, and the
+    instant of a batch whose day ended meanwhile; nobody else sees the rows until then."""
     folded_at = _now()
     written = []
     for row in sorted(claimed, key=lambda row: (row.created_at, row.call_id)):
+        provisional = min(row.amount_micro, _ENTRY_MAX_MICRO)
         entry = await _entry(
-            db, org_id=org_id, kind="settle", amount_micro=-row.amount_micro,
+            db, org_id=org_id, kind="settle", amount_micro=-provisional,
             call_id=row.call_id, endpoint_id=row.endpoint_id, created_at=folded_at,
-            meta=_settle_meta(row, row.amount_micro, 0))
+            meta=_settle_meta(row, provisional, row.amount_micro - provisional))
         # A tagged call's tag rows, settled at once with the entry, as `settle` leaves them.
         tags = [TagSpend(org_id=org_id, dim=dim, val=val, hold_id=row.call_id,
-                         amount_micro=row.amount_micro, settled=True, created_at=folded_at)
+                         amount_micro=provisional, settled=True, created_at=folded_at)
                 for dim, val in ((row.meta or {}).get("tags") or {}).items()]
         db.add_all(tags)
         written.append(_Written(row, entry, tags))
@@ -246,7 +278,8 @@ async def _settle_journal(db: AsyncSession, org_id: int, hold: Hold | None,
                           written: list[_Written]) -> Folded:
     """Draw what `_journal` wrote from the blocks and the hold, under the team's locks: the
     blocks, then the team's guard (the order a team's deletion takes them in), then the team
-    row, which the balance update locks."""
+    row, which the balance update locks. The rows carry the instant the balance update counts
+    the day by: a batch written before midnight UTC and applied after it is stamped again."""
     charged = sum(item.row.amount_micro for item in written)
     blocks = await _lock_blocks(db, {org_id}) if charged > 0 else []
     if not await _lock_team(db, org_id):
@@ -256,17 +289,22 @@ async def _settle_journal(db: AsyncSession, org_id: int, hold: Hold | None,
         log.error("allowance_charges_orphaned org_id=%s dropped=%s: the team they were admitted "
                   "for has been deleted", org_id, len(written))
         return Folded(orphaned=len(written))
+    now = _now()
+    restamp = bool(written) and written[0].entry.created_at.date() != now.date()
     consumed = 0
     for item in written:
         row = item.row
         drawn, shortfall = await _consume_blocks(
             db, org_id, row.amount_micro, row.call_id, row.endpoint_id, blocks=blocks)
         consumed += drawn
-        if drawn != row.amount_micro:
+        if drawn != -item.entry.amount_micro:
             item.entry.amount_micro = -drawn
             item.entry.meta = _settle_meta(row, drawn, shortfall)
             for tag in item.tags:
                 tag.amount_micro = drawn
+        if restamp:
+            for stamped in (item.entry, *item.tags):
+                stamped.created_at = now
     charges = [item.row for item in written]
     # The hold pays for what each of ITS calls set aside and no more. A call's overrun comes out
     # of the balance, as it does at `settle`, and so does all of a call that set its money aside
@@ -335,6 +373,12 @@ async def _guard_hold(db: AsyncSession, org_id: int) -> None:
     so it cannot be waiting for this transaction."""
     with money_stage(db, "lock_allowance"):
         await team_guard.exclusive(db, org_id, guard=team_guard.HOLD_GUARD)
+
+
+async def has_queued_charges(db: AsyncSession, org_id: int) -> bool:
+    """Whether the team has a charge in the queue that no fold has committed yet."""
+    return (await db.execute(select(CallCharge.call_id).where(CallCharge.org_id == org_id)
+                             .limit(1))).first() is not None
 
 
 async def has_allowance(db: AsyncSession, org_id: int) -> bool:
@@ -562,6 +606,8 @@ async def refill_allowance_in_transaction(
         raise ValueError("a refill sized to the team's spend reads the balance with current_team")
     mark_money(db, "refill", org_id=org_id)
     add = max(0, int(add_micro))
+    if fold_all:
+        await _wait_for_folds(db, org_id)
     hold = await _lock_allowance(db, org_id, keeps=True)
     if hold is not None and counter_epoch is not None and counter_epoch > _epoch(hold):
         # The store's counter names a later epoch than the hold: the hold's counter was retired
@@ -691,6 +737,7 @@ async def close_allowance_in_transaction(
     mark_money(db, "close_allowance", org_id=org_id)
     if release_micro is None:
         await _guard_hold(db, org_id)
+    await _wait_for_folds(db, org_id)
     hold = await _lock_allowance(db, org_id)
     if epoch is not None and hold is not None and _epoch(hold) != epoch:
         release_micro = 0
@@ -708,6 +755,7 @@ async def close_stale_allowance_in_transaction(
     """
     mark_money(db, "close_allowance", org_id=org_id)
     await _guard_hold(db, org_id)
+    await _wait_for_folds(db, org_id)
     hold = await _lock_allowance(db, org_id)
     if hold is None or (hold.heartbeat_at or hold.created_at) >= stale_before:
         return None

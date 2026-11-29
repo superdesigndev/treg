@@ -508,8 +508,13 @@ the `background` pool, which is larger per process for it by the pass's one conn
 `TREG_MONEY_ALLOWANCE_FOLD_LANE_WORKERS` (default 2), the folds of the lane that folds the
 stalest starved team beside the pass. A `TREG_DB_POOL_OVERRIDES` that sets
 `background.pool_size` must leave room for all of them, or the lane's folds wait for slots the
-pool's other consumers hold. Each lane fold multiplies what one busy team can settle; raise it
-only with the pool. At most
+pool's other consumers hold. Each lane fold multiplies what one busy team can settle once
+`TREG_MONEY_ALLOWANCE_FOLD_JOURNAL_FIRST` is on; raise it only with the pool. That switch is off
+by default and goes on in a deploy of its own, once every process runs a build that has it: a
+fold of an earlier build locks the hold row and then waits for queued rows, a journal-first fold
+holds queued rows and then waits for the hold row, and the two deadlock (PostgreSQL aborts one,
+and its charges are folded again). Off, the lane's folds take the hold row first and apply one
+after the other. At most
 `TREG_MONEY_ALLOWANCE_FOLD_SHARDS` processes (default 4) fold at once, each over its own share of
 the teams; raise it when the queue's oldest charge keeps growing and the database has room, or
 set `1` to go back to one process folding every team. The listing it folds by needs revision
