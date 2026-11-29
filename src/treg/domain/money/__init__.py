@@ -906,14 +906,24 @@ async def reap_stale_holds(db: AsyncSession, *, org_id: int | None = None, limit
     return len(stale)
 
 
-_archive_use_writer: Callable[[AsyncSession, int, str], Awaitable[None]] | None = None
+class OwedSettleHooks(NamedTuple):
+    """What the application does around a settle, which the reaper's settle of a marked hold
+    must do too: write the paid-question mark (`archive.note_org_use_in_transaction`), ask in the
+    transaction whether the settle owes the team's allowance counter a freeze
+    (`allowance.overran`), and hand that freeze over after the commit (`allowance.freeze`). The
+    archive and the allowance counter are not money's to import, so `settle_retry` registers them."""
+
+    note_archive_use: Callable[[AsyncSession, int, str], Awaitable[None]]
+    overran: Callable[[AsyncSession, int, int, int], Awaitable[bool]]
+    freeze: Callable[[int], object]
 
 
-def set_archive_use_writer(writer: Callable[[AsyncSession, int, str], Awaitable[None]]) -> None:
-    """The application's paid-question writer (`archive.note_org_use_in_transaction`), which the
-    reaper's settle of a marked hold calls in its own transaction: the archive is not money's."""
-    global _archive_use_writer
-    _archive_use_writer = writer
+_owed_settle_hooks: OwedSettleHooks | None = None
+
+
+def set_owed_settle_hooks(hooks: OwedSettleHooks) -> None:
+    global _owed_settle_hooks
+    _owed_settle_hooks = hooks
 
 
 async def _settle_owed(db: AsyncSession, call_id: str, pending: pending_settle.Pending,
@@ -921,25 +931,33 @@ async def _settle_owed(db: AsyncSession, call_id: str, pending: pending_settle.P
     """Settle a stale hold at the charge its failed settle left in the store, and commit. False,
     with nothing written, when that settle fails: the hold is then released as any stale one, so
     a mark that cannot be settled never keeps the team's reserves failing."""
+    hooks = _owed_settle_hooks
+    consumed, hold, overran = 0, None, False
     try:
+        if hooks is None:
+            raise RuntimeError("no owed-settle hooks are registered")
         async with db.begin_nested():
-            consumed, claimed = await _settle_in_transaction(
-                db, call_id, pending.actual_micro,
-                meta={**pending.meta, "settled_by": "stale_hold_reaper", "age_s": age_s})
-            if claimed and pending.archive_use is not None:
-                if _archive_use_writer is None:
-                    raise RuntimeError("no archive use writer is registered")
-                with money_stage(db, "archive_use"):
-                    await _archive_use_writer(db, *pending.archive_use)
-        if claimed:
+            mark_money(db, "settle", call_id=call_id)
+            hold = await _claim_hold(db, call_id)
+            if hold is not None:
+                consumed = await _settle_claimed(
+                    db, call_id, hold, pending.actual_micro,
+                    meta={**pending.meta, "settled_by": "stale_hold_reaper", "age_s": age_s})
+                if pending.archive_use is not None:
+                    with money_stage(db, "archive_use"):
+                        await hooks.note_archive_use(db, *pending.archive_use)
+                overran = await hooks.overran(db, hold.org_id, consumed, hold.amount_micro)
+        if hold is not None:
             await db.commit()
     except Exception:  # noqa: BLE001 - any failure falls back to the release a stale hold gets
         _log.error("settling stale hold %s from its pending settle failed; releasing it",
                    call_id, exc_info=True)
         await pending_settle.forget([call_id])
         return False
+    if overran:
+        hooks.freeze(hold.org_id)
     await pending_settle.forget([call_id])
-    if claimed:
+    if hold is not None:
         _log.warning("settle_retry outcome=settled_by_reaper call_id=%s charged_micro=%s age_s=%s",
                      call_id, consumed, age_s)
     return True

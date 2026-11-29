@@ -229,7 +229,7 @@ async def test_a_mark_the_reaper_cannot_settle_is_released_and_the_reserve_goes_
     async def broken(*args, **kwargs):
         raise RuntimeError("settle bug")
 
-    monkeypatch.setattr(ledger, "_settle_in_transaction", broken)
+    monkeypatch.setattr(ledger, "_settle_claimed", broken)
     async with session_maker() as db:
         nxt = await ledger.reserve(db, org_id, "e.next", 10)
     holds, entries, balance = await _state(org_id)
@@ -327,3 +327,37 @@ async def test_the_reaper_settling_a_marked_hold_also_marks_the_paid_question(
     assert entries[0][2]["settled_by"] == "stale_hold_reaper"
     assert balance == before - ledger.with_margin(400)
     assert [tuple(m) for m in marks] == [("paid-key", 1)]
+
+
+async def test_a_reaper_settle_that_overran_its_hold_freezes_the_allowance_counter(
+    clients, platform_on, monkeypatch,
+):
+    """A settle past its hold may have spent credit the team's allowance counter still offers:
+    the reaper asks, as every settle does, and hands over the freeze after its commit."""
+    org_id, _ = await _org(clients)
+    async with session_maker() as db:
+        child = await ledger.reserve(db, org_id, "e.child", 500)
+    item = call_settle.DeferredSettle(
+        call_id=child, billable=True, actual_micro=900, archive_use=None, reason="",
+        meta={"provider": "p"}, payer_org_id=org_id, reserved_micro=500,
+        reserved_at=time.monotonic(), endpoint_id="e.child")
+
+    async def busy(*args, **kwargs):
+        raise _pool_timeout()
+
+    monkeypatch.setattr(ledger, "close_holds_in_transaction", busy)
+    await call_settle.close_deferred([item], charge=True)
+    await _crash()
+    await _age(child)
+    asked, frozen = [], []
+
+    async def overran(db, org, charged, reserved):
+        asked.append((org, charged, reserved))
+        return charged > reserved
+
+    monkeypatch.setattr(ledger, "_owed_settle_hooks", ledger._owed_settle_hooks._replace(
+        overran=overran, freeze=frozen.append))
+    async with session_maker() as db:
+        await ledger.reap_stale_holds(db, org_id=org_id)
+    assert asked == [(org_id, ledger.with_margin(900), 500)]
+    assert frozen == [org_id]

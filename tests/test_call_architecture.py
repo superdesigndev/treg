@@ -379,7 +379,7 @@ _DERIVED_WRITE_FILES = {
     },
     _SRC / "domain" / "money" / "__init__.py": {
         "reap_stale_holds", "release", "MemberSpend", "empty_balance.credited",
-        "_settle_owed", "pending_settle.forget", "_archive_use_writer",
+        "_settle_owed", "pending_settle.forget", "hooks.note_archive_use", "hooks.freeze",
     },
 }
 _EXPECTED_DERIVED_WRITE_SITES = {
@@ -396,8 +396,10 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("infra/pending_settle.py", "forget", "store.clear_flag"),
     ("domain/money/__init__.py", "reap_stale_holds", "_settle_owed"),
     ("domain/money/__init__.py", "_settle_owed", "pending_settle.forget"),
-    # the paid-question mark of a marked hold the reaper settles, via the writer settle_retry registers
-    ("domain/money/__init__.py", "_settle_owed", "_archive_use_writer"),
+    # a marked hold the reaper settles: its paid-question mark and allowance freeze, through the
+    # hooks settle_retry registers
+    ("domain/money/__init__.py", "_settle_owed", "hooks.note_archive_use"),
+    ("domain/money/__init__.py", "_settle_owed", "hooks.freeze"),
     ("application/call/service.py", "_execute_call", "compare_app.mark_eligible"),
     ("application/compare.py", "mark_eligible", "store.set_text"),
     # off the call path: the worker's ready flag, and the API's look after clearing it

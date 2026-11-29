@@ -37,8 +37,10 @@ from ...infra.money_trace import mark_money, money_stage
 from . import allowance as allowance_runtime
 
 log = logging.getLogger("treg.ledger")
-# The reaper's settle of a marked hold writes its paid-question mark through this.
-ledger.set_archive_use_writer(archive.note_org_use_in_transaction)
+# The reaper's settle of a marked hold does what a settle here does around the ledger.
+ledger.set_owed_settle_hooks(ledger.OwedSettleHooks(
+    note_archive_use=archive.note_org_use_in_transaction,
+    overran=allowance_runtime.overran, freeze=allowance_runtime.freeze))
 
 _FIRST_PAUSE_S = 1.0
 _LONGEST_PAUSE_S = 30.0
