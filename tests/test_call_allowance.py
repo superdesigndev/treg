@@ -689,9 +689,10 @@ async def _statements(run) -> list[str]:
 
 
 async def test_the_charge_writer_decides_a_charges_hold_inside_a_real_transaction(org_id, store):
-    """PostgreSQL: the shared lock on the hold row, then the insert. SQLite takes no row lock
-    and begins its transaction at the first write, so there the insert comes first and the
-    hold is read under the lock it took."""
+    """PostgreSQL: the hold guard held shared, the hold read under a key-share lock, then the
+    insert. SQLite
+    has no advisory locks and begins its transaction at the first write, so there the insert
+    comes first and the hold is read under the lock it took."""
     epoch = await runtime.take(org_id, 600)
     charge = allowance.Charge("ordered", org_id, "e.metered", 400, None, 600, epoch)
     seen = await _statements(lambda: runtime._ChargeWriter._write([(charge, None)]))
@@ -700,8 +701,9 @@ async def test_the_charge_writer_decides_a_charges_hold_inside_a_real_transactio
     if infra_db._is_sqlite:
         assert insert < hold
     else:
-        assert hold < insert and seen[hold].endswith("for key share")
-        assert any("idle_in_transaction_session_timeout" in text for text in seen[:hold])
+        guard = next(i for i, text in enumerate(seen) if "pg_advisory_xact_lock_shared" in text)
+        assert guard < hold < insert and seen[hold].endswith("for key share")
+        assert any("idle_in_transaction_session_timeout" in text for text in seen[:guard])
 
 
 @pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
@@ -722,28 +724,104 @@ async def test_a_fold_and_a_refill_do_not_wait_for_a_charge_write_in_progress(or
 
 @pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
 async def test_a_close_that_deletes_the_hold_waits_for_a_charge_write_in_progress(org_id, store):
-    """The write found the charge's own hold: the hold is still there when the write commits."""
+    """The write found the charge's own hold: the hold is still there when the write commits,
+    and the close applies the charge to it."""
     epoch = await runtime.take(org_id, 600)
+    before, held = await _state(org_id)
+    charge = allowance.Charge("in-flight", org_id, "e.metered", None, None, 600, epoch)
     async with session_maker() as writer:
         assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.record_charges(writer, [charge]) == {"in-flight"}
 
-        async def close() -> None:
+        async def close() -> allowance.Closed:
             async with session_maker() as db:
-                await allowance.close_allowance_in_transaction(db, org_id, reason="test")
+                closed = await allowance.close_allowance_in_transaction(db, org_id, reason="test")
                 await db.commit()
+                return closed
 
         closing = asyncio.create_task(close())
         await asyncio.sleep(0.3)
         assert not closing.done(), "waiting for the write"
         await writer.commit()
-    await asyncio.wait_for(closing, 5)
+    closed = await asyncio.wait_for(closing, 5)
+    assert closed.folded.calls == 1 and closed.epoch == epoch
     async with session_maker() as db:
         assert await db.get(Hold, allowance.allowance_id(org_id)) is None
+    assert await _state(org_id) == (before + held - 600, 0), "the hold paid for its call"
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs advisory locks")
+async def test_a_charge_write_waits_for_a_close_in_progress_and_owes_the_balance(org_id, store):
+    """The close got in first: the write waits for it, then finds no hold, so the charge comes
+    out of the balance and the writer reports that it did."""
+    epoch = await runtime.take(org_id, 600)
+    async with session_maker() as closer:
+        closed = await allowance.close_allowance_in_transaction(closer, org_id, reason="test")
+        assert closed.epoch == epoch
+        charge = allowance.Charge("late", org_id, "e.metered", None, None, 600, epoch)
+        writing = asyncio.create_task(runtime._ChargeWriter._write([(charge, None)]))
+        await asyncio.sleep(0.3)
+        assert not writing.done(), "waiting for the close"
+        await closer.commit()
+    assert await asyncio.wait_for(writing, 5) == {org_id}, "the charge took from the balance"
+    before, _ = await _state(org_id)
+    async with session_maker() as db:
+        assert (await allowance.fold_charges_in_transaction(db, org_id)).calls == 1
+        await db.commit()
+    assert await _state(org_id) == (before - 600, 0)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_charge_write_waits_for_a_close_from_before_the_guard(org_id, store, monkeypatch):
+    """A rolling deploy: a process from before the guard closes the hold under its row lock
+    alone. The writer's key-share lock still makes the write wait for that close, find no
+    hold, and report that the charge took from the balance."""
+    epoch = await runtime.take(org_id, 600)
+
+    async def no_guard(db, org_id):
+        return None
+
+    monkeypatch.setattr(allowance, "_guard_hold", no_guard)
+    async with session_maker() as closer:
+        await allowance.close_allowance_in_transaction(closer, org_id, reason="test")
+        charge = allowance.Charge("mixed-old-close", org_id, "e.metered", None, None, 600, epoch)
+        writing = asyncio.create_task(runtime._ChargeWriter._write([(charge, None)]))
+        await asyncio.sleep(0.3)
+        assert not writing.done(), "waiting for the close"
+        await closer.commit()
+    assert await asyncio.wait_for(writing, 5) == {org_id}, "the charge took from the balance"
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_close_waits_for_a_charge_write_from_before_the_guard(org_id, store):
+    """A rolling deploy: a process from before the guard writes a charge under its key-share
+    lock alone. The close's row lock waits for it, and applies the charge to its own hold."""
+    epoch = await runtime.take(org_id, 600)
+    before, held = await _state(org_id)
+    charge = allowance.Charge("mixed-old-write", org_id, "e.metered", None, None, 600, epoch)
+    async with session_maker() as writer:
+        await writer.execute(select(Hold.id).where(Hold.id == allowance.allowance_id(org_id))
+                             .with_for_update(read=True, key_share=True))
+        assert await allowance.record_charges(writer, [charge]) == {"mixed-old-write"}
+
+        async def close() -> allowance.Closed:
+            async with session_maker() as db:
+                closed = await allowance.close_allowance_in_transaction(db, org_id, reason="test")
+                await db.commit()
+                return closed
+
+        closing = asyncio.create_task(close())
+        await asyncio.sleep(0.3)
+        assert not closing.done(), "waiting for the write"
+        await writer.commit()
+    assert (await asyncio.wait_for(closing, 5)).folded.calls == 1
+    assert await _state(org_id) == (before + held - 600, 0), "the hold paid for its call"
 
 
 async def test_deleting_a_team_locks_its_allowance_hold_before_its_queued_charges(org_id, store):
-    """The order the charge writer uses. The other way round, a writer holding the hold while it
-    writes a charge again and a deletion that has deleted that charge wait on each other."""
+    """The order the charge writer uses: its guard, then the hold. The other way round, a writer
+    holding the guard while it writes a charge again and a deletion that has deleted that charge
+    wait on each other."""
     epoch = await runtime.take(org_id, 600)
     await _finish(org_id, "queued", epoch, 600, billable=True, actual_micro=400)
 
@@ -757,14 +835,53 @@ async def test_deleting_a_team_locks_its_allowance_hold_before_its_queued_charge
     charge = next(i for i, text in enumerate(seen) if "delete from callcharge" in text)
     assert lock < charge
     assert infra_db._is_sqlite or seen[lock].endswith("for update")
+    if not infra_db._is_sqlite:
+        assert any("pg_advisory_xact_lock(" in text for text in seen[:lock]), "the hold guard first"
 
 
-async def test_teams_deleted_together_have_their_holds_locked_in_the_writers_order(org_id, store):
-    """One statement for the batch, ordered by the holds' ids as the writer's is: team by team
-    in any other order, two deletions and a writer's batch could each hold what the other
-    wants."""
-    seen = await _statements(lambda: _lock_holds([org_id + 7, org_id, org_id + 3]))
-    assert len(seen) == 1 and "order by hold.id" in seen[0]
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs advisory locks")
+async def test_a_team_deletion_waits_for_a_charge_write_in_progress_and_takes_its_charge(
+        org_id, store):
+    epoch = await runtime.take(org_id, 600)
+    charge = allowance.Charge("before-delete", org_id, "e.metered", 400, None, 600, epoch)
+    async with session_maker() as writer:
+        assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.record_charges(writer, [charge]) == {"before-delete"}
+
+        async def delete() -> None:
+            async with session_maker() as db:
+                await cascade_delete_org(await db.get(Org, org_id), db)
+                await db.commit()
+
+        deleting = asyncio.create_task(delete())
+        await asyncio.sleep(0.3)
+        assert not deleting.done(), "waiting for the write"
+        await writer.commit()
+    await asyncio.wait_for(deleting, 5)
+    assert await _queued(org_id) == 0
+
+
+async def test_teams_deleted_together_have_their_holds_locked_in_the_writers_order(
+        org_id, store, monkeypatch):
+    """The guards in the order of the teams' ids, then one statement for the holds: in any other
+    order, two deletions of several teams could each hold what the other wants."""
+    from treg.infra import team_guard
+
+    teams, guarded, exclusive = [org_id + 7, org_id, org_id + 3], [], team_guard.exclusive
+
+    async def noted(db, team, *, guard=team_guard.TEAM_GUARD):
+        guarded.append((guard, team))
+        await exclusive(db, team, guard=guard)
+
+    monkeypatch.setattr(team_guard, "exclusive", noted)
+    seen = await _statements(lambda: _lock_holds(teams))
+    assert guarded == [(team_guard.HOLD_GUARD, team) for team in sorted(teams)]
+    assert "order by hold.id" in seen[-1]
+    if infra_db._is_sqlite:
+        assert len(seen) == 1
+    else:
+        guards = [text for text in seen if "pg_advisory_xact_lock(" in text]
+        assert len(guards) == len(teams) and len(seen) == len(teams) + 1
 
 
 async def _lock_holds(org_ids) -> None:

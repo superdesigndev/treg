@@ -518,18 +518,19 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
 
 
 async def lock_allowance_holds(db: AsyncSession, org_ids: Sequence[int]) -> dict:
-    """Lock the allowance holds of teams about to be deleted, before any of their queued call
-    charges is deleted: the order the charge writer uses. Deleting a charge first, a writer that
-    holds the hold and is writing that charge again would wait on the delete while the deletion
-    waits on the hold.
+    """Take the hold guards of teams about to be deleted exclusive, then lock their allowance
+    holds, before any of their queued call charges is deleted: the guard is the first thing the
+    charge writer takes. Deleting a charge first, a writer that holds the guard and is writing
+    that charge again would wait on the delete while the deletion waits on the guard.
 
-    One statement, in the order of the holds' ids, which is the writer's order too. A caller
-    that deletes several teams in one transaction calls this once for all of them, first:
-    locking team by team could take two holds in the opposite order to a writer's batch.
+    Guards in the order of the teams' ids, then one statement in the order of the holds' ids.
+    A caller that deletes several teams in one transaction calls this once for all of them,
+    first: another deletion of several teams takes them in the same orders.
     Returns each locked hold's `created_at` by team."""
     ids = sorted({f"allowance:{org_id}" for org_id in org_ids})
     if not ids:
         return {}
+    await team_guard.exclusive_all(db, org_ids, guard=team_guard.HOLD_GUARD)
     return {org_id: created_at for org_id, created_at in (await db.execute(
         select(Hold.org_id, Hold.created_at).where(Hold.id.in_(ids)).order_by(Hold.id)
         .with_for_update())).all()}
