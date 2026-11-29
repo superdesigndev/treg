@@ -2088,13 +2088,14 @@ A day is rolled up only once no row stamped in it can still commit. **Stamping r
 tag row's stamp is taken inside the transaction that writes it, after that transaction's first
 statement (`settle` and `settle_to` claim the hold first, a fold locks the team first), so it is
 never earlier than the transaction's start (`test_tag_spend_rollup_postgres.py` pins it for
-`settle`). A new writer of settled rows must keep it. So once `SKEW` (ten minutes, an allowance for
-the app hosts' clocks against the database's) has passed since a day ended, every transaction that
-could still write into it began before that moment. The worker takes the database's time, waits up
-to `WAIT_S` until every client transaction of the database that began before it has ended
-(`pg_stat_activity`, which shows the app role its own sessions), and rolls nothing on this run
-while one is still open (`waiting` in its output, and a warning). A long transaction anywhere on
-the database therefore only delays the rollup; the cap meanwhile reads those days from `TagSpend`.
+`settle`). A new writer of settled rows must keep it. Each run takes one instant `t0` from the
+database's clock and decides both halves with it; the cron host's own clock decides nothing. A day
+is closed once it ended `SKEW` (ten minutes, an allowance for an app host's clock against the
+database's) before `t0`, so a transaction that begins after `t0` stamps at or after the end of every
+closed day. The worker then waits up to `WAIT_S` until every client transaction of the database
+that began before `t0` has ended (`pg_stat_activity`), and rolls nothing on this run while one is
+still open (`waiting` in its output, and a warning). A long transaction anywhere on the database
+therefore only delays the rollup; the cap meanwhile reads those days from `TagSpend`.
 
 The worker then reads the day in hour slices over `TagSpend.created_at`, each its own short read,
 and replaces the day's rows and moves the cursor in one transaction holding the cursor row, so

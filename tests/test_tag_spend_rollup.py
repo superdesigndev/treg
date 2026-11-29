@@ -23,6 +23,7 @@ from treg.application.call.intake import CallMeta
 from treg.application.call.types import ReservationFailed
 from treg.domain import money as ledger
 from treg.domain.governance import teams
+from treg.domain.money import tag_rollup
 from treg.infra.db import reset_db, session_maker
 from treg.models import (
     CallCharge, Hold, Membership, Org, TagBudget, TagSpend, TagSpendDay, TagSpendRollupCursor, User,
@@ -179,7 +180,7 @@ async def test_nothing_is_rolled_while_an_older_transaction_is_open(orgs, monkey
     await _add(_row(org_id, MONTH + timedelta(hours=1), 10))
     calls = []
 
-    async def still_open(session_factory, *, wait_s):
+    async def still_open(session_factory, t0, *, wait_s):
         calls.append(wait_s)
         return 2
     monkeypatch.setattr(rollup, "open_writers", still_open)
@@ -191,6 +192,27 @@ async def test_nothing_is_rolled_while_an_older_transaction_is_open(orgs, monkey
     calls.clear()
     await rollup.refresh(session_maker, now=MONTH + timedelta(minutes=30))
     assert calls == []
+
+
+async def test_the_cron_hosts_clock_past_midnight_never_closes_the_databases_today(orgs, monkeypatch):
+    """The closed-day cutoff comes from the database's clock, the one the open-transaction wait reads:
+    a cron host running ahead past midnight never rolls up a day a slower writer still stamps into."""
+    org_id, _ = orgs
+    db_now = await rollup.database_now(session_maker)
+    today = tag_rollup.day_str(db_now - rollup.SKEW)
+    async with session_maker() as db:
+        state = await tag_rollup.cursor(db, first_day=today)
+        state.next_day = today
+        db.add(state)
+        await db.commit()
+    ahead = tag_rollup.day_start(today) + timedelta(days=1, minutes=11)
+    monkeypatch.setattr(rollup, "utcnow_naive", lambda: ahead)
+    got = await rollup.refresh(session_maker, wait_s=0)
+    assert got["rolled"] == [] and got["next_day"] == today
+    # A writer whose clock is behind stamps late into the database's today, after the run.
+    late = tag_rollup.day_start(today) + timedelta(hours=23, minutes=57)
+    await _add(_row(org_id, late, 7))
+    assert await _spent(org_id, tag_rollup.day_start(today)) == 7
 
 
 async def test_the_recheck_replaces_a_day_a_stray_row_was_stamped_into(orgs, caplog):

@@ -4,10 +4,12 @@ cron), so a monthly tag cap reads a row per day instead of every tag row of the 
 A day is rolled up only once no row stamped in it can still commit. A settled row's stamp is taken
 inside the transaction that writes it, after that transaction's first statement (`settle` claims
 the hold first, a fold locks the team first), so it is never earlier than the transaction's start.
-So once `SKEW` (an allowance for the app hosts' clocks against the database's) has passed since a
-day ended, every transaction that can still write into it began before now; the run waits, up to
-`WAIT_S`, until every client transaction open at that moment has ended (`pg_stat_activity`), and
-rolls nothing while one is still open. The day is then read in `CHUNK` slices, each its own short
+The run takes one instant from the database's clock and uses it for both halves of the proof: a day
+is closed once it ended `SKEW` (an allowance for an app host's clock against the database's) before
+that instant, so a transaction that begins after the instant stamps at or after the closed days'
+end; and the run waits, up to `WAIT_S`, until every client transaction that began before the
+instant has ended (`pg_stat_activity`), rolling nothing while one is still open. The cron host's own
+clock decides nothing. The day is then read in `CHUNK` slices, each its own short
 read, and written in one transaction that also moves the cursor, so a cap read sees a day either
 wholly here or wholly in `TagSpend`. The first run starts at the first day of the current month.
 
@@ -23,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 
@@ -43,14 +45,25 @@ _OPEN_BEFORE = text(
     "AND backend_type = 'client backend' AND pid <> pg_backend_pid() AND xact_start < :t0")
 
 
-async def open_writers(session_factory, *, wait_s: float = WAIT_S) -> int:
-    """0 once every client transaction open at the call has ended, else how many still are after
-    `wait_s`. Always 0 on SQLite, which has one writer at a time and no activity view."""
+async def database_now(session_factory) -> datetime:
+    """The database's clock, naive UTC: the one instant a run decides with."""
+    async with session_factory() as db:
+        if db.get_bind().dialect.name == "postgresql":
+            at = (await db.execute(text("SELECT statement_timestamp() AT TIME ZONE 'UTC'"))).scalar_one()
+        else:
+            at = datetime.fromisoformat(str((await db.execute(text("SELECT CURRENT_TIMESTAMP"))).scalar_one()))
+        await db.commit()
+    return at
+
+
+async def open_writers(session_factory, t0: datetime, *, wait_s: float = WAIT_S) -> int:
+    """0 once every client transaction that began before `t0` (database time, naive UTC) has ended,
+    else how many still are after `wait_s`. Always 0 on SQLite, which has one writer at a time and
+    no activity view."""
     async with session_factory() as db:
         if db.get_bind().dialect.name != "postgresql":
             return 0
-        t0 = (await db.execute(text("SELECT statement_timestamp()"))).scalar_one()
-        await db.commit()
+        t0 = t0.replace(tzinfo=timezone.utc)
         deadline = time.monotonic() + wait_s
         while True:
             still = int((await db.execute(_OPEN_BEFORE, {"t0": t0})).scalar_one())
@@ -83,8 +96,10 @@ async def refresh(session_factory=session_maker, *, now: datetime | None = None,
                   max_days: int = 40, wait_s: float = WAIT_S) -> dict:
     """Roll up to `max_days` closed days, then the daily recheck once caught up. Returns
     `{rolled: [days], rows, next_day, caught_up, waiting, rechecked: [differences]}`, where
-    `waiting` counts the transactions still open that kept this run from rolling anything."""
-    at = now or utcnow_naive()
+    `waiting` counts the transactions still open that kept this run from rolling anything. `now`
+    stands in for the database's clock in tests; the open-transaction wait always reads the real one."""
+    t0 = await database_now(session_factory)
+    at = now or t0
     closed_before = tag_rollup.day_str(at - SKEW)  # days before this one ended SKEW ago
     first = _month_start(at - SKEW)
     rolled: list[str] = []
@@ -93,7 +108,7 @@ async def refresh(session_factory=session_maker, *, now: datetime | None = None,
         state = await tag_rollup.cursor(db, first_day=first)
         day = state.next_day
         await db.commit()
-    waiting = await open_writers(session_factory, wait_s=wait_s) if day < closed_before else 0
+    waiting = await open_writers(session_factory, t0, wait_s=wait_s) if day < closed_before else 0
     if waiting:
         log.warning("tagspend rollup waits: %s transactions older than the run are still open; "
                     "nothing rolled", waiting)
