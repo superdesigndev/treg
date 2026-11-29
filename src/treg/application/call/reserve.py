@@ -25,7 +25,7 @@ from ...domain.catalog import store as catalog_store
 from ...domain.governance import budgets as budget_policy
 from ...domain.governance.usage import _day_start_utc
 from ...domain.identity.access import Caller
-from ...infra.db import session_maker
+from ...infra.db import is_db_busy, session_maker
 from ...infra import empty_balance, money_admission, team_backpressure
 from ...infra.money_session import money_session
 from ...infra.money_timing import observe_money
@@ -44,6 +44,36 @@ from .types import ReservationFailed
 # reads to decide whether a payment draws credit or settles.
 keyless_payer: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "treg_keyless_payer", default=False)
+
+
+_limit_check_log = logging.getLogger("treg.limit_check")
+
+
+def _limit_check_unavailable(check: str, kind: str, org_id: int, exc: BaseException,
+                             detail: dict | str, subject: str = "") -> ReservationFailed:
+    """A spend limit that could not be read: refused, as a 503 of treg's own, never as the cap.
+
+    The checks run on the session the hold is then written on, so a database that cannot answer
+    one cannot take the hold either. Nothing was reserved and nothing was sent; the caller retries
+    after `Retry-After`. One `limit_check_unavailable` line per call whose limit could not be read
+    counts them."""
+    retry_base_s = get_settings().money_admission_retry_after_s
+    retry_after_s = random.randint(retry_base_s, 2 * retry_base_s)
+    cause = ("db_busy" if is_db_busy(exc)
+             else "statement_timeout" if getattr(getattr(exc, "orig", None), "sqlstate", None) == "57014"
+             else "error")
+    try:
+        _limit_check_log.warning(
+            "limit_check_unavailable check=%s org_id=%s%s cause=%s error=%s: %s",
+            check, org_id, f" {subject}" if subject else "", cause, type(exc).__name__, exc)
+    except Exception:  # noqa: BLE001 - diagnostics cannot change the refusal
+        pass
+    return ReservationFailed(kind, status_code=503, detail=detail, retry_after_s=retry_after_s)
+
+
+# Refusals that say a limit could not be read, not that it was reached.
+LIMIT_CHECK_UNAVAILABLE = frozenset({"trial_allowance_unavailable", "platform_cap_unavailable",
+                                     "member_spend_cap_unavailable", "tag_budget_unavailable"})
 
 
 @asynccontextmanager
@@ -164,9 +194,8 @@ async def _trial_calls_today(caller: Caller, provider: str, paid_endpoint_ids: l
                 CallRecord.status_code >= 200, CallRecord.status_code < 300,
                 CallRecord.created_at >= day_start))).scalar_one())
     except Exception as exc:  # cannot verify the pool ⇒ do not drain it
-        logging.getLogger("treg.ledger").warning(
-            "trial-allowance check failed for org %s / %s: %s", caller.org_id, provider, exc)
-        raise ReservationFailed("trial_allowance_unavailable", status_code=429, detail=(
+        raise _limit_check_unavailable("trial_allowance", "trial_allowance_unavailable",
+                                       caller.org_id, exc, subject=f"provider={provider}", detail=(
             f"cannot verify today's {provider} trial usage right now — retry shortly, or use "
             "your own key: treg connections connect")) from exc
 
@@ -190,9 +219,8 @@ async def _enforce_platform_daily_cap(caller: Caller, add_micro: int, db: AsyncS
         # the rows, not from the allowance switch: a hold and its queued charges outlive it.
         spent = await money_allowance.committed_today(db, caller.org_id)
     except Exception as exc:  # cannot verify the ceiling ⇒ do not spend
-        logging.getLogger("treg.ledger").warning(
-            "platform daily-cap check failed for org %s: %s", caller.org_id, exc)
-        raise ReservationFailed("platform_cap_unavailable", status_code=429, detail=(
+        raise _limit_check_unavailable("platform_daily_cap", "platform_cap_unavailable",
+                                       caller.org_id, exc, detail=(
             "cannot verify today's platform spend right now — refusing to spend the team balance "
             "(retry shortly, or use your own key: treg connections connect)")) from exc
     if spent + add_micro > cap:
@@ -226,9 +254,9 @@ async def _enforce_member_spend_cap(caller: Caller, add_micro: int, db: AsyncSes
         if reap and spent + add_micro > cap and await ledger.reap_stale_holds(db, org_id=caller.org_id):
             spent = await ledger.member_spent_since(db, caller.membership.id, _day_start_utc())
     except Exception as exc:  # cannot verify the limit => do not spend
-        logging.getLogger("treg.ledger").warning(
-            "member spend-cap check failed for membership %s: %s", caller.membership.id, exc)
-        raise ReservationFailed("member_spend_cap_unavailable", status_code=429, detail={
+        raise _limit_check_unavailable("member_spend_cap", "member_spend_cap_unavailable",
+                                       caller.org_id, exc,
+                                       subject=f"membership_id={caller.membership.id}", detail={
             "error": "member_spend_cap_unavailable",
             "message": "cannot verify your daily spend limit right now - retry shortly",
         }) from exc
@@ -313,9 +341,8 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
             raise ReservationFailed(
                 kind, status_code=exc.status_code, detail=exc.detail) from exc
         except Exception as exc:  # cannot verify a ceiling ⇒ do not spend
-            logging.getLogger("treg.ledger").warning(
-                "tag budget check failed for org %s (%s=%s): %s", caller.org_id, dim, val, exc)
-            raise ReservationFailed("tag_budget_unavailable", status_code=429, detail={
+            raise _limit_check_unavailable("tag_budget", "tag_budget_unavailable",
+                                           caller.org_id, exc, subject=f"dim={dim}", detail={
                 "error": "tag_budget_unavailable", "dim": dim, "val": val,
                 "message": "cannot verify this budget right now — retry shortly",
             }) from exc

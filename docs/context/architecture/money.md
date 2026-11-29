@@ -1678,6 +1678,13 @@ answer refuses the call. When none applies, the prepaid balance bounds spend, an
 it at the team's per-hour limit, up to its monthly cap if it set one. An endpoint with an unknown price never reaches this path (`platform_eligible` requires a
 computable `usd`, see [catalog](catalog.md)).
 
+A limit that cannot be read (this ceiling, the member spend limit, a tag budget, a trial
+allowance) is refused as treg's own 503 (`*_unavailable`, jittered `Retry-After`), recorded
+`refused_by=capacity` and logged as `limit_check_unavailable` with its check and cause, so it never
+counts as a team reaching its cap. Failing open would admit nothing: these checks run on the
+session the hold is then written on, so a database that cannot answer them cannot take the hold
+either.
+
 `budget_policy._effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
 deployment's `platform_daily_cap_usd` (0 = no limit, the shipped default). The team sets any figure
 through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `GET`
@@ -1705,7 +1712,7 @@ writes one `MemberSpend` row in the balance transaction. The row follows its hol
 estimate in flight, consumed figure at settle (restamped to settle time), deleted on release. The
 check reads `ledger.member_spent_since` (one indexed aggregate) and compares it with the charged
 estimate. The refusal carries `resets_at` (the next 00:00 UTC) and a matching `Retry-After`, so an
-agent waits instead of retrying. It is fail-closed (`member_spend_cap_unavailable`) and soft like the tag caps: concurrent
+agent waits instead of retrying. It is fail-closed (a 503 `member_spend_cap_unavailable`) and soft like the tag caps: concurrent
 calls can overshoot by their estimates, and the org balance and platform daily cap stay the hard
 gates. An unlimited member writes no rows, so spend made before a limit applied does not count
 against it. Own-key calls never reach it. The hub seller's price hold is not attributed to a member;

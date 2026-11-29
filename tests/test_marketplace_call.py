@@ -1415,7 +1415,7 @@ async def test_daily_cap_refuses_when_it_cannot_be_verified(clients: AsyncClient
     get_settings.cache_clear()
     try:
         r = await clients.get(f"/call/{EP}?aweme_id=7")
-        assert r.status_code == 429
+        assert r.status_code == 503 and int(r.headers["Retry-After"]) >= 1
         assert "refusing to spend" in r.json()["detail"]
         assert await _balance(clients) == 1_000_000
     finally:
