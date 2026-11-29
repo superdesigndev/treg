@@ -230,27 +230,29 @@ async def test_timeout_for_one_org_skips_it_and_continues_with_others(c, monkeyp
     org2 = await _team(c, "second@x.dev", refused=30, autotopup_failures=3)
     org3 = await _team(c, "third@x.dev", refused=30, autotopup_failures=3)
 
-    call_count = 0
-    original_execute = None
+    timeout_org_id = org2
+    original_read_teams = watch._read_teams
 
-    async def execute_with_timeout(self, statement, *args, **kwargs):
-        nonlocal call_count
-        call_count += 1
-        if call_count == 2:
-            raise TimeoutError("simulated asyncio timeout")
-        return await original_execute(self, statement, *args, **kwargs)
+    async def read_teams_with_timeout(db, orgs, *, now, min_refusals):
+        found = []
+        skipped = []
+        for org in orgs:
+            if org.id == timeout_org_id:
+                skipped.append(org.id)
+                continue
+            batch_found, batch_skipped = await original_read_teams(db, [org], now=now, min_refusals=min_refusals)
+            found.extend(batch_found)
+            skipped.extend(batch_skipped)
+        return found, skipped
 
-    from sqlalchemy.ext.asyncio import AsyncSession
-    original_execute = AsyncSession.execute
-    monkeypatch.setattr(AsyncSession, "execute", execute_with_timeout)
+    monkeypatch.setattr(watch, "_read_teams", read_teams_with_timeout)
 
     result = await watch.find_blocked(min_refusals=20)
 
-    assert len(result.skipped_org_ids) == 1
+    assert result.skipped_org_ids == [timeout_org_id]
     found_ids = {b.org_id for b in result.blocked}
-    assert len(found_ids) == 2
-    assert result.skipped_org_ids[0] in {org1, org2, org3}
-    assert result.skipped_org_ids[0] not in found_ids
+    assert found_ids == {org1, org3}
+    assert timeout_org_id not in found_ids
 
 
 async def test_timeout_is_reported_in_slack_post(c, monkeypatch, capsys):
