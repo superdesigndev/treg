@@ -6,7 +6,7 @@
     "markdown_endpoint": "https://example.com/synthetic-record",
     "created_at": "2026-11-29 14:07:12 UTC",
     "processed_at": "2026-11-29 14:07:12 UTC",
-    "google_ads_transparency_center_url": "https://adstransparency.google.com?region=anywhere&domain=apple.com",
+    "google_ads_transparency_center_url": "https://example.com/synthetic-record",
     "raw_html_file": "https://example.com/synthetic-record",
     "prettify_html_file": "https://example.com/synthetic-record",
     "total_time_taken": 0.53
@@ -21,19 +21,19 @@
   },
   "ad_creatives": [
     {
-      "advertiser_id": "AR07384808653263470593",
+      "advertiser_id": "AR00000000000000000000",
       "advertiser": "Example Advertiser Ltd",
-      "ad_creative_id": "CR14179756342159343617",
+      "ad_creative_id": "CR00000000000000000000",
       "format": "text",
       "target_domain": "apple.com",
-      "image": "https://tpc.googlesyndication.com/archive/simgad/15001329144040242767",
+      "image": "https://example.com/synthetic-record",
       "width": 348,
       "height": 160,
       "total_days_shown": 697,
-      "first_shown": 1731163491,
-      "last_shown": 1795959450,
-      "details_link": "https://adstransparency.google.com/advertiser/AR07384808653263470593/creative/CR14179756342159343617?region=anywhere&domain=apple.com",
-      "serpapi_details_link": "https://serpapi.com/search.json?advertiser_id=AR07384808653263470593&creative_id=CR14179756342159343617&engine=google_ads_transparency_center_ad_details"
+      "first_shown": 1700000000,
+      "last_shown": 1700086400,
+      "details_link": "https://example.com/synthetic-record",
+      "serpapi_details_link": "https://example.com/synthetic-record"
     }
   ],
   "serpapi_pagination": {

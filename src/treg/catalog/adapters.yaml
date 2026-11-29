@@ -3788,10 +3788,10 @@ adapters:
     const: {queryParams.page: "1"}
     out: {posts: elements, count: "len(elements)"}
     miss: "coalesce(elements, []) == []"
-  # HarvestAPI takes the post's feed URL, the form its live request sends.
+  # HarvestAPI takes the post's feed URL, the form its live request sends; a URL is sent as given.
   harvestapi.linkedin.post.reactions:
     accepts: [[post_urn], [post_id]]
-    in_expr: {queryParams.post: "coalesce(fmt('https://www.linkedin.com/feed/update/{}/', post_urn), fmt('https://www.linkedin.com/feed/update/urn:li:activity:{}/', post_id))"}
+    in_expr: {queryParams.post: "coalesce(choose(starts_with(post_urn, 'http'), post_urn, fmt('https://www.linkedin.com/feed/update/{}/', post_urn)), fmt('https://www.linkedin.com/feed/update/urn:li:activity:{}/', post_id))"}
     test_identity: {post_id: "7503320303024926720"}
     const: {queryParams.page: "1"}
     out: {reactions: elements, count: "len(elements)"}
