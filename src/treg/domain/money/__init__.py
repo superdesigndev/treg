@@ -777,10 +777,18 @@ async def close_holds_in_transaction(db: AsyncSession, closings: Sequence[HoldCl
     Within each org the original operation/consumption order is preserved. Results follow input
     order; already-claimed holds (including repeated IDs in this batch) return zero.
     """
+    return [amount or 0 for amount in await close_holds_claimed_in_transaction(db, closings)]
+
+
+async def close_holds_claimed_in_transaction(
+    db: AsyncSession, closings: Sequence[HoldClose],
+) -> list[int | None]:
+    """`close_holds_in_transaction`, telling a close that found its hold gone (None: another path
+    closed it, or a repeated id in this batch) from one that closed it (the amount)."""
     mark_money(db, "batch_close", batch_size=len(closings))
     for closing in closings:
         mark_money(db, call_id=closing.call_id)
-    results = [0] * len(closings)
+    results: list[int | None] = [None] * len(closings)
     first: dict[str, int] = {}
     for index, closing in enumerate(closings):
         first.setdefault(closing.call_id, index)
