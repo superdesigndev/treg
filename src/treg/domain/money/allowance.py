@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...config import get_settings
+from ...infra import team_guard
 from ...infra.money_trace import mark_money, money_stage
 from ...models import CallCharge, Hold, LedgerEntry, Org, TagSpend
 from . import (
@@ -226,12 +227,12 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
 async def _lock_team(db: AsyncSession, org_id: int) -> bool:
     """Whether there is still a team to charge, holding it until this transaction ends. A fold
     may write no balance or block change and still write the team's settle entries and tag rows;
-    the share lock is what makes a deletion of the team wait for those rows (PostgreSQL's DELETE
-    conflicts with it) and then take them, or makes this fold wait for the deletion and find no
-    team. One lock per fold, not per row."""
+    the team's guard, held shared, is what makes a deletion of the team wait for those rows and
+    then take them, or makes this fold wait for the deletion and find no team. One lock per fold,
+    not per row, and none on the team row itself."""
     with money_stage(db, "lock_team"):
-        return (await db.execute(select(Org.id).where(Org.id == org_id)
-                                 .with_for_update(read=True, key_share=True))).first() is not None
+        await team_guard.share(db, org_id)
+        return await team_exists(db, org_id)
 
 
 async def team_exists(db: AsyncSession, org_id: int) -> bool:

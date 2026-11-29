@@ -1,7 +1,7 @@
 """tagspendday + tagspendrollupcursor: closed UTC days of settled tag spend, summed per tag value
 
-Revision ID: 0140
-Revises: 0139
+Revision ID: 0141
+Revises: 0140
 Create Date: 2026-11-28
 
 `money.tag_spent_since` (the tag spend cap a reserve checks) re-summed every tag row of the month
@@ -23,8 +23,8 @@ import sqlalchemy as sa
 import sqlmodel
 from alembic import op
 
-revision: str = "0140"
-down_revision: str | Sequence[str] | None = "0139"
+revision: str = "0141"
+down_revision: str | Sequence[str] | None = "0140"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

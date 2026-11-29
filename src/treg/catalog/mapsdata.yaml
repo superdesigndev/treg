@@ -42,6 +42,8 @@ defaults:
 endpoints:
   - id: mapsdata.places.categories.search
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.places.categories.search.json
     kind: utility
     capability: places.categories
     platform: places
@@ -60,6 +62,8 @@ endpoints:
 
   - id: mapsdata.places.categories.validate
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.places.categories.validate.json
     kind: utility
     capability: places.categories
     platform: places
@@ -78,6 +82,8 @@ endpoints:
 
   - id: mapsdata.places.areas
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.places.areas.json
     kind: utility
     capability: places.areas
     platform: places
@@ -95,6 +101,8 @@ endpoints:
 
   - id: mapsdata.account.usage
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.account.usage.json
     kind: account
     capability: account.usage
     platform: account
@@ -110,6 +118,8 @@ endpoints:
 
   - id: mapsdata.web.scrape.job.validate
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.web.scrape.job.validate.json
     kind: utility
     capability: web.scrape.job.validate
     platform: web
@@ -138,6 +148,8 @@ endpoints:
 
   - id: mapsdata.web.scrape.job.start
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.web.scrape.job.start.json
     capability: web.scrape.job.start
     platform: web
     scope: any_account
@@ -198,6 +210,8 @@ endpoints:
 
   - id: mapsdata.web.scrape.job.status
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.web.scrape.job.status.json
     kind: utility
     capability: web.scrape.job.status
     platform: web
@@ -218,6 +232,8 @@ endpoints:
 
   - id: mapsdata.web.scrape.job.results
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.web.scrape.job.results.json
     kind: utility
     capability: web.scrape.job.results
     platform: web
@@ -260,6 +276,8 @@ endpoints:
 
   - id: mapsdata.account.jobs.list
     added: '2026-11-17'
+    verified: '2026-11-29'
+    example_response: examples/mapsdata.account.jobs.list.json
     kind: account
     capability: account.jobs.list
     platform: account

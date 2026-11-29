@@ -52,6 +52,7 @@ from ..domain.identity.access import (
 )
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity import session as identity_session
+from ..infra import team_guard
 from ..infra.db import get_report_session, get_session
 from ..models import (
     ROLE_RANK,
@@ -1311,6 +1312,10 @@ async def agent_checkin(
     token landed in the right environment. Audited synchronously (not fire-and-forget) so the
     dashboard's poll sees `connected` flip the moment this returns. Works for any member token —
     for a human it is just a no-op ping."""
+    # `callrecord` has no foreign key to `org` (data-model.md): the guard keeps a team's deletion
+    # from leaving this row behind.
+    if not await team_guard.share_if_there(db, caller.org_id, guard=team_guard.AUDIT_GUARD):
+        raise HTTPException(404, "team not found")
     rec = CallRecord(org_id=caller.org_id, user_email=caller.email, tool_name="—",
                      method="CHECKIN", path="agent connected", status_code=200, kind="checkin",
                      client=_client_of(request),

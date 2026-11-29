@@ -69,7 +69,7 @@ sources:
   - tests/test_key_spend_rollup.py
   - src/treg/domain/money/tag_rollup.py
   - src/treg/application/tag_spend_rollup.py
-  - src/treg/alembic/versions/0140_tagspend_day_rollup.py
+  - src/treg/alembic/versions/0141_tagspend_day_rollup.py
   - tests/test_tag_spend_rollup.py
   - tests/test_tag_spend_rollup_postgres.py
   - src/treg/domain/referrals.py
@@ -155,10 +155,12 @@ admitted. The balance gate of `reserve` and the daily figure count such a charge
 before it is applied (`_charge_parts`). A charge can also land after its team was deleted.
 It is then nobody's (`allowance.team_exists`): the charge writer neither queues it nor
 writes its paid-question mark, and a fold drops one already queued (`Folded.orphaned`, logged)
-instead of writing a ledger entry for a team that is not there. The fold's check share-locks the
-team row (after the blocks, the order a deletion takes them), so a deletion in progress either
-waits for the fold's rows and deletes them or makes the fold find no team: `ledgerentry` and
-`tagspend` have no foreign key to stop such rows ([data-model](data-model.md)). A team's deletion also
+instead of writing a ledger entry for a team that is not there. The fold's check holds the
+team's guard shared (`infra/team_guard.py`, after the blocks, the order a deletion takes them), so
+a deletion in progress either waits for the fold's rows and deletes them or makes the fold find no
+team: `ledgerentry` and `tagspend` have no foreign key to stop such rows
+([data-model](data-model.md)). The guard is an advisory lock, not a lock on the team row, so it
+writes no MultiXact beside the team's balance writes. A team's deletion also
 retires its counter in the shared store, which admits calls by the team's number alone. If
 the deletion then does not commit, the hold is still there and the store will take nothing
 more for it. A refill that sees a counter of a later epoch than the hold adds nothing to it
@@ -1206,7 +1208,8 @@ it is on only while a trigger is set and the shared store is configured.
   `money_backpressure_max_in_flight` places shared by every process (the provider concurrency
   lease on `treg:team-backpressure-slots:v1:<org>`, renewed, released when `execute_call` ends,
   freed by expiry if its process dies). With every place taken the call is refused at once: 429
-  `team_backpressure` (blame `treg`, `refused_by: cap`) with `max_in_flight`, `retry_after_s` and
+  `team_backpressure` (blame `treg`, `refused_by: cap`, and `failure_kind: team_backpressure` on
+  `tool_called`, which tells it from an admission timeout) with `max_in_flight`, `retry_after_s` and
   a `Retry-After` between `money_admission_retry_after_s` and twice it. No allowance take, hold,
   admission lease, session or upstream request starts, and no org/endpoint quota unit is used:
   that admission comes after the reserve. Routed children, hub steps and retries of the same

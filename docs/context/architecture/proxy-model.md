@@ -536,6 +536,15 @@ rules between telemetry and cache admission and inspects only already-buffered b
 ([archive result admission](archive.md#result-admission)). Overflow keeps both attempt rows under
 one call reference but emits one product event (`defer_analytics`).
 
+A failed attempt's `tool_called` also carries `failure_kind`: the `CallFailure` kind (its
+`log_kind` where it has one), a fixed name from `FAILURE_KINDS`, never detail. `refused_by` keeps
+its coarse mechanism, so a `cap` splits into `team_backpressure`, `money_admission_timeout`,
+`money_statement_timeout`, `tag_spend_cap_reached`, `member_spend_cap_reached` and the rest. A
+routed call's refused children each emit their own event with theirs; an answer overflow served
+carries none. When the overflow child's own reservation is refused, that one event states the
+refusal the caller got (status, `refused_by`, `failure_kind`), while the direct attempt's row keeps
+what the vendor answered; an overflow that answers nothing keeps the vendor's status.
+
 Exceptional exits are recorded once, guarded by the audit marker:
 
 | Exit | Event |
@@ -571,6 +580,8 @@ child. Settlement does not: a child that would charge appends a `DeferredSettle`
 provider-reported zero releases at once so it never blocks the next child's reserve. The parent
 closes every child hold exactly once with `settle.close_deferred(charge=...)`: settle each billable
 child as its own settle would have, or release all because a failed routed call charges nothing.
+Like a single call's settle, a close that fails on a deadlock, a statement timeout or a busy
+pool (nothing written) runs once more in a fresh transaction after a short pause.
 A crash before that leaves holds to the reaper, which releases in the caller's favor, and takes
 in the team's allowance hold until it is closed.
 `route.child_outcome` reads each child's answer and is shared with
