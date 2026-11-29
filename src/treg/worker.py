@@ -572,13 +572,13 @@ async def _billing_autotopup_blocked(args) -> int:
     from .infra.db import verify_db
 
     await verify_db()
-    blocked = await autotopup_watch.find_blocked(min_refusals=args.min_refusals)
-    print(json.dumps(autotopup_watch.to_json(blocked), sort_keys=True, default=str))
+    result = await autotopup_watch.find_blocked(min_refusals=args.min_refusals)
+    print(json.dumps(autotopup_watch.to_json(result), sort_keys=True, default=str))
     digest = datetime.now(timezone.utc).hour == args.digest_hour
-    to_post = [b for b in blocked if b.posted and (digest or b.new)]
+    to_post = [b for b in result.blocked if b.posted and (digest or b.new)]
     webhook = get_settings().ops_slack_webhook_url
     if to_post and webhook:
-        await slack.post(webhook, autotopup_watch.alert(to_post))
+        await slack.post(webhook, autotopup_watch.alert(to_post, skipped_org_ids=result.skipped_org_ids))
     return 0
 
 

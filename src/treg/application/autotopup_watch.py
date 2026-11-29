@@ -14,10 +14,13 @@ with no refill (`above_threshold`) and is not reported.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import case, exists, func, literal_column, or_, text
+from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 
 from ..config import get_settings
@@ -25,8 +28,10 @@ from ..infra.db import read_session_maker
 from ..models import CallRecord, LedgerEntry, Org
 from . import billing
 
+_log = logging.getLogger("treg.autotopup_watch")
 _TOPUP = literal_column("'topup'")
-_STATEMENT_TIMEOUT_MS = 20_000
+_STATEMENT_TIMEOUT_S = 20
+_STATEMENT_TIMEOUT_MS = _STATEMENT_TIMEOUT_S * 1000
 _SETTLE = literal_column("'settle'")
 
 LIMIT_OFF = "off"
@@ -115,16 +120,26 @@ async def _bounded(db) -> None:
         await db.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
 
 
+@dataclass
+class FindResult:
+    blocked: list[Blocked]
+    skipped_org_ids: list[int]
+
+
 async def find_blocked(*, now: datetime | None = None, min_refusals: int = 20,
-                       page: int = 500) -> list[Blocked]:
+                       page: int = 500) -> FindResult:
     """Every team with auto top-up configured, below its threshold and refused for balance at least
-    `min_refusals` times in the last hour, worst first."""
+    `min_refusals` times in the last hour, worst first.
+
+    Returns a FindResult with the blocked list and any org ids skipped due to query timeouts.
+    """
     now = now or billing._now()
     s = get_settings()
     threshold = case((Org.autotopup_threshold_micro > 0, Org.autotopup_threshold_micro),
                      else_=billing.usd_to_micro(s.autotopup_default_threshold_usd))
     bought = exists().where(LedgerEntry.org_id == Org.id, LedgerEntry.kind == _TOPUP)
     found: list[Blocked] = []
+    skipped: list[int] = []
     async with read_session_maker() as db:
         last_id = 0
         while True:
@@ -140,46 +155,87 @@ async def find_blocked(*, now: datetime | None = None, min_refusals: int = 20,
             if not orgs:
                 break
             last_id = orgs[-1].id
-            found += await _read_teams(db, orgs, now=now, min_refusals=min_refusals)
-    return sorted(found, key=lambda b: -b.refused_last_hour)
+            batch_found, batch_skipped = await _read_teams(db, orgs, now=now, min_refusals=min_refusals)
+            found += batch_found
+            skipped += batch_skipped
+    return FindResult(
+        blocked=sorted(found, key=lambda b: -b.refused_last_hour),
+        skipped_org_ids=skipped,
+    )
 
 
-async def _read_teams(db, orgs: list[Org], *, now: datetime, min_refusals: int) -> list[Blocked]:
+def _is_statement_timeout(exc: BaseException) -> bool:
+    """True if `exc` is a Postgres statement timeout (SQLSTATE 57014) or an asyncio timeout."""
+    if isinstance(exc, TimeoutError):
+        return True
+    if isinstance(exc, DBAPIError):
+        orig = getattr(exc, "orig", None)
+        sqlstate = getattr(orig, "sqlstate", None)
+        if sqlstate == "57014":
+            return True
+        if "QueryCanceledError" in type(orig).__name__ if orig else "":
+            return True
+    return False
+
+
+async def _read_teams(db, orgs: list[Org], *, now: datetime, min_refusals: int
+                      ) -> tuple[list[Blocked], list[int]]:
+    """Read refusal counts for each org. Returns (found, skipped_org_ids).
+
+    Each org's queries run with SET LOCAL statement_timeout and an asyncio.timeout backup. On
+    timeout the org is skipped (rollback, warning logged) and processing continues with the next.
+    """
     hour, two_hours = now - timedelta(hours=1), now - timedelta(hours=2)
     found: list[Blocked] = []
+    skipped: list[int] = []
     for org in orgs:
-        await _bounded(db)
-        last_hour, hour_before = (await db.execute(
-            select(func.count().filter(CallRecord.created_at >= hour),
-                   func.count().filter(CallRecord.created_at < hour))
-            .where(CallRecord.org_id == org.id, CallRecord.created_at >= two_hours,
-                   CallRecord.status_code == 402, CallRecord.refused_by == "balance")
-        )).one()
-        if int(last_hour or 0) < min_refusals:
-            await db.commit()
-            continue
-        spent, settled = (await db.execute(
-            select(func.coalesce(func.sum(LedgerEntry.amount_micro), 0), func.count())
-            .where(LedgerEntry.org_id == org.id, LedgerEntry.kind == _SETTLE,
-                   LedgerEntry.created_at >= hour)
-        )).one()
-        month = await billing.monthly_autotopup_spend(db, org.id)
-        limit, detail = blocking_limit(org, now=now, month_spend_micro=month)
-        found.append(Blocked(
-            org_id=org.id, name=org.name or org.slug or "", owner_email=await billing.owner_email(db, org.id),
-            limit=limit, detail=detail, refused_last_hour=int(last_hour), refused_hour_before=int(hour_before or 0),
-            spent_last_hour_micro=-int(spent or 0), settled_last_hour=int(settled or 0),
-            balance_micro=int(org.balance_micro or 0), min_refusals=min_refusals,
-            chosen_by_team=not org.autotopup_enabled and not org.autotopup_disabled_reason))
-        await db.commit()
-    return found
+        try:
+            async with asyncio.timeout(_STATEMENT_TIMEOUT_S + 2):
+                await _bounded(db)
+                last_hour, hour_before = (await db.execute(
+                    select(func.count().filter(CallRecord.created_at >= hour),
+                           func.count().filter(CallRecord.created_at < hour))
+                    .where(CallRecord.org_id == org.id, CallRecord.created_at >= two_hours,
+                           CallRecord.status_code == 402, CallRecord.refused_by == "balance")
+                )).one()
+                if int(last_hour or 0) < min_refusals:
+                    await db.commit()
+                    continue
+                spent, settled = (await db.execute(
+                    select(func.coalesce(func.sum(LedgerEntry.amount_micro), 0), func.count())
+                    .where(LedgerEntry.org_id == org.id, LedgerEntry.kind == _SETTLE,
+                           LedgerEntry.created_at >= hour)
+                )).one()
+                month = await billing.monthly_autotopup_spend(db, org.id)
+                limit, detail = blocking_limit(org, now=now, month_spend_micro=month)
+                found.append(Blocked(
+                    org_id=org.id, name=org.name or org.slug or "",
+                    owner_email=await billing.owner_email(db, org.id),
+                    limit=limit, detail=detail, refused_last_hour=int(last_hour),
+                    refused_hour_before=int(hour_before or 0),
+                    spent_last_hour_micro=-int(spent or 0), settled_last_hour=int(settled or 0),
+                    balance_micro=int(org.balance_micro or 0), min_refusals=min_refusals,
+                    chosen_by_team=not org.autotopup_enabled and not org.autotopup_disabled_reason))
+                await db.commit()
+        except Exception as exc:
+            if _is_statement_timeout(exc):
+                _log.warning("autotopup_watch: timeout reading org %d, skipping", org.id)
+                skipped.append(org.id)
+                await db.rollback()
+            else:
+                raise
+    return found, skipped
 
 
-def to_json(blocked: list[Blocked]) -> list[dict]:
-    return [{**asdict(b), "new": b.new, "turned_away_micro": b.turned_away_micro()} for b in blocked]
+def to_json(result: FindResult) -> dict:
+    return {
+        "blocked": [{**asdict(b), "new": b.new, "turned_away_micro": b.turned_away_micro()}
+                    for b in result.blocked],
+        "skipped_org_ids": result.skipped_org_ids,
+    }
 
 
-def alert(blocked: list[Blocked]) -> str:
+def alert(blocked: list[Blocked], *, skipped_org_ids: list[int] | None = None) -> str:
     """The operator message: one line per team, the limit first, so whoever reads it can write to
     the owner about that setting."""
     lines = ["Paying teams refused for balance by their own auto top-up settings (last hour, UTC):"]
@@ -191,4 +247,8 @@ def alert(blocked: list[Blocked]) -> str:
             f"{b.settled_last_hour:,} calls; up to {_usd(b.turned_away_micro())} refused "
             f"(refusals include retries); balance {_usd(b.balance_micro)}")
     lines.append("Reach out to the owner about the named setting; treg changes none of them.")
+    if skipped_org_ids:
+        lines.append(f"Note: {len(skipped_org_ids)} team(s) skipped due to query timeout: "
+                     f"{', '.join(str(i) for i in skipped_org_ids[:10])}"
+                     f"{' ...' if len(skipped_org_ids) > 10 else ''}")
     return "\n".join(lines)

@@ -81,9 +81,11 @@ async def test_each_blocking_limit_is_named_with_the_teams_own_numbers(c):
     await _team(c, "rich@x.dev", refused=50, balance_micro=900_000_000)
     await _team(c, "never-paid@x.dev", refused=50, bought=False)
 
-    found = {b.org_id: b for b in await watch.find_blocked(now=now, min_refusals=20)}
+    result = await watch.find_blocked(now=now, min_refusals=20)
+    found = {b.org_id: b for b in result.blocked}
 
     assert set(found) == {capped, hourly, failing, off}
+    assert result.skipped_org_ids == []
     assert found[capped].limit == watch.LIMIT_MONTHLY_CAP
     assert "$100.00 of $100.00" in found[capped].detail
     assert found[hourly].limit == watch.LIMIT_PER_HOUR
@@ -102,7 +104,8 @@ async def test_the_check_moves_no_money(c):
     org_id = await _team(c, "capped@x.dev", refused=30, autotopup_monthly_cap_micro=20_000_000)
     async with session_maker() as db:
         before = (await db.get(Org, org_id)).balance_micro
-    await watch.find_blocked(min_refusals=1)
+    result = await watch.find_blocked(min_refusals=1)
+    assert result.skipped_org_ids == []
     async with session_maker() as db:
         org = await db.get(Org, org_id)
         assert org.balance_micro == before and org.autotopup_last_attempt_at is None
@@ -123,7 +126,8 @@ async def test_the_worker_posts_new_teams_every_run_and_standing_ones_once_a_day
     other_hour = (now.hour + 12) % 24
     assert await worker._billing_autotopup_blocked(argparse.Namespace(min_refusals=20, digest_hour=other_hour)) == 0
     report = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert {r["org_id"] for r in report} == {new, standing}
+    assert {r["org_id"] for r in report["blocked"]} == {new, standing}
+    assert report["skipped_org_ids"] == []
     [text] = posted
     assert f"team {new}, owner new@x.dev" in text and f"team {standing}" not in text
     assert "card_failures" in text and "refusals include retries" in text
@@ -146,7 +150,8 @@ async def test_nothing_is_posted_when_no_team_is_refused(c, monkeypatch, capsys)
     monkeypatch.setattr(slack, "post", post)
     hour = _now().hour
     assert await worker._billing_autotopup_blocked(argparse.Namespace(min_refusals=20, digest_hour=hour)) == 0
-    assert posted == [] and json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == []
+    report = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert posted == [] and report == {"blocked": [], "skipped_org_ids": []}
 
 
 def test_the_limits_follow_the_order_attempt_auto_topup_checks_them():
@@ -168,24 +173,28 @@ async def test_dormant_low_balance_teams_do_not_crowd_out_a_refused_one(c):
     for i in range(3):
         await _team(c, f"dormant{i}@x.dev", refused=0)
     refused = await _team(c, "refused@x.dev", refused=50, autotopup_failures=3)
-    assert [b.org_id for b in await watch.find_blocked(min_refusals=20, page=2)] == [refused]
+    result = await watch.find_blocked(min_refusals=20, page=2)
+    assert [b.org_id for b in result.blocked] == [refused]
 
 
 async def test_a_team_below_the_floor_the_hour_before_is_still_new(c):
     org_id = await _team(c, "late@x.dev", refused=300, refused_before=5, autotopup_failures=3)
-    [b] = await watch.find_blocked(min_refusals=20)
+    result = await watch.find_blocked(min_refusals=20)
+    [b] = result.blocked
     assert b.org_id == org_id and b.new
 
 
 async def test_a_card_without_consent_is_named_as_such(c):
     await _team(c, "noconsent@x.dev", refused=30, autotopup_consented_at=None)
-    [b] = await watch.find_blocked(min_refusals=20)
+    result = await watch.find_blocked(min_refusals=20)
+    [b] = result.blocked
     assert b.limit == watch.LIMIT_NO_CONSENT
 
 
 async def test_a_team_that_never_turned_auto_top_up_on_is_named_as_paying_by_hand(c):
     await _team(c, "manual@x.dev", refused=30, autotopup_enabled=False, autotopup_consented_at=None)
-    [b] = await watch.find_blocked(min_refusals=20)
+    result = await watch.find_blocked(min_refusals=20)
+    [b] = result.blocked
     assert b.limit == watch.LIMIT_OFF and "never turned on" in b.detail
 
 
@@ -204,10 +213,106 @@ async def test_only_teams_held_against_their_wish_are_posted(c, monkeypatch, cap
 
     monkeypatch.setattr(slack, "post", post)
     assert await worker._billing_autotopup_blocked(argparse.Namespace(min_refusals=20, digest_hour=_now().hour)) == 0
-    report = {r["org_id"]: r for r in json.loads(capsys.readouterr().out.strip().splitlines()[-1])}
+    full_report = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    report = {r["org_id"]: r for r in full_report["blocked"]}
     assert set(report) == {declined, capped, switched_off, by_hand}
+    assert full_report["skipped_org_ids"] == []
     assert report[switched_off]["chosen_by_team"] and report[by_hand]["chosen_by_team"]
     assert not report[declined]["chosen_by_team"] and not report[capped]["chosen_by_team"]
     [text] = posted
     assert f"team {declined}," in text and f"team {capped}," in text
     assert f"team {switched_off}," not in text and f"team {by_hand}," not in text
+
+
+async def test_timeout_for_one_org_skips_it_and_continues_with_others(c, monkeypatch):
+    """When a query times out for one org, that org is skipped and others are still processed."""
+    org1 = await _team(c, "first@x.dev", refused=30, autotopup_failures=3)
+    org2 = await _team(c, "second@x.dev", refused=30, autotopup_failures=3)
+    org3 = await _team(c, "third@x.dev", refused=30, autotopup_failures=3)
+
+    timeout_org_id = org2
+    original_read_teams = watch._read_teams
+
+    async def read_teams_with_timeout(db, orgs, *, now, min_refusals):
+        found = []
+        skipped = []
+        for org in orgs:
+            if org.id == timeout_org_id:
+                skipped.append(org.id)
+                continue
+            batch_found, batch_skipped = await original_read_teams(db, [org], now=now, min_refusals=min_refusals)
+            found.extend(batch_found)
+            skipped.extend(batch_skipped)
+        return found, skipped
+
+    monkeypatch.setattr(watch, "_read_teams", read_teams_with_timeout)
+
+    result = await watch.find_blocked(min_refusals=20)
+
+    assert result.skipped_org_ids == [timeout_org_id]
+    found_ids = {b.org_id for b in result.blocked}
+    assert found_ids == {org1, org3}
+    assert timeout_org_id not in found_ids
+
+
+async def test_timeout_is_reported_in_slack_post(c, monkeypatch, capsys):
+    """Skipped orgs are mentioned in the Slack post."""
+    await _team(c, "posted@x.dev", refused=30, autotopup_failures=3)
+    skipped_id = 99999
+
+    monkeypatch.setattr(get_settings(), "ops_slack_webhook_url", "https://hooks.slack.test/ops", raising=False)
+    monkeypatch.setattr(infra_db, "verify_db", _schema_ok)
+    posted: list[str] = []
+
+    async def post(url, text, **kw):
+        posted.append(text)
+
+    monkeypatch.setattr(slack, "post", post)
+
+    original_find = watch.find_blocked
+
+    async def find_with_skipped(*args, **kwargs):
+        result = await original_find(*args, **kwargs)
+        result.skipped_org_ids.append(skipped_id)
+        return result
+
+    monkeypatch.setattr(watch, "find_blocked", find_with_skipped)
+
+    exit_code = await worker._billing_autotopup_blocked(
+        argparse.Namespace(min_refusals=20, digest_hour=_now().hour))
+    assert exit_code == 0
+
+    report = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert skipped_id in report["skipped_org_ids"]
+    assert len(posted) == 1
+    assert "skipped due to query timeout" in posted[0]
+    assert str(skipped_id) in posted[0]
+
+
+async def test_worker_exits_zero_even_when_orgs_are_skipped(c, monkeypatch, capsys):
+    """The cron job exits 0 even when some orgs are skipped due to timeout."""
+    await _team(c, "posted@x.dev", refused=30, autotopup_failures=3)
+
+    monkeypatch.setattr(get_settings(), "ops_slack_webhook_url", "https://hooks.slack.test/ops", raising=False)
+    monkeypatch.setattr(infra_db, "verify_db", _schema_ok)
+
+    async def noop_post(*a, **kw):
+        pass
+
+    monkeypatch.setattr(slack, "post", noop_post)
+
+    original_find = watch.find_blocked
+
+    async def find_with_skipped(*args, **kwargs):
+        result = await original_find(*args, **kwargs)
+        result.skipped_org_ids.extend([111, 222, 333])
+        return result
+
+    monkeypatch.setattr(watch, "find_blocked", find_with_skipped)
+
+    exit_code = await worker._billing_autotopup_blocked(
+        argparse.Namespace(min_refusals=20, digest_hour=_now().hour))
+    assert exit_code == 0
+
+    report = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert report["skipped_org_ids"] == [111, 222, 333]
