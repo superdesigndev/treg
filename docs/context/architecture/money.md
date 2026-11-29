@@ -608,7 +608,7 @@ past the bound do not make every new team scan them.
   writer freezes the same way for a charge its own hold no longer backs, whatever it cost: that
   charge too comes out of the balance. It learns which in the transaction that writes the
   rows, holding the team's hold guard shared as its first statement and then reading the hold
-  row under a key-share lock (`allowance.holds_behind`; `HOLD_GUARD` in `infra/team_guard.py`,
+  row plainly (`allowance.holds_behind`; `HOLD_GUARD` in `infra/team_guard.py`,
   an advisory lock keyed by the team's id). Everything that may delete the hold takes that guard exclusive
   before it locks the hold row or claims a queued charge: a full close
   (`close_allowance_in_transaction` with no amount), the idle sweep's close, and a team's
@@ -616,17 +616,14 @@ past the bound do not make every new team scan them.
   charge to its own hold, or is done and the charge is known to owe the balance. A close that
   returns only an amount keeps the hold and takes no guard. The writer holds nothing before
   the guard and waits on nothing a deleter has locked while it holds it, so neither can wait
-  for the other in a cycle. The guard is there to replace the key-share lock on the hold row:
-  beside the updates every fold and refill makes to that row, that lock makes PostgreSQL write
-  a MultiXact per charge write, and on PostgreSQL 16 the MultiXact SLRUs are shared by the whole
-  server ([data-model](data-model.md), "Call-path tables have no foreign key to `org`"). The
-  writer keeps the row lock until every process that closes holds takes the guard: a close from
-  before the guard holds only its row lock, and during a rolling deploy a writer that read the
-  row plainly would not wait for it, so it would miss the freeze its charge owes. Dropping the
-  row lock is a separate release, deployed once no such process is left. A fold and a refill
-  only update the row and take the lock an update takes (NO KEY UPDATE), which the key-share
-  lock does not conflict with; they take no guard, so they neither wait for charge writers nor
-  are waited for. Under a steady stream of
+  for the other in a cycle. The guard replaces a key-share lock on the hold row: beside the
+  updates every fold and refill makes to that row, it made PostgreSQL write a MultiXact per
+  charge write, and on PostgreSQL 16 the MultiXact SLRUs are shared by the whole server
+  ([data-model](data-model.md), "Call-path tables have no foreign key to `org`"). The row lock
+  went in a release of its own, after every closer took the guard: a writer that reads plainly
+  does not wait for a close that holds only the row lock. A fold and a refill only update the
+  row and take the lock an update takes (NO KEY UPDATE); they take no guard, so they neither
+  wait for charge writers nor are waited for. Under a steady stream of
   charge writes a fold that had to wait for writers would wait for a gap between them, holding
   its connection. What the write reads is the hold's creation instant, which no update changes.
   On SQLite, which has no row or advisory locks and begins a transaction only at its first

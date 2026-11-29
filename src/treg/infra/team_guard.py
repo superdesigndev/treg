@@ -6,7 +6,7 @@ deletion's last pass, and one that comes later finds no team. It replaces the ro
 (`FOR KEY SHARE` on `org`) a foreign key check or a share-locking read takes. That row lock, beside
 the balance writes on the same row, makes PostgreSQL write a MultiXact per new locker; an advisory
 lock lives in the lock manager and writes none (data-model.md, "Call-path tables have no foreign
-key to `org`"). The allowance charge writer holds the hold guard shared, to replace its key-share
+key to `org`"). The allowance charge writer holds the hold guard shared in place of a key-share
 lock on the team's allowance hold row, which folds and refills update (money.md, "Allowance: one
 hold for many calls").
 

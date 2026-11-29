@@ -124,8 +124,8 @@ async def _lock_allowance(db: AsyncSession, org_id: int, *, keeps: bool = False)
 
     `keeps` is for an operation that only updates the row (a fold, a refill): it asks for the
     lock an update takes (NO KEY UPDATE). An operation that may delete the row asks for the full
-    lock and takes the hold guard first (`_guard_hold`); the update lock does not conflict
-    with the charge writer's key-share lock."""
+    lock and takes the hold guard first (`_guard_hold`). Neither waits for a charge writer,
+    which locks no hold row."""
     with money_stage(db, "lock_allowance"):
         return (await db.execute(
             select(Hold).where(Hold.id == allowance_id(org_id)).with_for_update(key_share=keeps)
@@ -249,13 +249,12 @@ async def holds_behind(db: AsyncSession, org_ids: Sequence[int]) -> dict[int, in
     hold guard held shared. For the transaction that queues charges, as its first statement: a
     close that deletes the hold takes the guard exclusive first (`_guard_hold`), so it waits for
     this transaction and a charge found to have its own hold here is still applied to that hold,
-    or it has committed and one found without it is known to owe the balance. A fold or a
-    refill only updates the row, takes no guard, and neither waits for this transaction nor is
-    waited for. The epoch read is the row's creation instant, which no update changes.
+    or it has committed and one found without it is known to owe the balance.
 
-    The rows are still read under a key-share lock: a process from before the guard closes a
-    hold under its row lock alone, and during a rolling deploy only this lock makes such a
-    close wait for the write (money.md, "Allowance: one hold for many calls")."""
+    No lock on the hold row: a fold or a refill only updates it, takes no guard, and neither
+    waits for this transaction nor is waited for. A row lock here, beside those updates, made
+    PostgreSQL write a MultiXact per charge write. The epoch read is the row's creation
+    instant, which no update changes."""
     if not org_ids:
         return {}
     with money_stage(db, "lock_allowance"):
@@ -263,8 +262,7 @@ async def holds_behind(db: AsyncSession, org_ids: Sequence[int]) -> dict[int, in
             await team_guard.share(db, org_id, guard=team_guard.HOLD_GUARD)
         rows = (await db.execute(
             select(Hold.org_id, Hold.created_at)
-            .where(Hold.id.in_([allowance_id(org_id) for org_id in org_ids]))
-            .order_by(Hold.id).with_for_update(read=True, key_share=True))).all()
+            .where(Hold.id.in_([allowance_id(org_id) for org_id in org_ids])))).all()
     return {row.org_id: _epoch_of(row.created_at) for row in rows}
 
 
