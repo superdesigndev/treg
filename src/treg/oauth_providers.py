@@ -2145,6 +2145,30 @@ TINYFISH = OAuthProvider(
     probe_path="/v1/wallet",
 )
 
+AKULAMARKETING = OAuthProvider(
+    service="akulamarketing",
+    display_name="Akula Marketing",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Akula Marketing API key",
+    token_location="query",
+    token_param="key",
+    token_format="{secret}",
+    setup_url="https://akula.marketing/en/api/",
+    setup_action_label="View Akula API documentation",
+    setup_steps=("Request an API key from Akula Marketing support and copy it here.",),
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Social media",
+    summary="Look up public Telegram usernames, profile photos, and related channels.",
+    base_url="https://api.akula.marketing",
+    docs_url="https://akula.marketing/en/api/",
+    probe_path="/sendping",
+)
+
 TIKHUB = OAuthProvider(
     service="tikhub",
     display_name="TikHub",
@@ -4639,7 +4663,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        AKULAMARKETING, TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
