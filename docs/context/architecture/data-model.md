@@ -89,6 +89,7 @@ sources:
   - src/treg/infra/db.py
   - src/treg/infra/money_timing.py
   - src/treg/infra/team_guard.py
+  - src/treg/alembic/versions/0140_callrecord_drop_org_fk.py
   - src/treg/infra/money_admission.py
   - src/treg/infra/kv.py
   - src/treg/infra/money_admission_reporting.py
@@ -268,9 +269,14 @@ fold, once per fold, since a fold of unpaid or late-queued charges may touch no 
 hold of the team's), claims a row the deletion also deletes, or writes through a foreign key that
 still stands. The guard is a transaction-scoped advisory lock keyed by the team's id; the deletion
 holds it exclusive just before it deletes the team row, so it waits for every writer already
-holding it and keeps later ones out. It writes nothing to the team row, so no MultiXact. `CallRecord` keeps its foreign key for that reason: the audit queue writes it
-from memory after the call, holding no lock on anything of the team's, so without the constraint a
-row with the caller's email, tags and error evidence could land after the team is gone.
+holding it and keeps later ones out. It writes nothing to the team row, so no MultiXact. `CallRecord` (0140) is the
+exception: the audit queue writes it from memory after the call, in batches of many teams' rows,
+holding nothing of the team's. Its writer holds the guard shared of every team in the batch
+without waiting (`pg_try_advisory_xact_lock_shared`) and leaves out the rows of a team whose guard
+it cannot get (a deletion holds or waits for it) or that is gone, so no row with the caller's
+email, tags and error evidence lands after the team. Its foreign key had made each batch
+share-lock every team it named until it committed; once MultiXact contention slowed each check,
+a batch held the busiest teams' rows share-locked for minutes, feeding the contention.
 
 Each drop takes ACCESS EXCLUSIVE on the child table and on `org`, bounded by the revision's own
 `SET LOCAL lock_timeout`; a timeout leaves the earlier drops applied (rolling back from there:

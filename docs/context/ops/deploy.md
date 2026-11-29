@@ -643,6 +643,9 @@ name a version on a channel only once its copy is there.
 through the background pool. `_MAX_PENDING` bounds queued rows, so overload sheds audit instead of
 growing memory. A rejected batch retries row by row; unknown model fields are dropped with an error
 log rather than discarding the record.
+A batch holds each named team's guard shared and leaves out the rows of a team that is gone or
+being deleted ([data-model](../architecture/data-model.md), "Call-path tables have no foreign key
+to `org`").
 
 Archive recording has independent task-count and byte limits (`_MAX_PENDING_BYTES` for database
 writes, `archive_r2_max_pending_bytes` for object-store work). These are admission budgets, not an
