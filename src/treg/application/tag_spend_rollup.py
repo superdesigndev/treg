@@ -9,7 +9,8 @@ is closed once it ended `SKEW` (an allowance for an app host's clock against the
 that instant, so a transaction that begins after the instant stamps at or after the closed days'
 end; and the run waits, up to `WAIT_S`, until every client transaction that began before the
 instant has ended (`pg_stat_activity`), rolling nothing while one is still open. The cron host's own
-clock decides nothing. The day is then read in `CHUNK` slices, each its own short
+clock decides nothing. A session the run's role cannot see (no `pg_read_all_stats`) cannot be
+proved closed, so it counts as open. The day is then read in `CHUNK` slices, each its own short
 read, and written in one transaction that also moves the cursor, so a cap read sees a day either
 wholly here or wholly in `TagSpend`. The first run starts at the first day of the current month.
 
@@ -38,11 +39,13 @@ WAIT_S = 30.0
 CHUNK = timedelta(hours=1)
 RECHECK_DAYS = 2
 log = logging.getLogger("treg.ledger")
-# Transactions of other client sessions of this database that began before :t0. Money writers
-# connect with the app's own role, whose sessions this one can always see.
+# Transactions of other client sessions of this database that began before :t0. PostgreSQL shows a
+# session of another role to a role without pg_read_all_stats with every column but its ids NULL,
+# backend_type included: such a session counts, since nothing shows its transaction has ended.
 _OPEN_BEFORE = text(
     "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
-    "AND backend_type = 'client backend' AND pid <> pg_backend_pid() AND xact_start < :t0")
+    "AND pid <> pg_backend_pid() AND (backend_type IS NULL OR "
+    "(backend_type = 'client backend' AND xact_start < :t0))")
 
 
 async def database_now(session_factory) -> datetime:

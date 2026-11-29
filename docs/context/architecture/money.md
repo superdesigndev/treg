@@ -2094,8 +2094,11 @@ is closed once it ended `SKEW` (ten minutes, an allowance for an app host's cloc
 database's) before `t0`, so a transaction that begins after `t0` stamps at or after the end of every
 closed day. The worker then waits up to `WAIT_S` until every client transaction of the database
 that began before `t0` has ended (`pg_stat_activity`), and rolls nothing on this run while one is
-still open (`waiting` in its output, and a warning). A long transaction anywhere on the database
-therefore only delays the rollup; the cap meanwhile reads those days from `TagSpend`.
+still open (`waiting` in its output, and a warning). PostgreSQL shows another role's session to a
+role without `pg_read_all_stats` with its type and transaction start NULL; such a session counts as
+open, so the worker's role must see every session (superuser or `pg_read_all_stats`) or it never
+rolls a day. A long transaction anywhere on the database therefore only delays the rollup; the cap
+meanwhile reads those days from `TagSpend`.
 
 The worker then reads the day in hour slices over `TagSpend.created_at`, each its own short read,
 and replaces the day's rows and moves the cursor in one transaction holding the cursor row, so

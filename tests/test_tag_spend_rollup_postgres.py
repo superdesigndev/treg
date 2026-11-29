@@ -192,3 +192,34 @@ async def test_a_settle_stamps_its_tag_rows_after_its_transaction_began(postgres
         stamp = (await db.execute(select(TagSpend.created_at).where(TagSpend.hold_id == call_id))).scalar_one()
         await db.commit()
     assert stamp >= began
+
+
+async def test_a_transaction_the_rollups_role_cannot_see_counts_as_open(postgres):
+    """PostgreSQL hides another role's session from a role without pg_read_all_stats; nothing then
+    shows that its transaction ended, so the wait must not read it as closed."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    url = session_maker.kw["bind"].url
+    suffix = uuid4().hex[:8]
+    roles = (f"treg_fence_watcher_{suffix}", f"treg_fence_writer_{suffix}")
+    async with session_maker() as db:
+        for role in roles:
+            await db.execute(text(f"CREATE ROLE {role} LOGIN PASSWORD 'fence'"))
+            await db.execute(text(f'GRANT CONNECT ON DATABASE "{url.database}" TO {role}'))
+        await db.commit()
+    watcher, writer = (create_async_engine(url.set(username=role, password="fence")) for role in roles)
+    try:
+        async with writer.connect() as conn:
+            await conn.execute(text("SELECT 1"))  # a transaction open since before the run
+            factory = async_sessionmaker(watcher, expire_on_commit=False)
+            t0 = await rollup.database_now(factory)
+            assert await rollup.open_writers(factory, t0, wait_s=0) >= 1
+            await conn.rollback()
+    finally:
+        await watcher.dispose()
+        await writer.dispose()
+        async with session_maker() as db:
+            for role in roles:
+                await db.execute(text(f'REVOKE CONNECT ON DATABASE "{url.database}" FROM {role}'))
+                await db.execute(text(f"DROP ROLE {role}"))
+            await db.commit()
