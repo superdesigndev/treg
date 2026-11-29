@@ -359,8 +359,8 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
                 # From the LEDGER's tag rows, never CallRecord: audit rows are shed under load, so a
                 # count cap would let a burst through exactly when it matters - and CallRecord only
                 # carries the PRIMARY dimension, so a cap on any other declared key would never fire.
-                used = await ledger.tag_calls_since(
-                    db, caller.org_id, dim, val, _day_start_utc())
+                used = await _tag_usage(ledger.tag_calls_since, db, caller, dim, val,
+                                        _day_start_utc())
                 if used >= row.calls_per_day:
                     raise ReservationFailed("tag_call_cap_reached", status_code=429, detail={
                         "error": "tag_call_cap_reached", "dim": dim, "val": val,
@@ -372,7 +372,7 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
                                    (row.monthly_cap_micro, _month_start_utc(), "month")):
             if cap is None:
                 continue
-            spent = await ledger.tag_spent_since(db, caller.org_id, dim, val, since)
+            spent = await _tag_usage(ledger.tag_spent_since, db, caller, dim, val, since)
             if spent + add_micro > cap:
                 # Deliberately NOT the org-level 402/429 shape: that one carries the team's balance and
                 # a top-up link, and this response is the one a builder renders to their own end user.
@@ -384,6 +384,18 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
                                 f"(${ledger.usd(spent):g} of ${ledger.usd(cap):g})"),
                 })
     return limited
+
+
+async def _tag_usage(read, db: AsyncSession, caller: Caller, dim: str, val: str,
+                     since: datetime) -> int:
+    try:
+        return await read(db, caller.org_id, dim, val, since)
+    except Exception as exc:  # cannot verify a ceiling => do not spend
+        raise _limit_check_unavailable("tag_budget", "tag_budget_unavailable",
+                                       caller.org_id, exc, subject=f"dim={dim}", detail={
+            "error": "tag_budget_unavailable", "dim": dim, "val": val,
+            "message": "cannot verify this budget right now — retry shortly",
+        }) from exc
 
 
 def _limits(row: TagBudget) -> bool:

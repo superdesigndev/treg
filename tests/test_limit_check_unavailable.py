@@ -38,13 +38,13 @@ async def _cap_the_team(org_id: int) -> None:
         await db.commit()
 
 
-async def _tag_budget(clients: AsyncClient, org_id: int) -> None:
+async def _tag_budget(clients: AsyncClient, org_id: int, budget: dict) -> None:
     async with session_maker() as db:
         org = await db.get(Org, org_id)
         org.budget_dims = ["customer"]
         await db.commit()
     r = await clients.put(f"/orgs/{org_id}/budgets/customer/cust_A",
-                          json={"daily_cap_micro": 1_000_000})
+                          json=budget)
     assert r.status_code == 200, r.text
 
 
@@ -59,6 +59,8 @@ async def _member_cap(clients: AsyncClient, org_id: int) -> str:
     ("platform_daily_cap", "platform_cap_unavailable"),
     ("member_spend_cap", "member_spend_cap_unavailable"),
     ("tag_budget", "tag_budget_unavailable"),
+    ("tag_spend_read", "tag_budget_unavailable"),
+    ("tag_calls_read", "tag_budget_unavailable"),
 ])
 async def test_a_pool_timeout_in_a_limit_check_is_a_503_not_a_cap(
         clients, platform_on, monkeypatch, caplog, check, kind):
@@ -71,9 +73,16 @@ async def test_a_pool_timeout_in_a_limit_check_is_a_503_not_a_cap(
         headers["X-Treg-Token"] = await _member_cap(clients, org_id)
         monkeypatch.setattr(ledger, "member_spent_since", _boom)
     else:
-        await _tag_budget(clients, org_id)
+        budget = ({"calls_per_day": 5} if check == "tag_calls_read"
+                  else {"daily_cap_micro": 1_000_000})
+        await _tag_budget(clients, org_id, budget)
         headers["X-Treg-Meta"] = "customer=cust_A"
-        monkeypatch.setattr(call_reserve, "_resolve_tag_budget", _boom)
+        if check == "tag_budget":
+            monkeypatch.setattr(call_reserve, "_resolve_tag_budget", _boom)
+        elif check == "tag_spend_read":
+            monkeypatch.setattr(ledger, "tag_spent_since", _boom)
+        else:
+            monkeypatch.setattr(ledger, "tag_calls_since", _boom)
     async with session_maker() as db:
         before = await ledger.balance_of(db, org_id)
 
@@ -87,7 +96,8 @@ async def test_a_pool_timeout_in_a_limit_check_is_a_503_not_a_cap(
     lines = [rec.getMessage() for rec in caplog.records
              if rec.getMessage().startswith("limit_check_unavailable ")]
     assert len(lines) == 1
-    assert f"check={check} org_id={org_id}" in lines[0] and "cause=db_busy" in lines[0]
+    logged = "tag_budget" if check.startswith("tag_") else check
+    assert f"check={logged} org_id={org_id}" in lines[0] and "cause=db_busy" in lines[0]
     async with session_maker() as db:
         assert await ledger.balance_of(db, org_id) == before, "nothing was reserved"
     await audit.drain()
