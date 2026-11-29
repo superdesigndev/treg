@@ -821,3 +821,104 @@ async def test_folds_racing_recordings_charge_every_call_once(org_id):
         assert [h.amount_micro for h in await ledger.open_holds_of(db, org_id)] == [98_000]
     assert await _invariant(org_id) == GRANT - 100_000
     assert await _daily_counter_agrees(org_id) == 100_000
+
+
+async def test_a_fold_corrects_the_entries_and_tag_rows_of_charges_the_blocks_fall_short_of(org_id):
+    """A fold writes its entries as if the blocks cover every charge, then draws them: a charge
+    the blocks fall short of ends with the entry and tag rows of what was drawn."""
+    from treg.models import TagSpend
+
+    async with session_maker() as db:
+        await allowance.record_charges(db, [
+            allowance.Charge(f"call-{index}", org_id, "e.metered", cost,
+                             meta={"tags": {"customer": "c-1"}})
+            for index, cost in enumerate((GRANT - 100, 300, 200))])
+        await db.commit()
+    async with session_maker() as db:
+        folded = await allowance.fold_charges_in_transaction(db, org_id)
+        await db.commit()
+    assert folded.charged_micro == GRANT + 400 and folded.consumed_micro == GRANT
+    settles = await _settles(org_id)
+    assert [settles[f"call-{i}"].amount_micro for i in range(3)] == [-(GRANT - 100), -100, 0]
+    assert [settles[f"call-{i}"].meta["block_shortfall_micro"] for i in range(3)] == [0, 200, 200]
+    assert [settles[f"call-{i}"].meta["consumed_micro"] for i in range(3)] == [GRANT - 100, 100, 0]
+    async with session_maker() as db:
+        tags = {row.hold_id: row.amount_micro for row in (await db.execute(
+            select(TagSpend).where(TagSpend.org_id == org_id))).scalars()}
+    assert tags == {"call-0": GRANT - 100, "call-1": 100, "call-2": 0}
+    assert await _invariant(org_id) == 0
+
+
+@postgres_only
+async def test_a_fold_writes_its_entries_before_it_locks_the_teams_money(org_id):
+    """The insert of a batch's entries is most of a fold's time. It comes after the hold guard
+    and the claim, and before the hold row and the blocks are locked, so another
+    money writer of the team waits for none of it."""
+    from sqlalchemy import event
+
+    await _open(org_id, 10_000)
+    await _record(org_id, 100, 200)
+    statements: list[str] = []
+    engine = session_maker.kw["bind"].sync_engine
+
+    def seen(conn, cursor, statement, *args):
+        statements.append(" ".join(statement.split()))
+
+    event.listen(engine, "before_cursor_execute", seen)
+    try:
+        async with session_maker() as db:
+            await allowance.fold_charges_in_transaction(db, org_id)
+            await db.commit()
+    finally:
+        event.remove(engine, "before_cursor_execute", seen)
+
+    def first(*needles: str) -> int:
+        found = [i for i, s in enumerate(statements) if all(n in s for n in needles)]
+        assert found, (needles, statements)
+        return found[0]
+
+    guard, claim = first("pg_advisory_xact_lock_shared"), first("DELETE FROM callcharge")
+    journal = first("INSERT INTO ledgerentry")
+    locks = [first("FROM hold", "FOR NO KEY UPDATE"), first("FROM creditblock", "FOR UPDATE")]
+    assert guard < claim < journal < min(locks), statements
+    assert "SKIP LOCKED" in statements[claim]
+
+
+@postgres_only
+async def test_folds_of_one_team_claim_different_charges_and_apply_each_once(org_id):
+    """Folds of one team side by side: each claims rows no other has claimed, writes its
+    entries without waiting, and waits only to apply them. Every charge is settled once."""
+    from sqlalchemy import text
+
+    await _open(org_id, 100_000)
+    await _record(org_id, *([10] * 30))
+    first, second, watch = session_maker(), session_maker(), session_maker()
+    try:
+        one = await allowance.fold_charges_in_transaction(first, org_id, limit=20)
+        pid = (await second.execute(text("select pg_backend_pid()"))).scalar()
+        other = asyncio.create_task(allowance.fold_charges_in_transaction(second, org_id, limit=20))
+        waiting = None
+        for _ in range(200):
+            waiting = (await watch.execute(text(
+                "select wait_event_type, left(query, 200) from pg_stat_activity where pid = :pid"),
+                {"pid": pid})).first()
+            await watch.rollback()
+            if other.done() or (waiting and waiting[0] == "Lock"):
+                break
+            await asyncio.sleep(0.02)
+        assert not other.done() and waiting[0] == "Lock", waiting
+        assert "FROM hold" in waiting[1], "the second fold waits for the first on the hold row"
+        await first.commit()
+        two = await asyncio.wait_for(other, 5)
+        await second.commit()
+    finally:
+        for db in (first, second, watch):
+            await db.close()
+    assert (one.calls, two.calls) == (20, 10)
+    settled = [entry.call_id for entry in (await _settles(org_id)).values()]
+    assert len(settled) == len(set(settled)) == 30
+    async with session_maker() as db:
+        assert (await db.execute(select(CallCharge))).first() is None
+        assert (await db.get(Hold, allowance.allowance_id(org_id))).amount_micro == 100_000 - 300
+    assert await _invariant(org_id) == GRANT - 100_000
+    assert await _daily_counter_agrees(org_id) == 100_000

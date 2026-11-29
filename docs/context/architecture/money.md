@@ -143,10 +143,22 @@ until the transaction that applies it to the blocks deletes it. `allowance.recor
 (`domain/money/allowance.py`) queues a batch in one statement, applies the margin (a call whose
 real cost was never learned is charged what it set aside, as at `settle`), and skips a `call_id`
 already queued. `allowance.fold_charges_in_transaction` applies up to a batch of one
-team's queued rows: it locks the team's allowance hold, deletes the rows it claims, draws each
-charge from the blocks in the usual order, and writes that call's `settle` entry stamped with the
-fold's instant (not the call's, so a reader that pages the ledger by time never has a row appear
-behind its cursor). What the calls set aside comes out of the allowance hold; their overruns, and what the hold
+team's queued rows: it deletes the rows it claims, writes each call's `settle` entry stamped with
+the fold's instant (not the call's, so a reader that pages the ledger by time never has a row
+appear behind its cursor), then locks the team's allowance hold and blocks and draws each charge
+from the blocks in the usual order. The journal comes first because writing it is most of a
+fold's time: the batch's entries go into `ledgerentry`, whose primary key and `call_id` index are
+keyed by random ids, so the insert reads index pages a row at a time, and nothing waits for it,
+since it locks nothing another money writer of the team takes. Each entry is written as if the
+blocks cover all of its charge; the few a shortfall leaves drawing less (and their tag rows) are
+corrected under the locks, before the commit, so no reader ever sees the first figure. A claim
+passes over rows another transaction has claimed (`FOR UPDATE SKIP LOCKED`), so folds of one team
+take different rows and run side by side, each waiting for the others only for the short apply
+under the hold's row lock; no claimer waits on a claimed row, so none can wait on one while
+holding the hold row another claimer waits for. The fold holds the team's hold guard shared from
+its first statement, so a team's deletion and a close that deletes the hold, which take it
+exclusive before anything else of the team, wait for the fold to commit rather than lock a row
+it goes on to need. What the calls set aside comes out of the allowance hold; their overruns, and what the hold
 cannot cover, come straight out of the balance, as an overrun does at `settle`. A charge names
 the hold its call set money aside from (`callcharge.hold_created_at`, revision 0111), and only
 that hold pays for it: a charge written late, after its hold was closed and another opened,
@@ -155,10 +167,11 @@ admitted. The balance gate of `reserve` and the daily figure count such a charge
 before it is applied (`_charge_parts`). A charge can also land after its team was deleted.
 It is then nobody's (`allowance.team_exists`): the charge writer neither queues it nor
 writes its paid-question mark, and a fold drops one already queued (`Folded.orphaned`, logged)
-instead of writing a ledger entry for a team that is not there. The fold's check holds the
-team's guard shared (`infra/team_guard.py`, after the blocks, the order a deletion takes them), so
-a deletion in progress either waits for the fold's rows and deletes them or makes the fold find no
-team: `ledgerentry` and `tagspend` have no foreign key to stop such rows
+instead of writing a ledger entry for a team that is not there. The fold's hold guard, taken
+first, already orders it before or after a deletion; its check also holds the team's guard shared
+(`infra/team_guard.py`, after the blocks, the order a deletion takes them), and a fold that finds
+no team there deletes the entries it wrote, so a deletion in progress either waits for the fold's
+rows and deletes them or makes the fold find no team: `ledgerentry` and `tagspend` have no foreign key to stop such rows
 ([data-model](data-model.md)). The guard is an advisory lock, not a lock on the team row, so it
 writes no MultiXact beside the team's balance writes. A team's deletion also
 retires its counter in the shared store, which admits calls by the team's number alone. If
@@ -627,8 +640,9 @@ past the bound do not make every new team scan them.
   ([data-model](data-model.md), "Call-path tables have no foreign key to `org`"). The row lock
   went in a release of its own, after every closer took the guard: a writer that reads plainly
   does not wait for a close that holds only the row lock. A fold and a refill only update the
-  row and take the lock an update takes (NO KEY UPDATE); they take no guard, so they neither
-  wait for charge writers nor are waited for. Under a steady stream of
+  row and take the lock an update takes (NO KEY UPDATE). A refill takes no guard; a fold holds
+  it shared, as a writer does, so neither waits for charge writers nor is waited for by them,
+  and only a deleter of the hold waits for a fold. Under a steady stream of
   charge writes a fold that had to wait for writers would wait for a gap between them, holding
   its connection. What the write reads is the hold's creation instant, which no update changes.
   On SQLite, which has no row or advisory locks and begins a transaction only at its first
