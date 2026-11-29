@@ -381,3 +381,42 @@ async def test_the_reaper_settling_an_overflow_call_records_its_spend(clients, p
         assert await overflow_spend.spent_today(db, "agg-test") == 450
     holds, entries, _ = await _state(org_id)
     assert holds == [] and [(k, c) for k, c, _ in entries] == [("settle", call_id)]
+
+
+async def test_a_retry_cancelled_while_its_session_closes_still_hands_over_the_freeze(
+    clients, platform_on, monkeypatch,
+):
+    """The freeze is owed from the commit on: a cancel during the session's cleanup must not lose
+    it, since the requeued close finds its hold gone."""
+    from contextlib import asynccontextmanager
+
+    from treg.infra import money_session as money_session_module
+
+    org_id, _ = await _org(clients)
+    async with session_maker() as db:
+        call_id = await ledger.reserve(db, org_id, "e.over", 500)
+    frozen: list[int] = []
+
+    async def overran(db, org, charged, reserved):
+        return charged > reserved
+
+    monkeypatch.setattr(settle_retry.allowance_runtime, "overran", overran)
+    monkeypatch.setattr(settle_retry.allowance_runtime, "freeze",
+                        lambda org: frozen.append(org))
+    real = money_session_module.money_session
+
+    @asynccontextmanager
+    async def cancelled_on_close(session):
+        async with real(session) as db:
+            yield db
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(settle_retry, "money_session", cancelled_on_close)
+    item = settle_retry.Retry(
+        closes=[ledger.HoldClose(call_id, True, 900, "", {"provider": "p"})],
+        payer_org_ids=[org_id], reserved_micro=[500], archive_uses=[None], what="e.over")
+    with pytest.raises(asyncio.CancelledError):
+        await settle_retry._attempt(item)
+    assert frozen == [org_id]
+    holds, entries, _ = await _state(org_id)
+    assert holds == [] and [(k, c) for k, c, _ in entries] == [("settle", call_id)]

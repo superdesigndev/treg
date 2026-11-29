@@ -180,7 +180,10 @@ async def _attempt(item: Retry) -> None:
             if org_id is not None and amount is not None
             and await allowance_runtime.overran(db, org_id, amount, reserved)})
         await db.commit()
-    for tried in [allowance_runtime.freeze(org_id) for org_id in overran]:
+        # Handed over before the session's cleanup is awaited: a cancel there would requeue a
+        # close whose next attempt finds the hold gone and owes no freeze.
+        frozen = [allowance_runtime.freeze(org_id) for org_id in overran]
+    for tried in frozen:
         if tried is not None:
             await asyncio.shield(tried)
     for close, amount in zip(item.closes, amounts):
