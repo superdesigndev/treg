@@ -580,6 +580,8 @@ child. Settlement does not: a child that would charge appends a `DeferredSettle`
 provider-reported zero releases at once so it never blocks the next child's reserve. The parent
 closes every child hold exactly once with `settle.close_deferred(charge=...)`: settle each billable
 child as its own settle would have, or release all because a failed routed call charges nothing.
+Like a single call's settle, a close that fails on a deadlock, a statement timeout or a busy
+pool (nothing written) runs once more in a fresh transaction after a short pause.
 A crash before that leaves holds to the reaper, which releases in the caller's favor, and takes
 in the team's allowance hold until it is closed.
 `route.child_outcome` reads each child's answer and is shared with
