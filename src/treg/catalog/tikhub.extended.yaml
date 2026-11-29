@@ -18931,12 +18931,13 @@ endpoints:
         type: string
         required: false
         note: Sort by other preferences
+  miss: {when: {any: [{path: response.data.user_list, op: absent}, {path: response.data.user_list, op: empty}]}}
   test_request:
     queryParams:
-      keyword: Cat
+      keyword: cat
       offset: 0
-      count: 5
-  verified: '2026-07-28'
+      count: 1
+  verified: '2026-11-29'
   added: '2026-07-28'
   example_response: examples/tikhub.x.tiktok-app-v3-fetch-user-search-result.json
   capability: tiktok.search.users
