@@ -520,7 +520,9 @@ already-credited payment); it queues up to `_MAX_PENDING` and one flusher micro-
 the archive settings that change what a call does) so an analysis can be bounded to one version or
 configuration. It drains last in the lifespan, after `audit.drain()` and `archive.drain()`, because
 those report their losses into it. Server events never carry URLs, search data, bodies or amounts
-beyond their declared fields; `funnel_surface` accepts only fixed names.
+beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_called`'s
+`failure_kind` is likewise a fixed failure name, never the refusal's detail
+([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
 class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`
