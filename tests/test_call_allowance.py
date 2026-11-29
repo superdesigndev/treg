@@ -2533,6 +2533,41 @@ async def test_a_call_reads_its_entry_once_per_batch_and_once_at_the_end(org_id,
     assert len(reads) == 3 + 1
 
 
+async def test_a_call_whose_batch_came_back_short_reads_the_entry_a_background_fold_commits(
+        org_id, store, monkeypatch):
+    """The call's batch is short and misses its charge: a background fold had claimed that row
+    and commits it a moment later, inside the call's deadline. The call answers with what the
+    ledger took (the blocks fall short of the charge), not with the charge."""
+    charge = GRANT + 500
+    async with session_maker() as db:
+        await allowance.record_charges(db, [
+            allowance.Charge("owned", org_id, "e", charge, reserved_micro=0)])
+        await db.commit()
+    fold, real = allowance.fold_charges_in_transaction, runtime._fold_beside
+    background: list[asyncio.Task] = []
+
+    async def claims_nothing(db, team, **kwargs):  # the background fold holds the row
+        return allowance.Folded()
+
+    async def background_fold():
+        await asyncio.sleep(0.2)
+        async with session_maker() as db:
+            await fold(db, org_id)
+            await db.commit()
+
+    async def short_beside_a_background_fold(*args):
+        background.append(asyncio.create_task(background_fold()))
+        return await real(*args)
+
+    monkeypatch.setattr(allowance, "fold_charges_in_transaction", claims_nothing)
+    monkeypatch.setattr(runtime, "_fold_beside", short_beside_a_background_fold)
+    answered = await runtime._settled(org_id, "owned", charge)
+    await asyncio.gather(*background)
+    async with session_maker() as db:
+        settled = await allowance.settled_micro(db, org_id, "owned")
+    assert settled < charge and answered == settled
+
+
 async def test_a_call_keeps_time_to_read_an_entry_another_process_wrote(org_id, store, monkeypatch):
     """The first batch misses the call's charge. Another process then settles it, and the next
     lease takes nearly the whole deadline to come. The call still reads its entry in the time
