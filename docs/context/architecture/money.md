@@ -1590,8 +1590,11 @@ in the last hour and the hour before, and names the guard `attempt_auto_topup` w
 per hour, monthly cap, or none). A team counts as new while the hour before stayed under the
 reporting floor. Each line carries the team, its owner's email, that setting with the team's
 own numbers, the hour's settled spend, and refusals times the hour's mean settled price, an upper
-bound because agents retry. A team is posted to `TREG_OPS_SLACK_WEBHOOK_URL` on the hour it starts
-being refused (under the floor the hour before) and, while it stays refused, once a day at `--digest-hour`.
+bound because agents retry. Only a team whose auto top-up is held against its wish is posted (a
+declined card, a limit, or treg switching it off): one that switched it off itself, or never turned it
+on and pays by hand, chose that and appears only in the JSON report (`chosen_by_team`). A posted team
+goes to `TREG_OPS_SLACK_WEBHOOK_URL` on the hour it starts being refused (under the floor the hour
+before) and, while it stays refused, once a day at `--digest-hour`.
 It pages the candidates by id and reads the replica when one is configured, one short transaction
 per team under a statement timeout, and changes no setting; the counts inherit the audit table's loss. A team above its
 threshold but below one call's price (`above_threshold`) is refused without a refill and is not
