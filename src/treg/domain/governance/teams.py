@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlmodel import select
 
-from ...infra import kv
+from ...infra import kv, team_guard
 from ...models import (
     AgentPayer,
     AgentPayment,
@@ -609,6 +609,9 @@ async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
     # the FK walk in the guard test never sees these rows; they are the team's all the same. A
     # deletion that should also clear the object store runs `archive_erasure.erase_org` first.
     await erase_archive_rows(db, org.id)
+    # Waits for every writer holding the team's guard (a fold past its team check) and keeps new
+    # ones out, so the last pass below takes what they wrote.
+    await team_guard.exclusive(db, org.id)
     await db.delete(org)
     await db.flush()
     # PostgreSQL's DELETE of the team row waits for every transaction that updated it (a reserve,

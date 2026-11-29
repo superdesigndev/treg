@@ -216,10 +216,10 @@ async def test_a_charge_queued_after_the_deletion_read_the_queue_leaves_nothing_
     await asyncio.wait_for(deletion, 10)
     event.remove(engine, "before_cursor_execute", seen)
     if team_lock:
-        # The fold shares the team row with balance writes (FOR NO KEY UPDATE) instead of
-        # queueing behind them.
-        on_team = [s for s in statements if "FROM org" in s and " FOR " in s]
-        assert on_team and all(s.rstrip().endswith("FOR KEY SHARE") for s in on_team), on_team
+        # The fold takes the team's guard and no lock on the team row: a row lock there beside
+        # the balance writes would make PostgreSQL write a MultiXact.
+        assert any("pg_advisory_xact_lock_shared" in s for s in statements), statements
+        assert not [s for s in statements if "FROM org" in s and " FOR " in s], statements
 
     async with session_maker() as db:
         left = [(await db.execute(select(func.count()).select_from(model)
