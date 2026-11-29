@@ -34,6 +34,7 @@ from .application.call import service as call_service
 from .caller_metadata import _client_of
 from .config import get_settings
 from .domain.catalog import store as catalog_store
+from .infra import team_guard
 from .infra.db import get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
 from .domain.governance.teams import _unique_slug
@@ -536,6 +537,10 @@ async def _grant_audit(db: AsyncSession, caller: Caller, tool_name: str, method:
                        status: int, client: str = "") -> int:
     """A SYNCHRONOUS audit row (unlike record_call): the grant returns its audit id so the
     run-report can prove it follows a real grant. One insert; this is not the hot proxy path."""
+    # `callrecord` has no foreign key to `org` (data-model.md): the guard keeps a team's deletion
+    # from leaving this row behind.
+    if not await team_guard.share_if_there(db, caller.org_id):
+        raise HTTPException(404, "team not found")
     rec = CallRecord(org_id=caller.org_id, user_email=caller.email, tool_name=tool_name,
                      method=method, path=path[:500], status_code=status, kind="local_run",
                      client=client, tags=dict(caller.membership.pinned_tags or {}) or None,

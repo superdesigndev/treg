@@ -314,3 +314,30 @@ async def test_an_audit_batch_committed_while_its_team_is_deleted_goes_with_the_
     assert await asyncio.wait_for(batch, 10)
     await asyncio.wait_for(deletion, 10)
     assert await _call_records(org_id) == (0 if sweep else 1)
+
+
+async def test_a_single_audit_row_waits_for_a_deletion_and_finds_no_team(postgres):
+    """The synchronous writers (`/agents/checkin`, a local run's grant) ask the guard first."""
+    from treg.infra import team_guard
+
+    org_id = await _team()
+    async with session_maker() as db:
+        assert await team_guard.share_if_there(db, org_id)
+
+    async def delete_team() -> None:
+        async with session_maker() as db:
+            await teams.cascade_delete_org(await db.get(Org, org_id), db)
+            started.set()
+            await go_on.wait()
+            await db.commit()
+
+    started, go_on = asyncio.Event(), asyncio.Event()
+    deletion = asyncio.create_task(delete_team())
+    await asyncio.wait_for(started.wait(), 5)
+    async with session_maker() as db:
+        writer = asyncio.create_task(team_guard.share_if_there(db, org_id))
+        await asyncio.sleep(0.2)
+        assert not writer.done(), "the writer waits for the deletion's guard"
+        go_on.set()
+        assert await asyncio.wait_for(writer, 5) is False
+    await deletion

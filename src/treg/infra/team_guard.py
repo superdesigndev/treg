@@ -36,6 +36,13 @@ async def share(db: AsyncSession, org_id: int) -> None:
         await db.execute(select(func.pg_advisory_xact_lock_shared(TEAM_GUARD, org_id)))
 
 
+async def share_if_there(db: AsyncSession, org_id: int) -> bool:
+    """`share`, then whether the team still exists: what a writer of one team's row asks before
+    the insert a foreign key would otherwise have rejected."""
+    await share(db, org_id)
+    return (await db.execute(text("SELECT 1 FROM org WHERE id = :id"), {"id": org_id})).first() is not None
+
+
 async def try_share(db: AsyncSession, org_ids: Iterable[int]) -> set[int]:
     """Hold the guard shared of each team that no deletion holds or waits for, without waiting,
     until this transaction ends. Returns the teams whose guard this transaction now holds."""

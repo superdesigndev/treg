@@ -274,7 +274,9 @@ exception: the audit queue writes it from memory after the call, in batches of m
 holding nothing of the team's. Its writer holds the guard shared of every team in the batch
 without waiting (`pg_try_advisory_xact_lock_shared`) and leaves out the rows of a team whose guard
 it cannot get (a deletion holds or waits for it) or that is gone, so no row with the caller's
-email, tags and error evidence lands after the team. Its foreign key had made each batch
+email, tags and error evidence lands after the team. The two synchronous writers (`/agents/checkin`,
+a local run's grant) hold the guard shared, waiting, and answer 404 once the team is gone
+(`team_guard.share_if_there`). Its foreign key had made each batch
 share-lock every team it named until it committed; once MultiXact contention slowed each check,
 a batch held the busiest teams' rows share-locked for minutes, feeding the contention.
 
