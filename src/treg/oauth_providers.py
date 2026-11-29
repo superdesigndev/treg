@@ -4310,6 +4310,27 @@ FINANCIALDATASETS = OAuthProvider(
 )
 
 
+# Keyless: the free /x402 routes (daily and weekly crowd score, a sample setup, the price list)
+# answer without any credential, capped at 50 calls a day per IP. Rows are `platform_auth:
+# anonymous`. The paid routes are x402 pay-per-call and the /v1 routes need a B2B plan key; neither
+# is listed.
+CROWDWISDOMTRADING = OAuthProvider(
+    service="crowdwisdomtrading",
+    display_name="CrowdWisdom Trading",
+    auth_kind="public",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary=(
+        "Pro-trader crowd sentiment for stocks, ETFs, crypto, futures, indices and FX: a daily and "
+        "weekly score from -100 to +100 with the number of traders behind it. Free, no key."
+    ),
+    base_url="https://api.crowdwisdomtrading.com",
+    docs_url="https://www.crowdwisdomtrading.com/x402",
+)
+
+
 # Alpha Vantage is DELIBERATELY absent. Its API serves real quote data to a garbage key (bogus
 # key -> HTTP 200 with the IBM quote; even premium endpoints answer 200 with an upsell note), so a
 # pasted key can never be validated at connect - the ScrapeCreators rule:
@@ -4652,7 +4673,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, CROWDWISDOMTRADING,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
