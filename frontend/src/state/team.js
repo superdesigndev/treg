@@ -1,5 +1,7 @@
 import { storageSet, storageRemove } from './storage.js'
 
+export const CREATE_ORG_TIMEOUT_MS=20000
+
 export default {
     async joinByCode(){ const code=(this.joinCode||'').trim(); if(!code){ this.joinErr='Enter the invite code.'; return; } this.joinBusy=true; this.joinErr='';
       try{ const r=await this.api('/invites/accept',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code, email:this.me})});
@@ -7,12 +9,22 @@ export default {
       catch(e){ this.joinErr = e.status===404?'Invalid or already-used code.':(e.status===403?'That code is for a different email.':(e.status===409?'You are already a member.':('Join failed: '+(e.detail||e.status)))); }
       finally{ this.joinBusy=false; } },
 async createOrg(){ const name=(this.newOrgName||'').trim(); if(!name){ this.orgErr='Enter a team name.'; return; } this.orgBusy=true; this.orgErr='';
-      try{ const o=await this.api('/orgs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name})});
+      // The server saves the team before it answers, so a request that hangs or drops may still have
+      // made it. Give up waiting after CREATE_ORG_TIMEOUT_MS, then look for the team before saying it
+      // failed: a second click must not make a second team (#2146).
+      const known=new Set((this.myOrgs||[]).map(o=>o.slug));
+      const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(), CREATE_ORG_TIMEOUT_MS);
+      try{ const o=await this.api('/orgs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name}),signal:ctl.signal});
         // Token mode has no session - persist the new org's token (returned once) or switchOrg would
         // pop the "paste a token" modal for a token we just discarded.
         if(!this.sessionMode && o.token){ this.cfg.orgs[o.org]={token:o.token, role:o.role, name:o.name, org_id:o.org_id}; this.save(); }
         this.newOrg=false; this.newOrgName=''; await this.loadAll(); this.switchOrg({slug:o.org}); }
-      catch(e){ this.orgErr='Could not create: '+(e.detail||e.status); } finally{ this.orgBusy=false; } },
+      catch(e){
+        if(e?.status===undefined){  // no answer (timeout or network), not a refusal
+          const made=this.sessionMode ? await this.api('/orgs').then(list=>list.find(x=>!known.has(x.slug) && x.name===name)).catch(()=>null) : null;
+          if(made){ this.newOrg=false; this.newOrgName=''; await this.loadAll(); this.switchOrg({slug:made.slug}); return; }
+          this.orgErr='The server did not answer. Check the team picker before you try again: the team may already exist.'; return; }
+        this.orgErr='Could not create: '+(e.detail||e.status); } finally{ clearTimeout(timer); this.orgBusy=false; } },
 async loadOrgAdmin(){ this.orgMembers=[]; this.orgMembersLoaded=false; this.orgInvites=[]; this.lastInvite=null;
       // '#billing' is where a 402 sends everyone, but only admins can add funds: a member who lands
       // there is told whom to ask instead of meeting a tab that is not theirs.
