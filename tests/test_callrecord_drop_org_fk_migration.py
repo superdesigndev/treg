@@ -54,3 +54,21 @@ async def test_upgrade_takes_no_lock_when_the_constraint_is_already_gone(postgre
         await holder.execute(sa.text("LOCK TABLE callrecord IN ROW EXCLUSIVE MODE"))
         await _apply("upgrade")
         await holder.rollback()
+
+
+@pytest.mark.parametrize("direction, expected", [
+    ("upgrade", "IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'callrecord_org_id_fkey'"),
+    ("downgrade", "ADD CONSTRAINT callrecord_org_id_fkey FOREIGN KEY(org_id) REFERENCES org (id) NOT VALID"),
+])
+def test_offline_sql_renders_the_conditional_drop(direction, expected):
+    """`alembic upgrade 0139:0140 --sql` has no database to ask: the check is in the SQL."""
+    import io
+
+    buffer = io.StringIO()
+    context = MigrationContext.configure(dialect_name="postgresql",
+                                         opts={"as_sql": True, "output_buffer": buffer})
+    with Operations.context(context):
+        getattr(migration, direction)()
+    sql = buffer.getvalue()
+    assert expected in sql, sql
+    assert "lock_timeout" not in sql, "the migration session's configured lock_timeout applies"

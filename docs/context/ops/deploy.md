@@ -137,6 +137,20 @@ pausing a random time between half and all of `TREG_MIGRATION_LOCK_RETRY_PAUSE_S
 transactions drain, and `env.py` commits each revision on its own (`transaction_per_migration`) so a
 retry resumes at the revision that timed out. Any other error fails the deploy at once.
 
+**Dropping a constraint ahead of the deploy.** A revision that drops a constraint and reads
+`pg_constraint` first (0140) takes no lock when the constraint is already gone, so an operator may
+drop it at a quiet moment before the deploy. That avoids the release's `ALTER`, not the check below:
+the preflight reads which tables a revision names, not whether it will lock them, so a session
+holding the table past the threshold still stops the upgrade. Wait for it, or skip the check for
+that revision as described below.
+
+**Writers and deleters of two builds.** Between the drop of `callrecord`'s foreign key and the end
+of a rolling deploy, an old process's audit writer (no team guard) or old team deletion (no audit
+guard, no last pass over `callrecord`) can leave a deleted team's `callrecord` row behind; an old
+deletion beside new folds can also leave its ledger and tag rows. Pause team deletion from the drop
+until every old process has exited, then look for `callrecord` rows of teams that no longer exist
+in the id range written meanwhile.
+
 **Refusing behind a long lock holder.** Retrying helps only against holders that let go soon.
 PostgreSQL never cancels an anti-wraparound autovacuum for a waiting `ALTER`, and an open
 transaction keeps its locks until it ends; behind either, every attempt repeats the stall. So

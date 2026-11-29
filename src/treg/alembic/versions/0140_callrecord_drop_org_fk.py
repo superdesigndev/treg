@@ -22,11 +22,14 @@ drops the rows of a team that is gone or being deleted. Team deletion deletes th
 exclusive. The `org_id` indexes stay.
 
 Dropping it scans nothing, but it takes ACCESS EXCLUSIVE on `callrecord` and on `org`, and while it
-waits for them every later query on either table queues behind it. `SET LOCAL lock_timeout`
-bounds that wait for this revision alone; a timeout fails the upgrade with the earlier revisions
-applied, and `python -m treg upgrade` resumes here. The constraint can instead be dropped ahead of
-the deploy, at a quiet moment with a shorter lock wait; this revision then finds it gone and
-takes no lock.
+waits for them every later query on either table queues behind it. The migration session's
+`lock_timeout` (`TREG_MIGRATION_LOCK_TIMEOUT_S`, above `deadlock_timeout` so an ordinary
+autovacuum in the way is cancelled) bounds that wait; a timeout fails the upgrade with the earlier
+revisions applied, and `python -m treg upgrade` resumes here. The constraint can instead be dropped ahead of
+the deploy, at a quiet moment; this revision then finds it gone and takes no lock. The release
+preflight still refuses to start behind a session holding `callrecord` or `org` past
+`TREG_MIGRATION_LOCK_HOLDER_MAX_XACT_S`, since it reads which tables a revision names, not whether
+it will lock them.
 
 Rollback floor: older code runs unchanged without the constraint, so the code can go back without
 the downgrade (a forward commit that keeps this file); its audit writer takes no guard, so a row
@@ -62,11 +65,23 @@ def upgrade() -> None:
         return
     # `DROP CONSTRAINT IF EXISTS` takes ACCESS EXCLUSIVE on `callrecord` even when there is no
     # constraint to drop, so a database where it was already dropped (by hand, ahead of the
-    # deploy) is not locked again.
+    # deploy) is not locked again. Offline (`--sql`) there is no database to ask, so the check
+    # is part of the emitted SQL.
+    if op.get_context().as_sql:
+        op.execute(_DROP_IF_PRESENT)
+        return
     if not _constraint_exists():
         return
-    op.execute("SET LOCAL lock_timeout = '1s'")
     op.execute(f"ALTER TABLE callrecord DROP CONSTRAINT IF EXISTS {_POSTGRES_FK_NAME}")
+
+
+_DROP_IF_PRESENT = f"""DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = '{_POSTGRES_FK_NAME}'
+               AND conrelid = 'callrecord'::regclass) THEN
+        ALTER TABLE callrecord DROP CONSTRAINT {_POSTGRES_FK_NAME};
+    END IF;
+END $$"""
 
 
 def _constraint_exists() -> bool:
@@ -80,6 +95,5 @@ def downgrade() -> None:
         with op.batch_alter_table("callrecord", naming_convention=_NAMING_CONVENTION) as batch:
             batch.create_foreign_key(_SQLITE_FK_NAME, "org", ["org_id"], ["id"])
         return
-    op.execute("SET LOCAL lock_timeout = '1s'")
     op.create_foreign_key(_POSTGRES_FK_NAME, "callrecord", "org", ["org_id"], ["id"],
                           postgresql_not_valid=True)
