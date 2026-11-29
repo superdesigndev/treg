@@ -294,3 +294,36 @@ async def test_a_store_that_hangs_costs_the_reaper_one_short_wait_and_releases(
     holds, entries, balance = await _state(org_id)
     assert holds == [] and [(k, c) for k, c, _ in entries] == [("release", call_id)]
     assert balance == before
+
+
+async def test_the_reaper_settling_a_marked_hold_also_marks_the_paid_question(
+    clients, platform_on, monkeypatch,
+):
+    """A charged archived question must still count as paid, or the team's next hit of it is
+    charged in full again."""
+    from treg.models import ArchiveKeyOrg
+
+    org_id, before = await _org(clients)
+    async with session_maker() as db:
+        child = await ledger.reserve(db, org_id, "e.child", 500)
+    item = call_settle.DeferredSettle(
+        call_id=child, billable=True, actual_micro=400, archive_use=(org_id, "paid-key"),
+        reason="", meta={"provider": "p"}, payer_org_id=org_id, reserved_micro=500,
+        reserved_at=time.monotonic(), endpoint_id="e.child")
+
+    async def busy(*args, **kwargs):
+        raise _pool_timeout()
+
+    monkeypatch.setattr(ledger, "close_holds_in_transaction", busy)
+    await call_settle.close_deferred([item], charge=True)
+    await _crash()
+    await _age(child)
+    async with session_maker() as db:
+        await ledger.reap_stale_holds(db, org_id=org_id)
+        marks = (await db.execute(select(ArchiveKeyOrg.key_hash, ArchiveKeyOrg.calls).where(
+            ArchiveKeyOrg.org_id == org_id))).all()
+    holds, entries, balance = await _state(org_id)
+    assert holds == [] and [(k, c) for k, c, _ in entries] == [("settle", child)]
+    assert entries[0][2]["settled_by"] == "stale_hold_reaper"
+    assert balance == before - ledger.with_margin(400)
+    assert [tuple(m) for m in marks] == [("paid-key", 1)]

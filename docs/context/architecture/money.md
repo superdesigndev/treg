@@ -970,8 +970,11 @@ reads the marks of the stale holds it found (one store read, only when it found 
 marks) and settles
 a marked hold at that charge (meta `settled_by: stale_hold_reaper`, under a savepoint) instead of
 releasing it; a mark it cannot settle is dropped and the hold released, so a bad mark never keeps
-a team's reserves failing. That settle writes only the ledger: the archive-use mark, overflow
-spend and overrun freeze stay with the in-memory retry. So a process that dies with closes still
+a team's reserves failing. The mark carries the archived question the settle pays for, and the
+reaper writes its paid-question mark in the same savepoint, through the writer `settle_retry`
+registers (`money.set_archive_use_writer`; the archive is not money's to import), so a hit after
+it is still priced as a repeat. Overflow spend and the overrun freeze stay with the in-memory
+retry. So a process that dies with closes still
 queued does not refund them, and a hold the retry has not reached by the reaper's age is still
 charged. Whichever of the two claims the hold first closes it; the other finds it gone and writes
 nothing, including a retry of a settle whose commit landed but was reported failed.

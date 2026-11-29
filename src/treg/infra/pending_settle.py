@@ -30,11 +30,13 @@ _READ_WAIT_S = 0.1
 
 
 class Pending(NamedTuple):
-    """What the failed settle would have written: the provider's cost (None: the hold's amount)
-    and the settle entry's meta."""
+    """What the failed settle would have written: the provider's cost (None: the hold's amount),
+    the settle entry's meta, and the archived question it pays for (org id, key hash), whose
+    paid-question mark goes with the settle."""
 
     actual_micro: int | None
     meta: dict
+    archive_use: tuple[int, str] | None = None
 
 
 def _key(call_id: str) -> str:
@@ -46,7 +48,8 @@ async def remember(items: Iterable[tuple[str, Pending]]) -> bool:
     store = kv.store()
     written = await asyncio.gather(*(
         store.set_text(_key(call_id), json.dumps(
-            {"actual_micro": pending.actual_micro, "meta": pending.meta},
+            {"actual_micro": pending.actual_micro, "meta": pending.meta,
+             "archive_use": list(pending.archive_use) if pending.archive_use else None},
             separators=(",", ":"), default=str), TTL_S)
         for call_id, pending in items))
     return all(written)
@@ -70,11 +73,15 @@ async def read(call_ids: list[str]) -> dict[str, Pending]:
             value = json.loads(raw)
             actual = value.get("actual_micro")
             meta = value.get("meta")
+            use = value.get("archive_use")
         except (ValueError, AttributeError):
             continue
         if (actual is not None and (type(actual) is not int or actual < 0)) or not isinstance(meta, dict):
             continue
-        found[call_id] = Pending(actual, meta)
+        if use is not None and not (isinstance(use, list) and len(use) == 2
+                                    and type(use[0]) is int and isinstance(use[1], str)):
+            continue
+        found[call_id] = Pending(actual, meta, (use[0], use[1]) if use else None)
     return found
 
 

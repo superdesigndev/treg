@@ -45,7 +45,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 
@@ -906,6 +906,16 @@ async def reap_stale_holds(db: AsyncSession, *, org_id: int | None = None, limit
     return len(stale)
 
 
+_archive_use_writer: Callable[[AsyncSession, int, str], Awaitable[None]] | None = None
+
+
+def set_archive_use_writer(writer: Callable[[AsyncSession, int, str], Awaitable[None]]) -> None:
+    """The application's paid-question writer (`archive.note_org_use_in_transaction`), which the
+    reaper's settle of a marked hold calls in its own transaction: the archive is not money's."""
+    global _archive_use_writer
+    _archive_use_writer = writer
+
+
 async def _settle_owed(db: AsyncSession, call_id: str, pending: pending_settle.Pending,
                        age_s: int) -> bool:
     """Settle a stale hold at the charge its failed settle left in the store, and commit. False,
@@ -916,6 +926,11 @@ async def _settle_owed(db: AsyncSession, call_id: str, pending: pending_settle.P
             consumed, claimed = await _settle_in_transaction(
                 db, call_id, pending.actual_micro,
                 meta={**pending.meta, "settled_by": "stale_hold_reaper", "age_s": age_s})
+            if claimed and pending.archive_use is not None:
+                if _archive_use_writer is None:
+                    raise RuntimeError("no archive use writer is registered")
+                with money_stage(db, "archive_use"):
+                    await _archive_use_writer(db, *pending.archive_use)
         if claimed:
             await db.commit()
     except Exception:  # noqa: BLE001 - any failure falls back to the release a stale hold gets

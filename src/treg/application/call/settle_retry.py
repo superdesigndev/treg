@@ -37,6 +37,8 @@ from ...infra.money_trace import mark_money, money_stage
 from . import allowance as allowance_runtime
 
 log = logging.getLogger("treg.ledger")
+# The reaper's settle of a marked hold writes its paid-question mark through this.
+ledger.set_archive_use_writer(archive.note_org_use_in_transaction)
 
 _FIRST_PAUSE_S = 1.0
 _LONGEST_PAUSE_S = 30.0
@@ -90,8 +92,8 @@ async def hand_over(item: Retry) -> None:
         loop = asyncio.get_running_loop()
         if _task is None or _task.done() or _task.get_loop() is not loop:
             _task = loop.create_task(_run(), name="treg-settle-retry")
-    owed = [(c.call_id, pending_settle.Pending(c.actual_micro, dict(c.meta or {})))
-            for c in item.closes if c.settle]
+    owed = [(c.call_id, pending_settle.Pending(c.actual_micro, dict(c.meta or {}), use))
+            for c, use in zip(item.closes, item.archive_uses) if c.settle]
     if owed and not await pending_settle.remember(owed):
         log.warning("settle_retry pending-settle marks not written for %s; a crash before the "
                     "retry lands leaves these holds to be refunded", [c for c, _ in owed])
