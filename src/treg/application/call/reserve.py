@@ -56,7 +56,7 @@ def _limit_check_unavailable(check: str, kind: str, org_id: int, exc: BaseExcept
     The checks run on the session the hold is then written on, so a database that cannot answer
     one cannot take the hold either. Nothing was reserved and nothing was sent; the caller retries
     after `Retry-After`. One `limit_check_unavailable` line per call whose limit could not be read
-    counts them."""
+    counts them; a $0 call admitted anyway also logs `limit_check_unavailable_admitted`."""
     retry_base_s = get_settings().money_admission_retry_after_s
     retry_after_s = random.randint(retry_base_s, 2 * retry_base_s)
     cause = ("db_busy" if is_db_busy(exc)
@@ -417,12 +417,19 @@ async def _holdless_reserve(mk: MarketplaceCall, caller: Caller) -> None:
     team_cap = budget_policy._effective_daily_cap(caller.org) > 0
     member_cap = budget_policy.member_daily_spend_cap(caller.membership, caller.org) is not None
     if team_cap or member_cap:
-        async with session_maker() as db:
-            # The member first, as on the hold path: its refusal gives back the member's call slot.
-            if member_cap:
-                await _enforce_member_spend_cap(caller, 0, db, reap=False)
-            if team_cap:
-                await _enforce_platform_daily_cap(caller, 0, db)
+        try:
+            async with session_maker() as db:
+                # The member first, as on the hold path: its refusal gives back the member's call slot.
+                if member_cap:
+                    await _enforce_member_spend_cap(caller, 0, db, reap=False)
+                if team_cap:
+                    await _enforce_platform_daily_cap(caller, 0, db)
+        except ReservationFailed as exc:
+            # This call can spend nothing, so a limit that cannot be read admits it.
+            if exc.kind not in LIMIT_CHECK_UNAVAILABLE:
+                raise
+            _limit_check_log.info("limit_check_unavailable_admitted kind=%s org_id=%s",
+                                  exc.kind, caller.org_id)
 
 
 def _allowance_skip(mk: MarketplaceCall, caller: Caller, meta: CallMeta, call_ref: str | None,

@@ -11,11 +11,14 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from treg import audit
 from treg.application.call import reserve as call_reserve
 from treg.domain import money as ledger
+from treg.domain.governance import budgets as budget_policy
 from treg.domain.money import allowance as money_allowance
 from treg.infra.db import session_maker
 from treg.models import Org
 
 from test_member_spend_cap import EP, platform_on  # noqa: F401 - real call fixture
+from test_money_admission_application import (  # noqa: F401 - real call fixture
+    FREE_BODY, FREE_EP, _allow_holdless, icypeas_platform_on)
 
 _POOL = "QueuePool limit of size 4 overflow 8 reached, connection timed out, timeout 5.00"
 
@@ -91,3 +94,15 @@ async def test_a_pool_timeout_in_a_limit_check_is_a_503_not_a_cap(
     row = (await clients.get("/calls")).json()[0]
     assert row["status_code"] == 503 and row["refused_by"] != "cap"
 
+
+async def test_a_free_holdless_call_is_admitted_when_its_limits_cannot_be_read(
+        clients, icypeas_platform_on, monkeypatch, caplog):
+    await _allow_holdless(clients, monkeypatch)
+    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 100)
+    monkeypatch.setattr(money_allowance, "committed_today", _boom)
+    with caplog.at_level(logging.INFO, logger="treg.limit_check"):
+        r = await clients.post(f"/call/{FREE_EP}", json=FREE_BODY)
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == "0"
+    assert any(rec.getMessage().startswith("limit_check_unavailable_admitted ")
+               for rec in caplog.records)

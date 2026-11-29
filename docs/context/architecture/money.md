@@ -1683,7 +1683,8 @@ allowance) is refused as treg's own 503 (`*_unavailable`, jittered `Retry-After`
 `refused_by=capacity` and logged as `limit_check_unavailable` with its check and cause, so it never
 counts as a team reaching its cap. Failing open would admit nothing: these checks run on the
 session the hold is then written on, so a database that cannot answer them cannot take the hold
-either.
+either. A holdless $0 call (`_holdless_reserve`) is the exception: it spends nothing, so it is
+admitted and logged as `limit_check_unavailable_admitted`.
 
 `budget_policy._effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
 deployment's `platform_daily_cap_usd` (0 = no limit, the shipped default). The team sets any figure
