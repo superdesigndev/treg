@@ -266,6 +266,9 @@ async def _stamp_call_exit(
                 request.headers.get("x-treg-token", ""))
         context = getattr(request.state, "call_context", None)
         rest = _call_rest(request, context)
+        failure = getattr(request.state, "call_failure", None)
+        if refused_by is None and getattr(failure, "kind", None) in call_reserve.LIMIT_CHECK_UNAVAILABLE:
+            refused_by = "capacity"
         refused_by = refused_by or _refusal_kind(status_code)
         audit.record_call(
             org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
@@ -273,7 +276,6 @@ async def _stamp_call_exit(
             client=_client_of(request), refused_by=refused_by,
             api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
             telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None)})
-        failure = getattr(request.state, "call_failure", None)
         marketplace = getattr(context, "marketplace", None)
         call_errors.emit(
             status_code, org_id=org_id, call_ref=call_ref,
