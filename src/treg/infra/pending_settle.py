@@ -23,6 +23,10 @@ from . import kv
 # Long past any hold's reaper age, so a reaper that runs late still finds the mark; short enough
 # that a mark nobody reads does not stay in the store for good.
 TTL_S = 7 * 24 * 3600
+# The reaper reads marks inside the reserve's money session, which holds a connection: below the
+# store's own limit for optional work, so a store that hangs costs that session this long at most,
+# and its holds are released as unmarked ones.
+_READ_WAIT_S = 0.1
 
 
 class Pending(NamedTuple):
@@ -50,11 +54,16 @@ async def remember(items: Iterable[tuple[str, Pending]]) -> bool:
 
 async def read(call_ids: list[str]) -> dict[str, Pending]:
     """The marks of these calls that the store holds; a call with none, or one that cannot be
-    read, is left out."""
+    read within `_READ_WAIT_S`, is left out."""
     if not call_ids:
         return {}
+    try:
+        async with asyncio.timeout(_READ_WAIT_S):
+            raws = await kv.store().get_texts([_key(c) for c in call_ids])
+    except TimeoutError:
+        return {}
     found: dict[str, Pending] = {}
-    for call_id, raw in zip(call_ids, await kv.store().get_texts([_key(c) for c in call_ids])):
+    for call_id, raw in zip(call_ids, raws):
         if raw is None:
             continue
         try:

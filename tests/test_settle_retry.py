@@ -269,3 +269,28 @@ async def test_a_routed_batch_that_failed_to_close_is_closed_once_by_the_retry(
         [(kind, first), (kind, second)])
     assert balance == before - charged
     assert await pending_settle.read([first, second]) == {}
+
+
+async def test_a_store_that_hangs_costs_the_reaper_one_short_wait_and_releases(
+    clients, platform_on, monkeypatch,
+):
+    """The reaper reads marks inside the reserve's session: a hanging store must not keep that
+    connection longer than the read's own bound."""
+    from treg.infra import kv
+
+    org_id, before = await _org(clients)
+    call_id = await _failed_call(clients, monkeypatch)
+    await _crash()
+    await _age(call_id)
+
+    async def hang(keys):
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(kv.store(), "get_texts", hang)
+    started = time.monotonic()
+    async with session_maker() as db:
+        await ledger.reap_stale_holds(db, org_id=org_id)
+    assert time.monotonic() - started < 1.0
+    holds, entries, balance = await _state(org_id)
+    assert holds == [] and [(k, c) for k, c, _ in entries] == [("release", call_id)]
+    assert balance == before

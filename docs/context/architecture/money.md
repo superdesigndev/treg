@@ -965,7 +965,9 @@ connection while it waits. A close is tried for an hour, then logged as given up
 
 Each settle so handed also leaves a self-expiring mark in the shared store
 (`infra/pending_settle.py`: the cost and the settle entry's meta, a week's lifetime). The reaper
-reads the marks of the stale holds it found (one store read, only when it found some) and settles
+reads the marks of the stale holds it found (one store read, only when it found some, bounded at
+0.1 s because it runs inside the reserve's money session; a read that does not answer reads as no
+marks) and settles
 a marked hold at that charge (meta `settled_by: stale_hold_reaper`, under a savepoint) instead of
 releasing it; a mark it cannot settle is dropped and the hold released, so a bad mark never keeps
 a team's reserves failing. That settle writes only the ledger: the archive-use mark, overflow
