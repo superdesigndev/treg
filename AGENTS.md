@@ -224,7 +224,8 @@ agents then built against a constitution that was wrong.
   sampled routed call's short-lived pairwise-comparison marker, and the short-lived per-team
   balance-empty mark a confirmed balance refusal leaves in the shared store, and the
   short-lived own-key out-of-credit mark a streak of out-of-credit answers on a team's own key
-  leaves there). Extend the
+  leaves there, and the pending-settle mark a settle the database did not take leaves there until
+  its background retry or the stale-hold reaper settles it). Extend the
   test's allowlist in the same PR as any new write, and expect the reviewer to ask why.
 - **The tool hub** (`application/hub/`, behind `TREG_HUB_ENABLED`) runs a maker's recipe as ordinary
   calls: every step goes through `execute_call` under its own hold, a catalog step as the caller and

@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from treg import api as A
 from treg.application import catalog_stats
 from treg.application.call import service as call_service
+from treg.application.call import settle_retry
 from treg.routers import call as call_routes
 from treg import audit
 from treg.domain import money as ledger
@@ -431,12 +432,19 @@ async def test_wrapped_deadlock_retry_preserves_response_and_transaction(
     assert response.status_code == 200
     assert len(sessions) == attempts and len({id(s) for s in sessions}) == attempts
     succeeded = sqlstate in ('40P01', '57014') and failures == 1
-    assert response.headers['X-Treg-Cost-Micro'] == str(EP_MICRO if succeeded else 0)
-    async with session_maker() as db:
-        holds = (await db.execute(select(Hold).where(Hold.org_id == org_id))).scalars().all()
-        entries = (await db.execute(select(LedgerEntry).where(
-            LedgerEntry.org_id == org_id, LedgerEntry.kind == 'settle'))).scalars().all()
-        assert len(holds) == (0 if succeeded else 1)
-        assert len(entries) == (1 if succeeded else 0)
-        assert await ledger.balance_of(db, org_id) == before - EP_MICRO
+    # A settle that still fails is answered as what it will charge and written by the retry.
+    assert response.headers['X-Treg-Cost-Micro'] == str(EP_MICRO)
+
+    async def ledger_state():
+        async with session_maker() as db:
+            holds = (await db.execute(select(Hold).where(Hold.org_id == org_id))).scalars().all()
+            entries = (await db.execute(select(LedgerEntry).where(
+                LedgerEntry.org_id == org_id, LedgerEntry.kind.in_(('settle', 'release')))
+            )).scalars().all()
+            return len(holds), [e.kind for e in entries], await ledger.balance_of(db, org_id)
+
+    assert await ledger_state() == ((0, ['settle'], before - EP_MICRO) if succeeded
+                                    else (1, [], before - EP_MICRO))
     assert ('settle/release failed' in caplog.text) == (not succeeded)
+    assert await settle_retry.drain() == 0
+    assert await ledger_state() == (0, ['settle'], before - EP_MICRO)

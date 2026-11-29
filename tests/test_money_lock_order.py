@@ -13,6 +13,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy import event, select, text
 
+from treg.application.call import settle_retry
 from treg.application.call.settle import DeferredSettle, close_deferred
 from treg.config import get_settings
 from treg.domain import money as ledger, referrals
@@ -286,7 +287,8 @@ async def test_deferred_failure_rolls_back_every_child_and_can_be_retried(postgr
 
     event.listen(postgres_money.sync_engine, "after_cursor_execute", fail_after_archive_write)
     try:
-        assert await close_deferred(list(items), charge=True) == 0
+        # Answered as what the queued retry will charge.
+        assert await close_deferred(list(items), charge=True) == 130
     finally:
         event.remove(postgres_money.sync_engine, "after_cursor_execute", fail_after_archive_write)
     assert updates == 1, "the injected database failure must have been reached"
@@ -308,7 +310,8 @@ async def test_deferred_failure_rolls_back_every_child_and_can_be_retried(postgr
         for hold_id in (released, first, second):
             assert await ledger.tag_spent_since(
                 db, org_id, "customer", hold_id, datetime(2000, 1, 1)) == 100
-    assert await close_deferred(list(items), charge=True) == 130
+    # The background retry closes the batch once, archive marks included.
+    assert await settle_retry.drain() == 0
     await _assert_accounting(org_id, balance=870, spent=130)
     async with session_maker() as db:
         marks = (await db.execute(select(ArchiveKeyOrg).where(ArchiveKeyOrg.org_id == org_id))).scalars()

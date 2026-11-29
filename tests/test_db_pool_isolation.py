@@ -84,6 +84,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
+    "application/call/settle_retry.py": {API},  # one close at a time, the one its call could not write
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},

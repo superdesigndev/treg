@@ -574,7 +574,9 @@ child as its own settle would have, or release all because a failed routed call 
 Like a single call's settle, a close that fails on a deadlock, a statement timeout or a busy
 pool (nothing written) runs once more in a fresh transaction after a short pause.
 A crash before that leaves holds to the reaper, which releases in the caller's favor, and takes
-in the team's allowance hold until it is closed.
+in the team's allowance hold until it is closed. A close the database does not take is retried
+in the background and marked for the reaper, so it still settles once ([money](money.md) § "A
+settle the database did not take").
 `route.child_outcome` reads each child's answer and is shared with
 [replay](replay.md). The parent assembles `{output, raw, _treg}` and owns the idempotency label.
 A pending outcome (`202`, `X-Treg-Route-Outcome: pending`) sends no `X-Treg-Cost-Micro`.

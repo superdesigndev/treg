@@ -37,6 +37,7 @@ from ...timeutil import utcnow_naive as _utcnow_naive
 from .idempotency import _release_idempotent_claim
 from . import allowance as allowance_runtime
 from . import cost as call_cost
+from . import settle_retry
 from . import keyslots
 from .resolve import MarketplaceCall, _openmart_credits, _usd_to_micro
 from .types import GatewayFailed, UpstreamResponse
@@ -1066,8 +1067,9 @@ async def _platform_settle(
     failure) — always a release, never a charge, whatever the endpoint's billing type says.
 
     Never raises: the caller already has their answer (or their error), and a ledger hiccup must not
-    turn a served call into a 500. A hold that fails to close is not lost money either — the reaper
-    releases it, which errs in the org's favour. Runs on its OWN session because the request's session
+    turn a served call into a 500. A hold that fails to close is handed to `settle_retry`, which
+    writes the same close later, once; a settle is also marked so that a reaper reaching the hold
+    first charges it rather than refunding it. Runs on its OWN session because the request's session
     may be mid-rollback from the very error we are releasing for."""
     if mk.metered and mk.holdless:
         decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
@@ -1158,6 +1160,17 @@ async def _platform_settle(
             "settle/release refused before checkout for call %s: missing org identity", call_id)
         return charged, observed
 
+    settle_meta = {
+        "provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
+        "cost_source": ("aggregator" if overflow_spend is not None else
+                        "provider" if observed is not None else
+                        mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
+        **({"served_via": f"overflow:{overflow_spend[0]}"} if overflow_spend else {}),
+        **({"cached": True, "cache_price_percent": repeat_percent if cached_repeat else 100}
+           if cached_hit else {})}
+    release_reason = reason or f"not_billable_{status_code}"
+    release_meta = {"provider": mk.provider, "cost_type": mk.cost_type, "status_code": status_code}
+
     async def _close() -> int:
         with observe_money("close", call_id=call_id) as timing:
             async with (
@@ -1168,23 +1181,14 @@ async def _platform_settle(
                 mark_money(db, "close", call_id=call_id)
                 with timing.phase("ledger"):
                     if billable:
-                        charged = await ledger.settle_in_transaction(db, call_id, actual, meta={
-                            "provider": mk.provider, "status_code": status_code, "cost_type": mk.cost_type,
-                            "cost_source": ("aggregator" if overflow_spend is not None else
-                                            "provider" if observed is not None else
-                                            mk.settlement_basis.get("amount", {}).get("kind", "estimate")),
-                            **({"served_via": f"overflow:{overflow_spend[0]}"} if overflow_spend else {}),
-                            **({"cached": True,
-                                "cache_price_percent": repeat_percent if cached_repeat else 100}
-                               if cached_hit else {})})
+                        charged = await ledger.settle_in_transaction(
+                            db, call_id, actual, meta=settle_meta)
                         if archive_use is not None:
                             with money_stage(db, "archive_use"):
                                 await archive.note_org_use_in_transaction(db, archive_use[0], archive_use[1])
                     else:
                         await ledger.release_in_transaction(
-                            db, call_id, reason=reason or f"not_billable_{status_code}",
-                            meta={"provider": mk.provider, "cost_type": mk.cost_type,
-                                  "status_code": status_code})
+                            db, call_id, reason=release_reason, meta=release_meta)
                         charged = 0
                     if overflow_spend is not None:
                         with money_stage(db, "overflow_spend"):
@@ -1203,13 +1207,22 @@ async def _platform_settle(
 
     try:
         # _close exits its session on failure, rolling back all staged money/overflow writes.
-        # Another failure goes to the log and leaves the hold for the reaper. No upstream call is
-        # repeated.
+        # Another failure is handed to the background retry. No upstream call is repeated.
         charged = await _once_more_if_busy(_close)
     except Exception as exc:
+        # The call has its answer and is owed this close: tried again in the background until
+        # it is written, and a settle is marked so a reaper that gets there first charges it.
+        # Answered as what the settle will charge, as an unconfirmed allowance charge is.
         logging.getLogger("treg.ledger").error(
-            "settle/release failed for call %s (%s, status %s): %s",
+            "settle/release failed for call %s (%s, status %s), queued for retry: %s",
             call_id, mk.endpoint_id, status_code, exc, exc_info=True)
+        await settle_retry.hand_over(settle_retry.Retry(
+            closes=[ledger.HoldClose(call_id, billable, actual, release_reason,
+                                     settle_meta if billable else release_meta)],
+            payer_org_ids=[mk.payer_org_id], reserved_micro=[mk.reserved_micro],
+            archive_uses=[archive_use if billable else None], overflow_spend=overflow_spend,
+            what=mk.endpoint_id))
+        charged = decision.charged_micro if billable else 0
     return charged, observed
 
 
@@ -1265,7 +1278,8 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
     """Close every hold a routed call's children left open, exactly once each, in one transaction.
     `charge=True` settles each billable one as its own settle would have; `charge=False` releases all
     of them, because a routed call that fails charges the caller nothing. Returns what was charged.
-    Never raises: a hold that fails to close is released later by the reaper, in the caller's favour.
+    Never raises: a batch that fails to close is handed to `settle_retry`, which writes it later
+    exactly once (or the reaper does, settling each marked settle and releasing the rest).
 
     A child's allowance take is finished the same way, before the holds: its charge queued or the
     take given back (`_finish_takes`). `mark` is the routed root's in-flight mark, which every
@@ -1284,6 +1298,12 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
         billable=charge and d.billable, actual_micro=d.actual_micro, reserved_micro=d.reserved_micro)
         for d in pending)
     admission_operation = "deferred" if consumes else "release"
+    closes = [
+        ledger.HoldClose(
+            d.call_id, charge and d.billable, d.actual_micro,
+            d.reason if charge else (why or "routed_call_failed"), d.meta)
+        for d in pending
+    ]
 
     async def _close_all() -> tuple[int, list]:
         with observe_money("deferred", batch_size=len(pending)) as timing:
@@ -1295,12 +1315,7 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
             ):
                 mark_money(db, "deferred", batch_size=len(pending))
                 with timing.phase("ledger"):
-                    amounts = await ledger.close_holds_in_transaction(db, [
-                        ledger.HoldClose(
-                            d.call_id, charge and d.billable, d.actual_micro,
-                            d.reason if charge else (why or "routed_call_failed"), d.meta)
-                        for d in pending
-                    ])
+                    amounts = await ledger.close_holds_in_transaction(db, closes)
                     total = sum(amount for d, amount in zip(pending, amounts) if charge and d.billable)
                     # Archive marks take row/unique-key locks after ALL money writes, including
                     # zero-cost batches. The batch writer keeps a stable order and counts repeats
@@ -1326,11 +1341,25 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
             if tried is not None:
                 await asyncio.shield(tried)
     except Exception as exc:
+        # The batch is tried again in the background, as one close's settle is; its settles are
+        # answered as what they will charge.
         logging.getLogger("treg.ledger").error(
-            "closing %d deferred routed holds (charge=%s) failed: %s", len(pending), charge, exc,
-            exc_info=True)
-        return taken
+            "closing %d deferred routed holds (charge=%s) failed, queued for retry: %s",
+            len(pending), charge, exc, exc_info=True)
+        await settle_retry.hand_over(settle_retry.Retry(
+            closes=closes, payer_org_ids=[d.payer_org_id for d in pending],
+            reserved_micro=[d.reserved_micro for d in pending],
+            archive_uses=[d.archive_use if charge and d.billable else None for d in pending],
+            what="deferred routed holds"))
+        return taken + sum(_settle_charge_micro(d) for d in pending if charge and d.billable)
     return taken + total
+
+
+def _settle_charge_micro(d: DeferredSettle) -> int:
+    """What settling `d` will take: its cost with the margin, or its hold when the cost is unknown."""
+    if d.actual_micro is None:
+        return d.reserved_micro or 0
+    return max(0, ledger.with_margin(int(d.actual_micro)))
 
 
 async def _finish_takes(takes: list[DeferredSettle], *, charge: bool, why: str,

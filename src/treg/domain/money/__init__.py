@@ -43,6 +43,7 @@ to strand in the first place.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
@@ -54,7 +55,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...config import get_settings
-from ...infra import empty_balance
+from ...infra import empty_balance, pending_settle
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
     AsyncTaskRecord,
@@ -81,6 +82,9 @@ from ...models import (
 # `earned`: a hub seller's credit - spent after the free kinds and
 # before purchased money, so a maker's own dollars are used last.
 _KIND_ORDER = {"promotional": 0, "referral": 0, "bonus": 0, "earned": 1, "purchased": 2}
+
+
+_log = logging.getLogger("treg.ledger")
 
 
 class InsufficientBalance(Exception):
@@ -889,11 +893,41 @@ async def reap_stale_holds(db: AsyncSession, *, org_id: int | None = None, limit
     if org_id is not None:
         q = q.where(Hold.org_id == org_id)
     with money_stage(db, "reap_scan"):
-        stale = (await db.execute(q)).scalars().all()
-    for hold in stale:
-        await release(db, hold.id, reason="stale_hold_reaped",
-                      meta={"age_s": int((_now() - hold.created_at).total_seconds())})
+        stale = [(hold.id, hold.created_at) for hold in (await db.execute(q)).scalars().all()]
+    # A hold whose call the provider answered, and whose settle the database did not take, is
+    # owed that settle: it is charged, not refunded (money.md "A settle the database did not take").
+    owed = await pending_settle.read([call_id for call_id, _ in stale]) if stale else {}
+    for call_id, created_at in stale:
+        age_s = int((_now() - created_at).total_seconds())
+        pending = owed.get(call_id)
+        if pending is not None and await _settle_owed(db, call_id, pending, age_s):
+            continue
+        await release(db, call_id, reason="stale_hold_reaped", meta={"age_s": age_s})
     return len(stale)
+
+
+async def _settle_owed(db: AsyncSession, call_id: str, pending: pending_settle.Pending,
+                       age_s: int) -> bool:
+    """Settle a stale hold at the charge its failed settle left in the store, and commit. False,
+    with nothing written, when that settle fails: the hold is then released as any stale one, so
+    a mark that cannot be settled never keeps the team's reserves failing."""
+    try:
+        async with db.begin_nested():
+            consumed, claimed = await _settle_in_transaction(
+                db, call_id, pending.actual_micro,
+                meta={**pending.meta, "settled_by": "stale_hold_reaper", "age_s": age_s})
+        if claimed:
+            await db.commit()
+    except Exception:  # noqa: BLE001 - any failure falls back to the release a stale hold gets
+        _log.error("settling stale hold %s from its pending settle failed; releasing it",
+                   call_id, exc_info=True)
+        await pending_settle.forget([call_id])
+        return False
+    await pending_settle.forget([call_id])
+    if claimed:
+        _log.warning("settle_retry outcome=settled_by_reaper call_id=%s charged_micro=%s age_s=%s",
+                     call_id, consumed, age_s)
+    return True
 
 
 async def spent_today(db: AsyncSession, org_id: int) -> int:

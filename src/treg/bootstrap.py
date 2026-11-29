@@ -938,6 +938,9 @@ def _lifespan(role: AppRole):
                     routed_call.configure_route_quality_reader(None)
                     await arena.shutdown()
                     await endpoint_observations.aclose()
+                    # Before the store closes: what is still queued keeps its pending-settle marks.
+                    from .application.call import settle_retry
+                    await settle_retry.drain()
                     # analytics LAST: it is the sink the other two report their losses into, and a
                     # drop during their drain is the one most worth hearing about.
                     await audit.drain()

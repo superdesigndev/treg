@@ -13,12 +13,15 @@ from treg import archive, archive_bodies
 from treg.application import billing, asynctasks as task_app, compare as compare_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
-from treg.application.call import authorize, idempotency, overflow, reserve, route, service, settle
+from treg.application.call import (
+    authorize, idempotency, overflow, reserve, route, service, settle, settle_retry,
+)
 from treg.domain import money
 from treg.domain.capacity import fair_share, marks as capacity_marks, rate_observe
 from treg.domain.governance import usage as usage_policy
 from treg.infra import (
-    empty_balance, own_key_credit, provider_concurrency, provider_rate, team_backpressure,
+    empty_balance, own_key_credit, pending_settle, provider_concurrency, provider_rate,
+    team_backpressure,
 )
 
 
@@ -226,6 +229,27 @@ _DATAPLANE_DERIVED_WRITES = {
         # a mark written just after a credit committed is taken back by the refusal itself
         (reserve._platform_reserve, "empty_balance.clear"),
     ),
+    # A settle or release the database did not take twice is tried again in the background, one
+    # money session per close after a pause (no connection held while it waits); the reaper
+    # settles a stale hold its failed settle marked, instead of releasing it.
+    "settle_retry_close": (
+        (settle._platform_settle, "settle_retry.hand_over"),
+        (settle.close_deferred, "settle_retry.hand_over"),
+        (settle_retry._attempt, "money_admission.admit"),
+        (settle_retry._attempt, "ledger.close_holds_claimed_in_transaction"),
+        (settle_retry._attempt, "archive.note_org_uses_in_transaction"),
+        (settle_retry._attempt, "overflow_spend_ledger.add_in_transaction"),
+        (money.reap_stale_holds, "_settle_owed"),
+    ),
+    # Each settle handed to the retry leaves a self-expiring mark in the shared store (no
+    # database), cleared once the hold is closed.
+    "pending_settle_mark": (
+        (settle_retry.hand_over, "pending_settle.remember"),
+        (pending_settle.remember, "store.set_text"),
+        (settle_retry._attempt, "pending_settle.forget"),
+        (money._settle_owed, "pending_settle.forget"),
+        (pending_settle.forget, "store.clear_flag"),
+    ),
     # A team's own key drawing a streak of out-of-credit answers writes one self-expiring mark in
     # the shared store (after the answer, no database); a success clears it.
     "own_key_credit_mark": (
@@ -235,6 +259,8 @@ _DATAPLANE_DERIVED_WRITES = {
     ),
 }
 _EXPECTED_DATAPLANE_WRITES = frozenset({
+    "settle_retry_close",
+    "pending_settle_mark",
     "org_endpoint_quota",
     "money_admission_lease",
     "archive_body_object",
@@ -297,7 +323,14 @@ _DERIVED_WRITE_FILES = {
         "store.clear_call_in_flight", "clear_calls_in_flight", "mark_calls_in_flight",
         "team_backpressure.note_admission_timeout",
     },
+    _SRC / "application" / "call" / "settle_retry.py": {
+        "money_admission.admit", "ledger.close_holds_claimed_in_transaction",
+        "archive.note_org_uses_in_transaction", "overflow_spend_ledger.add_in_transaction",
+        "pending_settle.remember", "pending_settle.forget",
+    },
+    _SRC / "infra" / "pending_settle.py": {"store.set_text", "store.clear_flag"},
     _SRC / "application" / "call" / "settle.py": {
+        "settle_retry.hand_over",
         "allowance_runtime.finish",
         "money_admission.admit", "adsconv.queue", "capacity_marks.strike", "capacity_marks.clear",
         "capacity_marks.clear_sweep_state",
@@ -346,9 +379,23 @@ _DERIVED_WRITE_FILES = {
     },
     _SRC / "domain" / "money" / "__init__.py": {
         "reap_stale_holds", "release", "MemberSpend", "empty_balance.credited",
+        "_settle_owed", "pending_settle.forget",
     },
 }
 _EXPECTED_DERIVED_WRITE_SITES = {
+    # a close the database did not take, tried again in the background
+    ("application/call/settle.py", "_platform_settle", "settle_retry.hand_over"),
+    ("application/call/settle.py", "close_deferred", "settle_retry.hand_over"),
+    ("application/call/settle_retry.py", "_attempt", "money_admission.admit"),
+    ("application/call/settle_retry.py", "_attempt", "ledger.close_holds_claimed_in_transaction"),
+    ("application/call/settle_retry.py", "_attempt", "archive.note_org_uses_in_transaction"),
+    ("application/call/settle_retry.py", "_attempt", "overflow_spend_ledger.add_in_transaction"),
+    ("application/call/settle_retry.py", "hand_over", "pending_settle.remember"),
+    ("application/call/settle_retry.py", "_attempt", "pending_settle.forget"),
+    ("infra/pending_settle.py", "remember", "store.set_text"),
+    ("infra/pending_settle.py", "forget", "store.clear_flag"),
+    ("domain/money/__init__.py", "reap_stale_holds", "_settle_owed"),
+    ("domain/money/__init__.py", "_settle_owed", "pending_settle.forget"),
     ("application/call/service.py", "_execute_call", "compare_app.mark_eligible"),
     ("application/compare.py", "mark_eligible", "store.set_text"),
     # off the call path: the worker's ready flag, and the API's look after clearing it
@@ -576,6 +623,7 @@ def test_dataplane_derived_write_allowlist_is_explicit_and_live() -> None:
         money._settle_claimed,
         money._release_claimed,
         money.close_holds_in_transaction,
+        money.close_holds_claimed_in_transaction,
         money.settle_to_in_transaction,
         money.settle_in_transaction,
         money.release_in_transaction,
@@ -598,3 +646,5 @@ def test_lazy_reap_keeps_its_independent_committing_boundary() -> None:
     assert "reap_stale_holds" in _call_names(inspect.getsource(money.reserve_in_transaction))
     assert "release" in _call_names(inspect.getsource(money.reap_stale_holds))
     assert "db.commit" in _call_names(inspect.getsource(money.release))
+    assert "_settle_owed" in _call_names(inspect.getsource(money.reap_stale_holds))
+    assert "db.commit" in _call_names(inspect.getsource(money._settle_owed))

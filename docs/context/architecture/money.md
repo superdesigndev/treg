@@ -7,6 +7,9 @@ sources:
   - src/treg/catalog/tinyfish.yaml
   - tests/test_tinyfish.py
   - src/treg/domain/money/__init__.py
+  - src/treg/application/call/settle_retry.py
+  - src/treg/infra/pending_settle.py
+  - tests/test_settle_retry.py
   - tests/test_free_credit_video.py
   - src/treg/domain/money/settlement.py
   - src/treg/domain/money/allowance.py
@@ -892,8 +895,8 @@ the cancellation is re-raised: it closes an acquired upstream response once, rel
 gives back any pending idempotency label. The release uses the call reference minted before reserve,
 because the commit may have succeeded before `reserve` returned; the conditional hold claim makes a
 committed hold refunded and a rolled-back reserve a no-op. A release that itself fails is logged and
-left to the reaper (`_platform_settle` never raises); the response still says `X-Treg-Cost-Micro: 0`,
-but the balance catches up only when the hold is reaped.
+handed to the background retry below (`_platform_settle` never raises); the response still says
+`X-Treg-Cost-Micro: 0`, and the balance catches up when the retry, or else the reaper, closes the hold.
 
 **The gate is one statement**:
 
@@ -945,6 +948,40 @@ is recorded on every entry, so a rate change cannot rewrite what a call cost.
 and settle would otherwise strand money; sweeping one org's stale holds is paid by the caller who
 benefits, and needs no scheduler or leader election. Each stale release commits independently before
 the new balance gate. Pending `AsyncTaskRecord` holds are excluded; their worker always closes them.
+A stale hold that carries a pending-settle mark is settled at the marked charge instead (below).
+
+### A settle the database did not take
+
+A call the provider answered is owed its settle, and the reaper's refund is the wrong close for
+it: treg pays the provider and the team is never charged. So when both of a close's transactions
+fail (a statement timeout, an exhausted pool, a deadlock, any error), `_platform_settle` and
+`close_deferred` hand the close, exactly as it would have been written, to
+`application/call/settle_retry.py` and answer the call with what the settle will charge (as an
+unconfirmed allowance charge is answered). The retry keeps it in memory and writes it later in a
+fresh money session per close (`close_holds_claimed_in_transaction`, under the same money
+admission as a deferred close), with its archive-use marks, overflow spend and overrun freeze;
+pauses grow from 1 s to 30 s, the first close that fails again ends the pass, and nothing holds a
+connection while it waits. A close is tried for an hour, then logged as given up.
+
+Each settle so handed also leaves a self-expiring mark in the shared store
+(`infra/pending_settle.py`: the cost and the settle entry's meta, a week's lifetime). The reaper
+reads the marks of the stale holds it found (one store read, only when it found some) and settles
+a marked hold at that charge (meta `settled_by: stale_hold_reaper`, under a savepoint) instead of
+releasing it; a mark it cannot settle is dropped and the hold released, so a bad mark never keeps
+a team's reserves failing. That settle writes only the ledger: the archive-use mark, overflow
+spend and overrun freeze stay with the in-memory retry. So a process that dies with closes still
+queued does not refund them, and a hold the retry has not reached by the reaper's age is still
+charged. Whichever of the two claims the hold first closes it; the other finds it gone and writes
+nothing, including a retry of a settle whose commit landed but was reported failed.
+
+What is still refunded: a settle whose mark the store did not take, in a process that then went
+away before its retry landed. It is the reaper's ordinary `release` with reason
+`stale_hold_reaped`, as is a crash before any settle was tried. The retry logs every outcome as
+`settle_retry outcome=settled|closed_elsewhere|gave_up|not_queued` and the reaper's settle as
+`outcome=settled_by_reaper`; `closed_elsewhere` with no `settled_by_reaper` for the same call is an
+answer that went unbilled. Shutdown runs one last pass (`settle_retry.drain`) before the store
+closes. The allowance path needs none of this: its charge writer already rewrites an unconfirmed
+charge until it lands ("Allowance").
 
 ### Lock ordering
 
@@ -980,8 +1017,8 @@ locks is cancelled there, so the request behind a slow holder gives its connecti
 waiting for as long as the holder keeps the row, and each of the holder's own statements is bounded
 too (PostgreSQL before 17 has no `transaction_timeout`). A cancelled statement (57014) aborts its
 transaction. A settle so cancelled is tried once more in a fresh transaction, as a deadlock victim
-is, so a call the provider answered is still charged exactly once; a second failure leaves the hold
-for the reaper. It bounds one statement, not a slow query's cause: a long read on the money path
+is, so a call the provider answered is still charged exactly once; a second failure goes to the
+background retry ("A settle the database did not take"). It bounds one statement, not a slow query's cause: a long read on the money path
 is cancelled and its transaction rolled back, which shortens the time it holds rows, no more.
 
 ### Optional admission before the settlement session
@@ -1811,8 +1848,9 @@ afterwards: the reserve IS the charge, and a wrong count is a wrong bill. A row 
 `_platform_settle` uses its own short session and never turns a served response into a 500. A pool
 timeout, a PostgreSQL deadlock (`DBAPIError` with `orig.sqlstate == "40P01"`, never message
 matching) or a refused connection (`DB_BUSY_ERRORS`) gets one retry of the whole settlement/release transaction, including overflow spend, in a fresh
-session. A second failure leaves the hold to the reaper and preserves the upstream response. No
-upstream retry or extra ledger operation is introduced.
+session. A second failure preserves the upstream response and hands the close to the background
+retry ("A settle the database did not take"). No upstream retry or extra ledger operation is
+introduced.
 
 ### What is never billable
 
