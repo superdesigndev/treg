@@ -116,10 +116,22 @@ async def _user_from_session(cookie: str, db: AsyncSession) -> User | None:
     return user
 
 
-async def _resolve_org(ref: str, db: AsyncSession) -> Org | None:
+async def _resolve_org(ref: str, db: AsyncSession, seen: dict[str, Org | None] | None = None) -> Org | None:
     """Resolve an X-Treg-Org header (a slug, or a numeric id) to an Org. Slug wins first: an
     all-digit slug is producible (`_slugify("2024") == "2024"`), so an id-first lookup would
-    reinterpret a member's own slug as a primary key and lock them out of their org."""
+    reinterpret a member's own slug as a primary key and lock them out of their org.
+
+    `seen` remembers what this request already resolved, so a ref named twice (the header and
+    the token's signed team) reads the team row once."""
+    if seen is not None and ref in seen:
+        return seen[ref]
+    org = await _lookup_org(ref, db)
+    if seen is not None:
+        seen[ref] = org
+    return org
+
+
+async def _lookup_org(ref: str, db: AsyncSession) -> Org | None:
     if not ref:
         return None
     by_slug = (await db.execute(select(Org).where(Org.slug == ref))).scalar_one_or_none()
@@ -313,12 +325,13 @@ async def require_member(
         if (identity_claims or {}).get("scope") == sess.BOOTSTRAP_SCOPE:
             raise NoTeam(status_code=403, detail=TEAM_SETUP_PENDING)
         claimed_org = (identity_claims or {}).get("org", "")
+        resolved: dict[str, Org | None] = {}
         # New Default keys are explicitly team-scoped, so their signed team is authoritative.
         # Older unmarked identity tokens retain the header-first behavior during migration.
         if (identity_claims or {}).get("scope") == sess.TEAM_SCOPE:
             if x_treg_org:
-                requested = await _resolve_org(x_treg_org, db)
-                claimed = await _resolve_org(claimed_org, db)
+                requested = await _resolve_org(x_treg_org, db, resolved)
+                claimed = await _resolve_org(claimed_org, db, resolved)
                 if requested is None or claimed is None or requested.id != claimed.id:
                     raise HTTPException(status_code=403, detail=(
                         "this key belongs to another team — use this team's Default key; "
@@ -327,7 +340,7 @@ async def require_member(
             org_ref = claimed_org
         else:
             org_ref = x_treg_org or claimed_org
-        org = await _resolve_org(org_ref, db)
+        org = await _resolve_org(org_ref, db, resolved)
         if org is None:
             # A team-pinned Default token whose team was deleted is no longer a valid credential.
             # Keep the ordinary 400 for callers that simply omitted or mistyped their team header.
