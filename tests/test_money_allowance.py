@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 from collections.abc import Callable
 from datetime import timedelta
@@ -1026,25 +1027,32 @@ async def test_folds_of_one_team_claim_different_charges_and_apply_each_once(
     await _open(org_id, 100_000)
     await _record(org_id, *([10] * 30))
     first, second, watch = session_maker(), session_maker(), session_maker()
+    other = None
     try:
         one = await allowance.fold_charges_in_transaction(first, org_id, limit=20)
         pid = (await second.execute(text("select pg_backend_pid()"))).scalar()
         other = asyncio.create_task(allowance.fold_charges_in_transaction(second, org_id, limit=20))
-        waiting = None
-        for _ in range(200):
+        seen = []
+        for _ in range(250):
             waiting = (await watch.execute(text(
                 "select wait_event_type, left(query, 200) from pg_stat_activity where pid = :pid"),
                 {"pid": pid})).first()
             await watch.rollback()
-            if other.done() or (waiting and waiting[0] == "Lock"):
+            seen.append(tuple(waiting or ()))
+            if other.done() or (waiting and waiting[0] == "Lock" and "FROM hold" in waiting[1]):
                 break
             await asyncio.sleep(0.02)
-        assert not other.done() and waiting[0] == "Lock", waiting
-        assert "FROM hold" in waiting[1], "the second fold waits for the first on the hold row"
+        assert not other.done(), ("the second fold waits for the first", seen[-5:])
+        assert seen[-1][0] == "Lock" and "FROM hold" in seen[-1][1], seen[-5:]
         await first.commit()
         two = await asyncio.wait_for(other, 5)
         await second.commit()
     finally:
+        await first.rollback()
+        if other is not None and not other.done():
+            other.cancel()
+            with contextlib.suppress(BaseException):
+                await other
         for db in (first, second, watch):
             await db.close()
     assert (one.calls, two.calls) == (20, 10)
