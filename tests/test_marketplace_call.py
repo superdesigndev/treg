@@ -3698,7 +3698,7 @@ async def test_a_balance_refusal_asks_for_an_auto_top_up(clients: AsyncClient, p
     import asyncio
     await asyncio.sleep(0)
     assert asked == [org_id]
-    assert "5 times per hour" in r.json()["detail"]["message"]
+    assert "no hourly limit" in r.json()["detail"]["message"]
 
 
 async def test_treg_s_key_refuses_a_row_it_has_no_rate_for_and_an_own_key_serves_it(

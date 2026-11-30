@@ -106,6 +106,8 @@ def blocking_limit(org: Org, *, now: datetime, month_spend_micro: int) -> tuple[
         if failures:
             return LIMIT_RETRY_WAIT, f"waiting after {failures} failed charge(s); next try {next_at} UTC"
         per_hour = prefs["per_hour"]
+        if not per_hour:  # no setting of the team's holds it: a charge started moments ago
+            return LIMIT_REFILL_DUE, f"no hourly limit; a charge started under {wait}s ago"
         return LIMIT_PER_HOUR, (f"at most {per_hour} charge(s) per hour of {_usd(prefs['amount_micro'])} "
                                 f"(up to {_usd(per_hour * prefs['amount_micro'])} per hour); "
                                 f"next {next_at} UTC")

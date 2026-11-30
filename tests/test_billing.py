@@ -1775,7 +1775,7 @@ def test_the_idempotency_key_collapses_a_burst_but_not_a_changed_card(monkeypatc
     (lambda: {"stripe_default_pm": None}, "no_card"),
     # A burst of calls noticing the same low balance must not each fire a charge; the cooldown is
     # stamped in the DB, so it also holds across web workers.
-    (lambda: {"autotopup_last_attempt_at": billing._now() - timedelta(seconds=60)}, "cooldown"),
+    (lambda: {"autotopup_last_attempt_at": billing._now() - timedelta(seconds=5)}, "cooldown"),
     # Re-read under the lock: a manual top-up (or the winner of a race) may have already funded it.
     (lambda: {"balance_micro": 50_000_000}, "above_threshold"),
 ], ids=["no_consent", "no_card", "cooldown", "above_threshold"])
@@ -2588,18 +2588,20 @@ async def test_manual_payment_recovers_3ds_but_not_a_deliberate_off(c: AsyncClie
 
 
 # ---- charges per hour -----------------------------------------------------------------------------
-@pytest.mark.parametrize("minutes_ago, failures, per_hour, fires", [
-    (13, 0, 0, True),      # default 5 an hour: 12 minutes after a success is enough
-    (11, 0, 0, False),
-    (13, 1, 0, False),     # after a FAILED charge the wait is still one hour
-    (61, 1, 0, True),
-    (2, 0, 60, True),      # the team's own setting: 60 an hour = one a minute
+@pytest.mark.parametrize("seconds_ago, failures, per_hour, fires", [
+    (60, 0, 0, True),          # the default, no hourly limit: only the in-flight floor holds
+    (10, 0, 0, False),         # a charge started 10 s ago may still be running elsewhere
+    (13 * 60, 0, 5, True),     # a team's own 5 an hour: 12 minutes after a success is enough
+    (11 * 60, 0, 5, False),
+    (13 * 60, 1, 0, False),    # after a FAILED charge the wait is still one hour, limit or not
+    (61 * 60, 1, 0, True),
+    (2 * 60, 0, 60, True),     # 60 an hour = one a minute
 ])
 async def test_charges_per_hour_sets_the_wait_after_a_success(c: AsyncClient, monkeypatch,
-                                                              minutes_ago, failures, per_hour, fires):
+                                                              seconds_ago, failures, per_hour, fires):
     org_id, _ = await _org(c)
     await _armed(org_id, autotopup_failures=failures, autotopup_max_per_hour=per_hour,
-                 autotopup_last_attempt_at=billing._now() - timedelta(minutes=minutes_ago))
+                 autotopup_last_attempt_at=billing._now() - timedelta(seconds=seconds_ago))
     monkeypatch.setattr(billing, "configured", lambda: True)
 
     async def fake_run(oid):
@@ -2615,16 +2617,51 @@ async def test_charges_per_hour_sets_the_wait_after_a_success(c: AsyncClient, mo
 async def test_a_team_sets_its_charges_per_hour(c: AsyncClient, monkeypatch):
     org_id, owner = await _org(c)
     monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    state = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert state["per_hour"] == 0 and state["wait_s"] == get_settings().autotopup_min_gap_s
     await _set_org(org_id, autotopup_consented_at=billing._now())
     r = await c.post("/billing/autotopup", headers=_h(owner),
                      json={"enabled": True, "consent": True, "per_hour": 10, "setup_url": False})
     assert r.status_code == 200, r.text
     state = r.json()["autotopup"]
     assert state["per_hour"] == 10 and state["wait_s"] == 360
-    for bad in (0, 61):
+    for bad in (-1, 61):
         r = await c.post("/billing/autotopup", headers=_h(owner), json={"enabled": True, "per_hour": bad})
         assert r.status_code in (400, 422), r.text
     assert (await c.get("/billing", headers=_h(owner))).json()["autotopup"]["per_hour"] == 10
+    r = await c.post("/billing/autotopup", headers=_h(owner), json={"enabled": True, "per_hour": 0, "setup_url": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["autotopup"]["per_hour"] == 0
+
+
+async def test_no_hourly_limit_never_starts_a_second_charge_while_one_is_in_flight(
+        c: AsyncClient, monkeypatch):
+    """With no hourly limit, nothing but the in-flight floor spaces two attempts. Another instance
+    (its own `_lock`) that sees the balance still low while this charge waits on Stripe must stop
+    before Stripe, and the one charge must be credited once."""
+    org_id, owner = await _org(c)
+    await _armed(org_id, autotopup_max_per_hour=0)
+    sdk = _invoice_sdk()
+    sdk.state["org_id"] = str(org_id)
+    paying, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_pay(fn, /, **kw):
+        if fn == billing.stripe_adapter.INVOICE_PAY:
+            paying.set()
+            await release.wait()
+        return await sdk(fn, **kw)
+    monkeypatch.setattr(billing, "_sdk", slow_pay)
+    first = asyncio.create_task(_attempt(org_id))
+    await asyncio.wait_for(paying.wait(), 5)
+    calls_before = len(sdk.calls)
+    monkeypatch.setattr(billing, "_lock", lambda oid: asyncio.Lock())   # another process's lock
+    assert (await asyncio.wait_for(_attempt(org_id), 5))["reason"] == "cooldown"
+    assert len(sdk.calls) == calls_before
+    release.set()
+    assert (await first)["ok"] is True
+    assert sdk.state["invoice_count"] == sdk.state["charge_count"] == 1
+    body = (await c.get(f"/orgs/{org_id}/balance", headers=_h(owner))).json()
+    assert body["balance_micro"] == 100 + 10_000_000
 
 
 # ---- refunds revoke the refunded payment's unspent credit ----------------------------------------

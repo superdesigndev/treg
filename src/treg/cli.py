@@ -4591,9 +4591,10 @@ def _topup_auto(args, cfg) -> None:
         t = f"${threshold}" if isinstance(threshold, (int, float)) else threshold
         a = f"${amount}" if isinstance(amount, (int, float)) else amount
         print(f"\n  {_AM}Auto top-up charges your saved card when nobody is at the keyboard.{_R}")
-        n = getattr(args, "auto_per_hour", None) or "up to 5"
-        print(f"  {_M}Whenever your balance drops below {t}, we charge {a} to the card on file, "
-              f"{n} times per hour at most.{_R}\n")
+        n = getattr(args, "auto_per_hour", None)
+        often = f", {n} times per hour at most" if n else ""
+        print(f"  {_M}Whenever your balance drops below {t}, we charge {a} to the card on file"
+              f"{often}.{_R}\n")
         if not _confirm_consent():
             sys.exit("cancelled — auto top-up is unchanged.")
         body["consent"] = True
@@ -4614,9 +4615,10 @@ def _topup_auto(args, cfg) -> None:
         print(f"\n    {_TEAL}{state['setup_url']}{_R}")
         print(f"\n  {_M}Auto top-up switches on by itself once the card is saved.{_R}\n")
         return
+    per_hour = auto.get("per_hour")
+    often = f", at most {per_hour} times per hour" if per_hour else ", with no hourly limit"
     print(f"\n  {_G}Auto top-up is on.{_R} Add {_usd(auto.get('amount_micro') or 0)} whenever the "
-          f"balance drops below {_usd(auto.get('threshold_micro') or 0)}, at most "
-          f"{auto.get('per_hour') or 5} times per hour.")
+          f"balance drops below {_usd(auto.get('threshold_micro') or 0)}{often}.")
     if auto.get("monthly_cap_micro"):
         print(f"  {_M}Monthly ceiling {_usd(auto['monthly_cap_micro'])} — we stop there, "
               f"whatever happens.{_R}\n")
@@ -7035,7 +7037,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="with --auto on: the most auto top-up may charge in a calendar month "
                          "(default: no cap; 0 removes one)")
     tu.add_argument("--per-hour", dest="auto_per_hour", type=int, default=None,
-                    help="with --auto on: how many automatic refills may run in one hour (1-60, default 5)")
+                    help="with --auto on: how many automatic refills may run in one hour "
+                         "(1-60; 0, the default, is no hourly limit)")
     tu.set_defaults(fn=cmd_topup)
 
     he = mk(sub, "health", "Show tool/secret health, or run the checks now with --run.",

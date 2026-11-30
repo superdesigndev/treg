@@ -51,7 +51,7 @@ async loadBilling(){ if(!this.canAdmin || !this.activeOrgId){ this.billing=null;
       if(this.billing){ this.topupAmount=this.billing.topup.default_usd;
         this.autoAmount=Math.round(this.billing.autotopup.amount_usd);
         this.autoThreshold=Math.round(this.billing.autotopup.threshold_usd);
-        this.autoPerHour=this.billing.autotopup.per_hour||5;
+        this.autoPerHour=this.billing.autotopup.per_hour||0;
         this.autoMonthlyCap=Math.round(this.billing.autotopup.monthly_cap_usd)||'';
         if(this.bhistOrgId!==this.activeOrgId){
           this.bhistFilter='all'; this.bhistPage=0; this.bhistCursors=['']; this.bhistOrgId=this.activeOrgId; }

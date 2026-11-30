@@ -1574,12 +1574,16 @@ read is logged without failing the call.
   real payment went through. A 409 that still arrives (`stripe_busy`) is logged, not a failure.
 - The monthly cap counts automatic top-ups only (`monthly_autotopup_spend`) and refuses a charge that
   would pass it (`autotopup_cap_reached`). A stored 0 is no cap, which is the default: nothing holds the
-  month's automatic charges but the per-hour limit; a chosen cap below one refill is refused. The cap is the team's own limit, validated by `validate_monthly_cap_usd`
+  month's automatic charges but the hourly limit, when the team set one; a chosen cap below one refill is refused. The cap is the team's own limit, validated by `validate_monthly_cap_usd`
   with no business ceiling: `AUTOTOPUP_MONTHLY_CAP_MAX_USD` only keeps micro-USD exact and inside
   `BIGINT`. `TOPUP_MAX_USD` bounds one refill, not the month.
 - The wait between charges (`billing.autotopup_wait_s`) is `autotopup_cooldown_s` after a failed
-  charge, else an hour divided by the team's `autotopup_max_per_hour` (0 means
-  `autotopup_default_per_hour`). The number is part of the mandate text.
+  charge, else an hour divided by the team's `autotopup_max_per_hour`, never under
+  `autotopup_min_gap_s`. A stored 0 is no hourly limit, which is the default (the dashboard used to
+  save 5 on every enable, so a stored 5 was the old default, not a choice): such a team waits only
+  `autotopup_min_gap_s`, which keeps a second instance from starting a charge while one is still
+  waiting on Stripe and keeps a Stripe outage, which records no failure, from retrying on every
+  refused call. A chosen number is part of the mandate text; with no limit the text names none.
 - A call refused for balance also calls `maybe_schedule_autotopup` (one primary-key read), which
   checks the wait in memory first, so a team at $0 refills without starting a task per refused call.
 - The inline credit emits `topup_completed` (`auto: true`); the following webhook emits nothing.
@@ -1589,7 +1593,8 @@ read is logged without failing the call.
 is below their threshold and that have bought credit, counts each one's `refused_by: balance` 402s
 in the last hour and the hour before, and names the guard `attempt_auto_topup` would stop at now
 (`blocking_limit`: off or never turned on, no consent, no card, failure limit, the wait after a failed charge, charges
-per hour, monthly cap, or none). A team counts as new while the hour before stayed under the
+per hour, monthly cap, or none; a team with no hourly limit inside `autotopup_min_gap_s` of its last
+attempt is none, since no setting of its own holds it). A team counts as new while the hour before stayed under the
 reporting floor. Each line carries the team, its owner's email, that setting with the team's
 own numbers, the hour's settled spend, and refusals times the hour's mean settled price, an upper
 bound because agents retry. Only a team whose auto top-up is held against its wish is posted (a
@@ -1716,7 +1721,7 @@ dashboard and refuses an org without `stripe_customer_id` rather than minting on
 `_enforce_platform_daily_cap` is a per-org, per-UTC-day limit on platform spend, applied only when
 one is set. When it applies it is **fail-closed**, unlike the per-user call cap: a query that cannot
 answer refuses the call. When none applies, the prepaid balance bounds spend, and auto top-up refills
-it at the team's per-hour limit, up to its monthly cap if it set one. An endpoint with an unknown price never reaches this path (`platform_eligible` requires a
+it as often as it runs low (or at the team's hourly limit, if it set one), up to its monthly cap if it set one. An endpoint with an unknown price never reaches this path (`platform_eligible` requires a
 computable `usd`, see [catalog](catalog.md)).
 
 A limit that cannot be read (this ceiling, the member spend limit, a tag budget, a trial

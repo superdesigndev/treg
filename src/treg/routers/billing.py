@@ -122,7 +122,7 @@ class AutoTopupIn(BaseModel):
     threshold_usd: float | None = None
     amount_usd: float | None = None
     monthly_cap_usd: float | None = None
-    per_hour: int | None = None  # automatic charges allowed per hour after a successful one (1-60)
+    per_hour: int | None = None  # automatic charges allowed per hour after a successful one (1-60, 0 = no limit)
     # False when the caller is about to open a top-up Checkout anyway (the dashboard's modal): that
     # page saves the card too, so a second card-capture session would be a wasted Stripe call.
     setup_url: bool = True

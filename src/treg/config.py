@@ -946,10 +946,11 @@ class Settings(BaseSettings):
     # max_attempts counts CONSECUTIVE failures before auto-top-up disables itself. The monthly cap
     # is the team's own choice and has no default (see money.md).
     # The wait after a FAILED charge. After a successful one the wait is one hour divided by the
-    # team's `autotopup_max_per_hour` (default below), so a team that spends more than its refill
-    # per hour is not left empty for the rest of the hour.
+    # team's `autotopup_max_per_hour`, or, for a team with no hourly limit (0, the default),
+    # `autotopup_min_gap_s`: long enough that a charge still in flight on another instance is not
+    # started again, far shorter than one refill lasts.
     autotopup_cooldown_s: int = 3600
-    autotopup_default_per_hour: int = 5
+    autotopup_min_gap_s: int = Field(default=30, ge=1)
     autotopup_max_attempts: int = 3
 
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
