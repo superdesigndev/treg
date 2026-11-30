@@ -580,7 +580,8 @@ class CallRecord(SQLModel, table=True):
                             sqlite_where=text("api_key_id IS NOT NULL")),)
 
     id: int | None = Field(default=None, primary_key=True)
-    org_id: int | None = Field(default=None, foreign_key="org.id")
+    # No foreign key (revision 0140): data-model.md, "Call-path tables have no foreign key to `org`".
+    org_id: int | None = Field(default=None)
     user_email: str = Field(index=True)
     tool_name: str = Field(index=True)
     method: str
@@ -638,7 +639,8 @@ class CallRecord(SQLModel, table=True):
     # Set when TREG refused the call before a byte went upstream; NULL when the provider answered
     # (whatever its status). Values: auth (bad/expired token) | policy (ACL/deny rule/suspension) |
     # balance (402 insufficient prepaid balance) | cap (429 daily caps) | resolution (no such tool
-    # or endpoint) | request (malformed pre-relay: wrong method, missing param, bad body). What
+    # or endpoint) | request (malformed pre-relay: wrong method, missing param, bad body) |
+    # own_credit (402 an own key held after a streak of out-of-credit answers). What
     # separates "the provider failed" from "we said no" — without it a paywall 402 is
     # indistinguishable from a provider error, and provider stats absorb our own refusals.
     refused_by: str | None = Field(default=None)
@@ -1446,6 +1448,39 @@ class TagSpend(SQLModel, table=True):
     settled: bool = Field(default=False)
     amount_micro: int = Field(default=0)
     created_at: NaiveUTC = Field(default_factory=_now, index=True)
+
+
+class TagSpendDay(SQLModel, table=True):
+    """One tag value's SETTLED `TagSpend` over one closed UTC day: the sum and the row count.
+
+    A cache of rows that no longer change, so a monthly cap reads a few of these instead of every
+    tag row of the month. A settled row is stamped with the instant it settled (or was folded), so
+    once a day has ended no settled row is written into it; an open hold's row is not settled and
+    is never rolled up (it moves to its settle day, or goes with its release). Written only by
+    `domain.money.tag_rollup` through the `treg-worker tagspend rollup` cron; team deletion clears
+    it with the team. No foreign key (AGENTS.md).
+    """
+
+    org_id: int = Field(primary_key=True)
+    dim: str = Field(primary_key=True)
+    val: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from TagSpend.created_at
+    amount_micro: int = Field(default=0, sa_column=Column(BigInteger, nullable=False))
+    calls: int = Field(default=0)
+    updated_at: NaiveUTC = Field(default_factory=_now)
+
+
+class TagSpendRollupCursor(SQLModel, table=True):
+    """Which days `TagSpendDay` holds. One row (`id = "tagspend"`): every UTC day in
+    `[first_day, next_day)` is rolled up, completely, and no other day is. A cap read takes the
+    days in that range from `TagSpendDay` and everything else from `TagSpend`.
+    `rechecked_on` is the UTC day the last recount of the most recent rolled days ran."""
+
+    id: str = Field(primary_key=True)
+    first_day: str  # YYYY-MM-DD
+    next_day: str   # YYYY-MM-DD; == first_day while nothing is rolled up
+    rechecked_on: str | None = Field(default=None)
+    updated_at: NaiveUTC = Field(default_factory=_now)
 
 
 class TagBudget(SQLModel, table=True):

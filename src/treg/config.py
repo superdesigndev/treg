@@ -235,6 +235,11 @@ class Settings(BaseSettings):
     compare_max_answer_bytes: int = Field(default=65536, ge=1024)
     # The shared key-value store (Redis protocol). Empty = an in-process fallback; see infra/kv.py.
     kv_url: str = ""
+    # Per process: connections the store may hold, how long an operation waits for a free one
+    # (inside its own deadline), and how long one may sit unused before it is closed.
+    kv_max_connections: int = Field(default=100, ge=1, le=1000)
+    kv_pool_wait_s: float = Field(default=0.5, gt=0, le=5)
+    kv_idle_close_s: float = Field(default=60.0, ge=1, le=3600)
 
     org_endpoint_quota_enabled: bool = False
     org_endpoint_quota_redis_url: str = ""
@@ -312,6 +317,11 @@ class Settings(BaseSettings):
     # Seconds a team refused for its balance is refused again from a mark in the key-value
     # store, before any money queue or database work (money.md "The balance-empty mark"); 0 = off.
     money_empty_mark_ttl_s: int = Field(default=0, ge=0, le=10)
+    # Seconds treg answers a team's calls to one catalog endpoint on its own key itself, without
+    # sending them, after that key drew `own_key_credit_streak` out-of-credit answers in a row
+    # (proxy-model.md "An own key out of credit"); 0 = off.
+    own_key_credit_hold_s: int = Field(default=0, ge=0, le=300)
+    own_key_credit_streak: int = Field(default=10, ge=2, le=1000)
 
     # Orgs whose eligible metered calls spend from a standing allowance instead of one hold per
     # call (money.md "Allowance"); [] = none. Needs the shared key-value store. Every listed
@@ -347,6 +357,25 @@ class Settings(BaseSettings):
     # How many processes may fold queued charges at once, each for its own share of the teams
     # (money.md "One place folds the queue"). 1 = one process folds for every team.
     money_allowance_fold_shards: int = Field(default=4, ge=1, le=64)
+    # Per-team backpressure (money.md "Team backpressure"): a team whose queued charges the fold
+    # is behind on gets at most `money_backpressure_max_in_flight` metered calls at once, the rest
+    # a fast 429 `team_backpressure`, until the fold catches up. Off while every trigger is None.
+    # A team's oldest queued charge has waited at least this many seconds:
+    money_backpressure_oldest_s: PositiveInt | None = Field(default=None, le=86400)
+    # Or the fold found a starved team's lease held by another process this many times in a row:
+    money_backpressure_lease_held_skips: PositiveInt | None = Field(default=None, le=10000)
+    # Or the money admission queue turned away this many of the team's reserves (its own call's
+    # or its allowance refill's) inside `money_backpressure_admission_window_s`:
+    money_backpressure_admission_timeouts: PositiveInt | None = Field(default=None, le=100000)
+    money_backpressure_admission_window_s: int = Field(default=10, ge=1, le=600)
+    # The places a team throttled by that trigger alone gets; None = `money_backpressure_max_in_flight`.
+    # A team a fold list also names keeps `money_backpressure_max_in_flight`.
+    money_backpressure_admission_max_in_flight: PositiveInt | None = Field(default=None, le=100000)
+    money_backpressure_max_in_flight: PositiveInt = Field(default=10, le=100000)
+    # How long a published list of throttled teams lives unless the fold publishes it again.
+    money_backpressure_mark_ttl_s: int = Field(default=15, ge=2, le=600)
+    # How often a request process reads that list, joined by every call of the process.
+    money_backpressure_refresh_s: float = Field(default=2.0, ge=0.2, le=10)
 
     # Orgs whose untagged free platform calls take no $0 hold (money.md "holdless"); [] = none.
     holdless_free_org_ids: list[PositiveInt] = Field(default_factory=list)
@@ -586,7 +615,7 @@ class Settings(BaseSettings):
     platform_key_aiark: str = ""  # X-TOKEN; monthly subscription credits with rollover
     platform_key_wiza: str = ""  # Bearer; prepaid API credits, no vendor auto-top-up
     platform_key_limadata: str = ""  # x-api-key; monthly credits with configured auto top-up
-    platform_key_getleadsio: str = ""  # Bearer; 1,000 promotional database credits, capped treg trial
+    platform_key_getleadsio: str = ""  # Bearer; pay per returned record or match
     platform_key_adyntel: str = ""  # JSON body api_key; PAYG credits, manual top-up
     platform_email_adyntel: str = ""  # JSON body email paired with the Adyntel API key
     platform_key_scrubby: str = ""  # x-api-key; prepaid verification credits

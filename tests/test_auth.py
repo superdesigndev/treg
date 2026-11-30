@@ -355,6 +355,32 @@ async def test_cli_token_bakes_the_active_org_and_works_as_a_BARE_bearer(clients
     )
 
 
+async def test_team_key_with_its_own_team_header_reads_the_team_by_slug_once(clients):
+    """A team-scoped key that also sends its own team as X-Treg-Org names one team twice; the
+    request resolves it with one read of the team row, not one per mention."""
+    from sqlalchemy import event
+
+    from treg.infra.db import _engine
+
+    slug = (await clients.get("/orgs")).json()[0]["slug"]
+    baked = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": slug})).json()["token"]
+    slug_reads = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        flat = " ".join(statement.split())
+        if " FROM org WHERE org.slug = " in flat:
+            slug_reads.append(flat)
+
+    engine = _engine.sync_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        ok = await clients.get("/tools", headers={"X-Treg-Token": baked, "X-Treg-Org": slug})
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert ok.status_code == 200, ok.text
+    assert len(slug_reads) == 1
+
+
 async def test_orgs_marks_the_team_pinned_tokens_org_active(gc):
     """GET /orgs must mark active the org baked into a team-pinned identity token — that flag is how
     `treg login --token` lands on the right team. Before this, no org was marked active for such a

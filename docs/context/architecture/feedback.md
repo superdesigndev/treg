@@ -48,6 +48,7 @@ sources:
   - tests/test_endpoint_verdicts.py
   - tests/test_hints.py
   - tests/test_kv.py
+  - tests/test_kv_pool.py
   - tests/test_compare.py
   - tests/test_compare_judge.py
   - tests/test_compare_spend_migration.py
@@ -287,6 +288,23 @@ writes; a fault can only lose the header. Sampling rates default to 0.
 New tenants add narrow methods, never a generic get/set surface. `/admin/kv` reports `configured` and
 `reachable`.
 
+Connections. Each process holds one bounded pool (`TREG_KV_MAX_CONNECTIONS`, default 100, the
+ceiling redis-py's default pool already had: a full pool sends money allowance takes back to a
+per-call database reserve, so lowering it waits for the counts below). An
+operation that finds every connection busy waits up to `TREG_KV_POOL_WAIT_S` (default 0.5 s) inside
+its own deadline, then reads as an unavailable store like any other fault, so each tenant's
+unavailable policy above applies and a full pool never fails a request. A connection unused for
+`TREG_KV_IDLE_CLOSE_S` (default 60 s) is closed the next time any connection is returned, so the
+count the server sees falls back after a peak; a process with no store traffic at all keeps what
+it has until it exits. Operations that found the pool full are counted per process and logged
+as `kv pool full: N operations waited for a connection, M gave up` at most once a minute; an
+operation whose own deadline is shorter than the wait is counted as waiting only if it got one.
+These settings and the store's socket timeouts win over the same names in `TREG_KV_URL`'s query
+string. Size the pool as processes per instance times instances times
+`TREG_KV_MAX_CONNECTIONS`, doubled for a deploy's overlap, against the server's client limit.
+redis-py's default pool, used before, raised at 100 per process instead of waiting and never
+closed an idle one.
+
 ## Pairwise comparisons
 
 A second kind of review: the team's agent sees two vendors' answers to one input it sent and says
@@ -467,9 +485,9 @@ answered, also when the other order failed. A new
 `compare_rubric.VERSION` judges every pair again; a build with an older one never overwrites it.
 `compare_judge` off skips the pass (its rollback switch; verdicts written stay).
 
-**API**: `GET /comparisons/next` (team member) returns the team's oldest `ready` row younger than
+**API**: `GET /comparisons/next` (team member) returns the team's newest `ready` row younger than
 three days as `{comparison_id, capability, input, answer_1, answer_2, truncated,
-truncated_parts?}`, no vendor; 204 when there is none, after clearing the flag and looking once
+truncated_parts?}`, no vendor, so a pair an agent passes over does not hold back newer ones. It returns 204 when there is none, after clearing the flag and looking once
 more (a row stored meanwhile sets it again). `POST /comparisons {comparison_id, choice:
 1|2|tie|both_bad, reason?}` maps 1/2 back to a/b through `first`, sets `decided` with one
 conditional update (a second verdict returns 200 with the first), and settles the flag the same
@@ -572,7 +590,11 @@ Jev's judgements are written to the review row by `treg-worker reviews judge`, a
   (`request_body`: no JSON body holding a fractional number or any object, which another call can share the key with), and
   `review_codes.REQUEST_NOTE` tells every judge, the blind audit too, that the order of parameters
   is not the agent's while every value shown is exact. The judge sees what this call's delivery is known to have had: its own
-  status and the body (`review_answers.as_delivered`), without the provider-reported charge the
+  status and the body (`review_answers.as_delivered`), with treg's own credentials for the
+  provider masked first, since the judge is a model outside treg and a stored copy may still quote
+  them (one on a row not marked `echoes_credential`, or kept before the archive masked answers;
+  [proxy-model](proxy-model.md), "Answers that quote a credential"), and without the
+  provider-reported charge the
   endpoint declares (whether this delivery kept it is not on file), read from a version of that
   answer that kept its bytes and still matches its content hash
   (`archive.resolve_result(prefer_bytes=True, verify=True)`). The reason codes become

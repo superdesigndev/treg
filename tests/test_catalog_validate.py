@@ -918,7 +918,8 @@ def test_contactout_person_routes_cannot_recapture_pii():
     safe = {"contactout.people.count", "contactout.people.email.verify",
             "contactout.companies.search", "contactout.companies.enrich"}
     structural = {"contactout.people.contact.work", "contactout.people.contact.phone",
-                  "contactout.people.contact.personal", "contactout.people.audience.email-hash"}
+                  "contactout.people.contact.personal", "contactout.people.audience.email-hash",
+                  "contactout.people.email.verify.batch", "contactout.people.contact.batch"}
     for ep in endpoints:
         if ep["id"] in safe:
             continue
@@ -928,6 +929,8 @@ def test_contactout_person_routes_cannot_recapture_pii():
         if ep["id"] in structural:
             assert ep["example_response"] == "examples/" + example.name
             payload = example.read_text()
+            if ep.get("terminal_example_response"):
+                payload += (path.parent / ep["terminal_example_response"]).read_text()
             assert any(fake in payload for fake in ("example.invalid", "+10000000000", "routing-fixture"))
         else:
             assert "example_response" not in ep
@@ -1223,6 +1226,36 @@ def test_a_fixed_price_spools_when_its_success_rule_is_declared():
     assert errors == []
 
 
+def test_echoes_credential_is_accepted_in_provider_defaults_and_on_one_endpoint(
+    tmp_path, monkeypatch, capsys,
+):
+    """Graph's files set `echoes_credential` in `defaults:`; a provider can also set it on one
+    row, and a row's `false` opts out of the default."""
+    (tmp_path / "capabilities.yaml").write_text(
+        "platforms: {web: Web}\ncapabilities: {web.read: Read a page}\n")
+    (tmp_path / "fx.yaml").write_text("credit_rates_usd: {}\n")
+    row = ("  - id: {provider}.web.{name}\n    capability: web.read\n    platform: web\n"
+           "    method: GET\n    path: /{name}\n    summary: Read a page\n    added: '2026-11-27'\n"
+           "    cost: {{type: free, value: 0, currency: USD, unit: call}}\n")
+    (tmp_path / "facebook.yaml").write_text(
+        "provider: facebook\nsource: {docs: https://example.com/docs}\n"
+        "defaults:\n  echoes_credential: true\nendpoints:\n"
+        + row.format(provider="facebook", name="page")
+        + row.format(provider="facebook", name="raw") + "    echoes_credential: false\n")
+    (tmp_path / "tikhub.yaml").write_text(
+        "provider: tikhub\nsource: {docs: https://example.com/docs}\nendpoints:\n"
+        + row.format(provider="tikhub", name="page") + "    echoes_credential: true\n"
+        + row.format(provider="tikhub", name="plain"))
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+
+    assert validator.main(["facebook", "tikhub"]) == 0
+    assert "0 error(s)" in capsys.readouterr().out
+    rows = catalog_store.load(directory=tmp_path).by_id
+    assert {endpoint: row["echoes_credential"] for endpoint, row in rows.items()} == {
+        "facebook.web.page": True, "facebook.web.raw": False, "tikhub.web.page": True,
+        "tikhub.web.plain": False}
+
+
 def test_the_catalog_loader_keeps_dates_as_strings(tmp_path):
     from treg.domain.catalog.schema import files
     (tmp_path / "row.yaml").write_text("checked: 2026-09-01\n")
@@ -1384,8 +1417,7 @@ def test_bills_miss_is_true_and_only_on_a_per_success_or_per_result_price():
     validator.check_cost(base | {"type": "per_result", "bills_miss": True}, "catalog:test", ok, [])
     assert ok == []
     for bad in (base | {"bills_miss": False}, base | {"bills_miss": "yes"},
-                base | {"type": "per_call", "bills_miss": True},
-                base | {"type": "quota_rows", "bills_miss": True}):
+                base | {"type": "per_call", "bills_miss": True}):
         errors: list[str] = []
         validator.check_cost(bad, "catalog:test", errors, [])
         assert any("bills_miss" in e for e in errors), bad

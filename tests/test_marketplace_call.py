@@ -1052,9 +1052,10 @@ def test_openmart_settlement_rounds_three_credits_per_ten_records(endpoint, body
     ((('maxTotalChargeUsd', '0.5'), ('maxItems', '0')), None),
     ((('maxTotalChargeUsd', '0.5'), ('format', 'csv')), None),
 ])
-def test_apify_run_options_read_a_v2_row_s_spend_cap_and_floor(items, hold):
-    """On a v2 row the cap's ceiling is `reserve.money.max` and its floor the base plus one unit
-    more than `settle.hold_within_units`; the run options stay Apify's."""
+def test_a_platform_check_and_the_money_rule_bound_an_apify_run_on_treg_s_key(items, hold):
+    """The row's `platform_check` serves only Apify's bounded run options; `reserve.money` refuses a
+    cap that is missing, unreadable, above its max or below the floor (the base and one unit more
+    than `settle.hold_within_units`), and holds the cap."""
     from treg.domain.catalog.schema import V2Row, served
     keys = {"price": {"value": "0.005", "base": "0.01"},
             "provenance": {"source": "docs", "source_url": "https://example.com",
@@ -1064,14 +1065,21 @@ def test_apify_run_options_read_a_v2_row_s_spend_cap_and_floor(items, hold):
     parsed = V2Row.model_validate({"id": "apify.demo", "method": "POST", "path": "/x", **keys})
     inputs = {"queryParams": {"maxTotalChargeUsd": {"type": "number"}}}
     ep = {"id": "apify.demo", "provider": "apify", "method": "POST", "input": inputs,
-          **served(parsed, inputs)}
+          "platform_check": {"plugin": "apify.run_options"}, **served(parsed, inputs)}
     query = call_resolution.QueryValues(items)
+
+    def enforce():
+        call_resolution._enforce_platform_check(ep, b'{}', query)
+        from treg.application.call import cost as call_cost
+        from treg.domain.money import settlement
+        call_cost.require_money(ep, catalog_store.load(), settlement.request_evidence(
+            list(query.multi_items()), b''))
     if hold is None:
         with pytest.raises(ResolutionFailed) as exc:
-            call_resolution._enforce_platform_request(ep, b'{}', query=query)
-        assert exc.value.detail['parameter'] == 'queryParams'
+            enforce()
+        assert exc.value.detail['parameter'] in ('queryParams', 'query.maxTotalChargeUsd')
         return
-    call_resolution._enforce_platform_request(ep, b'{}', query=query)
+    enforce()
     assert call_resolution.price_call(ep, query, b'{}', set()).estimate_micro == hold
 
 
@@ -1407,7 +1415,7 @@ async def test_daily_cap_refuses_when_it_cannot_be_verified(clients: AsyncClient
     get_settings.cache_clear()
     try:
         r = await clients.get(f"/call/{EP}?aweme_id=7")
-        assert r.status_code == 429
+        assert r.status_code == 503 and int(r.headers["Retry-After"]) >= 1
         assert "refusing to spend" in r.json()["detail"]
         assert await _balance(clients) == 1_000_000
     finally:
@@ -1574,7 +1582,7 @@ def test_platform_estimate_counts_input_entities_not_a_page():
     assert est({"type": "per_result", "unit": "call", "usd": 0.002}, {}, b'{"domain":"x.com","roles":["ceo","cto"]}') == 2_000
     # row-priced routes keep the page semantics
     assert est({"type": "per_result", "unit": "row", "usd": 0.0001}, {}) == 0.0001 * call_resolution._PLATFORM_PAGE_DEFAULT * 1_000_000
-    assert est({"type": "quota_rows", "unit": "quota_row", "usd": 0.006667}, {}, b'{"target":"x.com","limit":1}') == 6_667
+    assert est({"type": "per_result", "unit": "quota_row", "usd": 0.006667}, {}, b'{"target":"x.com","limit":1}') == 6_667
 
 
 def test_cloro_state_targeting_rider_is_reserved():
@@ -2348,15 +2356,6 @@ def trial_on(monkeypatch):
     get_settings.cache_clear()
 
 
-@pytest.fixture()
-def getleadsio_trial_on(monkeypatch):
-    monkeypatch.setenv("TREG_PLATFORM_KEY_GETLEADSIO", "PLATFORM-GETLEADSIO")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "getleadsio")
-    get_settings.cache_clear()
-    yield
-    get_settings.cache_clear()
-
-
 async def test_a_trial_call_is_served_keyless_and_charges_NOTHING(clients: AsyncClient, trial_on,
                                                                   monkeypatch):
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 231.5, "pc": 230.1}'))
@@ -2490,31 +2489,6 @@ async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, tri
         await db.commit()
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
-
-
-@pytest.mark.parametrize(("seeded", "called", "body"), [
-    # free calls do not consume the paid trial allowance
-    (("getleadsio.people.search.count", "/api/v1/contacts/search/count"),
-     "getleadsio.people.search", {"filters": {"domains": ["example.com"]}, "limit": 1}),
-    # free calls still work after the paid trial allowance is spent
-    (("getleadsio.people.search", "/api/v1/contacts/search"),
-     "getleadsio.people.search.count", {"filters": {"domains": ["example.com"]}}),
-])
-async def test_getleadsio_free_and_paid_calls_keep_separate_trial_allowances(
-        clients: AsyncClient, getleadsio_trial_on, seeded, called, body):
-    from treg.models import CallRecord
-
-    tool_name, path = seeded
-    async with session_maker() as db:
-        for _ in range(5):
-            db.add(CallRecord(
-                org_id=1, user_email="u@example.com",
-                tool_name=tool_name, method="POST", path=path, status_code=200,
-                credential_tier="platform",
-            ))
-        await db.commit()
-    result = await clients.post(f"/call/{called}", json=body)
-    assert result.status_code == 200, result.text
 
 
 # ---- X: the catalog price and the metered price are the same number ----------------------------
