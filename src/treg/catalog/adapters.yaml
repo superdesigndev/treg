@@ -36,7 +36,6 @@ adapters:
     in: {full_name: body.full_name, first_name: body.first_name, last_name: body.last_name,
          domain: body.domain, linkedin_url: body.linkedin_url}
     out: {email: valid_email, verified: "email_status == 'valid'"}
-    miss: "valid_email == null"
   enrow.people.email.find:
     accepts: [[full_name, domain], [first_name, last_name, domain], [linkedin_url]]
     in: {full_name: body.fullname, domain: body.company_domain, linkedin_url: body.linkedin_url}
@@ -636,7 +635,6 @@ adapters:
     accepts: [[email]]
     in: {email: body.email}
     out: {valid: "email_status == 'valid'", status: email_status}
-    miss: "email_status == null"
   dropcontact.people.email.verify:
     accepts: [[email]]
     test_identity: {email: support@dropcontact.com}
@@ -4472,7 +4470,6 @@ adapters:
     in: {domain: body.domain}
     out: {emails: emails}
     # A blacklisted domain is a refusal, not an empty answer.
-    miss: "email_status == 'not_found'"
   tomba.companies.emails.list:
     route: false
     accepts: [[domain]]
@@ -4487,7 +4484,6 @@ adapters:
     in: {company_domain: body.domain}
     # One decision maker per answer: the body is the row.
     out: {people: "list(.)"}
-    miss: "email_status == 'not_found'"
 
   # ---- reddit.search.posts (call events only) ----
   crawl4ai.reddit.search.posts:
