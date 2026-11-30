@@ -168,3 +168,14 @@ def test_the_heading_is_whole_without_scripts(page: str, heading: str):
     text = (pathlib.Path(__file__).parent.parent / "src/treg/web" / page).read_text()
     h1 = re.search(r"<h1\b(?![^>]*\bhidden\b).*?</h1>", text, re.S).group(0)
     assert " ".join(re.sub(r"<[^>]+>", " ", h1).split()) == heading
+
+
+def test_the_home_heading_markup_matches_what_its_script_writes():
+    """The first role and the agent row are stated twice in landing.html, in the markup and in
+    the script that rotates them. If they part, a visitor sees the heading change on load."""
+    text = (Path(__file__).parent.parent / "src/treg/web/landing.html").read_text()
+    first_role = re.search(r"const ROLES=\[\s*\{line:'([^']+)'", text).group(1)
+    agents = re.findall(r"\{n:'([^']+)',\s*i:'([^']+)'\}", re.search(r"const AGENTS=\[(.*?)\];", text, re.S).group(1))
+    h1 = re.search(r"<h1\b.*?</h1>", text, re.S).group(0)
+    assert f'<span class="ri grad2 on">{first_role}</span>' in h1
+    assert re.findall(r'<img src="/media/landing/assets/([^"]+)" alt="([^"]+)"', h1) == [(i, n) for n, i in agents]
