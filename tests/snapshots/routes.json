@@ -1351,6 +1351,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "ai_seo_page",
+    "path": "/ai-seo"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_seo_md",
+    "path": "/ai-seo.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "follower_analysis_page",
     "path": "/follower-analysis"
   },
