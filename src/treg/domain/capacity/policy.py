@@ -251,6 +251,8 @@ _RATE_LIMITS: dict[str, dict] = {
     # account's keys; a batch of items is one request. Change this and the GetLeads.io line in
     # `_CONCURRENCY` together when the account's allowance changes.
     "getleadsio": {"limit": 500, "window_s": 60, "source": "policy"},
+    # Goma's setting for treg's platform account: 10 calls a second across its endpoints (catalog row `limits`).
+    "goma": {"limit": 10, "window_s": 1, "source": "policy"},
 }
 # Defaults `_RATE_LIMITS` used to carry. A stored policy still holding one of these exactly was
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
@@ -297,6 +299,8 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # MillionPhones counts /verifyEmail apart from its other routes; treg's account allows it 2,500
     # a minute, while the other routes share the provider's 300.
     "millionphones.people.email.verify": {"limit": 2500, "window_s": 60, "source": "policy"},
+    # Goma allows treg's platform account 60 location searches a minute (catalog row `limits`).
+    "goma.people.search.filters": {"limit": 60, "window_s": 60, "source": "policy"},
 }
 # Endpoints whose upstream allowance is one they share with each other and not with the rest of the
 # provider: one bucket, which replaces the provider entry for every endpoint listed.
@@ -329,6 +333,9 @@ _CONCURRENCY: dict[str, int] = {
 _ENDPOINT_CONCURRENCY: dict[str, dict] = {
     # Company pages on treg's finder key: their own places, so they never hold a finder search's.
     "filtrat-finder.company-pages": {"limit": 20, "endpoints": ("filtrat-finder.companies.enrich",)},
+    # Goma's live people search and new hires share one allowance: 3 in progress on treg's platform account (a
+    # fourth gets Goma's 429); its other endpoints have no cap on calls in progress (catalog row `limits`).
+    "goma.live-people": {"limit": 3, "endpoints": ("goma.people.search", "goma.people.signals")},
 }
 
 

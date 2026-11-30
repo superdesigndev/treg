@@ -1679,6 +1679,23 @@ BLITZAPI = OAuthProvider(
     probe_path="/v2/account/key-info",
 )
 
+GOMA = OAuthProvider(
+    service="goma", display_name="Goma", auth_kind="key",
+    token_label="API key", token_placeholder="your Goma API key (gma_live_…)",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://trygoma.com/dashboard/keys",
+    setup_action_label="Get your Goma API key",
+    setup_steps=("Sign up at trygoma.com (1,000 free credits, no card) and open API keys in the dashboard.",
+                 "Create a key and paste it here."),
+    setup_note=("Every call shares the account's credit balance; failed and not-found calls are free. "
+                "Connection verification is free."),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Open jobs from companies' own career sites, live people search and new hires, and company website ↔ LinkedIn matching.",
+    base_url="https://trygoma.com/api/v1", docs_url="https://trygoma.com/docs",
+    probe_path="/me",  # free; a missing or invalid key gets a 401 here
+)
+
 DROPLEADS = OAuthProvider(
     service="dropleads", display_name="Dropleads", auth_kind="key",
     token_label="API key", token_placeholder="your Dropleads API key",
@@ -4828,7 +4845,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, GOMA, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
