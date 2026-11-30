@@ -448,6 +448,25 @@ def _show_charge_line(resp: httpx.Response) -> None:
               "the body carries no result", file=sys.stderr)
 
 
+def _show_call_guidance(resp: httpx.Response) -> None:
+    headers = getattr(resp, "headers", {}) or {}
+    empty = headers.get("X-Treg-Result-State") == "empty"
+    if empty:
+        print("treg: the provider returned no match.", file=sys.stderr)
+    if routed := headers.get("X-Treg-Routed-Tool"):
+        if empty:
+            line = (f"check `treg catalog get {routed}` for its inputs, then call {routed} "
+                    "to try other providers automatically.")
+        elif resp.status_code >= 400:
+            reason = "rate-limited" if resp.status_code == 429 else "unavailable"
+            line = (f"the provider is {reason}. Check `treg catalog get {routed}` for its inputs, "
+                    f"then call {routed} for automatic fallback.")
+        else:
+            line = (f"{routed} does this job and picks the provider, with fallback; "
+                    "prefer it unless you need options only this provider has.")
+        print(f"treg: {line}", file=sys.stderr)
+
+
 def _show_hint_line(resp: httpx.Response) -> None:
     """The server's optional invitation (`X-Treg-Hint: review|feedback`), one stderr line beside the
     charge line. `X-Treg-Review: requested` is the older review-only header a pre-0.19 registry
@@ -457,9 +476,7 @@ def _show_hint_line(resp: httpx.Response) -> None:
     kind = headers.get("X-Treg-Hint")
     if kind is None and headers.get("X-Treg-Review") == "requested":
         kind = "review"
-    if routed := headers.get("X-Treg-Routed-Tool"):
-        print(f"treg: {routed} does this job and picks the provider, with fallback; "
-              "prefer it unless you need options only this provider has.", file=sys.stderr)
+    _show_call_guidance(resp)
     if not call_id:
         return
     if kind == "review":
@@ -520,6 +537,7 @@ def _show_failure_diagnostics(resp: httpx.Response) -> None:
     if resp.status_code == 401 and not relayed and os.environ.get("TREG_TOKEN"):
         print("treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key",
               file=sys.stderr)
+    _show_call_guidance(resp)
 
 
 def _as_list(resp: httpx.Response) -> list[dict]:
@@ -2720,6 +2738,8 @@ def _call_envelope(response: httpx.Response, content_type: str) -> dict:
         meta["async"] = True
     if kind := headers.get("X-Treg-Hint"):
         meta["hint"] = kind
+    if headers.get("X-Treg-Result-State") == "empty":
+        meta["result_state"] = "empty"
     if routed := headers.get("X-Treg-Routed-Tool"):
         meta["routed_alternative"] = routed
     return {"result": result, "_treg": meta}

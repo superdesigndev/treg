@@ -58,6 +58,7 @@ sources:
   - cli/internal/config/config.go
   - cli/internal/minisign/minisign.go
   - cli/internal/output/call.go
+  - cli/internal/output/call_test.go
   - cli/internal/output/output.go
   - cli/internal/output/view.go
   - cli/internal/prompt/hidden_other.go
@@ -140,6 +141,11 @@ of new installs (no working `treg` on the machine) to the binary instead, bucket
   read, or a request that got no answer, with the system's reason (`connection refused`, `timed
   out`) rather than Python's errno text or httpx's exception name, write an amount
   (`output.USD`) with cents from a dollar up and every micro-dollar under one, and print nothing (or `-`) where the Python CLI printed an absent value as `None`.
+- **Call guidance.** `output.ShowCall` preserves the provider body and normal diagnostics.
+  A classified miss adds a no-match line. A routed alternative suggests automatic fallback on a
+  miss or provider failure and is a pointer for next time on other successes. The JSON envelope
+  carries `_treg.result_state` and `_treg.routed_alternative`, including on failure. The Go output
+  tests and the call parity suite check both forms.
 - **Views.** Bare `treg`, `catalog`, `balance` and `feedback get` send `X-Treg-View: 1` and print
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
   views gets its JSON printed and one stderr line saying so. The client prints only what the

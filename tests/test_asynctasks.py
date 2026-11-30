@@ -87,9 +87,11 @@ def replicate_platform(monkeypatch):
     get_settings.cache_clear()
 
 
-async def _submit(clients: AsyncClient, monkeypatch, document: dict):
+async def _submit(clients: AsyncClient, monkeypatch, document: dict, *, response_headers=()):
     async def fake_relay(*args, **kwargs):
-        return _response(201, document)
+        response = _response(201, document)
+        response.raw_headers += response_headers
+        return response
 
     monkeypatch.setattr(call_service, "relay", fake_relay)
     return await clients.post(f"/call/{EP}", json={"input": {
@@ -418,9 +420,12 @@ async def test_inline_settlement_failure_preserves_response_and_cron_recovers(
 async def test_settle_fork_keeps_hold_and_writes_pending_row(
     clients: AsyncClient, monkeypatch, replicate_platform,
 ):
-    response = await _submit(clients, monkeypatch, {
-        "id": "prediction-1", "urls": {"get": "https://api.replicate.com/v1/predictions/1"}})
+    response = await _submit(
+        clients, monkeypatch, {"id": "prediction-1", "urls": {"get": "https://api.replicate.com/v1/predictions/1"}},
+        response_headers=((b"x-treg-result-state", b"empty"),),
+    )
     assert response.status_code == 201
+    assert "X-Treg-Result-State" not in response.headers
     assert response.headers["X-Treg-Cost-Micro"] == "3000"
     call_id = response.headers["X-Treg-Call-Id"]
     async with session_maker() as db:
