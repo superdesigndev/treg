@@ -7,7 +7,7 @@ source:
 # account already received, an unknown verdict, a count and the filter list are free. Most answers
 # report their own charge in credits_charged; a LinkedIn phone hit, an email find and a phone check
 # do not, so a hit there settles at the listed price. Every miss is a 200.
-limits: "300 requests a minute on the Pro plan (100 on Free), across all routes; RateLimit-* headers on every answer, 429 above it."
+limits: "300 requests a minute on the Pro plan (100 on Free), across all routes except email verification; email verification (/verifyEmail) has its own counter, 2,500 a minute on treg's account. RateLimit-* headers on every answer, 429 above it."
 pricing_url: https://millionphones.com/pricing
 
 proposed_capabilities:
