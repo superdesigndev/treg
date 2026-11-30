@@ -2539,7 +2539,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
             endpoint = catalog_store.load().by_id.get(body.get("endpoint_id")) or {}
             receipt_url = _segment_url("/calls", body.get("call_ref"))
             routed_pending = body.get("credential_tier") == "routed" and body.get("status_code") == 202
-            if receipt_url and (endpoint.get("async") or routed_pending):
+            if offset <= 0 and receipt_url and (endpoint.get("async") or routed_pending):
                 receipt = await client.get(receipt_url, headers=headers)
                 if receipt.is_success and (task := receipt.json().get("async_task")):
                     task.pop("fetch_command", None)
@@ -2559,7 +2559,8 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         "Recover a call you already made, typically one whose answer never reached you (your client "
         "timed out or the connection dropped while treg finished it). Without `call_id`: this team's "
         "latest calls, newest first, each with its call_id, endpoint, status, charge and whether an "
-        "answer is stored (`has_result`). With `call_id`: what that call asked and what came back. "
+        "answer is stored (`has_result`; completed async calls can also be read by `call_id`). "
+        "With `call_id`: what that call asked and what came back. "
         "A long answer comes in pages of `max_chars` characters: `page` says how long it is and "
         "which `offset` reads the next page. "
         "Reading costs nothing; check here before calling again, so a finished call is not paid twice."

@@ -725,9 +725,10 @@ async def test_archived_terminal_answer_is_masked_before_rest_and_mcp_paging(
             page = reply['result']['response']
             check_page(page, offset)
             assert page['origin'] == 'async_terminal'
+            assert ('async_task' in reply['result']) is (routed and offset == 0)
             mcp_parts.append(page['body_text'])
     assert mcp_parts == rest_parts
-    assert r2.get_calls >= start_reads + len(offsets)
+    assert r2.get_calls == start_reads + len(offsets) + (1 if routed else 0)
 
 
 async def test_upload_timeout_and_byte_shedding_are_observable(clients, r2, monkeypatch):
