@@ -115,6 +115,13 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
   a generation. MCP's internal exchange token is the deliberate 120-second identity exception.
   `token_version` revokes permanent keys (missing `tv` means zero). See
   [auth-secrets](../architecture/auth-secrets.md).
+- `POST /auth/logout` ends that one session on the server, not just in the browser: each session
+  carries a random `jti`, logout records it in `Ephemeral` (`session_revoked`) until the cookie's
+  own expiry, and `_user_from_session` refuses it, so a copied cookie dies with the sign-out. The
+  user's other sessions and keys keep working; `POST /auth/revoke-tokens` is "sign out
+  everywhere". Logout still answers `{"ok": true}` with no, a forged or an expired cookie; only a
+  validly signed one is recorded. A session minted before `jti` existed cannot be revoked one at a
+  time and lapses at its own `exp`.
 - Every identity door (GitHub, Google, email OTP) reuses one first-proof
   provisioning command and creates no automatic org. Suspended users and addresses on
   `TREG_BLOCKED_EMAIL_DOMAINS` (subdomains included) are refused at every door with the same 403.

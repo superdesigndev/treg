@@ -13,7 +13,7 @@ from sqlmodel import select
 from ... import crypto
 from ...config import get_settings
 from ...infra.db import get_admin_session, get_session
-from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Membership, Org, User
+from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Ephemeral, Membership, Org, User
 from . import api_keys as managed_keys
 from . import session as sess
 
@@ -108,6 +108,9 @@ def _require_active_key(key: ApiKey | None) -> None:
 async def _user_from_session(cookie: str, db: AsyncSession) -> User | None:
     claims = sess.read_session_claims(cookie)
     if claims is None:
+        return None
+    jti = claims.get("jti")
+    if jti and await db.get(Ephemeral, (sess.REVOKED_SESSION_NS, jti)) is not None:  # signed out
         return None
     user = await db.get(User, claims["uid"])
     if user is None or user.suspended or claims["tv"] != user.token_version:  # revoked = tv mismatch

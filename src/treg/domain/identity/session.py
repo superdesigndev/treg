@@ -19,6 +19,8 @@ from ...config import get_settings
 TTL_SECONDS = 7 * 24 * 3600
 BOOTSTRAP_TTL_SECONDS = 7 * 24 * 3600
 COOKIE = "treg_session"
+# Ephemeral namespace of signed-out session jtis, each kept until that cookie would have expired.
+REVOKED_SESSION_NS = "session_revoked"
 SESSION_AUDIENCE = "session"
 IDENTITY_AUDIENCE = "identity"
 BOOTSTRAP_SCOPE = "bootstrap"
