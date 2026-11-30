@@ -527,7 +527,9 @@ The check before sending gives a clean refusal; the connection is what makes it 
 client (`bootstrap.upstream_http_client`, used by calls, health probes, webhooks and OAuth token
 requests) and the client-id metadata fetch use `ssrf.pinned_transport`: each new connection resolves
 the name through the same lookup and dials only the addresses it accepted, so a name answering a public
-address to the check and an internal one to the connection reaches nothing. TLS and `Host` still carry
+address to the check and an internal one to the connection reaches nothing. Those addresses race as RFC
+8305 has them (each attempt starts when the one before fails or after 250 ms; the first connection wins),
+and the lookup and every attempt share the one connect timeout. TLS and `Host` still carry
 the name. A refusal at that point is the call's `502 connect_failed`. Both clients set
 `trust_env=False`, so a proxy named in the environment cannot route around the pinned connection.
 

@@ -10,6 +10,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+import anyio
 import httpcore
 import httpx
 
@@ -167,6 +168,9 @@ async def url_host_is_public(url: object) -> bool:
     return await host_is_public_async(host)
 
 
+_ATTEMPT_DELAY_S = 0.25
+
+
 class _PinnedBackend(httpcore.AsyncNetworkBackend):
     """Dials only an address the check accepted, so a name cannot answer one address to the check
     and another to the connection. TLS and the Host header still carry the name."""
@@ -180,18 +184,50 @@ class _PinnedBackend(httpcore.AsyncNetworkBackend):
         if not (self._always or get_settings().proxy_ssrf_check):
             return await self._inner.connect_tcp(host, port, timeout, local_address, socket_options)
         try:
-            addresses = await public_addresses_async(host)
+            with anyio.fail_after(timeout):
+                addresses = await public_addresses_async(host)
+                if not addresses:
+                    raise httpcore.ConnectError("upstream host resolves to a non-public address")
+                return await self._first_to_connect(addresses, port, local_address, socket_options)
         except AddressLookupTimedOut:
             raise httpcore.ConnectTimeout("upstream host address lookup timed out") from None
-        if not addresses:
-            raise httpcore.ConnectError("upstream host resolves to a non-public address")
-        failure: Exception | None = None
-        for address in addresses:
+        except TimeoutError:
+            raise httpcore.ConnectTimeout("upstream connection timed out") from None
+
+    async def _first_to_connect(self, addresses, port, local_address, socket_options):
+        """Happy Eyeballs (RFC 8305) over the accepted addresses: each attempt starts once the one
+        before it fails or has had `_ATTEMPT_DELAY_S`; the first connection wins, the rest close."""
+        winner: httpcore.AsyncNetworkStream | None = None
+        failures: list[Exception] = []
+        started = [anyio.Event() for _ in addresses]
+        failed = [anyio.Event() for _ in addresses]
+
+        async def attempt(i: int) -> None:
+            nonlocal winner
+            if i:
+                await started[i - 1].wait()
+                with anyio.move_on_after(_ATTEMPT_DELAY_S):
+                    await failed[i - 1].wait()
+            started[i].set()
             try:
-                return await self._inner.connect_tcp(address, port, timeout, local_address, socket_options)
-            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
-                failure = exc
-        raise failure
+                stream = await self._inner.connect_tcp(addresses[i], port, None, local_address, socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout, OSError) as exc:
+                failures.append(exc)
+                failed[i].set()
+                return
+            if winner is None:
+                winner = stream
+                group.cancel_scope.cancel()
+            else:
+                with anyio.CancelScope(shield=True):
+                    await stream.aclose()
+
+        async with anyio.create_task_group() as group:
+            for i in range(len(addresses)):
+                group.start_soon(attempt, i)
+        if winner is not None:
+            return winner
+        raise failures[-1]
 
     async def sleep(self, seconds: float) -> None:
         await self._inner.sleep(seconds)

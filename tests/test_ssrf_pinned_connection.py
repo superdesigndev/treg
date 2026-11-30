@@ -2,6 +2,10 @@
 
 import asyncio
 import socket
+import time
+
+import anyio
+import httpcore
 
 import pytest
 
@@ -128,3 +132,69 @@ async def test_client_metadata_fetch_cannot_rebind_to_loopback(internal_service,
     assert await fetch_client_id_metadata(f"https://rebind.test:{port}/cimd.json") is None
     assert len(rebinding_name) >= 2
     assert hits == []
+
+
+class _Stream(httpcore.AsyncNetworkStream):
+    def __init__(self, address: str, closed: list[str]):
+        self.address, self._closed = address, closed
+
+    async def aclose(self) -> None:
+        self._closed.append(self.address)
+
+
+class _Network(httpcore.AsyncNetworkBackend):
+    """Each address answers as told: `hang` until the attempt's own timeout, `refuse`, or connect."""
+
+    def __init__(self, answers: dict[str, str]):
+        self.answers, self.dialed, self.closed = answers, [], []
+
+    async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        self.dialed.append(host)
+        if self.answers[host] == "refuse":
+            raise httpcore.ConnectError("refused")
+        if self.answers[host] == "hang":
+            try:
+                with anyio.fail_after(timeout):
+                    await anyio.sleep(3600)
+            except TimeoutError:
+                raise httpcore.ConnectTimeout("timed out") from None
+        return _Stream(host, self.closed)
+
+    async def sleep(self, seconds):
+        await anyio.sleep(seconds)
+
+
+def _pinned(monkeypatch, answers: dict[str, str]):
+    from treg.infra.upstream import ssrf
+
+    async def accepted(host):
+        return tuple(answers)
+
+    monkeypatch.setattr(ssrf, "public_addresses_async", accepted)
+    network = _Network(answers)
+    return ssrf._PinnedBackend(network, always=True), network
+
+
+async def test_unresponsive_addresses_do_not_delay_one_that_answers(monkeypatch):
+    backend, network = _pinned(monkeypatch, {"8.8.8.1": "hang", "8.8.8.2": "hang", "8.8.8.3": "connect"})
+    started = time.monotonic()
+    stream = await backend.connect_tcp("many.test", 443, timeout=2.0)
+    assert stream.address == "8.8.8.3"
+    assert time.monotonic() - started < 1.0
+
+
+async def test_every_address_shares_one_connect_deadline(monkeypatch):
+    backend, network = _pinned(monkeypatch, {"8.8.8.1": "hang", "8.8.8.2": "hang", "8.8.8.3": "hang"})
+    started = time.monotonic()
+    with pytest.raises(httpcore.ConnectTimeout):
+        await backend.connect_tcp("many.test", 443, timeout=0.6)
+    assert time.monotonic() - started < 1.0
+    assert network.dialed == ["8.8.8.1", "8.8.8.2", "8.8.8.3"]
+
+
+async def test_a_refused_address_hands_over_at_once(monkeypatch):
+    backend, network = _pinned(monkeypatch, {"8.8.8.1": "refuse", "8.8.8.2": "connect"})
+    started = time.monotonic()
+    stream = await backend.connect_tcp("many.test", 443, timeout=2.0)
+    assert stream.address == "8.8.8.2"
+    assert time.monotonic() - started < 0.2
