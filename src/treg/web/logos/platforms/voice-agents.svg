@@ -1,0 +1,9 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AI voice agents">
+  <!-- Not a brand: an AI voice agent on a phone call, drawn as a phone with sound waves. -->
+  <g fill="none" stroke="#2F8F6B" stroke-width="2" stroke-linecap="round">
+    <rect x="3" y="3" width="10" height="18" rx="2.5"/>
+    <path d="M16.5 9a4 4 0 0 1 0 6"/>
+    <path d="M19.5 6.5a7.5 7.5 0 0 1 0 11"/>
+  </g>
+  <rect x="6.5" y="16.6" width="3" height="1.6" rx=".8" fill="#2F8F6B"/>
+</svg>

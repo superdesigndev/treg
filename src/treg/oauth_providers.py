@@ -4662,8 +4662,8 @@ HARMONYAI = OAuthProvider(
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
-    category="Other",
-    summary="Read your Harmony.ai Voice agent workflows, contacts and calls, with call summaries, "
+    category="AI generation",
+    summary="Read your Harmony.ai AI Voice agent workflows, contacts and calls, with call summaries, "
             "collected fields, transcripts and recordings.",
     base_url="https://api.harmony.ai/api/v1",
     docs_url="https://docs.harmony.ai/reference/harmony-public-api/",
@@ -4701,7 +4701,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
-        # Other
+        # AI generation: voice AI agents
         HARMONYAI,
     )
 }

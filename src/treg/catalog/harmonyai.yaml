@@ -8,22 +8,22 @@ pricing_url: https://harmony.ai/pricing
 # Writes are not listed: enrolling a contact in a workflow places a phone call billed by the minute.
 
 proposed_capabilities:
-  account.contacts: "Read the contacts saved in your own account"
-  account.workflows.list: "List the AI voice agent workflows in your own account"
-  account.contacts.detail: "Get one contact saved in your own account"
-  account.contacts.calls: "List the AI voice agent phone calls with one contact in your own account"
-  account.calls.detail: "Get one AI voice agent phone call from your own account, with its outcome and summary"
-  account.calls.transcript: "Get the transcript of an AI voice agent phone call from your own account"
-  account.calls.recording: "Get a download link for an AI voice agent phone call recording from your own account"
+  voice-agents.workflows.list: "List the AI voice agent workflows in your account"
+  voice-agents.contacts.search: "Search the contacts your AI voice agents call"
+  voice-agents.contacts.detail: "Get one contact your AI voice agents call"
+  voice-agents.contacts.calls: "List the AI voice agent phone calls with one contact"
+  voice-agents.calls.detail: "Get one AI voice agent phone call, with its outcome and summary"
+  voice-agents.calls.transcript: "Get the transcript of an AI voice agent phone call"
+  voice-agents.calls.recording: "Get a download link for an AI voice agent phone call recording"
 
 defaults:
   provenance: {source: observed, source_url: 'https://harmony.ai/pricing', checked: '2026-11-30', confidence: verified}
   price: {value: '0', currency: USD, unit: call}
-  kind: account
 
 endpoints:
   - id: harmonyai.account.identity
     added: '2026-11-30'
+    kind: account
     domain: account
     capability: account.identity
     platform: account
@@ -35,10 +35,10 @@ endpoints:
     test_request: {queryParams: {}}
     docs_url: https://docs.harmony.ai/reference/get-current-identity/
 
-  - id: harmonyai.account.workflows.list
+  - id: harmonyai.voice-agents.workflows.list
     added: '2026-11-30'
-    capability: account.workflows.list
-    platform: account
+    capability: voice-agents.workflows.list
+    platform: voice-agents
     scope: own_account
     method: GET
     path: /workflows
@@ -53,10 +53,10 @@ endpoints:
     test_request: {queryParams: {limit: 1}}
     docs_url: https://docs.harmony.ai/reference/list-workflows/
 
-  - id: harmonyai.account.contacts
+  - id: harmonyai.voice-agents.contacts.search
     added: '2026-11-30'
-    capability: account.contacts
-    platform: account
+    capability: voice-agents.contacts.search
+    platform: voice-agents
     scope: own_account
     method: GET
     path: /contacts
@@ -78,10 +78,10 @@ endpoints:
     miss: {when: {path: response.data, op: empty}}
     docs_url: https://docs.harmony.ai/reference/list-contacts/
 
-  - id: harmonyai.account.contacts.detail
+  - id: harmonyai.voice-agents.contacts.detail
     added: '2026-11-30'
-    capability: account.contacts.detail
-    platform: account
+    capability: voice-agents.contacts.detail
+    platform: voice-agents
     scope: own_account
     method: GET
     path: /contacts/{id}
@@ -94,10 +94,10 @@ endpoints:
     miss: {status: [404], means: "No contact with that ID in the key's Account."}
     docs_url: https://docs.harmony.ai/reference/get-contact/
 
-  - id: harmonyai.account.contacts.detail.by_external_id
+  - id: harmonyai.voice-agents.contacts.detail.by_external_id
     added: '2026-11-30'
-    capability: account.contacts.detail
-    platform: account
+    capability: voice-agents.contacts.detail
+    platform: voice-agents
     scope: own_account
     method: GET
     path: /contacts/source/{sourceKind}/external-id/{externalId}
@@ -111,10 +111,10 @@ endpoints:
     miss: {status: [404], means: "No contact from that source has that external ID."}
     docs_url: https://docs.harmony.ai/reference/get-contact-by-external-id/
 
-  - id: harmonyai.account.contacts.calls
+  - id: harmonyai.voice-agents.contacts.calls
     added: '2026-11-30'
-    capability: account.contacts.calls
-    platform: account
+    capability: voice-agents.contacts.calls
+    platform: voice-agents
     scope: own_account
     method: GET
     path: /contacts/source/{sourceKind}/external-id/{externalId}/calls
@@ -132,10 +132,10 @@ endpoints:
     miss: {status: [404], ok_when: {path: response.data, op: empty}, means: "No contact from that source has that external ID, or the contact has no calls."}
     docs_url: https://docs.harmony.ai/reference/list-contact-calls-by-external-id/
 
-  - id: harmonyai.account.calls.detail
+  - id: harmonyai.voice-agents.calls.detail
     added: '2026-11-30'
-    capability: account.calls.detail
-    platform: account
+    capability: voice-agents.calls.detail
+    platform: voice-agents
     scope: own_account
     method: GET
     path: /calls/{id}
@@ -148,10 +148,10 @@ endpoints:
     miss: {status: [404], means: "No ended call with that ID in the key's Account."}
     docs_url: https://docs.harmony.ai/reference/get-call-details/
 
-  - id: harmonyai.account.calls.transcript
+  - id: harmonyai.voice-agents.calls.transcript
     added: '2026-11-30'
-    capability: account.calls.transcript
-    platform: account
+    capability: voice-agents.calls.transcript
+    platform: voice-agents
     scope: own_account
     method: GET
     path: /calls/{id}/transcript
@@ -166,10 +166,10 @@ endpoints:
     miss: {status: [404], ok_when: {path: response.utterances, op: empty}, means: "No call with that ID in the key's Account, or no transcript yet."}
     docs_url: https://docs.harmony.ai/reference/get-call-transcript/
 
-  - id: harmonyai.account.calls.recording
+  - id: harmonyai.voice-agents.calls.recording
     added: '2026-11-30'
-    capability: account.calls.recording
-    platform: account
+    capability: voice-agents.calls.recording
+    platform: voice-agents
     scope: own_account
     method: GET
     path: /calls/{id}/recording
