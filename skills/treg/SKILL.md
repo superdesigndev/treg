@@ -283,11 +283,10 @@ each call, not the loop.
   each request on its own and does not add up across calls. Direct calls have no default; on a
   routed call it also bounds the whole waterfall, $1 by default, and each child receives the
   unspent remainder.
-- **Failed calls are free.** A 4xx or 5xx relayed from the provider costs nothing. Empty results mean
-  whatever the provider means by them; treg relays and does not normalise. A provider that reports
-  a failure inside a 2xx (a DataForSEO task status other than 20000) is flagged with
-  `X-Treg-Upstream-Failed` (`upstream_failed` over MCP): the body has no result, and the charge is
-  what the provider billed for the attempt.
+- A 4xx or 5xx relayed from the provider costs nothing. A metered answer classified as a valid
+  request with no match carries `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP).
+  Some providers bill a 2xx miss. Read the actual charge and the provider's original body.
+  `X-Treg-Upstream-Failed` (`upstream_failed` over MCP) flags a failure reported within a 2xx.
 - **Repeat questions are cheaper.** An answer may come from treg's archive of the same question
   (`X-Treg-Cache: hit`): the team's first call on a question costs full price, later hits 10%, and
   hits on the team's own key nothing. `Cache-Control: no-cache` forces a live call.
@@ -307,11 +306,15 @@ treg's own refusals carry the header `X-Treg-Error: 1` (`whose_error: treg` over
 the status and body are the provider's. The CLI names whose answer it was on stderr. A bare 5xx with
 no JSON `detail` is never treg's.
 
+On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) names the tool to
+call now for automatic fallback. On other successful direct calls it suggests the tool for next time.
+
 | you see | charged | what to do |
 |---|---|---|
-| a 4xx from the provider, other than 429 | no | Fix your request. Do not retry it with another provider. |
+| `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | read the actual charge | The provider accepted the request and found no match. For wider coverage, try another provider or follow the routed suggestion if present. |
+| a 4xx from the provider without an empty result state, other than 429 | no | Fix your request. |
 | a 4xx with `X-Treg-Review-Pending` (`hint` over MCP) | no | The provider may not yet have approved treg's app for the scopes it names. If the call needs one of them, reconnecting does not help; tell the user the permission waits for the provider's app review. |
-| a 429 or 5xx from the provider | no | Try the next provider of the job, and say which. |
+| a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. |
 | a timeout or dropped connection on your side | maybe | The provider may have answered and been paid. Repeat with the same `Idempotency-Key`; see below. |
 | 403 `capability_pinned` | no | A team admin pinned this job to one provider. Call `use_endpoint` from the body instead. |
 | 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url`; `Retry-After` says how long to wait before asking again, and waiting adds no money. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |

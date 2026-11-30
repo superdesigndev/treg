@@ -1030,11 +1030,13 @@ def _response_header(response: UpstreamResponse, name: str, default: str = "") -
     return default
 
 
-def _set_response_header(response: UpstreamResponse, name: str, value: str) -> None:
+def _set_response_header(response: UpstreamResponse, name: str, value: str | None) -> None:
     wanted = name.lower().encode("latin-1")
     response.raw_headers = tuple(
         (key, old) for key, old in response.raw_headers if key.lower() != wanted
-    ) + ((wanted, value.encode("latin-1")),)
+    )
+    if value is not None:
+        response.raw_headers += ((wanted, value.encode("latin-1")),)
 
 
 def _note_review_refusal(response: UpstreamResponse, secrets: dict, body: bytes,
@@ -2564,6 +2566,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # read as "free" rather than "not applicable".
         _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
+        empty = (not served_via and not deferred and not partial and spooled_bytes is None
+                 and result is not None and result.hit is False)
+        _set_response_header(response, "X-Treg-Result-State", "empty" if empty else None)
         if not served_via and spooled_bytes is None:
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:
@@ -2633,6 +2638,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
     _set_response_header(response, "X-Treg-Call-Id", call_ref)
+    _set_response_header(response, "X-Treg-Result-State", None)
     _note_review_refusal(response, secrets, body, 0, mk.endpoint_id if mk else None)
     if free_poll:
         _set_response_header(response, "X-Treg-Cost-Micro", "0")

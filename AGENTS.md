@@ -110,6 +110,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    One more, on every answer: the invitation headers `X-Treg-Hint`, `X-Treg-Hint-Text` and
    `X-Treg-Review` are treg's own, so an upstream's copies are removed before treg decides its
    invitation; clients show their text as treg's ([feedback](docs/context/architecture/feedback.md)).
+   The same applies to `X-Treg-Result-State` and `X-Treg-Routed-Tool`. treg sets the former only
+   for a classified empty metered result, and the latter only as guidance to a routed tool.
    One replacement, on treg's shared key only: an answer the capacity signature table reads as
    treg's account out of money or out of its period allowance (`balance` or `quota`, any status, a
    2xx included), that overflow did not serve and that settled at zero, reaches the caller,

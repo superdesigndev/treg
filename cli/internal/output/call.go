@@ -138,6 +138,9 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 			m.Set("hint_text", t)
 		}
 	}
+	if h.Get("X-Treg-Result-State") == "empty" {
+		m.Set("result_state", "empty")
+	}
 	if v := h.Get("X-Treg-Routed-Tool"); v != "" {
 		m.Set("routed_alternative", v)
 	}
@@ -218,6 +221,26 @@ func (p *Printer) chargeLine(r *api.Response) {
 	}
 }
 
+func (p *Printer) callGuidance(r *api.Response) {
+	empty := r.Header.Get("X-Treg-Result-State") == "empty"
+	if empty {
+		fmt.Fprintln(p.Err, "treg: the provider returned no match.")
+	}
+	if routed := r.Header.Get("X-Treg-Routed-Tool"); routed != "" {
+		switch {
+		case empty:
+			fmt.Fprintf(p.Err, "treg: check `treg catalog get %s` for its inputs, then call %s to try other providers automatically.\n", routed, routed)
+		case r.Status == 429:
+			fmt.Fprintf(p.Err, "treg: the provider is rate-limited. Check `treg catalog get %s` for its inputs, then call %s for automatic fallback.\n", routed, routed)
+		case r.Status >= 400:
+			fmt.Fprintf(p.Err, "treg: the provider is unavailable. Check `treg catalog get %s` for its inputs, then call %s for automatic fallback.\n", routed, routed)
+		default:
+			fmt.Fprintf(p.Err, "treg: %s does this job and picks the provider, with fallback; "+
+				"prefer it unless you need options only this provider has.\n", routed)
+		}
+	}
+}
+
 // hintLine is the registry's optional invitation (X-Treg-Hint: review|mark|feedback|compare); X-Treg-Review is
 // what a registry before 0.19 sends.
 func (p *Printer) hintLine(r *api.Response) {
@@ -227,10 +250,7 @@ func (p *Printer) hintLine(r *api.Response) {
 	if _, present := h["X-Treg-Hint"]; !present && h.Get("X-Treg-Review") == "requested" {
 		kind = "review"
 	}
-	if routed := h.Get("X-Treg-Routed-Tool"); routed != "" {
-		fmt.Fprintf(p.Err, "treg: %s does this job and picks the provider, with fallback; "+
-			"prefer it unless you need options only this provider has.\n", routed)
-	}
+	p.callGuidance(r)
 	if id == "" {
 		return
 	}
@@ -352,6 +372,7 @@ func (p *Printer) failureDiagnostics(r *api.Response) {
 	if r.Status == 401 && !relayed && os.Getenv("TREG_TOKEN") != "" {
 		fmt.Fprintln(p.Err, "treg: TREG_TOKEN was rejected, and it overrides `treg login`: set it to a current key")
 	}
+	p.callGuidance(r)
 }
 
 // accountOutNotice: treg's own provider account refused for want of credit or quota. The caller
