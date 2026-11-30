@@ -228,10 +228,13 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   or a private copy. One named exception: it first deletes every `HubRun` whose `caller_org_id` is the
   team, because a run belongs to its caller, and a maker's deletion leaves callers' history intact.
   Workbench `TableDoc` rows go before their `TeamDatabase` ([workbench-storage](workbench-storage.md)).
-  After the team row's delete, it deletes `ORG_ROWS_WITHOUT_FOREIGN_KEY` (tables naming the team
-  with no foreign key, [data-model](data-model.md)) once more: that delete waits for every
-  transaction that updated the team row, so the rows those calls committed while the walk ran
-  are taken too.
+  It takes the team's audit guard exclusive before the walk, the hold guard just before it
+  locks the allowance hold and deletes queued charges (`teams.lock_allowance_holds`, so a charge
+  write in progress commits first), and the team guard just before the team row's delete
+  (`infra/team_guard.py`), and after it deletes `ORG_ROWS_WITHOUT_FOREIGN_KEY` (tables naming the
+  team with no foreign key, [data-model](data-model.md)) once more: those deletes wait for every
+  transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
+  those committed while the walk ran are taken too.
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
   409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
   neither view nor accept.
@@ -264,6 +267,8 @@ sessions and keys. Rules a change must keep:
 - A WorkOS code exchange is accepted only when the returned organization is this team's stored WorkOS
   organization and the connection is the one previously used. Email domain alone never grants access;
   discovery only routes to a team link, and membership comes only from the state-checked callback.
+- `GET /auth/sso/{slug}/start` gives one `404 company sign-in not found` for a missing, suspended,
+  unpaid or not-yet-linked team, so a guessed slug never tells whether a team exists.
 - A profile links by stable profile and IdP ids; later email changes need review, never silent
   reassignment. A new account needs an email on a verified organization domain; an existing global
   account needs a concurrent normal treg session for the same verified user before first linking.

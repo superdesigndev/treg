@@ -3371,6 +3371,12 @@ adapters:
     in_expr: {queryParams.num: limit}
     const: {queryParams.engine: google_scholar}
     out: {results: organic_results, count: "len(organic_results)"}
+
+  # The same Google Scholar paper rows, under AnyAPI's output envelope.
+  anyapi.google.scholar:
+    accepts: [[q]]
+    in: {q: body.query}
+    out: {results: output.data.results, count: "len(output.data.results)"}
   search1api.web.search:
     accepts: [[q]]
     max: {limit: 50}
@@ -3755,17 +3761,19 @@ adapters:
     out: {posts: posts, next_cursor: paginationToken, has_more: hasMore}
     paging: {cursor: queryParams.paginationToken}
     miss: "posts == []"
+  # FetchIn's postUrlOrUrn is a post URL or an activity/share URN, not a bare numeric id.
+  # A numeric post_id is sent as an activity URN; a caller post_urn is forwarded unchanged.
   fetchinio.linkedin.post.comments:
     accepts: [[post_urn], [post_id]]
-    in: {post_urn: queryParams.postUrlOrUrn, post_id: queryParams.postUrlOrUrn}
-    in_expr: {queryParams.count: limit}
+    in: {post_urn: queryParams.postUrlOrUrn}
+    in_expr: {queryParams.postUrlOrUrn: "fmt('urn:li:activity:{}', post_id)", queryParams.count: limit}
     out: {comments: comments, count: "len(comments)", next_cursor: paginationToken}
     paging: {cursor: queryParams.paginationToken}
     miss: "comments == []"
   fetchinio.linkedin.post.reactions:
     accepts: [[post_urn], [post_id]]
-    in: {post_urn: queryParams.postUrlOrUrn, post_id: queryParams.postUrlOrUrn}
-    in_expr: {queryParams.count: limit}
+    in: {post_urn: queryParams.postUrlOrUrn}
+    in_expr: {queryParams.postUrlOrUrn: "fmt('urn:li:activity:{}', post_id)", queryParams.count: limit}
     out: {reactions: reactions, count: "len(reactions)"}
     miss: "reactions == []"
 
@@ -3785,6 +3793,17 @@ adapters:
     out: {posts: elements, next_cursor: pagination.paginationToken}
     paging: {cursor: queryParams.paginationToken}
     miss: "elements == []"
+  # A /company/ URL's last segment is the universal name the row's live request sends; any other
+  # page URL (/showcase/, /school/) goes whole to `company`, which takes a company URL.
+  harvestapi.linkedin.company.posts:
+    accepts: [[linkedin_url], [linkedin_id]]
+    in: {linkedin_id: queryParams.companyId}
+    in_expr: {queryParams.companyUniversalName: "linkedin_handle(linkedin_url)",
+              queryParams.company: "choose(linkedin_handle(linkedin_url) == null, linkedin_url, null)"}
+    test_identity: {linkedin_url: "https://www.linkedin.com/company/google"}
+    const: {queryParams.page: "1"}
+    out: {posts: elements, count: "len(elements)"}
+    miss: "coalesce(elements, []) == []"
 
   # ---- influencers.club enrich tiers: cache result admission only (`routed: false` contracts) --
   # A hit is a platform block under `result`; an unknown creator is HTTP 400 and never recorded.
@@ -4122,6 +4141,20 @@ adapters:
     accepts: [[video_id]]
     in: {video_id: body.video}
     out: {comments: rows}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the channel id as the routed contract carries it.
+  crawl4ai.youtube.channel.videos:
+    accepts: [[channel_id]]
+    in: {channel_id: body.channel}
+    out: {videos: rows}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the post's feed URL, the form its live request sends.
+  crawl4ai.linkedin.post.comments:
+    accepts: [[post_urn], [post_id]]
+    in_expr: {body.post: "coalesce(fmt('https://www.linkedin.com/feed/update/{}/', post_urn), fmt('https://www.linkedin.com/feed/update/urn:li:activity:{}/', post_id))",
+              body.limit: limit}
+    test_identity: {post_id: "7502080571335155713"}
+    out: {comments: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
 
   # BlitzAPI shares these lookup and search contracts. Its other routes need a company LinkedIn

@@ -413,6 +413,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_platform_settle", "money_admission.admit"),
     ("application/call/settle.py", "_close", "money_admission.admit"),
     ("application/call/settle.py", "close_deferred", "money_admission.admit"),
+    ("application/call/settle.py", "_close_all", "money_admission.admit"),
     ("application/call/settle.py", "_finish_cancelled_call", "money_admission.admit"),
     ("application/call/settle.py", "_cleanup", "money_admission.admit"),
     ("application/asynctasks.py", "_finish_balance", "money_admission.admit"),
@@ -442,6 +443,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_close", "archive.note_org_use_in_transaction"),
     # a routed parent closing its children's deferred holds marks the paid question the same way
     ("application/call/settle.py", "close_deferred", "archive.note_org_uses_in_transaction"),
+    ("application/call/settle.py", "_close_all", "archive.note_org_uses_in_transaction"),
     ("application/call/overflow.py", "_maybe_overflow_attempt", "capacity_marks.strike"),
     ("application/call/overflow.py", "_record_shadow", "overflow_spend_ledger.add_in_transaction"),
     ("application/call/overflow.py", "_finish_budget", "overflow_spend_ledger.add_in_transaction"),

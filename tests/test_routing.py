@@ -1602,7 +1602,7 @@ def _money_queue_busy_after(monkeypatch, admitted: int) -> None:
 
 
 async def test_routed_busy_money_queue_is_treg_refusal_not_a_provider_failure(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, enrichment_on, monkeypatch, posthog_events,
 ):
     _money_queue_busy_after(monkeypatch, 0)
     seen = []
@@ -1622,6 +1622,9 @@ async def test_routed_busy_money_queue_is_treg_refusal_not_a_provider_failure(
     assert int(response.headers["Retry-After"]) >= 1
     assert seen == [], "no provider is asked against the same busy queue"
     assert await _balance(clients) == before
+    children = [e["properties"] for e in await posthog_events()]
+    assert children and {(p["refused_by"], p["failure_kind"]) for p in children} == {
+        ("cap", "money_admission_timeout")}
 
 
 async def test_routed_refusal_after_a_paid_hit_keeps_the_answer(
@@ -4923,3 +4926,24 @@ async def test_a_failed_route_charges_nothing_from_the_allowance(
     assert closed == [(False, [True])], "the hit's take reached the close, and was given back"
     async with session_maker() as db:
         assert (await db.execute(select(CallCharge))).scalars().all() == []
+
+
+def test_harvest_company_posts_sends_a_page_it_cannot_name_as_its_url():
+    """A /company/ URL is sent as the universal name; a /showcase/ or /school/ page has none, so its
+    whole URL goes to `company` rather than a request that names no company at all."""
+    cat = catalog_store.load()
+    contract = cat.contracts["linkedin.company.posts"]
+    ad = cat.adapters["harvestapi.linkedin.company.posts"]
+    assert ad.verified and ad.route
+    for url, sent in [
+        ("https://www.linkedin.com/company/google/", {"companyUniversalName": "google"}),
+        ("https://www.linkedin.com/showcase/aws-startups/", {"company": "https://www.linkedin.com/showcase/aws-startups/"}),
+        ("https://www.linkedin.com/school/stanford-university/",
+         {"company": "https://www.linkedin.com/school/stanford-university/"}),
+    ]:
+        ident, variant = canonical_identity(contract, {"linkedin_url": url})
+        query, _ = ad.to_upstream(ident, variant)
+        assert {k: v for k, v in query.items() if k != "page"} == sent, url
+    ident, variant = canonical_identity(contract, {"linkedin_id": "1441"})
+    query, _ = ad.to_upstream(ident, variant)
+    assert {k: v for k, v in query.items() if k != "page"} == {"companyId": "1441"}

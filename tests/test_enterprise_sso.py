@@ -1263,3 +1263,32 @@ async def test_two_checkout_clicks_create_only_one_stripe_session(clients, monke
     successful = next(item for item in results if isinstance(item, dict))
     assert (await enterprise_billing.start_checkout(org_id, "sso_directory",
         price_id="price_bundle", base="https://treg.example", email="owner@example.com"))["url"] == successful["url"]
+
+
+async def test_sso_start_answers_alike_for_every_team_without_working_sso(clients, monkeypatch):
+    from treg.config import get_settings
+    settings = get_settings()
+    monkeypatch.setattr(settings, "workos_api_key", "sk_test")
+    monkeypatch.setattr(settings, "workos_client_id", "client_test")
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        slug = (await db.get(Org, org_id)).slug
+    clients.cookies.clear()
+
+    async def answer(team_slug):
+        r = await clients.get(f"/auth/sso/{team_slug}/start", follow_redirects=False)
+        return r.status_code, r.text
+
+    unknown = await answer("zqzq-nonexistent-slug-9137")
+    assert unknown[0] == 404
+    assert await answer(slug) == unknown                      # a team without SSO
+    async with session_maker() as db:
+        db.add(EnterpriseSSO(org_id=org_id, plan="sso", subscription_status="active"))
+        await db.commit()
+    assert await answer(slug) == unknown                      # SSO bought, setup unfinished
+    async with session_maker() as db:
+        config = await db.get(EnterpriseSSO, org_id)
+        config.workos_org_id = "org_workos_1"
+        (await db.get(Org, org_id)).suspended = True
+        await db.commit()
+    assert await answer(slug) == unknown                      # a suspended team

@@ -176,7 +176,29 @@ async def test_control_infra_headers_and_treg_cookie_stripped(clients: AsyncClie
         assert leak not in h, f"{leak} leaked upstream"
     assert "x-treg-token" not in h     # our control header never leaks upstream
     assert h["x-keep"] == "yes"        # unrelated caller header preserved
-    assert h["cookie"] == "keep=1"     # treg's own cookies scrubbed, other cookies kept
+    assert "cookie" not in h           # a jar holding treg's cookies is the browser's, none of it upstream's
+
+
+_POSTHOG_COOKIE = ("ph_phc_x_posthog=%7B%22distinct_id%22%3A%22someone%40example.com%22%7D; "
+                   "intercom-id-abc=4edbf8a0; intercom-device-id-abc=866a1acb")
+
+
+@pytest.mark.parametrize(("cookie", "browser"), [
+    (f"treg_entry_surface=app; {_POSTHOG_COOKIE}; treg_session=SECRET", {}),
+    (_POSTHOG_COOKIE, {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors"}),
+    (_POSTHOG_COOKIE, {"Sec-Fetch-Mode": "navigate"}),
+])
+async def test_a_browsers_cookies_never_reach_the_upstream(clients: AsyncClient, cookie, browser):
+    await _register(clients, "sec", "https://api.sec.com")
+    r = await clients.get("/call/https://api.sec.com/echo", headers={"Cookie": cookie, **browser})
+    assert r.status_code == 200, r.text
+    assert "cookie" not in r.json()["headers"]
+
+
+async def test_a_cookie_an_agent_writes_is_relayed(clients: AsyncClient):
+    await _register(clients, "sec", "https://api.sec.com")
+    r = await clients.get("/call/https://api.sec.com/echo", headers={"Cookie": "sid=abc; theme=dark"})
+    assert r.json()["headers"]["cookie"] == "sid=abc; theme=dark"
 
 
 async def test_longest_prefix_wins(clients: AsyncClient):

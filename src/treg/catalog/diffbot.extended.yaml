@@ -615,6 +615,8 @@ endpoints:
     docs_url: https://docs.diffbot.com/reference/introduction-to-natural-language-api
 
   - id: diffbot.x.account
+    status: retired
+    status_note: "The answer lists the account's child tokens (sub-keys), which credential masking cannot cover: it masks only the injected key. Retired so a sub-key never reaches the caller; connecting a Diffbot key does not use this row."
     echoes_credential: true  # the answer's token member is the account token
     kind: account
     tier: extended

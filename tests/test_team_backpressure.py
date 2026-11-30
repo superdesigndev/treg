@@ -10,11 +10,13 @@ from httpx import AsyncClient
 from treg import audit
 from treg.application import allowance_backpressure as producer
 from treg.application import allowance_sweep
+from treg.application.call import service as call_service
 from treg.config import Settings, get_settings
 from treg.infra import kv, provider_concurrency, team_backpressure as gate
 from treg.timeutil import utcnow_naive
 from test_marketplace_call import EP, _balance, platform_on  # noqa: F401
 from test_org_endpoint_quota_call import _assert_no_money
+from test_routing import ROUTED, _relay_by_provider, enrichment_on  # noqa: F401
 
 
 class Store(kv.LocalStore):
@@ -453,7 +455,7 @@ async def test_the_fold_pass_publishes_from_the_queue_it_read(store, monkeypatch
 
 
 async def test_a_metered_call_of_a_throttled_team_is_refused_before_any_money(
-        clients: AsyncClient, platform_on, store):
+        clients: AsyncClient, platform_on, store, posthog_events):
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     await gate.publish((0, 1), [org_id], 15)
     held = [await gate.admit(org_id), await gate.admit(org_id)]
@@ -467,6 +469,9 @@ async def test_a_metered_call_of_a_throttled_team_is_refused_before_any_money(
     assert await _balance(clients) == before
     await _assert_no_money()
     await audit.drain()
+    [event] = await posthog_events()
+    assert (event["properties"]["refused_by"], event["properties"]["failure_kind"]) == (
+        "cap", "team_backpressure")
     for lease in held:
         lease.release()
     await asyncio.sleep(0)
@@ -485,5 +490,25 @@ async def test_the_teams_own_key_is_never_throttled(clients: AsyncClient, platfo
     response = await clients.get(f"/call/{EP}?aweme_id=7")
     assert response.status_code == 200, response.text
     assert response.json()["auth"] == "Bearer OWN-KEY"
+    for lease in held:
+        lease.release()
+
+
+async def test_a_routed_call_of_a_throttled_team_names_backpressure_on_its_child_events(
+        clients: AsyncClient, enrichment_on, store, posthog_events, monkeypatch):
+    seen: list = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({}, seen))
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    await gate.publish((0, 1), [org_id], 15)
+    held = [await gate.admit(org_id), await gate.admit(org_id)]
+    response = await clients.post(
+        f"/call/{ROUTED}", json={"full_name": "Patrick Collison", "domain": "stripe.com"},
+        headers={"X-Treg-Route-Prefer": "tomba,findymail"})
+    assert response.status_code == 429, response.text
+    assert response.json()["detail"]["error"] == "team_backpressure"
+    assert seen == []
+    children = [e["properties"] for e in await posthog_events()]
+    assert children and {(p["refused_by"], p["failure_kind"]) for p in children} == {
+        ("cap", "team_backpressure")}
     for lease in held:
         lease.release()
