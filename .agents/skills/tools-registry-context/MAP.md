@@ -318,6 +318,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/alembic/versions/0139_callcomparison_jev.py` | architecture/feedback.md |
 | `src/treg/alembic/versions/0140_callrecord_drop_org_fk.py` | architecture/data-model.md |
 | `src/treg/alembic/versions/0141_tagspend_day_rollup.py` | architecture/data-model.md, architecture/money.md |
+| `src/treg/alembic/versions/0142_lifecycle_email.py` | architecture/lifecycle-email.md |
 | `src/treg/analytics.py` | architecture/data-model.md, architecture/org-endpoint-quota.md |
 | `src/treg/api.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/super-admin.md, interface/api.md, interface/seo.md |
 | `src/treg/application/__init__.py` | architecture/import-boundaries.md |
@@ -389,6 +390,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/jev_xboost.py` | interface/seo.md |
 | `src/treg/application/key_spend.py` | interface/api.md |
 | `src/treg/application/key_spend_rollup.py` | architecture/money.md |
+| `src/treg/application/lifecycle_email.py` | architecture/lifecycle-email.md |
 | `src/treg/application/media.py` | architecture/media.md |
 | `src/treg/application/onboard/__init__.py` | interface/api.md, interface/onboarding.md |
 | `src/treg/application/onboard/demo.py` | interface/onboarding.md |
@@ -551,7 +553,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/domain/web_arena.py` | interface/web-arena.md |
 | `src/treg/domain/web_arena_scores.py` | interface/web-arena.md |
 | `src/treg/egress.py` | architecture/local-run.md |
-| `src/treg/email.py` | interface/api.md, ops/deploy.md |
+| `src/treg/email.py` | architecture/lifecycle-email.md, interface/api.md, ops/deploy.md |
 | `src/treg/feedback_contract.py` | architecture/feedback.md |
 | `src/treg/fsjail.py` | architecture/local-run.md |
 | `src/treg/health.py` | architecture/auth-secrets.md |
@@ -618,7 +620,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/maintenance.py` | architecture/data-model.md, ops/deploy.md |
 | `src/treg/mcp.py` | architecture/catalog.md, architecture/hub.md, architecture/instagram-oauth.md, architecture/mcp-oauth.md, architecture/org-flow-control.md, architecture/org-traffic.md |
 | `src/treg/mcp_install.py` | interface/skill.md |
-| `src/treg/models.py` | architecture/agent-payments.md, architecture/data-model.md, architecture/hub.md, architecture/media.md, architecture/money.md, architecture/multi-tenancy.md, architecture/route-rules.md, architecture/workbench-storage.md, interface/enrich-arena.md, interface/web-arena.md |
+| `src/treg/models.py` | architecture/agent-payments.md, architecture/data-model.md, architecture/hub.md, architecture/lifecycle-email.md, architecture/media.md, architecture/money.md, architecture/multi-tenancy.md, architecture/route-rules.md, architecture/workbench-storage.md, interface/enrich-arena.md, interface/web-arena.md |
 | `src/treg/oauth.py` | architecture/auth-secrets.md |
 | `src/treg/oauth_providers.py` | architecture/auth-secrets.md, architecture/instagram-oauth.md |
 | `src/treg/page_media.py` | interface/api.md |
@@ -644,6 +646,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/routers/hub.py` | architecture/hub.md |
 | `src/treg/routers/hub_gate.py` | architecture/hub.md |
 | `src/treg/routers/images.py` | architecture/showcase.md |
+| `src/treg/routers/lifecycle_email.py` | architecture/lifecycle-email.md |
 | `src/treg/routers/media.py` | architecture/media.md, interface/api.md |
 | `src/treg/routers/onboard.py` | architecture/composition.md, interface/api.md, interface/onboarding.md |
 | `src/treg/routers/orgs.py` | architecture/composition.md, architecture/money.md, architecture/multi-tenancy.md, interface/api.md |
@@ -771,7 +774,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/web/web-arena.html` | interface/web-arena.md |
 | `src/treg/web/web-arena/arena.css` | interface/web-arena.md |
 | `src/treg/web/web-arena/arena.js` | interface/web-arena.md |
-| `src/treg/worker.py` | architecture/agent-payments.md, architecture/composition.md, architecture/hub.md, architecture/multi-tenancy.md, interface/web-arena.md, ops/capacity.md, ops/deploy.md |
+| `src/treg/worker.py` | architecture/agent-payments.md, architecture/composition.md, architecture/hub.md, architecture/lifecycle-email.md, architecture/multi-tenancy.md, interface/web-arena.md, ops/capacity.md, ops/deploy.md |
 | `tests/callmatrix/test_hub_run.py` | architecture/hub.md |
 | `tests/cli_go/agent_sandbox.py` | interface/cli-binary.md |
 | `tests/cli_go/cli_go_harness.py` | interface/cli-binary.md |
@@ -868,6 +871,7 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_kv_allowance.py` | architecture/money.md |
 | `tests/test_kv_lease_diagnostics.py` | architecture/data-model.md |
 | `tests/test_kv_pool.py` | architecture/feedback.md |
+| `tests/test_lifecycle_email.py` | architecture/lifecycle-email.md |
 | `tests/test_m365_oauth.py` | architecture/mcp-oauth.md |
 | `tests/test_marketplace_call.py` | architecture/mcp-oauth.md, architecture/money.md, architecture/proxy-model.md |
 | `tests/test_marks.py` | architecture/feedback.md |
@@ -980,6 +984,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/hub.md` | `__init__.py`, `manifest.py`, `refs.py`, `graph.py`, `__init__.py`, `runner.py`, `sandbox.py`, `limits.py`, `health.py`, `hub_sandbox.py`, `hub.py`, `catalog.py`, `web.py`, `hub_gate.py`, `service.py`, `__init__.py`, `mcp.py`, `hub.js`, `HubPage.vue`, `HubRunPage.vue`, `cli.py`, `worker.py`, `models.py`, `index.html`, `skill.md`, `llms.txt`, `0044_hub_tools.py`, `0045_hub_runs.py`, `0046_hubtool_check_result.py`, `0047_hubrun_output.py`, `0048_hubtool_data.py`, `0049_hubtool_listed_public_log.py`, `0050_hub_listing.py`, `run.js`, `run.js`, `run.js`, `test_hub.py`, `test_hub_sandbox.py`, `test_hub_run.py` |
 | `architecture/import-boundaries.md` | `pyproject.toml`, `__init__.py`, `ci.yml`, `__init__.py`, `__init__.py`, `access.py`, `authorize.py`, `idempotency.py`, `overflow.py`, `route.py`, `__init__.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `client_identity.py`, `__init__.py`, `__init__.py`, `access.py`, `budgets.py`, `publicdemo.py`, `teams.py`, `usage.py`, `__init__.py`, `__init__.py`, `authorization.py`, `oauth_flow.py`, `refresh.py`, `__init__.py`, `__init__.py`, `__init__.py`, `__init__.py`, `__init__.py`, `injectors.py`, `relay.py`, `__init__.py`, `limiter.py`, `test_call_architecture.py`, `test_import_lightness.py` |
 | `architecture/instagram-oauth.md` | `catalog_ingest.py`, `access.py`, `resolve.py`, `service.py`, `instagram.yaml`, `instagram.extended.yaml`, `cli.py`, `store.py`, `authorization.py`, `oauth_flow.py`, `oauth_exchange.py`, `mcp.py`, `oauth_providers.py`, `call.py`, `connections.js`, `ProviderPage.vue`, `0010_oauth_authorization_method.py`, `test_instagram_oauth_architecture.py` |
+| `architecture/lifecycle-email.md` | `lifecycle_email.py`, `lifecycle_email.py`, `email.py`, `worker.py`, `models.py`, `0142_lifecycle_email.py`, `test_lifecycle_email.py` |
 | `architecture/local-proxy.md` | `localproxy.py`, `server.js` |
 | `architecture/local-run.md` | `localrun.py`, `egress.py`, `fsjail.py` |
 | `architecture/mcp-oauth.md` | `auth.py`, `mcp.py`, `health.py`, `mcp_oauth.py`, `session.py`, `access.py`, `api_keys.py`, `0082_oauth_sso_provenance.py`, `api_keys.py`, `auth.py`, `claude-connector.html`, `connect-demo.html`, `test_mcp.py`, `test_mcp_oauth.py`, `test_m365_oauth.py`, `test_vendor_console_oauth.py`, `test_mcp_directory.py`, `test_marketplace_call.py` |

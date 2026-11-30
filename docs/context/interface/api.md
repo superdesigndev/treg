@@ -91,7 +91,8 @@ explained in [seo](seo.md).
 `require_member()` resolves a membership token, a team Default key, a legacy identity bearer plus
 `X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. A 401 keeps `detail`
 and adds a top-level `hint`, because scripts and older CLIs print it verbatim. Open by design:
-`GET /oauth/callback` (protected by `state`). `POST /invites/accept` requires the invitee's own
+`GET /oauth/callback` (protected by `state`) and `/email/unsubscribe` (protected by its HMAC, see
+[lifecycle email](../architecture/lifecycle-email.md)). `POST /invites/accept` requires the invitee's own
 identity: the code names the invite and the signed-in email must match it. Identity and
 session validation live in `domain.identity.session`, authorization in `domain.identity.access`;
 org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).

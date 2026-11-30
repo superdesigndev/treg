@@ -1622,7 +1622,10 @@ Slack post and reported on stderr; it never fails the run.
 
 The 402 carries `autotopup_enabled` and an `auto top-up:` line: off gives the command that turns it
 on; on gives amount, threshold, charges per hour, monthly cap and the flags that raise the refill
-rate, because a team out of money with auto top-up on is being held by the cooldown or cap. The org
+rate, because a team out of money with auto top-up on is being held by the cooldown or cap. A team
+with auto top-up off and no Stripe customer, which has never started a payment, gets a `first top-up:`
+line naming `treg topup` instead, because auto top-up needs a card it does not have; the call path
+reads no ledger for it. The org
 fields are read **before** the reservation transaction, whose rollback cannot be a source afterwards.
 The MCP path scrubs the payment link from the body (ChatGPT digital-goods rule); the auto top-up line
 survives because it names a CLI command, not a URL.
