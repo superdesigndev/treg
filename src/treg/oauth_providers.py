@@ -2382,6 +2382,31 @@ SCRAPECREATORS = OAuthProvider(
 )
 
 
+GROUNDSOCIAL = OAuthProvider(
+    service="groundsocial",
+    display_name="Groundsocial",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Groundsocial API key (gs_live_...)",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://groundsocial.dev/app",
+    setup_action_label="Get your Groundsocial API key",
+    setup_steps=(
+        "Sign in at groundsocial.dev/app with an email code (100 free credits, no card).",
+        "Create a key in the dashboard and copy it (keys start with gs_live_ and are shown once).",
+    ),
+    setup_note="Data calls are billed in credits; not-found and failed calls are refunded. The account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Read public Reddit, X, TikTok, Instagram, YouTube, Threads and LinkedIn data, plus 75 more platforms, through one API.",
+    base_url="https://api.groundsocial.dev",
+    docs_url="https://groundsocial.dev/docs",
+    probe_path="/v1/account",  # free; a valid key gets 200, an invalid key 401 invalid_api_key
+)
+
+
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
     display_name="DataForSEO",
@@ -4729,7 +4754,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, GROUNDSOCIAL,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
