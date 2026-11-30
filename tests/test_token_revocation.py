@@ -128,3 +128,10 @@ async def test_typed_credentials_and_safe_legacy_boundary_end_to_end(client):
     assert (await client.get(
         "/invites/mine", headers={"X-Treg-Token": stale_pinned},
     )).status_code == 401
+
+
+def test_each_browser_session_carries_its_own_jti():
+    first = sess.read_session_claims(sess.make_session(7))
+    second = sess.read_session_claims(sess.make_session(7))
+    assert first["jti"] and second["jti"] and first["jti"] != second["jti"]
+    assert "jti" not in sess.read_identity_claims(sess.make_identity(7))
