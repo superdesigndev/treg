@@ -37,6 +37,9 @@ platforms:
   voice-gen: {label: "Voice generation", category: "AI generation", summary: "Text-to-speech across voice models, with prices side by side."}
   music-gen: {label: "Music generation", category: "AI generation", summary: "Songs and short music clips from a text prompt, with prices side by side."}
 
+  # --- AI voice agents: phone agents that call and answer people ------------------------------
+  voice-agents: {label: "AI voice agents (Voice AI)", category: "AI generation", summary: "AI voice agents that make and answer phone calls: their workflows, contacts, calls, transcripts and recordings."}
+
   # --- Social: global social & video -----------------------------------------------------------
   tiktok: {label: "TikTok", category: "Social", featured: 1, summary: "Profiles, videos, comments, hashtags and search — plus your own account via OAuth."}
   instagram: {label: "Instagram", category: "Social", featured: 2, summary: "Public profiles, posts, comments, reels and hashtag data from Instagram."}

@@ -1,0 +1,184 @@
+provider: harmonyai
+source:
+  docs: https://docs.harmony.ai/reference/harmony-public-api/
+  openapi: https://docs.harmony.ai/openapi.json
+  curated: '2026-11-30'
+pricing_url: https://harmony.ai/pricing
+
+# Writes are not listed: enrolling a contact in a workflow places a phone call billed by the minute.
+
+proposed_capabilities:
+  voice-agents.workflows.list: "List the AI voice agent workflows in your account"
+  voice-agents.contacts.search: "Search the contacts your AI voice agents call"
+  voice-agents.contacts.detail: "Get one contact your AI voice agents call"
+  voice-agents.contacts.calls: "List the AI voice agent phone calls with one contact"
+  voice-agents.calls.detail: "Get one AI voice agent phone call, with its outcome and summary"
+  voice-agents.calls.transcript: "Get the transcript of an AI voice agent phone call"
+  voice-agents.calls.recording: "Get a download link for an AI voice agent phone call recording"
+
+defaults:
+  provenance: {source: observed, source_url: 'https://harmony.ai/pricing', checked: '2026-11-30', confidence: verified}
+  price: {value: '0', currency: USD, unit: call}
+
+endpoints:
+  - id: harmonyai.account.identity
+    added: '2026-11-30'
+    kind: account
+    domain: account
+    capability: account.identity
+    platform: account
+    scope: own_account
+    method: GET
+    path: /me
+    name: "Check the API key's Account and User"
+    summary: "Return the Harmony.ai Account and User the API key acts as, with their IDs and names"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.harmony.ai/reference/get-current-identity/
+
+  - id: harmonyai.voice-agents.workflows.list
+    added: '2026-11-30'
+    capability: voice-agents.workflows.list
+    platform: voice-agents
+    scope: own_account
+    method: GET
+    path: /workflows
+    name: "List workflows"
+    summary: "List the Account's AI Voice agent workflows, with each one's name, status and Voice agent"
+    note: "Pass a workflow's `id` as `assignedWorkflowId` to List and search contacts to get its contacts; `parentRefId` is its Voice agent's ID."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 50, note: "page size", example: 1}
+        nextToken: {type: string, required: false, note: "the nextToken of the previous page", example: "0196f0a2-8c1e-7b3a-9d41-2f6e5a7c8b90"}
+        parentRefIds: {type: array, items: {type: string}, required: false, note: "only the workflows of these Voice agent IDs, up to 100; repeat the parameter for several", example: ["0196f0a2-8c1e-7b3a-9d41-2f6e5a7c8b90"]}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.harmony.ai/reference/list-workflows/
+
+  - id: harmonyai.voice-agents.contacts.search
+    added: '2026-11-30'
+    capability: voice-agents.contacts.search
+    platform: voice-agents
+    scope: own_account
+    method: GET
+    path: /contacts
+    name: "List and search contacts"
+    summary: "Search the contacts your AI Voice agents call, by name or phone number, with each one's status and call times"
+    input:
+      queryParams:
+        searchTerm: {type: string, required: false, minLength: 1, maxLength: 100, note: "matches the start of a first or last name, or digits of the phone number; does not match external ID", example: "Dana"}
+        status: {type: string, required: false, note: "only contacts in this status: new, invalid, paused, unanswered, unreachable, connecting, answered, contact_verified, disqualified, qualified, converted, dont_call, dnc_blocked, not_assigned, assigned, not_answered, not_reached, reached or dnc", example: "answered"}
+        sourceKind: {type: string, required: false, enum: [hubspot, salesforce, api, csv, manual, monday, oneai, inbound, n8n], note: "only contacts from this source", example: "api"}
+        externalId: {type: string, required: false, minLength: 1, maxLength: 256, note: "only contacts with this ID in their source system; pass sourceKind too when you know it", example: "0031x00000AbCdE"}
+        id: {type: string, required: false, note: "only the contact with this Harmony ID (UUID)", example: "0196f0a3-1d2e-7f40-8a5b-6c7d8e9f0a1b"}
+        assignedWorkflowId: {type: string, required: false, note: "only contacts last enrolled in this workflow ID, including finished enrollments", example: "0196f0a2-8c1e-7b3a-9d41-2f6e5a7c8b90"}
+        addedSince: {type: string, required: false, note: "ISO 8601 date-time; contacts created at or after it", example: "2026-11-01T00:00:00Z"}
+        addedBefore: {type: string, required: false, note: "ISO 8601 date-time; contacts created before it", example: "2026-12-01T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, note: "page size", example: 1}
+        nextToken: {type: string, required: false, note: "the nextToken of the previous page", example: "eyJpZCI6IjAxOTYifQ"}
+    test_request: {queryParams: {limit: 1}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://docs.harmony.ai/reference/list-contacts/
+
+  - id: harmonyai.voice-agents.contacts.detail
+    added: '2026-11-30'
+    capability: voice-agents.contacts.detail
+    platform: voice-agents
+    scope: own_account
+    method: GET
+    path: /contacts/{id}
+    name: "Get a contact"
+    summary: "Get one contact by its Harmony ID, with its status, assigned workflow and call times"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the contact's Harmony ID (UUID), from the contact list", example: "0196f0a3-1d2e-7f40-8a5b-6c7d8e9f0a1b"}
+    test_request: {pathParams: {id: "01a22c97-f070-76e9-ae7a-cb87f6c6ceeb"}}
+    miss: {status: [404], means: "No contact with that ID in the key's Account."}
+    docs_url: https://docs.harmony.ai/reference/get-contact/
+
+  - id: harmonyai.voice-agents.contacts.detail.by_external_id
+    added: '2026-11-30'
+    capability: voice-agents.contacts.detail
+    platform: voice-agents
+    scope: own_account
+    method: GET
+    path: /contacts/source/{sourceKind}/external-id/{externalId}
+    name: "Get a contact by its CRM ID"
+    summary: "Get one contact by its ID in a source system such as HubSpot or Salesforce, with its status, assigned workflow and call times"
+    input:
+      pathParams:
+        sourceKind: {type: string, required: true, enum: [hubspot, salesforce, api, csv, manual, monday, oneai, inbound, n8n], note: "the source the contact came from", example: "salesforce"}
+        externalId: {type: string, required: true, minLength: 1, maxLength: 256, note: "the contact's ID in that source; case- and accent-sensitive", example: "0031x00000AbCdE"}
+    test_request: {pathParams: {sourceKind: "api", externalId: "treg-test-contact-1"}}
+    miss: {status: [404], means: "No contact from that source has that external ID."}
+    docs_url: https://docs.harmony.ai/reference/get-contact-by-external-id/
+
+  - id: harmonyai.voice-agents.contacts.calls
+    added: '2026-11-30'
+    capability: voice-agents.contacts.calls
+    platform: voice-agents
+    scope: own_account
+    method: GET
+    path: /contacts/source/{sourceKind}/external-id/{externalId}/calls
+    name: "List a contact's phone calls"
+    summary: "List the AI Voice agent phone calls with one contact, by its source-system ID, oldest first, with each call's outcome and duration"
+    note: "Takes the contact's source-system ID: for a contact known by Harmony ID, read `externalId` and `sourceKind` from Get a contact first."
+    input:
+      pathParams:
+        sourceKind: {type: string, required: true, enum: [hubspot, salesforce, api, csv, manual, monday, oneai, inbound, n8n], note: "the source the contact came from", example: "salesforce"}
+        externalId: {type: string, required: true, minLength: 1, maxLength: 256, note: "the contact's ID in that source; case- and accent-sensitive", example: "0031x00000AbCdE"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 50, default: 50, note: "page size", example: 1}
+        nextToken: {type: string, required: false, note: "the nextToken of the previous page", example: "0196f0a2-8c1e-7b3a-9d41-2f6e5a7c8b90"}
+    test_request: {pathParams: {sourceKind: "api", externalId: "treg-test-contact-1"}, queryParams: {limit: 1}}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: "No contact from that source has that external ID, or the contact has no calls."}
+    docs_url: https://docs.harmony.ai/reference/list-contact-calls-by-external-id/
+
+  - id: harmonyai.voice-agents.calls.detail
+    added: '2026-11-30'
+    capability: voice-agents.calls.detail
+    platform: voice-agents
+    scope: own_account
+    method: GET
+    path: /calls/{id}
+    name: "Get a phone call"
+    summary: "Get one ended AI Voice agent phone call by its Harmony ID, with its outcome, duration, collected fields and summary"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Harmony's call ID (UUID), from a contact's call list", example: "0196f0a3-1d2e-7f40-8a5b-6c7d8e9f0a1b"}
+    test_request: {pathParams: {id: "01a22c99-4e17-74ae-a809-b82d392036b9"}}
+    miss: {status: [404], means: "No ended call with that ID in the key's Account."}
+    docs_url: https://docs.harmony.ai/reference/get-call-details/
+
+  - id: harmonyai.voice-agents.calls.transcript
+    added: '2026-11-30'
+    capability: voice-agents.calls.transcript
+    platform: voice-agents
+    scope: own_account
+    method: GET
+    path: /calls/{id}/transcript
+    name: "Get a phone call transcript"
+    summary: "Get an AI Voice agent phone call's transcript: each utterance with its speaker, in conversation order"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Harmony's call ID (UUID)", example: "0196f0a3-1d2e-7f40-8a5b-6c7d8e9f0a1b"}
+      queryParams:
+        detail: {type: string, required: false, enum: [summary, trace], default: summary, note: "trace adds why the agent said each line and is much larger", example: "summary"}
+    test_request: {pathParams: {id: "01a22c99-4e17-74ae-a809-b82d392036b9"}, queryParams: {detail: summary}}
+    miss: {status: [404], ok_when: {path: response.utterances, op: empty}, means: "No call with that ID in the key's Account, or no transcript yet."}
+    docs_url: https://docs.harmony.ai/reference/get-call-transcript/
+
+  - id: harmonyai.voice-agents.calls.recording
+    added: '2026-11-30'
+    capability: voice-agents.calls.recording
+    platform: voice-agents
+    scope: own_account
+    method: GET
+    path: /calls/{id}/recording
+    name: "Get a phone call recording link"
+    summary: "Get a short-lived link that downloads an AI Voice agent phone call's audio recording"
+    note: "The answer carries `expiresAt`: download before it, or request a new link."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Harmony's call ID (UUID)", example: "0196f0a3-1d2e-7f40-8a5b-6c7d8e9f0a1b"}
+    test_request: {pathParams: {id: "01a22c99-4e17-74ae-a809-b82d392036b9"}}
+    miss: {status: [404], ok_when: {path: response.url, op: empty}, means: "No call with that ID in the key's Account, or the call has no recording."}
+    docs_url: https://docs.harmony.ai/reference/get-call-recording-download/
