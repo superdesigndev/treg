@@ -33,6 +33,7 @@ sources:
   - src/treg/routers/call.py
   - src/treg/application/hub/limits.py
   - tests/test_ssrf_public_addresses.py
+  - tests/test_ssrf_pinned_connection.py
   - tests/test_call_application_contract.py
   - tests/test_caller_response_redaction.py
   - tests/test_call_cancellation.py
@@ -531,8 +532,17 @@ async path never calls it directly. Registration
 (`2130706433`, `0x7f000001`, `127.1`) through `inet_aton` before the literal-IP block. Targets must be globally routable
 unicast. CGNAT `100.64.0.0/10` is internal service space (Tailscale, WireGuard overlays, Fly.io,
 some Kubernetes pod CIDRs, Alibaba Cloud's metadata endpoint `100.100.100.200`). NAT64 prefixes
-mapping non-global IPv4 do not make a target public; `64:ff9b::/96` stays blocked. A narrow
-resolve-vs-connect race remains; closing it needs a custom transport pinning the resolved IP.
+mapping non-global IPv4 do not make a target public; `64:ff9b::/96` stays blocked.
+
+The check before sending gives a clean refusal; the connection is what makes it binding. The shared
+client (`bootstrap.upstream_http_client`, used by calls, health probes, webhooks and OAuth token
+requests) and the client-id metadata fetch use `ssrf.pinned_transport`: each new connection resolves
+the name through the same lookup and dials only the addresses it accepted, so a name answering a public
+address to the check and an internal one to the connection reaches nothing. Those addresses race as RFC
+8305 has them (each attempt starts when the one before fails or after 250 ms; the first connection wins),
+and the lookup and every attempt share the one connect timeout. TLS and `Host` still carry
+the name. A refusal at that point is the call's `502 connect_failed`. Both clients set
+`trust_env=False`, so a proxy named in the environment cannot route around the pinned connection.
 
 ## Responses and diagnostic evidence
 
