@@ -458,8 +458,8 @@ endpoints:
     method: POST
     path: /scan
     body_allowlist: true
-    name: List every URL of a site without crawling it
-    summary: "A site's URLs from the sources that already know them: its sitemaps, the links on its home page and the newest Common Crawl indexes (mode full adds the Wayback Machine). One call, 1 to 3 seconds for most sites. Each row: url, sources, last_seen, depth."
+    name: List up to 100 URLs of a site without crawling it
+    summary: "A site's URLs from the sources that already know them: its sitemaps, the links on its home page and the newest Common Crawl indexes (mode full adds the Wayback Machine). One call returns up to 100 URLs, in 1 to 3 seconds for most sites. Each row: url, sources, last_seen, depth."
     input:
       bodyType: json
       body:
