@@ -208,6 +208,8 @@ async def oauth_callback(
         return _auth_page("Connect paused", "Could not reach the provider just now. Reload this page to try again.", ok=False, status=502)
     if outcome.kind == "exchange_failed":
         return _auth_page("Connect failed", "Token exchange failed. You can close this tab and try again.", ok=False, status=502)
+    if outcome.for_end_user:
+        return _auth_page("Connected", "Your account is connected. You can close this tab.")
     return _auth_page("Connected", "You can close this tab and return to the terminal.")
 
 

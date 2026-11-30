@@ -322,16 +322,20 @@ class OAuthCallbackOutcome:
     # Set when the consent came from an end user's connect link with a return URL: the browser goes
     # there instead of seeing treg's page.
     return_redirect: str = ""
+    # The consent came from an end user's connect link: that person has no terminal to return to.
+    for_end_user: bool = False
 
 
 def _outcome(kind: str, pending: PendingOAuth | None) -> OAuthCallbackOutcome:
-    if pending is None or not pending.return_url:
+    if pending is None:
         return OAuthCallbackOutcome(kind)
+    if not pending.return_url:
+        return OAuthCallbackOutcome(kind, for_end_user=pending.end_user_id is not None)
     ok = kind in {"connected", "done"}
     return OAuthCallbackOutcome(kind, end_user_rules.return_redirect(
         pending.return_url, treg_connect="connected" if ok else "failed",
         provider=pending.provider, reason="" if ok else kind,
-    ))
+    ), for_end_user=True)
 
 
 async def _end_user(org_id: int, external_id: str, db: AsyncSession) -> EndUser:

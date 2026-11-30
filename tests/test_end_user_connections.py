@@ -396,3 +396,10 @@ async def test_another_teams_end_users_are_invisible(clients: AsyncClient, treg_
     assert (await clients.get("/end-users")).json()["end_users"] == []
     assert (await clients.get("/end-users/cust_42")).status_code == 404
     assert (await clients.delete("/end-users/cust_42")).status_code == 404
+
+
+async def test_an_end_user_is_not_sent_back_to_a_terminal(clients: AsyncClient, treg_google_app):
+    state = (await _link(clients)).json()["state"]
+    page = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert page.status_code == 200
+    assert "Your account is connected" in page.text and "terminal" not in page.text
