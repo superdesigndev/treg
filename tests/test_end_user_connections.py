@@ -336,3 +336,63 @@ async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
                                token, {}, path="/mcp/")
         assert out["status"] == 200, out
         assert used[-1] == {team}
+
+
+# ---- managing end users -----------------------------------------------------------------------
+async def test_end_users_list_in_pages_with_their_providers(clients: AsyncClient, treg_google_app):
+    await _end_user_connects(clients, "cust_1")
+    await _end_user_connects(clients, "cust_2")
+    await _link(clients, "cust_3")  # link only, never connected
+    first = (await clients.get("/end-users?limit=2")).json()
+    assert [e["end_user"] for e in first["end_users"]] == ["cust_1", "cust_2"]
+    assert first["end_users"][0]["providers"] == [GSC]
+    rest = (await clients.get(f"/end-users?limit=2&after={first['next']}")).json()
+    assert [e["end_user"] for e in rest["end_users"]] == ["cust_3"]
+    assert rest["end_users"][0]["providers"] == [] and rest["next"] is None
+
+
+async def test_one_end_user_shows_its_connections_without_secrets(clients: AsyncClient, treg_google_app):
+    await _end_user_connects(clients, "cust_42")
+    r = await clients.get("/end-users/cust_42")
+    assert r.status_code == 200, r.text
+    [conn] = r.json()["connections"]
+    assert conn["provider"] == GSC and "connected_at" in conn
+    assert "REFRESHED" not in r.text and "NEW-RT" not in r.text
+    assert (await clients.get("/end-users/nobody")).status_code == 404
+
+
+async def test_removing_a_connection_or_the_end_user_stops_calls_as_them(
+    clients: AsyncClient, treg_google_app, used,
+):
+    await _end_user_connects(clients, "cust_42")
+    gone = await clients.delete(f"/end-users/cust_42/connections/{GSC}")
+    assert gone.status_code == 200 and gone.json()["removed"] == 1
+    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 404
+    assert (await clients.delete(f"/end-users/cust_42/connections/{GSC}")).status_code == 404
+
+    await _end_user_connects(clients, "cust_42")
+    await _link(clients, "cust_42")  # an unfinished link goes too
+    r = await clients.delete("/end-users/cust_42")
+    assert r.status_code == 200 and r.json()["removed_connections"] == 1
+    async with session_maker() as db:
+        assert (await db.execute(select(EndUser))).scalars().all() == []
+        assert (await db.execute(select(Secret))).scalars().all() == []
+        from treg.models import PendingOAuth
+        assert all(p.end_user_id is None for p in (await db.execute(select(PendingOAuth))).scalars().all())
+    assert (await clients.delete("/end-users/cust_42")).status_code == 404
+
+
+async def test_another_teams_end_users_are_invisible(clients: AsyncClient, treg_google_app):
+    await _end_user_connects(clients, "cust_42")
+    async with session_maker() as db:
+        db.add(Org(name="Other", slug="other-team"))
+        await db.flush()
+        other = (await db.execute(select(Org).where(Org.slug == "other-team"))).scalars().one()
+        for row in (await db.execute(select(EndUser))).scalars().all():
+            row.org_id = other.id
+        for row in (await db.execute(select(Secret))).scalars().all():
+            row.org_id = other.id
+        await db.commit()
+    assert (await clients.get("/end-users")).json()["end_users"] == []
+    assert (await clients.get("/end-users/cust_42")).status_code == 404
+    assert (await clients.delete("/end-users/cust_42")).status_code == 404

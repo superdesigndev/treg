@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from .. import oauth_providers
 from ..application import connect as connect_use_cases
+from ..application import end_users as end_user_use_cases
 from ..domain.identity.access import Caller, _require_can_register, require_member
 from .auth import _auth_page
 from .resources import _visible_secret_ids
@@ -136,6 +137,52 @@ async def end_user_connect(
         )
     except connect_use_cases.ConnectError as exc:
         raise _connect_http_error(exc) from exc
+
+
+_END_USER_HTTP_ERRORS = {"invalid_end_user": 422, "unknown_end_user": 404, "unknown_connection": 404}
+
+
+def _end_user_http_error(exc: end_user_use_cases.EndUserError) -> HTTPException:
+    return HTTPException(status_code=_END_USER_HTTP_ERRORS[exc.kind], detail=exc.detail)
+
+
+@oauth_router.get("/end-users")
+async def end_users_list(
+    after: int = 0, limit: int = 50, caller: Caller = Depends(require_member),
+) -> dict:
+    """The team's end users, oldest first; pass `next` back as `after` for the next page."""
+    return await end_user_use_cases.list_end_users(org_id=caller.org_id, after=after, limit=limit)
+
+
+@oauth_router.get("/end-users/{external_id}")
+async def end_user_detail(external_id: str, caller: Caller = Depends(require_member)) -> dict:
+    """One end user's connections, with status and expiry. No token material."""
+    try:
+        return await end_user_use_cases.get_end_user(org_id=caller.org_id, external_id=external_id)
+    except end_user_use_cases.EndUserError as exc:
+        raise _end_user_http_error(exc) from exc
+
+
+@oauth_router.delete("/end-users/{external_id}/connections/{provider}")
+async def end_user_connection_remove(
+    external_id: str, provider: str, caller: Caller = Depends(require_member),
+) -> dict:
+    _require_can_register(caller)
+    try:
+        return await end_user_use_cases.remove_end_user_connection(
+            org_id=caller.org_id, external_id=external_id, provider=provider)
+    except end_user_use_cases.EndUserError as exc:
+        raise _end_user_http_error(exc) from exc
+
+
+@oauth_router.delete("/end-users/{external_id}")
+async def end_user_remove(external_id: str, caller: Caller = Depends(require_member)) -> dict:
+    """Forget the end user and every connection they made."""
+    _require_can_register(caller)
+    try:
+        return await end_user_use_cases.remove_end_user(org_id=caller.org_id, external_id=external_id)
+    except end_user_use_cases.EndUserError as exc:
+        raise _end_user_http_error(exc) from exc
 
 
 @oauth_router.get("/oauth/callback")

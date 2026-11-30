@@ -3,6 +3,7 @@ title: End-user connections - a team's own customers connect accounts, calls act
 status: shipped
 sources:
   - src/treg/domain/connections/end_users.py
+  - src/treg/application/end_users.py
   - src/treg/alembic/versions/0143_end_user.py
 related:
   - architecture/auth-secrets.md
@@ -40,6 +41,14 @@ With `return_url`, the callback answers 303 to it with `treg_connect=connected|f
 and, on failure, `reason`; never the code or the state. `domain/connections/end_users.py` holds the
 rules: https only, host exactly on the team's list, no user info, no fragment, no backslash or
 control character.
+
+## Manage
+
+`application/end_users.py`: `GET /end-users` (oldest first, paged by an opaque `next` cursor, each
+with its connected providers), `GET /end-users/{id}` (connections with status and expiry, no token
+material), `DELETE /end-users/{id}/connections/{provider}` (every grant method of that provider) and
+`DELETE /end-users/{id}` (all connections, unfinished links, the row). Deleting forgets the token
+here; it does not revoke the grant at the platform. Team connection lists never show these rows.
 
 ## Calling as an end user
 

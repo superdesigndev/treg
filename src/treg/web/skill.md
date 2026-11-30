@@ -490,6 +490,8 @@ settings, `PATCH {BASE}/orgs/<id>/settings` with `{"connect_return_hosts": ["app
 Then send `X-Treg-End-User: <your-customer-id>` on a call: it uses only that customer's connection,
 never the team's. A customer who has not connected that provider gets `end_user_not_connected`
 (404). Over MCP, the header must be set on the MCP connection itself, not passed in a tool call.
+`GET {BASE}/end-users/<your-customer-id>` shows what they connected; `DELETE` on the same path
+forgets them and every connection they made.
 
 <!--hub-->
 ## Publish a tool made of tools (the hub)
