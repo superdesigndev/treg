@@ -38,6 +38,12 @@ def _key() -> bytes:
     return configured.encode() if configured else _EPHEMERAL_KEY
 
 
+def derived_key(purpose: str) -> bytes:
+    """A signing key for one other kind of link, derived from the session secret: one secret to
+    rotate, and nothing signed for `purpose` can verify as a session or identity token."""
+    return hmac.new(_key(), f"treg-derived-key\x1f{purpose}".encode(), hashlib.sha256).digest()
+
+
 def _b64(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 

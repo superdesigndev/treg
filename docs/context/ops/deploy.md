@@ -724,6 +724,11 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
   same section), from that sender with `TREG_AUTOTOPUP_BLOCKED_EMAIL_REPLY_TO`, through
   `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY`, a key allowed to send from the sender's domain; its outcome
   goes to stderr as one JSON line.
+- **`lifecycle free-credit-used-up`** emails the owners of teams that never bought credit and are
+  refused for balance ([lifecycle email](../architecture/lifecycle-email.md)); run it hourly with
+  `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
+  set. A run reads the replica when the read database URL is set and prints one JSON line of counts
+  per step.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are

@@ -1743,6 +1743,12 @@ class Settings(BaseSettings):
     autotopup_blocked_email_from: str = ""
     autotopup_blocked_email_reply_to: str = ""
     autotopup_blocked_resend_api_key: str = ""
+    # Lifecycle email (application/lifecycle_email.py): its own From and Reply-To. An empty From
+    # sends none. `updates_resend_api_key` is a Resend key allowed to send from the From's domain; the
+    # shared `resend_api_key` is used only for a From on treg.to itself.
+    lifecycle_email_from: str = ""
+    lifecycle_email_reply_to: str = ""
+    updates_resend_api_key: str = ""
 
 
 @lru_cache
