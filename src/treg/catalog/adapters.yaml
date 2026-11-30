@@ -4130,6 +4130,41 @@ adapters:
     test_identity: {post_id: "7502080571335155713"}
     out: {comments: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
+  # The recipe takes a comma list of tickers; one symbol is a list of one. It has no opening price.
+  crawl4ai.stocks.quote.live:
+    accepts: [[symbol]]
+    in: {symbol: body.symbols}
+    in_expr: {body.symbols: "upper(symbol)"}
+    out: {price: "rows[0].price", high: "rows[0].day_high", low: "rows[0].day_low",
+          previous_close: "rows[0].previous_close", quote: "rows[0]"}
+    miss: "rows[0].price == null"
+  crawl4ai.amazon.product.detail:
+    accepts: [[asin]]
+    in: {asin: body.product}
+    in_expr: {body.country: "lower(country)"}
+    out: {product: "rows[0]"}
+    miss: "coalesce(rows, []) == []"
+  crawl4ai.amazon.search.products:
+    accepts: [[q]]
+    in: {q: body.keywords}
+    in_expr: {body.country: "lower(country)"}
+    out: {products: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the post's URL or its id in one field.
+  crawl4ai.tiktok.video.detail:
+    accepts: [[video_id], [url]]
+    in: {video_id: body.post, url: body.post}
+    test_identity: {video_id: "7654036719242726670"}
+    out: {video: "rows[0]"}
+    miss: "coalesce(rows, []) == []"
+  crawl4ai.tiktok.video.comments:
+    accepts: [[video_id], [url]]
+    in: {video_id: body.post, url: body.post}
+    in_expr: {body.limit: limit}
+    max: {limit: 500}
+    test_identity: {video_id: "7654036719242726670"}
+    out: {comments: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
 
   # BlitzAPI shares these lookup and search contracts. Its other routes need a company LinkedIn
   # URL, a provider-specific cascade, or a result shape that no current contract accepts.
