@@ -50,6 +50,11 @@ material), `DELETE /end-users/{id}/connections/{provider}` (every grant method o
 `DELETE /end-users/{id}` (all connections, unfinished links, the row). Deleting forgets the token
 here; it does not revoke the grant at the platform. Team connection lists never show these rows.
 
+The dashboard shows them on **Your customers** (`frontend/src/pages/CustomersPage.vue`, state in
+`frontend/src/state/endUsers.js`, address `/app#customers`), linked from Connections: each end user
+with its providers, expandable to its connections, with Remove and Disconnect for members who may
+register. Connect links are never made there; the team's backend makes them.
+
 ## Calling as an end user
 
 The header `X-Treg-End-User: <external_id>` names the end user. The relay never sends it upstream
