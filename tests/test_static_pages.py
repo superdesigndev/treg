@@ -152,3 +152,19 @@ def test_no_page_types_the_catalog_size():
             for rx in (_TYPED_ENDPOINTS, _TYPED_PROVIDERS):
                 hits += [f"{path.relative_to(ROOT)}:{n}: {m.group(0)}" for m in rx.finditer(plain)]
     assert not hits, "\n".join(hits)
+
+
+@pytest.mark.parametrize("page, heading", [
+    ("landing.html", "OpenRouter for agent tools Turn Claude Code, Codex and OpenClaw into an SEO expert"),
+    ("ugc.html", "Create hyper realistic AI UGC in Claude Code, Codex, OpenClaw and Hermes"),
+    ("web-access.html", "Free WebAccess for Claude Code, Codex, OpenClaw and Hermes"),
+    ("rea-growth.html", "Copy how Lovable grows"),
+])
+def test_the_heading_is_whole_without_scripts(page: str, heading: str):
+    """A reader that runs no script (most AI crawlers, Google's first pass) once got "Turn into"
+    on the home page, a heading ending at a row of logos, and four company names at once."""
+    import pathlib
+    import re
+    text = (pathlib.Path(__file__).parent.parent / "src/treg/web" / page).read_text()
+    h1 = re.search(r"<h1\b(?![^>]*\bhidden\b).*?</h1>", text, re.S).group(0)
+    assert " ".join(re.sub(r"<[^>]+>", " ", h1).split()) == heading
