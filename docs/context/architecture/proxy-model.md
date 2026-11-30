@@ -102,9 +102,10 @@ Inside `relay()`:
    `x-real-ip`, `forwarded`, `via`, Cloudflare's `cf-*` family, `true-client-ip`, `cdn-loop`) and
    whatever `TREG_CLIENT_IP_HEADER` names. The MCP layer re-sends the caller's address in that
    header on in-process calls; a Cloudflare-fronted provider answers any request still carrying it
-   with 403 error 1000. `_scrub_treg_cookies` removes treg's own cookies (`treg_session`,
-   `treg_oauth_state`) from `Cookie`, keeping the rest: the dashboard's `credentials:'include'`
-   Try-it would otherwise leak the session.
+   with 403 error 1000. `_drop_browser_cookies` drops `Cookie` whole when the request came from a
+   browser (a `Sec-Fetch-Site`/`Sec-Fetch-Mode` header, or a `treg_` cookie in it): that jar is
+   treg's own site's (the session, analytics and support-chat ids, which carry the user's email),
+   never the upstream's. A Cookie an agent writes itself is relayed as sent.
 3. **`Accept-Encoding`** becomes `identity` when the caller sent none (the body is relayed raw with
    `aiter_raw`, and httpx would otherwise add its own `gzip`). With `force_identity` it is
    overridden to `identity` wherever the application will parse the body: metered settlement, an

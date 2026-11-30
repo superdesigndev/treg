@@ -399,7 +399,8 @@ signed in:
 
 It is the only place a human sees what they grant, so it says it in words (*this spends the team's
 balance*, *uses the keys your team registered, without seeing them*) and warns when a client
-registered itself, because DCR is open to any name. It carries the team picker with each team's
+registered itself, because DCR is open to any name. It names the host the grant is sent back to
+(the `redirect_uri` host), since a client's name is only its own claim. It carries the team picker with each team's
 balance: a person in several teams is asked, not guessed at, and showing the balance prevents picking
 an empty team.
 
