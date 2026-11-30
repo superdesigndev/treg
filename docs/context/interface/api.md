@@ -377,7 +377,7 @@ audit row arrives. `GET /calls/{id}/result` is described in
 follow the provider task an async call started, for the team and pin that made it: the first
 reads the submission without a provider call, the second makes one ordinary poll on the call
 road. Both answer one stable JSON shape (`state` pending, succeeded, failed or error, the
-terminal response, result or fetch command, resume line) with `Retry-After` from the
+terminal response, result or `fetch` arguments and `fetch_command`, resume line) with `Retry-After` from the
 descriptor's interval. Unknown and other teams' ids are 404 `task_not_found` with
 `X-Treg-Error: 1`. Mechanism and fields: [tasks](../architecture/tasks.md).
 

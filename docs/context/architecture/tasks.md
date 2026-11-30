@@ -103,8 +103,9 @@ once with `treg:call` permission and reports `settled_usd` once the charge is fi
 A fetch-mode success carries `fetch` arguments for `call` on both the task view and the activity
 record. The CLI uses `fetch_command`. Task answers keep up to 2 MiB for standard clients (192 KiB
 for hosted chat connectors) and preserve `result_url` and `fetch` values up to 8 KiB; for oversized
-results, the task view gives a preview and `call_result(call_id)` can read the archived terminal
-JSON when it is on file.
+results, the task view gives a preview. `call_result(call_id)` reads any archived terminal JSON
+by submission or routed parent id. Use `page.next_offset` as the next `offset` and join the pages'
+`body_text` to recover the whole masked answer.
 
 ## The Go CLI
 

@@ -551,13 +551,24 @@ async def test_team_mcp_recovers_oversized_task_results_from_the_terminal_archiv
 
         await audit.drain()
         history = await _call_tool(client, "call_result", {"call_id": call_id}, token)
-    result = history["result"]
-    assert result["stored"] is True and result["note"] is None and result["request"] is None
-    answer = result["response"]
-    assert answer["origin"] == "async_terminal" and answer["status_code"] == 200
-    assert answer["media_type"] == "application/json"
-    assert answer["size_bytes"] == len(answer["body_text"].encode("utf-8"))
-    assert json.loads(answer["body_text"]) == document and len(script.seen) == 2
+        result = history["result"]
+        assert result["stored"] is True and result["note"] is None and result["request"] is None
+        answer = result["response"]
+        assert answer["origin"] == "async_terminal" and answer["status_code"] == 200
+        assert answer["media_type"] == "application/json"
+        parts = [answer["body_text"]]
+        offset = history["page"]["next_offset"]
+        assert offset == len(parts[0])
+        while offset is not None:
+            history = await _call_tool(client, "call_result", {"call_id": call_id, "offset": offset}, token)
+            parts.append(history["result"]["response"]["body_text"])
+            next_offset = history["page"]["next_offset"]
+            assert next_offset is None or next_offset > offset
+            offset = next_offset
+    whole = "".join(parts)
+    assert answer["size_bytes"] == len(whole.encode("utf-8"))
+    assert history["page"]["total_chars"] == len(whole)
+    assert json.loads(whole) == document and len(script.seen) == 2
 
 
 def test_task_answer_keeps_presigned_url_when_trimming_oversized_fields():

@@ -478,7 +478,7 @@ async def test_every_tool_declares_what_it_can_do(clients):
     ann = {t.name: t.annotations for t in await server.list_tools()}
     assert set(ann) == {"catalog_search", "catalog_get", "call", "call_media", "resources_list", "balance", "my_tools",
                         "catalog_request", "feedback", "review", "mark", "compare", "hub_create", "hub_update",
-                        "hub_mine", "call_result"}
+                        "hub_mine", "call_result", "task_status"}
     assert all(a.title is None for a in ann.values())
     for name in ("catalog_search", "catalog_get", "resources_list", "balance", "my_tools", "call_result"):
         a = ann[name]
@@ -488,6 +488,9 @@ async def test_every_tool_declares_what_it_can_do(clients):
         a = ann[name]
         assert a.read_only_hint is False
         assert a.destructive_hint is True and a.open_world_hint is True
+    poll = ann["task_status"]
+    assert poll.read_only_hint is False and poll.open_world_hint is True
+    assert poll.destructive_hint is False and poll.idempotent_hint is True
     # These write nothing upstream and spend nothing, but their text reaches the treg team (and a
     # review's reason may be quoted on a public catalog page), so they are open world.
     for name in ("catalog_request", "feedback", "review", "mark", "compare"):

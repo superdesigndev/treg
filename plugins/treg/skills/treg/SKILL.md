@@ -90,8 +90,9 @@ Gmail dots) share it.
   `sort: "newest"`; `query` may then be empty.
 - call it → `call` with the tool id, or `<tool-name>/<path>` for one of the team's own tools;
   `call_media` for an audio answer.
-- an async receipt with `task.state: pending` → wait `retry_after` seconds, then use
-  `task_status(call_id)`. When it returns `fetch`, pass those arguments to `call`.
+- an async receipt with `task.state: pending` → wait `task.retry_after` seconds, then use
+  `task_status(call_id)`. Pass any `fetch` it returns to `call`. If it previews an oversized
+  result, use `call_result(call_id)` to read the terminal answer when it was archived.
 - a call whose answer you never received (a timeout) → `call_result` lists the team's latest
   calls and reads a finished one's answer; check it before calling again. A long answer comes in
   pages: `page.next_offset` is the `offset` of the next one, and joining the pages' `body_text`
