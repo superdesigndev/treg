@@ -140,6 +140,8 @@ CHILD = {"id": "acme.email.find", "provider": "acme", "miss": {"status": 404}}
 @pytest.mark.parametrize(("status", "raw", "adapter", "tier", "kind", "why"), [
     (404, b"{}", _Adapter(), "platform", "declared_miss", ()),
     (400, b"{}", _Adapter(), "platform", "rejected", ()),
+    (400, b'{"detail":{"code":400,"message":"Request failed. Please retry. Check the docs below."}}',
+     _Adapter(), "platform", "error", ()),
     (401, b"{}", _Adapter(), "platform", "error", ()),
     (401, b"{}", _Adapter(), "credential", "rejected", ()),
     (429, b"{}", _Adapter(), "platform", "error", ()),
