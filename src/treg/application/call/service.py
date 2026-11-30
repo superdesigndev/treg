@@ -67,7 +67,12 @@ from .evidence import (
 )
 from .idempotency import IDEMPOTENCY_HEADER, _hold_claim_lease, _store_idempotent
 from .intake import META_HEADER, _parse_call_meta, _tag_telemetry, prepare_call_intake
-from .reserve import _enforce_tag_budgets, _platform_reserve, backpressure_admit
+from .reserve import (
+    LIMIT_CHECK_UNAVAILABLE,
+    _enforce_tag_budgets,
+    _platform_reserve,
+    backpressure_admit,
+)
 from .resolve import (
     AUTHORIZATION_METHOD_HEADER,
     MarketplaceCall,
@@ -352,6 +357,15 @@ def _outcome(status_code: int, refused_by: str | None, *, answered: bool) -> str
     if not answered:
         return "gateway_failed"
     return "ok" if status_code < 400 else "vendor_error"
+
+
+def _child_refusal(props: dict, exc: CallFailure) -> dict:
+    """A deferred direct-attempt event, restated as the overflow child's own reservation refusal
+    the caller got instead. The direct attempt's audit row stays as it was."""
+    refused = _refusal_kind(exc.status_code)
+    return props | {"status_code": exc.status_code, "refused_by": refused,
+                    "outcome": _outcome(exc.status_code, refused, answered=False),
+                    "failure_kind": exc.log_kind or exc.kind}
 
 
 _CHILD_FAILURE_STATUSES = frozenset({401, 402, 403, 418, 429})
@@ -1184,7 +1198,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 _tool_called_props(request, tool_name=ep["id"], status_code=mkexc.status_code,
                                    call_ref=call_ref, own_tool=False, refused_by=refused,
                                    answered=False)
-                | {"provider": ep.get("provider"), "endpoint_id": ep["id"], "capacity_signal": None},
+                | {"provider": ep.get("provider"), "endpoint_id": ep["id"], "capacity_signal": None,
+                   "failure_kind": mkexc.log_kind or mkexc.kind},
                 groups={"team": caller.org.slug})
             raise
         tool, upstream_url, drop_params = mk.tool, mk.upstream, mk.consumed
@@ -1366,6 +1381,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             own_tool=mk is None, refused_by=refused_by, answered=answered, duration_ms=duration_ms,
             cached=served_hit, smoothed=" ".join(smoothed) or None, hit=hit,
             response_bytes=response_bytes)
+        if failure is not None:
+            props["failure_kind"] = failure.log_kind or failure.kind
         if mk is not None:
             props |= {"provider": mk.provider, "endpoint_id": mk.endpoint_id,
                       "tier": mk.tier, "metered": mk.metered, "cost_type": mk.cost_type,
@@ -1483,7 +1500,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             await _finish_cancelled_call(request, mk, call_ref, trusted_org_id=caller_org)
             raise
         except CallFailure as exc:
-            _capture(pending)
+            _capture(pending if keep_refusal else _child_refusal(pending, exc))
             request.state.call_cost_micro = 0
             if exc.kind in _MEMBER_SPEND_REFUSALS:
                 await return_daily_slot(caller, slot_day)
@@ -1557,9 +1574,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # tag call or spend cap, the platform ceiling, a trial allowance and a demo-IP limit, and only
             # `exc.detail` says which. This runs inside `mk.metered` and before relay, so no provider
             # content reaches it. A tag-cap detail carries the tag's `val`, the caller's own identifier,
-            # bounded by the same redaction and retention as the request bodies.
+            # bounded by the same redaction and retention as the request bodies. A limit that could
+            # not be read is treg's capacity, not the caller's cap.
             _audit(exc.status_code, charged_micro=0, failure=exc,
-                   refused_by="balance" if exc.status_code == 402 else "cap",
+                   refused_by=("balance" if exc.status_code == 402
+                               else "capacity" if exc.kind in LIMIT_CHECK_UNAVAILABLE else "cap"),
                    error_response=(
                        _ERROR_MASKING_FAILED if refusal_secrets is None else
                        _redact_snippet(f"treg: {exc.detail}", refusal_secrets,
@@ -2184,7 +2203,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     # A refused overflow reservation adds nothing to that completed attempt.
                     outcome = None
                 else:
-                    _capture(pending)
+                    _capture(_child_refusal(pending, exc))
                     request.state.call_cost_micro = 0
                     raise
             if outcome is not None and outcome.failure is not None:

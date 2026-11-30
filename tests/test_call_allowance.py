@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import event, select, update
+from sqlalchemy import event, select, text, update
 from sqlalchemy.exc import DBAPIError
 
 from treg.application import allowance_sweep
@@ -33,7 +33,7 @@ from treg.domain.money import allowance
 from treg.domain.governance.teams import cascade_delete_org, lock_allowance_holds
 from treg.infra import db as infra_db
 from treg.infra import empty_balance
-from treg.infra import kv, money_session
+from treg.infra import kv, money_session, team_backpressure
 from treg.infra.db import reset_db, session_maker
 from treg.routers import billing as billing_routes
 from treg.domain.identity.access import Caller
@@ -689,9 +689,9 @@ async def _statements(run) -> list[str]:
 
 
 async def test_the_charge_writer_decides_a_charges_hold_inside_a_real_transaction(org_id, store):
-    """PostgreSQL: the shared lock on the hold row, then the insert. SQLite takes no row lock
-    and begins its transaction at the first write, so there the insert comes first and the
-    hold is read under the lock it took."""
+    """PostgreSQL: the hold guard held shared, a plain read of the hold, then the insert. SQLite
+    has no advisory locks and begins its transaction at the first write, so there the insert
+    comes first and the hold is read under the lock it took."""
     epoch = await runtime.take(org_id, 600)
     charge = allowance.Charge("ordered", org_id, "e.metered", 400, None, 600, epoch)
     seen = await _statements(lambda: runtime._ChargeWriter._write([(charge, None)]))
@@ -700,8 +700,9 @@ async def test_the_charge_writer_decides_a_charges_hold_inside_a_real_transactio
     if infra_db._is_sqlite:
         assert insert < hold
     else:
-        assert hold < insert and seen[hold].endswith("for key share")
-        assert any("idle_in_transaction_session_timeout" in text for text in seen[:hold])
+        guard = next(i for i, text in enumerate(seen) if "pg_advisory_xact_lock_shared" in text)
+        assert guard < hold < insert and " for " not in seen[hold]
+        assert any("idle_in_transaction_session_timeout" in text for text in seen[:guard])
 
 
 @pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
@@ -722,28 +723,105 @@ async def test_a_fold_and_a_refill_do_not_wait_for_a_charge_write_in_progress(or
 
 @pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
 async def test_a_close_that_deletes_the_hold_waits_for_a_charge_write_in_progress(org_id, store):
-    """The write found the charge's own hold: the hold is still there when the write commits."""
+    """The write found the charge's own hold: the hold is still there when the write commits,
+    and the close applies the charge to it."""
     epoch = await runtime.take(org_id, 600)
+    before, held = await _state(org_id)
+    charge = allowance.Charge("in-flight", org_id, "e.metered", None, None, 600, epoch)
     async with session_maker() as writer:
         assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.record_charges(writer, [charge]) == {"in-flight"}
 
-        async def close() -> None:
+        async def close() -> allowance.Closed:
             async with session_maker() as db:
-                await allowance.close_allowance_in_transaction(db, org_id, reason="test")
+                closed = await allowance.close_allowance_in_transaction(db, org_id, reason="test")
                 await db.commit()
+                return closed
 
         closing = asyncio.create_task(close())
         await asyncio.sleep(0.3)
         assert not closing.done(), "waiting for the write"
         await writer.commit()
-    await asyncio.wait_for(closing, 5)
+    closed = await asyncio.wait_for(closing, 5)
+    assert closed.folded.calls == 1 and closed.epoch == epoch
     async with session_maker() as db:
         assert await db.get(Hold, allowance.allowance_id(org_id)) is None
+    assert await _state(org_id) == (before + held - 600, 0), "the hold paid for its call"
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs advisory locks")
+async def test_a_charge_write_waits_for_a_close_in_progress_and_owes_the_balance(org_id, store):
+    """The close got in first: the write waits for it, then finds no hold, so the charge comes
+    out of the balance and the writer reports that it did."""
+    epoch = await runtime.take(org_id, 600)
+    async with session_maker() as closer:
+        closed = await allowance.close_allowance_in_transaction(closer, org_id, reason="test")
+        assert closed.epoch == epoch
+        charge = allowance.Charge("late", org_id, "e.metered", None, None, 600, epoch)
+        writing = asyncio.create_task(runtime._ChargeWriter._write([(charge, None)]))
+        await asyncio.sleep(0.3)
+        assert not writing.done(), "waiting for the close"
+        await closer.commit()
+    assert await asyncio.wait_for(writing, 5) == {org_id}, "the charge took from the balance"
+    before, _ = await _state(org_id)
+    async with session_maker() as db:
+        assert (await allowance.fold_charges_in_transaction(db, org_id)).calls == 1
+        await db.commit()
+    assert await _state(org_id) == (before - 600, 0)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_charge_write_takes_no_row_lock_on_the_hold(org_id, store):
+    """A row lock on the hold beside the folds' and refills' updates made PostgreSQL write a
+    MultiXact per charge write. The writer holds the hold guard instead and leaves the row as it
+    was: its `xmax` has not moved, and another transaction locks it at once."""
+    epoch = await runtime.take(org_id, 600)
+    hold_id = allowance.allowance_id(org_id)
+    xmax = text("SELECT xmax::text FROM hold WHERE id = :id")
+    async with session_maker() as db:
+        before = (await db.execute(xmax, {"id": hold_id})).scalar_one()
+    charge = allowance.Charge("unlocked", org_id, "e.metered", 400, None, 600, epoch)
+    async with session_maker() as writer:
+        assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.record_charges(writer, [charge]) == {"unlocked"}
+        async with session_maker() as other:
+            assert (await other.execute(xmax, {"id": hold_id})).scalar_one() == before
+            await other.execute(text("SELECT 1 FROM hold WHERE id = :id FOR UPDATE NOWAIT"),
+                                {"id": hold_id})
+            await other.rollback()
+        await writer.commit()
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_close_waits_for_a_charge_write_from_before_the_guard(org_id, store):
+    """A rolling deploy: a process from before the guard writes a charge under its key-share
+    lock alone. The close's row lock waits for it, and applies the charge to its own hold."""
+    epoch = await runtime.take(org_id, 600)
+    before, held = await _state(org_id)
+    charge = allowance.Charge("mixed-old-write", org_id, "e.metered", None, None, 600, epoch)
+    async with session_maker() as writer:
+        await writer.execute(select(Hold.id).where(Hold.id == allowance.allowance_id(org_id))
+                             .with_for_update(read=True, key_share=True))
+        assert await allowance.record_charges(writer, [charge]) == {"mixed-old-write"}
+
+        async def close() -> allowance.Closed:
+            async with session_maker() as db:
+                closed = await allowance.close_allowance_in_transaction(db, org_id, reason="test")
+                await db.commit()
+                return closed
+
+        closing = asyncio.create_task(close())
+        await asyncio.sleep(0.3)
+        assert not closing.done(), "waiting for the write"
+        await writer.commit()
+    assert (await asyncio.wait_for(closing, 5)).folded.calls == 1
+    assert await _state(org_id) == (before + held - 600, 0), "the hold paid for its call"
 
 
 async def test_deleting_a_team_locks_its_allowance_hold_before_its_queued_charges(org_id, store):
-    """The order the charge writer uses. The other way round, a writer holding the hold while it
-    writes a charge again and a deletion that has deleted that charge wait on each other."""
+    """The order the charge writer uses: its guard, then the hold. The other way round, a writer
+    holding the guard while it writes a charge again and a deletion that has deleted that charge
+    wait on each other."""
     epoch = await runtime.take(org_id, 600)
     await _finish(org_id, "queued", epoch, 600, billable=True, actual_micro=400)
 
@@ -757,14 +835,53 @@ async def test_deleting_a_team_locks_its_allowance_hold_before_its_queued_charge
     charge = next(i for i, text in enumerate(seen) if "delete from callcharge" in text)
     assert lock < charge
     assert infra_db._is_sqlite or seen[lock].endswith("for update")
+    if not infra_db._is_sqlite:
+        assert any("pg_advisory_xact_lock(" in text for text in seen[:lock]), "the hold guard first"
 
 
-async def test_teams_deleted_together_have_their_holds_locked_in_the_writers_order(org_id, store):
-    """One statement for the batch, ordered by the holds' ids as the writer's is: team by team
-    in any other order, two deletions and a writer's batch could each hold what the other
-    wants."""
-    seen = await _statements(lambda: _lock_holds([org_id + 7, org_id, org_id + 3]))
-    assert len(seen) == 1 and "order by hold.id" in seen[0]
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs advisory locks")
+async def test_a_team_deletion_waits_for_a_charge_write_in_progress_and_takes_its_charge(
+        org_id, store):
+    epoch = await runtime.take(org_id, 600)
+    charge = allowance.Charge("before-delete", org_id, "e.metered", 400, None, 600, epoch)
+    async with session_maker() as writer:
+        assert await allowance.holds_behind(writer, [org_id]) == {org_id: epoch}
+        assert await allowance.record_charges(writer, [charge]) == {"before-delete"}
+
+        async def delete() -> None:
+            async with session_maker() as db:
+                await cascade_delete_org(await db.get(Org, org_id), db)
+                await db.commit()
+
+        deleting = asyncio.create_task(delete())
+        await asyncio.sleep(0.3)
+        assert not deleting.done(), "waiting for the write"
+        await writer.commit()
+    await asyncio.wait_for(deleting, 5)
+    assert await _queued(org_id) == 0
+
+
+async def test_teams_deleted_together_have_their_holds_locked_in_the_writers_order(
+        org_id, store, monkeypatch):
+    """The guards in the order of the teams' ids, then one statement for the holds: in any other
+    order, two deletions of several teams could each hold what the other wants."""
+    from treg.infra import team_guard
+
+    teams, guarded, exclusive = [org_id + 7, org_id, org_id + 3], [], team_guard.exclusive
+
+    async def noted(db, team, *, guard=team_guard.TEAM_GUARD):
+        guarded.append((guard, team))
+        await exclusive(db, team, guard=guard)
+
+    monkeypatch.setattr(team_guard, "exclusive", noted)
+    seen = await _statements(lambda: _lock_holds(teams))
+    assert guarded == [(team_guard.HOLD_GUARD, team) for team in sorted(teams)]
+    assert "order by hold.id" in seen[-1]
+    if infra_db._is_sqlite:
+        assert len(seen) == 1
+    else:
+        guards = [text for text in seen if "pg_advisory_xact_lock(" in text]
+        assert len(guards) == len(teams) and len(seen) == len(teams) + 1
 
 
 async def _lock_holds(org_ids) -> None:
@@ -1298,10 +1415,18 @@ async def test_a_take_whose_refill_money_admission_turns_away_is_counted_as_such
     monkeypatch.setattr(get_settings(), "money_admission_wait_s", 0.05)
     store.leases[f"money-admission:org:{org_id}"] = "an exact settle"
     caller, mk = await _caller(org_id), _call(org_id)
+    noted: list[int] = []
+
+    def note(team):
+        noted.append(team)
+
+    monkeypatch.setattr(team_backpressure, "note_admission_timeout", note)
     with pytest.raises(ReservationFailed) as refused:
         await call_reserve._platform_reserve(mk, caller, call_ref="busy-1", allow_allowance=True)
     assert refused.value.status_code == 429 and mk.allowance_epoch is None
     assert skip_lines() == [_skip(org_id, "refill_admission_busy", 1)]
+    # the refill's and the exact path's turn-away both count toward the team's backpressure
+    assert noted == [org_id, org_id]
 
 
 async def test_a_take_refused_after_a_refill_it_did_not_run_was_turned_away_is_not_blamed_on_it(
@@ -1320,6 +1445,116 @@ async def test_a_take_refused_after_a_refill_it_did_not_run_was_turned_away_is_n
     await call_reserve._platform_reserve(mk, caller, call_ref="behind-1", allow_allowance=True)
     assert mk.allowance_epoch is None
     assert skip_lines() == [_skip(org_id, "take_refused", 1)]
+
+
+def _admission_on(monkeypatch, wait_s: float) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "money_admission_enabled", True)
+    monkeypatch.setattr(settings, "money_admission_org_ids", [])
+    monkeypatch.setattr(settings, "money_admission_wait_s", wait_s)
+
+
+async def _exact_reserve(org_id: int, entered: list[float], hold_s: float = 0.02) -> None:
+    """One exact-path reserve of the team: it holds the team's money admission for a while."""
+    try:
+        async with runtime.money_admission.admit([org_id], operation="reserve"):
+            entered.append(time.monotonic())
+            await asyncio.sleep(hold_s)
+    except runtime.money_admission.ReserveAdmissionTimeout:
+        pass
+
+
+async def test_a_refill_takes_its_turn_ahead_of_the_teams_queued_exact_reserves(
+        org_id, store, monkeypatch):
+    """A hundred exact-path reserves of the team queue for its money admission, two seconds of
+    turns in all. The refill they wait on does not join the end of that line: it has the next
+    turn, well inside its own wait."""
+    _admission_on(monkeypatch, 1.0)
+    entered: list[float] = []
+    queued = [asyncio.create_task(_exact_reserve(org_id, entered)) for _ in range(100)]
+    while not entered:
+        await asyncio.sleep(0.001)
+    started = time.monotonic()
+    assert await runtime._refill(org_id, 0, 0)
+    assert time.monotonic() - started < 0.25
+    assert sum(at < started + 0.25 for at in entered) <= 3, "one or two turns, not the queue"
+    await asyncio.gather(*queued)
+    assert store.counters[org_id]["avail"] == CHUNK
+    assert not any(key.endswith(":claim") for key in store.leases)
+
+
+async def test_a_call_waiting_on_a_refill_and_a_starved_fold_each_get_their_turn(
+        org_id, store, monkeypatch, caplog):
+    """The whole road of both: a call's refill and the fold of a starved queue meet first at the
+    team's allowance lease, where the fold's claim orders them, then each takes its admission
+    turn ahead of the team's queued exact-path reserves. Another session holds the lease until
+    the fold has claimed it, so the fold's ordinary visit is skipped and its starved turn runs.
+    The call gets its money within its refill wait and the queue is folded within the fold's
+    turn; no claim is left behind."""
+    _admission_on(monkeypatch, 1.0)
+    await _queue_charge(org_id, "queued", 60)
+    admit, asked = runtime.money_admission.admit, []
+
+    def recorded(org_ids, *args, operation, priority=False, **kwargs):
+        asked.append((operation, priority))
+        return admit(org_ids, *args, operation=operation, priority=priority, **kwargs)
+
+    monkeypatch.setattr(runtime.money_admission, "admit", recorded)
+    lease, claim = runtime.money_key(org_id), runtime.fold_claim_key(org_id)
+    store.leases[lease] = "another session"
+
+    async def give_back_once_claimed() -> None:
+        while claim not in store.leases:
+            await asyncio.sleep(0.001)
+        del store.leases[lease]
+
+    entered: list[float] = []
+    queued = [asyncio.create_task(_exact_reserve(org_id, entered)) for _ in range(100)]
+    while not entered:
+        await asyncio.sleep(0.001)
+    holder = asyncio.create_task(give_back_once_claimed())
+    started = time.monotonic()
+
+    async def call() -> tuple[int | None, float]:
+        epoch = await runtime.take(org_id, 600)
+        return epoch, time.monotonic() - started
+
+    async def fold() -> tuple[int, float]:
+        folded = await allowance_sweep.fold_queued_once(session_maker)
+        return folded, time.monotonic() - started
+
+    with caplog.at_level(logging.INFO, logger="treg.money_allowance"):
+        (epoch, call_s), (folded, fold_s) = await asyncio.gather(call(), fold())
+    await asyncio.gather(holder, *queued)
+    assert epoch and call_s < runtime._REFILL_WAIT_S
+    assert folded == 1 and await _queued(org_id) == 0
+    assert fold_s < allowance_sweep._STARVED_TURN_S
+    assert any(r.getMessage().startswith(f"allowance_fold_starved org_id={org_id} ")
+               for r in caplog.records), "folded in its starved turn"
+    assert ("close", True) in asked and ("reserve", True) in asked
+    assert claim not in store.leases
+    assert not any(key.endswith(":claim") for key in store.leases)
+
+
+async def test_a_frozen_counters_refill_waits_its_turn_without_a_claim(
+        org_id, store, monkeypatch):
+    """A frozen counter's refill folds the whole queue under the lease, so it waits in line as
+    the team's other money work does; the ordinary refill claims the next turn."""
+    _admission_on(monkeypatch, 1.0)
+    admit, asked = runtime.money_admission.admit, []
+
+    def recorded(org_ids, *args, operation, priority=False, **kwargs):
+        if operation == "reserve":
+            asked.append(priority)
+        return admit(org_ids, *args, operation=operation, priority=priority, **kwargs)
+
+    monkeypatch.setattr(runtime.money_admission, "admit", recorded)
+    assert await runtime._refill(org_id, 0, 0)
+    await store.allowance_freeze(org_id)
+    assert await runtime._refill(org_id, 0, 0)
+    assert asked == [True, False]
+    counter = store.counters[org_id]
+    assert counter["frozen"] == counter["thawed"], "the frozen refill thawed the counter"
 
 
 @pytest.fixture

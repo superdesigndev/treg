@@ -25,7 +25,7 @@ from ...domain.catalog import store as catalog_store
 from ...domain.governance import budgets as budget_policy
 from ...domain.governance.usage import _day_start_utc
 from ...domain.identity.access import Caller
-from ...infra.db import session_maker
+from ...infra.db import is_db_busy, session_maker
 from ...infra import empty_balance, money_admission, team_backpressure
 from ...infra.money_session import money_session
 from ...infra.money_timing import observe_money
@@ -46,6 +46,36 @@ keyless_payer: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "treg_keyless_payer", default=False)
 
 
+_limit_check_log = logging.getLogger("treg.limit_check")
+
+
+def _limit_check_unavailable(check: str, kind: str, org_id: int, exc: BaseException,
+                             detail: dict | str, subject: str = "") -> ReservationFailed:
+    """A spend limit that could not be read: refused, as a 503 of treg's own, never as the cap.
+
+    The checks run on the session the hold is then written on, so a database that cannot answer
+    one cannot take the hold either. Nothing was reserved and nothing was sent; the caller retries
+    after `Retry-After`. One `limit_check_unavailable` line per call whose limit could not be read
+    counts them; a $0 call admitted anyway also logs `limit_check_unavailable_admitted`."""
+    retry_base_s = get_settings().money_admission_retry_after_s
+    retry_after_s = random.randint(retry_base_s, 2 * retry_base_s)
+    cause = ("db_busy" if is_db_busy(exc)
+             else "statement_timeout" if getattr(getattr(exc, "orig", None), "sqlstate", None) == "57014"
+             else "error")
+    try:
+        _limit_check_log.warning(
+            "limit_check_unavailable check=%s org_id=%s%s cause=%s error=%s: %s",
+            check, org_id, f" {subject}" if subject else "", cause, type(exc).__name__, exc)
+    except Exception:  # noqa: BLE001 - diagnostics cannot change the refusal
+        pass
+    return ReservationFailed(kind, status_code=503, detail=detail, retry_after_s=retry_after_s)
+
+
+# Refusals that say a limit could not be read, not that it was reached.
+LIMIT_CHECK_UNAVAILABLE = frozenset({"trial_allowance_unavailable", "platform_cap_unavailable",
+                                     "member_spend_cap_unavailable", "tag_budget_unavailable"})
+
+
 @asynccontextmanager
 async def reserve_admission(org_id: int) -> AsyncIterator[None]:
     """Reject a contended reserve before its money session, after releasing partial gates."""
@@ -55,6 +85,7 @@ async def reserve_admission(org_id: int) -> AsyncIterator[None]:
         ):
             yield
     except money_admission.ReserveAdmissionTimeout as exc:
+        team_backpressure.note_admission_timeout(org_id)
         # Money admission owns its retry floor, with integer-second jitter for Retry-After.
         retry_base_s = get_settings().money_admission_retry_after_s
         retry_after_s = random.randint(retry_base_s, 2 * retry_base_s)
@@ -163,9 +194,8 @@ async def _trial_calls_today(caller: Caller, provider: str, paid_endpoint_ids: l
                 CallRecord.status_code >= 200, CallRecord.status_code < 300,
                 CallRecord.created_at >= day_start))).scalar_one())
     except Exception as exc:  # cannot verify the pool ⇒ do not drain it
-        logging.getLogger("treg.ledger").warning(
-            "trial-allowance check failed for org %s / %s: %s", caller.org_id, provider, exc)
-        raise ReservationFailed("trial_allowance_unavailable", status_code=429, detail=(
+        raise _limit_check_unavailable("trial_allowance", "trial_allowance_unavailable",
+                                       caller.org_id, exc, subject=f"provider={provider}", detail=(
             f"cannot verify today's {provider} trial usage right now — retry shortly, or use "
             "your own key: treg connections connect")) from exc
 
@@ -189,9 +219,8 @@ async def _enforce_platform_daily_cap(caller: Caller, add_micro: int, db: AsyncS
         # the rows, not from the allowance switch: a hold and its queued charges outlive it.
         spent = await money_allowance.committed_today(db, caller.org_id)
     except Exception as exc:  # cannot verify the ceiling ⇒ do not spend
-        logging.getLogger("treg.ledger").warning(
-            "platform daily-cap check failed for org %s: %s", caller.org_id, exc)
-        raise ReservationFailed("platform_cap_unavailable", status_code=429, detail=(
+        raise _limit_check_unavailable("platform_daily_cap", "platform_cap_unavailable",
+                                       caller.org_id, exc, detail=(
             "cannot verify today's platform spend right now — refusing to spend the team balance "
             "(retry shortly, or use your own key: treg connections connect)")) from exc
     if spent + add_micro > cap:
@@ -225,9 +254,9 @@ async def _enforce_member_spend_cap(caller: Caller, add_micro: int, db: AsyncSes
         if reap and spent + add_micro > cap and await ledger.reap_stale_holds(db, org_id=caller.org_id):
             spent = await ledger.member_spent_since(db, caller.membership.id, _day_start_utc())
     except Exception as exc:  # cannot verify the limit => do not spend
-        logging.getLogger("treg.ledger").warning(
-            "member spend-cap check failed for membership %s: %s", caller.membership.id, exc)
-        raise ReservationFailed("member_spend_cap_unavailable", status_code=429, detail={
+        raise _limit_check_unavailable("member_spend_cap", "member_spend_cap_unavailable",
+                                       caller.org_id, exc,
+                                       subject=f"membership_id={caller.membership.id}", detail={
             "error": "member_spend_cap_unavailable",
             "message": "cannot verify your daily spend limit right now - retry shortly",
         }) from exc
@@ -312,9 +341,8 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
             raise ReservationFailed(
                 kind, status_code=exc.status_code, detail=exc.detail) from exc
         except Exception as exc:  # cannot verify a ceiling ⇒ do not spend
-            logging.getLogger("treg.ledger").warning(
-                "tag budget check failed for org %s (%s=%s): %s", caller.org_id, dim, val, exc)
-            raise ReservationFailed("tag_budget_unavailable", status_code=429, detail={
+            raise _limit_check_unavailable("tag_budget", "tag_budget_unavailable",
+                                           caller.org_id, exc, subject=f"dim={dim}", detail={
                 "error": "tag_budget_unavailable", "dim": dim, "val": val,
                 "message": "cannot verify this budget right now — retry shortly",
             }) from exc
@@ -331,8 +359,8 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
                 # From the LEDGER's tag rows, never CallRecord: audit rows are shed under load, so a
                 # count cap would let a burst through exactly when it matters - and CallRecord only
                 # carries the PRIMARY dimension, so a cap on any other declared key would never fire.
-                used = await ledger.tag_calls_since(
-                    db, caller.org_id, dim, val, _day_start_utc())
+                used = await _tag_usage(ledger.tag_calls_since, db, caller, dim, val,
+                                        _day_start_utc())
                 if used >= row.calls_per_day:
                     raise ReservationFailed("tag_call_cap_reached", status_code=429, detail={
                         "error": "tag_call_cap_reached", "dim": dim, "val": val,
@@ -344,7 +372,7 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
                                    (row.monthly_cap_micro, _month_start_utc(), "month")):
             if cap is None:
                 continue
-            spent = await ledger.tag_spent_since(db, caller.org_id, dim, val, since)
+            spent = await _tag_usage(ledger.tag_spent_since, db, caller, dim, val, since)
             if spent + add_micro > cap:
                 # Deliberately NOT the org-level 402/429 shape: that one carries the team's balance and
                 # a top-up link, and this response is the one a builder renders to their own end user.
@@ -356,6 +384,18 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
                                 f"(${ledger.usd(spent):g} of ${ledger.usd(cap):g})"),
                 })
     return limited
+
+
+async def _tag_usage(read, db: AsyncSession, caller: Caller, dim: str, val: str,
+                     since: datetime) -> int:
+    try:
+        return await read(db, caller.org_id, dim, val, since)
+    except Exception as exc:  # cannot verify a ceiling => do not spend
+        raise _limit_check_unavailable("tag_budget", "tag_budget_unavailable",
+                                       caller.org_id, exc, subject=f"dim={dim}", detail={
+            "error": "tag_budget_unavailable", "dim": dim, "val": val,
+            "message": "cannot verify this budget right now — retry shortly",
+        }) from exc
 
 
 def _limits(row: TagBudget) -> bool:
@@ -389,12 +429,19 @@ async def _holdless_reserve(mk: MarketplaceCall, caller: Caller) -> None:
     team_cap = budget_policy._effective_daily_cap(caller.org) > 0
     member_cap = budget_policy.member_daily_spend_cap(caller.membership, caller.org) is not None
     if team_cap or member_cap:
-        async with session_maker() as db:
-            # The member first, as on the hold path: its refusal gives back the member's call slot.
-            if member_cap:
-                await _enforce_member_spend_cap(caller, 0, db, reap=False)
-            if team_cap:
-                await _enforce_platform_daily_cap(caller, 0, db)
+        try:
+            async with session_maker() as db:
+                # The member first, as on the hold path: its refusal gives back the member's call slot.
+                if member_cap:
+                    await _enforce_member_spend_cap(caller, 0, db, reap=False)
+                if team_cap:
+                    await _enforce_platform_daily_cap(caller, 0, db)
+        except ReservationFailed as exc:
+            # This call can spend nothing, so a limit that cannot be read admits it.
+            if exc.kind not in LIMIT_CHECK_UNAVAILABLE:
+                raise
+            _limit_check_log.info("limit_check_unavailable_admitted kind=%s org_id=%s",
+                                  exc.kind, caller.org_id)
 
 
 def _allowance_skip(mk: MarketplaceCall, caller: Caller, meta: CallMeta, call_ref: str | None,

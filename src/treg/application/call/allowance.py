@@ -30,7 +30,7 @@ from ...domain import money as ledger
 from ...domain.governance import budgets as budget_policy
 from ...domain.money import allowance
 from ...infra import db as infra_db
-from ...infra import kv, money_admission
+from ...infra import kv, money_admission, team_backpressure
 from ...infra.db import session_maker
 from ...infra.money_session import bound_lock_wait, lock_timed_out, money_session
 from ...models import Org
@@ -388,7 +388,11 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
 
     Queued charges are the background loop's to fold (`allowance_sweep`), not a refill's: calls
     wait on a refill. The one exception is a frozen counter, where the whole queue is folded
-    here so the balance read after it is the true one."""
+    here so the balance read after it is the true one.
+
+    Calls wait on a refill, so it claims the next turn on the team's money admission ahead of
+    the team's own exact-path traffic. The frozen counter's refill holds the lease for the whole
+    queue and waits in line."""
     store, settings, sizing = kv.store(), get_settings(), _sizing()
     # Sized to the team's spend, the refill reads the pace in the same script as the state: it
     # asks the store nothing a refill to the chunk does not.
@@ -401,11 +405,13 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
     available, seen_frozen, thawed, counter_epoch, run = state[:5]
     target = max(settings.money_allowance_chunk_micro, need_micro)
     grow_to = _sized_target(state[5], state[6], target) if sizing else None
+    fold_all = seen_frozen != thawed
     try:
         async with (
             money_lock(org_id),
             money_admission.admit(
-                money_admission.require_balance_orgs([org_id]), operation="reserve"),
+                money_admission.require_balance_orgs([org_id]), operation="reserve",
+                priority=not fold_all),
             money_session(session_maker()) as db,
         ):
             await ledger.reap_stale_holds(db, org_id=org_id)
@@ -413,7 +419,7 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
             # queued charge is applied and the balance read after that, not after one batch.
             result = await allowance.refill_allowance_in_transaction(
                 db, org_id, max(0, target - available), daily_cap_micro=daily_cap_micro,
-                fold_limit=0, fold_all=seen_frozen != thawed,
+                fold_limit=0, fold_all=fold_all,
                 counter_epoch=counter_epoch, fresh_add_micro=target, counter_micro=available,
                 current_team=functools.partial(_current_team, org_id), grow_to_micro=grow_to,
                 balance_percent=settings.money_allowance_refill_balance_percent,
@@ -423,6 +429,7 @@ async def _refill(org_id: int, need_micro: int, daily_cap_micro: int) -> bool:
         _refill_turned_away.set(True)
         log.info("allowance_refill_admission_busy org_id=%s need=%s counter_before=%s",
                  org_id, need_micro, available)
+        team_backpressure.note_admission_timeout(org_id)
         return False
     if result.epoch != counter_epoch:
         # The counter read was built for another hold. Publishing this one replaces it, and
@@ -1224,12 +1231,13 @@ class _ChargeWriter:
         """Write one team's rows. True when one of them takes from the balance: it overran what
         its call set aside, or its own hold no longer stands behind it (closed since, with or
         without another in its place)."""
-        # Bounded like every money transaction: this one holds the team's hold row, and a
-        # process that stalled here would keep its refills, folds and sweeps waiting.
+        # Bounded like every money transaction: this one holds the team's hold guard, and a
+        # process that stalled here would keep its closes, sweeps and deletion waiting.
         async with money_session(session_maker()) as db:
-            # PostgreSQL: the shared lock on the hold row comes first, the order a team's
-            # deletion uses too. Where there are no row locks the insert comes first and the
-            # hold is read under the write lock it took.
+            # PostgreSQL: the hold guard, held shared, comes first, before any row lock a
+            # close or a team's deletion may hold while it waits for the guard. SQLite begins
+            # its transaction at the first write: there the insert comes first and the hold is
+            # read under the write lock it took.
             row_locks = db.get_bind().dialect.name == "postgresql"
             holds = await allowance.holds_behind(db, [org_id]) if row_locks else {}
             # A charge admitted for a team that has been deleted is nobody's: neither queued

@@ -871,10 +871,13 @@ async def admin_delete_user(
         raise HTTPException(status_code=409, detail="cannot delete the last active super-admin")
     mem = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
     affected = {m.org_id for m in mem}
+    # Every team this may delete, in one order, before any membership changes: another erasure
+    # in the same team then waits here holding nothing, instead of holding a membership row the
+    # first one needs to hand ownership to.
+    await lock_allowance_holds(db, list(affected))
     for m in mem:
         await delete_membership(db, m, actor_email=principal)
     await db.flush()
-    await lock_allowance_holds(db, list(affected))  # every team this may delete, in one order
     emptied = []
     for oid in affected:
         survivors = (

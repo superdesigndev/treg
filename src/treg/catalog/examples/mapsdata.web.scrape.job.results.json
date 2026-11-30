@@ -1,0 +1,7 @@
+{
+  "url": "https://files.example.com/lead-scraper-files/org_xxxxxxxx/2026/11/30f7ada6-f1b0-4ffc-a2d2-837b1805018d/Plumber.csv?X-Amz-Expires=900&X-Amz-Signature=redacted",
+  "expires_at": "2026-11-29T00:18:16.992563Z",
+  "format": "csv",
+  "scope": "emails",
+  "filename": "Plumber.csv"
+}
