@@ -60,6 +60,7 @@ sources:
   - src/treg/infra/__init__.py
   - src/treg/infra/money_admission.py
   - src/treg/alembic/versions/0109_callcharge.py
+  - src/treg/alembic/versions/0143_trialusage.py
   - src/treg/alembic/versions/0110_hold_allowance.py
   - src/treg/alembic/versions/0111_callcharge_overrun.py
   - src/treg/infra/money_session.py

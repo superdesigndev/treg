@@ -1472,6 +1472,22 @@ class TagSpendDay(SQLModel, table=True):
     updated_at: NaiveUTC = Field(default_factory=_now)
 
 
+class TrialUsage(SQLModel, table=True):
+    """How many trial-pool calls one team has taken from one provider's trial on one UTC day.
+
+    The gate and the count are one conditional upsert (`domain.governance.trial_usage.take`), so
+    concurrent calls cannot each read a figure under the allowance and together exceed it. A call
+    takes its place before it goes upstream and gives it back unless the provider answered 2xx
+    (`application.call.trial`). Written only by `domain.governance.trial_usage`; team deletion
+    clears it with the team. No foreign key (AGENTS.md).
+    """
+
+    org_id: int = Field(primary_key=True)
+    provider: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, the day the place was taken
+    used: int = Field(default=0)
+
+
 class TagSpendRollupCursor(SQLModel, table=True):
     """Which days `TagSpendDay` holds. One row (`id = "tagspend"`): every UTC day in
     `[first_day, next_day)` is rolled up, completely, and no other day is. A cap read takes the

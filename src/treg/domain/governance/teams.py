@@ -79,6 +79,7 @@ from ...models import (
     TeamDatabase,
     Tool,
     ToolRequest,
+    TrialUsage,
     User,
     WebArenaRun,
 )
@@ -305,6 +306,7 @@ ORG_SCOPED_MODELS = (
     MemberSpend,  # likewise: its rows reference a Hold
     TagSpend,  # before the money tables it attributes: its rows reference a Hold that is about to go
     TagSpendDay,  # the tag spend rollup: a deleted team's history goes with it
+    TrialUsage,  # the day's trial places: a deleted team's go with it
     CallCharge,  # calls not yet applied to the blocks that are about to go
     CallTask, AsyncResourceRecord, ProviderResource, AsyncTaskRecord, LedgerEntry, Hold, CreditBlock,
     OAuthCode, OAuthRefresh,   # grants naming a team that no longer exists
