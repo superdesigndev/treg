@@ -267,6 +267,8 @@ sessions and keys. Rules a change must keep:
 - A WorkOS code exchange is accepted only when the returned organization is this team's stored WorkOS
   organization and the connection is the one previously used. Email domain alone never grants access;
   discovery only routes to a team link, and membership comes only from the state-checked callback.
+- `GET /auth/sso/{slug}/start` gives one `404 company sign-in not found` for a missing, suspended,
+  unpaid or not-yet-linked team, so a guessed slug never tells whether a team exists.
 - A profile links by stable profile and IdP ids; later email changes need review, never silent
   reassignment. A new account needs an email on a verified organization domain; an existing global
   account needs a concurrent normal treg session for the same verified user before first linking.
