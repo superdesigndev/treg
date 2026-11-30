@@ -15,6 +15,7 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_catalog_get_analytics.py
   - tests/test_mcp_oauth.py
   - tests/test_m365_oauth.py
   - tests/test_vendor_console_oauth.py
@@ -193,6 +194,11 @@ surface, so a direct `/call/` cannot pose as an MCP host. The stateless transpor
 `initialize`, so `clientInfo` is known only from protocol revisions that carry it on every request;
 older clients are told apart by User-Agent. The internal request keeps httpx's own User-Agent (what an
 own-key upstream sees), and relay drops every `x-treg-*` header.
+
+`_capture_catalog_get` queues `catalog_get_called` on both surfaces with the lookup outcome,
+compacted response size and timing. It uses the same bearer digest as `catalog_search_judged`
+and groups by the team already available in verified identity claims or internal request headers.
+It adds no database or HTTP requests to the lookup.
 
 `X-Treg-Meta` ([money](money.md)) is read off the MCP transport and forwarded, deliberately not a
 tool argument: a model asked to pass a customer id will omit it somewhere in a chain, and a billing

@@ -559,6 +559,8 @@ beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_c
 `failure_kind` is likewise a fixed failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
+`catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
 class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`
 before truncation; never frames, locals, bodies or user identity. `FaultCaptureHandler` mirrors
