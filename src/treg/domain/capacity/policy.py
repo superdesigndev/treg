@@ -42,6 +42,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "lusha": ("credits", "auto_recharge", "api"),
     "scrapecreators": ("credits", "manual", "api"),
     "contactout": ("credits", "unknown", "api"),  # independent pools; overages unconfirmed
+    "contactout_hashed": ("credits", "manual", "api"),
     "leadmagic": ("credits", "manual", "api"),
     "findymail": ("credits", "manual", "api"),
     "anymailfinder": ("credits", "manual", "api"),
