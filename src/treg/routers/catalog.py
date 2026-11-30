@@ -608,12 +608,28 @@ def _sibling_sort_key(row: dict, cat: catalog_store.Catalog) -> tuple:
     latency = observed.get("p50_ms")
     price = cat.advertised_usd(row.get("cost"))
     return (
+        row.get("kind") != "routed",
         row.get("platform_eligible") is False and not (row.get("hub") or row.get("kind") == "hub"),
         catalog_store.reliability_band(observed),
         latency if latency is not None else float("inf"),
         price if price is not None else float("inf"),
         row["id"],
     )
+
+
+def _catalog_siblings(cat: catalog_store.Catalog, capability: str, *, exclude: str) -> list[dict]:
+    show_routed = catalog_store.routed_discovery_on()
+    return [
+        catalog_store.sibling_view(other, _provider_display(other["provider"]), cat)
+        for other in cat.for_capability(capability)
+        if other["id"] != exclude and (show_routed or other.get("kind") != "routed")
+    ]
+
+
+def _sibling_hint(top: dict) -> str:
+    how = ("treg selects a provider and falls back automatically"
+           if top.get("kind") == "routed" else f"the same job from {top['provider']}")
+    return f"treg catalog get {top['id']}   # {how}"
 
 
 @app.get("/catalog/endpoints/{endpoint_id}")
@@ -661,11 +677,7 @@ async def catalog_endpoint(
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["Vary"] = "Authorization, X-Treg-Token, X-Treg-Org, Cookie"
         view |= personal
-    siblings = [
-        catalog_store.sibling_view(other, _provider_display(other["provider"]), cat)
-        for other in cat.for_capability(ep["capability"])
-        if other["id"] != ep["id"]
-    ]
+    siblings = _catalog_siblings(cat, ep["capability"], exclude=endpoint_id)
     example = None
     path = catalog_store.example_path(endpoint_id)
     if path is not None and path.is_file():
@@ -793,8 +805,7 @@ async def catalog_endpoint(
         "example_response": example,
         "hints": [_run_hint(ep)]
                  + ([overflow_hint] if overflow_hint else [])
-                 + ([f"treg catalog get {siblings[0]['id']}   # the same job from {siblings[0]['provider']}"]
-                    if siblings else []),
+                 + ([_sibling_hint(siblings[0])] if siblings else []),
     }
 
 
@@ -842,8 +853,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
     # comparison catalog_get gives a provider row. Its own numbers carry the seed.
     capability = await hub_app.approved_capability(db, row.tool_id)
     cat = catalog_store.load()
-    siblings = [catalog_store.sibling_view(o, _provider_display(o["provider"]), cat)
-                for o in cat.for_capability(capability)] if capability else []
+    siblings = _catalog_siblings(cat, capability, exclude=endpoint_id) if capability else []
     if siblings and observations is not None:
         stats = await _observed_or_empty(observations, [s["id"] for s in siblings])
         siblings = [s | {"observed": stats.get(s["id"])} for s in siblings]
@@ -885,6 +895,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
         },
         "provider": {"display_name": org.slug if org else "", "kind": "hub maker"},
         "siblings": siblings,
+        **({"hints": [_sibling_hint(siblings[0])]} if siblings and siblings[0].get("kind") == "routed" else {}),
     }
 
 
