@@ -2,19 +2,32 @@
 import { useDashboard } from '../state/context'
 import ProviderLogo from '../components/ProviderLogo.vue'
 import FilterBox from '../components/FilterBox.vue'
+import ConnectionsHeader from '../components/ConnectionsHeader.vue'
+import SelectMenu from '../components/ui/SelectMenu.vue'
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'Any status' },
+  { value: 'attention', label: 'Needs attention', hint: 'broken, or expiring within 7 days' },
+]
 
 // The team's own customers ("end users") and the accounts each connected through treg's apps.
 // The team's backend makes their connect links and calls as them with X-Treg-End-User; this page
 // is where a person finds one, sees what they connected and removes them.
 export default {
-  components: { ProviderLogo, FilterBox },
+  components: { ProviderLogo, FilterBox, ConnectionsHeader, SelectMenu },
+  data: () => ({ statusOptions: STATUS_OPTIONS }),
   setup: useDashboard,
   computed: {
     // Platforms a customer can connect: the OAuth providers treg holds its own app for.
-    accountProviders() {
-      return (this.providers || []).filter(p => p.auth_kind === 'oauth')
-        .map(p => ({ service: p.service, name: p.display_name }))
-        .sort((a, b) => a.name.localeCompare(b.name))
+    platformOptions() {
+      const platforms = (this.providers || []).filter(p => p.auth_kind === 'oauth' && p.configured !== false)
+        .map(p => ({ value: p.service, label: p.display_name }))
+        .sort((a, b) => a.label.localeCompare(b.label))
+      return [{ value: '', label: 'All platforms' }, ...platforms]
+    },
+    status: {
+      get() { return this.endUsers.attention ? 'attention' : '' },
+      set(v) { this.endUsers.attention = v === 'attention' },
     },
     filtered() { return !!(this.endUsers.q.trim() || this.endUsers.provider || this.endUsers.attention) },
   },
@@ -32,21 +45,16 @@ export default {
 
 <template>
 <div class="pl cn">
-  <header class="pl-hero">
-    <h1>Your customers</h1>
-    <p class="pl-lede">People who connected their own accounts through your connect links. Your agent acts for
-      one of them with the <span class="mono">X-Treg-End-User</span> header; their accounts never serve your team's own calls.</p>
-  </header>
+  <ConnectionsHeader current="customers">People who connected their own accounts through your connect links. Your
+    agent acts for one of them with the <span class="mono">X-Treg-End-User</span> header; their accounts never
+    serve your team's own calls.</ConnectionsHeader>
 
   <div v-if="endUsers.err" class="banner cn-banner"><span>{{endUsers.err}}</span><button class="btn sm ico" @click="endUsers.err=''" aria-label="Dismiss">✕</button></div>
 
   <div class="eu-filters">
     <FilterBox v-model="endUsers.q" label="Search customers" placeholder="Search by your customer id or name" />
-    <select v-model="endUsers.provider" class="msel" aria-label="Platform">
-      <option value="">All platforms</option>
-      <option v-for="p in accountProviders" :key="p.service" :value="p.service">{{p.name}}</option>
-    </select>
-    <label class="eu-check"><input type="checkbox" v-model="endUsers.attention"> Needs attention</label>
+    <SelectMenu v-model="endUsers.provider" icon="plug" label="Platform" :options="platformOptions" />
+    <SelectMenu v-model="status" label="Status" :options="statusOptions" />
   </div>
 
   <section class="pl-sec">
@@ -101,7 +109,6 @@ export default {
 <style scoped>
 .eu-filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; }
 .eu-filters :deep(.cn-find) { flex: 1; min-width: 220px; margin: 0; }
-.eu-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .eu-row { margin-bottom: 8px; padding: 10px 14px; }
 .eu-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .eu-toggle { background: none; border: 0; padding: 0; cursor: pointer; display: flex; align-items: center; gap: 6px; color: inherit; font: inherit; text-align: left; }
