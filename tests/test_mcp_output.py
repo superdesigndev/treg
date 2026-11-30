@@ -181,20 +181,43 @@ def test_previews_replace_invalid_utf8(monkeypatch):
 
 
 @pytest.mark.parametrize("budget", [mcp_output.STANDARD_BUDGET, mcp_output.CHAT_SANDBOX_BUDGET])
-async def test_task_submission_keeps_verifiable_bytes_outside_the_model_preview(budget):
+async def test_async_submission_respects_capture_budget(budget):
     from treg.mcp import _team_body
 
     prefix = b'{"id":"job", "message":"'
-    raw = prefix + b"x" * (mcp_output.SUBMISSION_BYTES - len(prefix) - 2) + b'"}'
+    raw = prefix + b"x" * (budget.capture_bytes + 4096) + b'"}'
     upstream = Response(raw, media_type="application/json", headers={"X-Treg-Async": "{}"})
     answer = await _request(upstream, budget=budget)
-    assert len(raw) == 8 * 1024 * 1024 and answer.content == raw
+    assert answer.headers.get(mcp_output.OMITTED_HEADER) == "1"
     shown = _team_body(answer, budget=budget)
     assert shown["omitted"] and len(shown["tail"]) == len(shown["head"]) == mcp_output.PREVIEW_BYTES
 
 
+async def test_bounded_call_restricts_accept_encoding_and_reports_unsupported_encoding():
+    from starlette.datastructures import Headers
+
+    seen = []
+
+    async def app(scope, receive, send):
+        seen.append(Headers(raw=scope["headers"]).get("accept-encoding"))
+        await Response(b"compressed", media_type="application/json",
+                       headers={"Content-Encoding": "br"})(scope, receive, send)
+
+    transport = httpx.ASGITransport(app=mcp_output.BoundedCallResponse(app, budget=mcp_output.STANDARD_BUDGET))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        answer = await client.get("/call/example", headers={"Accept-Encoding": "gzip, deflate, br, zstd"})
+    assert seen == ["gzip, deflate"]
+    assert answer.headers.get(mcp_output.OMITTED_HEADER) == "1"
+    receipt = answer.json()
+    assert receipt["content_encoding"] == "br"
+    assert "unsupported content-encoding 'br'" in receipt["note"]
+    assert "exceeds the MCP budget" not in receipt["note"]
+
+
 @pytest.mark.parametrize(("kwargs", "expected"), [
     ({"status": 400}, "error body"),
+    ({"status": 400, "encoding": "br"}, "unsupported content-encoding 'br'"),
+    ({"encoding": "br", "may_be_archived": True}, "unsupported content-encoding 'br'"),
     ({"textual": False, "has_location": True}, "Use content_location"),
     ({"textual": False}, "download it"),
     ({"spooled": True}, "fields parameter"),

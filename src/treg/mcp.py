@@ -2272,6 +2272,7 @@ def _team_body(response: httpx.Response, *, ep: dict | None = None,
             status=status, path="/call/", textual=textual, has_location="content_location" in receipt,
             may_be_archived=_may_be_archived(ep, status=status, textual=textual, size=receipt["size_bytes"]),
             spooled=bool(ep and ep.get("spooled_response")),
+            encoding=receipt.get("content_encoding", "identity"),
         )
         return receipt
 
@@ -2293,7 +2294,7 @@ def _team_body(response: httpx.Response, *, ep: dict | None = None,
 
 def _native_media(response: httpx.Response) -> ImageContent | AudioContent | None:
     mime = mcp_output.content_mime(response.headers.get("content-type", ""))
-    if (response.headers.get(mcp_output.OMITTED_HEADER) == "1"
+    if (not response.content or response.headers.get(mcp_output.OMITTED_HEADER) == "1"
             or not response.is_success or not mcp_output.is_native_media(mime)):
         return None
     data = base64.b64encode(response.content).decode("ascii")
@@ -2503,25 +2504,34 @@ def _fit_result_page(out: CallResultOut, call_id: str, limit: int) -> None:
     response = result["response"]
     text = response["body_text"]
     start, total = response["offset"], response["total_chars"]
-    if (sent := (result.get("request") or {}).get("body_text")) and len(sent) > 4096:
-        result["request"].update(body_text=sent[:4096], truncated=True)
+    if isinstance(req := result.get("request"), dict):
+        if (sent := req.get("body_text")) and len(sent) > 4096:
+            req.update(body_text=sent[:4096], truncated=True)
+        if isinstance(req_url := req.get("url"), str) and len(req_url) > 2048:
+            req.update(url=req_url[:2048], truncated=True)
 
     def set_prefix(length: int) -> None:
         end = min(start + length, total)
         response.update(body_text=text[:length], next_offset=end if end < total else None)
         out["page"] = _result_page(result, call_id)
 
+    def fit() -> int:
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            set_prefix(mid)
+            if len(_team_json(out)) <= limit:
+                lo = mid
+            else:
+                hi = mid - 1
+        set_prefix(lo)
+        return lo
+
     if len(_team_json(out)) <= limit:
         return
-    lo, hi = 0, len(text)
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        set_prefix(mid)
-        if len(_team_json(out)) <= limit:
-            lo = mid
-        else:
-            hi = mid - 1
-    set_prefix(lo)
+    if fit() == 0 and text and result.get("request") not in (None, {"truncated": True}):
+        result["request"] = {"truncated": True}
+        fit()
 
 
 async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: int = 0,

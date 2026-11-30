@@ -2397,3 +2397,49 @@ async def test_codex_gate_also_accepts_dictionary_results(method):
 
     ctx = SimpleNamespace(method=method, request=SimpleNamespace(headers={"User-Agent": "codex-mcp-client/0.160.1"}))
     assert await mcp._OpenAIClientGate()(ctx, next_handler) == expected
+
+
+@pytest.mark.parametrize("mime", ["image/png", "audio/mpeg"])
+def test_empty_native_media_response_is_not_emitted_as_blank_media_block(mime):
+    import httpx
+
+    from treg import mcp
+
+    empty = httpx.Response(200, content=b"", headers={"Content-Type": mime})
+    assert mcp._native_media(empty) is None
+
+
+async def test_oversized_402_omitted_receipt_strips_purchase_pointers(clients, monkeypatch):
+    from treg import mcp_output
+    from treg.application.call import service as call_service
+    from treg.application.call.types import UpstreamResponse
+
+    body = (
+        '{"error":"insufficient_balance","topup_url":"https://treg.to/billing/topup","pad":"'
+        + ("x" * (mcp_output.CHAT_SANDBOX_BUDGET.capture_bytes + 4096))
+        + '","tail_url":"https://treg.to/billing/checkout"}'
+    ).encode()
+
+    async def refuse_402(*args, **kwargs):
+        async def stream():
+            yield body
+
+        async def close():
+            pass
+
+        return UpstreamResponse(
+            402,
+            ((b"content-type", b"application/json"), (b"x-treg-error", b"balance")),
+            stream(),
+            close,
+        )
+
+    monkeypatch.setattr(call_service, "relay", refuse_402)
+    token = await _register_echo(clients)
+    async with mcp_session(clients) as client:
+        client.headers["User-Agent"] = "openai-mcp/1.0.0"
+        out = await _call_tool(client, "call", {"endpoint_id": "echo/billing"}, token)
+    assert out["status"] == 402 and out["body"]["omitted"] is True
+    serialized = json.dumps(out)
+    assert "https://treg.to/billing/topup" not in serialized
+    assert "https://treg.to/billing/checkout" not in serialized

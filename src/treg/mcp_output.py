@@ -30,10 +30,10 @@ MAX_MEDIA_BYTES = 3_932_160  # exactly 5 MiB in base64 for vision API inputs
 CHAT_TEXT_BYTES = 192 * 1024
 CHAT_ENVELOPE_BYTES = 224 * 1024
 CHAT_MEDIA_BYTES = 720 * 1024  # 960 KiB in base64, with room for metadata below 1 MiB
-SUBMISSION_BYTES = 8 * 1024 * 1024  # /tasks verifies the relayed submission by digest
 PREVIEW_BYTES = 1024
 OMITTED_HEADER = "x-treg-mcp-omitted"
 NATIVE_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
+SUPPORTED_ENCODINGS = frozenset({"", "identity", "gzip", "x-gzip", "deflate"})
 
 STANDARD_BUDGET = OutputBudget(
     text_bytes=MAX_TEXT_BYTES, envelope_bytes=STANDARD_ENVELOPE_BYTES,
@@ -73,25 +73,34 @@ def is_native_media(mime: str) -> bool:
 
 
 def omitted_note(*, status: int, path: str, textual: bool, has_location: bool,
-                 may_be_archived: bool | None = None, spooled: bool = False) -> str:
+                 may_be_archived: bool | None = None, spooled: bool = False,
+                 encoding: str = "identity") -> str:
+    unsupported = encoding not in SUPPORTED_ENCODINGS
     if status >= 400:
+        if unsupported:
+            return f"The error body used unsupported content-encoding {encoding!r} and is not archived."
         return "The error body exceeds the MCP budget and is not archived."
     fetch = "Use content_location to fetch it."
+    reason = (f"The response used unsupported content-encoding {encoding!r} and could not be decoded inline"
+              if unsupported else None)
     if not textual:
-        return ("The binary response exceeds the MCP budget and is not archived. "
+        lead = reason or "The binary response exceeds the MCP budget"
+        return (f"{lead} and is not archived. "
                 + (fetch if has_location else "Use the treg CLI or HTTP API to download it."))
     if spooled:
-        return ("This inline-media response exceeds the MCP budget and is not archived. Narrow the "
+        lead = reason or "This inline-media response exceeds the MCP budget"
+        return (f"{lead} and is not archived. Narrow the "
                 "response with the endpoint's fields parameter if supported, or fetch it with the treg CLI or HTTP /call/.")
+    lead = reason or "The body exceeds the MCP budget"
     if path.startswith("/call/"):
         if may_be_archived is True:
-            return ("The body exceeds the MCP budget. Call call_result(call_id, offset=0) to read "
+            return (f"{lead}. Call call_result(call_id, offset=0) to read "
                     "stored pages when archive retention is active for this team.")
         if may_be_archived is False:
-            return ("The body exceeds the MCP budget and is not archived. "
+            return (f"{lead} and is not archived. "
                     + (fetch if has_location else "Use the treg CLI or HTTP API to fetch the full response."))
-        return "The body exceeds the MCP budget. call_result can check whether a copy was archived."
-    return ("The body exceeds the MCP budget. "
+        return f"{lead}. call_result can check whether a copy was archived."
+    return (f"{lead}. "
             + (fetch if has_location else "Use the treg CLI or HTTP API to fetch the full response."))
 
 
@@ -136,7 +145,7 @@ def omitted_body(
             receipt["tail"] = _tail_preview(tail)
     receipt["note"] = omitted_note(
         status=status, path=path, textual=textual, has_location="content_location" in receipt,
-        may_be_archived=may_be_archived, spooled=spooled,
+        may_be_archived=may_be_archived, spooled=spooled, encoding=encoding,
     )
     return receipt
 
@@ -170,6 +179,11 @@ class BoundedCallResponse:
             await self.app(scope, receive, send)
             return
 
+        # Restrict negotiation to encodings `_decompress` can bound before HTTPX decodes.
+        scope = {**scope, "headers": [
+            (k, v) for k, v in scope.get("headers", ()) if k.lower() != b"accept-encoding"
+        ] + [(b"accept-encoding", b"gzip, deflate")]}
+
         start: Message = {}
         mime = encoding = ""
         limit = self.budget.capture_bytes
@@ -193,9 +207,7 @@ class BoundedCallResponse:
                 success = 200 <= start["status"] < 300
                 textual = _textual(mime)
                 native = success and is_native_media(mime)
-                if success and headers.get("x-treg-async") and textual:
-                    limit = SUBMISSION_BYTES
-                elif native:
+                if native:
                     limit = self.budget.media_bytes
                 elif not textual:
                     limit = 0

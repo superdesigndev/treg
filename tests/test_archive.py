@@ -1246,6 +1246,48 @@ async def test_hosted_mcp_recovers_an_omitted_live_answer_within_budget(clients,
     assert len(parts) > 1 and "".join(parts) == source
 
 
+async def test_hosted_mcp_first_page_truncates_large_saved_request_within_budget(
+        clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _rpc, mcp_session
+    from treg.mcp_output import CHAT_ENVELOPE_BYTES
+
+    source = ("\x01" * 79 + "漢") * 525
+    _vendor_says(monkeypatch, source.encode())
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200
+    call_id = r.headers["X-Treg-Call-Id"]
+    await archive.drain()
+    await audit.drain()
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.req_body = json.dumps({"q": "r" * 20_000}).encode()
+        key.req_url = "https://example.test/search?q=" + ("u" * 3000)
+        await s.commit()
+
+    token = clients.headers["X-Treg-Token"]
+    parts = []
+    offset = 0
+    async with mcp_session(clients) as client:
+        client.headers["User-Agent"] = "openai-mcp/1.0.0"
+        while offset is not None:
+            reply = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, "offset": offset,
+            }}, token)
+            encoded = reply.json()["result"]["content"][0]["text"]
+            assert len(encoded.encode()) <= CHAT_ENVELOPE_BYTES
+            out = json.loads(encoded)
+            if offset == 0:
+                req = out["result"]["request"]
+                assert req["truncated"] is True
+                assert len(req["body_text"]) == 4096 and len(req["url"]) == 2048
+            response = out["result"]["response"]
+            assert len(response["body_text"]) > 0
+            assert out["page"]["next_offset"] == response["next_offset"]
+            parts.append(response["body_text"])
+            offset = response["next_offset"]
+    assert "".join(parts) == source
+
+
 async def test_an_mcp_page_shows_the_answer_before_a_large_saved_request(
         clients: AsyncClient, shadow, monkeypatch):
     from test_mcp import _rpc, mcp_session
