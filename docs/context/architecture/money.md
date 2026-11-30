@@ -57,6 +57,7 @@ sources:
   - src/treg/alembic/versions/0019_async_poll_failures.py
   - src/treg/application/referrals.py
   - src/treg/domain/governance/budgets.py
+  - src/treg/domain/governance/trial_usage.py
   - src/treg/infra/__init__.py
   - src/treg/infra/money_admission.py
   - src/treg/alembic/versions/0109_callcharge.py
