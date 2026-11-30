@@ -4194,6 +4194,22 @@ adapters:
           followers: "rows[0].followers", employees: "rows[0].size", location: "rows[0].headquarters",
           linkedin_url: "rows[0].url"}
     miss: "rows[0].name == null"
+  # The scan takes the site's host.
+  crawl4ai.web.map:
+    accepts: [[url]]
+    in_expr: {body.domain: "host(url)", body.max_urls: limit}
+    max: {limit: 100}
+    test_identity: {url: "https://docs.crawl4ai.com"}
+    out: {results: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the id or the watch URL in one field.
+  crawl4ai.youtube.video.detail:
+    accepts: [[video_id], [url]]
+    in: {video_id: body.video, url: body.video}
+    out: {video_id: "rows[0].video_id", title: "rows[0].title", channel: "rows[0].channel",
+          channel_id: "rows[0].channel_id", description: "rows[0].description", views: "rows[0].views",
+          duration_seconds: "rows[0].length_s", published: "rows[0].published"}
+    miss: "coalesce(rows, []) == []"
 
   # BlitzAPI shares these lookup and search contracts. Its other routes need a company LinkedIn
   # URL, a provider-specific cascade, or a result shape that no current contract accepts.
