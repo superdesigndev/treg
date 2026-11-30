@@ -763,7 +763,7 @@
   <div class="xr-hair" id="xrHair" aria-hidden="true"><i></i><span id="xrRead"></span></div>
   <div class="xr-in">
     <p class="xr-eye"><span>/REA-growth with</span><span class="ag"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/growth-rea/codex.svg" alt="Codex" title="Codex"><img src="media/people-search/hermes.png" alt="Hermes" title="Hermes"></span></p>
-    <h1 class="xr-t"><span class="w"><span>Copy how <span class="xr-rot" id="xrRot"><span class="xr-b on"><img src="media/growth-rea/brands/lovable.svg" alt="">Lovable</span><span class="xr-b"><img src="logos/tinyfish.svg" alt="">TinyFish</span><span class="xr-b"><img src="media/growth-rea/brands/typesafe.png" alt="" class="tile">TypeSafe</span><span class="xr-b"><img src="logos/treg.svg" alt="">treg</span></span> grows</span></span></h1>
+    <h1 class="xr-t"><span class="w"><span>Copy how <span class="xr-rot" id="xrRot"><span class="xr-b on"><img src="media/growth-rea/brands/lovable.svg" alt="">Lovable</span></span> grows</span></span></h1>
     <div class="xr-cta"><a class="xr-btn" href="/app?ref=rea-growth" id="ctaHero">Set up treg <span>→</span></a><a class="xr-link" href="#prompt" id="ctaCopy">Copy prompt ↓</a></div>
   </div>
 </header>
@@ -991,6 +991,13 @@
   /* hero: the company name and logo rotate */
   (function () {
     var rot = $('xrRot'); if (!rot) return;
+    /* Only the first name is in the markup: with all of them there, a reader that runs no script
+       gets a heading naming every company at once. */
+    [['logos/tinyfish.svg', '', 'TinyFish'], ['media/growth-rea/brands/typesafe.png', 'tile', 'TypeSafe'], ['logos/treg.svg', '', 'treg']].forEach(function (b) {
+      var s = document.createElement('span'); s.className = 'xr-b';
+      var im = document.createElement('img'); im.src = b[0]; im.alt = ''; if (b[1]) im.className = b[1];
+      s.appendChild(im); s.appendChild(document.createTextNode(b[2])); rot.appendChild(s);
+    });
     var w = rot.children, i = 0;
     function fit() { rot.style.width = w[i].offsetWidth + 'px'; }
     fit(); addEventListener('resize', fit); if (document.fonts) document.fonts.ready.then(fit);
