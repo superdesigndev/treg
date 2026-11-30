@@ -581,6 +581,10 @@ async def complete_oauth_connection(
                     secret.health_status = "ok"
                     secret.health_detail = "The provider returned a usable account."
                     secret.health_checked_at = _utcnow_naive()
+                elif pending.replaces_secret_id is not None:
+                    secret.health_status = "unknown"
+                    secret.health_detail = "reconnected"
+                    secret.health_checked_at = _utcnow_naive()
             pending.status, pending.secret_id, pending.detail = "done", secret.id, "connected"
             await db.commit()
         except Exception as exc:  # noqa: BLE001

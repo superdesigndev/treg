@@ -9,6 +9,7 @@ The runner reuses the SAME refresh path as the live call (oauth.ensure_fresh) â€
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 
 import httpx
@@ -65,6 +66,31 @@ def needs_reconnect(s: Secret) -> bool:
     return oauth.expiry_state(s.expires_at, oauth.secret_is_refreshable(s)) in ("expiring", "expired")
 
 
+_QUOTA_REASONS = frozenset({
+    "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded",
+})
+_QUOTA_DOMAINS = frozenset({"youtube.quota", "usageLimits"})
+
+
+def _is_quota_error(body: bytes) -> bool:
+    """True when a 403 body is a Google/YouTube quota refusal, not an auth failure."""
+    try:
+        data = json.loads(body)
+    except Exception:  # noqa: BLE001
+        return False
+    err = data.get("error") if isinstance(data, dict) else None
+    if not isinstance(err, dict):
+        return False
+    for item in err.get("errors") or []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("reason") in _QUOTA_REASONS:
+            return True
+        if item.get("domain") in _QUOTA_DOMAINS:
+            return True
+    return False
+
+
 async def _probe(tool: Tool, smap: dict[int, Secret], client: httpx.AsyncClient) -> tuple[str, str]:
     hc = tool.health_check or {}
     headers: dict[str, str] = {}
@@ -101,6 +127,8 @@ async def _probe(tool: Tool, smap: dict[int, Secret], client: httpx.AsyncClient)
         return "ok", f"probe HTTP {r.status_code}"
     if r.status_code >= 500 or r.status_code == 429:  # upstream down / rate-limited â‰  bad credential
         return "unknown", f"probe HTTP {r.status_code}"
+    if r.status_code == 403 and _is_quota_error(r.content):
+        return "unknown", "provider quota exceeded"
     return "invalid", f"probe HTTP {r.status_code}"  # 4xx (401/403/other) = credential/config problem
 
 
