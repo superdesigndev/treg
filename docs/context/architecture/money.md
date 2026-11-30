@@ -25,6 +25,8 @@ sources:
   - tests/test_topup_reconcile.py
   - src/treg/application/autotopup_watch.py
   - tests/test_autotopup_watch.py
+  - src/treg/application/autotopup_notice.py
+  - tests/test_autotopup_notice.py
   - tests/test_member_spend_cap.py
   - src/treg/alembic/versions/0102_member_daily_spend_cap.py
   - frontend/src/state/billing.js
@@ -1599,6 +1601,22 @@ It pages the candidates by id and reads the replica when one is configured, one 
 per team under a statement timeout, and changes no setting; the counts inherit the audit table's loss. A team above its
 threshold but below one call's price (`above_threshold`) is refused without a refill and is not
 reported.
+
+The same run then emails each posted team's owner (`autotopup_notice.email_owners`,
+`email.send_autotopup_blocked`): the setting that holds the refill, with the team's own numbers
+(`detail`), the one change that lets it run, and a link to billing. No email for `chosen_by_team`
+or for a refill that no setting holds (`refill_due`). One per team at most every `SPACING_S` (48 h),
+and at most `MAX_UNANSWERED` (5) while `Blocked.choices` stays the same: a digest of what only the
+team sets (its auto top-up settings, its saved card, its latest manual top-up, never an automatic
+one, which goes on while a refill rate holds the team). A changed digest starts the count again;
+the spacing still holds. The mark is a `ratestore` row (`autotopup_blocked_email`, keyed by team,
+kept a year), read and written in short sessions around the send and written only after Resend
+accepts it, so a failed send counts for nothing. Off while `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` is
+empty; `TREG_AUTOTOPUP_BLOCKED_EMAIL_REPLY_TO` sets Resend's `reply_to` (`_send` adds it only when
+given) and `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY` the key, since a Resend key sends only from the
+domains it is allowed for; the shared `TREG_RESEND_API_KEY` is used only for a From on `treg.to`
+itself, and a From elsewhere without its own key sends nothing. An email error is caught after the
+Slack post and reported on stderr; it never fails the run.
 
 The 402 carries `autotopup_enabled` and an `auto top-up:` line: off gives the command that turns it
 on; on gives amount, threshold, charges per hour, monthly cap and the flags that raise the refill

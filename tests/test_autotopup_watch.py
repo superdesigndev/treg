@@ -211,3 +211,24 @@ async def test_only_teams_held_against_their_wish_are_posted(c, monkeypatch, cap
     [text] = posted
     assert f"team {declined}," in text and f"team {capped}," in text
     assert f"team {switched_off}," not in text and f"team {by_hand}," not in text
+
+
+async def test_choices_move_with_the_teams_own_acts_not_with_an_automatic_top_up(c):
+    org_id = await _team(c, "capped@x.dev", refused=30, autotopup_monthly_cap_micro=20_000_000)
+    [first] = await watch.find_blocked(min_refusals=20)
+    async with session_maker() as db:
+        await money.topup(db, org_id, 50_000_000, "pi_auto_more", meta={"auto": True})
+        await db.execute(update(Org).where(Org.id == org_id).values(balance_micro=100_000))
+        await db.commit()
+    [auto] = await watch.find_blocked(min_refusals=20)
+    assert auto.choices == first.choices
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == org_id).values(autotopup_monthly_cap_micro=40_000_000))
+        await db.commit()
+    [raised] = await watch.find_blocked(min_refusals=20)
+    async with session_maker() as db:
+        await money.topup(db, org_id, 1_000_000, "pi_by_hand", meta={})
+        await db.execute(update(Org).where(Org.id == org_id).values(balance_micro=100_000))
+        await db.commit()
+    [by_hand] = await watch.find_blocked(min_refusals=20)
+    assert len({first.choices, raised.choices, by_hand.choices}) == 3

@@ -74,18 +74,23 @@ def _wrap(body: str) -> str:
     )
 
 
-async def _send(to: str, subject: str, html: str, text: str) -> bool:
-    """POST one email to Resend. Returns True on 2xx; never raises."""
+async def _send(to: str, subject: str, html: str, text: str, *, sender: str = "", reply_to: str = "",
+                api_key: str = "") -> bool:
+    """POST one email to Resend. Returns True on 2xx; never raises. A Resend key sends only from the
+    domains it is allowed for, so a sender on another domain passes its own `api_key`."""
     s = get_settings()
-    if not s.resend_api_key:
+    key = api_key or s.resend_api_key
+    if not key:
         print(f"[email] no TREG_RESEND_API_KEY — skipping send to {to} ({subject!r})")
         return False
-    payload = {"from": s.email_from, "to": [to], "subject": subject, "html": html, "text": text}
+    payload = {"from": sender or s.email_from, "to": [to], "subject": subject, "html": html, "text": text}
+    if reply_to:
+        payload["reply_to"] = reply_to
     try:
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post(
                 RESEND_URL,
-                headers={"Authorization": f"Bearer {s.resend_api_key}", "Content-Type": "application/json"},
+                headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
                 json=payload,
             )
         if r.status_code >= 300:
@@ -216,6 +221,48 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
             f"will fail until it's funded. {fix}")
     return await _send(email, f"Action needed: auto top-up is off for {org_name}",
                        _wrap(body), text)
+
+
+_BLOCKED = {
+    "monthly_cap": ("Auto top-up reached its monthly cap", "raise the monthly cap, or add credit by hand"),
+    "per_hour": ("Auto top-up reached its hourly limit",
+                 "raise the top-up amount or the number of charges per hour"),
+    "card_failures": ("Auto top-up cannot charge your card",
+                      "update your card, or make one top-up by hand; auto top-up starts again after a "
+                      "payment goes through"),
+    "no_card": ("Auto top-up has no card to charge", "add a card"),
+    "no_consent": ("Auto top-up needs your confirmation", "switch auto top-up on again to confirm automatic charges"),
+    "off": ("Auto top-up is off", "check your card and switch auto top-up back on"),
+}
+_BLOCKED["retry_wait"] = _BLOCKED["card_failures"]
+
+
+def autotopup_blocked_covers(limit: str) -> bool:
+    return limit in _BLOCKED
+
+
+async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: str,
+                                 *, sender: str, reply_to: str = "", api_key: str = "") -> bool:
+    """A team's own auto top-up setting holds its refill while its calls are refused for balance.
+    Names the setting with the team's numbers and the one change that lets the refill run."""
+    headline, fix = _BLOCKED[limit]
+    url = f"{get_settings().public_url.rstrip('/')}/app#billing"
+    lead = (f'Calls on <b style="{_B}">{_esc(org_name)}</b> are being turned down because the balance '
+            'is low and auto top-up is not adding more. The setting that holds it:')
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}">{lead}</p>'
+        + _box(f'<div style="color:{_INK};font-size:14px;line-height:1.5">{_esc(detail)}</div>', "padding:14px 16px") +
+        f'<p style="{_P};margin:18px 0">In billing, {fix}.</p>'
+        + _button(url, "Open billing →") +
+        f'<p style="{_FINE}">Questions? Reply to this email. We send this at most once every two days.</p>'
+    )
+    text = (f"{headline}.\n\nCalls on {org_name} are being turned down because the balance is low and "
+            f"auto top-up is not adding more. The setting that holds it: {detail}.\n\n"
+            f"In billing, {fix}: {url}\n\n"
+            "Questions? Reply to this email. We send this at most once every two days.")
+    return await _send(email, f"{headline} for {org_name}", _wrap(body), text,
+                       sender=sender, reply_to=reply_to, api_key=api_key)
 
 
 def _money(amount_micro: int) -> str:

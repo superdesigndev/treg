@@ -1736,6 +1736,13 @@ class Settings(BaseSettings):
     # be a Resend-verified domain.
     resend_api_key: str = ""
     email_from: str = "treg <no-reply@treg.to>"
+    # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
+    # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
+    # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the
+    # shared `resend_api_key` is used only for a From on treg.to itself.
+    autotopup_blocked_email_from: str = ""
+    autotopup_blocked_email_reply_to: str = ""
+    autotopup_blocked_resend_api_key: str = ""
 
 
 @lru_cache

@@ -6,7 +6,9 @@ card, or auto top-up switched off. The 402 the agent sees names the setting, but
 does. `find_blocked` reads, for each team with a card or a mandate whose balance is below its
 threshold and that has bought credit, the refusals of its last two hours and the limit
 `attempt_auto_topup` would stop at now. It reads the replica when one is configured, one short
-transaction per team, writes nothing and moves no money.
+transaction per team, writes nothing and moves no money. `choices` fingerprints what only the team
+changes (its auto top-up settings, its saved card, its latest manual top-up), so the owner email
+(`autotopup_notice`) can tell a team that acted from one that did not.
 
 Out of scope: a team above its threshold whose balance is still below one call's price is refused
 with no refill (`above_threshold`) and is not reported.
@@ -14,6 +16,7 @@ with no refill (`above_threshold`) and is not reported.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 
@@ -53,6 +56,7 @@ class Blocked:
     balance_micro: int
     min_refusals: int = 1
     chosen_by_team: bool = False
+    choices: str = ""
 
     @property
     def posted(self) -> bool:
@@ -108,6 +112,22 @@ def blocking_limit(org: Org, *, now: datetime, month_spend_micro: int) -> tuple[
         return LIMIT_MONTHLY_CAP, (f"monthly cap: {_usd(month_spend_micro)} of "
                                    f"{_usd(prefs['monthly_cap_micro'])} auto top-up used this month")
     return LIMIT_REFILL_DUE, "a refill is due; no limit holds it"
+
+
+async def _choices(db, org: Org, *, scan: int = 100) -> str:
+    """A digest of what only the team sets: its auto top-up settings, its saved card and its latest
+    manual top-up among the last `scan` top-ups. Automatic top-ups are left out, because they go on
+    while a refill rate holds the team."""
+    metas = (await db.execute(
+        select(LedgerEntry.created_at, LedgerEntry.meta)
+        .where(LedgerEntry.org_id == org.id, LedgerEntry.kind == _TOPUP)
+        .order_by(LedgerEntry.created_at.desc()).limit(scan)
+    )).all()
+    manual = next((str(at) for at, meta in metas if not (isinstance(meta, dict) and meta.get("auto"))), "")
+    parts = (org.autotopup_enabled, org.autotopup_consented_at, org.autotopup_threshold_micro,
+             org.autotopup_amount_micro, org.autotopup_max_per_hour, org.autotopup_monthly_cap_micro,
+             org.stripe_default_pm, manual)
+    return hashlib.sha256(repr(parts).encode()).hexdigest()[:16]
 
 
 async def _bounded(db) -> None:
@@ -170,7 +190,8 @@ async def _read_teams(db, orgs: list[Org], *, now: datetime, min_refusals: int) 
             limit=limit, detail=detail, refused_last_hour=int(last_hour), refused_hour_before=int(hour_before or 0),
             spent_last_hour_micro=-int(spent or 0), settled_last_hour=int(settled or 0),
             balance_micro=int(org.balance_micro or 0), min_refusals=min_refusals,
-            chosen_by_team=not org.autotopup_enabled and not org.autotopup_disabled_reason))
+            chosen_by_team=not org.autotopup_enabled and not org.autotopup_disabled_reason,
+            choices=await _choices(db, org)))
         await db.commit()
     return found
 
