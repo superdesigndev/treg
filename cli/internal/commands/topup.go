@@ -34,7 +34,7 @@ func topupCmd(env *Env) *cobra.Command {
 	fl.StringVar(&f.threshold, "threshold", "", "with --auto on: refill when the balance drops below this many dollars")
 	fl.StringVar(&f.amount, "amount", "", "with --auto on: how many dollars to add on each automatic refill")
 	fl.StringVar(&f.cap, "cap", "", "with --auto on: the most auto top-up may charge in a calendar month (default: no cap; 0 removes one)")
-	fl.StringVar(&f.perHour, "per-hour", "", "with --auto on: how many automatic refills may run in one hour (1-60, default 5)")
+	fl.StringVar(&f.perHour, "per-hour", "", "with --auto on: how many automatic refills may run in one hour (1-60; 0, the default, is no hourly limit)")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		changed := cmd.Flags().Changed
 		var amount *float64
@@ -173,13 +173,13 @@ func (e *Env) topupAuto(on bool, a topupAuto) error {
 		if a.amount != nil {
 			amount = fmt.Sprintf("$%.2f", *a.amount)
 		}
-		perHour := "up to 5"
+		often := ""
 		if a.perHour != nil && *a.perHour != 0 {
-			perHour = strconv.Itoa(*a.perHour)
+			often = ", " + strconv.Itoa(*a.perHour) + " times per hour at most"
 		}
 		outf("\n  %sAuto top-up charges your saved card when nobody is at the keyboard.%s\n", p.Amber, p.Reset)
-		outf("  %sWhenever your balance drops below %s, we charge %s to the card on file, "+
-			"%s times per hour at most.%s\n\n", p.Muted, threshold, amount, perHour, p.Reset)
+		outf("  %sWhenever your balance drops below %s, we charge %s to the card on file%s.%s\n\n",
+			p.Muted, threshold, amount, often, p.Reset)
 		if !confirmConsent() {
 			return output.Fail("cancelled - auto top-up is unchanged.")
 		}
@@ -205,9 +205,13 @@ func (e *Env) topupAuto(on bool, a topupAuto) error {
 		outf("\n  %sAuto top-up switches on by itself once the card is saved.%s\n\n", p.Muted, p.Reset)
 		return nil
 	}
-	outf("\n  %sAuto top-up is on.%s Add %s whenever the balance drops below %s, at most %s times per hour.\n",
+	often := ", with no hourly limit"
+	if perHour := auto.Value("per_hour"); ojson.Truthy(perHour) {
+		often = ", at most " + ojson.Text(perHour) + " times per hour"
+	}
+	outf("\n  %sAuto top-up is on.%s Add %s whenever the balance drops below %s%s.\n",
 		p.Green, p.Reset, usd(orZero(auto.Value("amount_micro"))), usd(orZero(auto.Value("threshold_micro"))),
-		ojson.Text(orDefault(auto.Value("per_hour"), "5")))
+		often)
 	if cap := auto.Value("monthly_cap_micro"); ojson.Truthy(cap) {
 		outf("  %sMonthly ceiling %s - we stop there, whatever happens.%s\n\n", p.Muted, usd(cap), p.Reset)
 	} else {
