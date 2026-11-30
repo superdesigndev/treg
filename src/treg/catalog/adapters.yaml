@@ -4130,6 +4130,70 @@ adapters:
     test_identity: {post_id: "7502080571335155713"}
     out: {comments: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
+  # The recipe takes a comma list of tickers; one symbol is a list of one. It has no opening price.
+  crawl4ai.stocks.quote.live:
+    accepts: [[symbol]]
+    in: {symbol: body.symbols}
+    in_expr: {body.symbols: "upper(symbol)"}
+    out: {price: "rows[0].price", high: "rows[0].day_high", low: "rows[0].day_low",
+          previous_close: "rows[0].previous_close", quote: "rows[0]"}
+    miss: "rows[0].price == null"
+  crawl4ai.amazon.product.detail:
+    accepts: [[asin]]
+    in: {asin: body.product}
+    in_expr: {body.country: "lower(country)"}
+    out: {product: "rows[0]"}
+    miss: "coalesce(rows, []) == []"
+  crawl4ai.amazon.search.products:
+    accepts: [[q]]
+    in: {q: body.keywords}
+    in_expr: {body.country: "lower(country)"}
+    out: {products: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the post's URL or its id in one field.
+  crawl4ai.tiktok.video.detail:
+    accepts: [[video_id], [url]]
+    in: {video_id: body.post, url: body.post}
+    test_identity: {video_id: "7654036719242726670"}
+    out: {video: "rows[0]"}
+    miss: "coalesce(rows, []) == []"
+  crawl4ai.tiktok.video.comments:
+    accepts: [[video_id], [url]]
+    in: {video_id: body.post, url: body.post}
+    in_expr: {body.limit: limit}
+    max: {limit: 500}
+    test_identity: {video_id: "7654036719242726670"}
+    out: {comments: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  crawl4ai.youtube.search.videos:
+    accepts: [[q]]
+    in: {q: body.query}
+    out: {videos: rows}
+    miss: "coalesce(rows, []) == []"
+  # The edition's language takes a locale (en-US), which the contract's two-letter language is not.
+  crawl4ai.google.serp.news:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country)", body.limit: limit}
+    max: {limit: 100}
+    out: {results: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the handle or X's numeric user id in one field.
+  crawl4ai.x.user.posts:
+    accepts: [[username], [user_id]]
+    in: {username: body.username, user_id: body.username}
+    test_identity: {username: nasa}
+    out: {posts: rows}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the slug or the company page URL in one field.
+  crawl4ai.linkedin.company.profile:
+    accepts: [[linkedin_url], [linkedin_handle]]
+    in: {linkedin_url: body.company, linkedin_handle: body.company}
+    test_identity: {linkedin_handle: microsoft}
+    out: {name: "rows[0].name", description: "rows[0].about", website: "rows[0].website",
+          followers: "rows[0].followers", employees: "rows[0].size", location: "rows[0].headquarters",
+          linkedin_url: "rows[0].url"}
+    miss: "rows[0].name == null"
 
   # BlitzAPI shares these lookup and search contracts. Its other routes need a company LinkedIn
   # URL, a provider-specific cascade, or a result shape that no current contract accepts.
