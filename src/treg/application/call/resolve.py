@@ -1336,7 +1336,7 @@ def _marketplace_upstream(
             rule="required", detail=(
                 f"{ep['id']} requires --query "
                 + " --query ".join(f"{k}=<value>" for k in required)))
-    return provider.base_url.rstrip("/") + "/" + path.lstrip("/"), consumed
+    return pathsegment.without_dot_segments(provider.base_url.rstrip("/") + "/" + path.lstrip("/")), consumed
 
 
 class _DuplicateJsonKey(ValueError):

@@ -3766,3 +3766,11 @@ async def test_treg_key_refuses_a_query_rows_parameter_in_a_get_body(clients, mo
                                     content=body, headers={"content-type": content_type})
         assert own.status_code == 200, own.text
     get_settings.cache_clear()
+
+
+def test_a_catalog_path_climbing_out_of_its_base_is_resolved_before_policy_sees_it():
+    ep = catalog_store.load().by_id["openrouter.ai-judge.decide"]
+    assert "/../" in ep["path"]
+    provider = type("P", (), {"base_url": "https://openrouter.ai/api/v1"})()
+    url, _ = call_resolution._marketplace_upstream(ep, provider, {})
+    assert url == "https://openrouter.ai/api/alpha/decisions"
