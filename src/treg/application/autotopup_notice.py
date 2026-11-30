@@ -54,7 +54,8 @@ async def email_owners(blocked: list[Blocked], *, now: float | None = None) -> d
             out["skipped"] += 1
             continue
         if not await email_mod.send_autotopup_blocked(b.owner_email, b.name, b.limit, b.detail, sender=sender,
-                                                      reply_to=s.autotopup_blocked_email_reply_to, api_key=key):
+                                                      reply_to=s.autotopup_blocked_email_reply_to, api_key=key,
+                                                      disabled_reason=b.disabled_reason):
             out["failed"] += 1
             continue
         async with session_maker() as db:

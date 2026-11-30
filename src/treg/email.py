@@ -241,14 +241,49 @@ def autotopup_blocked_covers(limit: str) -> bool:
     return limit in _BLOCKED
 
 
+_SWITCHED_OFF = "so auto top-up was switched off"
+_OFF_REASONS = {
+    "authentication_required": (f"your bank asked to verify a charge, which cannot be done while you are away, "
+                                f"{_SWITCHED_OFF}",
+                                "make one top-up by hand to verify with your bank; auto top-up turns back on "
+                                "after that payment goes through"),
+    "stripe_unconfirmed": ("we could not confirm whether a charge went through, so auto top-up was paused "
+                           "to keep you from being charged twice",
+                           "check your billing history, and reply to this email before you switch auto top-up "
+                           "back on"),
+    "no_card": (f"the saved card can no longer be charged, {_SWITCHED_OFF}",
+                "add a card; auto top-up turns back on once it is saved"),
+    "payment_refunded": (f"a top-up was refunded, {_SWITCHED_OFF}",
+                         "switch auto top-up back on when you want refills to start again"),
+    "max_attempts:card_declined": (f"your card was declined, {_SWITCHED_OFF}",
+                                   "update your card and switch auto top-up back on"),
+    "max_attempts": (f"your card charge failed several times, {_SWITCHED_OFF}",
+                     "update your card and switch auto top-up back on"),
+}
+
+
+def _off_reason(reason: str) -> tuple[str, str]:
+    """Plain words for why treg switched auto top-up off: what happened, and the change that fixes
+    it. The stored code (`autotopup_disabled_reason`) is for operators and never reaches the team."""
+    if reason in _OFF_REASONS:
+        return _OFF_REASONS[reason]
+    if reason.startswith("max_attempts:"):
+        return _OFF_REASONS["max_attempts"]
+    return "auto top-up was switched off after a payment problem", "check your card and switch auto top-up back on"
+
+
 async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: str,
-                                 *, sender: str, reply_to: str = "", api_key: str = "") -> bool:
+                                 *, sender: str, reply_to: str = "", api_key: str = "",
+                                 disabled_reason: str = "") -> bool:
     """A team's own auto top-up setting holds its refill while its calls are refused for balance.
-    Names the setting with the team's numbers and the one change that lets the refill run."""
+    Names the setting with the team's numbers and the one change that lets the refill run. When
+    treg switched auto top-up off, the reason is said in plain words instead of `detail`."""
     headline, fix = _BLOCKED[limit]
+    if limit == "off":
+        detail, fix = _off_reason(disabled_reason)
     url = f"{get_settings().public_url.rstrip('/')}/app#billing"
     lead = (f'Calls on <b style="{_B}">{_esc(org_name)}</b> are being turned down because the balance '
-            'is low and auto top-up is not adding more. The setting that holds it:')
+            'is low and auto top-up is not adding more. What holds it:')
     body = (
         f'<p style="{_H}">{headline}</p>'
         f'<p style="{_P}">{lead}</p>'
@@ -258,7 +293,7 @@ async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: 
         f'<p style="{_FINE}">Questions? Reply to this email. We send this at most once every two days.</p>'
     )
     text = (f"{headline}.\n\nCalls on {org_name} are being turned down because the balance is low and "
-            f"auto top-up is not adding more. The setting that holds it: {detail}.\n\n"
+            f"auto top-up is not adding more. What holds it: {detail}.\n\n"
             f"In billing, {fix}: {url}\n\n"
             "Questions? Reply to this email. We send this at most once every two days.")
     return await _send(email, f"{headline} for {org_name}", _wrap(body), text,

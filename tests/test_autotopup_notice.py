@@ -140,3 +140,35 @@ async def test_send_adds_reply_to_only_when_given(monkeypatch):
     assert await email._send("a@x.dev", "s", "<p>h</p>", "t", sender="treg <dev@updates.treg.to>", reply_to="dev@treg.to")
     assert "reply_to" not in bodies[0] and bodies[0]["from"] == get_settings().email_from
     assert bodies[1]["reply_to"] == "dev@treg.to" and bodies[1]["from"] == "treg <dev@updates.treg.to>"
+
+
+STORED_REASONS = ("authentication_required", "stripe_unconfirmed", "no_card", "payment_refunded", "max_attempts",
+                  "max_attempts:card_declined", "max_attempts:expired_card", "max_attempts:invoice_void",
+                  "max_attempts:status_requires_action", "a_future_code")
+
+
+@pytest.mark.parametrize("reason", STORED_REASONS)
+async def test_no_email_shows_a_raw_reason_code(reason, monkeypatch):
+    from datetime import datetime
+    from treg.models import Org
+
+    org = Org(id=1, name="Acme", slug="acme", autotopup_enabled=False, autotopup_disabled_reason=reason)
+    limit, detail = watch.blocking_limit(org, now=datetime(2026, 1, 1), month_spend_micro=0)
+    assert limit == watch.LIMIT_OFF and reason in detail  # the operator line keeps the code
+    out: list[str] = []
+
+    async def capture(to, subject, html, text, **kw):
+        out.extend((subject, html, text))
+        return True
+
+    monkeypatch.setattr(email, "_send", capture)
+    assert await email.send_autotopup_blocked("o@acme.dev", "Acme", limit, detail, sender="t <d@treg.to>",
+                                              disabled_reason=reason)
+    for code in [reason, *reason.split(":")]:
+        assert all(code not in part for part in out), (code, out[2])
+    assert "switched off" in out[2] or "paused" in out[2]
+
+
+async def test_the_reason_reaches_the_email(sent):
+    await notice.email_owners([_blocked(limit=watch.LIMIT_OFF, disabled_reason="max_attempts:card_declined")])
+    assert sent[0]["disabled_reason"] == "max_attempts:card_declined"

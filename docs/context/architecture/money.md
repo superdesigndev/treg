@@ -1604,7 +1604,9 @@ reported.
 
 The same run then emails each posted team's owner (`autotopup_notice.email_owners`,
 `email.send_autotopup_blocked`): the setting that holds the refill, with the team's own numbers
-(`detail`), the one change that lets it run, and a link to billing. No email for `chosen_by_team`
+(`detail`), the one change that lets it run, and a link to billing. When treg switched auto top-up off,
+the email says why in plain words (`email._off_reason`) and never the stored
+`autotopup_disabled_reason` code, which only the Slack line keeps. No email for `chosen_by_team`
 or for a refill that no setting holds (`refill_due`). One per team at most every `SPACING_S` (48 h),
 and at most `MAX_UNANSWERED` (5) while `Blocked.choices` stays the same: a digest of what only the
 team sets (its auto top-up settings, its saved card, its latest manual top-up, never an automatic

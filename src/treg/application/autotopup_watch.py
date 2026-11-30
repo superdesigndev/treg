@@ -57,6 +57,7 @@ class Blocked:
     min_refusals: int = 1
     chosen_by_team: bool = False
     choices: str = ""
+    disabled_reason: str = ""
 
     @property
     def posted(self) -> bool:
@@ -191,6 +192,7 @@ async def _read_teams(db, orgs: list[Org], *, now: datetime, min_refusals: int) 
             spent_last_hour_micro=-int(spent or 0), settled_last_hour=int(settled or 0),
             balance_micro=int(org.balance_micro or 0), min_refusals=min_refusals,
             chosen_by_team=not org.autotopup_enabled and not org.autotopup_disabled_reason,
+            disabled_reason=org.autotopup_disabled_reason or "",
             choices=await _choices(db, org)))
         await db.commit()
     return found
