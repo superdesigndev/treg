@@ -204,3 +204,135 @@ async def test_a_team_reconnect_cannot_aim_at_an_end_users_connection(clients: A
     [secret] = await _end_user_secrets("cust_42")
     r = await clients.post("/oauth/start", json={"provider": GSC, "connection_id": secret.id})
     assert r.status_code == 404
+
+
+# ---- calling as an end user -------------------------------------------------------------------
+from treg.application.call import service as call_service  # noqa: E402
+
+
+@pytest.fixture
+def used(monkeypatch):
+    """The credentials each relayed call carried, as the set of secret ids, in call order."""
+    seen: list[set[int]] = []
+    real = call_service.relay
+
+    async def _relay(request, upstream_url, tool, secrets, *args, **kwargs):
+        seen.append({b["secret_id"] for b in tool.bindings if b.get("secret_id") is not None})
+        assert set(secrets) >= seen[-1]
+        return await real(request, upstream_url, tool, secrets, *args, **kwargs)
+
+    monkeypatch.setattr(call_service, "relay", _relay)
+    return seen
+
+
+async def _team_connects(clients: AsyncClient) -> int:
+    state = (await clients.post("/oauth/start", json={"provider": GSC})).json()["state"]
+    assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).status_code == 200
+    return (await clients.get(f"/oauth/status/{state}")).json()["secret_id"]
+
+
+async def _end_user_connects(clients: AsyncClient, eid: str) -> int:
+    state = (await _link(clients, eid)).json()["state"]
+    assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).status_code == 200
+    [secret] = await _end_user_secrets(eid)
+    return secret.id
+
+
+def _as(eid: str) -> dict:
+    return {"X-Treg-End-User": eid}
+
+
+async def test_a_catalog_call_runs_on_the_named_end_users_connection(
+    clients: AsyncClient, treg_google_app, used,
+):
+    team = await _team_connects(clients)
+    cust_42 = await _end_user_connects(clients, "cust_42")
+    cust_43 = await _end_user_connects(clients, "cust_43")
+    for headers, expected in (({}, team), (_as("cust_42"), cust_42), (_as("cust_43"), cust_43)):
+        r = await clients.get(f"/call/{GSC}.sites", headers=headers)
+        assert r.status_code == 200, r.text
+        assert used[-1] == {expected}
+
+
+async def test_an_own_tool_call_is_rebound_to_the_end_users_connection(
+    clients: AsyncClient, treg_google_app, used,
+):
+    team = await _team_connects(clients)
+    cust_42 = await _end_user_connects(clients, "cust_42")
+    r = await clients.get(f"/call/{GSC}/webmasters/v3/sites", headers=_as("cust_42"))
+    assert r.status_code == 200, r.text
+    assert used[-1] == {cust_42}
+    r = await clients.get(f"/call/{GSC}/webmasters/v3/sites")
+    assert r.status_code == 200 and used[-1] == {team}
+
+
+async def test_an_end_user_without_that_connection_never_falls_back_to_the_team(
+    clients: AsyncClient, treg_google_app, used,
+):
+    await _team_connects(clients)
+    await _link(clients, "cust_43")  # known end user, consent never finished
+    for eid in ("cust_43", "nobody"):
+        for path in (f"{GSC}.sites", f"{GSC}/webmasters/v3/sites"):
+            r = await clients.get(f"/call/{path}", headers=_as(eid))
+            assert r.status_code == 404, (eid, path, r.text)
+            assert "end_user_not_connected" in r.text
+    assert used == []
+
+
+async def test_an_end_user_call_needs_no_team_connection(clients: AsyncClient, treg_google_app, used):
+    cust_42 = await _end_user_connects(clients, "cust_42")
+    r = await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))
+    assert r.status_code == 200, r.text
+    assert used[-1] == {cust_42}
+    assert (await clients.get(f"/call/{GSC}.sites")).status_code != 200
+
+
+async def test_another_teams_end_user_id_is_unknown_here(clients: AsyncClient, treg_google_app, used):
+    await _end_user_connects(clients, "cust_42")
+    async with session_maker() as db:
+        db.add(Org(name="Other", slug="other-team"))
+        await db.flush()
+        other = (await db.execute(select(Org).where(Org.slug == "other-team"))).scalars().one()
+        end_user = (await db.execute(select(EndUser))).scalars().one()
+        end_user.org_id = other.id
+        await db.commit()
+    r = await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))
+    assert r.status_code == 404 and used == []
+
+
+async def test_a_malformed_end_user_id_is_refused(clients: AsyncClient, treg_google_app):
+    r = await clients.get(f"/call/{GSC}.sites", headers=_as("not ok!"))
+    assert r.status_code == 422
+
+
+async def test_one_retry_label_never_replays_another_end_users_answer(
+    clients: AsyncClient, treg_google_app, used,
+):
+    await _end_user_connects(clients, "cust_42")
+    cust_43 = await _end_user_connects(clients, "cust_43")
+    first = await clients.get(f"/call/{GSC}.sites", headers={**_as("cust_42"), "Idempotency-Key": "k1"})
+    assert first.status_code == 200
+    second = await clients.get(f"/call/{GSC}.sites", headers={**_as("cust_43"), "Idempotency-Key": "k1"})
+    assert second.status_code == 200
+    assert second.headers.get("X-Treg-Idempotent-Replay") is None
+    assert used[-1] == {cust_43}
+
+
+async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
+    clients: AsyncClient, treg_google_app, used,
+):
+    from test_mcp_directory import _call_tool, paired_mcp_session
+
+    team = await _team_connects(clients)
+    cust_42 = await _end_user_connects(clients, "cust_42")
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as session:
+        out = await _call_tool(session, "call", {"endpoint_id": f"{GSC}.sites"},
+                               token, _as("cust_42"), path="/mcp/")
+        assert out["status"] == 200, out
+        assert used[-1] == {cust_42}
+        out = await _call_tool(session, "call", {"endpoint_id": f"{GSC}.sites",
+                                                 "headers": _as("cust_42")},
+                               token, {}, path="/mcp/")
+        assert out["status"] == 200, out
+        assert used[-1] == {team}

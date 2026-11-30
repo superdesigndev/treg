@@ -75,6 +75,7 @@ from .reserve import (
 )
 from .resolve import (
     AUTHORIZATION_METHOD_HEADER,
+    END_USER_HEADER,
     MarketplaceCall,
     QueryValues,
     _billed_marketplace,
@@ -87,7 +88,9 @@ from .resolve import (
     own_key_fallback_offered,
     provider_paused,
     resolve_call_target,
+    rebind_to_end_user,
     resolve_marketplace_target,
+    resolve_end_user,
     vendor_path_endpoint,
 )
 from . import overflow as overflow_cycle
@@ -1032,6 +1035,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     meta = request.context.meta
     call_ref = request.context.call_ref
     db = request.db
+    end_user_ref = (request.headers.get(END_USER_HEADER) or "").strip()
+    end_user = await resolve_end_user(end_user_ref, caller.org_id) if end_user_ref else None
     try:
         intake = await prepare_call_intake(
             meta=meta,
@@ -1044,6 +1049,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             enforce_tag_budgets=_enforce_tag_budgets,
             call_ref=call_ref,
             surface=request.context.input.surface,
+            end_user=end_user_ref,
         )
     except CallFailure:
         raise
@@ -1130,6 +1136,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.context.endpoint_id = ep["id"]
         request.context.tool_name = ep["id"]
         request.context.provider = ep.get("provider")
+    if hub_row is not None and end_user is not None:
+        raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
+            f"{END_USER_HEADER} works on catalog tools and your own tools, not on hub tools"))
     if hub_row is not None:
         request.context.tool_name = hub_row.tool_id
         # A hub tool: the runner runs every step through THIS use case again (child contexts,
@@ -1287,6 +1296,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 authorization_method=request.headers.get(AUTHORIZATION_METHOD_HEADER, ""),
                 log_would_refuse=not request.context.input.routed_child,
                 skip_own_key=request.context.input.own_key_fallback,
+                end_user=end_user,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -1548,6 +1558,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 raise CallFailure(
                     "credential_missing", status_code=409, detail="a bound secret is missing")
             secrets[sid] = secret
+        tool, secrets = await _await_before_reserve(
+            rebind_to_end_user(tool, secrets, end_user, caller.org_id, db), request, call_ref)
+        if mk is not None:
+            mk.tool = tool
     except CallFailure as exc:
         _audit(exc.status_code, refused_by=_refusal_kind(exc.status_code), failure=exc)  # the attempt is a record too
         raise

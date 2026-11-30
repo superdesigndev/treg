@@ -1992,7 +1992,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     extra_headers = {k: str(v) for k, v in (headers or {}).items()
                      if k.lower() not in ("x-treg-token", "x-treg-org", "authorization",
                                           "idempotency-key", "x-treg-meta",
-                                          "x-treg-authorization-method")}
+                                          "x-treg-authorization-method", "x-treg-end-user")}
     if authorization_method:
         extra_headers["X-Treg-Authorization-Method"] = authorization_method
     if max_cost_usd is not None:
@@ -2046,6 +2046,12 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         inbound_meta = (ctx.headers or {}).get("x-treg-meta") or (ctx.headers or {}).get("X-Treg-Meta")
         if inbound_meta:
             extra_headers["X-Treg-Meta"] = str(inbound_meta)
+        # Which of the builder's end users this session acts for: from the transport, like the tags,
+        # so the model can neither pick nor switch the account it acts on.
+        inbound_end_user = ((ctx.headers or {}).get("x-treg-end-user")
+                            or (ctx.headers or {}).get("X-Treg-End-User"))
+        if inbound_end_user and surface is _TEAM_SURFACE:
+            extra_headers["X-Treg-End-User"] = str(inbound_end_user)
         if idempotency_key:
             # Straight through to the header the API already honours. Deliberately the CALLER's key
             # and never derived from the request: two identical searches an hour apart are new work,
@@ -2214,7 +2220,7 @@ async def _call_media_impl(
         )
     extra_headers = {k: str(v) for k, v in (headers or {}).items()
                      if k.lower() not in ("x-treg-token", "x-treg-org", "authorization",
-                                          "idempotency-key", "x-treg-meta")}
+                                          "idempotency-key", "x-treg-meta", "x-treg-end-user")}
     api_context = (_api(token) if surface is _TEAM_SURFACE
                    else _api(token, client_name=surface.client_name))
     async with api_context as client:
@@ -2229,6 +2235,12 @@ async def _call_media_impl(
         inbound_meta = (ctx.headers or {}).get("x-treg-meta") or (ctx.headers or {}).get("X-Treg-Meta")
         if inbound_meta:
             extra_headers["X-Treg-Meta"] = str(inbound_meta)
+        # Which of the builder's end users this session acts for: from the transport, like the tags,
+        # so the model can neither pick nor switch the account it acts on.
+        inbound_end_user = ((ctx.headers or {}).get("x-treg-end-user")
+                            or (ctx.headers or {}).get("X-Treg-End-User"))
+        if inbound_end_user and surface is _TEAM_SURFACE:
+            extra_headers["X-Treg-End-User"] = str(inbound_end_user)
         if idempotency_key:
             client.headers["Idempotency-Key"] = _header_idempotency_key(idempotency_key)
         kw: dict[str, Any] = {"headers": extra_headers} if extra_headers else {}

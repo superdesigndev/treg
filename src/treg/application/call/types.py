@@ -103,6 +103,10 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "platform_key_missing": ("treg", "our_provider_account"),
     "authorization_required": ("org_connection", "caller_provider_account"),
     "method_mismatch": ("caller", "caller_input"),
+    # A call named one of the team's end users (X-Treg-End-User) who has not connected that provider.
+    "end_user_not_connected": ("org_connection", "caller_provider_account"),
+    "end_user_invalid": ("caller", "caller_input"),
+    "end_user_unsupported": ("caller", "caller_input"),
     "db_pool": ("treg", "treg_capacity"),
     "unexpected_exception": ("treg", "treg_error"),
     # The caller closed its connection before treg had read the request body: nothing was sent

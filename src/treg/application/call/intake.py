@@ -146,6 +146,7 @@ async def prepare_call_intake(
     enforce_tag_budgets: Callable[[Caller, CallMeta, AsyncSession], Awaitable[bool]],
     call_ref: str,
     surface: str | None = None,
+    end_user: str = "",
 ) -> IntakeResult:
     """Run the pre-resolve gates in their frozen order using bounded transactions."""
     # Blocked status and the per-tag call count, BEFORE the replay below: a blocked user must neither
@@ -163,7 +164,8 @@ async def prepare_call_intake(
     # Scoped by the primary tag: two of a builder's users WILL both send `retry-1`, and without
     # this the second would be served the first's stored response.
     key = _scoped_idempotency_key(
-        _idempotency_key(idempotency_header), meta, pinned_tags=caller.membership.pinned_tags)
+        _idempotency_key(idempotency_header), meta, pinned_tags=caller.membership.pinned_tags,
+        end_user=end_user)
     if not key:
         return IntakeResult("", "", None, None, meta)
 

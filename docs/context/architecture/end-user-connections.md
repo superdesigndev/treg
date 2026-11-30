@@ -1,0 +1,72 @@
+---
+title: End-user connections - a team's own customers connect accounts, calls act as one of them
+status: shipped
+sources:
+  - src/treg/domain/connections/end_users.py
+  - src/treg/alembic/versions/0143_end_user.py
+related:
+  - architecture/auth-secrets.md
+  - architecture/proxy-model.md
+  - architecture/data-model.md
+---
+
+# End-user connections
+
+A team that builds a product can let **its own customers** ("end users") connect their accounts
+(Instagram, Search Console, ...) through treg's approved OAuth apps, then call tools **as one of
+them**. An end user never signs in to treg; the team names them with its own id (`cust_42`).
+
+## Model
+
+- `enduser`: one row per (team, the team's own id). Created by the first connect link for that id.
+  Unique on `(org_id, external_id)`. No foreign key; team deletion removes the rows
+  (`ORG_SCOPED_MODELS`).
+- `secret.end_user_id` (indexed): set on an end user's connection, null on every team connection.
+- `pendingoauth.end_user_id` and `return_url` carry the link's end user and return address to the
+  callback.
+- `org.connect_return_hosts`: the hosts a connect may send an end user back to (team settings,
+  admin).
+
+## Connect
+
+`POST /end-users/{external_id}/connect {provider, capability?, return_url?}` reuses
+`start_oauth_connection`: treg's own client only (no bring-your-own app), registry providers only,
+no name and no `connection_id`. One connection per (end user, provider, grant method): connecting
+again replaces it. The callback stores the connection with `end_user_id` and **provisions no tool**;
+an end user's connection is reached through the team's provider tool or the catalog, never a tool of
+its own.
+
+With `return_url`, the callback answers 303 to it with `treg_connect=connected|failed`, `provider`
+and, on failure, `reason`; never the code or the state. `domain/connections/end_users.py` holds the
+rules: https only, host exactly on the team's list, no user info, no fragment, no backslash or
+control character.
+
+## Calling as an end user
+
+The header `X-Treg-End-User: <external_id>` names the end user. The relay never sends it upstream
+(the `x-treg-` prefix rule).
+
+- **Catalog calls** (`_resolve_catalog_tier`): for an account provider (`auth_kind == "oauth"`),
+  the end user's connection is the only candidate. It skips the team's tool, the team's connection
+  and treg's own key, and refuses with `end_user_not_connected` (404) when there is none. Other
+  providers ignore the header: a data call is the team's, on the team's key or balance.
+- **Own tools** (`rebind_to_end_user`, after the bound secrets load): each bound account-provider
+  connection of the team is swapped for the end user's connection of the same provider and grant
+  method, on a transient copy of the tool. A missing one refuses the call.
+- **Isolation, without the header:** every team-side query of `secret` filters
+  `end_user_id IS NULL` (catalog credential choice, connection naming, reconnect targets, the
+  connection and secret lists, connection health, the health run). `rebind_to_end_user` also
+  refuses any loaded secret of an end user other than the one named.
+- **Idempotency labels** are scoped by the end user, so one label never replays another end user's
+  answer.
+- **MCP** takes the end user from the transport header (team surface only) and strips it from
+  model-filled tool arguments, as it does `X-Treg-Meta`: the model cannot pick or switch the account.
+- Hub tools refuse the header (`end_user_unsupported`).
+
+Archive keys of `own_account` endpoints and token-refresh locks are per secret id, so each end user
+is separate there with no extra code.
+
+## Health
+
+The team health run leaves end-user connections out: no probe, no reset, no line in the team's
+report. They refresh when used (`oauth.ensure_fresh`).
