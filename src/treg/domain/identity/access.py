@@ -6,14 +6,14 @@ import hmac
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request
-from sqlalchemy import update
+from sqlalchemy import exists, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import crypto
 from ...config import get_settings
 from ...infra.db import get_admin_session, get_session
-from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Membership, Org, User
+from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Ephemeral, Membership, Org, User
 from . import api_keys as managed_keys
 from . import session as sess
 
@@ -109,7 +109,15 @@ async def _user_from_session(cookie: str, db: AsyncSession) -> User | None:
     claims = sess.read_session_claims(cookie)
     if claims is None:
         return None
-    user = await db.get(User, claims["uid"])
+    jti = claims.get("jti")
+    if jti:
+        signed_out = exists().where(Ephemeral.ns == sess.REVOKED_SESSION_NS, Ephemeral.k == jti)
+        row = (await db.execute(select(User, signed_out).where(User.id == claims["uid"]))).first()
+        if row is None or row[1]:
+            return None
+        user = row[0]
+    else:
+        user = await db.get(User, claims["uid"])
     if user is None or user.suspended or claims["tv"] != user.token_version:  # revoked = tv mismatch
         return None
     _refuse_sandbox_visitor(user)

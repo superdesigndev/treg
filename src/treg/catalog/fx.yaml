@@ -119,6 +119,8 @@ credit_rates_usd:
 # sales-gated. Majestic's three pools share ONE subscription price, so each pool's rate divides the
 # WHOLE subscription by that pool's allowance -- an upper bound per pool; never sum pools per call.
 unit_rates_usd:
+  anymailfinder:
+    lookup_credit: {usd: 0.0075, basis: "treg's price per Anymail Finder credit on email find and email verify, agreed with Anymail Finder: a found email is 1 credit, a verification 0.2. Decision maker and company email list stay on the credit rate above", source: "Anymail Finder, by agreement; per-route credits at https://anymailfinder.com/email-finder-api/docs", checked: "2026-11-30"}
   tinyfish:
     step: {usd: 0.016, basis: "TinyFish Agent is billed at $0.016 for each agent step reported as num_of_steps on the terminal run", source: "https://www.tinyfish.ai/pricing", checked: "2026-09-23"}
   semrush:

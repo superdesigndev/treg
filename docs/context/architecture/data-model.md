@@ -151,6 +151,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
 | `FeedbackHandling`, `FeedbackHandlingEvent` | the private admin service only |
 | `Referral`, `ReferralAffiliateEvent` | `domain/referrals.py`; its money goes through `ledger.grant` |
+| `LifecycleEmail`, `User.lifecycle_email_off_at` | `application/lifecycle_email.py` ([lifecycle email](lifecycle-email.md)) |
 
 Rollups and analytics tables are optional read models: they never determine a money transaction.
 

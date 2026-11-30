@@ -6,7 +6,7 @@ sources:
   - src/treg/infra/own_key_credit.py
   - tests/test_own_key_credit.py
   - tests/test_own_key_fallback.py
-  - src/treg/alembic/versions/0142_org_own_key_fallback_disabled.py
+  - src/treg/alembic/versions/0143_org_own_key_fallback_disabled.py
   - src/treg/infra/upstream/pathsegment.py
   - src/treg/jsontext.py
   - src/treg/infra/upstream/ssrf.py

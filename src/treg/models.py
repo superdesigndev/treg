@@ -293,6 +293,8 @@ class User(SQLModel, table=True):
     # This person's picture: a media key (`img/user_avatar/<sha256>.webp`) in the public media bucket, or
     # NULL for initials. Set by the person themselves through `application.images`. Appended last.
     avatar_key: str | None = Field(default=None)
+    # When this person turned lifecycle email off (`application.lifecycle_email`). Appended last.
+    lifecycle_email_off_at: NaiveUTC | None = Field(default=None)
 
 
 class SignupPromoClaim(SQLModel, table=True):
@@ -2795,6 +2797,22 @@ class EndpointStatCursor(SQLModel, table=True):
     watermark: NaiveUTC | None = Field(default=None)  # created_at of the last consumed row
     caught_up_at: NaiveUTC | None = Field(default=None)
     updated_at: NaiveUTC = Field(default_factory=_now)
+
+
+class LifecycleEmail(SQLModel, table=True):
+    """One lifecycle email to one person: which flow and step, for which team, and Resend's id once
+    it was accepted. Written by `application.lifecycle_email` alone; the row is claimed before the
+    send, so a row without `message_id` is a send whose outcome is unknown and is never retried."""
+
+    __table_args__ = (UniqueConstraint("user_id", "flow", "step", name="uq_lifecycleemail_user_flow_step"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(index=True)
+    org_id: int
+    flow: str
+    step: int
+    created_at: NaiveUTC = Field(default_factory=_now, index=True)
+    message_id: str | None = Field(default=None)
 
 
 class ApiKeySpendDay(SQLModel, table=True):

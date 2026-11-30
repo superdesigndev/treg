@@ -98,6 +98,10 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside the same command, after the read: one short mark read and write per email,
     # neither held across the send.
     "application/autotopup_notice.py": {API},
+    # `treg-worker lifecycle`: the scan and the usage figures read the replica when configured; the
+    # claim and the send-time check are short API-pool sessions, never held across the send. The
+    # unsubscribe route's one UPDATE uses the API pool too.
+    "application/lifecycle_email.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
     # across a Jev request.
     "application/review_judge.py": {API},

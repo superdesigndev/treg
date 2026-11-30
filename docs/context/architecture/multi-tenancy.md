@@ -107,7 +107,8 @@ the request's raw `Host`. The invite carries the access (`tool_access`, `project
 
 `domain.identity.session`: sessions and identity tokens share one HMAC key but carry a signed
 audience (`aud=session`, 7-day `exp`; `aud=identity`), and each reader rejects the other audience.
-`token_version` revokes either family. Signed human credentials declare `scp`: `scp=team` is a
+`token_version` revokes either family; a session's `jti` lets logout revoke that one session
+alone ([api](../interface/api.md#auth)). Signed human credentials declare `scp`: `scp=team` is a
 Default key whose `org` is authoritative (a conflicting `X-Treg-Org` is rejected, never charged to
 another team); `scp=bootstrap` is the 7-day org-less login credential that may list, create and join
 teams but is rejected by `require_member` even with `X-Treg-Org`.

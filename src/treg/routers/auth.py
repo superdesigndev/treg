@@ -835,6 +835,7 @@ async def auth_logout(request: Request) -> JSONResponse:
     # request). Bind it to same-origin: reject a request whose Origin isn't treg's own.
     if not _same_origin(request):
         raise HTTPException(status_code=403, detail="cross-origin logout rejected")
+    await auth_use_cases.end_session(request.cookies.get(sess.COOKIE, ""))
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(sess.COOKIE)
     return resp

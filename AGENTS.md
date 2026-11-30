@@ -220,6 +220,9 @@ agents then built against a constitution that was wrong.
   through its staff API (`/admin/showcase/*`), never the tables. `application/images.py` is the
   only writer of `user.avatar_key` and `org.avatar_key`. The public leaderboard never returns a
   team, an exact count or money. See `docs/context/architecture/showcase.md`.
+- **Lifecycle email.** `application/lifecycle_email.py` is the only writer of `LifecycleEmail` and
+  `user.lifecycle_email_off_at`; every lifecycle email skips a person who turned it off. See
+  `docs/context/architecture/lifecycle-email.md`.
 - **The call runtime is self-contained.** `src/treg/application/call/` depends on no management
   code (routes, login, OAuth consent, Stripe top-up), reads only membership, deny rules,
   credentials, catalog prices and balances (plus, when a policy extension asks `call_admission`,
