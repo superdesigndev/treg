@@ -42,6 +42,19 @@ and, on failure, `reason`; never the code or the state. `domain/connections/end_
 rules: https only, host exactly on the team's list, no user info, no fragment, no backslash or
 control character.
 
+## Choosing the account (Facebook Pages, Instagram via a Page)
+
+`connect.needs_end_user_pick`: a provider that derives a per-resource token (`resource_token_path`,
+Facebook Pages) or requires discovery (`discovery_required`, Instagram's facebook-page grant) cannot
+serve calls until one account is chosen. For those, the callback stores the connection, marks it
+`setup_required` (so it shows under Needs attention), keeps a single-use token in `ratestore`
+(15 minutes, `end_user_pick`) and sends the browser to `GET /oauth/pick?t=`. That page lists the
+accounts live (`list_connection_resources`); `POST /oauth/pick` accepts only an id the live listing
+returns, binds it (`select_connection_resource`), marks the connection ok, ends the token and goes on
+to the return URL. One connection holds one Page; a second Page needs its own end user id.
+Google sites, GA4 properties, ad accounts and YouTube channels are never asked for: those calls name
+the resource themselves, and the agent lists them as the end user.
+
 ## Manage
 
 `application/end_users.py`: `GET /end-users` (oldest first, paged by an opaque `next` cursor, each

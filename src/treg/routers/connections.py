@@ -1,14 +1,17 @@
 """Credential connection HTTP routes and presentation translation."""
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from html import escape
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel
 
 from .. import oauth_providers
 from ..application import connect as connect_use_cases
 from ..application import end_users as end_user_use_cases
 from ..domain.identity.access import Caller, _require_can_register, require_member
-from .auth import _auth_page
+from .auth import _AUTH_HEAD, _BRAND, _auth_page
 from .resources import _visible_secret_ids
 
 
@@ -193,6 +196,72 @@ async def end_user_remove(external_id: str, caller: Caller = Depends(require_mem
         raise _end_user_http_error(exc) from exc
 
 
+_PICK_STYLE = (
+    "<style>.card{text-align:left}.picks{display:grid;gap:8px;margin:18px 0 20px}"
+    ".pick{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line2);"
+    "border-radius:12px;cursor:pointer}.pick:hover{background:var(--hover)}"
+    ".pick small{display:block;color:var(--muted2);font-family:var(--mono);font-size:11.5px}"
+    ".pbtn{width:100%}</style>"
+)
+
+
+def _pick_page(listing: dict, token: str, error: str = "") -> HTMLResponse:
+    label, plural = escape(listing["resource_label"]), escape(listing["resource_plural"])
+    rows = "".join(
+        f'<label class="pick"><input type="radio" name="resource" value="{escape(str(r["id"]))}"'
+        f'{" checked" if i == 0 else ""} required><span>{escape(str(r.get("label") or r["id"]))}'
+        f'<small>{escape(str(r["id"]))}</small></span></label>'
+        for i, r in enumerate(listing["resources"]) if r.get("id")
+    )
+    if not rows:
+        return _auth_page("Nothing to choose", escape(
+            listing.get("setup_detail") or f"This account has no {plural}. Fix that, then connect again."),
+            ok=False, status=409)
+    note = f'<p style="color:var(--red)">{escape(error)}</p>' if error else ""
+    html = (
+        f"{_AUTH_HEAD}{_PICK_STYLE}<body><div class=\"wrap\"><div class=\"card\">{_BRAND}"
+        f"<h1>Choose your {label}</h1><p>The {label} the app may act on for you.</p>{note}"
+        f'<form method="post" action="/oauth/pick"><input type="hidden" name="t" value="{escape(token)}">'
+        f'<div class="picks">{rows}</div><button class="pbtn" type="submit">Continue</button></form>'
+        "</div></div></body></html>"
+    )
+    return HTMLResponse(html, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+
+@oauth_router.get("/oauth/pick")
+async def oauth_pick_page(request: Request, t: str = ""):
+    """After an end user's consent: choose the account (a Facebook Page) the connection acts on.
+    The single-use token in the address, handed to this browser by the callback, is the only key."""
+    try:
+        listing = await connect_use_cases.end_user_pick_choices(
+            token=t, client_factory=lambda: request.app.state.http)
+    except connect_use_cases.ConnectError as exc:
+        if exc.kind == "unknown_state":
+            return _auth_page("Link expired", "Start the connect again from the app.", ok=False, status=404)
+        return _auth_page("Connect paused", "Could not list your accounts just now. Reload to try again.",
+                          ok=False, status=502)
+    return _pick_page(listing, t)
+
+
+@oauth_router.post("/oauth/pick")
+async def oauth_pick(request: Request, t: str = Form(""), resource: str = Form("")):
+    try:
+        outcome = await connect_use_cases.end_user_pick(
+            token=t, resource_ref=resource, client_factory=lambda: request.app.state.http)
+    except connect_use_cases.ConnectError as exc:
+        if exc.kind == "unknown_state":
+            return _auth_page("Link expired", "Start the connect again from the app.", ok=False, status=404)
+        if exc.kind == "invalid_resource":
+            listing = await connect_use_cases.end_user_pick_choices(
+                token=t, client_factory=lambda: request.app.state.http)
+            return _pick_page(listing, t, str(exc.detail))
+        return _auth_page("Connect failed", "Could not use that account. Reload to try again.",
+                          ok=False, status=502)
+    if outcome.return_redirect:
+        return RedirectResponse(outcome.return_redirect, status_code=303)
+    return _auth_page("Connected", "Your account is connected. You can close this tab.")
+
+
 @oauth_router.get("/oauth/callback")
 async def oauth_callback(
     request: Request, state: str = "", code: str = "", error: str = "",
@@ -200,6 +269,8 @@ async def oauth_callback(
     outcome = await connect_use_cases.complete_oauth_connection(
         state=state, code=code, error=error, client_factory=lambda: request.app.state.http,
     )
+    if outcome.pick_token:
+        return RedirectResponse(f"/oauth/pick?t={quote(outcome.pick_token)}", status_code=303)
     if outcome.return_redirect:
         return RedirectResponse(outcome.return_redirect, status_code=303)
     if outcome.kind == "invalid":

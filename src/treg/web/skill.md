@@ -487,7 +487,8 @@ customer. Get a one-time consent link for them with
 `POST {BASE}/end-users/<your-customer-id>/connect` and `{"provider": "instagram"}`; add
 `"return_url"` to send them back to your site after consent (its host must first be in the team's
 settings, `PATCH {BASE}/orgs/<id>/settings` with `{"connect_return_hosts": ["app.example.com"]}`).
-Then send `X-Treg-End-User: <your-customer-id>` on a call: it uses only that customer's connection,
+For Facebook Pages (and Instagram through a Page) the customer also picks their Page on treg's page
+before returning. Then send `X-Treg-End-User: <your-customer-id>` on a call: it uses only that customer's connection,
 never the team's. A customer who has not connected that provider gets `end_user_not_connected`
 (404). Over MCP, the header must be set on the MCP connection itself, not passed in a tool call.
 Add `"label": "Acme Corp"` to name them on the dashboard. `GET {BASE}/end-users?q=acme&provider=instagram`

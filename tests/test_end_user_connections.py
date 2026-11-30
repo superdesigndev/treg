@@ -469,3 +469,57 @@ async def test_connect_links_are_rate_limited_per_team(clients: AsyncClient, tre
     assert (await _link(clients, "a")).status_code == 200
     assert (await _link(clients, "b")).status_code == 200
     assert (await _link(clients, "c")).status_code == 429
+
+
+# ---- choosing the account a connection acts on ----------------------------------------------
+async def test_an_end_user_picks_their_facebook_page_before_the_connection_works(
+    clients: AsyncClient, monkeypatch,
+):
+    from test_connections import _meta_test_provider, treg_meta_app  # noqa: F401
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    await _allow_hosts(clients, "app.example.com")
+
+    state = (await _link(clients, "cust_fb", provider="facebook",
+                         return_url="https://app.example.com/done")).json()["state"]
+    cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert cb.status_code == 303 and cb.headers["location"].startswith("/oauth/pick?t=")
+    pick_url = cb.headers["location"]
+    token = pick_url.split("t=", 1)[1]
+
+    waiting = (await clients.get("/end-users?attention=true")).json()["end_users"]
+    assert [e["end_user"] for e in waiting] == ["cust_fb"]  # closed the tab here? the team sees it
+
+    page = await clients.get(pick_url)
+    assert page.status_code == 200 and "Choose your Page" in page.text and "PAGE-DIRECT" in page.text
+    assert "PAGE-TOKEN" not in page.text and "META-TOKEN" not in page.text
+    unpicked = await clients.get("/call/facebook/PAGE-DIRECT/posts?fields=id", headers=_as("cust_fb"))
+    assert unpicked.status_code != 200  # no Page chosen yet: Meta refuses the user token on a Page
+
+    wrong = await clients.post("/oauth/pick", data={"t": token, "resource": "SOMEONE-ELSES-PAGE"})
+    assert wrong.status_code == 200 and "choose one of the listed" in wrong.text
+
+    done = await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})
+    assert done.status_code == 303
+    assert done.headers["location"].startswith("https://app.example.com/done?")
+    assert "treg_connect=connected" in done.headers["location"]
+
+    [secret] = await _end_user_secrets("cust_fb")
+    assert secret.resource_ref == "PAGE-DIRECT"
+    assert secret.health_status == "ok"
+    assert (await clients.get("/end-users?attention=true")).json()["end_users"] == []
+    r = await clients.get("/call/facebook/PAGE-DIRECT/posts?fields=id", headers=_as("cust_fb"))
+    assert r.status_code == 200, r.text
+    assert r.json()["data"][0]["id"] == "PAGE-DIRECT_POST-1"
+
+    again = await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})
+    assert again.status_code == 404  # the token is single use
+    assert (await clients.get("/oauth/pick?t=made-up")).status_code == 404
+
+
+async def test_a_google_connection_needs_no_choice(clients: AsyncClient, treg_google_app):
+    state = (await _link(clients)).json()["state"]
+    cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert cb.status_code == 200 and "pick" not in cb.headers.get("location", "")

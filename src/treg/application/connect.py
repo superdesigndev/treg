@@ -324,6 +324,23 @@ class OAuthCallbackOutcome:
     return_redirect: str = ""
     # The consent came from an end user's connect link: that person has no terminal to return to.
     for_end_user: bool = False
+    # The end user must still choose the account the connection acts on (a Facebook Page): the
+    # browser goes to the picker with this single-use token before anything else.
+    pick_token: str = ""
+
+
+# An end user picks their Page in the same browser visit, right after consent; the choice is
+# reachable only with this token, which the callback hands to that browser alone.
+END_USER_PICK_NS = "end_user_pick"
+END_USER_PICK_TTL_S = 15 * 60
+
+
+def needs_end_user_pick(profile, secret: Secret) -> bool:
+    """Whether calls on this end-user connection cannot work until an account is chosen: the
+    provider derives a per-resource token (Facebook Pages) or requires discovery (Instagram via a
+    Page). A Google site or an ad account is optional: those calls name it themselves."""
+    return bool(profile and (profile.discovery_required or profile.resource_token_path)
+                and not secret.resource_ref)
 
 
 def _outcome(kind: str, pending: PendingOAuth | None) -> OAuthCallbackOutcome:
@@ -695,7 +712,64 @@ async def complete_oauth_connection(
     if reselect is not None:
         await _reselect_after_reconnect(*reselect, org_id=pending.org_id,
                                         client_factory=client_factory, provider=profile)
+    elif pending.end_user_id is not None and needs_end_user_pick(profile, secret):
+        token = crypto.new_token()
+        async with session_maker() as db:
+            # Until the choice is made the connection cannot serve calls: say so where the team
+            # looks (Needs attention), in case the end user closes the tab first.
+            row = await db.get(Secret, secret.id)
+            if row is not None:
+                row.health_status = "setup_required"
+                row.health_detail = f"The end user has not chosen a {profile.resource_label} yet."
+                row.health_checked_at = _utcnow_naive()
+            await ratestore.sweep(db, END_USER_PICK_NS)
+            await ratestore.kv_put(db, END_USER_PICK_NS, token, {
+                "secret_id": secret.id, "org_id": pending.org_id,
+                "provider": pending.provider, "return_url": pending.return_url,
+            }, END_USER_PICK_TTL_S)
+            await db.commit()
+        return OAuthCallbackOutcome("pick", for_end_user=True, pick_token=token)
     return _outcome("connected", pending)
+
+
+async def end_user_pick_choices(*, token: str, client_factory) -> dict:
+    """The accounts the end user behind `token` may choose between, listed live."""
+    async with session_maker() as db:
+        held = await ratestore.kv_get(db, END_USER_PICK_NS, token)
+        await db.commit()
+    if not held:
+        raise ConnectError("unknown_state", "this choice has expired; start the connect again")
+    return await list_connection_resources(
+        secret_id=held["secret_id"], org_id=held["org_id"], client_factory=client_factory)
+
+
+async def end_user_pick(*, token: str, resource_ref: str, client_factory) -> OAuthCallbackOutcome:
+    """Bind the end user's connection to the account they chose, then end the token. Only an
+    account the live listing returns may be chosen."""
+    listing = await end_user_pick_choices(token=token, client_factory=client_factory)
+    match = next((r for r in listing["resources"] if str(r["id"]) == resource_ref), None)
+    if match is None:
+        raise ConnectError("invalid_resource", f"choose one of the listed {listing['resource_plural']}")
+    async with session_maker() as db:
+        held = await ratestore.kv_take(db, END_USER_PICK_NS, token)
+        await db.commit()
+    if not held:
+        raise ConnectError("unknown_state", "this choice has expired; start the connect again")
+    await select_connection_resource(
+        secret_id=held["secret_id"], resource_ref=resource_ref,
+        resource_name=str(match.get("label") or ""), org_id=held["org_id"],
+        client_factory=client_factory)
+    async with session_maker() as db:
+        row = await db.get(Secret, held["secret_id"])
+        if row is not None and row.health_status == "setup_required":
+            row.health_status, row.health_detail = "ok", f"{listing['resource_label']} chosen"
+            row.health_checked_at = _utcnow_naive()
+        await db.commit()
+    if not held.get("return_url"):
+        return OAuthCallbackOutcome("connected", for_end_user=True)
+    return OAuthCallbackOutcome("connected", end_user_rules.return_redirect(
+        held["return_url"], treg_connect="connected", provider=held.get("provider", "")),
+        for_end_user=True)
 
 
 async def _reselect_after_reconnect(

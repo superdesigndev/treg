@@ -276,6 +276,22 @@
         "title": "Body_auth_social_check_auth_social_check_post",
         "type": "object"
       },
+      "Body_oauth_pick_oauth_pick_post": {
+        "properties": {
+          "resource": {
+            "default": "",
+            "title": "Resource",
+            "type": "string"
+          },
+          "t": {
+            "default": "",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "Body_oauth_pick_oauth_pick_post",
+        "type": "object"
+      },
       "BoolIn": {
         "properties": {
           "value": {
@@ -10004,6 +10020,78 @@
           }
         },
         "summary": "Oauth Callback"
+      }
+    },
+    "/oauth/pick": {
+      "get": {
+        "description": "After an end user's consent: choose the account (a Facebook Page) the connection acts on.\nThe single-use token in the address, handed to this browser by the callback, is the only key.",
+        "operationId": "oauth_pick_page_oauth_pick_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "T",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Pick Page"
+      },
+      "post": {
+        "operationId": "oauth_pick_oauth_pick_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_oauth_pick_oauth_pick_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Pick"
       }
     },
     "/oauth/providers": {

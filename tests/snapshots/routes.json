@@ -2807,6 +2807,23 @@
       "GET",
       "HEAD"
     ],
+    "name": "oauth_pick_page",
+    "path": "/oauth/pick"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "oauth_pick",
+    "path": "/oauth/pick"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "oauth_callback",
     "path": "/oauth/callback"
   },
