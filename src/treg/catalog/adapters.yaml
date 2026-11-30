@@ -2783,12 +2783,6 @@ adapters:
     test_identity: {symbol: AAPL}
     out: {bars: "."}
     miss: ". == []"
-  marketstack.eod:
-    accepts: [[symbol]]
-    in:  {symbol: queryParams.symbols}
-    in_expr: {queryParams.symbols: "upper(symbol)", queryParams.limit: limit}
-    out: {bars: data}
-    miss: "data == []"
   tiingo.daily.prices:
     accepts: [[symbol]]
     in:  {symbol: queryParams.ticker}
