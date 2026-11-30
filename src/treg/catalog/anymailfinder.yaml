@@ -34,6 +34,8 @@ endpoints:
         linkedin_url: {type: string, required: false, note: "Use alone, or with a name and company."}
       note: "Supply a LinkedIn URL, or a person name and domain/company_name. A miss answers 200 with email_status=not_found and credits_charged=0. Do not use x-webhook-url for a synchronous answer."
     test_request: {body: {domain: "microsoft.com", full_name: "Satya Nadella"}}
+    # x-webhook-url moves the result, and Anymail Finder's charge, outside the answer treg settles.
+    platform_request: {headers.x-webhook-url: null}
     price:
       value: '1'
       currency: unit
@@ -70,6 +72,8 @@ endpoints:
         decision_maker_category: {type: [array, string], items: {type: string}, required: true, note: "Ordered categories: ceo, engineering, finance, hr, it, logistics, marketing, operations, buyer, sales.", example: ["ceo"]}
       note: "Supply domain or company_name. Only the first category with a valid result is returned; a not_found result costs zero."
     test_request: {body: {domain: "stripe.com", decision_maker_category: ["ceo"]}}
+    # x-webhook-url moves the result, and Anymail Finder's charge, outside the answer treg settles.
+    platform_request: {headers.x-webhook-url: null}
     price:
       value: '2'
       currency: credit
@@ -105,6 +109,8 @@ endpoints:
         email_type: {type: string, required: false, enum: [any, generic, personal], default: any}
       note: "Supply domain or company_name. One credit covers up to 20 returned emails; no emails or a blacklisted result costs zero."
     test_request: {body: {domain: "microsoft.com", email_type: "any"}}
+    # x-webhook-url moves the result, and Anymail Finder's charge, outside the answer treg settles.
+    platform_request: {headers.x-webhook-url: null}
     price:
       value: '1'
       currency: credit
@@ -138,6 +144,8 @@ endpoints:
         email: {type: string, required: true, example: "invalid-address-20261027@example.com"}
       note: "A fresh verification costs 0.2 credit for any verdict; a repeat within 30 days is free."
     test_request: {body: {email: "invalid-address-20261027@example.com"}}
+    # x-webhook-url moves the result, and Anymail Finder's charge, outside the answer treg settles.
+    platform_request: {headers.x-webhook-url: null}
     price:
       value: '0.2'
       currency: unit
