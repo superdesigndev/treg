@@ -4165,6 +4165,35 @@ adapters:
     test_identity: {video_id: "7654036719242726670"}
     out: {comments: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
+  crawl4ai.youtube.search.videos:
+    accepts: [[q]]
+    in: {q: body.query}
+    out: {videos: rows}
+    miss: "coalesce(rows, []) == []"
+  # The edition's language takes a locale (en-US), which the contract's two-letter language is not.
+  crawl4ai.google.serp.news:
+    accepts: [[q]]
+    in: {q: body.query}
+    in_expr: {body.country: "upper(country)", body.limit: limit}
+    max: {limit: 100}
+    out: {results: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the handle or X's numeric user id in one field.
+  crawl4ai.x.user.posts:
+    accepts: [[username], [user_id]]
+    in: {username: body.username, user_id: body.username}
+    test_identity: {username: nasa}
+    out: {posts: rows}
+    miss: "coalesce(rows, []) == []"
+  # The recipe takes the slug or the company page URL in one field.
+  crawl4ai.linkedin.company.profile:
+    accepts: [[linkedin_url], [linkedin_handle]]
+    in: {linkedin_url: body.company, linkedin_handle: body.company}
+    test_identity: {linkedin_handle: microsoft}
+    out: {name: "rows[0].name", description: "rows[0].about", website: "rows[0].website",
+          followers: "rows[0].followers", employees: "rows[0].size", location: "rows[0].headquarters",
+          linkedin_url: "rows[0].url"}
+    miss: "rows[0].name == null"
 
   # BlitzAPI shares these lookup and search contracts. Its other routes need a company LinkedIn
   # URL, a provider-specific cascade, or a result shape that no current contract accepts.
