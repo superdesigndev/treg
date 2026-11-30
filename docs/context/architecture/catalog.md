@@ -349,7 +349,7 @@ billing side:
   must be present (`check_fx`). Reviewed monthly against `reconcile.shared_plan_recovery`.
 - **`kind: treg_trial`**: exactly $0 with `trial_calls_per_team_day` beside it, served on treg's
   free-tier key. At zero the price gives no brake, so the allowance is the congestion control
-  (`_enforce_trial_allowance`, per team per UTC day, successful platform calls with a non-free
+  (`application.call.trial`, per team per UTC day, successful platform calls with a non-free
   catalog cost only, fail-closed). `cost_view` attaches the allowance to every $0 it serves. The
   validator refuses a non-zero trial and a zero with no allowance.
 

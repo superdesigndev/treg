@@ -45,7 +45,7 @@ from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots
+from . import admission, call_errors, keyslots, trial
 from .authorize import authorize_call, return_daily_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
@@ -1562,6 +1562,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         try:
             if request.backpressure is None:
                 request.backpressure = await backpressure_admit(caller.org_id)
+            # Before every reserve path: holdless and allowance reserves take no hold to gate on.
+            await trial.take_place(mk, caller)
             await _platform_reserve(mk, caller, meta=meta, call_ref=call_ref, allow_holdless=True,
                                     allow_allowance=True, mark_in_flight=bool(idem_key))
             request.context.finalization = FinalizationState.OPEN
@@ -1585,6 +1587,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                        _ERROR_RESPONSE_MAX)))
             if exc.kind in _MEMBER_SPEND_REFUSALS:
                 await return_daily_slot(caller, slot_day)
+            await trial.finish_place(mk, keep=False)
             raise
     body = b""
     task_answer: bytes | None = None

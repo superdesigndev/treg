@@ -98,7 +98,7 @@ class Catalog:
     # capped free taste served on treg's own free-tier key. Endpoints whose catalog cost is `free`
     # do not consume it. The allowance lives beside the zero because at $0 the price gives no brake
     # — the cap is the only per-team congestion control, so an entry without one is invalid
-    # (check_fx). application.call.reserve._enforce_trial_allowance reads this.
+    # (check_fx). application.call.trial.take_place reads this.
     trial_pools: dict[str, int] = field(default_factory=dict)
     # provider service -> meter name -> USD per one unit of that meter (fx.yaml `unit_rates_usd`).
     # Providers that bill in a proprietary meter (Semrush API units, Majestic's three pools, Moz's

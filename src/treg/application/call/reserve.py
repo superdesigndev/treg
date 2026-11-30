@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import event, func
+from sqlalchemy import event
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -31,7 +31,7 @@ from ...infra.money_session import money_session
 from ...infra.money_timing import observe_money
 from ...infra.money_trace import mark_money, money_stage
 from ...infra.structured_logging import get_logger
-from ...models import CallRecord, Org, TagBudget
+from ...models import Org, TagBudget
 from . import allowance as allowance_runtime
 from . import idempotency
 from .intake import CallMeta, _NO_META
@@ -116,88 +116,6 @@ async def backpressure_admit(org_id: int):
             "max_in_flight": exc.max_in_flight,
             "retry_after_s": exc.retry_after_s,
         }, retry_after_s=exc.retry_after_s) from None
-
-
-async def _enforce_trial_allowance(caller: Caller, provider: str, endpoint_id: str,
-                                   db: AsyncSession) -> None:
-    """Per-team, per-UTC-day call allowance for TRIAL-POOL providers (fx.yaml `kind: treg_trial`).
-
-    A trial provider is served on treg's own FREE-tier key at a $0 price, so the price gives no
-    brake at all — one looping agent would drain the shared vendor quota for every team at once.
-    The allowance is the brake, and it lives in the same fx entry as the zero (catalog.trial_pools).
-
-    Counted from audit rows: successful (2xx) platform calls whose catalog cost is not `free`.
-    A free discovery call consumes no vendor credit, so it neither checks nor consumes this paid-call
-    allowance. The audit is written fire-and-forget, so the count can lag a call or two under load;
-    for a free trial that slack is acceptable and bounded. Own-key (tier 2) calls never reach this
-    check — a team with its own key is never throttled by the trial it does not use.
-
-    FAIL-CLOSED like the platform cap: the quota being protected is the shared vendor key, and
-    serving blind when the count cannot be read is how the pool dies for everyone.
-
-    The count reads every audit row of the team's day, and a busy team has a large day. A day's
-    count only grows, so a team found at its allowance is remembered in this process until 00:00
-    UTC and refused without counting again; the calls that still count are the few below it. The
-    team is remembered with its creation time, since SQLite gives a deleted team's id to the next
-    one. `used_today` is the count when the team was found at its allowance: a lower bound, as the
-    audit lag already made it."""
-    catalog = catalog_store.load()
-    allowance = catalog.trial_pools.get(provider)
-    if not allowance:
-        return
-    endpoint = catalog.by_id.get(endpoint_id) or {}
-    if (endpoint.get("cost") or {}).get("type") == "free":
-        return
-    paid_endpoint_ids = [
-        ep["id"] for ep in catalog.for_provider(provider)
-        if (ep.get("cost") or {}).get("type") != "free"
-    ]
-    day_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0,
-                                                   tzinfo=None)
-    spent_key = (caller.org_id, caller.org.created_at, provider, day_start.date().isoformat())
-    used = _spent_trials.get(spent_key, 0)
-    if used < allowance:
-        used = await _trial_calls_today(caller, provider, paid_endpoint_ids, day_start, db)
-        if used >= allowance:
-            _remember_spent_trial(spent_key, used)
-    if used >= allowance:
-        raise ReservationFailed("trial_allowance_reached", status_code=429, detail={
-            "error": "trial_allowance_reached", "provider": provider,
-            "allowance_per_day": allowance, "used_today": int(used),
-            "message": (f"this team has used its free {provider} trial for today "
-                        f"(at least {used} of {allowance} calls). It resets at 00:00 UTC — or connect your "
-                        f"own {provider} key for unmetered calls at your plan's limits: "
-                        "treg connections connect"),
-        })
-
-
-_spent_trials: dict[tuple[int, datetime, str, str], int] = {}
-_SPENT_TRIALS_KEPT = 10_000
-
-
-def _remember_spent_trial(key: tuple[int, datetime, str, str], used: int) -> None:
-    if len(_spent_trials) >= _SPENT_TRIALS_KEPT:
-        _spent_trials.clear()
-    for stale in [k for k in _spent_trials if k[3] != key[3]]:
-        del _spent_trials[stale]
-    _spent_trials[key] = used
-
-
-async def _trial_calls_today(caller: Caller, provider: str, paid_endpoint_ids: list[str],
-                             day_start: datetime, db: AsyncSession) -> int:
-    try:
-        return int((await db.execute(
-            select(func.count(CallRecord.id)).where(
-                CallRecord.org_id == caller.org_id,
-                CallRecord.credential_tier == "platform",
-                CallRecord.tool_name.in_(paid_endpoint_ids),  # type: ignore[union-attr]
-                CallRecord.status_code >= 200, CallRecord.status_code < 300,
-                CallRecord.created_at >= day_start))).scalar_one())
-    except Exception as exc:  # cannot verify the pool ⇒ do not drain it
-        raise _limit_check_unavailable("trial_allowance", "trial_allowance_unavailable",
-                                       caller.org_id, exc, subject=f"provider={provider}", detail=(
-            f"cannot verify today's {provider} trial usage right now — retry shortly, or use "
-            "your own key: treg connections connect")) from exc
 
 
 async def _committed_today(org_id: int) -> int:
@@ -825,7 +743,6 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
                     member_id = await _enforce_member_spend_cap(caller, charged, db)
                     # What the hold will take, margin applied, as the day's committed spend counts it.
                     await _enforce_platform_daily_cap(caller, charged, db)
-                    await _enforce_trial_allowance(caller, mk.provider, mk.endpoint_id, db)
                 try:
                     with timing.phase("ledger"):
                         mk.call_id = await ledger.reserve_in_transaction(

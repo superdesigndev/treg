@@ -14,6 +14,7 @@ platform key must never appear in a response, an error, or an audit row.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
@@ -2380,130 +2381,87 @@ async def test_a_trial_call_is_served_keyless_and_charges_NOTHING(clients: Async
     assert await _balance(clients) == before, "a $0 trial call must not move money"
 
 
-async def test_the_trial_allowance_bites_at_the_fx_number(clients: AsyncClient, trial_on,
-                                                          monkeypatch):
-    """Seed today's audit at the allowance (50 for finnhub, from fx.yaml) — the next call must be
-    refused with the connect-your-own-key hint, unbilled. Failed calls are seeded too and must NOT
-    count: a 4xx produced nothing, the same line billability draws."""
-    from treg.models import CallRecord
+async def _trial_used(org_id: int = 1, provider: str = "finnhub") -> int:
+    from treg.domain.governance import trial_usage
+    from treg.timeutil import utcnow_naive
 
     async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        for _ in range(10):  # failures do not consume the allowance
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=502))
+        return await trial_usage.used(db, org_id, provider, utcnow_naive().date().isoformat())
+
+
+async def _seed_trial(used: int, org_id: int = 1, provider: str = "finnhub") -> None:
+    from treg.models import TrialUsage
+    from treg.timeutil import utcnow_naive
+
+    async with session_maker() as db:
+        db.add(TrialUsage(org_id=org_id, provider=provider,
+                          day=utcnow_naive().date().isoformat(), used=used))
         await db.commit()
+
+
+async def test_the_trial_allowance_bites_at_the_fx_number(clients: AsyncClient, trial_on,
+                                                          monkeypatch):
+    """A team at the allowance (50 for finnhub, from fx.yaml) is refused with the
+    connect-your-own-key hint, unbilled, and the refusal takes no place."""
+    await _seed_trial(50)
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     before = await _balance(clients)
     r = await clients.get("/call/finnhub.quote?symbol=AAPL")
     assert r.status_code == 429, r.text
     d = r.json()["detail"]
     assert d["error"] == "trial_allowance_reached" and d["allowance_per_day"] == 50
-    assert "connect" in d["message"]
+    assert d["used_today"] == 50 and "connect" in d["message"]
     assert await _balance(clients) == before
+    assert await _trial_used() == 50
 
 
-async def test_a_team_at_its_trial_allowance_is_refused_without_counting_its_day_again(
-        clients: AsyncClient, trial_on, monkeypatch):
-    from sqlalchemy import event
-    from treg.models import CallRecord
-
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        await db.commit()
+async def test_concurrent_trial_calls_never_exceed_the_allowance(clients: AsyncClient, trial_on,
+                                                                 monkeypatch):
+    """Calls sent together each take a place before any goes upstream: the ones past the
+    allowance are refused, however many are in flight when they arrive."""
+    await _seed_trial(45)
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
-    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 429
-    counts = []
-
-    def capture(conn, cursor, statement, parameters, context, executemany):
-        if "count(callrecord.id)" in statement:
-            counts.append(statement)
-
-    engine = session_maker.kw["bind"].sync_engine
-    event.listen(engine, "before_cursor_execute", capture)
-    try:
-        r = await clients.get("/call/finnhub.quote?symbol=AAPL")
-    finally:
-        event.remove(engine, "before_cursor_execute", capture)
-    assert r.status_code == 429 and r.json()["detail"]["used_today"] == 50
-    assert counts == []
+    responses = await asyncio.gather(
+        *(clients.get("/call/finnhub.quote?symbol=AAPL") for _ in range(14)))
+    assert sorted(r.status_code for r in responses) == [200] * 5 + [429] * 9
+    assert await _trial_used() == 50
 
 
-async def test_a_new_team_on_a_deleted_teams_id_starts_with_its_own_trial(clients: AsyncClient, trial_on):
-    """SQLite gives a deleted team's id to the next team created."""
-    from datetime import datetime
-    from types import SimpleNamespace
+async def test_a_trial_call_the_provider_did_not_answer_2xx_gives_its_place_back(
+        clients: AsyncClient, trial_on, monkeypatch):
+    for status in (429, 502):
+        monkeypatch.setattr(call_service, "relay", _fake_relay(status, b'{"error": "x"}'))
+        assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == status
+    assert await _trial_used() == 0
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
+    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
+    assert await _trial_used() == 1
 
-    from sqlalchemy import delete
-    from treg.application.call import reserve as call_reserve
+
+async def test_a_trial_call_refused_after_its_place_gives_it_back(clients: AsyncClient, trial_on,
+                                                                  monkeypatch):
+    """A reserve refusal after the place was taken (here the platform daily cap) returns it."""
     from treg.application.call.types import ReservationFailed
-    from treg.models import CallRecord
 
-    old = SimpleNamespace(org_id=1, org=SimpleNamespace(created_at=datetime(2026, 1, 1)))
-    new = SimpleNamespace(org_id=1, org=SimpleNamespace(created_at=datetime(2026, 1, 2)))
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        await db.commit()
-        with pytest.raises(ReservationFailed):
-            await call_reserve._enforce_trial_allowance(old, "finnhub", "finnhub.quote", db)
-        await db.execute(delete(CallRecord).where(CallRecord.org_id == 1))
-        await db.commit()
-        await call_reserve._enforce_trial_allowance(new, "finnhub", "finnhub.quote", db)
+    async def _refuse(*_args, **_kwargs):
+        raise ReservationFailed("platform_daily_cap_reached", status_code=429, detail={
+            "error": "platform_daily_cap_reached", "message": "cap"})
 
-
-async def test_failures_alone_never_exhaust_a_trial(clients: AsyncClient, trial_on, monkeypatch):
-    from treg.models import CallRecord
-
-    async with session_maker() as db:
-        for _ in range(60):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=429))
-        await db.commit()
-    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
-    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
-
-
-async def test_own_key_history_never_consumes_a_later_platform_trial(
-        clients: AsyncClient, trial_on, monkeypatch):
-    from treg.models import CallRecord
-
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(
-                org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                method="GET", path="/quote", status_code=200,
-                credential_tier="credential",
-            ))
-        await db.commit()
-    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
-    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
+    monkeypatch.setattr(call_service, "_platform_reserve", _refuse)
+    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 429
+    assert await _trial_used() == 0
 
 
 async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, trial_on, monkeypatch):
     """The allowance is per TEAM. Another org's fifty calls must not touch this org's pool — the
     multi-tenancy assertion, and the one failure here that would be unfair rather than merely
     wrong."""
-    from treg.models import CallRecord
-
     other = await clients.post("/orgs", json={"name": "another-trial-team"})
     assert other.status_code == 200, other.text
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=other.json()["org_id"], user_email="other@example.com",
-                              tool_name="finnhub.quote", method="GET", path="/quote",
-                              status_code=200, credential_tier="platform"))
-        await db.commit()
+    await _seed_trial(50, org_id=other.json()["org_id"])
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
+    assert await _trial_used() == 1
 
 
 # ---- X: the catalog price and the metered price are the same number ----------------------------
