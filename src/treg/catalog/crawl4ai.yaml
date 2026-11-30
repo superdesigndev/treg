@@ -465,21 +465,21 @@ endpoints:
       body:
         domain: {type: string, required: true, note: "the site's host; a leading https:// is dropped, www and the bare host are one site", example: docs.crawl4ai.com}
         mode: {type: string, required: false, enum: [fast, full], default: fast, note: "full adds the Wayback Machine, up to 20 s more"}
-        max_urls: {type: integer, required: false, default: 5000, max: 50000}
+        max_urls: {type: integer, required: false, default: 100, max: 100, note: "the most rows returned; a site with more is cut at this many: narrow it with include"}
         include: {type: string, required: false, note: "keep only matching URLs: a path prefix (/docs) or a glob with * over the path"}
         include_subdomains: {type: boolean, required: false, default: false}
     test_request: {body: {domain: docs.crawl4ai.com, max_urls: 5}}
     cost:
       type: per_success
-      value: 0.15
+      value: 0.95
       currency: credit
       per: 1
-      unit: page
+      unit: call
       source: observed
       source_url: https://crawl4ai.com/llms.txt
-      checked: '2026-10-11'
+      checked: '2026-11-30'
       confidence: verified
-      note: "1 unit for the call plus each page the scan reads (robots.txt, the home page, each sitemap, each index reply) at treg's scrape price; most scans read 4 to 26 pages. A repeat within 7 days is served from cache for the call's unit only. The hold is one page; the x-c4-cost header settles the actual charge (0.500 observed 2026-10-11 for a 5-URL scan)."
+      note: "treg's account price: 0.95 credits a call whatever pages the scan read, a repeat served from cache included; a reply with no rows, a refused input and a failed scan are free. The x-c4-cost header settles the actual charge."
     verified: '2026-10-11'
     added: '2026-10-11'
     docs_url: https://crawl4ai.com/llms.txt
