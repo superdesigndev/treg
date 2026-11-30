@@ -4841,7 +4841,7 @@ endpoints:
     test_request:
       body:
         video: dQw4w9WgXcQ
-    verified: '2026-10-11'
+    verified: '2026-11-30'
     example_response: examples/crawl4ai.youtube.video.detail.json
     added: '2026-10-11'
   - id: crawl4ai.zillow.property.detail
