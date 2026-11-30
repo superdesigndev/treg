@@ -1,0 +1,73 @@
+provider: oppora
+source:
+  docs: https://oppora.ai/docs/api
+  curated: '2026-11-29'
+limits: "Per key, per plan: Free 30 req/min and 1,000 req/day, Pro 300 req/min and 50,000 req/day, Max 1,500 req/min and 250,000 req/day. Over a limit: HTTP 429 with Retry-After."
+pricing_url: https://oppora.ai/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://oppora.ai/docs/api', checked: '2026-11-29', confidence: documented}
+endpoints:
+  - id: oppora.people.email.find
+    added: '2026-11-29'
+    domain: contacts
+    capability: people.email.find
+    platform: people
+    scope: any_account
+    method: POST
+    path: /email/search
+    name: "Find a work email from name and company domain"
+    summary: "Find a person's work email from their name and company domain, optionally their LinkedIn profile; returns the email and its status (valid or risky)"
+    input:
+      bodyType: json
+      body:
+        first_name: {type: string, required: false, note: "with last_name, or send full_name instead", example: "Patrick"}
+        last_name: {type: string, required: false, note: "with first_name", example: "Collison"}
+        full_name: {type: string, required: false, note: "instead of first_name + last_name", example: "Patrick Collison"}
+        domain: {type: string, required: true, note: "the company's website domain", example: "stripe.com"}
+        linkedin_url: {type: string, required: false, note: "the person's LinkedIn profile URL, to sharpen the match", example: "https://www.linkedin.com/in/patrickcollison"}
+      note: "Send first_name + last_name or full_name, plus domain. The search can take up to about 90 seconds. An Idempotency-Key header makes a retry return the first answer without a second charge."
+    test_request:
+      body: {full_name: "Patrick Collison", domain: "stripe.com"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "charged only when an email is found (status valid or risky); no email found is free"}
+    settle: {reported: {path: response.credit_charged, unit: credit}}
+    miss: {when: {path: response.email, op: empty}}
+    docs_url: https://oppora.ai/docs/api#tag/contact-single/post/email/search
+
+  - id: oppora.people.email.verify
+    added: '2026-11-29'
+    domain: contacts
+    capability: people.email.verify
+    platform: people
+    scope: any_account
+    method: POST
+    path: /email/verify
+    name: "Verify an email, with optional catch-all check"
+    summary: "Check an email address is deliverable; advanced mode adds a deep check that resolves catch-all and unknown results"
+    input:
+      bodyType: json
+      body:
+        email: {type: string, required: true, note: "the address to verify", example: "info@oppora.ai"}
+        mode: {type: string, required: false, enum: [standard, advanced], default: standard, note: "advanced adds a deep catch-all check when the standard result is risky or unknown", example: "standard"}
+      note: "Answers with status (for example valid, invalid, risky, unknown) and credit_charged. An Idempotency-Key header makes a retry return the first answer without a second charge."
+    test_request:
+      body: {email: "info@oppora.ai", mode: "standard"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit for a fresh check, 0 when the result is cached; advanced adds 1 more when the standard result is risky or unknown, so at most 2"}
+    settle: {reported: {path: response.credit_charged, unit: credit}}
+    docs_url: https://oppora.ai/docs/api#tag/contact-single/post/email/verify
+
+  - id: oppora.account.usage
+    added: '2026-11-29'
+    kind: utility
+    domain: contacts
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /credits
+    name: "Credit balance"
+    summary: "Remaining data credits (email find and verify draw from these) and phone credits for the calling key"
+    input:
+      note: "No parameters."
+    test_request: {}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://oppora.ai/docs/api#tag/account/get/credits

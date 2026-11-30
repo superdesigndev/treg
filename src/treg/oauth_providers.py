@@ -1906,6 +1906,32 @@ MILLIONVERIFIER = OAuthProvider(
     token_reject_field="error",
 )
 
+OPPORA = OAuthProvider(
+    service="oppora",
+    display_name="Oppora",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Oppora API key (opp_live_...)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.oppora.ai/integrations?tab=oppora-api",
+    setup_action_label="Get your Oppora API key",
+    setup_steps=(
+        "Sign in to Oppora; every plan, including Free, can create an API key.",
+        "Open Integrations, then the Oppora API tab, and create a key.",
+        "Copy the key (it starts with opp_live_) and paste it here.",
+    ),
+    setup_note=("Finding an email costs 1 credit only when one is found; verifying costs 1 credit for a "
+                "fresh check (catch-all mode up to 2). The account check is free."),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find work emails from a name and company domain, and verify emails, including catch-all.",
+    base_url="https://api.oppora.ai/api/v1/public",
+    docs_url="https://oppora.ai/docs/api",
+    probe_path="/me",  # free; an invalid key gets a 401 here
+)
+
 BOUNCEBAN = OAuthProvider(
     service="bounceban",
     display_name="BounceBan",
@@ -4635,7 +4661,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # API-key providers
         ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
-        TRYKITT, CONTACTOUT, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        TRYKITT, CONTACTOUT, MILLIONVERIFIER, ORBISEARCH, OPPORA, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
