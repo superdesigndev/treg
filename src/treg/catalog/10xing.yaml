@@ -16,7 +16,7 @@ endpoints:
     method: POST
     path: /v1/x-to-linkedin
     name: Find a LinkedIn profile from an X account
-    summary: 'X handle or profile URL to a corroborated LinkedIn profile, evidence, and confidence score'
+    summary: 'Find a corroborated LinkedIn profile from an X handle or profile URL, with evidence and confidence'
     docs_url: https://10x.ing/x-to-linkedin/api.md
     input:
       body:
@@ -47,5 +47,5 @@ endpoints:
     expect: {json_path: found, equals: true, misses: [false]}
     verified: '2026-11-28'
     example_response: examples/10xing.x.user.linkedin.json
-    added: '2026-11-28'
+    added: '2026-11-30'
     note: 'Confidence is a heuristic score, not a probability. Provider errors return 502, not a miss. Bearer key required. No invitation sending or browser session.'

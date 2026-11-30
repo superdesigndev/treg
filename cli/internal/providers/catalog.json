@@ -1,6 +1,16 @@
 {
- "version": 28,
+ "version": 29,
  "providers": [
+  {
+   "provider": "10X.ing",
+   "tokens": [
+    "TENXING"
+   ],
+   "base_url": "https://10x.ing",
+   "auth": {
+    "shape": "bearer"
+   }
+  },
   {
    "provider": "Google Ads",
    "tokens": [],
