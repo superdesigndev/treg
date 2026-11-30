@@ -19,6 +19,8 @@ from ...config import get_settings
 TTL_SECONDS = 7 * 24 * 3600
 BOOTSTRAP_TTL_SECONDS = 7 * 24 * 3600
 COOKIE = "treg_session"
+# Ephemeral namespace of signed-out session jtis, each kept until that cookie would have expired.
+REVOKED_SESSION_NS = "session_revoked"
 SESSION_AUDIENCE = "session"
 IDENTITY_AUDIENCE = "identity"
 BOOTSTRAP_SCOPE = "bootstrap"
@@ -62,6 +64,7 @@ def _make(
     key_generation: int | None = None,
     scope: str | None = None,
     sso_org_id: int | None = None,
+    jti: str | None = None,
 ) -> str:
     # `tv` binds the token to the user's current token_version; bumping that row invalidates every
     # token minted at an older version. Callers pass user.token_version.
@@ -84,6 +87,8 @@ def _make(
         claims["scp"] = scope
     if sso_org_id is not None:
         claims["sso_org_id"] = sso_org_id
+    if jti is not None:
+        claims["jti"] = jti
     raw = json.dumps(claims, separators=(",", ":")).encode()
     sig = hmac.new(_key(), raw, hashlib.sha256).digest()
     return f"{_b64(raw)}.{_b64(sig)}"
@@ -93,10 +98,12 @@ def make_session(
     user_id: int, ttl: int = TTL_SECONDS, token_version: int = 0,
     *, sso_org_id: int | None = None,
 ) -> str:
-    """Mint a time-bounded browser credential that bearer paths always reject."""
+    """Mint a time-bounded browser credential that bearer paths always reject. Its random ``jti``
+    names this one session, so signing out can revoke it without touching the user's other sessions
+    or keys."""
     return _make(
         user_id, audience=SESSION_AUDIENCE, ttl=ttl, token_version=token_version,
-        sso_org_id=sso_org_id,
+        sso_org_id=sso_org_id, jti=_secrets.token_urlsafe(16),
     )
 
 
@@ -143,6 +150,8 @@ def _read_claims(token: str) -> dict | None:
             out["scope"] = str(data["scp"])
         if data.get("sso_org_id") is not None:
             out["sso_org_id"] = int(data["sso_org_id"])
+        if data.get("jti"):
+            out["jti"] = str(data["jti"])
         return out
     except Exception:  # noqa: BLE001 — any malformed credential is simply invalid
         return None
