@@ -1,6 +1,6 @@
 # The AI SEO playbook (2026), with Claude Code
 
-Twelve steps for a marketer who does not know where to start. Each step is a prompt to type, what comes back, what to check and what to do next. Steps 1 to 9 and 12 were typed as written into Claude Code in November 2026; steps 10 and 11 are method. The page: {BASE}/ai-seo
+Twelve steps for a marketer who does not know where to start. Each step is a prompt to type, what comes back, what to check and what to do next. Every step was typed as written into Claude Code in November 2026. The page: {BASE}/ai-seo
 
 ## How do you do SEO with Claude Code?
 
@@ -357,7 +357,7 @@ You decide: Which links to add. A few that help a reader, not a link in every pa
 
 ## How do I publish safely and check that Google indexed it?
 
-Step 10 · Publish · Method
+Step 10 · Publish · Run 30 Nov · $0
 
 Symptom: You are afraid an agent will change the live site, or the new page never shows up in Google.
 
@@ -373,7 +373,7 @@ draft.md. List any placeholder text, example.com links or buttons that go nowher
 nothing.
 ```
 
-You get: A yes or no on indexing, with Google’s reason, and a check that what is live is what you approved. We have not run this step ourselves.
+You get: A yes or no on indexing, with Google’s reason, and a check that what is live is what you approved. Ours took two minutes, on a page we had published eleven days before.
 
 Check:
 
@@ -393,7 +393,7 @@ You decide: When it goes live, and what the agent may touch.
 
 ## What should I do every week?
 
-Step 11 · Weekly · Method
+Step 11 · Weekly · Run 30 Nov · $0
 
 Symptom: You change ten things at once, then cannot say which one worked.
 
@@ -408,12 +408,14 @@ worse or no change. Then pull striking.csv again and name the one page to work o
 week. Once a month, ask the ten questions in ai-answers.md again and show what changed.
 ```
 
-You get: One line per past change, and one page to work on. We have not run this step ourselves.
+You get: One line per past change, and one page to work on. Ours took three minutes, over six changes from October.
 
 Check:
 
 - 28 days is our choice. Practitioners wait from one week to two months, and during a Google update the numbers move on their own.
 - One change a week on one page. Then the log means something.
+- A verdict against the whole site, not only the page. Ours: a page that held steady while the site grew had lost ground.
+- New pages have no before. Note their first 28 days and compare the next 28.
 - Sales and signups per landing page, not impressions. Impressions at position 60 are not progress, and Google’s own advice for AI search is to measure what visitors do.
 - Ask new customers how they found you, with “an AI assistant” as one of the answers. No report shows it.
 - If nothing moves after the page work is done, the gap is reputation: other sites that mention you. Step 12 is where that starts.
@@ -493,6 +495,7 @@ Rule: Search Console first. Pay only for data about sites that are not yours.
 | Run | Date | What came back | Metered on treg.to |
 |---|---|---|---|
 | Steps 1 to 9, each printed prompt typed as written, in order, in one empty folder (9 prompts, 40 minutes) | 27 Nov | baseline.md, striking.csv, audit.md, a 292-keyword file, gaps.csv, 30 ChatGPT answers, brief.md, draft.md, refresh.md, links.md | $0.42 |
+| Steps 10 and 11, in a new folder: a page published 19 Nov, three planned links, and seven real changes from our log | 30 Nov | Index, sitemap, link and match checks; a verdict per change and one page for the week | $0 |
 | Three more prompts in the same folder: four extra audit checks, the brand check, and step 12 | 30 Nov | Extra checks in audit.md, three brand answers, mentions.md with three draft pitches | $0.01 |
 | One open-source skill’s keyword grouping, on 12 keywords, on two providers | 26 Nov | On the first provider the result links were redirects and nothing grouped. On the second, 11 groups | $0.03 |
 

@@ -60,8 +60,7 @@ async def test_every_step_has_a_prompt_and_the_diagnostic_points_at_real_steps(c
             assert ch in steps, ch
     # A step we have not run says so in its badge; the others carry the run date.
     badges = dict(re.findall(r'id="(ch\d+)" data-ch="\d+">\s*<div class="ch-k">.*?<span class="badge[^"]*">(.*?)</span>', page, re.S))
-    assert all(badges[f"ch{n}"] == "Method" for n in (10, 11))
-    assert all(badges[f"ch{n}"].startswith("Run ") for n in (*range(1, 10), 12))
+    assert all(badges[f"ch{n}"].startswith("Run ") for n in range(1, 13))
 
 
 async def test_page_is_linked_and_listed(clients: AsyncClient):
