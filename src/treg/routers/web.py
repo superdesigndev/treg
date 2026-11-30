@@ -606,7 +606,8 @@ _pub = catalog_store.browsable
 
 
 def _catalog_census() -> tuple[int, int]:
-    """(browse-surface endpoint count, platform count): the two numbers the agent pages state."""
+    """(browse-surface endpoint count, platform count). The agent pages state the platform count;
+    their endpoint count is `catalog_store.headline_counts`, the same one the front door quotes."""
     cat = catalog_store.load()
     browse = [e for e in cat.endpoints if _pub(e)]
     return len(browse), len({e["platform"] for e in browse})
@@ -784,8 +785,9 @@ async def agents_hub():
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     def _blurb(defn: str) -> str:
         # The card answers "which client, and does it install as a plugin or an MCP server" — the
         # definition's opening clause. The counts already live on the meta line.
@@ -850,8 +852,9 @@ async def agent_page(request: Request, agent: str):
     spec = agent_pages.AGENTS[agent]
     cat = catalog_store.load()
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     name = spec["name"]
     title = spec["title"].format(n=n, p=p)
     desc = _serp_desc(spec["description"].format(n=n, p=p))
@@ -1055,7 +1058,7 @@ async def agent_page(request: Request, agent: str):
         'treg.to; <b>free</b> means the job runs on an account you already own and is never metered. Where '
         f'several providers do one job, {_esc_html(name)} sees them side by side and choosing is yours.</p>'
         f'<div class="cards">{"".join(cards)}</div>'
-        f'<p style="margin-top:20px"><a href="/catalog">Browse all {n} endpoints &rarr;</a> &middot; '
+        f'<p style="margin-top:20px"><a href="/catalog">Browse the catalog &rarr;</a> &middot; '
         f'<a href="/use-cases">read the job guides &rarr;</a></p></div></section>'
 
         # The workflows: several jobs from the menu chained into one prompt, each with a receipt from

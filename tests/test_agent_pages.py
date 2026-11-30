@@ -339,13 +339,29 @@ def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch):
 
 
 def test_agent_titles_fit_a_search_result():
-    """A title past ~65 characters is cut in the result page; the census count is formatted in,
+    """A title past ~65 characters is cut in the result page; the catalog's size is formatted in,
     so check with today's numbers."""
     from treg.routers.web import _catalog_census
-    n_eps, n_plats = _catalog_census()
+    n = catalog_store.headline_counts(catalog_store.load())[0]
     for agent, spec in agent_pages.AGENTS.items():
-        title = spec["title"].format(n=f"{n_eps:,}", p=str(n_plats))
+        title = spec["title"].format(n=n, p=str(_catalog_census()[1]))
         assert len(title) <= 65, (agent, len(title), title)
+
+
+async def test_agent_pages_quote_the_front_door_count(clients: AsyncClient):
+    """The agent pages once stated the browse count while the front door stated the headline, so
+    the site gave two sizes for one catalog and an assistant quoted either."""
+    n = catalog_store.headline_counts(catalog_store.load())[0]
+    exact = f"{_exact_browse_count():,}"
+    for path in ("/agents", "/agents/claude-code", "/agents/claude-code.md"):
+        r = await clients.get(path)
+        assert r.status_code == 200, path
+        assert n in r.text and exact not in r.text, path
+
+
+def _exact_browse_count() -> int:
+    from treg.routers.web import _catalog_census
+    return _catalog_census()[0]
 
 
 async def test_a_focused_page_keeps_every_category_anchor(clients: AsyncClient):
