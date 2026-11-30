@@ -10,6 +10,7 @@ sources:
   - src/treg/api.py
   - src/treg/bootstrap_handlers.py
   - src/treg/bootstrap_http.py
+  - tests/test_csp_report_only.py
   - src/treg/call_surface.py
   - src/treg/caller_metadata.py
   - src/treg/client_identity.py
@@ -421,7 +422,13 @@ allow-lists and the OAuth token-audience set (old grants keep their audience for
 retire the legacy host.
 
 **Security headers**: `_SecurityHeadersMiddleware` uses `setdefault`, so the `/call` proxy's
-stricter CSP wins. An oversized all-digit id is a 404, not a 500; malformed URLs are 422/400.
+stricter CSP wins. An HTML answer that carries no CSP of its own gets
+`Content-Security-Policy-Report-Only` (`_CSP_SOURCES`): browsers report what the policy would block
+and block nothing. Where `posthog_key` is set, reports go to PostHog's CSP endpoint on the browser
+analytics host, sampled at `csp_report_sample_rate`. The policy lists no `'unsafe-inline'` or
+`'unsafe-eval'` for scripts, so inline scripts, inline event handlers and `eval` are reported; they
+have to move to files, nonces or hashes before the policy can be enforced. A new third-party script,
+style, font, frame or connection origin goes into `_CSP_SOURCES` with the code that loads it. An oversized all-digit id is a 404, not a 500; malformed URLs are 422/400.
 `auth_logout` rejects a cross-site `Origin`; `_same_origin` is the shared CSRF check for every
 cookie-authenticated mutation.
 

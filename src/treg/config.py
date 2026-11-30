@@ -1285,6 +1285,10 @@ class Settings(BaseSettings):
     # script keep `posthog_host`; nothing blocks them. Empty = browsers use `posthog_host`.
     posthog_browser_host: str = ""
 
+    # Share of browser Content-Security-Policy violation reports sent to PostHog's CSP endpoint
+    # (`sample_rate`); each report is an ingested event. Reports go only where `posthog_key` is set.
+    csp_report_sample_rate: float = Field(default=0.05, ge=0, le=1, allow_inf_nan=False)
+
     @property
     def posthog_page_host(self) -> str:
         return (self.posthog_browser_host or self.posthog_host).rstrip("/")
