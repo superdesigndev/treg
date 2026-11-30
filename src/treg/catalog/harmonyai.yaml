@@ -9,12 +9,12 @@ pricing_url: https://harmony.ai/pricing
 
 proposed_capabilities:
   account.contacts: "Read the contacts saved in your own account"
-  account.workflows.list: "List the workflows in your own account"
+  account.workflows.list: "List the AI voice agent workflows in your own account"
   account.contacts.detail: "Get one contact saved in your own account"
-  account.contacts.calls: "List the calls made with one contact in your own account"
-  account.calls.detail: "Get one call from your own account, with its outcome and summary"
-  account.calls.transcript: "Get the transcript of a call from your own account"
-  account.calls.recording: "Get a download link for a call recording from your own account"
+  account.contacts.calls: "List the AI voice agent phone calls with one contact in your own account"
+  account.calls.detail: "Get one AI voice agent phone call from your own account, with its outcome and summary"
+  account.calls.transcript: "Get the transcript of an AI voice agent phone call from your own account"
+  account.calls.recording: "Get a download link for an AI voice agent phone call recording from your own account"
 
 defaults:
   provenance: {source: observed, source_url: 'https://harmony.ai/pricing', checked: '2026-11-30', confidence: verified}
@@ -43,7 +43,7 @@ endpoints:
     method: GET
     path: /workflows
     name: "List workflows"
-    summary: "List the Account's Voice agent workflows, with each one's name, status and Voice agent"
+    summary: "List the Account's AI Voice agent workflows, with each one's name, status and Voice agent"
     note: "Pass a workflow's `id` as `assignedWorkflowId` to List and search contacts to get its contacts; `parentRefId` is its Voice agent's ID."
     input:
       queryParams:
@@ -61,7 +61,7 @@ endpoints:
     method: GET
     path: /contacts
     name: "List and search contacts"
-    summary: "Search the Account's contacts by name or phone, with each one's status and call times"
+    summary: "Search the contacts your AI Voice agents call, by name or phone number, with each one's status and call times"
     input:
       queryParams:
         searchTerm: {type: string, required: false, minLength: 1, maxLength: 100, note: "matches the start of a first or last name, or digits of the phone number; does not match external ID", example: "Dana"}
@@ -118,8 +118,8 @@ endpoints:
     scope: own_account
     method: GET
     path: /contacts/source/{sourceKind}/external-id/{externalId}/calls
-    name: "List a contact's calls"
-    summary: "List the Voice agent calls with one contact, by its source-system ID, oldest first, with each call's outcome and duration"
+    name: "List a contact's phone calls"
+    summary: "List the AI Voice agent phone calls with one contact, by its source-system ID, oldest first, with each call's outcome and duration"
     note: "Takes the contact's source-system ID: for a contact known by Harmony ID, read `externalId` and `sourceKind` from Get a contact first."
     input:
       pathParams:
@@ -139,8 +139,8 @@ endpoints:
     scope: own_account
     method: GET
     path: /calls/{id}
-    name: "Get a call"
-    summary: "Get one ended Voice agent call by its Harmony ID, with its outcome, duration, collected fields and summary"
+    name: "Get a phone call"
+    summary: "Get one ended AI Voice agent phone call by its Harmony ID, with its outcome, duration, collected fields and summary"
     input:
       pathParams:
         id: {type: string, required: true, note: "Harmony's call ID (UUID), from a contact's call list", example: "0196f0a3-1d2e-7f40-8a5b-6c7d8e9f0a1b"}
@@ -155,8 +155,8 @@ endpoints:
     scope: own_account
     method: GET
     path: /calls/{id}/transcript
-    name: "Get a call transcript"
-    summary: "Get a call's transcript: each utterance with its speaker, in conversation order"
+    name: "Get a phone call transcript"
+    summary: "Get an AI Voice agent phone call's transcript: each utterance with its speaker, in conversation order"
     input:
       pathParams:
         id: {type: string, required: true, note: "Harmony's call ID (UUID)", example: "0196f0a3-1d2e-7f40-8a5b-6c7d8e9f0a1b"}
@@ -173,8 +173,8 @@ endpoints:
     scope: own_account
     method: GET
     path: /calls/{id}/recording
-    name: "Get a call recording link"
-    summary: "Get a short-lived link that downloads a call's audio recording"
+    name: "Get a phone call recording link"
+    summary: "Get a short-lived link that downloads an AI Voice agent phone call's audio recording"
     note: "The answer carries `expiresAt`: download before it, or request a new link."
     input:
       pathParams:
