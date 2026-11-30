@@ -118,7 +118,8 @@ async def create_secret(
 async def list_secrets(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
-    rows = (await db.execute(select(Secret).where(Secret.org_id == caller.org_id))).scalars().all()
+    rows = (await db.execute(select(Secret).where(
+        Secret.org_id == caller.org_id, Secret.end_user_id.is_(None)))).scalars().all()
     visible = await _visible_secret_ids(caller, db)
     if visible is not None:  # tool-restricted member: only the keys wired into their allowed tools
         rows = [s for s in rows if s.id in visible]

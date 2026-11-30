@@ -340,7 +340,7 @@ async def _marketplace_secret(
     NAMED exactly for it (`treg secret add tikhub …`). Newest wins — a reconnect supersedes."""
     if methods:
         tagged_rows = (await db.execute(
-            select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
+            select(Secret).where(Secret.org_id == org_id, Secret.provider == service, Secret.end_user_id.is_(None))
             .order_by(Secret.id.desc())
         )).scalars().all()
         # Rows are newest first. Preserve the first row for each method; assigning every row into
@@ -353,13 +353,13 @@ async def _marketplace_secret(
                 return by_method[method]
         return None
     tagged = (await db.execute(
-        select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
+        select(Secret).where(Secret.org_id == org_id, Secret.provider == service, Secret.end_user_id.is_(None))
         .order_by(Secret.id.desc())
     )).scalars().first()
     if tagged is not None:
         return tagged
     return (await db.execute(
-        select(Secret).where(Secret.org_id == org_id, Secret.name == service)
+        select(Secret).where(Secret.org_id == org_id, Secret.name == service, Secret.end_user_id.is_(None))
         .order_by(Secret.id.desc())
     )).scalars().first()
 
@@ -2340,7 +2340,7 @@ async def _provider_tool_grant(
     """
     tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
     secrets = (await db.execute(select(Secret).where(
-        Secret.org_id == caller.org_id, Secret.provider == service,
+        Secret.org_id == caller.org_id, Secret.provider == service, Secret.end_user_id.is_(None),
     ))).scalars().all()
     secrets_by_id = {secret.id: secret for secret in secrets}
     provider = oauth_providers.get(service)

@@ -134,7 +134,7 @@ async def gc_stale_pending_oauth(db: AsyncSession, org_id: int) -> int:
 
 async def run_all(db: AsyncSession, client: httpx.AsyncClient, org_id: int | None = None) -> dict:
     now = utcnow_naive()
-    secret_q, tool_q = select(Secret), select(Tool)
+    secret_q, tool_q = select(Secret).where(Secret.end_user_id.is_(None)), select(Tool)
     if org_id is not None:  # scope the run to one org (the caller's) — no cross-tenant leakage
         secret_q = secret_q.where(Secret.org_id == org_id)
         tool_q = tool_q.where(Tool.org_id == org_id)

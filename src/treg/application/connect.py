@@ -43,7 +43,7 @@ async def _free_connection_name(base: str, org_id: int, db: AsyncSession) -> str
     taken = set((await db.execute(
         select(Tool.name).where(Tool.org_id == org_id)
     )).scalars().all()) | set((await db.execute(
-        select(Secret.name).where(Secret.org_id == org_id)
+        select(Secret.name).where(Secret.org_id == org_id, Secret.end_user_id.is_(None))
     )).scalars().all())
     if base not in taken:
         return base
@@ -411,7 +411,7 @@ async def start_oauth_connection(
         replaces_id = None
         if connection_id is not None:
             target = (await db.execute(select(Secret).where(
-                Secret.id == connection_id, Secret.org_id == org_id
+                Secret.id == connection_id, Secret.org_id == org_id, Secret.end_user_id.is_(None),
             ))).scalars().first()
             if target is None:
                 raise ConnectError("unknown_connection", "unknown connection")
@@ -734,7 +734,7 @@ async def connect_with_pasted_secret(
     sealed = await credential_cipher.seal(token, org_id=org_id)
     async with session_maker() as db:
         secret = (await db.execute(
-            select(Secret).where(Secret.org_id == org_id, Secret.provider == provider.service)
+            select(Secret).where(Secret.org_id == org_id, Secret.provider == provider.service, Secret.end_user_id.is_(None))
         )).scalars().first()
         if secret is None:
             secret = Secret(
@@ -837,6 +837,7 @@ async def list_connections(*, org_id: int) -> list[dict]:
             await db.execute(
                 select(Secret).where(
                     Secret.org_id == org_id,
+                    Secret.end_user_id.is_(None),
                     # A connection is "something a registry connect produced", NOT "an oauth blob".
                     # Bring-your-own-token providers (Slack) store a plain string with kind "env".
                     or_(Secret.kind == "oauth", Secret.provider != ""),
@@ -1295,7 +1296,7 @@ async def supply_extra_credential(
 
         name = f"{provider.service}-{provider.extra_credential_name}"
         extra = (await db.execute(
-            select(Secret).where(Secret.org_id == org_id, Secret.name == name)
+            select(Secret).where(Secret.org_id == org_id, Secret.name == name, Secret.end_user_id.is_(None))
         )).scalars().first()
         if extra is None:
             extra = Secret(org_id=org_id, name=name, owner=owner, kind="env", value=sealed)
@@ -1465,7 +1466,8 @@ async def run_connection_health(
 
 async def list_connection_health(*, org_id: int, visible_ids_for) -> list[dict]:
     async with session_maker() as db:
-        rows = (await db.execute(select(Secret).where(Secret.org_id == org_id))).scalars().all()
+        rows = (await db.execute(select(Secret).where(
+            Secret.org_id == org_id, Secret.end_user_id.is_(None)))).scalars().all()
         visible = await visible_ids_for(db)
         if visible is not None:  # same visibility rule as /secrets — health mustn't leak hidden keys
             rows = [s for s in rows if s.id in visible]
