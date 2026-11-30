@@ -369,6 +369,9 @@ async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overf
     monkeypatch.setattr(call_service, "relay", _fake_relay(400, b'{"detail":"bad id"}'))
     assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 400
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b"out"))
+    # The own key's own answer; its fallback child is an ordinary call on treg's key.
+    monkeypatch.setenv("TREG_OWN_KEY_FALLBACK", "false")
+    get_settings.cache_clear()
     await clients.post("/secrets", json={"name": "tikhub", "value": "MKKEY"})  # tier 2
     assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 402
     assert seen == []

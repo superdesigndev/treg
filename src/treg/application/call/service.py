@@ -9,7 +9,7 @@ import logging
 import time
 import uuid
 from types import SimpleNamespace
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
 
@@ -578,6 +578,89 @@ def _own_key_credit_answer(mk, response: UpstreamResponse, body: bytes) -> tuple
     signal = capacity_signatures.classify(
         mk.provider, response.status, httpx.Headers(response.raw_headers), text[:4096])
     return signal is not None and signal.kind == "balance", text
+
+
+OWN_KEY_FALLBACK_STATUSES = frozenset({401, 402, 403, 429})
+
+
+def _own_key_account_out(mk, response: UpstreamResponse, body: bytes) -> bool:
+    """An own-key error the capacity signature table reads as the team's account out of money or
+    out of its period allowance, whatever its status."""
+    if mk is None or response.status < 400:
+        return False
+    identity = _decompress_for_scan(body, _response_header(response, "content-encoding") or "")
+    text = identity[:_ERROR_BODY_SLICE].decode("utf-8", "replace") if identity else ""
+    signal = capacity_signatures.classify(
+        mk.provider, response.status, httpx.Headers(response.raw_headers), text[:4096])
+    return signal is not None and signal.kind in ("balance", "quota")
+
+
+def _own_key_fallback_due(request: _ApplicationRequest, mk, status: int, body_kept: bool, *,
+                          account_out: bool) -> bool:
+    """Whether a root catalog call its team's own key failed is sent once more on treg's key
+    (proxy-model.md "Own-key fallback"): a rejected, out-of-credit or rate-limited key, on a
+    re-sendable request, for a team that has not turned it off."""
+    call_input = request.context.input
+    return (get_settings().own_key_fallback
+            and mk is not None and mk.tier in ("tool", "credential") and not mk.metered
+            and not mk.async_descriptor and not mk.spooled_evidence
+            and not call_input.routed_child and call_input.child_of is None
+            and not call_input.own_key_fallback and ":" not in request.context.call_ref
+            and not getattr(request.caller.org, "own_key_fallback_disabled", False)
+            and request.method.upper() in overflow_cycle.OVERFLOW_METHODS
+            and (body_kept or not request.has_body)
+            and (status in OWN_KEY_FALLBACK_STATUSES or account_out))
+
+
+async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, caller_body: bytes,
+                            upstream_client: httpx.AsyncClient,
+                            idem_key) -> UpstreamResponse | None:
+    """Send the call once more on treg's key as a child (`{call_ref}:fallback`, its own audit row,
+    hold and charge) and return its answer unaltered, or None to keep the own key's answer: the
+    child could not be resolved or refused before sending, or answered an error it did not bill."""
+    parent = request.context
+    await request.db.close()   # the child opens its own sessions; none is held while it is upstream
+    idem_header = IDEMPOTENCY_HEADER.lower().encode()
+    items = tuple(request.query_params.items)
+    child = CallContext(
+        input=dataclasses.replace(
+            parent.input, raw_rest=mk.endpoint_id, catalog_only=True, own_key_fallback=True,
+            raw_headers=tuple((k, v) for k, v in parent.input.raw_headers
+                              if k.lower() != idem_header),
+            query_items=items, raw_query=urlencode(items), body=routed._Bytes(caller_body)),
+        call_ref=f"{parent.call_ref}:fallback", meta=parent.meta)
+    try:
+        response = await execute_call(child, upstream_client)
+    except CallFailure:
+        return None
+    except asyncio.CancelledError:
+        await _finish_cancelled_call(request, None, parent.call_ref)
+        raise
+    try:
+        charged = int(_response_header(response, "x-treg-cost-micro") or 0)
+    except ValueError:
+        charged = 0
+    if response.status >= 400 and not charged:
+        await response.close()
+        return None
+    request.state.call_cost_micro = charged
+    if idem_key:
+        try:
+            await _store_idempotent(idem_key, request.caller, status_code=response.status,
+                                    body=await _drain(response),
+                                    media_type=_response_header(response, "content-type"),
+                                    charged_micro=charged, metered=True, call_ref=parent.call_ref,
+                                    response_retention_forbidden=_response_retention_forbidden(
+                                        mk.endpoint_id))
+        except asyncio.CancelledError:
+            await _finish_cancelled_call(request, None, parent.call_ref, response)
+            raise
+        request.state.idem_claim = None
+    _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
+    _set_response_header(response, "X-Treg-Call-Id", parent.call_ref)
+    _set_response_header(response, "X-Treg-Served-Via", "own-key-fallback")
+    _set_response_header(response, "X-Treg-Own-Key-Status", str(own_status))
+    return response
 
 
 def _redact_error_body(
@@ -1160,6 +1243,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 request_headers=request.headers,
                 authorization_method=request.headers.get(AUTHORIZATION_METHOD_HEADER, ""),
                 log_would_refuse=not request.context.input.routed_child,
+                skip_own_key=request.context.input.own_key_fallback,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -2013,6 +2097,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                error_response=(
                    _ERROR_MASKING_FAILED if _renderings is None else
                    _redact_snippet(f"treg: {exc.detail}", _renderings, _ERROR_RESPONSE_MAX)))
+        if (exc.kind == "own_key_out_of_credit"
+                and _own_key_fallback_due(request, mk, exc.status_code, caller_body_read,
+                                          account_out=True)
+                and (fallback := await _own_key_fallback(
+                    request, mk, exc.status_code, caller_body, upstream_client, idem_key))
+                is not None):
+            return fallback
         raise
     except Exception:
         # The reaper would eventually return this hold anyway; returning it now means a bug in the call
@@ -2308,6 +2399,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
            response_bytes=len(body) if free_poll else None,
            error_request=err_request, error_response=err_response,
            provider_error=(body, response.raw_headers) if response.status >= 400 else None)
+    if (response.status >= 400
+            and _own_key_fallback_due(request, mk, response.status, caller_body_read,
+                                      account_out=_own_key_account_out(mk, response, body))
+            and (fallback := await _own_key_fallback(
+                request, mk, response.status, caller_body, upstream_client, idem_key)) is not None):
+        await response.close()
+        return fallback
     if free_poll:
         response, body = (_redact_error_body(response, body, tool, secrets)
                           if response.status >= 400 else _mask_answer(response, body, answer_masks))

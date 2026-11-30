@@ -5,6 +5,7 @@ sources:
   - src/treg/infra/upstream/relay.py
   - src/treg/infra/own_key_credit.py
   - tests/test_own_key_credit.py
+  - tests/test_own_key_fallback.py
   - src/treg/infra/upstream/pathsegment.py
   - src/treg/jsontext.py
   - src/treg/infra/upstream/ssrf.py
@@ -704,8 +705,9 @@ answered: `cf-mitigated`, an HTML block page, 1xxx problem-JSON) strikes nothing
 caller's request shape must not take the provider away from every team. An `unrecorded` signal (a
 4xx matching no row whose body still names credits/quota/balance) emits a `capacity` `unrecorded`
 event ([capacity](../ops/capacity.md)): the tripwire for a vendor dialect missing from the table.
-Tiers 1/2 never consult the view; an org's own key running dry is relayed unchanged (the one
-exception, off by default, is the next section).
+Tiers 1/2 never consult the view; an org's own key running dry is relayed unchanged, unless
+the own-key fallback below sends the call on treg's key (and the hold, off by default, is the
+section after it).
 
 The call that meets the signature (a strike, a probe, a free route's own quota) is not relayed
 either. `service._execute_call` replaces a tier-4 (treg's shared key) answer whose signal is
@@ -716,6 +718,34 @@ own error code or a 401 that reads as the caller's key never reaches the caller.
 `Retry-After` (the seconds until `resets_at` when known, else `CAPACITY_RETRY_AFTER_S`), since many
 clients retry a 503 at once. The audit row, its error evidence and `tool_called` keep the vendor's status and body. A routed child's
 `provider_capacity` refusal is `skipped` ("treg's account is used up"), never an error.
+
+## Own-key fallback
+
+A team's own key wins every catalog call it can make, and a team that connected one still gets an
+answer when that key fails. On by default (`own_key_fallback`, `TREG_OWN_KEY_FALLBACK`); a team
+turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
+(`Org.own_key_fallback_disabled`).
+
+- **When.** A root catalog call on tier `credential` or `tool` that treg does not meter, whose
+  provider answered 401, 402, 403 or 429, or any error the capacity signature table reads as the
+  account out of money or allowance (`balance`, `quota`), or that the out-of-credit hold below
+  refused before sending (`service._own_key_fallback_due`). Only GET, HEAD and POST, and only when
+  treg holds the request body (none, or one buffered as `caller_body`), so the second send is the
+  same request. Never a routed child (routing moves to the next provider itself), a hub step, an
+  async row (its task is named under the root's id) or a `spooled_response` row.
+- **How.** `service._own_key_fallback` closes the root's session, then runs the same request
+  through `execute_call` as a child, `{call_ref}:fallback`, with `CallInput.own_key_fallback` set:
+  resolution starts below both own-key tiers (`skip_own_key`), so the child is the anonymous or
+  platform call any team without a key would make, with its own admission, hold, settle, audit
+  row, fair share and overflow. The caller's `Idempotency-Key` is not sent on; the root stores the
+  child's answer under it, so a retry replays what the caller received.
+- **What the caller sees.** The child's answer, unaltered, with `X-Treg-Served-Via:
+  own-key-fallback`, `X-Treg-Own-Key-Status` (the own key's status, or 402 for a held call),
+  the child's `X-Treg-Cost-Micro` and the root's `X-Treg-Call-Id`. Activity has both rows.
+- **When the own key's answer stands.** The child cannot be resolved (no treg key, an endpoint only
+  the team's own authorization serves, a price treg cannot compute), is refused before sending
+  (balance, caps, capacity), or answers an error it did not bill. The own key's answer, already
+  masked and read whole, is relayed as before; a held call raises its own refusal as before.
 
 ## An own key out of credit (off by default)
 
@@ -754,6 +784,7 @@ itself for a short hold instead of sending it (`infra/own_key_credit.py`).
   any provider request, like the other refusals on this road; no answer the provider gave is
   altered, and the answer quoted is the one the caller already received. The key is never routed,
   overflowed or metered, and a routed child is never held, so routing walks as it always did.
+  With the own-key fallback on, a held call is sent on treg's key instead (previous section).
 
 ## Burst smoothing on treg's own keys
 
