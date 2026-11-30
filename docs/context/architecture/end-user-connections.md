@@ -45,7 +45,11 @@ control character.
 ## Manage
 
 `application/end_users.py`: `GET /end-users` (oldest first, paged by an opaque `next` cursor, each
-with its connected providers), `GET /end-users/{id}` (connections with status and expiry, no token
+with its connected providers, `label`, `created_by` and `needs_attention`; `total` counts every match).
+Filters run in SQL, never in the browser: `q` matches the start of the team's id or any part of the
+label (case-insensitive, `%` and `_` literal); `provider` keeps end users connected to it;
+`attention=true` keeps those with a broken connection or a token treg cannot renew that expires
+within `EXPIRING_SOON_DAYS` (the SQL twin of `health.needs_reconnect`). Also `GET /end-users/{id}` (connections with status and expiry, no token
 material), `DELETE /end-users/{id}/connections/{provider}` (every grant method of that provider) and
 `DELETE /end-users/{id}` (all connections, unfinished links, the row). Deleting forgets the token
 here; it does not revoke the grant at the platform. Team connection lists never show these rows.
@@ -54,6 +58,19 @@ The dashboard shows them on **Your customers** (`frontend/src/pages/CustomersPag
 `frontend/src/state/endUsers.js`, address `/app#customers`), linked from Connections: each end user
 with its providers, expandable to its connections, with Remove and Disconnect for members who may
 register. Connect links are never made there; the team's backend makes them.
+
+A connect link may carry `label`, the team's readable name for the end user; a later link with a
+label replaces it. `created_by` is the email of the member or agent key whose link created the end
+user; each connection's `added_by` is its `secret.owner`.
+
+## Limits
+
+- `end_users_max_per_team` (default 10,000): a link for a new end user beyond it is refused (409);
+  an existing end user may always reconnect.
+- `end_user_links_per_team_minute` (default 60): connect links per team per minute, a sliding window
+  in `ratestore` (429).
+- Deleting never revokes the grant at the platform. treg's apps are shared: a Google or Meta revoke
+  withdraws treg's access for that person everywhere, including their connections in other teams.
 
 ## Calling as an end user
 

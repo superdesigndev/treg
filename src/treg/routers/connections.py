@@ -36,6 +36,8 @@ class EndUserConnectIn(BaseModel):
     # https URL on one of the team's `connect_return_hosts`; the end user lands there afterwards
     # with `treg_connect=connected|failed` and `provider` in the query. Omit for treg's own page.
     return_url: str = ""
+    # Your own readable name for this customer ("Acme Corp"), shown on the dashboard; optional.
+    label: str | None = None
 
 
 class TokenConnectIn(BaseModel):
@@ -80,6 +82,8 @@ _CONNECT_HTTP_ERRORS = {
     "provider_paused": 503,
     "invalid_end_user": 422,
     "invalid_return_url": 422,
+    "end_user_limit": 409,
+    "end_user_rate_limited": 429,
 }
 
 
@@ -133,7 +137,7 @@ async def end_user_connect(
             name="", provider_name=body.provider, capability=body.capability,
             connection_id=None, client_id="", client_secret="", auth_uri="", token_uri="",
             scopes=[], redirect_uri=None, org_id=caller.org_id, owner=caller.email,
-            end_user_external_id=external_id, return_url=body.return_url,
+            end_user_external_id=external_id, return_url=body.return_url, end_user_label=body.label,
         )
     except connect_use_cases.ConnectError as exc:
         raise _connect_http_error(exc) from exc
@@ -148,10 +152,14 @@ def _end_user_http_error(exc: end_user_use_cases.EndUserError) -> HTTPException:
 
 @oauth_router.get("/end-users")
 async def end_users_list(
-    after: int = 0, limit: int = 50, caller: Caller = Depends(require_member),
+    after: int = 0, limit: int = 50, q: str = "", provider: str = "", attention: bool = False,
+    caller: Caller = Depends(require_member),
 ) -> dict:
-    """The team's end users, oldest first; pass `next` back as `after` for the next page."""
-    return await end_user_use_cases.list_end_users(org_id=caller.org_id, after=after, limit=limit)
+    """The team's end users, oldest first, with `total` matching the filters. `q` searches the id
+    (from its start) and the label; `provider` keeps those connected to it; `attention=true` keeps
+    those with a connection that is broken or about to stop working. Pass `next` back as `after`."""
+    return await end_user_use_cases.list_end_users(
+        org_id=caller.org_id, after=after, limit=limit, q=q, provider=provider, attention=attention)
 
 
 @oauth_router.get("/end-users/{external_id}")

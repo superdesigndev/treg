@@ -588,6 +588,17 @@
             ],
             "title": "Capability"
           },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
           "provider": {
             "title": "Provider",
             "type": "string"
@@ -8071,7 +8082,7 @@
     },
     "/end-users": {
       "get": {
-        "description": "The team's end users, oldest first; pass `next` back as `after` for the next page.",
+        "description": "The team's end users, oldest first, with `total` matching the filters. `q` searches the id\n(from its start) and the label; `provider` keeps those connected to it; `attention=true` keeps\nthose with a connection that is broken or about to stop working. Pass `next` back as `after`.",
         "operationId": "end_users_list_end_users_get",
         "parameters": [
           {
@@ -8092,6 +8103,36 @@
               "default": 50,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attention",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Attention",
+              "type": "boolean"
             }
           },
           {

@@ -8,12 +8,12 @@ import logging
 import re
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import crypto, health, oauth_providers
+from .. import crypto, health, oauth_providers, ratestore
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from ..domain.connections import authorization as connection_authorization
@@ -338,19 +338,44 @@ def _outcome(kind: str, pending: PendingOAuth | None) -> OAuthCallbackOutcome:
     ), for_end_user=True)
 
 
-async def _end_user(org_id: int, external_id: str, db: AsyncSession) -> EndUser:
-    """The team's end user with this id, created on first use."""
+END_USER_LINK_RATE_NS = "end_user_links"
+
+
+async def _limit_end_user_links(org_id: int) -> None:
+    """One team's connect links per minute: each one is a pending row and a consent page."""
+    async with session_maker() as db:
+        await ratestore.sweep(db, END_USER_LINK_RATE_NS)
+        ok = await ratestore.rate_check(
+            db, END_USER_LINK_RATE_NS,
+            [(f"org:{org_id}", get_settings().end_user_links_per_team_minute)], 60, atomic=True)
+        await db.commit()
+    if not ok:
+        raise ConnectError("end_user_rate_limited",
+                           "too many connect links for this team; wait a minute and try again")
+
+
+async def _end_user(org_id: int, external_id: str, owner: str, label: str | None,
+                    db: AsyncSession) -> EndUser:
+    """The team's end user with this id, created on first use; a label sent now replaces the old."""
     query = select(EndUser).where(EndUser.org_id == org_id, EndUser.external_id == external_id)
     found = (await db.execute(query)).scalars().first()
-    if found is not None:
-        return found
-    try:
-        async with db.begin_nested():
-            created = EndUser(org_id=org_id, external_id=external_id)
-            db.add(created)
-        return created
-    except IntegrityError:
-        return (await db.execute(query)).scalars().one()
+    if found is None:
+        held = (await db.execute(select(func.count()).select_from(EndUser).where(
+            EndUser.org_id == org_id))).scalar_one()
+        limit = get_settings().end_users_max_per_team
+        if held >= limit:
+            raise ConnectError("end_user_limit", (
+                f"this team already has {limit} end users; remove some before adding more"))
+        try:
+            async with db.begin_nested():
+                found = EndUser(org_id=org_id, external_id=external_id, created_by=owner, label=label)
+                db.add(found)
+            return found
+        except IntegrityError:
+            found = (await db.execute(query)).scalars().one()
+    if label is not None:
+        found.label = label
+    return found
 
 
 async def start_oauth_connection(
@@ -358,12 +383,15 @@ async def start_oauth_connection(
     capability: str | None, connection_id: int | None, client_id: str,
     client_secret: str, auth_uri: str, token_uri: str, scopes: list[str],
     redirect_uri: str | None, end_user_external_id: str = "", return_url: str = "",
+    end_user_label: str | None = None,
 ) -> dict:
     if end_user_external_id:
         try:
             end_user_rules.valid_external_id(end_user_external_id)
+            end_user_label = end_user_rules.valid_label(end_user_label)
         except end_user_rules.EndUserRuleError as exc:
             raise ConnectError("invalid_end_user", str(exc)) from None
+        await _limit_end_user_links(org_id)
         if not provider_name:
             raise ConnectError("invalid_provider", "an end user connects through treg's app: supply `provider`")
         if connection_id is not None:
@@ -489,7 +517,7 @@ async def start_oauth_connection(
                     return_url, org.connect_return_hosts if org else None)
             except end_user_rules.EndUserRuleError as exc:
                 raise ConnectError("invalid_return_url", str(exc)) from None
-            end_user = await _end_user(org_id, end_user_external_id, db)
+            end_user = await _end_user(org_id, end_user_external_id, owner, end_user_label, db)
             end_user_id = end_user.id
             # One connection per end user per provider grant: connecting again replaces it.
             current = (await db.execute(select(Secret).where(

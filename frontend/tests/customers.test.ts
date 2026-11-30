@@ -8,12 +8,12 @@ import endUsers from '../src/state/endUsers.js'
 async function page(state: Record<string, unknown>, canRegister = true) {
   const data = {
     canRegister,
-    endUsers: { list: [], next: null, loading: false, loaded: true, err: '', open: {}, confirm: null, ...state },
+    providers: [], endUsers: { list: [], next: null, total: 0, loading: false, loaded: true, err: '', open: {}, confirm: null, q: '', provider: '', attention: false, ...state },
   }
   const methods = {
     provName: (s: string) => ({ 'google-search-console': 'Google Search Console' } as Record<string, string>)[s] || s,
     endUserStatus: endUsers.endUserStatus,
-    toggleEndUser: () => {}, removeEndUser: () => {}, removeEndUserConnection: () => {}, loadEndUsers: () => {}, go: () => {},
+    toggleEndUser: () => {}, removeEndUser: () => {}, removeEndUserConnection: () => {}, loadEndUsers: () => {}, filterEndUsers: () => {}, go: () => {},
   }
   const vm = { ...data, ...methods, $data: data, $options: { methods }, $nextTick: () => {} }
   return renderToString(createSSRApp({ provide: provideDashboard(vm as any), render: () => h(CustomersPage) }))
@@ -47,4 +47,23 @@ test('a connection that cannot renew reads as needing a reconnect', () => {
   expect(endUsers.endUserStatus({ needs_reconnect: false, expiry_state: 'expired', status: 'ok' })).toBe('Needs reconnect')
   expect(endUsers.endUserStatus({ needs_reconnect: false, expiry_state: 'fresh', status: 'invalid' })).toBe('Not working')
   expect(endUsers.endUserStatus({ needs_reconnect: false, expiry_state: 'fresh', status: 'unknown' })).toBe('Connected')
+})
+
+test('a labelled customer shows the label, its id, who added it and a flag when it needs attention', async () => {
+  const html = await page({
+    total: 1,
+    list: [{ end_user: 'cust_42', label: 'Acme Corp', created_by: 'backend@acme.test', needs_attention: true,
+      created_at: '2026-11-30T13:40:04', providers: ['google-search-console'] }],
+  })
+  expect(html).toContain('Acme Corp')
+  expect(html).toContain('cust_42')
+  expect(html).toContain('added by backend@acme.test')
+  expect(html).toContain('Needs attention</span>')
+  expect(html).toContain('Showing 1 of 1')
+})
+
+test('filters that match nobody offer to clear them instead of the getting-started text', async () => {
+  const html = await page({ q: 'nobody' })
+  expect(html).toContain('No customer matches')
+  expect(html).not.toContain('No customers yet')
 })

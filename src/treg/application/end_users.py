@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete
+from datetime import timedelta
+
+from sqlalchemy import and_, delete, exists, func, or_
 from sqlmodel import select
 
 from .. import health, oauth
+from ..domain.connections.refresh import EXPIRING_SOON_DAYS
 from ..domain.connections import end_users as end_user_rules
 from ..infra.db import session_maker
 from ..models import EndUser, PendingOAuth, Secret
+from ..timeutil import utcnow_naive
 
 MAX_PAGE = 100
 
@@ -30,6 +34,7 @@ def _connection_view(s: Secret) -> dict:
         "expiry_state": oauth.expiry_state(s.expires_at, refreshable),
         "expires_at": s.expires_at.isoformat() if s.expires_at else None,
         "needs_reconnect": health.needs_reconnect(s),
+        "added_by": s.owner or None,
         "connected_at": s.created_at.isoformat(),
     }
 
@@ -49,31 +54,72 @@ async def _find(db, org_id: int, external_id: str) -> EndUser:
     return found
 
 
-async def list_end_users(*, org_id: int, after: int = 0, limit: int = 50) -> dict:
-    """One page of the team's end users, oldest first, each with its connected providers."""
+ATTENTION_STATUSES = ("invalid", "setup_required")
+
+
+def _needs_attention(secrets: list[Secret]) -> bool:
+    return any(s.health_status in ATTENTION_STATUSES or health.needs_reconnect(s) for s in secrets)
+
+
+def _attention_clause():
+    """SQL twin of `_needs_attention` for one end user's connections: broken, or a token treg
+    cannot renew that is expiring or gone (refresh.expiry_state)."""
+    soon = utcnow_naive() + timedelta(days=EXPIRING_SOON_DAYS)
+    return or_(
+        Secret.health_status.in_(ATTENTION_STATUSES),  # type: ignore[attr-defined]
+        and_(Secret.kind == "oauth", Secret.refreshable.is_not(True),  # type: ignore[union-attr]
+             Secret.expires_at.is_not(None), Secret.expires_at <= soon),  # type: ignore[union-attr,operator]
+    )
+
+
+def _like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+async def list_end_users(*, org_id: int, after: int = 0, limit: int = 50, q: str = "",
+                         provider: str = "", attention: bool = False) -> dict:
+    """One page of the team's end users, oldest first, with the total that match the filters.
+
+    `q` matches the start of the team's id or any part of the label, ignoring case; `provider`
+    keeps end users with a connection to it; `attention` keeps those with a connection that is
+    broken or about to stop working."""
     limit = max(1, min(limit, MAX_PAGE))
+    q = q.strip()[:128]
+    filters = [EndUser.org_id == org_id]
+    if q:
+        pattern = _like(q.lower())
+        filters.append(or_(func.lower(EndUser.external_id).like(pattern + "%", escape="\\"),
+                           func.lower(EndUser.label).like("%" + pattern + "%", escape="\\")))
+    if provider:
+        filters.append(exists().where(Secret.org_id == org_id, Secret.end_user_id == EndUser.id,
+                                      Secret.provider == provider))
+    if attention:
+        filters.append(exists().where(Secret.org_id == org_id, Secret.end_user_id == EndUser.id,
+                                      _attention_clause()))
     async with session_maker() as db:
+        total = (await db.execute(select(func.count()).select_from(EndUser).where(*filters))).scalar_one()
         rows = (await db.execute(
-            select(EndUser).where(EndUser.org_id == org_id, EndUser.id > after)
-            .order_by(EndUser.id).limit(limit + 1)
+            select(EndUser).where(*filters, EndUser.id > after).order_by(EndUser.id).limit(limit + 1)
         )).scalars().all()
         page = rows[:limit]
-        providers: dict[int, list[str]] = {}
+        by_user: dict[int, list[Secret]] = {}
         if page:
-            pairs = (await db.execute(
-                select(Secret.end_user_id, Secret.provider).where(
-                    Secret.org_id == org_id,
-                    Secret.end_user_id.in_([e.id for e in page]))  # type: ignore[union-attr]
-                .group_by(Secret.end_user_id, Secret.provider)
-            )).all()
-            for end_user_id, provider in pairs:
-                providers.setdefault(end_user_id, []).append(provider)
+            secrets = (await db.execute(select(Secret).where(
+                Secret.org_id == org_id,
+                Secret.end_user_id.in_([e.id for e in page]),  # type: ignore[union-attr]
+            ))).scalars().all()
+            for secret in secrets:
+                by_user.setdefault(secret.end_user_id, []).append(secret)
         return {
             "end_users": [{
                 "end_user": e.external_id,
+                "label": e.label,
+                "created_by": e.created_by or None,
                 "created_at": e.created_at.isoformat(),
-                "providers": sorted(providers.get(e.id, [])),
+                "providers": sorted({s.provider for s in by_user.get(e.id, [])}),
+                "needs_attention": _needs_attention(by_user.get(e.id, [])),
             } for e in page],
+            "total": total,
             "next": str(page[-1].id) if len(rows) > limit else None,
         }
 
@@ -86,6 +132,8 @@ async def get_end_user(*, org_id: int, external_id: str) -> dict:
         ).order_by(Secret.provider, Secret.id))).scalars().all()
         return {
             "end_user": end_user.external_id,
+            "label": end_user.label,
+            "created_by": end_user.created_by or None,
             "created_at": end_user.created_at.isoformat(),
             "connections": [_connection_view(s) for s in secrets],
         }

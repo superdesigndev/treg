@@ -403,3 +403,69 @@ async def test_an_end_user_is_not_sent_back_to_a_terminal(clients: AsyncClient, 
     page = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
     assert page.status_code == 200
     assert "Your account is connected" in page.text and "terminal" not in page.text
+
+
+# ---- finding end users, and the limits on making them ---------------------------------------
+async def _seed_end_users(clients: AsyncClient) -> None:
+    for eid, label in (("cust_1", "Acme Corp"), ("cust_2", "Globex"), ("user_9", None)):
+        body = {"label": label} if label else {}
+        state = (await _link(clients, eid, **body)).json()["state"]
+        await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    await _link(clients, "lead_7")  # link only: no connection yet
+
+
+async def test_end_users_can_be_searched_and_filtered(clients: AsyncClient, treg_google_app):
+    await _seed_end_users(clients)
+
+    async def ids(query: str = "") -> tuple[list[str], int]:
+        out = (await clients.get("/end-users" + query)).json()
+        return [e["end_user"] for e in out["end_users"]], out["total"]
+
+    assert await ids() == (["cust_1", "cust_2", "user_9", "lead_7"], 4)
+    assert await ids("?q=CUST") == (["cust_1", "cust_2"], 2)          # id prefix, any case
+    assert await ids("?q=acme") == (["cust_1"], 1)                    # any part of the label
+    assert await ids("?q=_") == ([], 0)                               # wildcards are literal
+    assert await ids(f"?provider={GSC}") == (["cust_1", "cust_2", "user_9"], 3)
+    assert await ids("?provider=instagram") == ([], 0)
+    assert await ids("?q=cust&limit=1") == (["cust_1"], 2)
+
+    async with session_maker() as db:
+        secret = (await db.execute(select(Secret).join(EndUser, EndUser.id == Secret.end_user_id)
+                                   .where(EndUser.external_id == "cust_2"))).scalars().one()
+        secret.health_status = "invalid"
+        await db.commit()
+    assert await ids("?attention=true") == (["cust_2"], 1)
+    listed = {e["end_user"]: e for e in (await clients.get("/end-users")).json()["end_users"]}
+    assert listed["cust_2"]["needs_attention"] and not listed["cust_1"]["needs_attention"]
+
+
+async def test_label_and_who_added_them_are_shown(clients: AsyncClient, treg_google_app):
+    await _seed_end_users(clients)
+    listed = {e["end_user"]: e for e in (await clients.get("/end-users")).json()["end_users"]}
+    assert listed["cust_1"]["label"] == "Acme Corp" and listed["user_9"]["label"] is None
+    assert listed["cust_1"]["created_by"] == "tim@superdesign.dev"
+    await _link(clients, "cust_1", label="Acme Inc")  # a new label replaces the old
+    one = (await clients.get("/end-users/cust_1")).json()
+    assert one["label"] == "Acme Inc"
+    assert one["connections"][0]["added_by"] == "tim@superdesign.dev"
+    assert (await _link(clients, "cust_x", label="x" * 121)).status_code == 422
+
+
+async def test_a_team_cannot_hold_more_end_users_than_its_limit(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    monkeypatch.setenv("TREG_END_USERS_MAX_PER_TEAM", "2")
+    get_settings.cache_clear()
+    assert (await _link(clients, "a")).status_code == 200
+    assert (await _link(clients, "b")).status_code == 200
+    full = await _link(clients, "c")
+    assert full.status_code == 409 and "2 end users" in full.text
+    assert (await _link(clients, "a")).status_code == 200  # an existing end user may reconnect
+
+
+async def test_connect_links_are_rate_limited_per_team(clients: AsyncClient, treg_google_app, monkeypatch):
+    monkeypatch.setenv("TREG_END_USER_LINKS_PER_TEAM_MINUTE", "2")
+    get_settings.cache_clear()
+    assert (await _link(clients, "a")).status_code == 200
+    assert (await _link(clients, "b")).status_code == 200
+    assert (await _link(clients, "c")).status_code == 429

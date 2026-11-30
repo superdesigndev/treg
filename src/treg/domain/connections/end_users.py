@@ -22,6 +22,19 @@ def valid_external_id(value: str) -> str:
     return value
 
 
+MAX_LABEL = 120
+
+
+def valid_label(value: str | None) -> str | None:
+    """A readable name for an end user: trimmed, printable, at most MAX_LABEL characters."""
+    if value is None:
+        return None
+    label = " ".join(value.split())
+    if len(label) > MAX_LABEL or any(not c.isprintable() for c in label):
+        raise EndUserRuleError(f"label must be printable text of at most {MAX_LABEL} characters")
+    return label or None
+
+
 def valid_return_hosts(hosts: list[str]) -> list[str]:
     out: list[str] = []
     for raw in hosts:

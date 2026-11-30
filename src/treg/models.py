@@ -905,6 +905,10 @@ class EndUser(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     org_id: int = Field(index=True)
     external_id: str
+    # The team's own readable name for them ("Acme Corp"), sent with a connect link; optional.
+    label: str | None = Field(default=None)
+    # Who made the first connect link for them: the member's or agent key's email.
+    created_by: str = Field(default="")
     created_at: NaiveUTC = Field(default_factory=_now)
 
 
