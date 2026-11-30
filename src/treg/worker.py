@@ -564,9 +564,11 @@ async def _billing_reconcile(args) -> int:
 async def _billing_autotopup_blocked(args) -> int:
     """Post the paying teams whose auto top-up is held against their wish (a declined card, a limit):
     those that started this hour every run, and every one still refused once a day at
-    `--digest-hour`. The JSON report keeps every team, the ones that chose auto top-up off included."""
+    `--digest-hour`. The JSON report keeps every team, the ones that chose auto top-up off included.
+    Then each posted team's owner is emailed when `autotopup_notice` allows; its outcome goes to stderr."""
+    import sys
     from datetime import datetime, timezone
-    from .application import autotopup_watch
+    from .application import autotopup_notice, autotopup_watch
     from .config import get_settings
     from .infra import slack
     from .infra.db import verify_db
@@ -579,6 +581,11 @@ async def _billing_autotopup_blocked(args) -> int:
     webhook = get_settings().ops_slack_webhook_url
     if to_post and webhook:
         await slack.post(webhook, autotopup_watch.alert(to_post))
+    try:
+        emails = await autotopup_notice.email_owners([b for b in blocked if b.posted])
+    except Exception as exc:  # noqa: BLE001 — the owner email never fails the operator alert
+        emails = {"error": f"{type(exc).__name__}: {exc}"}
+    print(json.dumps({"owner_emails": emails}, sort_keys=True), file=sys.stderr)
     return 0
 
 

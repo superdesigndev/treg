@@ -720,6 +720,10 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
   but only per team through `(org_id, created_at)`, two hours of each team already below its
   threshold, so a run reads no more rows than those teams sent. It reads the replica when the
   read database URL is set, pages the candidates by id, and takes one short transaction per team.
+  With `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` set it also emails each posted team's owner (money.md,
+  same section), from that sender with `TREG_AUTOTOPUP_BLOCKED_EMAIL_REPLY_TO`, through
+  `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY`, a key allowed to send from the sender's domain; its outcome
+  goes to stderr as one JSON line.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are

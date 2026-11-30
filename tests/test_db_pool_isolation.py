@@ -95,6 +95,9 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/catalog_stats.py": {API},
     # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.
     "application/autotopup_watch.py": {"read_session_maker"},
+    # Runs only inside the same command, after the read: one short mark read and write per email,
+    # neither held across the send.
+    "application/autotopup_notice.py": {API},
     # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
     # across a Jev request.
     "application/review_judge.py": {API},
