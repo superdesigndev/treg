@@ -84,6 +84,7 @@ from .resolve import (
     _oauth_billed_provider,
     _request_body_document,
     _resolve_call,
+    own_key_fallback_offered,
     provider_paused,
     resolve_call_target,
     resolve_marketplace_target,
@@ -609,12 +610,13 @@ def _own_key_fallback_due(request: _ApplicationRequest, mk, status: int, body_ke
             and not getattr(request.caller.org, "own_key_fallback_disabled", False)
             and request.method.upper() in overflow_cycle.OVERFLOW_METHODS
             and (body_kept or not request.has_body)
-            and (status in OWN_KEY_FALLBACK_STATUSES or account_out))
+            and (status in OWN_KEY_FALLBACK_STATUSES or account_out)
+            and own_key_fallback_offered(mk.endpoint_id, request.caller.org))
 
 
 async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, caller_body: bytes,
-                            upstream_client: httpx.AsyncClient,
-                            idem_key) -> UpstreamResponse | None:
+                            upstream_client: httpx.AsyncClient, idem_key,
+                            own_response: UpstreamResponse | None = None) -> UpstreamResponse | None:
     """Send the call once more on treg's key as a child (`{call_ref}:fallback`, its own audit row,
     hold and charge) and return its answer unaltered, or None to keep the own key's answer: the
     child could not be resolved or refused before sending, or answered an error it did not bill."""
@@ -629,13 +631,29 @@ async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, c
                               if k.lower() != idem_header),
             query_items=items, raw_query=urlencode(items), body=routed._Bytes(caller_body)),
         call_ref=f"{parent.call_ref}:fallback", meta=parent.meta)
+    response: UpstreamResponse | None = None
+
+    async def _cancelled() -> None:
+        if own_response is not None:
+            await own_response.close()
+        if child.allowance_charged or child.finalization in (
+                FinalizationState.FINALIZING, FinalizationState.FINALIZED):
+            # The child's charge may stand: keep the claim pending for the stale check to resolve,
+            # as a routed parent does, so a retry with the same key cannot pay twice.
+            request.state.idem_claim = None
+        await _finish_cancelled_call(request, None, parent.call_ref, response)
+
     try:
         response = await execute_call(child, upstream_client)
     except CallFailure:
         return None
     except asyncio.CancelledError:
-        await _finish_cancelled_call(request, None, parent.call_ref)
+        await _cancelled()
         raise
+    except Exception:  # the own key's answer stands; the child logged its own failure
+        logging.getLogger("treg.proxy").warning(
+            "own-key fallback for %s failed", parent.call_ref, exc_info=True)
+        return None
     try:
         charged = int(_response_header(response, "x-treg-cost-micro") or 0)
     except ValueError:
@@ -645,20 +663,31 @@ async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, c
         return None
     request.state.call_cost_micro = charged
     if idem_key:
+        # A free answer the child streamed (a large utility list) is not buffered here either:
+        # the replay keeps a body-free receipt, as on the direct path.
+        try:
+            length = int(_response_header(response, "content-length") or -1)
+        except ValueError:
+            length = -1
+        buffered = charged > 0 or 0 <= length <= _ERROR_SCAN_MAX
         try:
             await _store_idempotent(idem_key, request.caller, status_code=response.status,
-                                    body=await _drain(response),
+                                    body=await _drain(response) if buffered else b"",
                                     media_type=_response_header(response, "content-type"),
-                                    charged_micro=charged, metered=True, call_ref=parent.call_ref,
+                                    charged_micro=charged, metered=buffered,
+                                    call_ref=parent.call_ref,
                                     response_retention_forbidden=_response_retention_forbidden(
                                         mk.endpoint_id))
         except asyncio.CancelledError:
-            await _finish_cancelled_call(request, None, parent.call_ref, response)
+            await _cancelled()
             raise
         request.state.idem_claim = None
+    served_via = _response_header(response, "x-treg-served-via")
     _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
     _set_response_header(response, "X-Treg-Call-Id", parent.call_ref)
-    _set_response_header(response, "X-Treg-Served-Via", "own-key-fallback")
+    _set_response_header(response, "X-Treg-Fallback-Call-Id", child.call_ref)
+    _set_response_header(response, "X-Treg-Served-Via",
+                         f"own-key-fallback, {served_via}" if served_via else "own-key-fallback")
     _set_response_header(response, "X-Treg-Own-Key-Status", str(own_status))
     return response
 
@@ -2403,7 +2432,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             and _own_key_fallback_due(request, mk, response.status, caller_body_read,
                                       account_out=_own_key_account_out(mk, response, body))
             and (fallback := await _own_key_fallback(
-                request, mk, response.status, caller_body, upstream_client, idem_key)) is not None):
+                request, mk, response.status, caller_body, upstream_client, idem_key,
+                own_response=response)) is not None):
         await response.close()
         return fallback
     if free_poll:

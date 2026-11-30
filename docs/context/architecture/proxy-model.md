@@ -733,19 +733,26 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   refused before sending (`service._own_key_fallback_due`). Only GET, HEAD and POST, and only when
   treg holds the request body (none, or one buffered as `caller_body`), so the second send is the
   same request. Never a routed child (routing moves to the next provider itself), a hub step, an
-  async row (its task is named under the root's id) or a `spooled_response` row.
+  async row (its task is named under the root's id) or a `spooled_response` row. Before any child,
+  `resolve.own_key_fallback_offered` asks the ladder's pure offers (no database) whether treg's key
+  or a keyless route could serve the row at all; an OAuth row (only the team's grant serves it) or
+  one treg cannot price never starts a child, so Activity gains no failed second row.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request
   through `execute_call` as a child, `{call_ref}:fallback`, with `CallInput.own_key_fallback` set:
   resolution starts below both own-key tiers (`skip_own_key`), so the child is the anonymous or
   platform call any team without a key would make, with its own admission, hold, settle, audit
-  row, fair share and overflow. The caller's `Idempotency-Key` is not sent on; the root stores the
-  child's answer under it, so a retry replays what the caller received.
+  row, fair share and overflow, and the org/endpoint call allowance counts it as its own call. The
+  caller's `Idempotency-Key` is not sent on; the root stores the child's answer under it, so a retry
+  replays what the caller received (a free answer the child streamed keeps a body-free receipt, as
+  on the direct path). A cancel after the child began settling keeps the root's claim pending, as a
+  routed parent does, so a retry cannot pay twice.
 - **What the caller sees.** The child's answer, unaltered, with `X-Treg-Served-Via:
-  own-key-fallback`, `X-Treg-Own-Key-Status` (the own key's status, or 402 for a held call),
-  the child's `X-Treg-Cost-Micro` and the root's `X-Treg-Call-Id`. Activity has both rows.
-- **When the own key's answer stands.** The child cannot be resolved (no treg key, an endpoint only
-  the team's own authorization serves, a price treg cannot compute), is refused before sending
-  (balance, caps, capacity), or answers an error it did not bill. The own key's answer, already
+  own-key-fallback` (followed by the child's own disclosure, e.g. `, overflow:<name>`, when overflow
+  served it), `X-Treg-Own-Key-Status` (the own key's status, or 402 for a held call), the child's
+  `X-Treg-Cost-Micro`, the root's `X-Treg-Call-Id` and the child's `X-Treg-Fallback-Call-Id` (whose
+  row holds the charge and the answer for `/calls/{id}/result`). Activity has both rows.
+- **When the own key's answer stands.** No child starts (above), or the child is refused before
+  sending (balance, caps, capacity), raises, or answers an error it did not bill. The own key's answer, already
   masked and read whole, is relayed as before; a held call raises its own refusal as before.
 
 ## An own key out of credit (off by default)

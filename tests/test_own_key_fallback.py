@@ -81,6 +81,7 @@ async def test_a_failed_own_key_is_served_on_treg_key_and_metered(
     assert r.headers["x-treg-served-via"] == "own-key-fallback"
     assert r.headers["x-treg-own-key-status"] == str(status)
     assert r.headers["x-treg-cost-micro"] == str(EP_MICRO)
+    assert r.headers["x-treg-fallback-call-id"] == r.headers["x-treg-call-id"] + ":fallback"
     assert before - await _balance(clients) == EP_MICRO
     rows = await _rows()
     root = r.headers["x-treg-call-id"]
@@ -131,6 +132,27 @@ async def test_without_treg_key_the_own_key_answer_stands(clients: AsyncClient, 
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402 and b"Insufficient balance" in r.content
     assert provider.keys == ["own"]
+    # No child was started, so Activity has the own key's row alone.
+    assert [row.credential_tier for row in await _rows()] == ["credential"]
+
+
+async def test_a_crash_on_treg_key_keeps_the_own_key_answer(clients: AsyncClient, platform_on,
+                                                            monkeypatch):
+    await _own_key(clients)
+    provider = Provider((401, b'{"detail":"bad key"}'))
+
+    crashed = []
+
+    async def relay(request, upstream_url, tool, *args, **kwargs):
+        if any("platform_setting" in b for b in tool.bindings or []):
+            crashed.append(True)
+            raise RuntimeError("boom")
+        return await provider.relay(request, upstream_url, tool, *args, **kwargs)
+
+    monkeypatch.setattr(call_service, "relay", relay)
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 401 and b"bad key" in r.content
+    assert crashed == [True]
 
 
 async def test_an_unbilled_failure_on_treg_key_keeps_the_own_key_answer(

@@ -1172,6 +1172,23 @@ def anonymous_served(ep: dict) -> dict | None:
     return cost if cost and cost.get("type") == "free" else None
 
 
+def own_key_fallback_offered(endpoint_id: str, org) -> bool:
+    """Whether a call of `endpoint_id` whose own key failed could be served below the own-key tiers
+    (treg's key, or a verified keyless route), checked before an own-key fallback starts a child.
+    No database: the same pure offers the ladder asks, so a row only a team's grant serves (OAuth)
+    or one treg cannot price never starts a child."""
+    ep = catalog_store.load().by_id.get(endpoint_id)
+    provider = oauth_providers.get(ep["provider"]) if ep else None
+    if ep is None or provider is None:
+        return False
+    try:
+        if connection_authorization.select_endpoint_methods(ep, ""):
+            return False
+    except ValueError:
+        return False
+    return _platform_offer(ep, provider, org) is not None or _anonymous_offer(ep, org) is not None
+
+
 def _anonymous_offer(ep: dict, org: Org) -> dict | None:
     """A free catalog fallback that relays without any provider credential.
 

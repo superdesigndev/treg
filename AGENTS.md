@@ -27,8 +27,10 @@ Everything else in this file is guidance; these are the contract, and they win o
    separate child (`{call_ref}:fallback`) on treg's key, an ordinary metered call with its own
    hold, and relays that answer unaltered, marked `X-Treg-Served-Via: own-key-fallback`. Only a
    GET, HEAD or POST whose body treg holds, never an async or spooled row, a routed or hub child,
-   or a team that turned it off (`own_key_fallback` in its settings; `TREG_OWN_KEY_FALLBACK=false`
-   turns it off for all). A child that is refused or fails unbilled leaves the own key's answer.
+   a row only the team's own grant or no treg offer can serve, or a team that turned it off
+   (`own_key_fallback` in its settings; `TREG_OWN_KEY_FALLBACK=false` turns it off for all). A
+   child that is refused, crashes or fails unbilled leaves the own key's answer. The child is its
+   own admitted call, so the protective call allowance counts it as one more.
    An operator's exact org/endpoint protective call allowance applies to every credential tier;
    it counts admitted logical calls, not money or provider credits.
    This temporary allowance permits calls when Redis state cannot be confirmed; it is not a durable cap.
