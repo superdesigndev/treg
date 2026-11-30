@@ -460,15 +460,25 @@ and never to raw own-tool relays.
 
 ### Authorization and deny rules
 
-After resolution `application.call.authorize` runs tool/project ACL, deny, member cap and
+After resolution `application.call.authorize` runs path, tool/project ACL, deny, member cap and
 public-demo gates in that order, with no hold and no upstream access, and closes its session before
 reserve.
+
+The path gate refuses with `400 invalid_target` an upstream path holding a `.` or `..` segment in
+any spelling (`%2e%2e`, twice-encoded, behind `%2f` or `\`; `access.has_dot_segment`): the upstream
+or httpx would resolve it to another path than the one ACL, deny rules, pins, price and the archive
+key were decided on, and could climb out of a tool's base path with its credential. A catalog row's
+own path may climb out of its provider's base path (`/../alpha/decisions`): the catalog tier finds
+the team's own tool on that written URL (a tool registered at the provider's base path), then resolves
+the segment (`pathsegment.without_dot_segments`) for the gate and the relay.
 
 `_enforce_deny` matches the **resolved** upstream against the org's `DenyRule` rows, so both call
 shapes are equally gated, and the relay never follows redirects, so a blocked host is not reachable
 through a 3xx. A provider's old `base_url` stays in `legacy_base_urls`: the call is also checked as
 if sent there, and catalog tier 1 still finds a team tool registered on it. Path matching is
-anchored at a segment boundary. Rules apply to every role including owner (a guardrail, not a
+anchored at a segment boundary and compares `access.canonical_path`: every percent-escape decoded
+(twice-encoded included), `\` read as `/`, runs of `/` collapsed, so `/v1/%63harges`,
+`/v1/charges%2f` and `//v1/charges` meet a `/v1/charges` rule. The request is still relayed as sent. Rules apply to every role including owner (a guardrail, not a
 permission tier). A rule with `project_id` fires only on that project's tools; host/path/method,
 member and project are ANDed, each NULL-means-any. `_deny_match` is pure and mirrors
 `localrun.check_deny` (argv instead of URL).

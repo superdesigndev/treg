@@ -35,8 +35,8 @@ endpoints:
   # --- AI judgment ----------------------------------------------------------------------------
   # Jev (TypeSafe) through OpenRouter: typed judgments over evidence, no text generation. The
   # `..` in the path is deliberate: OpenRouter's video routes live under /api/v1 (the provider's
-  # base URL) while decisions live under /api/alpha; the relay joins base + path and httpx
-  # collapses the segment, so the request goes to https://openrouter.ai/api/alpha/decisions.
+  # base URL) while decisions live under /api/alpha; treg resolves the segment when it joins
+  # base + path, so the request goes to https://openrouter.ai/api/alpha/decisions.
   - id: openrouter.ai-judge.decide
     capability: ai-judge.decide
     platform: ai-judge
