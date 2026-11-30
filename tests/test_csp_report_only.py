@@ -9,6 +9,7 @@ from treg.api import app
 from treg.config import get_settings
 
 REPORT_ONLY = "content-security-policy-report-only"
+ANALYTICS = "https://e.example.test"
 
 
 @pytest.fixture
@@ -21,7 +22,7 @@ async def site():
 def reporting(monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "posthog_key", "phc_public_key")
-    monkeypatch.setattr(settings, "posthog_browser_host", "https://e.example.test")
+    monkeypatch.setattr(settings, "posthog_browser_host", ANALYTICS)
     monkeypatch.setattr(settings, "csp_report_sample_rate", 0.25)
 
 
@@ -39,8 +40,8 @@ async def test_html_pages_carry_a_report_only_policy(site, reporting, path):
     assert "'unsafe-inline'" not in policy["script-src"] and "'unsafe-eval'" not in policy["script-src"]
     assert policy["object-src"] == ["'none'"] and policy["base-uri"] == ["'self'"]
     assert policy["frame-ancestors"] == ["'none'"]
-    assert "https://e.example.test" in policy["script-src"] and "https://e.example.test" in policy["connect-src"]
-    url = "https://e.example.test/report/?token=phc_public_key&sample_rate=0.25&v=1"
+    assert {ANALYTICS} <= set(policy["script-src"]) & set(policy["connect-src"])
+    url = f"{ANALYTICS}/report/?token=phc_public_key&sample_rate=0.25&v=1"
     assert policy["report-uri"] == [url] and policy["report-to"] == ["csp"]
     assert r.headers["reporting-endpoints"] == f'csp="{url}"'
 
