@@ -646,10 +646,15 @@ def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None
     if auto_on:
         cap = prefs["monthly_cap_micro"]
         monthly = f" and ${ledger.usd(cap):g}/month" if cap else ""
+        if prefs["per_hour"]:
+            limits = f", at most {prefs['per_hour']} times per hour{monthly}"
+            advice = ("Raise the amount or lift the hourly limit if your burn outruns it: "
+                      "treg topup --auto on --amount 50 --per-hour 0")
+        else:
+            limits = ", with no hourly limit" + (f" and a ${ledger.usd(cap):g} monthly cap" if cap else "")
+            advice = "Raise the amount if your burn outruns it: treg topup --auto on --amount 50"
         auto_line = (f"  auto top-up:    on — adds ${ledger.usd(prefs['amount_micro']):g} when the balance "
-                     f"drops below ${ledger.usd(prefs['threshold_micro']):g}, at most "
-                     f"{prefs['per_hour']} times per hour{monthly}. Raise the amount or the "
-                     f"refills per hour if your burn outruns it: treg topup --auto on --amount 50 --per-hour 10")
+                     f"drops below ${ledger.usd(prefs['threshold_micro']):g}{limits}. {advice}")
     else:
         auto_line = "  auto top-up:    off — refill automatically instead: treg topup --auto on --threshold 5 --amount 20"
     return ReservationFailed("insufficient_balance", status_code=402, detail={

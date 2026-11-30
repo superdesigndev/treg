@@ -162,6 +162,12 @@ def test_the_limits_follow_the_order_attempt_auto_topup_checks_them():
     org.autotopup_last_attempt_at = now - timedelta(minutes=30)
     assert watch.blocking_limit(org, now=now, month_spend_micro=0)[0] == watch.LIMIT_RETRY_WAIT
     assert billing.autotopup_wait_s(org) == get_settings().autotopup_cooldown_s
+    org.autotopup_failures, org.autotopup_max_per_hour = 0, 0
+    org.autotopup_last_attempt_at = now - timedelta(seconds=5)
+    limit, detail = watch.blocking_limit(org, now=now, month_spend_micro=0)
+    assert limit == watch.LIMIT_REFILL_DUE and detail.startswith("no hourly limit")  # never emailed
+    org.autotopup_last_attempt_at = now - timedelta(minutes=2)
+    assert watch.blocking_limit(org, now=now, month_spend_micro=0)[0] == watch.LIMIT_REFILL_DUE
 
 
 async def test_dormant_low_balance_teams_do_not_crowd_out_a_refused_one(c):

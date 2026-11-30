@@ -278,15 +278,16 @@ async def _sdk(fn, /, **kwargs):
 
 
 def autotopup_prefs(org: Org) -> dict:
-    """The org's effective auto-top-up numbers in micro-USD. A stored 0 means "we never chose", so it
-    resolves to the deployment default — which is what lets the default move for everyone who never
-    set their own, without a data migration. The monthly cap has no default: 0 is no cap."""
+    """The org's effective auto-top-up numbers in micro-USD. A stored 0 threshold or amount means
+    "we never chose", so it resolves to the deployment default — which is what lets the default move
+    for everyone who never set their own, without a data migration. The monthly cap and the charges
+    per hour have no default: 0 is no cap and no hourly limit."""
     s = get_settings()
     return {
         "threshold_micro": int(org.autotopup_threshold_micro or usd_to_micro(s.autotopup_default_threshold_usd)),
         "amount_micro": int(org.autotopup_amount_micro or usd_to_micro(s.autotopup_default_amount_usd)),
         "monthly_cap_micro": int(org.autotopup_monthly_cap_micro or 0),
-        "per_hour": int(org.autotopup_max_per_hour or s.autotopup_default_per_hour),
+        "per_hour": int(org.autotopup_max_per_hour or 0),
     }
 
 
@@ -299,17 +300,24 @@ def autotopup_cap_reached(prefs: dict, month_spend_micro: int) -> bool:
 
 def autotopup_wait_s(org: Org) -> int:
     """Seconds between two automatic charges: an hour after a failed one (a declined card is not
-    retried every few minutes), else an hour divided by the team's charges-per-hour."""
+    retried every few minutes), else an hour divided by the team's charges-per-hour, never less than
+    `autotopup_min_gap_s`. A team with no hourly limit waits only that floor, which keeps a charge
+    that is still running on another instance (Stripe has not answered, nothing is credited yet)
+    from being started a second time, and keeps a Stripe outage, which records no failure, from
+    being retried on every refused call."""
     s = get_settings()
     if org.autotopup_failures:
         return s.autotopup_cooldown_s
-    return 3600 // max(1, autotopup_prefs(org)["per_hour"])
+    per_hour = autotopup_prefs(org)["per_hour"]
+    floor = int(s.autotopup_min_gap_s)
+    return max(floor, 3600 // per_hour) if per_hour else floor
 
 
 def validate_per_hour(value) -> int:
+    """0 is no hourly limit; otherwise 1 to 60 charges per hour."""
     n = int(value)
-    if not 1 <= n <= 60:
-        raise ValueError("charges per hour must be between 1 and 60")
+    if not 0 <= n <= 60:
+        raise ValueError("charges per hour must be between 1 and 60, or 0 for no hourly limit")
     return n
 
 
