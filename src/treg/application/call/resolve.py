@@ -1336,7 +1336,7 @@ def _marketplace_upstream(
             rule="required", detail=(
                 f"{ep['id']} requires --query "
                 + " --query ".join(f"{k}=<value>" for k in required)))
-    return pathsegment.without_dot_segments(provider.base_url.rstrip("/") + "/" + path.lstrip("/")), consumed
+    return provider.base_url.rstrip("/") + "/" + path.lstrip("/"), consumed
 
 
 class _DuplicateJsonKey(ValueError):
@@ -2611,7 +2611,8 @@ async def _resolve_catalog_tier(
                 detail=f"{ep['id']} declares an upstream host that is not approved for {service}",
             ) from exc
 
-    upstream, consumed = _marketplace_upstream(ep, provider, query, chosen_method)
+    written, consumed = _marketplace_upstream(ep, provider, query, chosen_method)
+    upstream = pathsegment.without_dot_segments(written)
     if refused := _enforce_declared_query(ep, query):
         would.append(refused)
     body = await read_body() if has_body else b""
@@ -2641,11 +2642,11 @@ async def _resolve_catalog_tier(
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
     if not methods:
-        for candidate in provider.tool_lookup_urls(upstream):
+        for candidate in provider.tool_lookup_urls(written):
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db)
-                return MarketplaceCall(
-                    tool=target.tool, tier="tool", **{**common, "upstream": target.upstream})
+                return MarketplaceCall(tool=target.tool, tier="tool", **{
+                    **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
             except ResolutionFailed as exc:
                 if exc.status_code != 404:  # 403 (ACL) / 409 (ambiguous) are real answers, not fall-through
                     raise

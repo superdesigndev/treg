@@ -3768,9 +3768,15 @@ async def test_treg_key_refuses_a_query_rows_parameter_in_a_get_body(clients, mo
     get_settings.cache_clear()
 
 
-def test_a_catalog_path_climbing_out_of_its_base_is_resolved_before_policy_sees_it():
+async def test_a_catalog_path_climbing_out_of_its_base_keeps_the_teams_tool_and_sends_the_resolved_path(
+        clients: AsyncClient):
     ep = catalog_store.load().by_id["openrouter.ai-judge.decide"]
     assert "/../" in ep["path"]
-    provider = type("P", (), {"base_url": "https://openrouter.ai/api/v1"})()
-    url, _ = call_resolution._marketplace_upstream(ep, provider, {})
-    assert url == "https://openrouter.ai/api/alpha/decisions"
+    sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
+    await clients.post("/tools", json={"name": "our-router", "base_url": "https://openrouter.ai/api/v1",
+                                       "secret_id": sid})
+    r = await clients.post("/call/openrouter.ai-judge.decide", json=ep["test_request"]["body"])
+    assert r.status_code == 200, r.text
+    assert r.json()["auth"] == "Bearer OWN"
+    assert r.json()["raw_path"] == "/api/alpha/decisions"
+    assert (await _telemetry(clients))["tool_name"] == "our-router"

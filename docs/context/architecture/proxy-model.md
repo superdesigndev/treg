@@ -467,8 +467,9 @@ The path gate refuses with `400 invalid_target` an upstream path holding a `.` o
 any spelling (`%2e%2e`, twice-encoded, behind `%2f` or `\`; `access.has_dot_segment`): the upstream
 or httpx would resolve it to another path than the one ACL, deny rules, pins, price and the archive
 key were decided on, and could climb out of a tool's base path with its credential. A catalog row's
-own path may climb out of its provider's base path (`/../alpha/decisions`); `_marketplace_upstream`
-resolves that segment (`pathsegment.without_dot_segments`) before the gate sees it.
+own path may climb out of its provider's base path (`/../alpha/decisions`): the catalog tier finds
+the team's own tool on that written URL (a tool registered at the provider's base path), then resolves
+the segment (`pathsegment.without_dot_segments`) for the gate and the relay.
 
 `_enforce_deny` matches the **resolved** upstream against the org's `DenyRule` rows, so both call
 shapes are equally gated, and the relay never follows redirects, so a blocked host is not reachable
