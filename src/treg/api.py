@@ -80,6 +80,7 @@ from .routers import resources as resources_routes
 from .routers import table as table_routes
 from .routers import tasks as task_routes
 from .routers import view as view_routes
+from .routers import lifecycle_email as lifecycle_email_routes
 from .routers import web as web_routes
 from .routers.auth import _client_ip
 from .routers.auth_helpers import _same_origin
@@ -352,6 +353,7 @@ router.routes.extend(auth_routes.session_router.routes)
 router.routes.extend(auth_routes.email_router.routes)       # email OTP
 router.routes.extend(auth_routes.invite_router.routes)
 router.routes.extend(web_routes.site_router.routes)
+router.routes.extend(lifecycle_email_routes.app.routes)
 router.routes.extend(auth_routes.oauth_server_router.routes)
 router.routes.extend(web_routes.public_docs_router.routes)
 router.routes.extend(auth_routes.token_router.routes)       # caller auth: token = a Membership

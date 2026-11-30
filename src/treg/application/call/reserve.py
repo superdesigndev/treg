@@ -638,7 +638,7 @@ _fast_log = get_logger("treg.empty_balance")
 
 
 def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None, *,
-                          required_micro: int, balance_micro: int) -> ReservationFailed:
+                          required_micro: int, balance_micro: int, first_topup: bool = False) -> ReservationFailed:
     wallet, alt = wallet_and_alternative(mk)
     # A team that keeps hitting this by hand is the one that should hear about auto top-up; a team
     # that already has it on needs to know it is the cooldown/cap holding, not a missing card —
@@ -650,6 +650,8 @@ def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None
                      f"drops below ${ledger.usd(prefs['threshold_micro']):g}, at most "
                      f"{prefs['per_hour']} times per hour{monthly}. Raise the amount or the "
                      f"refills per hour if your burn outruns it: treg topup --auto on --amount 50 --per-hour 10")
+    elif first_topup:
+        auto_line = "  first top-up:   this team has not bought credit yet; add some to keep calling: treg topup"
     else:
         auto_line = "  auto top-up:    off — refill automatically instead: treg topup --auto on --threshold 5 --amount 20"
     return ReservationFailed("insufficient_balance", status_code=402, detail={
@@ -759,6 +761,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     # attribute load while constructing the refusal would otherwise escape the application session.
     auto_on = bool(caller.org.autotopup_enabled and caller.org.autotopup_consented_at)
     prefs = billing.autotopup_prefs(caller.org) if auto_on else None
+    first_topup = not auto_on and not caller.org.stripe_customer_id and not keyless_payer.get()
     mk.allowance_epoch, mk.allowance_marked = None, False
     # Before the allowance, the money queue and the database: a team just refused for at least
     # this much, with nothing credited since, is refused the same way from the mark alone.
@@ -768,7 +771,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         empty_balance.suspect(caller.org_id)
         _note_fast_refusal(caller.org_id)
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=charged,
-                                    balance_micro=marked.mark.balance_micro)
+                                    balance_micro=marked.mark.balance_micro, first_topup=first_topup)
     listed = (retry_short and not keyless_payer.get()
               and allowance_runtime.listed(caller.org_id))
     skip = _allowance_skip(mk, caller, meta, call_ref, allow_allowance) if listed else "unlisted"
@@ -906,7 +909,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
             if not await allowance_runtime.still_short(caller.org_id, exc.required_micro):
                 await empty_balance.clear([caller.org_id])
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=exc.required_micro,
-                                    balance_micro=exc.balance_micro) from exc
+                                    balance_micro=exc.balance_micro, first_topup=first_topup) from exc
     except DBAPIError as exc:
         # The money session's statement_timeout cancelled a statement (57014): the transaction
         # rolled back before its commit, so nothing is held and the provider was not reached.

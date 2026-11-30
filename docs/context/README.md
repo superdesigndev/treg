@@ -25,6 +25,7 @@ covers (frontmatter `sources:`). Regenerate this index with
 | [The tool hub - tools a maker publishes, made of other tools](architecture/hub.md) | shipped | __init__.py, manifest.py, refs.py, graph.py, … |
 | [Enforced import boundaries](architecture/import-boundaries.md) | shipped | pyproject.toml, __init__.py, ci.yml, __init__.py, … |
 | [Instagram OAuth - direct Login and optional Facebook Page tools](architecture/instagram-oauth.md) | built | catalog_ingest.py, access.py, resolve.py, service.py, … |
+| [Lifecycle email - telling a team owner about their team's state](architecture/lifecycle-email.md) | shipped | lifecycle_email.py, lifecycle_email.py, email.py, worker.py, … |
 | [Local proxy - catch a program's own outgoing calls (`treg <command>`)](architecture/local-proxy.md) | shipped | localproxy.py, server.js |
 | [Local CLI runs - run a vendor CLI as a dedicated user with a server-held credential (`treg run`)](architecture/local-run.md) | shipped | localrun.py, egress.py, fsjail.py |
 | [MCP - the front door for assistants, and treg as an OAuth authorization server](architecture/mcp-oauth.md) | shipped | auth.py, mcp.py, health.py, mcp_oauth.py, … |

@@ -734,16 +734,31 @@ async def test_a_balance_refusal_is_a_treg_refused_event_not_a_vendor_402(
         await ledger.reserve(db, org_id, "drain", 1_000_000)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402, r.text
-    # The team refilling by hand every hour is the one that should hear auto top-up exists.
     d = r.json()["detail"]
     assert d["autotopup_enabled"] is False
-    assert "treg topup --auto on" in d["message"]
     (e,) = await posthog_events()
     p = e["properties"]
     assert p["status_code"] == 402
     assert p["outcome"] == "treg_refused" and p["refused_by"] == "balance"
     assert p["duration_ms"] is None and p["capacity_signal"] is None and p["smoothed"] is None
     assert p["provider"] == "tikhub" and p["tier"] == "platform" and p["call_ref"]
+
+
+async def test_402_offers_a_first_top_up_until_the_team_has_paid_then_auto_top_up(clients: AsyncClient, platform_on):
+    """A team that never bought credit is told to add some, with a command the MCP surface keeps; a
+    team that has paid and refills by hand is told auto top-up exists."""
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        await ledger.reserve(db, org_id, "drain", 1_000_000)
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert "first top-up:   this team has not bought credit yet" in d["message"]
+    assert "treg topup --auto on" not in d["message"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.stripe_customer_id = "cus_paid"
+        await db.commit()
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert "treg topup --auto on" in d["message"] and "first top-up" not in d["message"]
 
 
 async def test_402_with_autotopup_on_names_the_policy_not_a_missing_card(clients: AsyncClient, platform_on):

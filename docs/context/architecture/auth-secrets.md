@@ -141,7 +141,8 @@ Fernet token and still opens locally, so the two formats coexist until every row
   (all of them without KMS) under the first key with a compare-and-set write. Demo
   seeds are not rotated; they stop opening once the old key is dropped.
   Without `TREG_SESSION_SECRET` the session signature falls back to the whole setting, so a
-  rotation signs everyone out; set a session secret first.
+  rotation signs everyone out; set a session secret first. Rotating the session secret also voids
+  every lifecycle email unsubscribe link already sent (`session.derived_key`).
 
 ## OAuth freshness (`domain/connections/refresh.py`)
 
