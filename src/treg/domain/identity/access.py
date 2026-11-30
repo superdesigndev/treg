@@ -6,7 +6,7 @@ import hmac
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request
-from sqlalchemy import update
+from sqlalchemy import exists, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -110,9 +110,14 @@ async def _user_from_session(cookie: str, db: AsyncSession) -> User | None:
     if claims is None:
         return None
     jti = claims.get("jti")
-    if jti and await db.get(Ephemeral, (sess.REVOKED_SESSION_NS, jti)) is not None:  # signed out
-        return None
-    user = await db.get(User, claims["uid"])
+    if jti:
+        signed_out = exists().where(Ephemeral.ns == sess.REVOKED_SESSION_NS, Ephemeral.k == jti)
+        row = (await db.execute(select(User, signed_out).where(User.id == claims["uid"]))).first()
+        if row is None or row[1]:
+            return None
+        user = row[0]
+    else:
+        user = await db.get(User, claims["uid"])
     if user is None or user.suspended or claims["tv"] != user.token_version:  # revoked = tv mismatch
         return None
     _refuse_sandbox_visitor(user)
