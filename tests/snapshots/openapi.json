@@ -575,6 +575,35 @@
         "title": "EmailVerifyIn",
         "type": "object"
       },
+      "EndUserConnectIn": {
+        "properties": {
+          "capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capability"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "return_url": {
+            "default": "",
+            "title": "Return Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "EndUserConnectIn",
+        "type": "object"
+      },
       "EnforceIn": {
         "properties": {
           "enabled": {
@@ -1130,6 +1159,20 @@
               }
             ],
             "title": "Budget Dims"
+          },
+          "connect_return_hosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connect Return Hosts"
           },
           "daily_cap_micro": {
             "anyOf": [
@@ -8024,6 +8067,88 @@
           }
         },
         "summary": "Connection Resources"
+      }
+    },
+    "/end-users/{external_id}/connect": {
+      "post": {
+        "description": "A consent link for one of the team's end users to connect their own account through treg's\napp. Give `consent_url` to that end user; it works once, for a limited time.",
+        "operationId": "end_user_connect_end_users__external_id__connect_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndUserConnectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Connect End Users  External Id  Connect Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Connect"
       }
     },
     "/feedback": {

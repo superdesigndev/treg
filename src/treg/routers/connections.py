@@ -1,6 +1,7 @@
 """Credential connection HTTP routes and presentation translation."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 from .. import oauth_providers
@@ -26,6 +27,14 @@ class OAuthStartIn(BaseModel):
     token_uri: str = "https://oauth2.googleapis.com/token"
     scopes: list[str] = []
     redirect_uri: str | None = None  # defaults to treg's public callback
+
+
+class EndUserConnectIn(BaseModel):
+    provider: str  # registry service id, e.g. "instagram"
+    capability: str | None = None
+    # https URL on one of the team's `connect_return_hosts`; the end user lands there afterwards
+    # with `treg_connect=connected|failed` and `provider` in the query. Omit for treg's own page.
+    return_url: str = ""
 
 
 class TokenConnectIn(BaseModel):
@@ -68,6 +77,8 @@ _CONNECT_HTTP_ERRORS = {
     "name_taken": 409,
     "name_in_use": 409,
     "provider_paused": 503,
+    "invalid_end_user": 422,
+    "invalid_return_url": 422,
 }
 
 
@@ -109,6 +120,24 @@ async def oauth_start(
         raise _connect_http_error(exc) from exc
 
 
+@oauth_router.post("/end-users/{external_id}/connect")
+async def end_user_connect(
+    external_id: str, body: EndUserConnectIn, caller: Caller = Depends(require_member),
+) -> dict:
+    """A consent link for one of the team's end users to connect their own account through treg's
+    app. Give `consent_url` to that end user; it works once, for a limited time."""
+    _require_can_register(caller)
+    try:
+        return await connect_use_cases.start_oauth_connection(
+            name="", provider_name=body.provider, capability=body.capability,
+            connection_id=None, client_id="", client_secret="", auth_uri="", token_uri="",
+            scopes=[], redirect_uri=None, org_id=caller.org_id, owner=caller.email,
+            end_user_external_id=external_id, return_url=body.return_url,
+        )
+    except connect_use_cases.ConnectError as exc:
+        raise _connect_http_error(exc) from exc
+
+
 @oauth_router.get("/oauth/callback")
 async def oauth_callback(
     request: Request, state: str = "", code: str = "", error: str = "",
@@ -116,6 +145,8 @@ async def oauth_callback(
     outcome = await connect_use_cases.complete_oauth_connection(
         state=state, code=code, error=error, client_factory=lambda: request.app.state.http,
     )
+    if outcome.return_redirect:
+        return RedirectResponse(outcome.return_redirect, status_code=303)
     if outcome.kind == "invalid":
         return _auth_page("Connect failed", "Invalid or expired authorization link.", ok=False, status=404)
     if outcome.kind == "done":

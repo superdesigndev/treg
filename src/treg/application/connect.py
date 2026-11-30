@@ -9,6 +9,7 @@ import re
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from sqlalchemy import or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -16,6 +17,7 @@ from .. import crypto, health, oauth_providers
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from ..domain.connections import authorization as connection_authorization
+from ..domain.connections import end_users as end_user_rules
 from ..domain.connections import refresh as connection_refresh
 from ..domain.connections.oauth_flow import consent_url, is_loopback, pkce_challenge_hex
 from ..infra import credential_cipher
@@ -24,7 +26,7 @@ from ..infra.oauth_exchange import HTTPXOAuthExchangePort
 from ..infra.oauth_refresh import HTTPXOAuthRefreshPort
 from ..infra.upstream.injectors import ensure_base64
 from ..infra.upstream.ssrf import AddressLookupTimedOut
-from ..models import HubTool, Invite, Membership, PendingOAuth, Secret, Tool
+from ..models import EndUser, HubTool, Invite, Membership, Org, PendingOAuth, Secret, Tool
 from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 
@@ -317,14 +319,54 @@ class ConnectError(Exception):
 @dataclass(frozen=True)
 class OAuthCallbackOutcome:
     kind: str
+    # Set when the consent came from an end user's connect link with a return URL: the browser goes
+    # there instead of seeing treg's page.
+    return_redirect: str = ""
+
+
+def _outcome(kind: str, pending: PendingOAuth | None) -> OAuthCallbackOutcome:
+    if pending is None or not pending.return_url:
+        return OAuthCallbackOutcome(kind)
+    ok = kind in {"connected", "done"}
+    return OAuthCallbackOutcome(kind, end_user_rules.return_redirect(
+        pending.return_url, treg_connect="connected" if ok else "failed",
+        provider=pending.provider, reason="" if ok else kind,
+    ))
+
+
+async def _end_user(org_id: int, external_id: str, db: AsyncSession) -> EndUser:
+    """The team's end user with this id, created on first use."""
+    query = select(EndUser).where(EndUser.org_id == org_id, EndUser.external_id == external_id)
+    found = (await db.execute(query)).scalars().first()
+    if found is not None:
+        return found
+    try:
+        async with db.begin_nested():
+            created = EndUser(org_id=org_id, external_id=external_id)
+            db.add(created)
+        return created
+    except IntegrityError:
+        return (await db.execute(query)).scalars().one()
 
 
 async def start_oauth_connection(
     *, org_id: int, owner: str, name: str, provider_name: str | None,
     capability: str | None, connection_id: int | None, client_id: str,
     client_secret: str, auth_uri: str, token_uri: str, scopes: list[str],
-    redirect_uri: str | None,
+    redirect_uri: str | None, end_user_external_id: str = "", return_url: str = "",
 ) -> dict:
+    if end_user_external_id:
+        try:
+            end_user_rules.valid_external_id(end_user_external_id)
+        except end_user_rules.EndUserRuleError as exc:
+            raise ConnectError("invalid_end_user", str(exc)) from None
+        if not provider_name:
+            raise ConnectError("invalid_provider", "an end user connects through treg's app: supply `provider`")
+        if connection_id is not None:
+            raise ConnectError("invalid_provider", "an end user's connection is replaced by connecting again")
+        name = ""
+    elif return_url:
+        raise ConnectError("invalid_return_url", "return_url is only for an end user's connect link")
     if name:
         name = _valid_tool_name(name)
     async with session_maker() as db:
@@ -435,6 +477,24 @@ async def start_oauth_connection(
             replaces_id = target.id
             name = target.name
 
+        end_user_id = None
+        if end_user_external_id:
+            org = await db.get(Org, org_id)
+            try:
+                return_url = end_user_rules.valid_return_url(
+                    return_url, org.connect_return_hosts if org else None)
+            except end_user_rules.EndUserRuleError as exc:
+                raise ConnectError("invalid_return_url", str(exc)) from None
+            end_user = await _end_user(org_id, end_user_external_id, db)
+            end_user_id = end_user.id
+            # One connection per end user per provider grant: connecting again replaces it.
+            current = (await db.execute(select(Secret).where(
+                Secret.org_id == org_id, Secret.end_user_id == end_user_id,
+                Secret.provider == provider_name,
+                Secret.authorization_method == authorization_method,
+            ).order_by(Secret.id.desc()))).scalars().first()
+            replaces_id = current.id if current is not None else None
+
         state = crypto.new_token()
         treg_callback = f"{get_settings().public_url.rstrip('/')}/oauth/callback"
         # The code must come back to treg's OWN callback — a body-supplied redirect_uri pointing elsewhere
@@ -453,15 +513,21 @@ async def start_oauth_connection(
             scope_separator=scope_sep, long_lived_exchange=long_lived,
             long_lived_exchange_style=long_lived_style if provider_name else "",
             replaces_secret_id=replaces_id,
+            end_user_id=end_user_id, return_url=return_url,
         )
         db.add(pending)
         await db.commit()
-        return {
+        out = {
             "state": state,
             "consent_url": consent_url(pending),
             "redirect_uri": redirect_uri,
             "connect_guidance": connect_guidance,
         }
+        if end_user_external_id:
+            out["end_user"] = end_user_external_id
+            out["provider"] = provider_name
+            out["expires_in_seconds"] = health.OAUTH_PENDING_TTL_MIN * 60
+        return out
 
 
 async def complete_oauth_connection(
@@ -478,15 +544,15 @@ async def complete_oauth_connection(
         if pending.status != "pending":
             # A browser re-load re-hits this URL with a now-spent code; re-exchanging would fail and
             # flip a successful connect's status to "error". Return the terminal result without redoing it.
-            return OAuthCallbackOutcome("done" if pending.status == "done" else "already_failed")
+            return _outcome("done" if pending.status == "done" else "already_failed", pending)
         if _as_naive(pending.created_at) < _utcnow_naive() - timedelta(minutes=health.OAUTH_PENDING_TTL_MIN):
             pending.status, pending.detail = "error", "expired"  # an old state must not stay redeemable
             await db.commit()
-            return OAuthCallbackOutcome("expired")
+            return _outcome("expired", pending)
         if error or not code:
             pending.status, pending.detail = "error", (error or "no authorization code")[:200]
             await db.commit()
-            return OAuthCallbackOutcome("authorization_failed")
+            return _outcome("authorization_failed", pending)
 
     try:
         client = client_factory()
@@ -514,7 +580,7 @@ async def complete_oauth_connection(
             if current is not None and current.status == "pending":
                 current.status, current.detail = "error", "token exchange failed"
                 await db.commit()
-        return OAuthCallbackOutcome("exchange_failed")
+        return _outcome("exchange_failed", pending)
 
     reselect: tuple[int, str, str] | None = None
     sealed_blob = await credential_cipher.seal(json.dumps(blob), org_id=pending.org_id)
@@ -527,21 +593,25 @@ async def complete_oauth_connection(
         if pending is None:
             return OAuthCallbackOutcome("invalid")
         if pending.status != "pending":
-            return OAuthCallbackOutcome("done" if pending.status == "done" else "already_failed")
+            return _outcome("done" if pending.status == "done" else "already_failed", pending)
         try:
             # A consent either REPLACES one named connection or ADDS another. `replaces_secret_id` says
             # which, decided back at /oauth/start where the user's intent was known.
             secret = None
             if pending.replaces_secret_id is not None:
                 secret = (await db.execute(select(Secret).where(
-                    Secret.id == pending.replaces_secret_id, Secret.org_id == pending.org_id
+                    Secret.id == pending.replaces_secret_id, Secret.org_id == pending.org_id,
+                    Secret.end_user_id == pending.end_user_id if pending.end_user_id is not None
+                    else Secret.end_user_id.is_(None),
                 ))).scalars().first()
                 # Deleted between consent and callback: fall through and add it back rather than 500.
             if secret is None:
                 secret = Secret(
                     org_id=pending.org_id,
-                    name=await _free_connection_name(pending.name, pending.org_id, db),
-                    owner=pending.owner,
+                    # An end user's connection is found by (end user, provider), never by name.
+                    name=pending.name if pending.end_user_id is not None
+                    else await _free_connection_name(pending.name, pending.org_id, db),
+                    owner=pending.owner, end_user_id=pending.end_user_id,
                     kind="oauth", value=sealed_blob, refreshable=connection_refresh.is_refreshable(blob),
                 )
                 db.add(secret)
@@ -575,8 +645,10 @@ async def complete_oauth_connection(
                     profile.identity_missing_detail
                     or "The provider did not return a usable account. Confirm the account setup, then connect again."
                 )
-            elif profile and profile.can_autoprovision:
-                await _autoprovision_provider_tool(profile, secret, pending, db)
+            elif profile and (profile.can_autoprovision or pending.end_user_id is not None):
+                # An end user's connection is reached through the team's tool, never its own.
+                if pending.end_user_id is None:
+                    await _autoprovision_provider_tool(profile, secret, pending, db)
                 if identity is not None:
                     secret.health_status = "ok"
                     secret.health_detail = "The provider returned a usable account."
@@ -587,11 +659,11 @@ async def complete_oauth_connection(
             print(f"[oauth] connection storage failed for state {state}: {exc}")
             pending.status, pending.detail = "error", "connection storage failed"
             await db.commit()
-            return OAuthCallbackOutcome("exchange_failed")
+            return _outcome("exchange_failed", pending)
     if reselect is not None:
         await _reselect_after_reconnect(*reselect, org_id=pending.org_id,
                                         client_factory=client_factory, provider=profile)
-    return OAuthCallbackOutcome("connected")
+    return _outcome("connected", pending)
 
 
 async def _reselect_after_reconnect(

@@ -35,6 +35,7 @@ from ..domain.governance.budgets import (
     _primary_dim_of,
 )
 from ..domain.governance.publicdemo import PUBLIC_DEMO_RATE_MAX, PUBLIC_DEMO_RATE_WINDOW_S
+from ..domain.connections import end_users as end_user_rules
 from ..domain.governance import teams
 from ..domain.governance.teams import _slugify
 from ..domain.identity.access import (
@@ -342,6 +343,8 @@ class OrgSettingsIn(BaseModel):
     own_key_fallback: bool | None = None  # False = never send a failed own-key call on treg's key
     budget_dims: list[str] | None = None
     primary_dim: str | None = None
+    # Hosts an end user's connect link may send them back to (exact host names, https only).
+    connect_return_hosts: list[str] | None = None
 
 
 class TagBudgetIn(BaseModel):
@@ -1598,7 +1601,8 @@ async def get_org_settings(
             # The archive opt-out (archive.md, "Opting out"): the moment the team objected, or None.
             "archive": org.archive_opt_out_at is None,
             "archive_opt_out_at": org.archive_opt_out_at.isoformat() if org.archive_opt_out_at else None,
-            "budget_dims": _budget_dims_of(org), "primary_dim": _primary_dim_of(caller)}
+            "budget_dims": _budget_dims_of(org), "primary_dim": _primary_dim_of(caller),
+            "connect_return_hosts": list(org.connect_return_hosts or [])}
 
 
 @app.patch("/orgs/{org_id}/settings")
@@ -1647,6 +1651,12 @@ async def set_org_settings(
         if not _META_KEY_RE.match(body.primary_dim):
             raise HTTPException(status_code=422, detail=f"{body.primary_dim!r} is not a valid tag key")
         org.primary_dim = body.primary_dim
+    if "connect_return_hosts" in sent:
+        try:
+            hosts = end_user_rules.valid_return_hosts(body.connect_return_hosts or [])
+        except end_user_rules.EndUserRuleError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        org.connect_return_hosts = hosts or None
     await db.commit()
     return await get_org_settings(org_id, caller, db)
 

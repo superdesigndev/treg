@@ -419,6 +419,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/activity', ('GET',), 'activity_feed'),
     ('/oauth/providers', ('GET',), 'oauth_providers_list'),
     ('/oauth/start', ('POST',), 'oauth_start'),
+    ('/end-users/{external_id}/connect', ('POST',), 'end_user_connect'),
     ('/oauth/callback', ('GET',), 'oauth_callback'),
     ('/connections', ('GET',), 'list_connections'),
     ('/connections/{secret_id}/resources', ('GET',), 'connection_resources'),
