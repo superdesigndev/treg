@@ -43,10 +43,8 @@ class Provider:
 
 
 @pytest.fixture(autouse=True)
-def _fresh(monkeypatch):
+def _fresh(no_own_key_fallback):
     # The hold alone: the own-key fallback (test_own_key_fallback.py) would send each refusal on.
-    monkeypatch.setenv("TREG_OWN_KEY_FALLBACK", "false")
-    get_settings.cache_clear()
     for table in (own_key_credit._streaks, own_key_credit._suspects, own_key_credit._armed):
         table.clear()
     yield

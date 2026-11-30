@@ -312,6 +312,10 @@ each call, not the loop.
 - **A "free" tool can still bill** when treg's own account for its provider runs out and the call is
   relayed (`X-Treg-Served-Via: overflow:<name>`): if `catalog_get` shows `overflow_price_usd`, quote
   that price.
+- **A failed own key falls back to treg's key.** When the team's own key answers 401, 402, 403 or
+  429, treg sends the call once more on its own key and bills the balance
+  (`X-Treg-Served-Via: own-key-fallback`, `X-Treg-Own-Key-Status` names what the key answered).
+  Tell the human their key needs attention; a team can turn this off in its settings.
 - `treg balance` shows the balance and recent charges, and the dashboard's Activity page shows the
   settled cost of every call. `treg topup` adds funds or sets up automatic top-ups.
 

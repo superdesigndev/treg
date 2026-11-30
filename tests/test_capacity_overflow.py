@@ -362,16 +362,14 @@ async def test_budget_crossing_skips_overflow(clients: AsyncClient, overflow_on,
     assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and seen == [] and await _holds() == []
 
 
-async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch):
+async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch,
+                                                     no_own_key_fallback):
     await _route()
     seen = []
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))
     monkeypatch.setattr(call_service, "relay", _fake_relay(400, b'{"detail":"bad id"}'))
     assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 400
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b"out"))
-    # The own key's own answer; its fallback child is an ordinary call on treg's key.
-    monkeypatch.setenv("TREG_OWN_KEY_FALLBACK", "false")
-    get_settings.cache_clear()
     await clients.post("/secrets", json={"name": "tikhub", "value": "MKKEY"})  # tier 2
     assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 402
     assert seen == []

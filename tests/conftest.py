@@ -171,6 +171,15 @@ from treg.application import media as media_app  # noqa: E402
 
 
 @pytest.fixture
+def no_own_key_fallback(monkeypatch):
+    """A test of what the team's own key alone answers: no fallback child on treg's key."""
+    monkeypatch.setenv("TREG_OWN_KEY_FALLBACK", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
 async def load_db_module(monkeypatch):
     """`load(**settings)` imports a fresh `treg.infra.db` built from those settings, without
     replacing the application's imported engines and makers; each one is disposed afterwards."""
