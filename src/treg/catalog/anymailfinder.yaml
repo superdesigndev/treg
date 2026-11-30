@@ -36,15 +36,16 @@ endpoints:
     test_request: {body: {domain: "microsoft.com", full_name: "Satya Nadella"}}
     price:
       value: '1'
-      currency: credit
+      currency: unit
       per: 1
-      unit: call
+      unit: lookup_credit
       note: A fresh valid result charged 1 credit; a not_found result charged 0. A repeat within 30 days is free.
     provenance:
       source: observed
       source_url: https://anymailfinder.com/email-finder-api/docs/find-person-email
-      checked: '2026-10-27'
+      checked: '2026-11-30'
       confidence: verified
+    settle: {reported: {path: response.credits_charged, unit: lookup_credit}}
     bill: {error: free}
     miss: {when: {path: response.valid_email, op: absent}}
     docs_url: https://anymailfinder.com/email-finder-api/docs/find-person-email
@@ -139,15 +140,16 @@ endpoints:
     test_request: {body: {email: "invalid-address-20261027@example.com"}}
     price:
       value: '0.2'
-      currency: credit
+      currency: unit
       per: 1
-      unit: call
-      note: A fresh invalid verdict reported credits_charged=0.2. The account endpoint reports only integer credits_left, so its balance delta cannot independently confirm the fraction.
+      unit: lookup_credit
+      note: A fresh verdict charged 0.2 credit; a repeat within 30 days charged 0.
     provenance:
-      source: docs
+      source: observed
       source_url: https://anymailfinder.com/email-finder-api/docs/verify-email
-      checked: '2026-10-27'
-      confidence: documented
+      checked: '2026-11-30'
+      confidence: verified
+    settle: {reported: {path: response.credits_charged, unit: lookup_credit}}
     bill: {miss: charged, error: charged}
     miss: {when: {path: response.email_status, op: absent}}
     docs_url: https://anymailfinder.com/email-finder-api/docs/verify-email
