@@ -270,6 +270,9 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     "contactout.people.email.verify": {"limit": 20, "window_s": 60, "source": "headers"},
     # Company pages on treg's finder key have their own allowance, apart from finder searches.
     "filtrat-finder.companies.enrich": {"limit": 600, "window_s": 60, "source": "docs"},
+    # MillionPhones counts /verifyEmail apart from its other routes; treg's account allows it 2,500
+    # a minute, while the other routes share the provider's 300.
+    "millionphones.people.email.verify": {"limit": 2500, "window_s": 60, "source": "policy"},
 }
 
 # Calls in progress a provider allows on treg's own key (domain/capacity/fair_share.py shares them
