@@ -1312,18 +1312,22 @@ def test_apollo_settles_a_2xx_miss_at_zero():
 
 
 def test_apollo_people_enrich_stub_is_a_free_miss():
-    """A people/match no-match is a 200 whose `person` echoes what was sent, with
-    `match_confidence: "none"`; Apollo drew no credit for it on the live meter. The rule is
-    Monid's: bill when the confidence is not `none` or the person carries an email."""
+    """A people/match no-match is a 200 whose person echoes what was sent, with
+    match_confidence "none". Apollo draws no credit for that stub, including when it
+    echoes the query email, so it settles free. A match (confidence not none) still bills."""
     enrich = _mk("apollo", endpoint_id="apollo.people.enrich", cost_type="per_success")
     stub = b'{"person": {"id": "x", "name": "Qwvx Brindlemoor", "match_confidence": "none", "email": null, "employment_history": []}}'
     assert call_settle._observed_cost_micro(enrich, stub) == 0
     assert call_settle._observed_cost_micro(enrich, b'{"person": null}') == 0
     assert call_settle._observed_cost_micro(enrich, b'{"person": {"id": "x", "email": ""}}') == 0
+    # The usual email-only no-match echoes the query address; that is still a free miss.
+    assert call_settle._observed_cost_micro(
+        enrich,
+        b'{"person": {"id": "x", "match_confidence": "none", "result": "N/A", "email": "a@example.com"}}',
+    ) == 0
     for hit in (b'{"person": {"id": "x", "match_confidence": "high"}}',
                 b'{"person": {"id": "x", "match_confidence": "low", "email": null}}',
-                b'{"person": {"id": "x", "match_confidence": "none", "email": "a@stripe.com"}}',
-                b'{"person": {"id": "x", "email": "a@stripe.com"}}'):
+                b'{"person": {"id": "x", "email": "a@example.com"}}'):
         assert call_settle._observed_cost_micro(enrich, hit) is None, hit
 
 
