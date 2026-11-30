@@ -4642,6 +4642,35 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+HARMONYAI = OAuthProvider(
+    service="harmonyai",
+    display_name="Harmony.ai",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="harmony_pk_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.harmony.ai/settings/developers",
+    setup_action_label="Get your Harmony.ai API key",
+    setup_steps=(
+        "Sign in to Harmony.ai and open Settings, then Developers.",
+        "Create a named key and copy it. It starts with harmony_pk_ and is shown once.",
+    ),
+    setup_note="Use a key from the US region (app.harmony.ai); a key made in the EU region "
+               "(app.eu.harmony.ai) is rejected here. The listed reads place no call and cost "
+               "nothing.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Read your Harmony.ai Voice agent workflows, contacts and calls, with call summaries, "
+            "collected fields, transcripts and recordings.",
+    base_url="https://api.harmony.ai/api/v1",
+    docs_url="https://docs.harmony.ai/reference/harmony-public-api/",
+    probe_path="/me",  # free; an invalid key gets a 401 here
+)
+
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4672,6 +4701,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Other
+        HARMONYAI,
     )
 }
 
