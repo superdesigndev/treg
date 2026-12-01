@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import hmac
+import re
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request
-from sqlalchemy import update
+from sqlalchemy import exists, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import crypto
 from ...config import get_settings
 from ...infra.db import get_admin_session, get_session
-from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Membership, Org, User
+from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Ephemeral, Membership, Org, User
 from . import api_keys as managed_keys
 from . import session as sess
 
@@ -109,7 +110,15 @@ async def _user_from_session(cookie: str, db: AsyncSession) -> User | None:
     claims = sess.read_session_claims(cookie)
     if claims is None:
         return None
-    user = await db.get(User, claims["uid"])
+    jti = claims.get("jti")
+    if jti:
+        signed_out = exists().where(Ephemeral.ns == sess.REVOKED_SESSION_NS, Ephemeral.k == jti)
+        row = (await db.execute(select(User, signed_out).where(User.id == claims["uid"]))).first()
+        if row is None or row[1]:
+            return None
+        user = row[0]
+    else:
+        user = await db.get(User, claims["uid"])
     if user is None or user.suspended or claims["tv"] != user.token_version:  # revoked = tv mismatch
         return None
     _refuse_sandbox_visitor(user)
@@ -413,6 +422,19 @@ async def require_member(
     await db.commit()
     managed_keys.touch(api_key)
     return Caller(membership=membership, user=user, org=org, api_key=api_key)
+
+
+_STAFF_ACTOR = re.compile(r"[^@\s]{1,64}@[^@\s]{1,120}|[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def staff_actor(principal: str, named: str | None) -> str:
+    """Who acted: a superadmin's own address, or the person or machine the operator console names.
+    Only the env admin token may name someone; a named superadmin is always themselves."""
+    if principal == "env-admin":
+        if named and _STAFF_ACTOR.fullmatch(named):
+            return f"admin:{named}"
+        return "admin"
+    return principal
 
 
 async def require_superadmin(

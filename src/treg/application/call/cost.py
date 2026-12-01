@@ -80,6 +80,18 @@ def _block(price: dict, request: dict, input_schema: dict, rate: Decimal) -> Dec
     return Decimal(price["fallback"]["value"]) * rate
 
 
+def table_price(ep: dict, request_data: dict) -> Decimal:
+    """What a price table holds for `request_data`, in the table's own currency per `per` units:
+    the first row whose conditions hold, else the fallback, by the matcher the hold uses in either
+    spelling (a v2 row's `_block`, today's `table_amount_micro`). The catalog quotes a table at
+    this price for its default request (`catalog.store.configure_table_price`)."""
+    if "bill" in ep:
+        return _block(ep["price"], request_document(ep, request_data, defaults=True),
+                      ep.get("input") or {}, Decimal(1))
+    micro = settlement_basis.table_amount_micro(ep["cost"], request_data, ep.get("input") or {}, 1_000_000)
+    return Decimal(micro) / _MICRO
+
+
 def amount(terms: dict, units: int | float | Decimal) -> int:
     """What `units` cost at the frozen unit price: whole `per` blocks when the price rounds up."""
     per = Decimal(terms["per"])

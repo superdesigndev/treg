@@ -62,6 +62,20 @@ async def test_upcell_balance_reads_the_free_usage_route(monkeypatch):
         _refused(await _balance(monkeypatch, "upcell", client, "test-key"), "no credit balance")
 
 
+async def test_surfe_balance_reads_the_mobile_credits(monkeypatch):
+    def probe(request):
+        assert (request.method, str(request.url)) == ("GET", "https://api.surfe.com/v1/credits")
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"totalEmail": 519, "totalMobile": 6391, "totalSearch": 990})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await _balance(monkeypatch, "surfe", client, "test-key")
+    assert row == {"value": 6391, "unit": "credits", "note": "mobile credits"}
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"totalEmail": 519}))) as client:
+        _refused(await _balance(monkeypatch, "surfe", client, "test-key"), "no mobile credit balance")
+
+
 async def test_descovo_balance_uses_free_credits_route(monkeypatch):
     def probe(request):
         assert request.method == "GET"

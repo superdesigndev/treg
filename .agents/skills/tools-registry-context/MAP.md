@@ -318,6 +318,9 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/alembic/versions/0139_callcomparison_jev.py` | architecture/feedback.md |
 | `src/treg/alembic/versions/0140_callrecord_drop_org_fk.py` | architecture/data-model.md |
 | `src/treg/alembic/versions/0141_tagspend_day_rollup.py` | architecture/data-model.md, architecture/money.md |
+| `src/treg/alembic/versions/0142_lifecycle_email.py` | architecture/lifecycle-email.md |
+| `src/treg/alembic/versions/0143_org_own_key_fallback_disabled.py` | architecture/proxy-model.md |
+| `src/treg/alembic/versions/0144_trialusage.py` | architecture/money.md |
 | `src/treg/analytics.py` | architecture/data-model.md, architecture/org-endpoint-quota.md |
 | `src/treg/api.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/super-admin.md, interface/api.md, interface/seo.md |
 | `src/treg/application/__init__.py` | architecture/import-boundaries.md |
@@ -359,6 +362,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/call/route_rules.py` | architecture/route-rules.md |
 | `src/treg/application/call/service.py` | architecture/archive.md, architecture/hub.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, interface/api.md |
 | `src/treg/application/call/settle.py` | architecture/ads-conversions.md, architecture/archive.md, architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
+| `src/treg/application/call/trial.py` | architecture/money.md |
 | `src/treg/application/call/types.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, interface/api.md |
 | `src/treg/application/call_events.py` | architecture/call-events.md, architecture/route-rules.md |
 | `src/treg/application/call_usage.py` | architecture/data-model.md |
@@ -389,6 +393,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/jev_xboost.py` | interface/seo.md |
 | `src/treg/application/key_spend.py` | interface/api.md |
 | `src/treg/application/key_spend_rollup.py` | architecture/money.md |
+| `src/treg/application/lifecycle_email.py` | architecture/lifecycle-email.md |
 | `src/treg/application/media.py` | architecture/media.md |
 | `src/treg/application/onboard/__init__.py` | interface/api.md, interface/onboarding.md |
 | `src/treg/application/onboard/demo.py` | interface/onboarding.md |
@@ -424,7 +429,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/audit.py` | architecture/data-model.md, ops/deploy.md |
 | `src/treg/bootstrap.py` | architecture/agent-payments.md, architecture/archive.md, architecture/composition.md, architecture/find.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/policy-extensions.md, interface/enrich-arena.md, interface/follower-analysis.md, interface/web-arena.md |
 | `src/treg/bootstrap_handlers.py` | architecture/composition.md, architecture/data-model.md, interface/api.md |
-| `src/treg/bootstrap_http.py` | architecture/composition.md, architecture/proxy-model.md, interface/api.md |
+| `src/treg/bootstrap_http.py` | architecture/composition.md, architecture/proxy-model.md, architecture/super-admin.md, interface/api.md |
 | `src/treg/call_events.py` | architecture/call-events.md |
 | `src/treg/call_surface.py` | architecture/composition.md, architecture/proxy-model.md, architecture/table.md, interface/api.md |
 | `src/treg/caller_metadata.py` | architecture/multi-tenancy.md, interface/api.md |
@@ -520,6 +525,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/domain/governance/budgets.py` | architecture/import-boundaries.md, architecture/money.md, architecture/multi-tenancy.md, interface/api.md |
 | `src/treg/domain/governance/publicdemo.py` | architecture/import-boundaries.md, architecture/multi-tenancy.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/domain/governance/teams.py` | architecture/agent-payments.md, architecture/import-boundaries.md, architecture/multi-tenancy.md, architecture/workbench-storage.md, interface/api.md, interface/enrich-arena.md |
+| `src/treg/domain/governance/trial_usage.py` | architecture/money.md |
 | `src/treg/domain/governance/usage.py` | architecture/import-boundaries.md, architecture/multi-tenancy.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/domain/hub/__init__.py` | architecture/hub.md |
 | `src/treg/domain/hub/graph.py` | architecture/hub.md |
@@ -551,7 +557,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/domain/web_arena.py` | interface/web-arena.md |
 | `src/treg/domain/web_arena_scores.py` | interface/web-arena.md |
 | `src/treg/egress.py` | architecture/local-run.md |
-| `src/treg/email.py` | interface/api.md, ops/deploy.md |
+| `src/treg/email.py` | architecture/lifecycle-email.md, interface/api.md, ops/deploy.md |
 | `src/treg/feedback_contract.py` | architecture/feedback.md |
 | `src/treg/fsjail.py` | architecture/local-run.md |
 | `src/treg/health.py` | architecture/auth-secrets.md |
@@ -618,7 +624,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/maintenance.py` | architecture/data-model.md, ops/deploy.md |
 | `src/treg/mcp.py` | architecture/catalog.md, architecture/hub.md, architecture/instagram-oauth.md, architecture/mcp-oauth.md, architecture/org-flow-control.md, architecture/org-traffic.md |
 | `src/treg/mcp_install.py` | interface/skill.md |
-| `src/treg/models.py` | architecture/agent-payments.md, architecture/data-model.md, architecture/hub.md, architecture/media.md, architecture/money.md, architecture/multi-tenancy.md, architecture/route-rules.md, architecture/workbench-storage.md, interface/enrich-arena.md, interface/web-arena.md |
+| `src/treg/models.py` | architecture/agent-payments.md, architecture/data-model.md, architecture/hub.md, architecture/lifecycle-email.md, architecture/media.md, architecture/money.md, architecture/multi-tenancy.md, architecture/route-rules.md, architecture/workbench-storage.md, interface/enrich-arena.md, interface/web-arena.md |
 | `src/treg/oauth.py` | architecture/auth-secrets.md |
 | `src/treg/oauth_providers.py` | architecture/auth-secrets.md, architecture/instagram-oauth.md |
 | `src/treg/page_media.py` | interface/api.md |
@@ -644,6 +650,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/routers/hub.py` | architecture/hub.md |
 | `src/treg/routers/hub_gate.py` | architecture/hub.md |
 | `src/treg/routers/images.py` | architecture/showcase.md |
+| `src/treg/routers/lifecycle_email.py` | architecture/lifecycle-email.md |
 | `src/treg/routers/media.py` | architecture/media.md, interface/api.md |
 | `src/treg/routers/onboard.py` | architecture/composition.md, interface/api.md, interface/onboarding.md |
 | `src/treg/routers/orgs.py` | architecture/composition.md, architecture/money.md, architecture/multi-tenancy.md, interface/api.md |
@@ -771,7 +778,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/web/web-arena.html` | interface/web-arena.md |
 | `src/treg/web/web-arena/arena.css` | interface/web-arena.md |
 | `src/treg/web/web-arena/arena.js` | interface/web-arena.md |
-| `src/treg/worker.py` | architecture/agent-payments.md, architecture/composition.md, architecture/hub.md, architecture/multi-tenancy.md, interface/web-arena.md, ops/capacity.md, ops/deploy.md |
+| `src/treg/worker.py` | architecture/agent-payments.md, architecture/composition.md, architecture/hub.md, architecture/lifecycle-email.md, architecture/multi-tenancy.md, interface/web-arena.md, ops/capacity.md, ops/deploy.md |
 | `tests/callmatrix/test_hub_run.py` | architecture/hub.md |
 | `tests/cli_go/agent_sandbox.py` | interface/cli-binary.md |
 | `tests/cli_go/cli_go_harness.py` | interface/cli-binary.md |
@@ -841,6 +848,7 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_compare.py` | architecture/feedback.md |
 | `tests/test_compare_judge.py` | architecture/feedback.md |
 | `tests/test_compare_spend_migration.py` | architecture/feedback.md |
+| `tests/test_csp_report_only.py` | interface/api.md |
 | `tests/test_deny_rules.py` | architecture/proxy-model.md |
 | `tests/test_embed.py` | architecture/find.md |
 | `tests/test_empty_balance_mark.py` | architecture/money.md |
@@ -868,6 +876,7 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_kv_allowance.py` | architecture/money.md |
 | `tests/test_kv_lease_diagnostics.py` | architecture/data-model.md |
 | `tests/test_kv_pool.py` | architecture/feedback.md |
+| `tests/test_lifecycle_email.py` | architecture/lifecycle-email.md |
 | `tests/test_m365_oauth.py` | architecture/mcp-oauth.md |
 | `tests/test_marketplace_call.py` | architecture/mcp-oauth.md, architecture/money.md, architecture/proxy-model.md |
 | `tests/test_marks.py` | architecture/feedback.md |
@@ -909,6 +918,7 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_org_rate_limit_redis.py` | architecture/org-flow-control.md |
 | `tests/test_org_traffic.py` | architecture/org-traffic.md |
 | `tests/test_own_key_credit.py` | architecture/proxy-model.md |
+| `tests/test_own_key_fallback.py` | architecture/proxy-model.md |
 | `tests/test_passthrough.py` | architecture/proxy-model.md |
 | `tests/test_pinned_read_scope.py` | architecture/multi-tenancy.md |
 | `tests/test_platform_accounts.py` | architecture/proxy-model.md |
@@ -980,26 +990,27 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/hub.md` | `__init__.py`, `manifest.py`, `refs.py`, `graph.py`, `__init__.py`, `runner.py`, `sandbox.py`, `limits.py`, `health.py`, `hub_sandbox.py`, `hub.py`, `catalog.py`, `web.py`, `hub_gate.py`, `service.py`, `__init__.py`, `mcp.py`, `hub.js`, `HubPage.vue`, `HubRunPage.vue`, `cli.py`, `worker.py`, `models.py`, `index.html`, `skill.md`, `llms.txt`, `0044_hub_tools.py`, `0045_hub_runs.py`, `0046_hubtool_check_result.py`, `0047_hubrun_output.py`, `0048_hubtool_data.py`, `0049_hubtool_listed_public_log.py`, `0050_hub_listing.py`, `run.js`, `run.js`, `run.js`, `test_hub.py`, `test_hub_sandbox.py`, `test_hub_run.py` |
 | `architecture/import-boundaries.md` | `pyproject.toml`, `__init__.py`, `ci.yml`, `__init__.py`, `__init__.py`, `access.py`, `authorize.py`, `idempotency.py`, `overflow.py`, `route.py`, `__init__.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `client_identity.py`, `__init__.py`, `__init__.py`, `access.py`, `budgets.py`, `publicdemo.py`, `teams.py`, `usage.py`, `__init__.py`, `__init__.py`, `authorization.py`, `oauth_flow.py`, `refresh.py`, `__init__.py`, `__init__.py`, `__init__.py`, `__init__.py`, `__init__.py`, `injectors.py`, `relay.py`, `__init__.py`, `limiter.py`, `test_call_architecture.py`, `test_import_lightness.py` |
 | `architecture/instagram-oauth.md` | `catalog_ingest.py`, `access.py`, `resolve.py`, `service.py`, `instagram.yaml`, `instagram.extended.yaml`, `cli.py`, `store.py`, `authorization.py`, `oauth_flow.py`, `oauth_exchange.py`, `mcp.py`, `oauth_providers.py`, `call.py`, `connections.js`, `ProviderPage.vue`, `0010_oauth_authorization_method.py`, `test_instagram_oauth_architecture.py` |
+| `architecture/lifecycle-email.md` | `lifecycle_email.py`, `lifecycle_email.py`, `email.py`, `worker.py`, `models.py`, `0142_lifecycle_email.py`, `test_lifecycle_email.py` |
 | `architecture/local-proxy.md` | `localproxy.py`, `server.js` |
 | `architecture/local-run.md` | `localrun.py`, `egress.py`, `fsjail.py` |
 | `architecture/mcp-oauth.md` | `auth.py`, `mcp.py`, `health.py`, `mcp_oauth.py`, `session.py`, `access.py`, `api_keys.py`, `0082_oauth_sso_provenance.py`, `api_keys.py`, `auth.py`, `claude-connector.html`, `connect-demo.html`, `test_mcp.py`, `test_mcp_oauth.py`, `test_m365_oauth.py`, `test_vendor_console_oauth.py`, `test_mcp_directory.py`, `test_marketplace_call.py` |
 | `architecture/media.md` | `media.py`, `media.py`, `models.py`, `object_store.py`, `0037_media_hosting.py`, `0092_media_object_key.py`, `test_media.py` |
-| `architecture/money.md` | `policy.py`, `tavily.yaml`, `tinyfish.yaml`, `test_tinyfish.py`, `__init__.py`, `test_free_credit_video.py`, `settlement.py`, `allowance.py`, `test_money_allowance.py`, `kv.py`, `test_kv_allowance.py`, `allowance.py`, `allowance_sweep.py`, `test_call_allowance.py`, `test_allowance_sized_refill_postgres.py`, `__init__.py`, `models.py`, `billing.py`, `billing.py`, `slack.py`, `test_topup_reconcile.py`, `autotopup_watch.py`, `test_autotopup_watch.py`, `autotopup_notice.py`, `test_autotopup_notice.py`, `test_member_spend_cap.py`, `0102_member_daily_spend_cap.py`, `billing.js`, `data.js`, `TeamPage.vue`, `enterprise_billing.py`, `enterprise_sso.py`, `idempotency.py`, `intake.py`, `resolve.py`, `octen.py`, `service.py`, `async_bridge.py`, `route.py`, `reserve.py`, `empty_balance.py`, `test_empty_balance_mark.py`, `allowance_backpressure.py`, `team_backpressure.py`, `test_team_backpressure.py`, `settle.py`, `cost.py`, `test_catalog_v2_runtime.py`, `tomba.yaml`, `asynctasks.py`, `0017_async_task_record.py`, `0018_async_resource_ownership.py`, `0019_async_poll_failures.py`, `referrals.py`, `budgets.py`, `__init__.py`, `money_admission.py`, `0109_callcharge.py`, `0110_hold_allowance.py`, `0111_callcharge_overrun.py`, `money_session.py`, `runner.py`, `stripe.py`, `reconcile.py`, `key_spend_rollup.py`, `0070_api_key_spend_rollup.py`, `test_key_spend_rollup.py`, `tag_rollup.py`, `tag_spend_rollup.py`, `0141_tagspend_day_rollup.py`, `test_tag_spend_rollup.py`, `test_tag_spend_rollup_postgres.py`, `referrals.py`, `api.py`, `signup.py`, `promotions.py`, `0033_signup_promo_eligibility.py`, `0071_signup_promo_claim.py`, `admin.py`, `billing.py`, `call.py`, `orgs.py`, `referrals.py`, `test_call_architecture.py`, `test_money_lock_order.py`, `test_money_admission.py`, `test_money_admission_application.py`, `test_money_admission_postgres.py`, `test_archive_batch_postgres.py`, `bench_money_admission.py`, `test_marketplace_call.py`, `test_anyapi_cost_ceiling.py`, `test_asynctasks.py` |
+| `architecture/money.md` | `policy.py`, `tavily.yaml`, `tinyfish.yaml`, `test_tinyfish.py`, `__init__.py`, `test_free_credit_video.py`, `settlement.py`, `allowance.py`, `test_money_allowance.py`, `kv.py`, `test_kv_allowance.py`, `allowance.py`, `allowance_sweep.py`, `test_call_allowance.py`, `test_allowance_sized_refill_postgres.py`, `__init__.py`, `models.py`, `billing.py`, `billing.py`, `slack.py`, `test_topup_reconcile.py`, `autotopup_watch.py`, `test_autotopup_watch.py`, `autotopup_notice.py`, `test_autotopup_notice.py`, `test_member_spend_cap.py`, `0102_member_daily_spend_cap.py`, `billing.js`, `data.js`, `TeamPage.vue`, `enterprise_billing.py`, `enterprise_sso.py`, `idempotency.py`, `intake.py`, `resolve.py`, `octen.py`, `service.py`, `async_bridge.py`, `route.py`, `reserve.py`, `trial.py`, `empty_balance.py`, `test_empty_balance_mark.py`, `allowance_backpressure.py`, `team_backpressure.py`, `test_team_backpressure.py`, `settle.py`, `cost.py`, `test_catalog_v2_runtime.py`, `tomba.yaml`, `asynctasks.py`, `0017_async_task_record.py`, `0018_async_resource_ownership.py`, `0019_async_poll_failures.py`, `referrals.py`, `budgets.py`, `trial_usage.py`, `__init__.py`, `money_admission.py`, `0109_callcharge.py`, `0144_trialusage.py`, `0110_hold_allowance.py`, `0111_callcharge_overrun.py`, `money_session.py`, `runner.py`, `stripe.py`, `reconcile.py`, `key_spend_rollup.py`, `0070_api_key_spend_rollup.py`, `test_key_spend_rollup.py`, `tag_rollup.py`, `tag_spend_rollup.py`, `0141_tagspend_day_rollup.py`, `test_tag_spend_rollup.py`, `test_tag_spend_rollup_postgres.py`, `referrals.py`, `api.py`, `signup.py`, `promotions.py`, `0033_signup_promo_eligibility.py`, `0071_signup_promo_claim.py`, `admin.py`, `billing.py`, `call.py`, `orgs.py`, `referrals.py`, `test_call_architecture.py`, `test_money_lock_order.py`, `test_money_admission.py`, `test_money_admission_application.py`, `test_money_admission_postgres.py`, `test_archive_batch_postgres.py`, `bench_money_admission.py`, `test_marketplace_call.py`, `test_anyapi_cost_ceiling.py`, `test_asynctasks.py` |
 | `architecture/multi-tenancy.md` | `access.py`, `names.py`, `0042_pinned_read_scope.py`, `test_pinned_read_scope.py`, `models.py`, `api.py`, `caller_metadata.py`, `auth.py`, `asynctasks.py`, `resolve.py`, `provider_resources.py`, `provider_resources.py`, `provider_resources.py`, `0043_provider_resources.py`, `signup.py`, `budgets.py`, `publicdemo.py`, `teams.py`, `usage.py`, `access.py`, `api_keys.py`, `session.py`, `enterprise_sso.py`, `0079_enterprise_sso.py`, `0080_enterprise_sso_audit.py`, `0081_sso_manual_block.py`, `0082_oauth_sso_provenance.py`, `0083_enterprise_sso_safety.py`, `0084_enterprise_workos_cleanup.py`, `0085_enterprise_sso_blocks.py`, `worker.py`, `enterprise_sso.py`, `workos.py`, `test_enterprise_sso.py`, `promotions.py`, `test_team_limit.py`, `test_auth.py`, `test_token_revocation.py`, `auth.py`, `turnstile.py`, `client_ip.py`, `test_client_ip.py`, `captcha.js`, `test_turnstile.py`, `captcha.test.ts`, `orgs.py`, `resources.py`, `connect.py`, `bundles.py`, `db.py`, `0017_async_task_record.py`, `0018_async_resource_ownership.py`, `test_asynctasks.py` |
 | `architecture/org-endpoint-quota.md` | `org_endpoint_quota.py`, `service.py`, `types.py`, `route.py`, `async_bridge.py`, `overflow.py`, `arena.py`, `relay.py`, `bootstrap.py`, `config.py`, `analytics.py`, `test_org_endpoint_quota_redis.py`, `test_org_endpoint_quota_call.py`, `test_org_endpoint_quota_hub.py`, `test_org_endpoint_quota_async.py`, `test_org_endpoint_quota_best_effort.py`, `test_org_endpoint_quota_breaker.py`, `test_org_endpoint_quota_telemetry.py`, `test_org_endpoint_quota_rollup.py`, `test_org_endpoint_quota_rate_observe.py`, `test_org_endpoint_quota_local_rejections.py`, `test_org_endpoint_quota_route.py`, `test_relay_quota_admission.py`, `test_call_architecture.py` |
 | `architecture/org-flow-control.md` | `org_flow_control.py`, `org_concurrency.py`, `structured_logging.py`, `kv.py`, `config.py`, `call.py`, `mcp.py`, `test_org_flow_control.py`, `test_org_flow_control_reader.py`, `test_org_flow_control_redis.py`, `test_org_rate_limit_redis.py`, `test_org_concurrency.py`, `test_org_concurrency_redis.py`, `test_org_flow_control_default.py`, `generate.ts` |
 | `architecture/org-traffic.md` | `org_traffic.py`, `structured_logging.py`, `bootstrap.py`, `call.py`, `table.py`, `mcp.py`, `types.py`, `service.py`, `test_org_traffic.py`, `test_org_concurrency.py` |
 | `architecture/policy-extensions.md` | `policy.py`, `bootstrap.py`, `signup.py`, `admission.py`, `promotions.py`, `test_policy.py` |
-| `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `publicdemo.py`, `usage.py`, `call.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
+| `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `publicdemo.py`, `usage.py`, `call.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
 | `architecture/replay.md` | `__init__.py`, `__main__.py`, `records.py`, `engine.py`, `fixtures.py`, `differ.py`, `test_replay.py`, `catalog_dump.py`, `test_catalog_dump.py` |
 | `architecture/route-rules.md` | `rules.py`, `route_rules.py`, `route.py`, `call_events.py`, `segments.py`, `service.py`, `types.py`, `relay.py`, `kv.py`, `config.py`, `models.py`, `0096_route_rule_version.py`, `test_route_rules.py` |
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
-| `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py` |
+| `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
 | `architecture/table.md` | `__init__.py`, `table.py`, `table.py`, `call.py`, `call_surface.py`, `config.py`, `mcp_oauth.py`, `auth.py`, `auth.py`, `test_table.py`, `test_table_oauth.py` |
 | `architecture/tasks.md` | `tasks.py`, `tasks.py`, `asynctasks.py`, `0098_call_task.py`, `await.go`, `test_tasks.py`, `test_await_parity.py` |
 | `architecture/workbench-storage.md` | `models.py`, `0077_workbench_table_metadata.py`, `teams.py`, `test_workbench_table_schema.py`, `workbench_store.py`, `test_workbench_store.py`, `test_workbench_store_lifecycle.py` |
-| `interface/api.md` | `key_spend.py`, `media.py`, `page_media.py`, `media-videos.json`, `sitetrack.js`, `api.py`, `bootstrap_handlers.py`, `bootstrap_http.py`, `call_surface.py`, `caller_metadata.py`, `client_identity.py`, `auth.py`, `provider_resources.py`, `access.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `relay.py`, `connect.py`, `__init__.py`, `referrals.py`, `signup.py`, `__init__.py`, `activity.py`, `admin.py`, `auth.py`, `auth_helpers.py`, `billing.py`, `call.py`, `catalog.py`, `connections.py`, `onboard.py`, `orgs.py`, `provider_resources.py`, `api_keys.py`, `resources.py`, `referrals.py`, `signup_cookies.py`, `view.py`, `view_context.py`, `web.py`, `access.py`, `api_keys.py`, `teams.py`, `access.py`, `budgets.py`, `publicdemo.py`, `usage.py`, `mcp_oauth.py`, `session.py`, `timeutil.py`, `store.py`, `email.py`, `ratestore.py`, `test_cli_pairing.py` |
+| `interface/api.md` | `key_spend.py`, `media.py`, `page_media.py`, `media-videos.json`, `sitetrack.js`, `api.py`, `bootstrap_handlers.py`, `bootstrap_http.py`, `test_csp_report_only.py`, `call_surface.py`, `caller_metadata.py`, `client_identity.py`, `auth.py`, `provider_resources.py`, `access.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `relay.py`, `connect.py`, `__init__.py`, `referrals.py`, `signup.py`, `__init__.py`, `activity.py`, `admin.py`, `auth.py`, `auth_helpers.py`, `billing.py`, `call.py`, `catalog.py`, `connections.py`, `onboard.py`, `orgs.py`, `provider_resources.py`, `api_keys.py`, `resources.py`, `referrals.py`, `signup_cookies.py`, `view.py`, `view_context.py`, `web.py`, `access.py`, `api_keys.py`, `teams.py`, `access.py`, `budgets.py`, `publicdemo.py`, `usage.py`, `mcp_oauth.py`, `session.py`, `timeutil.py`, `store.py`, `email.py`, `ratestore.py`, `test_cli_pairing.py` |
 | `interface/cli-binary.md` | `.goreleaser.yaml`, `main.go`, `agents.go`, `mcp.go`, `client.go`, `failure.go`, `failure_unix.go`, `failure_windows.go`, `proxy.go`, `proxy_darwin.go`, `proxy_other.go`, `proxy_parse.go`, `proxy_windows.go`, `url.go`, `view.go`, `app.go`, `buildinfo.go`, `account.go`, `args.go`, `audit.go`, `await.go`, `balance.go`, `call.go`, `catalog.go`, `connections.go`, `env.go`, `feedback.go`, `ref.go`, `feedback_get.go`, `health.go`, `help.go`, `helpers.go`, `home.go`, `host.go`, `invites.go`, `mcp.go`, `mediatype.go`, `org.go`, `resources.go`, `review.go`, `root.go`, `secret.go`, `skills.go`, `tool.go`, `topup.go`, `update.go`, `upload.go`, `mark.go`, `upload_clis.go`, `upload_env.go`, `upload_llm.go`, `upload_skills.go`, `usage.go`, `config.go`, `minisign.go`, `call.go`, `output.go`, `view.go`, `hidden_other.go`, `hidden_unix.go`, `prompt.go`, `termios_darwin.go`, `termios_linux.go`, `catalog.json`, `providers.go`, `ojson.go`, `proc_darwin.go`, `proc_linux.go`, `proc_other.go`, `session.go`, `cliprofile.go`, `skillscan.go`, `telemetry.go`, `term.go`, `detach_unix.go`, `detach_windows.go`, `legacy.go`, `method.go`, `update.go`, `check-beta.sh`, `sign-release.sh`, `cli_releases.py`, `github_releases.py`, `release_checksums.py`, `cli_client.py`, `install-bin.sh`, `install.ps1`, `cli_go_harness.py`, `cli_go_live.py`, `agent_sandbox.py` |
 | `interface/cli.md` | `cli.py`, `__init__.py`, `toon.py`, `catalog.py`, `account.py`, `home.py`, `test_cli_account_flows.py`, `test_cli_key_compatibility.py`, `auth_helpers.py`, `cli_analytics.py`, `install.sh`, `client_notice.py`, `cli_session.py`, `convert.py`, `agents.py`, `api_keys.py`, `test_api_keys.py` |
 | `interface/dashboard.md` | `App.vue`, `TeamShowcase.vue`, `TeamAvatar.vue`, `UserAvatarDialog.vue`, `Avatar.vue`, `images.ts`, `views.ts`, `controller.js`, `agents.js`, `agentsComputed.js`, `credentialIssues.js`, `data.js`, `keys.js`, `session.js`, `team.js`, `TeamPage.vue`, `agents.test.ts`, `agents.spec.ts`, `catalog.js`, `boot.js`, `SignedOutPage.vue`, `base.css`, `layout.spec.ts`, `dashboard.css`, `web.py`, `tutorial.js`, `tour.js`, `TryEndpointDialog.vue`, `tryTool.js`, `TikTokPostForm.vue`, `tiktokPost.ts` |

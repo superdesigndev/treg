@@ -620,7 +620,7 @@ class CatalogGetOut(TypedDict, total=False):
                                            # response is a list of records (brightdata datasets)
     hints: list[str] | None
     did_you_mean: list[str] | None         # real ids close to one that missed
-    usd_per_call: float | None             # typical-call quote (display_usd when grouped; else usd)
+    usd_per_call: float | None             # typical-call quote (display_usd, a table's usd_default, else usd)
     overflow_price_usd: float | None       # what a call bills when treg's own account is out and the
                                            # overflow relay serves it instead (absent = never relayed)
     overflow_price_unit: str | None        # "call" | "result": what one unit of that price buys
@@ -638,7 +638,8 @@ class CallOut(TypedDict, total=False):
     body: Any                       # the provider's response, verbatim
     cost_usd: float | None
     served_via: str | None          # "overflow:<aggregator>" when a treg-owned relay account served
-                                    # the call at ITS price (X-Treg-Served-Via); absent on a direct call
+                                    # the call at ITS price, "own-key-fallback" when treg's key served a
+                                    # call the team's own key failed (X-Treg-Served-Via); absent otherwise
     whose_error: str | None         # "treg" or "provider" — who to blame, and whether to retry
     hint: str | None
     compare: dict[str, Any] | None  # two anonymous answers to judge, when `hint` invites a comparison

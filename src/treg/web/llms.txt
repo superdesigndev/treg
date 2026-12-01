@@ -24,7 +24,10 @@ holds those accounts and bills a fraction of a cent per call.
 - **Your own tools**: an API account, an OAuth connection, a vendor CLI or a skill that a teammate
   registered. The whole team can call it while the credential stays on the server. The team's own
   key always wins over treg's and is never billed. One exception: an X connection made through
-  treg's own X app is billed per call, because X bills the app owner for every use.
+  treg's own X app is billed per call, because X bills the app owner for every use. When the
+  team's own key fails a catalog call (rejected, out of credit, rate-limited), treg sends the call
+  once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
+  a team can turn this off in its settings.
 
 **Set up: first identify where you run.** The setups differ, and the wrong one cannot work.
 
@@ -165,7 +168,7 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 **Building treg into a product** that bills its own users is allowed and encouraged, with no special
 agreement: tag each call with your customer ids from your backend, cap and invoice per customer from
 treg's ledger. See the integration guide below. For volume or partnership terms, write to
-jason@superdesign.dev; that is optional.
+dev@treg.to; that is optional.
 <!--hub-->
 
 **Publishing a tool made of tools** (the hub): `treg hub init <name>`

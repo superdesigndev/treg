@@ -13,7 +13,9 @@ from treg import archive, archive_bodies
 from treg.application import billing, asynctasks as task_app, compare as compare_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
-from treg.application.call import authorize, idempotency, overflow, reserve, route, service, settle
+from treg.application.call import (
+    authorize, idempotency, overflow, reserve, route, service, settle, trial,
+)
 from treg.domain import money
 from treg.domain.capacity import fair_share, marks as capacity_marks, rate_observe
 from treg.domain.governance import usage as usage_policy
@@ -123,6 +125,16 @@ _DATAPLANE_DERIVED_WRITES = {
         # overflow-only path alike.
         (service._execute_call, "return_daily_slot"),
         (authorize.return_daily_slot, "usage_policy.return_daily_slot"),
+    ),
+    # A trial-pool call takes its place in the team's day with one conditional upsert before any
+    # reserve path, on its own short session, and gives it back unless the provider answered 2xx.
+    "trial_allowance_place": (
+        (service._execute_call, "trial.take_place"),
+        (service._execute_call, "trial.finish_place"),
+        (settle._platform_settle, "trial.finish_place"),
+        (settle._finish_cancelled_call, "trial.finish_place"),
+        (trial._take, "trial_usage.take"),
+        (trial._give_back, "trial_usage.give_back"),
     ),
     # A hold on a member with a daily spend limit is attributed to them in the SAME transaction
     # (revision 0102); settle and release move or drop that row with the hold.
@@ -251,6 +263,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "call_task_record",
     "provider_resource_ownership",
     "member_daily_cap_slot",
+    "trial_allowance_place",
     "member_spend_attribution",
     "provider_concurrency_lease",
     "team_backpressure_slot",
@@ -275,6 +288,7 @@ _DERIVED_WRITE_FILES = {
         "usage_policy.return_daily_slot",
     },
     _SRC / "domain" / "governance" / "usage.py": {"take_daily_slot"},
+    _SRC / "application" / "call" / "trial.py": {"trial_usage.take", "trial_usage.give_back"},
     _SRC / "application" / "call" / "reserve.py": {
         "billing.maybe_schedule_autotopup", "money_admission.admit", "reserve_admission",
         "ledger.reap_stale_holds", "allowance_runtime.take",
@@ -298,7 +312,7 @@ _DERIVED_WRITE_FILES = {
         "team_backpressure.note_admission_timeout",
     },
     _SRC / "application" / "call" / "settle.py": {
-        "allowance_runtime.finish",
+        "allowance_runtime.finish", "trial.finish_place",
         "money_admission.admit", "adsconv.queue", "capacity_marks.strike", "capacity_marks.clear",
         "capacity_marks.clear_sweep_state",
         "overflow_spend_ledger.add_in_transaction", "archive.note_org_use_in_transaction",
@@ -338,6 +352,8 @@ _DERIVED_WRITE_FILES = {
         "provider_resources.tombstone",
         "return_daily_slot",
         "own_key_credit.observe",
+        "trial.take_place",
+        "trial.finish_place",
     },
     _SRC / "application" / "call" / "route.py": {"async_task_app.remember_routed_task"},
     _SRC / "domain" / "capacity" / "marks.py": {"ratestore.kv_put", "ratestore.kv_pop"},
@@ -430,6 +446,13 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/service.py", "_execute_call", "return_daily_slot"),
     ("application/call/service.py", "_serve_overflow_instead", "return_daily_slot"),
     ("application/call/authorize.py", "return_daily_slot", "usage_policy.return_daily_slot"),
+    ("application/call/service.py", "_execute_call", "trial.take_place"),
+    ("application/call/service.py", "_execute_call", "trial.finish_place"),
+    ("application/call/settle.py", "_platform_settle", "trial.finish_place"),
+    ("application/call/settle.py", "_finish_cancelled_call", "trial.finish_place"),
+    ("application/call/settle.py", "_cleanup", "trial.finish_place"),
+    ("application/call/trial.py", "_take", "trial_usage.take"),
+    ("application/call/trial.py", "_give_back", "trial_usage.give_back"),
     ("domain/money/__init__.py", "reserve_in_transaction", "MemberSpend"),
     ("application/call/reserve.py", "_platform_reserve",
      "billing.maybe_schedule_autotopup"),

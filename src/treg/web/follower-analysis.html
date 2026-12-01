@@ -626,7 +626,11 @@
     if ($('teamSel')) $('teamSel').onchange = function (e) { team = e.target.value; store.set(TEAM, team); balance = null; refreshBalance(); };
     if ($('topUp')) $('topUp').onclick = function () { saveDraft(); try { localStorage.setItem('treg-active', team); } catch (e) {} location.assign('/app?from=follower-analysis#billing'); };
     $('signOut').onclick = function () {
-      fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(function () {}).then(function () { me = null; teams = []; team = ''; balance = null; renderWho(); });
+      var btn = this; btn.disabled = true;
+      fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).then(function (r) { return r.ok; }, function () { return false; }).then(function (ok) {
+        if (!ok) { btn.disabled = false; btn.textContent = 'Sign-out failed · retry'; return; }
+        me = null; teams = []; team = ''; balance = null; renderWho();
+      });
     };
   }
 

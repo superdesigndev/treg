@@ -42,6 +42,7 @@ sources:
   - src/treg/application/call/async_bridge.py
   - src/treg/application/call/route.py
   - src/treg/application/call/reserve.py
+  - src/treg/application/call/trial.py
   - src/treg/infra/empty_balance.py
   - tests/test_empty_balance_mark.py
   - src/treg/application/allowance_backpressure.py
@@ -57,9 +58,11 @@ sources:
   - src/treg/alembic/versions/0019_async_poll_failures.py
   - src/treg/application/referrals.py
   - src/treg/domain/governance/budgets.py
+  - src/treg/domain/governance/trial_usage.py
   - src/treg/infra/__init__.py
   - src/treg/infra/money_admission.py
   - src/treg/alembic/versions/0109_callcharge.py
+  - src/treg/alembic/versions/0144_trialusage.py
   - src/treg/alembic/versions/0110_hold_allowance.py
   - src/treg/alembic/versions/0111_callcharge_overrun.py
   - src/treg/infra/money_session.py
@@ -110,7 +113,9 @@ team's prepaid balance. Two wallets of treg's spend run through this machinery, 
 bills the app owner per use, so even a call on the team's own connection spends treg's credits
 (`MarketplaceCall.billed_oauth`; detection and rates in [auth-secrets](auth-secrets.md)). Both run
 the same reserve, relay, settle path, share the fail-closed daily cap, and are told apart in ledger
-meta by `tier: platform` vs `tier: oauth`. A team's own key on any other provider is never metered.
+meta by `tier: platform` vs `tier: oauth`. A team's own key on any other provider is never metered;
+when it fails a catalog call, the own-key fallback ([proxy-model](proxy-model.md), "Own-key
+fallback") sends the call once more as an ordinary tier-4 child, metered like any other.
 
 An endpoint declared `platform_auth: anonymous` is also unmetered: after the own-key tiers miss,
 `_anonymous_offer` relays its verified public route with no credential and creates no reserve,
@@ -1622,7 +1627,10 @@ Slack post and reported on stderr; it never fails the run.
 
 The 402 carries `autotopup_enabled` and an `auto top-up:` line: off gives the command that turns it
 on; on gives amount, threshold, charges per hour, monthly cap and the flags that raise the refill
-rate, because a team out of money with auto top-up on is being held by the cooldown or cap. The org
+rate, because a team out of money with auto top-up on is being held by the cooldown or cap. A team
+with auto top-up off and no Stripe customer, which has never started a payment, gets a `first top-up:`
+line naming `treg topup` instead, because auto top-up needs a card it does not have; the call path
+reads no ledger for it. The org
 fields are read **before** the reservation transaction, whose rollback cannot be a source afterwards.
 The MCP path scrubs the payment link from the body (ChatGPT digital-goods rule); the auto top-up line
 survives because it names a CLI command, not a URL.
@@ -1992,14 +2000,31 @@ edits fx.yaml monthly, because a rate card that moves on its own under an agent 
 `price_drift` never sees these providers (they report no charge); a test fires if an observed-cost
 parser is ever added for one, because drift would then police a price treg set.
 
-**Trial pools** (`kind: treg_trial`): $0 on treg's free-tier key, capped per team per UTC day by
-`_enforce_trial_allowance` (successful platform calls with a non-free catalog cost only, fail-closed,
-429 `trial_allowance_reached` with a connect-your-own-key hint). Free tools, failed calls and own-key
-calls never burn it; another org's usage never touches this org's pool. A hot pool is the buy signal
-for the provider's commercial tier. The count reads the team's whole audit day, so a team found at
-its allowance is remembered per process until 00:00 UTC, keyed with the team's creation time,
-and refused without counting again (a day's count only grows). Its `used_today` is then a lower
-bound, as the audit lag already made it.
+**Trial pools** (`kind: treg_trial`): $0 on treg's free-tier key, capped per team per UTC day
+(fail-closed, 429 `trial_allowance_reached` with a connect-your-own-key hint). A platform call with
+a non-free catalog cost takes a place in the team's day (`application.call.trial.take_place`) before
+any reserve path, hold, allowance counter or holdless, and before a byte goes upstream: one
+conditional upsert of the team's `trialusage` row for the provider and day
+(`domain.governance.trial_usage.take`), whose conflict WHERE is the check and whose SET is the
+count, so calls sent together cannot each read a figure under the allowance and together exceed it.
+PostgreSQL locks the conflicting row even when that WHERE refuses, so the counter's database work is
+bounded: a team already at its allowance is refused by a plain read and takes no lock; in each
+process one take or return at a time per team and provider checks out a connection, the rest wait
+in memory (a take for a short budget, a return until its turn, since it must land); and each statement waits for the row at most its lock timeout. Either budget
+spent refuses the call 503 `trial_allowance_unavailable`, taking no place.
+The place is kept only when the provider answered 2xx (`trial.keeps_place`); a refusal or any error after the
+take, any other status, a call that never reached the provider and an archive hit give it back
+(`trial.finish_place`, once, from the settle or the cancel path). The take and the return each run
+in a task of their own that outlives a cancelled request, so a cancel can neither strand a place the
+take committed nor return one twice. A place carries the time it was taken, and its return applies only to
+a team created before then, so a late return never reaches a later team given the same id. A cancel keeps it only once the transport started writing the request to
+the provider (`CallContext.dispatched`, set by the relay's `ON_WRITE` on httpcore's
+`send_request_headers` trace), since the provider may have spent the credit; a cancel while the
+request waits for a connection, or for an archive answer, gives it back. A crash in between, or a return that
+fails, leaves the place taken until 00:00 UTC, on the side of the shared vendor quota. Free tools
+and own-key calls never take one; another org's usage never touches this org's pool, and an
+overflow child served through an aggregator takes none. `used_today` counts calls still in flight.
+A hot pool is the buy signal for the provider's commercial tier.
 
 ## Idempotency and retries
 

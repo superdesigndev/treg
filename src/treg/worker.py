@@ -11,6 +11,7 @@
     treg-worker arena insights [--max-seconds 110]   # fold new audit rows into the Arena aggregate
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
+    treg-worker lifecycle free-credit-used-up [--limit 200] [--lookback-hours 3]   # owners of unpaid teams out of free credit (hourly)
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
     treg-worker tagspend rollup [--max-days 40]      # roll closed days of settled tag spend into per-tag daily sums
@@ -589,6 +590,16 @@ async def _billing_autotopup_blocked(args) -> int:
     return 0
 
 
+async def _lifecycle_free_credit_used_up(args) -> int:
+    from .application import lifecycle_email
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await lifecycle_email.run(limit=args.limit, lookback_s=args.lookback_hours * 3600),
+                     sort_keys=True))
+    return 0
+
+
 async def _usage_rollup(args) -> int:
     from .infra.db import verify_db
     from .application.call_usage_rollup import refresh
@@ -1122,6 +1133,14 @@ def main(argv: list[str] | None = None) -> int:
     bblocked.add_argument("--digest-hour", type=int, choices=range(24), default=9,
                           help="UTC hour whose run also lists teams already reported, once a day")
     bblocked.set_defaults(fn=_billing_autotopup_blocked)
+    lifecycle = sub.add_parser("lifecycle", help="lifecycle email to team owners")
+    lifecyclesub = lifecycle.add_subparsers(dest="cmd", required=True)
+    lfree = lifecyclesub.add_parser("free-credit-used-up",
+                                    help="email owners of teams that never bought credit and ran out of free credit")
+    lfree.add_argument("--limit", type=_positive_int, default=200, help="emails to send in one run at most")
+    lfree.add_argument("--lookback-hours", type=_positive_int, default=3,
+                       help="balance refusals this recent count; longer once to catch up a backlog")
+    lfree.set_defaults(fn=_lifecycle_free_credit_used_up)
     usage = sub.add_parser("usage", help="call-count read models derived from the audit table")
     usagesub = usage.add_subparsers(dest="cmd", required=True)
     urollup = usagesub.add_parser("rollup", help="fold new audit rows into per-member, per-tool, per-day call counts")

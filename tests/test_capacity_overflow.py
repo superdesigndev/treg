@@ -362,7 +362,8 @@ async def test_budget_crossing_skips_overflow(clients: AsyncClient, overflow_on,
     assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and seen == [] and await _holds() == []
 
 
-async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch):
+async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch,
+                                                     no_own_key_fallback):
     await _route()
     seen = []
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))
@@ -427,10 +428,10 @@ async def _watch_cancel(monkeypatch):
     observed: dict = {}
     original = call_service.finish_cancelled_call
 
-    async def spy(claim, mk, call_ref, response=None, *, trusted_org_id=None, sent=False):
+    async def spy(claim, mk, call_ref, response=None, *, trusted_org_id=None, **kwargs):
         observed["payer_org_id"] = None if mk is None else mk.payer_org_id
         observed["trusted_org_id"] = trusted_org_id
-        return await original(claim, mk, call_ref, response, trusted_org_id=trusted_org_id, sent=sent)
+        return await original(claim, mk, call_ref, response, trusted_org_id=trusted_org_id, **kwargs)
 
     monkeypatch.setattr(call_service, "finish_cancelled_call", spy)
     return observed

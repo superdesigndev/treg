@@ -50,6 +50,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import inspect
 import json
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -190,6 +191,27 @@ def _drop_browser_cookies(headers: httpx.Headers) -> None:
 # Set by a caller that needs to know the request actually left: called once every local check
 # above has passed, immediately before the send. Not called for a request refused here.
 ON_SEND: ContextVar[Callable[[], None] | None] = ContextVar("relay_on_send", default=None)
+# Set by a caller that needs to know the request was actually written: called when the transport
+# starts writing the request headers (httpcore's `send_request_headers` trace), so not for a
+# request still waiting for a connection or one whose connection could not be opened.
+ON_WRITE: ContextVar[Callable[[], None] | None] = ContextVar("relay_on_write", default=None)
+
+_HEADER_WRITE_EVENTS = frozenset({"http11.send_request_headers.started",
+                                  "http2.send_request_headers.started"})
+
+
+def _trace_header_write(upstream_req: httpx.Request, on_write: Callable[[], None]) -> None:
+    prior = upstream_req.extensions.get("trace")
+
+    async def trace(event: str, info: dict) -> None:
+        if event in _HEADER_WRITE_EVENTS:
+            on_write()
+        if prior is not None:
+            result = prior(event, info)
+            if inspect.isawaitable(result):
+                await result
+
+    upstream_req.extensions["trace"] = trace
 
 async def relay(
     request: UpstreamRequest,
@@ -333,6 +355,8 @@ async def relay(
         await before_outbound()
     if (on_send := ON_SEND.get()) is not None:
         on_send()
+    if (on_write := ON_WRITE.get()) is not None:
+        _trace_header_write(upstream_req, on_write)
     upstream_resp = await client.send(upstream_req, stream=True)
 
     # Response drop set: hop-by-hop + whatever the upstream marked hop-by-hop via its Connection

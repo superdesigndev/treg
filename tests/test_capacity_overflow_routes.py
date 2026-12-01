@@ -464,6 +464,7 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 _UNRECORDED_SIGNATURE = {
     "descovo",  # funded plan credits remain; its 402 error code is undocumented and unobserved
     "upcell",  # what it answers with no credits left is undocumented and unobserved
+    "surfe",  # mobile credits not emptied; its documented 402 was not forced (the bare 402 rule covers it)
     "adyntel",  # no balance endpoint; documented 402 does not uniquely prove wallet exhaustion
     "branddev", "brightdata", "coresignal", "crustdata",
     "diffbot", "exa", "fiber-ai", "finnhub", "justoneapi",

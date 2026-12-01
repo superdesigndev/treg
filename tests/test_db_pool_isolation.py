@@ -84,6 +84,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
+    "application/call/trial.py": {API},  # a trial place is taken and returned by the call itself
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},
@@ -98,6 +99,10 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside the same command, after the read: one short mark read and write per email,
     # neither held across the send.
     "application/autotopup_notice.py": {API},
+    # `treg-worker lifecycle`: the scan and the usage figures read the replica when configured; the
+    # claim and the send-time check are short API-pool sessions, never held across the send. The
+    # unsubscribe route's one UPDATE uses the API pool too.
+    "application/lifecycle_email.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
     # across a Jev request.
     "application/review_judge.py": {API},

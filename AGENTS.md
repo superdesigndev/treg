@@ -21,6 +21,16 @@ changing production behavior.
 Everything else in this file is guidance; these are the contract, and they win over any other passage.
 
 1. A team's own key always wins over treg's, is never metered, and is never routed or overflowed.
+   One fallback, on by default: when a team's own key fails a root catalog call (the provider
+   answers 401, 402, 403 or 429, or an error the capacity signature table reads as the account
+   out of money or allowance, or the call is held out of credit), treg sends it once more as a
+   separate child (`{call_ref}:fallback`) on treg's key, an ordinary metered call with its own
+   hold, and relays that answer unaltered, marked `X-Treg-Served-Via: own-key-fallback`. Only a
+   GET, HEAD or POST whose body treg holds, never an async or spooled row, a routed or hub child,
+   a row only the team's own grant or no treg offer can serve, or a team that turned it off
+   (`own_key_fallback` in its settings; `TREG_OWN_KEY_FALLBACK=false` turns it off for all). A
+   child that is refused, crashes or fails unbilled leaves the own key's answer. The child is its
+   own admitted call, so the protective call allowance counts it as one more.
    An operator's exact org/endpoint protective call allowance applies to every credential tier;
    it counts admitted logical calls, not money or provider credits.
    This temporary allowance permits calls when Redis state cannot be confirmed; it is not a durable cap.
@@ -210,6 +220,9 @@ agents then built against a constitution that was wrong.
   through its staff API (`/admin/showcase/*`), never the tables. `application/images.py` is the
   only writer of `user.avatar_key` and `org.avatar_key`. The public leaderboard never returns a
   team, an exact count or money. See `docs/context/architecture/showcase.md`.
+- **Lifecycle email.** `application/lifecycle_email.py` is the only writer of `LifecycleEmail` and
+  `user.lifecycle_email_off_at`; every lifecycle email skips a person who turned it off. See
+  `docs/context/architecture/lifecycle-email.md`.
 - **The call runtime is self-contained.** `src/treg/application/call/` depends on no management
   code (routes, login, OAuth consent, Stripe top-up), reads only membership, deny rules,
   credentials, catalog prices and balances (plus, when a policy extension asks `call_admission`,

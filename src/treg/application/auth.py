@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hmac
 import secrets as _secrets
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -577,6 +578,21 @@ async def revoke_identity_tokens(user_id: int, *, sso_org_id: int | None = None)
             session_cookie=sess.make_session(user.id, token_version=user.token_version,
                                              sso_org_id=sso_org_id),
         )
+
+
+async def end_session(session_cookie: str) -> None:
+    """Sign out this one browser session on the server. Its jti is recorded until the cookie's own
+    expiry and `_user_from_session` refuses it from then on, so a copy of the cookie dies with it.
+    The user's other sessions and identity keys are untouched; `revoke_identity_tokens` ends those.
+    Only a validly signed, unexpired session is recorded, so a caller cannot grow the table."""
+    claims = sess.read_session_claims(session_cookie)
+    if claims is None or not claims.get("jti"):
+        return
+    async with database.session_maker() as db:
+        await ratestore.sweep(db, sess.REVOKED_SESSION_NS)
+        await ratestore.kv_claim(db, sess.REVOKED_SESSION_NS, claims["jti"],
+                                 claims["exp"] - time.time(), {"uid": claims["uid"]})
+        await db.commit()
 
 
 async def _remember_cli_state(state: str, cli: str) -> None:

@@ -576,6 +576,7 @@ endpoints:
       fallback: {value: 50000, note: "The vendor's largest limit at 1 credit per follower."}
       currency: credit
       unit: row
+      display: {unit: follower, value: 1}
       settle: usage
       usage: {path: consumedCredits, unit: credit}
       source: docs

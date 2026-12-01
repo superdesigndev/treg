@@ -158,6 +158,40 @@ async def test_admin_credit_org_happy_path(c):
         assert admin_grant[0].meta["principal"] == "env-admin"
 
 
+@pytest.mark.parametrize(("actor", "recorded"), [
+    ("tim-grok-bot", "admin:tim-grok-bot"),
+    ("ops@superdesign.dev", "admin:ops@superdesign.dev"),
+    ("not a name", "admin"),
+])
+async def test_admin_credit_org_records_the_operator_the_console_names(c, actor, recorded):
+    """The operator console names who granted (a person or an agent); the ledger keeps it."""
+    _, o1, *_ = await _seed(c)
+    r = await c.post(f"/admin/orgs/{o1['org_id']}/credit", headers=_a(), json={
+        "amount_usd": "5", "ref": f"named-{recorded}", "reason": "agent goodwill", "actor": actor})
+    assert r.status_code == 200, r.text
+    async with session_maker() as db:
+        entry = (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.org_id == o1["org_id"], LedgerEntry.kind == "grant"))).scalars().all()
+    assert [e.meta["principal"] for e in entry if e.meta.get("ref") == f"named-{recorded}"] == [recorded]
+
+
+async def test_admin_credit_org_named_by_a_superadmin_user_stays_that_user(c):
+    """Only the env admin token may name someone else."""
+    u1, o1, *_ = await _seed(c)
+    async with session_maker() as db:
+        from treg.models import User
+        user = (await db.execute(select(User).where(User.email == "a@x.dev"))).scalars().one()
+        user.is_superadmin = True
+        await db.commit()
+    r = await c.post(f"/admin/orgs/{o1['org_id']}/credit", headers=_h(u1["token"]), json={
+        "amount_usd": "5", "ref": "self-named", "reason": "r", "actor": "someone-else"})
+    assert r.status_code == 200, r.text
+    async with session_maker() as db:
+        entry = (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.org_id == o1["org_id"], LedgerEntry.kind == "grant"))).scalars().all()
+    assert [e.meta["principal"] for e in entry if e.meta.get("ref") == "self-named"] == ["a@x.dev"]
+
+
 async def test_admin_credit_org_duplicate_ref_is_409(c):
     """A repeated ref for the same org refuses (409) — no double-crediting."""
     _, o1, *_ = await _seed(c)
