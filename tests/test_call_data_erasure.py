@@ -6,7 +6,6 @@ the error evidence, reviews, marks, and archive rows go, the billing stays.
 
 from __future__ import annotations
 
-import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
@@ -16,12 +15,9 @@ from treg.application import call_data_erasure
 from treg.infra.db import session_maker
 from treg.models import (
     ArchiveKey,
-    ArchiveKeyOrg,
-    ArchiveSnapshot,
     CallMark,
     CallRecord,
     CallReview,
-    IdempotentCall,
     Membership,
 )
 from tests.test_archive import (  # noqa: F401 - fixtures
