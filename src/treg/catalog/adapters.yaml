@@ -4203,6 +4203,21 @@ adapters:
     out: {results: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
   # The recipe takes the id or the watch URL in one field.
+  # The recipe takes the profile slug or the profile URL in one field.
+  crawl4ai.linkedin.user.profile:
+    accepts: [[linkedin_url], [linkedin_handle]]
+    in: {linkedin_url: body.profile, linkedin_handle: body.profile}
+    test_identity: {linkedin_handle: williamhgates}
+    out: {full_name: "rows[0].name", headline: "rows[0].headline", location: "rows[0].location",
+          followers: "rows[0].followers", about: "rows[0].about", linkedin_url: "rows[0].url"}
+    miss: "rows[0].name == null"
+  crawl4ai.linkedin.user.posts:
+    accepts: [[linkedin_url], [linkedin_handle]]
+    in: {linkedin_url: body.profile, linkedin_handle: body.profile}
+    in_expr: {body.limit: limit}
+    test_identity: {linkedin_handle: williamhgates}
+    out: {posts: rows}
+    miss: "coalesce(rows, []) == []"
   crawl4ai.reddit.subreddit.posts:
     accepts: [[subreddit]]
     in: {subreddit: body.subreddit}
