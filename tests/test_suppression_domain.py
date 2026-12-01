@@ -166,3 +166,8 @@ def test_a_field_the_catalog_describes_as_linkedin_is_read_as_a_profile():
     assert sup.found_in_fields("identifier=Jane-Doe", names) == {("linkedin", "jane-doe")}
     assert sup.found_in_fields('{"identifier": "jane-doe"}', names) == {("linkedin", "jane-doe")}
     assert sup.found_in_fields("other=jane-doe", names) == set()
+
+
+def test_path_segments_are_read_as_profiles():
+    assert ("linkedin", "jane-doe") in sup.path_profiles("/employee_multi_source/collect/Jane-Doe")
+    assert sup.path_profiles("") == set()

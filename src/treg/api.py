@@ -821,7 +821,8 @@ async def get_call_result(
                        "the bytes")
     elif (reason := call_suppression.withheld(
             call_suppression.endpoint_for(row.endpoint_id), _stored_request_parts(found.get("request")),
-            (found.get("response") or {}).get("body_text") or "")) is not None:
+            (found.get("response") or {}).get("body_text") or "",
+            path=urllib.parse.urlsplit((found.get("request") or {}).get("url") or "").path)) is not None:
         out |= {"request": None, "response": None, "note": reason}
         return out
     elif (text := (found.get("response") or {}).get("body_text")) is not None:

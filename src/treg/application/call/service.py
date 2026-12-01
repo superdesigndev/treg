@@ -1059,7 +1059,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             suppression.check_request(
                 replay_ep or suppression.PEOPLE,
                 "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()),
-                unquote(request.raw_query or ""), await request.body() if request.has_body else b"")
+                unquote(request.raw_query or ""), await request.body() if request.has_body else b"",
+                path=rest)
             suppression.check_answer(replay_ep or suppression.PEOPLE, replayed.body)
         return _bytes_response(
             replayed.body,
@@ -1595,7 +1596,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()),
                 # The raw query too: a literal `+` reads as a space once decoded, and the
                 # provider may read it as `+`.
-                unquote(request.raw_query or ""), caller_body)
+                unquote(request.raw_query or ""), caller_body, path=request.raw_rest)
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
                    answered=False, error_response=f"treg: {exc.kind}", failure=exc)

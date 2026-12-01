@@ -41,7 +41,9 @@ Normalizing makes spellings meet: an email is lowercased and loses its `+tag` (a
 Gmail); a phone keeps its last ten digits, so `+1 415 ...`, `(415) ...` and `415.` agree; a
 LinkedIn URL becomes its `/in/` slug, and so does a bare handle in a field named for LinkedIn
 (`linkedin_public_identifier`, `linkedin_handle`) or in a field the catalog describes as taking a
-LinkedIn profile (Coresignal's `identifier`).
+LinkedIn profile (Coresignal's `identifier`). On a checked endpoint every segment of the target
+path is read as a possible profile slug too, since a vendor path such as `/collect/<slug>` names
+no field.
 
 ## On the call path
 

@@ -134,6 +134,20 @@ def blocked(text: str, key: bytes, digests: set[tuple[str, str]] | frozenset[tup
     return any((kind, digest(key, kind, value)) in digests for kind, value in found(text, kinds))
 
 
+def path_profiles(path: str) -> set[tuple[str, str]]:
+    """Every URL path segment read as a LinkedIn profile slug: a vendor path such as
+    `/collect/<slug>` carries the profile with no field name to go by."""
+    return {("linkedin", n) for segment in (path or "").split("/")
+            if segment and (n := normalize("linkedin", segment))}
+
+
+def blocked_path(path: str, key: bytes,
+                 digests: set[tuple[str, str]] | frozenset[tuple[str, str]]) -> bool:
+    """Whether a path segment is a suppressed LinkedIn profile."""
+    return bool(digests) and any(
+        (kind, digest(key, kind, value)) in digests for kind, value in path_profiles(path))
+
+
 def blocked_fields(text: str, names: frozenset[str], key: bytes,
                    digests: set[tuple[str, str]] | frozenset[tuple[str, str]]) -> bool:
     """Whether a LinkedIn profile given in one of `names` is in `digests`."""

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from urllib.parse import unquote
 
 from sqlalchemy import select
 
@@ -131,12 +132,15 @@ def _linkedin_fields(endpoint: dict | None) -> frozenset[str]:
     return names
 
 
-def check_request(endpoint: dict | None, *parts: bytes | str) -> None:
-    """Refuse a call whose request names a suppressed person (email, phone or LinkedIn profile)."""
+def check_request(endpoint: dict | None, *parts: bytes | str, path: str = "") -> None:
+    """Refuse a call whose request names a suppressed person (email, phone or LinkedIn profile).
+    `path` is the target as the caller wrote it; each segment may be a profile slug."""
     state = _state(endpoint)
     if state is None:
         return
     k, digests = state
+    if path and rules.blocked_path(unquote(path), k, digests):
+        raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
     fields = _linkedin_fields(endpoint)
     if any(rules.blocked(_decode(p), k, digests) or rules.blocked_fields(_decode(p), fields, k, digests)
            for p in parts if p):
@@ -174,11 +178,12 @@ def watches(endpoint: dict | None) -> bool:
     return enabled() and endpoint is not None and rules.applies(endpoint)
 
 
-def withheld(endpoint: dict | None, request_parts: tuple[str, ...], answer_text: str) -> str | None:
+def withheld(endpoint: dict | None, request_parts: tuple[str, ...], answer_text: str,
+             path: str = "") -> str | None:
     """Why a stored call's request and answer must not be shown again, or None: one names a person
     on the list, or the list cannot be read on a checked endpoint (fail closed)."""
     try:
-        check_request(endpoint, *request_parts)
+        check_request(endpoint, *request_parts, path=path)
         check_answer(endpoint, answer_text)
     except CallFailure as exc:
         return ("withheld: this person asked treg not to return their contact details"

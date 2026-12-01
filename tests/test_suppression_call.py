@@ -322,3 +322,19 @@ def test_stored_request_parts_keep_the_body_as_it_was():
     key = KEY.encode()
     assert any(rules.blocked(p, key, {("linkedin", rules.digest(key, "linkedin", "jane-doe"))})
                for p in parts)
+
+
+async def test_a_profile_in_a_vendor_path_is_matched(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "coresignal", "value": "OWN-CORESIGNAL"})
+    await _block("linkedin", "linkedin.com/in/jane-doe")
+    seen = []
+
+    def upstream(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, headers={"content-type": "application/json"}, stream=_Bytes(b"{}"))
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.get("/call/coresignal/employee_multi_source/collect/jane-doe")
+    assert r.status_code == 451, r.text
+    assert seen == []
