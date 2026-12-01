@@ -17,7 +17,7 @@ from ..application import feedback as feedback_app
 from ..application import view_context
 from ..config import get_settings
 from ..infra.db import get_session
-from ..domain.catalog import overflow as overflow_price
+from ..application import catalog_overflow as overflow_price
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
 from . import view

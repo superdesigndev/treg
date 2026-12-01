@@ -11,8 +11,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from ...config import get_settings
-from ..capacity.routes_view import view as overflow_routes_view
+from ..config import get_settings
+from ..domain.capacity.routes_view import view as overflow_routes_view
 
 log = logging.getLogger("treg.catalog")
 
