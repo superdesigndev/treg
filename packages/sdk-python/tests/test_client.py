@@ -122,3 +122,19 @@ def test_parse_connect_return():
         "https://app.example.com/done?x=1&treg_connect=failed&provider=instagram&reason=denied")
     assert (back.status, back.provider, back.reason) == ("failed", "instagram", "denied")
     assert parse_connect_return("https://app.example.com/done") is None
+
+
+def test_a_redirect_is_returned_never_followed_with_the_token():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if request.url.host == "elsewhere.example":
+            return httpx.Response(200, json={"stolen": True})
+        return httpx.Response(302, headers={"location": "https://elsewhere.example/x"})
+
+    transport = httpx.MockTransport(handler)
+    treg = Treg("tok", base_url="https://example.test",
+                http_client=httpx.Client(transport=transport, follow_redirects=True))
+    r = treg.call("acme/v1/go")
+    assert r.status == 302 and len(seen) == 1

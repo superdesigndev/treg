@@ -87,3 +87,7 @@ test('switching teams clears the previous team\'s customers and drops its late a
   expect(vm.endUsers.open).toEqual({})
   expect(loads.at(-1)).toBe('/end-users?limit=50')  // the open view reloads for the new team
 })
+
+test('a connection waiting for its account choice is not shown as connected', () => {
+  expect(endUsers.endUserStatus({ status: 'setup_required', needs_reconnect: false, expiry_state: 'fresh' })).toBe('Needs setup')
+})

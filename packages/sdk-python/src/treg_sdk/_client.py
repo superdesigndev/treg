@@ -159,8 +159,10 @@ class _Base:
     def _build(self, method: str, path: str, *, params=None, json_body=None, content=None,
                headers=None) -> dict:
         merged = {**self._headers, **(headers or {})}
+        # Never follow a redirect: it would resend X-Treg-Token to wherever an upstream points.
         kwargs: dict[str, Any] = {"method": method, "url": self.base_url + path,
-                                  "params": _query(params), "headers": merged}
+                                  "params": _query(params), "headers": merged,
+                                  "follow_redirects": False}
         if content is not None:
             kwargs["content"] = content
         elif json_body is not None:

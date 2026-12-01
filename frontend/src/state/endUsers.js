@@ -51,5 +51,6 @@ async removeEndUserConnection(id, provider){ const eu=this.endUsers, key=id+'/'+
 endUserStatus(c){
       if(c.needs_reconnect || c.expiry_state==='expired') return 'Needs reconnect';
       if(c.status==='invalid') return 'Not working';
+      if(c.status==='setup_required') return 'Needs setup';  // e.g. no Page chosen yet
       return 'Connected'; }
 }

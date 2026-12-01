@@ -292,8 +292,14 @@ export class Treg {
       body = JSON.stringify(options.body);
       headers["Content-Type"] ??= "application/json";
     }
-    const response = await this.fetchImpl(url, { method, headers, body, signal: options.signal });
-    if (!response.ok) throw new TregError(response.status, await readBody(response), response.headers);
+    // Never follow a redirect: fetch would resend X-Treg-Token to wherever an upstream points.
+    // A relayed 3xx comes back as the answer, `Location` included.
+    const response = await this.fetchImpl(url, {
+      method, headers, body, signal: options.signal, redirect: "manual",
+    });
+    if (response.status >= 400 || response.type === "opaqueredirect") {
+      throw new TregError(response.status, await readBody(response), response.headers);
+    }
     return response;
   }
 }

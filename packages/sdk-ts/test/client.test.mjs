@@ -117,3 +117,12 @@ test("parseConnectReturn reads the outcome treg appends to the return URL", () =
   );
   assert.equal(parseConnectReturn("https://app.example.com/done"), null);
 });
+
+test("a redirect is returned, never followed with the token", async () => {
+  const { fetch, sent } = fake({ status: 302, body: "", headers: { location: "https://elsewhere.example/x" } });
+  const r = await new Treg({ token: "tok", fetch }).call("acme/v1/go");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].redirect, "manual");
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("location"), "https://elsewhere.example/x");
+});
