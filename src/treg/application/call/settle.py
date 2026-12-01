@@ -1360,6 +1360,7 @@ async def _finish_cancelled_call(
     *,
     trusted_org_id: int | None = None,
     sent: bool = False,
+    dispatched: bool = False,
 ) -> None:
     """Finish compensation before propagating cancellation from a call that may have reserved.
 
@@ -1375,8 +1376,9 @@ async def _finish_cancelled_call(
     async def _cleanup() -> None:
         # Every branch contains its own failure: raising here would replace the original cancellation
         # when shield joins this task, instead of letting the remaining compensation finish.
-        # A request that left for the provider may have spent its credit: the trial place stays.
-        await trial.finish_place(mk, keep=sent or response is not None)
+        # Only a request confirmed sent to the provider may have spent its credit: the trial place
+        # stays. Admission passed but not yet sent, or an answer from the archive, gives it back.
+        await trial.finish_place(mk, keep=dispatched)
         if response is not None:
             try:
                 await response.close()

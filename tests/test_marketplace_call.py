@@ -2464,6 +2464,33 @@ async def test_a_trial_call_whose_reserve_crashes_gives_its_place_back(clients: 
     assert await _trial_used() == 0
 
 
+@pytest.mark.parametrize("dispatched", [False, True], ids=["admitted-not-sent", "sent"])
+async def test_a_cancelled_trial_call_keeps_its_place_only_once_it_was_sent(
+        clients: AsyncClient, trial_on, monkeypatch, dispatched: bool):
+    """Passing admission is not reaching the provider: only a request the relay confirms it sent
+    may have spent the provider's credit."""
+    from treg.infra.upstream import relay as relay_module
+
+    waiting = asyncio.Event()
+
+    async def blocking_relay(*_args, before_outbound=None, **_kwargs):
+        if before_outbound is not None:
+            await before_outbound()
+        if dispatched:
+            relay_module.ON_SEND.get()()
+        waiting.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(call_service, "relay", blocking_relay)
+    task = asyncio.create_task(clients.get("/call/finnhub.quote?symbol=AAPL"))
+    await asyncio.wait_for(waiting.wait(), 10)
+    assert await _trial_used() == 1
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert await _trial_used() == (1 if dispatched else 0)
+
+
 async def test_a_trial_take_waits_its_turn_only_briefly_then_refuses_unavailable(
         clients: AsyncClient, trial_on, monkeypatch):
     """One take per team and provider holds a connection at a time; a call that cannot get its

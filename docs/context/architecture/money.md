@@ -2016,8 +2016,9 @@ The place is kept only when the provider answered 2xx (`trial.keeps_place`); a r
 take, any other status, a call that never reached the provider and an archive hit give it back
 (`trial.finish_place`, once, from the settle or the cancel path). The take and the return each run
 in a task of their own that outlives a cancelled request, so a cancel can neither strand a place the
-take committed nor return one twice. A cancel after the request left
-keeps it, since the provider may have spent the credit. A crash in between, or a return that
+take committed nor return one twice. A cancel keeps it only once the relay confirmed the request sent to
+the provider (`CallContext.reached_provider`, never for an archive answer), since the provider may
+have spent the credit; a cancel after admission but before the send gives it back. A crash in between, or a return that
 fails, leaves the place taken until 00:00 UTC, on the side of the shared vendor quota. Free tools
 and own-key calls never take one; another org's usage never touches this org's pool, and an
 overflow child served through an aggregator takes none. `used_today` counts calls still in flight.

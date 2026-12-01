@@ -266,7 +266,8 @@ async def _finish_cancelled_call(
     if mk is not None and mk.metered:
         request.context.finalization = FinalizationState.FINALIZING
     await finish_cancelled_call(
-        claim, mk, call_ref, response, trusted_org_id=trusted_org_id, sent=sent)
+        claim, mk, call_ref, response, trusted_org_id=trusted_org_id, sent=sent,
+        dispatched=request.context.reached_provider and not request.context.cached)
 
 
 async def _await_before_reserve(awaitable, request: _ApplicationRequest, call_ref: str):
