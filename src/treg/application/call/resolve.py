@@ -37,7 +37,7 @@ from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, Org, 
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
-from .types import ResolutionFailed, ResolvedTarget
+from .types import ResolutionFailed, ResolvedTarget, TrialPlace
 
 _param_log = logging.getLogger("treg.param_check")
 
@@ -412,6 +412,9 @@ class MarketplaceCall:
     async_owner_call_id: str | None = None
     # Reserved with no hold (`holdless_eligible` and an untagged caller): settle has nothing to close.
     holdless: bool = False
+    # (org_id, provider, UTC day) of the trial place this call took (`trial.take_place`), until
+    # `trial.finish_place` keeps or returns it.
+    trial_place: TrialPlace | None = None
     # Reserved from the team's allowance counter of this epoch, not a hold (money.md "Allowance").
     allowance_epoch: int | None = None
     # That reserve marked the call in flight in the shared store (a keyed call): cleared once its

@@ -37,7 +37,7 @@ from ...timeutil import utcnow_naive as _utcnow_naive
 from .idempotency import _release_idempotent_claim
 from . import allowance as allowance_runtime
 from . import cost as call_cost
-from . import keyslots
+from . import keyslots, trial
 from .resolve import MarketplaceCall, _openmart_credits, _usd_to_micro
 from .types import GatewayFailed, UpstreamResponse
 
@@ -1069,6 +1069,7 @@ async def _platform_settle(
     turn a served call into a 500. A hold that fails to close is not lost money either — the reaper
     releases it, which errs in the org's favour. Runs on its OWN session because the request's session
     may be mid-rollback from the very error we are releasing for."""
+    await trial.finish_place(mk, keep=trial.keeps_place(status_code, cached_hit=cached_hit))
     if mk.metered and mk.holdless:
         decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
                                  observed_override=observed_override, cached_hit=cached_hit,
@@ -1359,6 +1360,7 @@ async def _finish_cancelled_call(
     *,
     trusted_org_id: int | None = None,
     sent: bool = False,
+    dispatched: bool = False,
 ) -> None:
     """Finish compensation before propagating cancellation from a call that may have reserved.
 
@@ -1374,6 +1376,10 @@ async def _finish_cancelled_call(
     async def _cleanup() -> None:
         # Every branch contains its own failure: raising here would replace the original cancellation
         # when shield joins this task, instead of letting the remaining compensation finish.
+        # Only a request the transport started writing to the provider may have spent its credit:
+        # the trial place stays. One still waiting for a connection, or an archive answer, gives
+        # it back.
+        await trial.finish_place(mk, keep=dispatched)
         if response is not None:
             try:
                 await response.close()

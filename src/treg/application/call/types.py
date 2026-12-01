@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, Protocol
+from typing import (
+    TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, NamedTuple, Protocol,
+)
 
 if TYPE_CHECKING:
     from ...models import Tool
@@ -398,6 +401,18 @@ class CallContext:
     # archived answer was served.
     # A routed parent attributes its order only to children that did (route.py `_note_call`).
     reached_provider: bool = False
+    # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
+    # `reached_provider`, never set while the request waits for a connection or for an archive answer.
+    dispatched: bool = False
+
+
+class TrialPlace(NamedTuple):
+    """A call's place in its team's trial of a provider: which counter, and when it was taken, so
+    a late return cannot reach a counter of a later team given the same id."""
+    org_id: int
+    provider: str
+    day: str
+    taken_at: datetime
 
 
 @dataclass(frozen=True)

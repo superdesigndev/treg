@@ -136,6 +136,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
+| `TrialUsage` | `domain/governance/trial_usage.py`, driven by the call runtime's trial places ([money](money.md), "Trial pools") |
 | `CapacityPolicy`, `CapacitySnapshot` | `treg-worker capacity sweep`, never the call path ([capacity](../ops/capacity.md)) |
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
 | `OverflowSpend` | the overflow child's settle transaction (and the shadow probe); not a balance |
@@ -285,6 +286,12 @@ a local run's grant) hold the audit guard shared, waiting, and answer 404 once t
 (`team_guard.share_if_there`). Its foreign key had made each batch
 share-lock every team it named until it committed; once MultiXact contention slowed each check,
 a batch held the busiest teams' rows share-locked for minutes, feeding the contention.
+
+`TrialUsage` never had a foreign key and is on the list on the same terms: its take and its return
+hold the team's guard shared, and a take for a team already gone takes nothing
+(`team_guard.share_if_there`). Because those writers take the guard before they lock their row, it
+is deleted only in the last pass, under the guard (`ORG_ROWS_AFTER_GUARD_ONLY`), never in the walk:
+locking its rows first and the guard second would be the opposite order, and the two could deadlock.
 
 The same trade holds off `org`: the allowance charge writer once took `FOR KEY SHARE` on the
 team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per

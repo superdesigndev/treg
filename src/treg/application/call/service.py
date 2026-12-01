@@ -45,7 +45,7 @@ from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots
+from . import admission, call_errors, keyslots, trial
 from .authorize import authorize_call, return_daily_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
@@ -266,7 +266,21 @@ async def _finish_cancelled_call(
     if mk is not None and mk.metered:
         request.context.finalization = FinalizationState.FINALIZING
     await finish_cancelled_call(
-        claim, mk, call_ref, response, trusted_org_id=trusted_org_id, sent=sent)
+        claim, mk, call_ref, response, trusted_org_id=trusted_org_id, sent=sent,
+        dispatched=request.context.dispatched)
+
+
+# Compensations that outlive a cancelled caller; referenced here until they finish.
+_compensations: set[asyncio.Future] = set()
+
+
+async def _compensate(*steps) -> None:
+    """Run every step in one task of its own, so a cancellation of the caller while the first is
+    in flight cannot skip the rest. The caller's cancellation still propagates."""
+    task = asyncio.ensure_future(asyncio.gather(*steps, return_exceptions=True))
+    _compensations.add(task)
+    task.add_done_callback(_compensations.discard)
+    await asyncio.shield(task)
 
 
 async def _await_before_reserve(awaitable, request: _ApplicationRequest, call_ref: str):
@@ -1675,6 +1689,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         try:
             if request.backpressure is None:
                 request.backpressure = await backpressure_admit(caller.org_id)
+            # Before every reserve path: holdless and allowance reserves take no hold to gate on.
+            await trial.take_place(mk, caller)
             await _platform_reserve(mk, caller, meta=meta, call_ref=call_ref, allow_holdless=True,
                                     allow_allowance=True, mark_in_flight=bool(idem_key))
             request.context.finalization = FinalizationState.OPEN
@@ -1696,8 +1712,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                        _ERROR_MASKING_FAILED if refusal_secrets is None else
                        _redact_snippet(f"treg: {exc.detail}", refusal_secrets,
                                        _ERROR_RESPONSE_MAX)))
+            refunds = [trial.finish_place(mk, keep=False)]
             if exc.kind in _MEMBER_SPEND_REFUSALS:
-                await return_daily_slot(caller, slot_day)
+                refunds.append(return_daily_slot(caller, slot_day))
+            await _compensate(*refunds)
+            raise
+        except Exception:
+            # Infrastructure trouble (a pool checkout timeout, a dropped connection): nothing was
+            # sent, so the trial place goes back and the original error propagates.
+            await trial.finish_place(mk, keep=False)
             raise
     body = b""
     task_answer: bytes | None = None
@@ -1919,6 +1942,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                             upstream_request.raw_headers, READABLE_ENCODINGS))
                 upstream_started = _now_ms()
                 reached = relay_module.ON_SEND.set(_reached_provider(request.context))
+                wrote = relay_module.ON_WRITE.set(_dispatched(request.context))
                 try:
                     response = await relay(
                         upstream_request,
@@ -1932,6 +1956,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     )
                 finally:
                     relay_module.ON_SEND.reset(reached)
+                    relay_module.ON_WRITE.reset(wrote)
                     rate_observe.record(rate_seen, response.status if response is not None else None)
                 upstream_ms = _now_ms() - upstream_started
             streaming_free_result = (mk is not None and mk.streamable_free_result
@@ -2471,6 +2496,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 def _response_retention_forbidden(endpoint_id: str | None) -> bool:
     entry = catalog_store.load().by_id.get(endpoint_id or "")
     return bool(entry and entry.get("response_retention") == "forbidden")
+
+
+def _dispatched(context: CallContext):
+    def mark() -> None:
+        context.dispatched = True
+    return mark
 
 
 def _reached_provider(context: CallContext):
