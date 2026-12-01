@@ -13,7 +13,8 @@ source:
 # words_debited is 0 and not_billed is true on a flagged result. fallback_reason is empty on a
 # real rewrite and names the failure otherwise: below-band (a model rewrote it but it still reads
 # like model prose), mechanical-only / mechanical-plus-surgery (no draw survived the gates), padded
-# (a short input's draw restated it, invented a claim or ran past 2.2x its length). accepted_draws
+# (a short input's draw restated it, invented a claim or ran past 2.2x its length), unscored-short
+# (text under five sentences carries no band, so nothing was charged). accepted_draws
 # counts the model rewrites that made
 # it into the shipped text. A key comes from
 # POST /api/agent/keys with no browser; a bad key
@@ -85,7 +86,7 @@ endpoints:
     path: /api/humanize
     name: "Rewrite text to read human"
     summary: "Rewrite prose so it reads less machine-written and return the rewrite with the style score and band before and after."
-    note: "A rewrite takes up to about 30 seconds. Text under five sentences is still rewritten and charged, but its before and after scores carry no band. fallback_reason names a failure (below-band, mechanical-only, mechanical-plus-surgery, padded) and such a result is not charged: words_debited 0, not_billed true."
+    note: "A rewrite takes up to about 30 seconds. fallback_reason is empty on a scored real rewrite; it names the outcome otherwise - below-band, mechanical-only, mechanical-plus-surgery, padded, or unscored-short (text under five sentences carries no band) - and none of those is charged: words_debited 0, not_billed true."
     input:
       bodyType: json
       body:
