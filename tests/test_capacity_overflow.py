@@ -362,7 +362,8 @@ async def test_budget_crossing_skips_overflow(clients: AsyncClient, overflow_on,
     assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and seen == [] and await _holds() == []
 
 
-async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch):
+async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch,
+                                                     no_own_key_fallback):
     await _route()
     seen = []
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))

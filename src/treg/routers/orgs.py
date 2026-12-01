@@ -339,6 +339,7 @@ class OrgSettingsIn(BaseModel):
     member_daily_spend_cap_micro: int | None = None
     platform_overflow: bool | None = None  # False = opt out of the overflow relay
     archive: bool | None = None  # False = opt out of the archive (archive.md, "Opting out")
+    own_key_fallback: bool | None = None  # False = never send a failed own-key call on treg's key
     budget_dims: list[str] | None = None
     primary_dim: str | None = None
 
@@ -1593,6 +1594,7 @@ async def get_org_settings(
             "platform_default_micro": get_settings().platform_daily_cap_micro,  # 0 = none
             "member_daily_spend_cap_micro": org.member_daily_spend_cap_micro,  # None = none
             "platform_overflow": not org.platform_overflow_disabled,
+            "own_key_fallback": not org.own_key_fallback_disabled,
             # The archive opt-out (archive.md, "Opting out"): the moment the team objected, or None.
             "archive": org.archive_opt_out_at is None,
             "archive_opt_out_at": org.archive_opt_out_at.isoformat() if org.archive_opt_out_at else None,
@@ -1624,6 +1626,8 @@ async def set_org_settings(
         await budget_policy.reset_member_spend_caps(db, org_id)
     if "platform_overflow" in sent and body.platform_overflow is not None:
         org.platform_overflow_disabled = not body.platform_overflow
+    if "own_key_fallback" in sent and body.own_key_fallback is not None:
+        org.own_key_fallback_disabled = not body.own_key_fallback
     if "archive" in sent and body.archive is not None:
         if not body.archive and org.archive_opt_out_at is None:
             org.archive_opt_out_at = _utcnow_naive()   # the moment of objection is the record

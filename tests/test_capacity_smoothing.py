@@ -144,7 +144,8 @@ async def test_no_retry_for_a_post_a_long_retry_after_or_a_quota_429(clients: As
     assert r.status_code == 503 and len(seen) == 1 and "retry=" not in r.headers.get("X-Treg-Smoothed", "")
 
 
-async def test_own_key_calls_are_never_smoothed(clients: AsyncClient, platform_on, monkeypatch):
+async def test_own_key_calls_are_never_smoothed(clients: AsyncClient, platform_on, monkeypatch,
+                                                no_own_key_fallback):
     await _publish_rate("tikhub", 1, 60.0)
     await clients.post("/secrets", json={"name": "tikhub", "value": "MKKEY"})  # tier 2
     seen = []

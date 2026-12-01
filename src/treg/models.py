@@ -163,6 +163,12 @@ class Org(SQLModel, table=True):
     # The team's picture: a media key (`img/team_avatar/<sha256>.webp`) in the public media bucket, or
     # NULL for initials. Set by owners and admins through `application.images`. Appended last.
     avatar_key: str | None = Field(default=None)
+    # Opt-OUT of the own-key fallback (proxy-model.md "Own-key fallback"): when the team's own key
+    # fails a catalog call (401, 402, 403, 429), the call is sent once more on treg's key and
+    # charged to the balance. Default allowed; a team that must never spend its balance for a
+    # call its own key failed sets this. Appended last, like the columns above.
+    own_key_fallback_disabled: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
 
 
 class OrgFlowControlVersion(SQLModel, table=True):

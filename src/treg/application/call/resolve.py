@@ -1172,6 +1172,23 @@ def anonymous_served(ep: dict) -> dict | None:
     return cost if cost and cost.get("type") == "free" else None
 
 
+def own_key_fallback_offered(endpoint_id: str, org) -> bool:
+    """Whether a call of `endpoint_id` whose own key failed could be served below the own-key tiers
+    (treg's key, or a verified keyless route), checked before an own-key fallback starts a child.
+    No database: the same pure offers the ladder asks, so a row only a team's grant serves (OAuth)
+    or one treg cannot price never starts a child."""
+    ep = catalog_store.load().by_id.get(endpoint_id)
+    provider = oauth_providers.get(ep["provider"]) if ep else None
+    if ep is None or provider is None:
+        return False
+    try:
+        if connection_authorization.select_endpoint_methods(ep, ""):
+            return False
+    except ValueError:
+        return False
+    return _platform_offer(ep, provider, org) is not None or _anonymous_offer(ep, org) is not None
+
+
 def _anonymous_offer(ep: dict, org: Org) -> dict | None:
     """A free catalog fallback that relays without any provider credential.
 
@@ -2535,8 +2552,10 @@ async def _resolve_catalog_tier(
     would: list[tuple[str, str]],
     request_headers=None,
     authorization_method: str = "",
+    skip_own_key: bool = False,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
+    `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2576,6 +2595,10 @@ async def _resolve_catalog_tier(
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
+    if methods and skip_own_key:
+        # Only the team's own grant can serve an annotated endpoint; treg's key has nothing to add.
+        raise ResolutionFailed("authorization_required", status_code=403,
+                               detail=f"{ep['id']} is served only on the team's own authorization")
     if methods:
         authorization = None
         grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep)
@@ -2641,7 +2664,7 @@ async def _resolve_catalog_tier(
     if chosen_tool is not None:
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
-    if not methods:
+    if not methods and not skip_own_key:
         for candidate in provider.tool_lookup_urls(written):
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db)
@@ -2653,7 +2676,7 @@ async def _resolve_catalog_tier(
 
     # tier 2. A public provider has nothing to connect, so a team secret that merely shares its name
     # (a vendor's private-API key saved under the provider's name) is not its credential: the keyless relay serves it.
-    secret = None if provider.auth_kind == "public" else (
+    secret = None if provider.auth_kind == "public" or skip_own_key else (
         chosen_secret or await _marketplace_secret(service, caller.org_id, db))
     if secret is not None:
         virtual = Tool(
@@ -2681,8 +2704,8 @@ async def _resolve_catalog_tier(
         )
 
     # tier 4 — treg's own key, metered against the org's balance. Shadowed by tiers 1 and 2 above:
-    # an org that brought its own credential is billed by the provider, not by us, and must never be
-    # silently switched onto our key (their quota, their rate limits, their data agreements).
+    # an org that brought its own credential is billed by the provider, not by us. Only a failed
+    # own-key call reaches here with them skipped, as a disclosed child (`skip_own_key`).
     cost = _platform_offer(ep, provider, caller.org)
     async_owner_call_id = None
     async_owners: tuple[str | None, ...] = ()
@@ -2872,6 +2895,7 @@ async def resolve_marketplace_target(
     request_headers=None,
     authorization_method: str = "",
     log_would_refuse: bool = True,
+    skip_own_key: bool = False,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -2894,6 +2918,7 @@ async def resolve_marketplace_target(
             request_headers=request_headers,
             authorization_method=authorization_method,
             log_would_refuse=log_would_refuse,
+            skip_own_key=skip_own_key,
         )
 
 

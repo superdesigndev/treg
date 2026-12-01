@@ -29,7 +29,9 @@ bills fractions of a cent per call.
   once, when they create an eligible team.
 - **Your own tools** — anything a teammate registered: a paid API account, an OAuth connection, a
   vendor CLI, a `SKILL.md`. **Your own key always wins over treg's, and those calls are never
-  metered.**
+  metered.** If your key fails a catalog call (rejected, out of credit, rate-limited), treg sends
+  it once more on its own key, billed to the balance and disclosed on the response; a team can turn
+  that off.
 
 The vocabulary for the second half:
 
