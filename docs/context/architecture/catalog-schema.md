@@ -220,6 +220,21 @@ in at most one of the provider's two files. Per top-level key: a row's value win
 (`cache`, `expect`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
+## A row whose answers quote the credential
+
+`echoes_credential: true` is a provider fact on the endpoint row (`RowBase`, both spellings): the
+provider writes the credential treg injected into a successful answer, as Meta's Graph API writes
+the request's `access_token` into `paging.next` and `paging.previous`. Set it in the provider's
+`defaults:` when every row of the provider does so (each Graph file: `facebook`, `instagram`,
+`meta-ads`, `meta-ad-library`), or on one endpoint; under a default a row's `false` or `null` opts
+out. The loader serves a plain boolean on every row it reads from a provider file (`True` only for
+a literal `true`, else `False`); a routed `treg.*` row carries none. On the call path only a
+marked row's answers are held whole and searched for the credential, and its free answer on
+treg's key is never streamed unread; every other row's answer is relayed as it comes
+([proxy-model](proxy-model.md#answers-that-quote-a-credential)).
+Mark a row only on evidence that its provider quotes the credential in a 2xx, since holding an
+answer delays its first byte to its last.
+
 ## Summary and note
 
 A row has two prose fields, and each caveat has one home.
@@ -283,6 +298,12 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   (`miss: {plugin: <module>.<function>}`) when its row moves to v2. Any outcome plugin (`expect`,
   `error`, `miss`, `not_found`) may be called without the request, since stats and routing judge an
   answer alone.
+- `platform_check: {plugin: <module>.<function>}` is a request check treg's key runs before any
+  hold (`resolve._enforce_platform_check`): the plugin reads the query and the body (a strict JSON
+  object) and returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
+  `catalog_parameter_invalid`. Unlike the other hooks it fails closed: a check that raises refuses
+  the call. A team's own key never runs it. It holds a request shape the row's words cannot say
+  (Apify's run options, Sumble's account-independent selections), so the core names no provider.
 - In the editor JSON Schemas (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
   fact, account term, deployment switch, catalog curation) and credential placement carries
   `x-gated`.

@@ -46,6 +46,7 @@ from ..domain.catalog import store as catalog_store
 from ..domain.governance import access as access_policy
 from ..domain.governance import publicdemo as publicdemo_policy
 from ..domain.governance import usage as usage_policy
+from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import Caller, require_member
 from ..infra.db import answers_db_busy, get_session
 from ..infra import org_concurrency, org_flow_control, org_traffic
@@ -260,8 +261,14 @@ async def _stamp_call_exit(
     if not getattr(request.state, "call_audited", False):
         org_id, email = getattr(request.state, "call_identity", (None, ""))
         key_id, key_name, key_prefix = getattr(request.state, "call_key", (None, None, None))
+        if status_code == 401 and key_prefix is None:
+            key_prefix = managed_keys.refused_credential_label(
+                request.headers.get("x-treg-token", ""))
         context = getattr(request.state, "call_context", None)
         rest = _call_rest(request, context)
+        failure = getattr(request.state, "call_failure", None)
+        if refused_by is None and getattr(failure, "kind", None) in call_reserve.LIMIT_CHECK_UNAVAILABLE:
+            refused_by = "capacity"
         refused_by = refused_by or _refusal_kind(status_code)
         audit.record_call(
             org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
@@ -269,7 +276,6 @@ async def _stamp_call_exit(
             client=_client_of(request), refused_by=refused_by,
             api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
             telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None)})
-        failure = getattr(request.state, "call_failure", None)
         marketplace = getattr(context, "marketplace", None)
         call_errors.emit(
             status_code, org_id=org_id, call_ref=call_ref,

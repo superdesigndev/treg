@@ -548,6 +548,8 @@ async def test_the_consent_page_says_what_it_costs_in_WORDS(clients):
     # the only one who can tell whether they started this, and they can only judge if we say so.
     assert "registered itself" in page
     assert "only continue if you recognise it" in page
+    # A name is the client's own claim; the place the grant is sent is the fact to judge it by.
+    assert "Allowing sends you back to <b>client.test</b>" in page
 
 
 async def test_CANCEL_tells_the_client_no_rather_than_hanging(clients):

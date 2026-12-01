@@ -125,7 +125,9 @@ shadowed by a same-named team tool. A change is incomplete if only one MCP test 
   tool id. `/mcp/v2/` never registers them. See [hub](hub.md).
 - `call_media`, `resources_list` and `call_result` exist only on `/mcp/`. `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
-  latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`.
+  latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
+  pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`) with `page` (total, next offset)
+  ahead of the body, because clients cut long tool replies.
 - `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`, so V2 never renders the invitation
   `/call/` decided on (`_SurfacePolicy.invites`); `/call/` still decides and records it
   ([feedback](feedback.md)). Only the team surface lists `compare` in `X-Treg-Hints`, so `/call/`
@@ -145,7 +147,9 @@ Codex plugin review reads that hint.
 
 **`catalog_request`** relays to `POST /tool-requests` so rate limits and field caps live in one place,
 carrying the caller's address as `_bearer` resolved it (`client_ip.py`, never client-written
-`X-Forwarded-For`); otherwise every MCP caller would share one rate-limit bucket.
+`X-Forwarded-For`); otherwise every MCP caller would share one rate-limit bucket. The reply's
+`matches` (existing tools the text finds, [find.md](find.md) "A catalog request's matches") reach
+the team surface only; V2 drops them, keeping its submitted output schema.
 `catalog_search` reads the catalog in-process, so it logs its own `SearchMiss` (`source="mcp"` or
 `"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
 `Context`; the anonymous HTTP route is not part of that experiment.
@@ -340,7 +344,8 @@ does not need the other path.
 
 The CIMD fetch is fenced because the URL is caller-chosen: https only, no redirects, a public address
 at connect time, bounded time and size, reusing `health.safe_webhook_url` and the call-time lookup
-`health.host_is_public_async` (off the event loop, refused on timeout; proxy-model.md "Call-time SSRF guard").
+`health.host_is_public_async` (off the event loop, refused on timeout), and dialing only an address
+that lookup accepted (`health.pinned_transport(always=True)`; proxy-model.md "Call-time SSRF guard").
 The document must claim its own URL, or a document hosted anywhere could assert someone else's
 `client_id` and inherit their consent. `_resolve_oauth_client` reads the cached row, ends that
 transaction, fetches with no pooled connection held, then writes the row in a short transaction of
@@ -395,7 +400,8 @@ signed in:
 
 It is the only place a human sees what they grant, so it says it in words (*this spends the team's
 balance*, *uses the keys your team registered, without seeing them*) and warns when a client
-registered itself, because DCR is open to any name. It carries the team picker with each team's
+registered itself, because DCR is open to any name. It names the host the grant is sent back to
+(the `redirect_uri` host), since a client's name is only its own claim. It carries the team picker with each team's
 balance: a person in several teams is asked, not guessed at, and showing the balance prevents picking
 an empty team.
 

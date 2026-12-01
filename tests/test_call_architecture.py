@@ -13,11 +13,15 @@ from treg import archive, archive_bodies
 from treg.application import billing, asynctasks as task_app, compare as compare_app
 from treg.application.hub import runner as hub_runner
 from treg.application.call import allowance as call_allowance
-from treg.application.call import authorize, idempotency, overflow, reserve, route, service, settle
+from treg.application.call import (
+    authorize, idempotency, overflow, reserve, route, service, settle, trial,
+)
 from treg.domain import money
 from treg.domain.capacity import fair_share, marks as capacity_marks, rate_observe
 from treg.domain.governance import usage as usage_policy
-from treg.infra import provider_concurrency, provider_rate
+from treg.infra import (
+    empty_balance, own_key_credit, provider_concurrency, provider_rate, team_backpressure,
+)
 
 
 _SRC = Path(__file__).parents[1] / "src" / "treg"
@@ -122,6 +126,16 @@ _DATAPLANE_DERIVED_WRITES = {
         (service._execute_call, "return_daily_slot"),
         (authorize.return_daily_slot, "usage_policy.return_daily_slot"),
     ),
+    # A trial-pool call takes its place in the team's day with one conditional upsert before any
+    # reserve path, on its own short session, and gives it back unless the provider answered 2xx.
+    "trial_allowance_place": (
+        (service._execute_call, "trial.take_place"),
+        (service._execute_call, "trial.finish_place"),
+        (settle._platform_settle, "trial.finish_place"),
+        (settle._finish_cancelled_call, "trial.finish_place"),
+        (trial._take, "trial_usage.take"),
+        (trial._give_back, "trial_usage.give_back"),
+    ),
     # A hold on a member with a daily spend limit is attributed to them in the SAME transaction
     # (revision 0102); settle and release move or drop that row with the hold.
     "member_spend_attribution": (
@@ -132,9 +146,26 @@ _DATAPLANE_DERIVED_WRITES = {
     "provider_concurrency_lease": (
         (service._execute_call, "fair_share.acquire"),
         (fair_share._Pool._ask, "provider_concurrency.try_acquire"),
-        (provider_concurrency.try_acquire, "store.acquire_slot"),
+        (provider_concurrency.try_acquire_slot, "store.acquire_slot"),
         (provider_concurrency.Lease._renew, "self.store.renew_slot"),
         (provider_concurrency.Lease._release, "self.store.release_slot"),
+    ),
+    # A metered call of a team the fold is behind on takes one of the team's places (Redis, after
+    # the DB phase ended, before the reserve), released when the call ends; expiry frees a
+    # crashed holder's. A team that is not throttled writes nothing.
+    "team_backpressure_slot": (
+        (service._execute_call, "backpressure_admit"),
+        (reserve.backpressure_admit, "team_backpressure.admit"),
+        (team_backpressure.admit, "provider_concurrency.try_acquire_slot"),
+    ),
+    # A reserve the money admission queue turned away (the call's own, or its allowance refill's)
+    # counts once in a self-expiring per-team window (Redis, in a bounded background task, no
+    # session open); past the count it writes the team's self-expiring throttle mark.
+    "team_backpressure_admission_mark": (
+        (reserve.reserve_admission, "team_backpressure.note_admission_timeout"),
+        (call_allowance._refill, "team_backpressure.note_admission_timeout"),
+        (team_backpressure._count_timeout, "store.take"),
+        (team_backpressure._count_timeout, "store.set_text"),
     ),
     # A shared rate window: a platform call about to go upstream takes a self-expiring member of its
     # bucket's window (Redis, after the DB phase ended), given back when it is refused before sending.
@@ -196,6 +227,24 @@ _DATAPLANE_DERIVED_WRITES = {
         (service._execute_call, "compare_app.mark_eligible"),
         (compare_app.mark_eligible, "store.set_text"),
     ),
+    # A refusal for the balance that the database confirmed leaves a self-expiring per-team
+    # mark in the shared store (one bounded write, no database), which answers the team's next
+    # refusals before the money queue; every balance increase clears it once it is committed.
+    "empty_balance_mark": (
+        (reserve._platform_reserve, "empty_balance.remember"),
+        (empty_balance.remember, "set_text"),
+        (money._add_balance, "empty_balance.credited"),
+        (empty_balance.clear, "clear_flag"),
+        # a mark written just after a credit committed is taken back by the refusal itself
+        (reserve._platform_reserve, "empty_balance.clear"),
+    ),
+    # A team's own key drawing a streak of out-of-credit answers writes one self-expiring mark in
+    # the shared store (after the answer, no database); a success clears it.
+    "own_key_credit_mark": (
+        (service._execute_call, "own_key_credit.observe"),
+        (own_key_credit._write, "set_text"),
+        (own_key_credit._clear, "clear_flag"),
+    ),
 }
 _EXPECTED_DATAPLANE_WRITES = frozenset({
     "org_endpoint_quota",
@@ -214,14 +263,19 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "call_task_record",
     "provider_resource_ownership",
     "member_daily_cap_slot",
+    "trial_allowance_place",
     "member_spend_attribution",
     "provider_concurrency_lease",
+    "team_backpressure_slot",
+    "team_backpressure_admission_mark",
     "provider_rate_window",
     "allowance_counter",
     "allowance_hold_refill",
     "allowance_call_charge",
     "comparison_marker",
     "allowance_in_flight_mark",
+    "empty_balance_mark",
+    "own_key_credit_mark",
 })
 _DERIVED_WRITE_FILES = {
     _SRC / "application" / "asynctasks.py": {"money_admission.admit"},
@@ -234,12 +288,17 @@ _DERIVED_WRITE_FILES = {
         "usage_policy.return_daily_slot",
     },
     _SRC / "domain" / "governance" / "usage.py": {"take_daily_slot"},
+    _SRC / "application" / "call" / "trial.py": {"trial_usage.take", "trial_usage.give_back"},
     _SRC / "application" / "call" / "reserve.py": {
         "billing.maybe_schedule_autotopup", "money_admission.admit", "reserve_admission",
         "ledger.reap_stale_holds", "allowance_runtime.take",
         "allowance_runtime.give_back_for_exact_path",
         "idempotency.mark_in_flight", "idempotency.clear_in_flight",
+        "empty_balance.remember", "empty_balance.clear",
+        "team_backpressure.note_admission_timeout",
     },
+    _SRC / "infra" / "empty_balance.py": {"set_text", "clear_flag"},
+    _SRC / "infra" / "own_key_credit.py": {"set_text", "clear_flag"},
     _SRC / "application" / "call" / "allowance.py": {
         "money_admission.admit", "ledger.reap_stale_holds",
         "allowance.refill_allowance_in_transaction", "allowance.close_allowance_in_transaction",
@@ -250,9 +309,10 @@ _DERIVED_WRITE_FILES = {
         "store.allowance_add",
         "store.allowance_drop", "store.acquire_lease", "store.release_lease",
         "store.clear_call_in_flight", "clear_calls_in_flight", "mark_calls_in_flight",
+        "team_backpressure.note_admission_timeout",
     },
     _SRC / "application" / "call" / "settle.py": {
-        "allowance_runtime.finish",
+        "allowance_runtime.finish", "trial.finish_place",
         "money_admission.admit", "adsconv.queue", "capacity_marks.strike", "capacity_marks.clear",
         "capacity_marks.clear_sweep_state",
         "overflow_spend_ledger.add_in_transaction", "archive.note_org_use_in_transaction",
@@ -266,6 +326,9 @@ _DERIVED_WRITE_FILES = {
     _SRC / "domain" / "capacity" / "fair_share.py": {"provider_concurrency.try_acquire"},
     _SRC / "infra" / "provider_concurrency.py": {
         "store.acquire_slot", "self.store.renew_slot", "self.store.release_slot",
+    },
+    _SRC / "infra" / "team_backpressure.py": {
+        "provider_concurrency.try_acquire_slot", "store.take", "store.set_text",
     },
     _SRC / "domain" / "capacity" / "rate_observe.py": {"provider_rate.admit", "provider_rate.release"},
     _SRC / "infra" / "provider_rate.py": {"store.rate_window", "store.release_slot"},
@@ -288,13 +351,18 @@ _DERIVED_WRITE_FILES = {
         "provider_resources.rename",
         "provider_resources.tombstone",
         "return_daily_slot",
+        "own_key_credit.observe",
+        "trial.take_place",
+        "trial.finish_place",
     },
     _SRC / "application" / "call" / "route.py": {"async_task_app.remember_routed_task"},
     _SRC / "domain" / "capacity" / "marks.py": {"ratestore.kv_put", "ratestore.kv_pop"},
     _SRC / "domain" / "governance" / "publicdemo.py": {
         "ratestore.sweep", "ratestore.rate_check",
     },
-    _SRC / "domain" / "money" / "__init__.py": {"reap_stale_holds", "release", "MemberSpend"},
+    _SRC / "domain" / "money" / "__init__.py": {
+        "reap_stale_holds", "release", "MemberSpend", "empty_balance.credited",
+    },
 }
 _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/service.py", "_execute_call", "compare_app.mark_eligible"),
@@ -361,6 +429,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_platform_settle", "money_admission.admit"),
     ("application/call/settle.py", "_close", "money_admission.admit"),
     ("application/call/settle.py", "close_deferred", "money_admission.admit"),
+    ("application/call/settle.py", "_close_all", "money_admission.admit"),
     ("application/call/settle.py", "_finish_cancelled_call", "money_admission.admit"),
     ("application/call/settle.py", "_cleanup", "money_admission.admit"),
     ("application/asynctasks.py", "_finish_balance", "money_admission.admit"),
@@ -377,6 +446,13 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/service.py", "_execute_call", "return_daily_slot"),
     ("application/call/service.py", "_serve_overflow_instead", "return_daily_slot"),
     ("application/call/authorize.py", "return_daily_slot", "usage_policy.return_daily_slot"),
+    ("application/call/service.py", "_execute_call", "trial.take_place"),
+    ("application/call/service.py", "_execute_call", "trial.finish_place"),
+    ("application/call/settle.py", "_platform_settle", "trial.finish_place"),
+    ("application/call/settle.py", "_finish_cancelled_call", "trial.finish_place"),
+    ("application/call/settle.py", "_cleanup", "trial.finish_place"),
+    ("application/call/trial.py", "_take", "trial_usage.take"),
+    ("application/call/trial.py", "_give_back", "trial_usage.give_back"),
     ("domain/money/__init__.py", "reserve_in_transaction", "MemberSpend"),
     ("application/call/reserve.py", "_platform_reserve",
      "billing.maybe_schedule_autotopup"),
@@ -390,6 +466,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_close", "archive.note_org_use_in_transaction"),
     # a routed parent closing its children's deferred holds marks the paid question the same way
     ("application/call/settle.py", "close_deferred", "archive.note_org_uses_in_transaction"),
+    ("application/call/settle.py", "_close_all", "archive.note_org_uses_in_transaction"),
     ("application/call/overflow.py", "_maybe_overflow_attempt", "capacity_marks.strike"),
     ("application/call/overflow.py", "_record_shadow", "overflow_spend_ledger.add_in_transaction"),
     ("application/call/overflow.py", "_finish_budget", "overflow_spend_ledger.add_in_transaction"),
@@ -413,8 +490,13 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/service.py", "_execute_call", "fair_share.acquire"),
     ("domain/capacity/fair_share.py", "_ask", "provider_concurrency.try_acquire"),
     ("domain/capacity/fair_share.py", "_team_place", "provider_concurrency.try_acquire"),
-    ("infra/provider_concurrency.py", "try_acquire", "store.acquire_slot"),
+    ("infra/provider_concurrency.py", "try_acquire_slot", "store.acquire_slot"),
     ("infra/provider_concurrency.py", "_renew", "self.store.renew_slot"),
+    ("infra/team_backpressure.py", "admit", "provider_concurrency.try_acquire_slot"),
+    ("application/call/reserve.py", "reserve_admission", "team_backpressure.note_admission_timeout"),
+    ("application/call/allowance.py", "_refill", "team_backpressure.note_admission_timeout"),
+    ("infra/team_backpressure.py", "_count_timeout", "store.take"),
+    ("infra/team_backpressure.py", "_count_timeout", "store.set_text"),
     ("infra/provider_concurrency.py", "_release", "self.store.release_slot"),
     ("application/call/service.py", "_execute_call", "rate_observe.observe"),
     ("application/call/service.py", "admit_outbound", "rate_observe.observe"),
@@ -432,6 +514,18 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("domain/money/__init__.py", "reap_stale_holds", "release"),
     ("domain/money/__init__.py", "reserve_in_transaction", "reap_stale_holds"),
     ("application/call/reserve.py", "_enforce_member_spend_cap", "ledger.reap_stale_holds"),
+    # the balance-empty mark: written by a confirmed balance refusal, cleared once a
+    # transaction that raised a balance is committed
+    ("application/call/reserve.py", "_platform_reserve", "empty_balance.remember"),
+    ("application/call/reserve.py", "_platform_reserve", "empty_balance.clear"),
+    ("infra/empty_balance.py", "remember", "set_text"),
+    ("infra/empty_balance.py", "clear", "clear_flag"),
+    ("domain/money/__init__.py", "_add_balance", "empty_balance.credited"),
+    # the own-key out-of-credit mark: written after a streak of out-of-credit answers, cleared by
+    # a success on the same key
+    ("application/call/service.py", "_execute_call", "own_key_credit.observe"),
+    ("infra/own_key_credit.py", "_write", "set_text"),
+    ("infra/own_key_credit.py", "_clear", "clear_flag"),
 }
 
 

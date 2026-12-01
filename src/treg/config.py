@@ -235,6 +235,11 @@ class Settings(BaseSettings):
     compare_max_answer_bytes: int = Field(default=65536, ge=1024)
     # The shared key-value store (Redis protocol). Empty = an in-process fallback; see infra/kv.py.
     kv_url: str = ""
+    # Per process: connections the store may hold, how long an operation waits for a free one
+    # (inside its own deadline), and how long one may sit unused before it is closed.
+    kv_max_connections: int = Field(default=100, ge=1, le=1000)
+    kv_pool_wait_s: float = Field(default=0.5, gt=0, le=5)
+    kv_idle_close_s: float = Field(default=60.0, ge=1, le=3600)
 
     org_endpoint_quota_enabled: bool = False
     org_endpoint_quota_redis_url: str = ""
@@ -309,6 +314,19 @@ class Settings(BaseSettings):
             "TREG_MONEY_ADMISSION_RETRY_AFTER_S", "TREG_ORG_CONCURRENCY_RETRY_AFTER_S",
             "money_admission_retry_after_s"))
 
+    # Seconds a team refused for its balance is refused again from a mark in the key-value
+    # store, before any money queue or database work (money.md "The balance-empty mark"); 0 = off.
+    money_empty_mark_ttl_s: int = Field(default=0, ge=0, le=10)
+    # Seconds treg answers a team's calls to one catalog endpoint on its own key itself, without
+    # sending them, after that key drew `own_key_credit_streak` out-of-credit answers in a row
+    # (proxy-model.md "An own key out of credit"); 0 = off.
+    own_key_credit_hold_s: int = Field(default=0, ge=0, le=300)
+    own_key_credit_streak: int = Field(default=10, ge=2, le=1000)
+    # A catalog call whose team's own key answered 401, 402, 403 or 429 (or was held out of credit)
+    # is sent once more on treg's key, metered as any call there (proxy-model.md "Own-key
+    # fallback"). A team turns it off in its settings (`own_key_fallback`); false = off for all.
+    own_key_fallback: bool = True
+
     # Orgs whose eligible metered calls spend from a standing allowance instead of one hold per
     # call (money.md "Allowance"); [] = none. Needs the shared key-value store. Every listed
     # team's calls that keep their own hold are counted by reason (`treg.allowance_skips`); the
@@ -343,6 +361,25 @@ class Settings(BaseSettings):
     # How many processes may fold queued charges at once, each for its own share of the teams
     # (money.md "One place folds the queue"). 1 = one process folds for every team.
     money_allowance_fold_shards: int = Field(default=4, ge=1, le=64)
+    # Per-team backpressure (money.md "Team backpressure"): a team whose queued charges the fold
+    # is behind on gets at most `money_backpressure_max_in_flight` metered calls at once, the rest
+    # a fast 429 `team_backpressure`, until the fold catches up. Off while every trigger is None.
+    # A team's oldest queued charge has waited at least this many seconds:
+    money_backpressure_oldest_s: PositiveInt | None = Field(default=None, le=86400)
+    # Or the fold found a starved team's lease held by another process this many times in a row:
+    money_backpressure_lease_held_skips: PositiveInt | None = Field(default=None, le=10000)
+    # Or the money admission queue turned away this many of the team's reserves (its own call's
+    # or its allowance refill's) inside `money_backpressure_admission_window_s`:
+    money_backpressure_admission_timeouts: PositiveInt | None = Field(default=None, le=100000)
+    money_backpressure_admission_window_s: int = Field(default=10, ge=1, le=600)
+    # The places a team throttled by that trigger alone gets; None = `money_backpressure_max_in_flight`.
+    # A team a fold list also names keeps `money_backpressure_max_in_flight`.
+    money_backpressure_admission_max_in_flight: PositiveInt | None = Field(default=None, le=100000)
+    money_backpressure_max_in_flight: PositiveInt = Field(default=10, le=100000)
+    # How long a published list of throttled teams lives unless the fold publishes it again.
+    money_backpressure_mark_ttl_s: int = Field(default=15, ge=2, le=600)
+    # How often a request process reads that list, joined by every call of the process.
+    money_backpressure_refresh_s: float = Field(default=2.0, ge=0.2, le=10)
 
     # Orgs whose untagged free platform calls take no $0 hold (money.md "holdless"); [] = none.
     holdless_free_org_ids: list[PositiveInt] = Field(default_factory=list)
@@ -561,6 +598,7 @@ class Settings(BaseSettings):
     platform_key_seranking: str = ""
     platform_key_trykitt: str = ""  # x-api-key; credits.jobCredits reports USD
     platform_key_contactout: str = ""  # raw API token; injected into the token header
+    platform_key_contactout_hashed: str = ""  # raw API token; ContactOut's hashed emails, its own account
     platform_key_millionverifier: str = ""  # raw key; injected as ?api=…
     platform_key_orbisearch: str = ""  # X-API-Key; prepaid validation and enrichment credits
     platform_key_bounceban: str = ""  # raw key in Authorization; prepaid verification credits
@@ -582,7 +620,7 @@ class Settings(BaseSettings):
     platform_key_aiark: str = ""  # X-TOKEN; monthly subscription credits with rollover
     platform_key_wiza: str = ""  # Bearer; prepaid API credits, no vendor auto-top-up
     platform_key_limadata: str = ""  # x-api-key; monthly credits with configured auto top-up
-    platform_key_getleadsio: str = ""  # Bearer; 1,000 promotional database credits, capped treg trial
+    platform_key_getleadsio: str = ""  # Bearer; pay per returned record or match
     platform_key_adyntel: str = ""  # JSON body api_key; PAYG credits, manual top-up
     platform_email_adyntel: str = ""  # JSON body email paired with the Adyntel API key
     platform_key_scrubby: str = ""  # x-api-key; prepaid verification credits
@@ -601,7 +639,7 @@ class Settings(BaseSettings):
     platform_key_thecompaniesapi: str = ""  # raw token — injected as "Basic {secret}" un-encoded
     platform_key_apollo: str = ""   # raw key (X-Api-Key); billed at the Basic-plan $/credit rate in fx.yaml
     # Market data. Two PAID plans billed per call, three FREE-tier keys serving capped trial pools
-    # at $0 (fx.yaml kind: treg_trial - application/call/reserve.py `_enforce_trial_allowance` is the
+    # at $0 (fx.yaml kind: treg_trial - application/call/trial.py `take_place` is the
     # brake).
     platform_key_coingecko: str = ""    # PRO key (x-cg-pro-api-key); Basic $29/mo, $0.00029/credit
     platform_key_marketstack: str = ""  # access_key; Basic $9.99/mo, $0.000999/call vs the 10k/mo cap
@@ -795,6 +833,17 @@ class Settings(BaseSettings):
     review_judge_praise: bool = True
     review_judge_praise_days: int = Field(default=28, ge=1, le=90)
     review_judge_praise_per_run: int = Field(default=1000, ge=1, le=10000)
+    # Jev's blind verdicts on stored comparisons (`application.compare_judge`), in the review judge's
+    # run. Off: no comparison is judged (its rollback switch). Only capabilities whose answers can be
+    # judged by reading them; finding or verifying emails and phones, or people, cannot be.
+    compare_judge: bool = True
+    compare_judge_capabilities: list[str] = Field(default_factory=lambda: [
+        "google.serp.organic", "google.serp.maps", "web.search", "web.extract"])
+    compare_judge_per_run: int = Field(default=200, ge=1, le=5000)
+    # Pairs per Jev request (each pair is asked in both orders, so two requests per batch), and each
+    # answer shortened to this many characters (`body_view.shrink`) for the judge.
+    compare_judge_batch: int = Field(default=4, ge=1, le=25)
+    compare_judge_answer_chars: int = Field(default=6000, ge=22, le=20000)
     # Calls before this moment are never read back as their archived answer: older call rows do not
     # say whether they came through `/table/`, whose caller got a reshaped answer. A deployment that
     # had `/table/` on sets it to when the last instance of a build before `callrecord.surface`
@@ -982,6 +1031,10 @@ class Settings(BaseSettings):
     # Bodies above this size are hash-counted but never stored (skipped whole, not truncated):
     # the archive is for API JSON answers, not downloads. Statistics still record size_bytes.
     archive_max_body_bytes: int = 2_000_000
+    # A request body above this size is kept on its archive key as a sha256 and a size only. The
+    # key hash is taken from the caller's body, so a hit still answers; the refresh worker cannot
+    # re-ask such a question and skips it.
+    archive_max_request_body_bytes: int = Field(default=64 * 1024, ge=0)
     # What happens to an endpoint WITHOUT a judged `cache:` field: "transient" keeps every answer
     # body as short-lived cache; "forbidden" is the keep-nothing posture. A judged forbidden (a
     # licence that was read and says no) is always respected, and actions are never stored, whatever
@@ -1236,6 +1289,10 @@ class Settings(BaseSettings):
     # talks to them directly loses its blocker-using visitors. Server-side capture and the install
     # script keep `posthog_host`; nothing blocks them. Empty = browsers use `posthog_host`.
     posthog_browser_host: str = ""
+
+    # Share of browser Content-Security-Policy violation reports sent to PostHog's CSP endpoint
+    # (`sample_rate`); each report is an ingested event. Reports go only where `posthog_key` is set.
+    csp_report_sample_rate: float = Field(default=0.05, ge=0, le=1, allow_inf_nan=False)
 
     @property
     def posthog_page_host(self) -> str:
@@ -1688,6 +1745,19 @@ class Settings(BaseSettings):
     # be a Resend-verified domain.
     resend_api_key: str = ""
     email_from: str = "treg <no-reply@treg.to>"
+    # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
+    # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
+    # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the
+    # shared `resend_api_key` is used only for a From on treg.to itself.
+    autotopup_blocked_email_from: str = ""
+    autotopup_blocked_email_reply_to: str = ""
+    autotopup_blocked_resend_api_key: str = ""
+    # Lifecycle email (application/lifecycle_email.py): its own From and Reply-To. An empty From
+    # sends none. `updates_resend_api_key` is a Resend key allowed to send from the From's domain; the
+    # shared `resend_api_key` is used only for a From on treg.to itself.
+    lifecycle_email_from: str = ""
+    lifecycle_email_reply_to: str = ""
+    updates_resend_api_key: str = ""
 
 
 @lru_cache

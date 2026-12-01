@@ -535,6 +535,39 @@ async def test_async_failure_release_waits_before_checkout(money_db, monkeypatch
         assert kinds.count("release") == 1
 
 
+async def test_deferred_holds_are_closed_again_after_a_pool_timeout(money_db, monkeypatch):
+    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+    org_id = await _fund("deferred-retry")
+    await _reserve(org_id, "deferred-retry")
+    original = ledger.close_holds_in_transaction
+    attempts = 0
+
+    async def pool_ran_dry_once(*args, **kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise PoolTimeoutError("QueuePool limit reached")
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(ledger, "close_holds_in_transaction", pool_ran_dry_once)
+    monkeypatch.setattr(call_settle.asyncio, "sleep", _no_wait)
+    pending = [call_settle.DeferredSettle("deferred-retry", True, 70, None, "", {}, org_id, 100)]
+    assert await call_settle.close_deferred(pending, charge=True) == 70
+    assert attempts == 2
+    async with session_maker() as db:
+        assert await ledger.balance_of(db, org_id) == 930
+        assert await db.get(Hold, "deferred-retry") is None
+        kinds = (await db.execute(select(LedgerEntry.kind).where(
+            LedgerEntry.call_id == "deferred-retry", LedgerEntry.kind.in_(["settle", "release"])))
+        ).scalars().all()
+        assert kinds == ["settle"]
+
+
+async def _no_wait(_seconds):
+    return None
+
+
 async def test_known_rollback_releases_admission_before_retrying_whole_settlement(money_db, monkeypatch):
     from sqlalchemy.exc import DBAPIError
 

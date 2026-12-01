@@ -24,7 +24,10 @@ holds those accounts and bills a fraction of a cent per call.
 - **Your own tools**: an API account, an OAuth connection, a vendor CLI or a skill that a teammate
   registered. The whole team can call it while the credential stays on the server. The team's own
   key always wins over treg's and is never billed. One exception: an X connection made through
-  treg's own X app is billed per call, because X bills the app owner for every use.
+  treg's own X app is billed per call, because X bills the app owner for every use. When the
+  team's own key fails a catalog call (rejected, out of credit, rate-limited), treg sends the call
+  once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
+  a team can turn this off in its settings.
 
 **Set up: first identify where you run.** The setups differ, and the wrong one cannot work.
 
@@ -89,7 +92,10 @@ tool is `GET {BASE}/call/<id>?key=value` with the header `X-Treg-Token: <token>`
 tools is `{BASE}/call/<tool-name>/<path>`, or its upstream URL behind the prefix:
 `{BASE}/call/https://api.stripe.com/v1/charges`. A team token (an agent token or a dashboard API
 key) carries its team; with a personal sign-in token, also send `X-Treg-Org: <team-slug>`. Method,
-path, query and body reach the provider unchanged, and its answer comes back verbatim.
+path, query and body reach the provider unchanged, and its answer comes back verbatim, save one
+thing in a Meta (Graph API) answer: the token treg injected reads `access_token=***` in its
+`paging.next` and `paging.previous` links, so ask for the next page through treg with its cursor,
+never by following such a link.
 A client already written against a provider can keep its paths: `{BASE}/call/<provider>/<path>`,
 with the path relative to the provider's base URL (`{BASE}/call/dataforseo/serp/google/organic/live/advanced`
 for `https://api.dataforseo.com/v3/serp/...`), runs the catalog tool on that path exactly as its id
@@ -99,6 +105,9 @@ The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `cata
 `catalog_get`, `call`, `call_media` (audio), `call_result`, `resources_list`, `balance`,
 `my_tools`, `catalog_request`, `feedback`, `review`, `mark` and `compare` (two anonymous answers
 to an input you sent, when a call result invites a comparison; optional).
+`call_result` reads a call whose answer you never received (`GET {BASE}/calls/<call id>/result`
+over HTTP, whole). Over MCP a long answer comes in pages of `max_chars` characters; `page.next_offset`
+is the `offset` of the next page, and the pages' `body_text` join into the whole answer.
 <!--hub-->
 Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 <!--/hub-->
@@ -110,7 +119,8 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   folder, and later sessions load it on their own.
 - Search by the job you want done. When the catalog has no tool for it (`verdict: none`), file the
   need with `treg catalog request "<what you need>"` (MCP `catalog_request`) instead of rephrasing
-  the search: requests steer what gets added next.
+  the search: requests steer what gets added next. The reply's `matches` lists existing tools the
+  request's text finds; check them with `catalog_get`, since one may already do the job.
 <!--routed-->
 - For a common job (scraping a page, web search, Google results, finding or verifying an email, a
   social profile), call the routed `treg.<capability>` tool rather than a provider you remember:
@@ -118,9 +128,13 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   returns. Name a provider only when you need fields only it has. To page a list, send
   `output.next_cursor` back as `cursor` with the same body; `_treg.paging` says when to ask another provider.
 - Provider search filters and operators (a place, a domain list, `site:`, quoted phrases) are
-  best-effort: check the rows against your filters, and on routed people search send
-  `X-Treg-Route-Strict-Filters: 1` to skip providers known to take a sent place or company only as a
-  hint.
+  best-effort: check the rows against your filters, or send `X-Treg-Route-Strict-Filters: 1`. It
+  skips providers known to take a sent filter only as a hint, and on people search (place, company
+  domain), job search (place, posted within days) and web or Google search (`site:`) it removes from
+  `output` the rows whose own field clearly breaks the filter (another state or country, never another city; a row
+  naming only a larger place than asked is kept, unchecked. Abroad, a row is removed only when it names another country, or a US state, in full; a two-letter code never removes a row outside a US ask.): `_treg.strict_filtered` counts them,
+  `raw` keeps them, and the provider is billed as usual. When no row is left it asks at most 2 more
+  providers, each billed as usual; `X-Treg-Route-Max-Cost` caps the total.
 <!--/routed-->
 - Choosing a provider yourself: first the one whose inputs match what you hold, then measured
   reliability, then price. `treg catalog get <id>` compares the job's ten most reliable and cheapest
@@ -181,6 +195,10 @@ catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
 <!--hosted-->
 - [GTM engineering playbook]({BASE}/gtm-engineering.md): from ICP to rollout, each chapter with a
   prompt and a rule.
+- [AI ads playbook]({BASE}/ai-ads.md): eleven steps from competitor ad research to a paused
+  campaign, each a prompt with what came back.
+- [AI SEO playbook]({BASE}/ai-seo.md): twelve steps from a Search Console baseline to a brief, a draft,
+  internal links and mentions, each a prompt typed into Claude Code.
 - [Comparisons]({BASE}/compare): treg beside other tool gateways, app connectors and data
   platforms, each read from that product's own pages and dated.
 <!--/hosted-->

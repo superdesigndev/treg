@@ -362,7 +362,8 @@ async def test_budget_crossing_skips_overflow(clients: AsyncClient, overflow_on,
     assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and seen == [] and await _holds() == []
 
 
-async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch):
+async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch,
+                                                     no_own_key_fallback):
     await _route()
     seen = []
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))
@@ -427,10 +428,10 @@ async def _watch_cancel(monkeypatch):
     observed: dict = {}
     original = call_service.finish_cancelled_call
 
-    async def spy(claim, mk, call_ref, response=None, *, trusted_org_id=None, sent=False):
+    async def spy(claim, mk, call_ref, response=None, *, trusted_org_id=None, **kwargs):
         observed["payer_org_id"] = None if mk is None else mk.payer_org_id
         observed["trusted_org_id"] = trusted_org_id
-        return await original(claim, mk, call_ref, response, trusted_org_id=trusted_org_id, sent=sent)
+        return await original(claim, mk, call_ref, response, trusted_org_id=trusted_org_id, **kwargs)
 
     monkeypatch.setattr(call_service, "finish_cancelled_call", spy)
     return observed
@@ -1160,6 +1161,34 @@ async def test_dataforseo_cost_limit_200_is_never_billed_and_strikes_the_breaker
     get_settings.cache_clear()
 
 
+async def test_serpstat_limits_exceeded_200_is_never_billed_and_strikes_the_breaker(
+        clients: AsyncClient, monkeypatch):
+    """Serpstat's exhausted credit pool is HTTP 200 with JSON-RPC error 32012. Treg's account,
+    not the caller's: released, and a strike on the breaker. The caller gets the typed 503,
+    never the 200 envelope."""
+    from treg.domain.capacity import signatures as S
+    out = b'{"id":"1","error":{"code":32012,"message":"Limits exceeded","data":null}}'
+    assert S.is_exhausting(S.classify("serpstat", 200, None, out))
+    monkeypatch.setenv("TREG_PLATFORM_KEY_SERPSTAT", "PLATFORM-SERPSTAT")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "serpstat")
+    get_settings.cache_clear()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, out))
+    before = await _balance(clients)
+    r = await clients.post(
+        "/call/serpstat.google.keywords.volume",
+        json={"method": "SerpstatKeywordProcedure.getKeywordsInfo", "id": "1",
+              "params": {"keywords": ["seo"], "se": "g_us"}})
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable", r.text
+    assert "32012" not in r.text and "Limits exceeded" not in r.text
+    assert await _balance(clients) == before and await _holds() == []
+    release = next(e for e in await _rows(LedgerEntry) if e.kind == "release")
+    assert release.meta.get("reason") == "capacity_balance"
+    async with session_maker() as db:
+        lock = Lock.from_json(await ratestore.kv_get(db, LOCK_NS, "serpstat"))
+    assert lock.strikes == 1
+    get_settings.cache_clear()
+
+
 async def test_icypeas_out_of_credits_200_overflows_through_orthogonal(
         clients: AsyncClient, overflow_on, monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "PLATFORM-ICYPEAS")
@@ -1237,3 +1266,28 @@ async def test_an_overflow_only_spend_refusal_gives_back_the_call_slot(clients: 
                         json={"daily_spend_cap_micro": -1})
     r = await clients.get(f"/call/{EP}?aweme_id=4", headers={"X-Treg-Token": agent["token"]})
     assert r.status_code == 200 and r.headers["X-Treg-Served-Via"] == "overflow:orthogonal", r.text
+
+
+async def test_an_overflow_reserve_refused_by_the_money_queue_is_the_one_event(
+    clients: AsyncClient, overflow_on, monkeypatch, posthog_events,
+):
+    from test_routing import _money_queue_busy_after
+
+    await _route(price_micro=3_000)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"Insufficient balance"}'))
+    seen = []
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))
+    _money_queue_busy_after(monkeypatch, 1)  # the direct reserve is admitted, the child's is not
+    before = await _balance(clients)
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["error"] == "money_admission_timeout"
+    assert seen == [] and await _balance(clients) == before and await _holds() == []
+    (e,) = await posthog_events()
+    p = e["properties"]
+    assert (p["status_code"], p["refused_by"], p["outcome"], p["failure_kind"]) == (
+        429, "cap", "treg_refused", "money_admission_timeout")
+    assert p["tier"] == "platform" and p["capacity_signal"] == "balance"
+    await audit.drain()
+    [row] = [x for x in (await clients.get("/calls")).json() if x["tool_name"] == EP]
+    assert row["status_code"] == 402, "the direct attempt's row keeps what the vendor answered"

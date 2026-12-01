@@ -104,17 +104,20 @@ Gates 1 and 2 are `archive.policy(entry)`. Also never recorded or served:
   resource. The serve path skips such rows (`_only_submits`) unless `terminal_on_submission`;
 - a body failing the endpoint's `expect` rule (lookup reports `result_error` for one already
   stored);
-- free final fetches and free `utility` lists that stream (`streamable_free_result`) and
-  `spooled_response` answers: no
+- free final fetches and free `utility` lists that stream (`streamable_free_result`, never on a
+  row marked `echoes_credential`) and `spooled_response` answers: no
   buffered body, so no empty or partial hash is recorded. A body over the 8 MiB settlement buffer
   fails before recording.
 
 Image/video entries carry effective `cache: forbidden`, and lookup and refresh re-check the
 current policy, so old stored responses are never replayed. Async terminal evidence is the
 deliberate exception: the winning finalizer stores the terminal provider JSON under
-`treg://asynctasks/<call_id>` independent of replay policy, as settlement evidence. It is never
-cache or learning evidence, the worker never follows result URLs in it and never stores generated
-media bytes. `load_terminal_responses` reads it back for Activity.
+`treg://asynctasks/<call_id>` independent of replay policy, as settlement evidence, with treg's
+own credentials for the provider masked on a row marked `echoes_credential` and as received on any
+other (settlement reads the provider's bytes first). It is never cache or learning evidence, the
+worker never follows result URLs in it and never stores generated media bytes.
+`load_terminal_responses` reads it back for Activity, which masks treg's credentials in it on
+read, on every row.
 
 ## The cache key
 
@@ -123,8 +126,35 @@ the uppercased method, the catalog endpoint id, sorted query pairs, the canonica
 (raw hash for non-JSON), only `Accept` and `Accept-Language` from the caller, and the sharing
 scope when the answer is not public. The URL is rebuilt as the vendor sees it, before credential
 injection, so a credential cannot enter the key or the stored request shape from the request
-side. A vendor that echoes the credential in a 2xx body would have it stored on a platform-key
-call; judge `cache` per provider with that in mind.
+side. From the answer side, on a row marked `echoes_credential` a platform-key answer that quotes
+treg's credential is stored as the caller receives it, masked (`evidence.AnswerMask`), by the call
+path's recorder; the refresh worker (`_refresh_call`, with `platform_answer_mask`) masks treg's
+credentials in every row's refreshed answer, so on a marked row a refreshed version hashes like a
+live one. A hit on a marked row is masked again with the call's credentials and treg's for the
+provider, and `GET /calls/{id}/result` masks treg's on every row, which covers a copy kept before
+([proxy-model](proxy-model.md), "Answers that quote a credential"). On a row not so marked, a 2xx
+that quotes a credential is relayed as received, stored as received on a call on treg's key, and
+served so on other teams' hits; marking the row `echoes_credential` is the remedy.
+
+### The stored request body
+
+The key row keeps the request shape (`req_method`, `req_url`, `req_headers`, `req_body`) for the
+readers below; a lookup never reads it, because the key hash is taken from the caller's own body.
+A body within `archive_max_request_body_bytes` is kept as sent. A larger one is kept as a marker
+holding only its sha256 and its size (`archive._request_body_to_keep`): inline media in a request
+is large and rarely asked twice. `archive.stored_request_body` is the one reader of the column
+and tells the three cases apart (kept, no body, omitted); a body that itself starts with the
+marker's prefix is stored as a marker too, so a stored value with that prefix is never a caller's
+bytes. For an omitted body:
+
+- a hit answers as for any other key;
+- the refresh worker skips the key (`refresh_once`, `_refresh_call`): it cannot re-ask the question;
+- `resolve_result` returns `request.body_text: null` with `request.body_omitted: {sha256,
+  size_bytes}`, so the absence is never read as a request without a body;
+- arena and shadow evidence (`application/arena_insights._evidence`) leaves the call out, as it
+  does a call whose key is gone.
+
+Rows written before the limit keep their bytes and read as before.
 
 ## Own-key answers
 
@@ -136,7 +166,11 @@ never as a prefix. The relay asks for identity encoding (`force_identity`) and a
 compresses anyway is not recorded (`_identity_encoded`). A caller body the path never read cannot
 key the question: no lookup, no recording. **An answer that quotes the team's own credential back
 is never recorded** (`_echoes_own_credential`, failing closed when the renderings cannot be
-built). The same guard, provenance and sharing apply to a metered call riding treg's
+built); on a row marked `echoes_credential` the caller receives it masked. Masking does not
+depend on the archive: on such a row an own-key answer is read the same bounded way when nothing
+will be recorded, while every other row's answer then streams as it comes
+([proxy-model](proxy-model.md), "Answers that quote a credential").
+The same guard, provenance and sharing apply to a metered call riding treg's
 pay-per-use OAuth app (`billed_oauth`): the token is the team's.
 
 **A hit on an own key is free**: nothing is reserved or settled (non-negotiable 1), and
@@ -377,7 +411,8 @@ bookkeeping table can drift, and 10 per pass. Refresh spend is treg's own, attac
 absent from the ledger.
 
 The call replays the stored request shape including the keying headers (`req_headers`; without
-them the recording lands under a different key), with injection from the one authoritative
+them the recording lands under a different key), never a key whose request body was not kept
+("The stored request body"), with injection from the one authoritative
 builder `oauth_providers.platform_bindings` (outside `api.py`, which this worker must not import),
 a path binding filling its placeholder in the stored URL, and records through the same `_store`.
 
@@ -415,7 +450,11 @@ hashes depend on.
 snapshot with that content hash, `body_of` carrier, and returns the pre-injection request shape
 plus the answer; a hash-only version reports `stored: false`, and a key or answer no longer on
 file (erasure, row retention) returns None, which the route reports as `expired`. `GET /calls/{id}/result` exposes it
-to members of the row's org; what makes it safe is that the row belongs to the team and names
+to members of the row's org, whole: the route reads the pointer, closes its session, and the bytes
+come from object storage or the row with no connection held. `offset`/`limit` (`_page_result`) cut
+a page of characters after masking, so pages join into the masked whole; MCP clients cut long
+tool replies, so the MCP `call_result` always pages and puts `page` (total, next offset) before
+the body; what makes it safe is that the row belongs to the team and names
 bytes that team already received. A metered answer is returned as its caller received it: with
 `strip_reported_charge` on, without the provider's reported charge unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
@@ -580,7 +619,10 @@ reports `stopped: "error"`. A hash recorded again restarts its grace period and 
 `trim_archived_answers` (the idempotency pruner dropping a retry row's own copy) reads and hashes a
 page's bodies first, then locks the keys it trims `FOR SHARE SKIP LOCKED` for its updates only (`archive.lock_keys_for_share`) and re-checks in its UPDATE
 that the answer is still on file (`archive.answer_on_file`): retention deletes a key only under
-`FOR UPDATE SKIP LOCKED`, so a trimmed retry row never points at an answer retention removed.
+`FOR UPDATE SKIP LOCKED`, so a trimmed retry row never points at an answer retention removed. Its
+`archive.bytes_on_file` check reads the keys by `key_hash`, then their snapshots by `key_id`, and
+compares the content hash in Python: a common answer is shared by snapshots of a great many keys,
+so a `content_hash IN` filter lets the planner walk all of them past the page's statement timeout.
 
 The marks go last, just before the commit. A settle locks its team's `org` row and then upserts
 the mark, so a mark lock held across the slow deletes would queue that team's payments behind the
@@ -626,4 +668,5 @@ versions in one columns-only query (`body IS NOT NULL`), never loading bodies.
 
 Balances. Archive code never imports the ledger or billing and never changes a balance; its one
 write on the money path is the `ArchiveKeyOrg` mark inside the settle transaction. Nor the
-upstream response: what it serves is byte for byte what the vendor sent.
+upstream response: what it serves is byte for byte what the vendor sent, save a credential the
+answer quoted, which it stores masked.

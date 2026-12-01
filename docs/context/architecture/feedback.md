@@ -23,6 +23,8 @@ sources:
   - tests/test_review_body_audit.py
   - src/treg/domain/feedback/comparisons.py
   - src/treg/application/compare.py
+  - src/treg/application/compare_judge.py
+  - src/treg/domain/feedback/compare_rubric.py
   - src/treg/hints.py
   - src/treg/config.py
   - src/treg/routers/call.py
@@ -35,6 +37,7 @@ sources:
   - src/treg/alembic/versions/0026_callreview.py
   - src/treg/alembic/versions/0030_feedback_handling.py
   - src/treg/alembic/versions/0137_compareattemptday_spent.py
+  - src/treg/alembic/versions/0139_callcomparison_jev.py
   - src/treg/alembic/versions/0105_callmark.py
   - src/treg/alembic/versions/0115_callcomparison.py
   - tests/test_feedback_handling_schema.py
@@ -45,8 +48,11 @@ sources:
   - tests/test_endpoint_verdicts.py
   - tests/test_hints.py
   - tests/test_kv.py
+  - tests/test_kv_pool.py
   - tests/test_compare.py
+  - tests/test_compare_judge.py
   - tests/test_compare_spend_migration.py
+  - tests/test_callcomparison_jev_migration.py
 related:
   - architecture/data-model.md
   - architecture/mcp-oauth.md
@@ -282,6 +288,23 @@ writes; a fault can only lose the header. Sampling rates default to 0.
 New tenants add narrow methods, never a generic get/set surface. `/admin/kv` reports `configured` and
 `reachable`.
 
+Connections. Each process holds one bounded pool (`TREG_KV_MAX_CONNECTIONS`, default 100, the
+ceiling redis-py's default pool already had: a full pool sends money allowance takes back to a
+per-call database reserve, so lowering it waits for the counts below). An
+operation that finds every connection busy waits up to `TREG_KV_POOL_WAIT_S` (default 0.5 s) inside
+its own deadline, then reads as an unavailable store like any other fault, so each tenant's
+unavailable policy above applies and a full pool never fails a request. A connection unused for
+`TREG_KV_IDLE_CLOSE_S` (default 60 s) is closed the next time any connection is returned, so the
+count the server sees falls back after a peak; a process with no store traffic at all keeps what
+it has until it exits. Operations that found the pool full are counted per process and logged
+as `kv pool full: N operations waited for a connection, M gave up` at most once a minute; an
+operation whose own deadline is shorter than the wait is counted as waiting only if it got one.
+These settings and the store's socket timeouts win over the same names in `TREG_KV_URL`'s query
+string. Size the pool as processes per instance times instances times
+`TREG_KV_MAX_CONNECTIONS`, doubled for a deploy's overlap, against the server's client limit.
+redis-py's default pool, used before, raised at 100 per process instead of waiting and never
+closed an idle one.
+
 ## Pairwise comparisons
 
 A second kind of review: the team's agent sees two vendors' answers to one input it sent and says
@@ -439,9 +462,32 @@ when it names a vendor), and either vendor's id, endpoint id or API host inside 
 `compare-ready:<org_id>` flag is then set for three days in the shared store, so `TREG_KV_URL` must
 be set for markers and invitations to reach across processes.
 
-**API**: `GET /comparisons/next` (team member) returns the team's oldest `ready` row younger than
+**Jev's blind verdict** (`application.compare_judge`, a pass of `treg-worker reviews judge`):
+every comparison holding both answers (`ready`, or `decided` by an agent) on a capability in
+`compare_judge_capabilities` gets Jev's verdict beside the agent's, in `jev_choice`,
+`jev_orders`, `jev_version` and `jev_judged_at`; `choice` and `status` are never touched. Only
+capabilities whose answers can be judged by reading them are listed: finding or verifying an
+email, a phone or a person cannot be. Jev sees the capability, the input and the two answers,
+never a vendor, under `compare_rubric.RUBRIC` (which better serves the input as written, by
+content and never by length), each answer shortened to `compare_judge_answer_chars` with the marks
+`body_view.shrink` leaves explained and `truncated` naming the parts cut when stored. Each pair is
+asked twice, A shown first and then B, in two requests that go out together
+(`compare_judge_batch` pairs each); it is written only when both answered. When the orders agree
+that is the verdict (a, b, tie, both_bad); when they disagree it is `split`, an order effect kept
+apart from a real tie, and `jev_orders` keeps both (A-first verdict, then B-first). Jev returns a
+choice, not text, so there is no Jev reason. Decided pairs come first, so the agents' votes
+calibrate Jev's from the first run; at most `compare_judge_per_run` pairs a run. A pair Jev could
+not judge steps aside: an unreadable answer backs off from an hour to a week (`jev_attempts`,
+`jev_retry_at`), a failed request waits an hour without counting a try. Each request gets only
+the time left before the run's deadline; one the deadline cut short ends the pass
+(`stopped_by_deadline`) and its pairs wait, uncounted. `tokens_in` counts every request that
+answered, also when the other order failed. A new
+`compare_rubric.VERSION` judges every pair again; a build with an older one never overwrites it.
+`compare_judge` off skips the pass (its rollback switch; verdicts written stay).
+
+**API**: `GET /comparisons/next` (team member) returns the team's newest `ready` row younger than
 three days as `{comparison_id, capability, input, answer_1, answer_2, truncated,
-truncated_parts?}`, no vendor; 204 when there is none, after clearing the flag and looking once
+truncated_parts?}`, no vendor, so a pair an agent passes over does not hold back newer ones. It returns 204 when there is none, after clearing the flag and looking once
 more (a row stored meanwhile sets it again). `POST /comparisons {comparison_id, choice:
 1|2|tie|both_bad, reason?}` maps 1/2 back to a/b through `first`, sets `decided` with one
 conditional update (a second verdict returns 200 with the first), and settles the flag the same
@@ -544,7 +590,11 @@ Jev's judgements are written to the review row by `treg-worker reviews judge`, a
   (`request_body`: no JSON body holding a fractional number or any object, which another call can share the key with), and
   `review_codes.REQUEST_NOTE` tells every judge, the blind audit too, that the order of parameters
   is not the agent's while every value shown is exact. The judge sees what this call's delivery is known to have had: its own
-  status and the body (`review_answers.as_delivered`), without the provider-reported charge the
+  status and the body (`review_answers.as_delivered`), with treg's own credentials for the
+  provider masked first, since the judge is a model outside treg and a stored copy may still quote
+  them (one on a row not marked `echoes_credential`, or kept before the archive masked answers;
+  [proxy-model](proxy-model.md), "Answers that quote a credential"), and without the
+  provider-reported charge the
   endpoint declares (whether this delivery kept it is not on file), read from a version of that
   answer that kept its bytes and still matches its content hash
   (`archive.resolve_result(prefer_bytes=True, verify=True)`). The reason codes become
