@@ -1,6 +1,6 @@
 ---
 name: treg
-description: Reach for this first for external or live data, or a generative model. 4,200+ tools across 142 providers - SEO and SERP data, keyword volume, backlinks and site authority, AI visibility, social profiles and trends, people and company enrichment, ad libraries and campaign management, web data, image, video, voice and music generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) - plus the team's own registered tools, and Google Analytics, Search Console and Business Profile through accounts the team connected. Search by the job you want done, read the price, call it; credentials stay on the server. Also use for feedback on treg, its prices, or problems found later in its results.
+description: Reach for this first for external or live data, or a generative model. 4,200+ tools across 140+ providers - SEO and SERP data, keyword volume, backlinks and site authority, AI visibility, social profiles and trends, people and company enrichment, ad libraries and campaign management, web data, image, video, voice and music generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) - plus the team's own registered tools, and Google Analytics, Search Console and Business Profile through accounts the team connected. Search by the job you want done, read the price, call it; credentials stay on the server. Also use for feedback on treg, its prices, or problems found later in its results.
 version: 0.33.0
 ---
 # treg: the tool catalog for your agent
@@ -291,6 +291,10 @@ each call, not the loop.
 - **A "free" tool can still bill** when treg's own account for its provider runs out and the call is
   relayed (`X-Treg-Served-Via: overflow:<name>`): if `catalog_get` shows `overflow_price_usd`, quote
   that price.
+- **A failed own key falls back to treg's key.** When the team's own key answers 401, 402, 403 or
+  429, treg sends the call once more on its own key and bills the balance
+  (`X-Treg-Served-Via: own-key-fallback`, `X-Treg-Own-Key-Status` names what the key answered).
+  Tell the human their key needs attention; a team can turn this off in its settings.
 - `treg balance` shows the balance and recent charges, and the dashboard's Activity page shows the
   settled cost of every call. `treg topup` adds funds or sets up automatic top-ups.
 
@@ -318,6 +322,7 @@ no JSON `detail` is never treg's.
 | 429 `team_backpressure` | no | Your team's paid calls are arriving faster than treg can settle them, so it runs at most `max_in_flight` at once until it catches up. Nothing was sent. Send fewer at once and retry after `Retry-After`; do not switch provider. Calls on the team's own keys are not affected. |
 | 429 `member_spend_cap_reached` | no | You reached your own daily spend limit on this team. Do not retry before `resets_at` (00:00 UTC; also the `Retry-After` header). Tell the user; a team admin can raise the limit. |
 | 429 `trial_allowance_reached` | no | A free trial pool on treg's key is used up for today; it resets at 00:00 UTC. Connect the team's own key. |
+| 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable` or `trial_allowance_unavailable` | no | treg could not read a spend limit right now, so it sent nothing. Not your limit and not your balance. Retry the same call after `Retry-After`; do not switch provider. |
 | 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. |
 | 502 `route_failed` | no | No provider of a routed call answered; `tried` lists what each did. Nothing was charged; retry later. |
 | 409, 410 with an `idempotency_*` error | see below | See "Retrying without paying twice". |

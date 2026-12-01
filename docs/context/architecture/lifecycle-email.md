@@ -1,0 +1,75 @@
+---
+title: Lifecycle email - telling a team owner about their team's state
+status: shipped
+sources:
+  - src/treg/application/lifecycle_email.py
+  - src/treg/routers/lifecycle_email.py
+  - src/treg/email.py
+  - src/treg/worker.py
+  - src/treg/models.py
+  - src/treg/alembic/versions/0142_lifecycle_email.py
+  - tests/test_lifecycle_email.py
+---
+
+# Lifecycle email
+
+Email a person gets because of their team's state, not because they asked for something (a sign-in
+code, an invitation, a receipt). One module sends it, `application/lifecycle_email.py`, run by
+`treg-worker lifecycle <flow>`; one table records it, `LifecycleEmail`. The auto top-up owner email
+(money.md, "An operator hears when a team's own settings refuse it") predates this and keeps its own
+mark.
+
+## Words
+
+- **Free credit**: credit blocks of kind `promotional`, `referral` or `bonus`. Spent before purchased
+  credit and never refunded.
+- **Never paid**: the team has no `purchased` credit block.
+- **Out of free credit**: never paid, had free credit, balance under `EMPTY_BELOW_MICRO`, not
+  suspended, not a demo team.
+- **Refused for balance**: an audit row with status 402 and `refused_by = 'balance'`.
+
+## `free_credit_used_up`
+
+Who: the first owner of a team that is out of free credit and was refused for balance between the
+run's lookback (`--lookback-hours`, 3 by default) and `SETTLE_S` (one hour) ago. The owner must have a
+verified address, not be suspended, a demo user or a superadmin, and not have turned lifecycle email
+off. One person is one recipient, whichever of their teams brought them in.
+
+- **Step 1** when found: the free credit used, the charges and active days it covered (from
+  `apikeyspendday`), the team's balance refusals of the last day (named only from
+  `REFUSED_WORTH_SAYING` up), and how many calls and how long `topup_min_usd` lasts at the team's
+  own pace (calls per active day). Totals only, never which tools or agents: the owner may not be
+  the one who called, and an email travels further than the dashboard.
+- **Step 2** `REMINDER_S` (three days) after step 1, while the same team is still out of free credit:
+  the calls are still on hold, and this is the last email about it.
+- Nothing after step 2. A team that pays, is suspended or gets credit above the floor before a step
+  is due does not get it, and a step 2 not sent within `REMINDER_LATE_S` (two days) of falling due
+  is dropped, so the step 1 rows a run reads stay bounded.
+
+The hour before step 1 leaves abuse checks time to suspend a team that only signed up to burn its
+free credit; the send-time check reads the primary.
+
+The hourly run with the default lookback sees each refusal twice. A longer lookback catches up a
+backlog once; the refusal probe walks every call of a team in the window, so it runs `CHUNK` teams
+per statement on the replica.
+
+## Sending once
+
+A step is claimed before Resend is asked: a `LifecycleEmail` row, unique on person, flow and step.
+Resend gets an `Idempotency-Key` naming the same three. Accepted, the row takes Resend's id; refused,
+the row is deleted and the next run tries again. A row without an id is a send whose outcome is
+unknown (the process stopped between the two); it is never retried, so nobody gets a step twice.
+
+`--limit` bounds the emails one run sends. Off while `TREG_LIFECYCLE_EMAIL_FROM` is empty;
+`TREG_LIFECYCLE_EMAIL_REPLY_TO` sets Reply-To and `TREG_UPDATES_RESEND_API_KEY` the key, on the
+same rule as the auto top-up email (the shared key only for a From on treg.to).
+
+## Unsubscribe
+
+Every lifecycle email carries `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`
+(RFC 8058) and the same link in its footer. The link names the person and an HMAC of their id under a
+key derived from the session secret (`identity.session.derived_key`), so it cannot be read as a
+session or an identity token, and rotating the session secret voids old links. `GET
+/email/unsubscribe` only shows a button, because mail scanners open links; `POST` sets
+`user.lifecycle_email_off_at`, which every lifecycle flow checks. Sign-in codes, invitations,
+receipts and the auto top-up owner email are not lifecycle email and still go out.

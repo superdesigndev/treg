@@ -30,11 +30,13 @@ from .bootstrap_http import (
     _BodyDecodeMiddleware,
     _DevTitleMiddleware,
     _ClientNoticeMiddleware,
+    _AdminPortMiddleware,
     _LegacyHostRedirectMiddleware,
     _SecurityHeadersMiddleware,
 )
 from .config import TREG_USER_AGENT, get_settings
 from .infra import kv, money_timing, org_traffic, turnstile
+from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
 from .infra.db import (DB_BUSY_ERRORS, DB_BUSY_WRAPPERS, ReportBusy, background_session_maker,
@@ -158,6 +160,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/auth/logout', ('POST',), 'auth_logout'),
     ('/auth/email/start', ('POST',), 'auth_email_start'),
     ('/auth/email/verify', ('POST',), 'auth_email_verify'),
+    ('/email/unsubscribe', ('GET',), 'unsubscribe_page'),
+    ('/email/unsubscribe', ('POST',), 'unsubscribe'),
     ('/auth/invite-signin', ('GET',), 'auth_invite_signin'),
     ('/auth/invite-signin', ('POST',), 'auth_invite_signin_confirm'),
     ('/', ('GET',), 'landing'),
@@ -267,6 +271,10 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/doomscroll', ('GET',), 'doomscroll_page'),
     ('/gtm-engineering', ('GET',), 'gtm_engineering_page'),
     ('/gtm-engineering.md', ('GET',), 'gtm_engineering_md'),
+    ('/ai-ads', ('GET',), 'ai_ads_page'),
+    ('/ai-ads.md', ('GET',), 'ai_ads_md'),
+    ('/ai-seo', ('GET',), 'ai_seo_page'),
+    ('/ai-seo.md', ('GET',), 'ai_seo_md'),
     ('/follower-analysis', ('GET',), 'follower_analysis_page'),
     ('/follower-analysis/board.json', ('GET',), 'follower_board_json'),
     ('/follower-analysis/board/{handle}.json', ('GET',), 'follower_board_entry'),
@@ -755,6 +763,15 @@ def configure_provider_labels() -> None:
     catalog_store.configure_provider_labels(label)
 
 
+def configure_table_price() -> None:
+    """Composition seam: the catalog quotes a price table at what the call runtime's pricer holds
+    for its default request, so the domain never imports the call runtime."""
+    from .application.call import cost as call_cost
+    from .domain.catalog import store as catalog_store
+
+    catalog_store.configure_table_price(call_cost.table_price)
+
+
 def configure_agent_payments() -> None:
     """Composition seam: the payment rails the settings turn on. The protocol SDKs load only here,
     and only when the feature is on (docs/context/architecture/agent-payments.md)."""
@@ -818,6 +835,21 @@ async def archive_object_store(injected=None):
             configure_archive_object_store(None)
 
 
+def upstream_http_client() -> httpx.AsyncClient:
+    """The shared client for calls, health probes, webhooks and OAuth token requests."""
+    s = get_settings()
+    limits = httpx.Limits(max_keepalive_connections=s.upstream_max_keepalive_connections,
+                          max_connections=s.upstream_max_connections)
+    return httpx.AsyncClient(
+        transport=ssrf.pinned_transport(limits=limits, trust_env=False),
+        trust_env=False,
+        timeout=httpx.Timeout(float(s.call_timeout_s), connect=s.upstream_connect_timeout_s,
+                              pool=s.upstream_pool_timeout_s),
+        # what a provider sees when no caller header says otherwise, never python-httpx/x
+        headers={"User-Agent": TREG_USER_AGENT},
+    )
+
+
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -837,16 +869,7 @@ def _lifespan(role: AppRole):
             from .application import review_targets
             await review_targets.warm()
 
-            _s = get_settings()
-            limits = httpx.Limits(max_keepalive_connections=_s.upstream_max_keepalive_connections,
-                                  max_connections=_s.upstream_max_connections)
-            app.state.http = httpx.AsyncClient(
-                limits=limits,
-                timeout=httpx.Timeout(float(_s.call_timeout_s), connect=_s.upstream_connect_timeout_s,
-                                      pool=_s.upstream_pool_timeout_s),
-                # what a provider sees when no caller header says otherwise, never python-httpx/x
-                headers={"User-Agent": TREG_USER_AGENT},
-            )
+            app.state.http = upstream_http_client()
             ads_task = (
                 asyncio.create_task(adsconv.worker(background_session_maker, app.state.http))
                 if ROLE_BACKGROUND_TASKS[role] and adsconv.enabled()
@@ -976,6 +999,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     from . import api as api_module
     from .application.call import keyslots
 
+    configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()
     configure_agent_payments()
@@ -1002,6 +1026,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     app.add_middleware(_ClientNoticeMiddleware)
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)
+    app.add_middleware(_AdminPortMiddleware)
     if get_settings().local_dev:
         app.add_middleware(_DevTitleMiddleware)
     app.add_exception_handler(OverflowError, api_module._id_out_of_range)

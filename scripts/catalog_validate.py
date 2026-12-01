@@ -1257,8 +1257,9 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
                 fail(errors, where, "cost.display.round_up requires grouped")
             if display.get("grouped") and (type(cost.get("per")) is not int or cost["per"] <= 0):
                 fail(errors, where, "cost.display.grouped requires positive integer cost.per")
-        if cost.get("type") == "free" or ("table" in cost and not display.get("maximum")):
-            fail(errors, where, "cost.display requires a scalar paid price unless it labels a table maximum")
+        if cost.get("type") == "free" or ("table" in cost and not (display.get("maximum") or "value" in display)):
+            fail(errors, where, "cost.display requires a scalar paid price unless it labels a table maximum "
+                                "or the price of one unit")
     if "contactout" in cost:
         rule = cost["contactout"]
         jobs = {"contact", "person", "email", "linkedin", "search", "decision",

@@ -107,7 +107,8 @@ the request's raw `Host`. The invite carries the access (`tool_access`, `project
 
 `domain.identity.session`: sessions and identity tokens share one HMAC key but carry a signed
 audience (`aud=session`, 7-day `exp`; `aud=identity`), and each reader rejects the other audience.
-`token_version` revokes either family. Signed human credentials declare `scp`: `scp=team` is a
+`token_version` revokes either family; a session's `jti` lets logout revoke that one session
+alone ([api](../interface/api.md#auth)). Signed human credentials declare `scp`: `scp=team` is a
 Default key whose `org` is authoritative (a conflicting `X-Treg-Org` is rejected, never charged to
 another team); `scp=bootstrap` is the 7-day org-less login credential that may list, create and join
 teams but is rejected by `require_member` even with `X-Treg-Org`.
@@ -215,7 +216,12 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 
 - **Owned-team limit:** at most `MAX_OWNED_TEAMS` current owner memberships (demo and suspended teams
   count). `require_owned_team_slot` locks the user (`lock_user`) through the write and commit; creation,
-  demo creation and owner promotion share it. It caps current ownership, not creation rate.
+  demo creation and owner promotion share it. It caps current ownership, not creation rate. A new
+  team's slug is chosen before that lock, so the lock covers only the count, the inserts and the commit.
+- **New team slugs:** `_unique_slug` reads the name's slug and `-2` through `-9` (current and retired)
+  in two queries and takes the first free one, else adds a random six-character suffix. A popular
+  name ("My team") never costs one query per team that already took it. A slug taken between the
+  check and the insert fails on the unique index and `create_org` retries.
 - **Owner changes:** `set_member_role` is owner-only and an admin may not issue an `admin` invite; a
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
   cannot be removed. `admin_delete_user` promotes the earliest survivor when it removes a sole owner.
@@ -228,10 +234,13 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   or a private copy. One named exception: it first deletes every `HubRun` whose `caller_org_id` is the
   team, because a run belongs to its caller, and a maker's deletion leaves callers' history intact.
   Workbench `TableDoc` rows go before their `TeamDatabase` ([workbench-storage](workbench-storage.md)).
-  After the team row's delete, it deletes `ORG_ROWS_WITHOUT_FOREIGN_KEY` (tables naming the team
-  with no foreign key, [data-model](data-model.md)) once more: that delete waits for every
-  transaction that updated the team row, so the rows those calls committed while the walk ran
-  are taken too.
+  It takes the team's audit guard exclusive before the walk, the hold guard just before it
+  locks the allowance hold and deletes queued charges (`teams.lock_allowance_holds`, so a charge
+  write in progress commits first), and the team guard just before the team row's delete
+  (`infra/team_guard.py`), and after it deletes `ORG_ROWS_WITHOUT_FOREIGN_KEY` (tables naming the
+  team with no foreign key, [data-model](data-model.md)) once more: those deletes wait for every
+  transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
+  those committed while the walk ran are taken too.
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
   409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
   neither view nor accept.
@@ -264,6 +273,8 @@ sessions and keys. Rules a change must keep:
 - A WorkOS code exchange is accepted only when the returned organization is this team's stored WorkOS
   organization and the connection is the one previously used. Email domain alone never grants access;
   discovery only routes to a team link, and membership comes only from the state-checked callback.
+- `GET /auth/sso/{slug}/start` gives one `404 company sign-in not found` for a missing, suspended,
+  unpaid or not-yet-linked team, so a guessed slug never tells whether a team exists.
 - A profile links by stable profile and IdP ids; later email changes need review, never silent
   reassignment. A new account needs an email on a verified organization domain; an existing global
   account needs a concurrent normal treg session for the same verified user before first linking.

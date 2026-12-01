@@ -58,7 +58,6 @@ The pull request changes only these files:
 - `src/treg/web/logos/<service>.svg`: the logo
 - `src/treg/catalog/<service>.yaml`: the catalog file
 - `src/treg/catalog/fx.yaml`: only when prices are in credits
-- the copies `scripts/build_plugin.py` regenerates
 
 ### 1. Check eligibility
 
@@ -194,7 +193,6 @@ that name `cost.*` refer to the view treg derives from your `price`, `reserve` a
 5. Run the remaining checks:
 
    ```bash
-   uv run --frozen python scripts/build_plugin.py        # commit every file it changes
    uv run --with pytest-xdist pytest -n auto -q          # must pass
    ```
 

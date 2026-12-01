@@ -31,9 +31,8 @@ docs-transcribed price 5x under the real charge (#141, claimed 1 credit, metered
   map, the invalid-key answer, the misses, the pricing basis. Missing pieces: ask before spending
   review time. A ledger that contradicts its own file goes back unreviewed. Internal listing pull requests meet
   the same bar (#191 shipped prose claims and three stamps on a placeholder URN).
-- Diff hygiene: only the registry entry, the catalog file, the logo, an `fx.yaml` credit rate and
-  regenerated plugin copies. Data-only changes, no credential values, no `verified:` stamps, no
-  committed examples.
+- Diff hygiene: only the registry entry, the catalog file, the logo and an `fx.yaml` credit rate.
+  Data-only changes, no credential values, no `verified:` stamps, no committed examples.
 - Merge it onto current `main` locally before verifying: catalog pull requests conflict in the shared
   `REGISTRY` tuple within days.
 

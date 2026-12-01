@@ -25,6 +25,8 @@ sources:
   - tests/test_topup_reconcile.py
   - src/treg/application/autotopup_watch.py
   - tests/test_autotopup_watch.py
+  - src/treg/application/autotopup_notice.py
+  - tests/test_autotopup_notice.py
   - tests/test_member_spend_cap.py
   - src/treg/alembic/versions/0102_member_daily_spend_cap.py
   - frontend/src/state/billing.js
@@ -40,6 +42,7 @@ sources:
   - src/treg/application/call/async_bridge.py
   - src/treg/application/call/route.py
   - src/treg/application/call/reserve.py
+  - src/treg/application/call/trial.py
   - src/treg/infra/empty_balance.py
   - tests/test_empty_balance_mark.py
   - src/treg/application/allowance_backpressure.py
@@ -55,9 +58,11 @@ sources:
   - src/treg/alembic/versions/0019_async_poll_failures.py
   - src/treg/application/referrals.py
   - src/treg/domain/governance/budgets.py
+  - src/treg/domain/governance/trial_usage.py
   - src/treg/infra/__init__.py
   - src/treg/infra/money_admission.py
   - src/treg/alembic/versions/0109_callcharge.py
+  - src/treg/alembic/versions/0144_trialusage.py
   - src/treg/alembic/versions/0110_hold_allowance.py
   - src/treg/alembic/versions/0111_callcharge_overrun.py
   - src/treg/infra/money_session.py
@@ -67,6 +72,11 @@ sources:
   - src/treg/application/key_spend_rollup.py
   - src/treg/alembic/versions/0070_api_key_spend_rollup.py
   - tests/test_key_spend_rollup.py
+  - src/treg/domain/money/tag_rollup.py
+  - src/treg/application/tag_spend_rollup.py
+  - src/treg/alembic/versions/0141_tagspend_day_rollup.py
+  - tests/test_tag_spend_rollup.py
+  - tests/test_tag_spend_rollup_postgres.py
   - src/treg/domain/referrals.py
   - src/treg/api.py
   - src/treg/application/signup.py
@@ -103,7 +113,9 @@ team's prepaid balance. Two wallets of treg's spend run through this machinery, 
 bills the app owner per use, so even a call on the team's own connection spends treg's credits
 (`MarketplaceCall.billed_oauth`; detection and rates in [auth-secrets](auth-secrets.md)). Both run
 the same reserve, relay, settle path, share the fail-closed daily cap, and are told apart in ledger
-meta by `tier: platform` vs `tier: oauth`. A team's own key on any other provider is never metered.
+meta by `tier: platform` vs `tier: oauth`. A team's own key on any other provider is never metered;
+when it fails a catalog call, the own-key fallback ([proxy-model](proxy-model.md), "Own-key
+fallback") sends the call once more as an ordinary tier-4 child, metered like any other.
 
 An endpoint declared `platform_auth: anonymous` is also unmetered: after the own-key tiers miss,
 `_anonymous_offer` relays its verified public route with no credential and creates no reserve,
@@ -150,10 +162,12 @@ admitted. The balance gate of `reserve` and the daily figure count such a charge
 before it is applied (`_charge_parts`). A charge can also land after its team was deleted.
 It is then nobody's (`allowance.team_exists`): the charge writer neither queues it nor
 writes its paid-question mark, and a fold drops one already queued (`Folded.orphaned`, logged)
-instead of writing a ledger entry for a team that is not there. The fold's check share-locks the
-team row (after the blocks, the order a deletion takes them), so a deletion in progress either
-waits for the fold's rows and deletes them or makes the fold find no team: `ledgerentry` and
-`tagspend` have no foreign key to stop such rows ([data-model](data-model.md)). A team's deletion also
+instead of writing a ledger entry for a team that is not there. The fold's check holds the
+team's guard shared (`infra/team_guard.py`, after the blocks, the order a deletion takes them), so
+a deletion in progress either waits for the fold's rows and deletes them or makes the fold find no
+team: `ledgerentry` and `tagspend` have no foreign key to stop such rows
+([data-model](data-model.md)). The guard is an advisory lock, not a lock on the team row, so it
+writes no MultiXact beside the team's balance writes. A team's deletion also
 retires its counter in the shared store, which admits calls by the team's number alone. If
 the deletion then does not commit, the hold is still there and the store will take nothing
 more for it. A refill that sees a counter of a later epoch than the hold adds nothing to it
@@ -605,21 +619,31 @@ past the bound do not make every new team scan them.
   while it waited changes nothing, and a charge written late freezes when it lands. The
   writer freezes the same way for a charge its own hold no longer backs, whatever it cost: that
   charge too comes out of the balance. It learns which in the transaction that writes the
-  rows, reading the teams' hold rows under a key-share lock first (`allowance.holds_behind`), so
-  a close that deletes the hold waits for the write and applies the charge to its own hold, or
-  is done and the charge is known to owe the balance. A fold and a refill only update the row
-  and take the lock an update takes (NO KEY UPDATE), which that key-share lock does not
-  conflict with: PostgreSQL lets a later sharer pass a waiting exclusive lock, so a fold asking
-  for the full row lock under a steady stream of charge writes would wait for a gap between
-  them, holding its connection, and every charge write would wait for each fold. What the
-  write reads is the hold's creation instant, which no update changes. On SQLite, which has no row locks and begins a
-  transaction only at its first write, the rows are inserted first and the holds read under
-  the write lock that took. The write runs in a money session, so a writer that stalls
-  holding hold rows is ended like any stalled money transaction; and a team's deletion locks
-  the allowance hold before it deletes the team's queued charges, the writer's order
-  (`teams.lock_allowance_holds`). The writer writes one team per transaction, so it never
-  holds two teams' hold rows and no order between them exists for a deletion of several teams
-  to contradict; and it freezes a team's counter as soon as that team's rows are committed,
+  rows, holding the team's hold guard shared as its first statement and then reading the hold
+  row plainly (`allowance.holds_behind`; `HOLD_GUARD` in `infra/team_guard.py`,
+  an advisory lock keyed by the team's id). Everything that may delete the hold takes that guard exclusive
+  before it locks the hold row or claims a queued charge: a full close
+  (`close_allowance_in_transaction` with no amount), the idle sweep's close, and a team's
+  deletion (`teams.lock_allowance_holds`). So a close waits for the write and applies the
+  charge to its own hold, or is done and the charge is known to owe the balance. A close that
+  returns only an amount keeps the hold and takes no guard. The writer holds nothing before
+  the guard and waits on nothing a deleter has locked while it holds it, so neither can wait
+  for the other in a cycle. The guard replaces a key-share lock on the hold row: beside the
+  updates every fold and refill makes to that row, it made PostgreSQL write a MultiXact per
+  charge write, and on PostgreSQL 16 the MultiXact SLRUs are shared by the whole server
+  ([data-model](data-model.md), "Call-path tables have no foreign key to `org`"). The row lock
+  went in a release of its own, after every closer took the guard: a writer that reads plainly
+  does not wait for a close that holds only the row lock. A fold and a refill only update the
+  row and take the lock an update takes (NO KEY UPDATE); they take no guard, so they neither
+  wait for charge writers nor are waited for. Under a steady stream of
+  charge writes a fold that had to wait for writers would wait for a gap between them, holding
+  its connection. What the write reads is the hold's creation instant, which no update changes.
+  On SQLite, which has no row or advisory locks and begins a transaction only at its first
+  write, the rows are inserted first and the holds read under the write lock that took. The
+  write runs in a money session, so a writer that stalls holding the guard is ended like any
+  stalled money transaction. The writer writes one team per transaction, so it never holds two
+  teams' guards and no order between them exists for a deletion of several teams to
+  contradict; and it freezes a team's counter as soon as that team's rows are committed,
   not when the whole batch is. A team whose write or freeze fails does not stop the others in
   the batch from being written. A freeze
   that does not reach the store leaves that team's rows unconfirmed, to be gone through again. A
@@ -1201,7 +1225,8 @@ it is on only while a trigger is set and the shared store is configured.
   `money_backpressure_max_in_flight` places shared by every process (the provider concurrency
   lease on `treg:team-backpressure-slots:v1:<org>`, renewed, released when `execute_call` ends,
   freed by expiry if its process dies). With every place taken the call is refused at once: 429
-  `team_backpressure` (blame `treg`, `refused_by: cap`) with `max_in_flight`, `retry_after_s` and
+  `team_backpressure` (blame `treg`, `refused_by: cap`, and `failure_kind: team_backpressure` on
+  `tool_called`, which tells it from an admission timeout) with `max_in_flight`, `retry_after_s` and
   a `Retry-After` between `money_admission_retry_after_s` and twice it. No allowance take, hold,
   admission lease, session or upstream request starts, and no org/endpoint quota unit is used:
   that admission comes after the reserve. Routed children, hub steps and retries of the same
@@ -1572,16 +1597,40 @@ in the last hour and the hour before, and names the guard `attempt_auto_topup` w
 per hour, monthly cap, or none). A team counts as new while the hour before stayed under the
 reporting floor. Each line carries the team, its owner's email, that setting with the team's
 own numbers, the hour's settled spend, and refusals times the hour's mean settled price, an upper
-bound because agents retry. A team is posted to `TREG_OPS_SLACK_WEBHOOK_URL` on the hour it starts
-being refused (under the floor the hour before) and, while it stays refused, once a day at `--digest-hour`.
+bound because agents retry. Only a team whose auto top-up is held against its wish is posted (a
+declined card, a limit, or treg switching it off): one that switched it off itself, or never turned it
+on and pays by hand, chose that and appears only in the JSON report (`chosen_by_team`). A posted team
+goes to `TREG_OPS_SLACK_WEBHOOK_URL` on the hour it starts being refused (under the floor the hour
+before) and, while it stays refused, once a day at `--digest-hour`.
 It pages the candidates by id and reads the replica when one is configured, one short transaction
 per team under a statement timeout, and changes no setting; the counts inherit the audit table's loss. A team above its
 threshold but below one call's price (`above_threshold`) is refused without a refill and is not
 reported.
 
+The same run then emails each posted team's owner (`autotopup_notice.email_owners`,
+`email.send_autotopup_blocked`): the setting that holds the refill, with the team's own numbers
+(`detail`), the one change that lets it run, and a link to billing. When treg switched auto top-up off,
+the email says why in plain words (`email._off_reason`) and never the stored
+`autotopup_disabled_reason` code, which only the Slack line keeps. No email for `chosen_by_team`
+or for a refill that no setting holds (`refill_due`). One per team at most every `SPACING_S` (48 h),
+and at most `MAX_UNANSWERED` (5) while `Blocked.choices` stays the same: a digest of what only the
+team sets (its auto top-up settings, its saved card, its latest manual top-up, never an automatic
+one, which goes on while a refill rate holds the team). A changed digest starts the count again;
+the spacing still holds. The mark is a `ratestore` row (`autotopup_blocked_email`, keyed by team,
+kept a year), read and written in short sessions around the send and written only after Resend
+accepts it, so a failed send counts for nothing. Off while `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` is
+empty; `TREG_AUTOTOPUP_BLOCKED_EMAIL_REPLY_TO` sets Resend's `reply_to` (`_send` adds it only when
+given) and `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY` the key, since a Resend key sends only from the
+domains it is allowed for; the shared `TREG_RESEND_API_KEY` is used only for a From on `treg.to`
+itself, and a From elsewhere without its own key sends nothing. An email error is caught after the
+Slack post and reported on stderr; it never fails the run.
+
 The 402 carries `autotopup_enabled` and an `auto top-up:` line: off gives the command that turns it
 on; on gives amount, threshold, charges per hour, monthly cap and the flags that raise the refill
-rate, because a team out of money with auto top-up on is being held by the cooldown or cap. The org
+rate, because a team out of money with auto top-up on is being held by the cooldown or cap. A team
+with auto top-up off and no Stripe customer, which has never started a payment, gets a `first top-up:`
+line naming `treg topup` instead, because auto top-up needs a card it does not have; the call path
+reads no ledger for it. The org
 fields are read **before** the reservation transaction, whose rollback cannot be a source afterwards.
 The MCP path scrubs the payment link from the body (ChatGPT digital-goods rule); the auto top-up line
 survives because it names a CLI command, not a URL.
@@ -1678,6 +1727,14 @@ answer refuses the call. When none applies, the prepaid balance bounds spend, an
 it at the team's per-hour limit, up to its monthly cap if it set one. An endpoint with an unknown price never reaches this path (`platform_eligible` requires a
 computable `usd`, see [catalog](catalog.md)).
 
+A limit that cannot be read (this ceiling, the member spend limit, a tag budget, a trial
+allowance) is refused as treg's own 503 (`*_unavailable`, jittered `Retry-After`), recorded
+`refused_by=capacity` and logged as `limit_check_unavailable` with its check and cause, so it never
+counts as a team reaching its cap. Failing open would admit nothing: these checks run on the
+session the hold is then written on, so a database that cannot answer them cannot take the hold
+either. A holdless $0 call (`_holdless_reserve`) is the exception: it spends nothing, so it is
+admitted and logged as `limit_check_unavailable_admitted`.
+
 `budget_policy._effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
 deployment's `platform_daily_cap_usd` (0 = no limit, the shipped default). The team sets any figure
 through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `GET`
@@ -1705,7 +1762,7 @@ writes one `MemberSpend` row in the balance transaction. The row follows its hol
 estimate in flight, consumed figure at settle (restamped to settle time), deleted on release. The
 check reads `ledger.member_spent_since` (one indexed aggregate) and compares it with the charged
 estimate. The refusal carries `resets_at` (the next 00:00 UTC) and a matching `Retry-After`, so an
-agent waits instead of retrying. It is fail-closed (`member_spend_cap_unavailable`) and soft like the tag caps: concurrent
+agent waits instead of retrying. It is fail-closed (a 503 `member_spend_cap_unavailable`) and soft like the tag caps: concurrent
 calls can overshoot by their estimates, and the org balance and platform daily cap stay the hard
 gates. An unlimited member writes no rows, so spend made before a limit applied does not count
 against it. Own-key calls never reach it. The hub seller's price hold is not attributed to a member;
@@ -1943,14 +2000,31 @@ edits fx.yaml monthly, because a rate card that moves on its own under an agent 
 `price_drift` never sees these providers (they report no charge); a test fires if an observed-cost
 parser is ever added for one, because drift would then police a price treg set.
 
-**Trial pools** (`kind: treg_trial`): $0 on treg's free-tier key, capped per team per UTC day by
-`_enforce_trial_allowance` (successful platform calls with a non-free catalog cost only, fail-closed,
-429 `trial_allowance_reached` with a connect-your-own-key hint). Free tools, failed calls and own-key
-calls never burn it; another org's usage never touches this org's pool. A hot pool is the buy signal
-for the provider's commercial tier. The count reads the team's whole audit day, so a team found at
-its allowance is remembered per process until 00:00 UTC, keyed with the team's creation time,
-and refused without counting again (a day's count only grows). Its `used_today` is then a lower
-bound, as the audit lag already made it.
+**Trial pools** (`kind: treg_trial`): $0 on treg's free-tier key, capped per team per UTC day
+(fail-closed, 429 `trial_allowance_reached` with a connect-your-own-key hint). A platform call with
+a non-free catalog cost takes a place in the team's day (`application.call.trial.take_place`) before
+any reserve path, hold, allowance counter or holdless, and before a byte goes upstream: one
+conditional upsert of the team's `trialusage` row for the provider and day
+(`domain.governance.trial_usage.take`), whose conflict WHERE is the check and whose SET is the
+count, so calls sent together cannot each read a figure under the allowance and together exceed it.
+PostgreSQL locks the conflicting row even when that WHERE refuses, so the counter's database work is
+bounded: a team already at its allowance is refused by a plain read and takes no lock; in each
+process one take or return at a time per team and provider checks out a connection, the rest wait
+in memory (a take for a short budget, a return until its turn, since it must land); and each statement waits for the row at most its lock timeout. Either budget
+spent refuses the call 503 `trial_allowance_unavailable`, taking no place.
+The place is kept only when the provider answered 2xx (`trial.keeps_place`); a refusal or any error after the
+take, any other status, a call that never reached the provider and an archive hit give it back
+(`trial.finish_place`, once, from the settle or the cancel path). The take and the return each run
+in a task of their own that outlives a cancelled request, so a cancel can neither strand a place the
+take committed nor return one twice. A place carries the time it was taken, and its return applies only to
+a team created before then, so a late return never reaches a later team given the same id. A cancel keeps it only once the transport started writing the request to
+the provider (`CallContext.dispatched`, set by the relay's `ON_WRITE` on httpcore's
+`send_request_headers` trace), since the provider may have spent the credit; a cancel while the
+request waits for a connection, or for an archive answer, gives it back. A crash in between, or a return that
+fails, leaves the place taken until 00:00 UTC, on the side of the shared vendor quota. Free tools
+and own-key calls never take one; another org's usage never touches this org's pool, and an
+overflow child served through an aggregator takes none. `used_today` counts calls still in flight.
+A hot pool is the buy signal for the provider's commercial tier.
 
 ## Idempotency and retries
 
@@ -2042,10 +2116,12 @@ the allowance: the fold of its charge, settled at once; "Allowance"), each carry
 total, across dimensions double-counts, so every report names its key). `amount_micro` tracks the
 hold: estimate in flight, consumed figure at settle, deleted on release. Hence two deliberately
 separate reads: `tag_spent_since` (cap, counts in-flight work and errs toward refusing) and
-`tag_invoice_since` (invoice, settled rows only). Do not deduplicate them. The cap read sums a
-window of up to a month inside the reserve's money session, under the team's money admission
-lease; a heap fetch per row of a busy tag's month holds the lease long enough to turn every other
-reserve of the team into `money_admission_timeout`. `ix_tagspend_org_dim_val_created_amount`
+`tag_invoice_since` (invoice, settled rows only). Do not deduplicate them. The cap read runs
+inside the reserve's money session, under the team's money admission lease; a read that grows with
+a busy tag's month holds the lease long enough to turn every other reserve of the team into
+`money_admission_timeout`, and re-summing the month on every capped call was among the database's
+costliest statements. So the monthly window's closed days come from the rollup below, and the
+`TagSpend` part of the read is today plus what the rollup has not reached. `ix_tagspend_org_dim_val_created_amount`
 carries `amount_micro` and `settled`, so the `TagSpend` sums of both reads can be index-only
 scans. That covers only the `TagSpend` half of the cap read (its queued `CallCharge` sum is a
 separate aggregate), and it skips only heap pages vacuum has marked all-visible, so recently
@@ -2057,6 +2133,53 @@ older `ix_tagspend_org_dim_val_created`, the same key without the included colum
 `TagSpend` read filters on a leading part of `(org_id, dim, val, created_at)`, the rest go by
 `hold_id`. The settle update rewrites an included column, so it cannot be a HOT update; it rarely
 was one before the column was included either.
+
+**Tag spend rollup** (`domain/money/tag_rollup.py`, filled by `application/tag_spend_rollup.py`,
+the `treg-worker tagspend rollup` cron). `TagSpendDay` holds, per tag value and closed UTC day, the
+sum and count of its **settled** `TagSpend` rows; `TagSpendRollupCursor` (one row) says the days in
+`[first_day, next_day)` are rolled up completely and no other day is. It is a cache of rows that no
+longer change, not a second authority: a settled row is stamped with its settle (or fold) instant,
+so nothing settled is written into a day that has ended, and an open hold's row is never rolled up.
+`tag_spent_since` reads the cursor, then in one statement: `TagSpend` before the rolled days, the
+rolled days from `TagSpendDay`, every **open hold's** row dated in the rolled days (correlated per
+hold of the team on `hold_id`, since an unsettled row lives exactly as long as its hold, and every
+close goes through `_claim_hold` with its tag rows; a join or `IN` lets a generic plan scan the
+rolled range instead), `TagSpend` from `next_day` on, and the queued charges. A run that rolls a day
+up between the cursor read and the statement leaves that day read from `TagSpend`, counted once. A
+window starting mid-day takes only whole days from the rollup. With no cursor, or a window the
+rollup does not reach (the daily cap: today is never rolled up), the read is the plain `TagSpend`
+sum. Invoices and `tag_calls_since` do not read the rollup.
+
+A day is rolled up only once no row stamped in it can still commit. **Stamping rule**: a settled
+tag row's stamp is taken inside the transaction that writes it, after that transaction's first
+statement (`settle` and `settle_to` claim the hold first, a fold locks the team first), so it is
+never earlier than the transaction's start (`test_tag_spend_rollup_postgres.py` pins it for
+`settle`). A new writer of settled rows must keep it. Each run takes one instant `t0` from the
+database's clock and decides both halves with it; the cron host's own clock decides nothing. A day
+is closed once it ended `SKEW` (ten minutes, an allowance for an app host's clock against the
+database's) before `t0`, so a transaction that begins after `t0` stamps at or after the end of every
+closed day. The worker then waits up to `WAIT_S` until every client transaction of the database
+that began before `t0` has ended (`pg_stat_activity`), and rolls nothing on this run while one is
+still open (`waiting` in its output, and a warning). PostgreSQL shows another role's session to a
+role without `pg_read_all_stats` with its type and transaction start NULL; such a session counts as
+open, so the worker's role must see every session (superuser or `pg_read_all_stats`) or it never
+rolls a day. A long transaction anywhere on the database therefore only delays the rollup; the cap
+meanwhile reads those days from `TagSpend`.
+
+The worker then reads the day in hour slices over `TagSpend.created_at`, each its own short read,
+and replaces the day's rows and moves the cursor in one transaction holding the cursor row, so
+overlapping runs never write a day twice and a reader sees a day wholly on one side. The
+transaction takes the rollup rows first and the team rows last, the order a team's deletion takes
+them in: it deletes and inserts the day's rows, then locks the teams they name `FOR KEY SHARE`
+(which a balance update does not wait for) and deletes the rows of any team already gone. A
+deletion that took a team's rollup rows first makes the replace wait for it; one that comes later
+waits on the key-share lock, and its pass after the team row (`ORG_ROWS_WITHOUT_FOREIGN_KEY`) takes
+the rows it could not see. The recheck compares without locking and replaces the same way. The
+first run starts at the first day of the current month; `--max-days` caps one run and the next
+resumes. Once a UTC day, after catching up, the last two rolled days are
+summed again and replaced where they differ, with a `tagspend rollup recheck differs` warning: a net
+for a row stamped against the rule. If the cron stops, the cap reads the days after the cursor from
+`TagSpend` and only slows down; nothing it counts goes missing.
 
 **Tag caps are SOFT and must never be sold as hard.** A per-tag total is an aggregate, so concurrent
 calls can each read a compliant figure; overshoot is bounded by concurrency times the estimate, which

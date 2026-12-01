@@ -158,5 +158,6 @@ endpoints:
       fallback: {value: '1.44', note: "The grid 15 price, the largest scan."}
       currency: USD
       unit: call
+      display: {unit: grid point, value: '0.0064'}
       note: "treg's price: $0.0064 per grid point (grid_size squared; one data point per grid point). Local Falcon exposes no per-call meter."
     docs_url: https://docs.localfalcon.com/

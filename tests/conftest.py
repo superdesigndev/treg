@@ -171,6 +171,15 @@ from treg.application import media as media_app  # noqa: E402
 
 
 @pytest.fixture
+def no_own_key_fallback(monkeypatch):
+    """A test of what the team's own key alone answers: no fallback child on treg's key."""
+    monkeypatch.setenv("TREG_OWN_KEY_FALLBACK", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
 async def load_db_module(monkeypatch):
     """`load(**settings)` imports a fresh `treg.infra.db` built from those settings, without
     replacing the application's imported engines and makers; each one is disposed afterwards."""
@@ -727,11 +736,13 @@ async def clients():
 
 
 @pytest.fixture(autouse=True, scope="session")
-def _provider_labels():
-    """The provider display names search matches ("people data labs"), wired as `create_app` wires
-    them, for the tests that search without building an app."""
+def _catalog_seams():
+    """The provider display names search matches ("people data labs") and the price a table is
+    quoted at, wired as `create_app` wires them, for the tests that read the catalog without
+    building an app."""
     from treg import bootstrap
     bootstrap.configure_provider_labels()
+    bootstrap.configure_table_price()
 
 
 @pytest.fixture(autouse=True)
@@ -767,9 +778,6 @@ def _reset_call_path_caches():
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
-        # Teams at today's trial allowance: org ids restart with every reset_db().
-        from treg.application.call import reserve as call_reserve
-        call_reserve._spent_trials.clear()
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
