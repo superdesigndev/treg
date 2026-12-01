@@ -241,10 +241,10 @@ _RATE_LIMITS: dict[str, dict] = {
     "crustdata": {"limit": 30, "window_s": 60, "source": "headers"},
     # The shared account's upgraded level: 100 RPS, honored only on the enterprise node (base_url).
     "tikhub": {"limit": 100, "window_s": 1, "source": "policy"},
-    # GetLeads.io documents 100 requests a minute per account, shared by its keys; a batch of
-    # items is one request. Change this and the GetLeads.io line in `_CONCURRENCY` together when
-    # the account's allowance changes.
-    "getleadsio": {"limit": 100, "window_s": 60, "source": "docs"},
+    # GetLeads.io's per-account allowance (documented default: 100 a minute), shared by the
+    # account's keys; a batch of items is one request. Change this and the GetLeads.io line in
+    # `_CONCURRENCY` together when the account's allowance changes.
+    "getleadsio": {"limit": 300, "window_s": 60, "source": "policy"},
 }
 # Defaults `_RATE_LIMITS` used to carry. A stored policy still holding one of these exactly was
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
@@ -254,6 +254,7 @@ _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
                 {"limit": 900, "window_s": 60, "source": "docs"}),
     "filtrat-finder": ({"limit": 110, "window_s": 60, "source": "docs"},
                        {"limit": 250, "window_s": 60, "source": "docs"}),
+    "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},),
 }
 # An endpoint whose upstream allowance differs from its provider's has its own bucket here. It
 # replaces the provider entry for that endpoint and does not draw from the provider's bucket.
