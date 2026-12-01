@@ -4203,6 +4203,11 @@ adapters:
     out: {results: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
   # The recipe takes the id or the watch URL in one field.
+  crawl4ai.reddit.subreddit.posts:
+    accepts: [[subreddit]]
+    in: {subreddit: body.subreddit}
+    out: {posts: rows}
+    miss: "coalesce(rows, []) == []"
   crawl4ai.youtube.video.detail:
     accepts: [[video_id], [url]]
     in: {video_id: body.video, url: body.video}
