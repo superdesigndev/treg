@@ -150,12 +150,36 @@ def test_a_linkedin_url_field_is_read_as_the_url_not_its_scheme():
     assert ("linkedin", "https") not in found
 
 
-def test_email_scan_stays_fast_on_hostile_text():
+MB = 1_000_000
+HOSTILE = {
+    "linkedin lists": 'linkedin:["a",' * (MB // 14),
+    "unclosed lists": "linkedin:[" + 'linkedin:["a"' * (MB // 13),
+    "linkedin fields": 'linkedin_x="' * (MB // 12),
+    "one long handle": "linkedin=" + "a" * MB,
+    "profile urls": "linkedin.com/in/" * (MB // 16),
+    "email signs": "a@" * (MB // 2),
+    "email dots": "a@b." * (MB // 4),
+    "long local part": "%" * MB + "@",
+    "long domain": "x@" + "a." * (MB // 2),
+    "spaced digits": "1 " * (MB // 2),
+    "digit run": "1" * MB,
+    "brackets": "(1" * (MB // 2),
+    "escapes": "\\u0040" * (MB // 6),
+}
+
+
+@pytest.mark.parametrize("name", sorted(HOSTILE))
+def test_every_scan_stays_linear_on_hostile_text(name):
+    """A caller writes the request: no shape of 1 MB may hold a worker. Each took under 0.15 s
+    when written; the list patterns once took 5 s."""
     import time
-    hostile = "%" * 200_000 + "a" * 200_000
+    text = HOSTILE[name]
+    fields = frozenset({"identifier", "identifiers"})
     started = time.monotonic()
-    sup.found(hostile)
-    assert time.monotonic() - started < 1.0
+    sup.found(text)
+    sup.found_in_fields(text.replace("linkedin", "identifiers"), fields)
+    sup.path_profiles(text)
+    assert time.monotonic() - started < 1.5
 
 
 def test_a_field_the_catalog_describes_as_linkedin_is_read_as_a_profile():
@@ -178,3 +202,55 @@ def test_linkedin_handles_in_lists_are_read():
     assert {("linkedin", "jane-doe"), ("linkedin", "john-roe")} <= sup.found(text)
     names = frozenset({"identifiers"})
     assert ("linkedin", "jane-doe") in sup.found_in_fields('{"identifiers": ["jane-doe"]}', names)
+
+
+def test_a_json_control_escape_does_not_hide_an_identifier():
+    text = json.dumps({"bio": "Reach me:\njane@acme.com", "notes": "phone:\n4155550123\tthanks"})
+    assert {("email", "jane@acme.com"), ("phone", "4155550123")} <= sup.found(text)
+    assert ("email", "njane@acme.com") not in sup.found(text)
+    # an escaped backslash before an `n` is a backslash and a letter, not a newline
+    assert ("email", "njane@acme.com") in sup.found(r'{"a": "x\\njane@acme.com"}')
+
+
+@pytest.mark.parametrize("text", [
+    "4155550123 4155550199", "+1-415-555-0123x12", "415/555-0123", "415–555–0123",
+    "415 555 0123", "+1 415 555 0123 +1 415 555 0199", "phone=415/555/0123",
+])
+def test_phone_spellings_providers_accept_are_read(text):
+    assert ("phone", "4155550123") in sup.found(text)
+
+
+def test_a_linkedin_profile_may_hold_any_letter():
+    assert sup.normalize("linkedin", "linkedin.com/in/j%C3%B6rg-m") == "jörg-m"
+    assert ("linkedin", "jörg-m") in sup.found('{"linkedin_id": "Jörg-M"}')
+
+
+def test_answers_are_read_for_profiles_too():
+    assert "linkedin" in sup.ANSWER_KINDS
+
+
+@pytest.mark.parametrize("endpoint_id", [
+    "enrichlayer.person.reverse-email", "enrichlayer.company.employees.list",
+    "moltsets.linkedin.profile.search", "icypeas.companies.emails.role",
+    "leadsforge.linkedin.company.followers.search", "pdl.x.person-subjectrequest",
+])
+def test_contact_and_people_search_endpoints_are_checked(endpoint_id):
+    from treg.domain.catalog import store
+    assert sup.applies(store.load().by_id[endpoint_id])
+
+
+def test_the_poll_of_a_checked_async_endpoint_is_checked():
+    from treg.domain.catalog import store
+    eps = store.load().by_id
+    assert not sup.applies(eps["sixtyfour.jobs.get"])
+    assert "sixtyfour.jobs.get" in sup.poll_endpoints(eps.values())
+
+
+def test_no_checked_endpoint_spools_its_answer_unread():
+    """The answer check reads a buffered answer; a spooled one goes to disk unread. (A free list
+    that would stream is read whole instead when its endpoint is checked.)"""
+    from treg.domain.catalog import store
+    eps = store.load().by_id.values()
+    polls = sup.poll_endpoints(eps)
+    assert [e["id"] for e in eps if (sup.applies(e) or e["id"] in polls)
+            and e.get("spooled_response")] == []

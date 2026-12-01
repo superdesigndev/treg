@@ -919,6 +919,8 @@ def _lifespan(role: AppRole):
             find_task = asyncio.create_task(find_index.warm()) if find_index.enabled() else None
             from .domain.capacity import rate_observe
             rate_task = asyncio.create_task(rate_observe.flush_worker()) if rate_observe.enabled() else None
+            suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
+                                if suppression_app.enabled() else None)
             for name in rate_observe.unknown_enforced_names():
                 logging.getLogger("treg").warning("event=provider_rate_enforce_unknown name=%s", name)
             endpoint_observations = app.state.endpoint_observation_reader
@@ -955,7 +957,7 @@ def _lifespan(role: AppRole):
                 try:
                     workers = [task for task in (
                         gauge_task, ads_task, affiliate_task, archive_task, prune_task, find_task, rate_task,
-                        allowance_task,
+                        allowance_task, suppression_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()

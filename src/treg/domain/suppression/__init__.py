@@ -13,27 +13,37 @@ from functools import lru_cache
 from urllib.parse import unquote
 
 KINDS = ("email", "phone", "linkedin")
-ANSWER_KINDS = ("email", "phone")  # a public profile URL in an answer stays; contact details do not
+# An answer naming a suppressed person's profile is about them too: refused like an email or phone.
+ANSWER_KINDS = KINDS
 
 # Bounded and anchored to the start of a run, so a long run without an `@` costs linear time.
 _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
-_PHONE = re.compile(r"(?<![\w.])\+?\d[\d ().-]{5,20}\d(?![\w])")
+# A run of digits and the separators people write between them (spaces, dots, dashes, slashes,
+# brackets, no-break spaces, Unicode dashes); bounded, so a long run is read in pieces.
+_PHONE_RUN = re.compile(r"(?<![\w.])\+?\d[\d\s().\-/\u00a0\u202f\u2010-\u2015]{0,40}")
+_DIGITS = re.compile(r"\d+")
 _LINKEDIN = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
 # A field named for LinkedIn holding a bare handle (`linkedin_public_identifier`, `linkedin_handle`).
-_LINKEDIN_FIELD = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}[:=]\s{0,5}[\"']?([A-Za-z0-9%_-]{2,100})(?![A-Za-z0-9%_.:/-])",
+_LINKEDIN_FIELD = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}[:=]\s{0,5}[\"']?([\w%-]{2,100})(?![\w%.:/-])",
                              re.IGNORECASE)
-# The same fields holding a list: `"person_linkedin_public_identifiers": ["jane-doe", ...]`.
-_LINKEDIN_LIST = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}:\s{0,5}\[([^\]]{0,20000})\]", re.IGNORECASE)
-_LIST_ITEM = re.compile(r"[\"']([A-Za-z0-9%_-]{2,100})[\"']")
-_SLUG = re.compile(r"^[A-Za-z0-9%_-]{2,100}$")
-_UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+# The same fields holding a list: `"person_linkedin_public_identifiers": ["jane-doe", ...]`. The
+# list stops at the next `[` too, so each try scans only to the next bracket (linear time).
+_LINKEDIN_LIST = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}:\s{0,5}\[([^\[\]]{0,20000})\]", re.IGNORECASE)
+_LIST_ITEM = re.compile(r"[\"']([\w%-]{2,100})[\"']")
+_SLUG = re.compile(r"^[\w%-]{2,100}$")  # LinkedIn slugs may hold any letter (`jörg-müller`)
+# One JSON escape: `\uXXXX`, a quote, backslash or slash, or a control character (`\n`, `\t`, ...).
+_JSON_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|([\"\\/])|[bfnrt])")
 _GMAIL = ("gmail.com", "googlemail.com")
 _PHONE_MIN, _PHONE_MAX, _PHONE_KEY = 7, 15, 10
 
 _PEOPLE_CAPABILITIES = frozenset({
-    "companies.emails.list", "companies.employees", "companies.founders",
-    "linkedin.company.people", "linkedin.user.profile",
+    "companies.emails.list", "companies.emails.role", "companies.employees",
+    "companies.employees.list", "companies.employees.search", "companies.founders",
+    "companies.phone.find", "creators.search", "linkedin.company.people", "linkedin.user.profile",
+    "linkedin.search.people",
 })
+_PEOPLE_CAPABILITY_PREFIXES = ("people.", "linkedin.profile.", "linkedin.company.followers")
+_PEOPLE_DOMAINS = frozenset({"people", "contacts", "person", "lead"})
 
 
 def normalize(kind: str, raw: str) -> str | None:
@@ -71,10 +81,34 @@ def digest(key: bytes, kind: str, normalized: str) -> str:
 
 
 def _readable(text: str) -> str:
-    """`text` with JSON's `\\uXXXX` and `\\/` escapes undone, so an escaped address still reads."""
+    """`text` with JSON's escapes undone, so an escaped address still reads: `\\uXXXX` is its
+    character, `\\n` and the other control escapes a space (else `\\njane@...` reads `njane@...`)."""
     if "\\" not in text:
         return text
-    return _UNICODE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text.replace("\\/", "/"))
+    return _JSON_ESCAPE.sub(
+        lambda m: chr(int(m.group(1), 16)) if m.group(1) else (m.group(2) or " "), text)
+
+
+def _phones(text: str) -> set[str]:
+    """Every phone number written in `text`, normalized. A run with more digits than one number
+    holds several (`415 555 0123 415 555 0199`): its space-separated pieces are then read alone
+    and joined with up to three neighbours."""
+    out: set[str] = set()
+    for m in _PHONE_RUN.finditer(text):
+        groups = _DIGITS.findall(m.group(0))
+        if (n := normalize("phone", "".join(groups))) is not None:
+            out.add(n)
+            continue
+        pieces = ["".join(_DIGITS.findall(p)) for p in m.group(0).split()]
+        for i in range(len(pieces)):
+            joined = ""
+            for piece in pieces[i:i + 4]:
+                joined += piece
+                if len(joined) > _PHONE_MAX:
+                    break
+                if len(joined) >= _PHONE_MIN:
+                    out.add(joined[-_PHONE_KEY:])
+    return out
 
 
 def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
@@ -84,7 +118,7 @@ def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
     if "email" in kinds and "@" in text:
         out.update(("email", n) for m in _EMAIL.finditer(text) if (n := normalize("email", m.group(0))))
     if "phone" in kinds:
-        out.update(("phone", n) for m in _PHONE.finditer(text) if (n := normalize("phone", m.group(0))))
+        out.update(("phone", n) for n in _phones(text))
     if "linkedin" in kinds and "linkedin" in text.lower():
         out.update(("linkedin", n) for m in _LINKEDIN.finditer(text)
                    if (n := normalize("linkedin", m.group(1))))
@@ -121,8 +155,8 @@ def linkedin_fields(endpoint: dict) -> frozenset[str]:
 def _field_pattern(names: frozenset[str]) -> tuple[re.Pattern, re.Pattern]:
     """(one value, a list of values) for the named fields."""
     alternatives = "(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in sorted(names)) + ")"
-    return (re.compile(alternatives + r"[\"']?\s{0,5}[:=]\s{0,5}[\"']?([A-Za-z0-9%_-]{2,100})(?![A-Za-z0-9%_.:/-])"),
-            re.compile(alternatives + r"[\"']?\s{0,5}:\s{0,5}\[([^\]]{0,20000})\]"))
+    return (re.compile(alternatives + r"[\"']?\s{0,5}[:=]\s{0,5}[\"']?([\w%-]{2,100})(?![\w%.:/-])"),
+            re.compile(alternatives + r"[\"']?\s{0,5}:\s{0,5}\[([^\[\]]{0,20000})\]"))
 
 
 def found_in_fields(text: str, names: frozenset[str]) -> set[tuple[str, str]]:
@@ -177,9 +211,18 @@ _CONTACT_WORD = re.compile(r"(?:^|[._-])(?:contacts?|leads?)(?:[._-]|$)|(?:^|\.)
 
 def applies(endpoint: dict) -> bool:
     """Whether a catalog endpoint can name a person, and so is checked: people data, company
-    contacts, and any contact, lead or creator-enrichment endpoint."""
+    contacts and employees, people search, and any contact, lead or creator-enrichment endpoint."""
     capability = endpoint.get("capability") or ""
     endpoint_id = endpoint.get("id") or ""
-    return (capability.startswith("people.") or capability in _PEOPLE_CAPABILITIES
-            or ".people." in endpoint_id or endpoint.get("domain") == "people"
+    return (capability.startswith(_PEOPLE_CAPABILITY_PREFIXES) or capability in _PEOPLE_CAPABILITIES
+            or ".people." in endpoint_id or endpoint.get("domain") in _PEOPLE_DOMAINS
             or bool(_CONTACT_WORD.search(endpoint_id) or _CONTACT_WORD.search(capability)))
+
+
+def poll_endpoints(endpoints) -> frozenset[str]:
+    """Endpoints that collect a checked endpoint's async result (`sixtyfour.jobs.get` returns
+    what `sixtyfour.people.intelligence.start` found): checked like the endpoint that started it."""
+    return frozenset(
+        poll for e in endpoints if applies(e)
+        if isinstance(e.get("async"), dict) and isinstance(e["async"].get("poll"), dict)
+        and (poll := e["async"]["poll"].get("endpoint")))

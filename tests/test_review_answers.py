@@ -243,3 +243,26 @@ def test_every_judge_is_told_what_the_request_can_and_cannot_say():
     item = {"usefulness": "partly", "reason": "r", "capability": "c",
             "request": {"method": "GET", "url": "u", "body": None}, "response": {"status_code": 200, "body": ""}}
     assert review_codes.REQUEST_NOTE in review_body_audit._prompt(item, ("WRONG", None), ("EMPTY", None))
+
+
+async def test_an_answer_naming_an_opted_out_person_never_reaches_the_judge(clients, monkeypatch):
+    from treg.application.call import suppression as call_suppression
+    from treg.domain import suppression as rules
+    from treg.models import PeopleSuppression
+    monkeypatch.setenv("TREG_SUPPRESSION_ENABLED", "true")
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "k")
+    get_settings.cache_clear()
+    call_suppression.reset()
+    try:
+        review = await _reviewed(clients)
+        async with session_maker() as db:
+            (await db.execute(select(CallRecord))).scalar_one().endpoint_id = "apollo.people.search"
+            db.add(PeopleSuppression(kind="email", digest=rules.digest(b"k", "email", "jane@acme.com"),
+                                     note="test"))
+            await db.commit()
+        await call_suppression.warm()
+        await _key((1, json.dumps({"people": [{"email": "jane@acme.com"}]}).encode(), "db"))
+        assert (await review_answers.answer_of(review)).state == "absent"
+    finally:
+        call_suppression.reset()
+        get_settings.cache_clear()

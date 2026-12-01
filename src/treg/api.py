@@ -819,7 +819,7 @@ async def get_call_result(
     if not found["stored"]:
         out["note"] = ("hash-only: the provider's licence or the size cap did not allow keeping "
                        "the bytes")
-    elif (reason := call_suppression.withheld(
+    elif (reason := await call_suppression.withheld(
             call_suppression.endpoint_for(row.endpoint_id), _stored_request_parts(found.get("request")),
             (found.get("response") or {}).get("body_text") or "",
             path=urllib.parse.urlsplit((found.get("request") or {}).get("url") or "").path)) is not None:

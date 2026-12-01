@@ -116,6 +116,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "opted_out": ("caller", "treg_policy"),
     # The opt-out list could not be read on this worker yet: people endpoints refuse, not charged.
     "suppression_unavailable": ("treg", "treg_capacity"),
+    # A request body on a checked endpoint over `suppression_request_max_bytes`: refused unscanned.
+    "suppression_body_too_large": ("caller", "caller_input"),
 }
 
 

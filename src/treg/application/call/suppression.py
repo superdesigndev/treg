@@ -2,16 +2,17 @@
 
 Each worker keeps the suppressed digests in memory and reloads them in the background every
 `suppression_refresh_s`, so a call never reads the database for them and holds no connection for
-them. A worker reads the list once before it serves; a failed reload keeps the last list. A worker
-that has never loaded it refuses people endpoints until it has (fail closed), and so does one with
-the feature on but no key. Every other endpoint is untouched.
+them. A worker reads the list once before it serves; a failed reload keeps the last list, for up to
+three intervals. A worker that has never loaded it, or whose list is older than that, refuses people
+endpoints until a reload lands (fail closed), and so does one with the feature on but no key. Every
+other endpoint is untouched.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
-from urllib.parse import unquote
+from urllib.parse import unquote, unquote_plus
 
 from sqlalchemy import select
 
@@ -24,6 +25,7 @@ from .evidence import _decompress_for_scan
 from .types import CallFailure
 
 READ_TIMEOUT_S = 2.0
+INLINE_SCAN_MAX = 64 * 1024  # bytes scanned on the event loop; a larger scan runs in a thread
 _clock = time.monotonic
 log = logging.getLogger("treg.suppression")
 
@@ -36,6 +38,11 @@ UNSCANNABLE = {
     "error": "suppression_unavailable",
     "message": "treg could not read this answer to check its opt-out list; not charged.",
 }
+TOO_LARGE = {
+    "error": "suppression_body_too_large",
+    "message": ("This request is too large for treg to check against its opt-out list; "
+                "send fewer people per call. Not charged."),
+}
 UNAVAILABLE = {
     "error": "suppression_unavailable",
     "message": "treg cannot check its opt-out list right now; not charged, try again shortly.",
@@ -46,6 +53,7 @@ class _List:
     def __init__(self) -> None:
         self.digests: frozenset[tuple[str, str]] = frozenset()
         self.loaded = False
+        self.loaded_at = 0.0
         self.next_refresh = 0.0
         self.task: asyncio.Task | None = None
 
@@ -57,7 +65,7 @@ class _List:
             log.warning("suppression list refresh failed", exc_info=True)
             return
         self.digests = frozenset((kind, digest) for kind, digest in rows)
-        self.loaded = True
+        self.loaded, self.loaded_at = True, _clock()
 
     def current(self) -> tuple[bool, frozenset[tuple[str, str]]]:
         """(loaded, digests), at once; a stale list starts one background reload."""
@@ -93,8 +101,24 @@ async def warm() -> None:
     await _list.refresh()
 
 
+async def keep_fresh() -> None:
+    """Reload the list every interval whether or not people calls arrive, so a new row is live
+    within one interval on every worker. Runs for the life of the process."""
+    while True:
+        await asyncio.sleep(get_settings().suppression_refresh_s)
+        _list.next_refresh = _clock() + get_settings().suppression_refresh_s
+        await _list.refresh()
+
+
+def _too_old() -> bool:
+    """A list no reload has replaced for three intervals: new rows may be missing, so fail closed."""
+    return _clock() - _list.loaded_at > 3 * get_settings().suppression_refresh_s + READ_TIMEOUT_S
+
+
 def reset() -> None:
-    global _list
+    global _list, _POLLS
+    _FIELDS.clear()
+    _POLLS = (None, frozenset())
     if _list.task is not None and not _list.task.done():
         try:
             _list.task.cancel()
@@ -106,11 +130,11 @@ def reset() -> None:
 def _state(endpoint: dict | None) -> tuple[bytes, frozenset[tuple[str, str]]] | None:
     """The key and digests to check this endpoint against, None when nothing is to be checked.
     Raises when the endpoint must be checked but cannot be."""
-    if not enabled() or endpoint is None or not rules.applies(endpoint):
+    if not enabled() or endpoint is None or not _checked(endpoint):
         return None
     loaded, digests = _list.current()
     k = key()
-    if k is None or not loaded:
+    if k is None or not loaded or _too_old():
         raise CallFailure("suppression_unavailable", status_code=503, detail=UNAVAILABLE,
                           retry_after_s=5)
     return (k, digests) if digests else None
@@ -121,6 +145,18 @@ def _decode(data: bytes | str) -> str:
 
 
 _FIELDS: dict[str, frozenset[str]] = {}
+_POLLS: tuple[object, frozenset[str]] = (None, frozenset())
+
+
+def _checked(endpoint: dict) -> bool:
+    """`rules.applies`, plus the poll endpoints that collect a checked endpoint's async result."""
+    global _POLLS
+    if rules.applies(endpoint):
+        return True
+    catalog = catalog_store.load()
+    if _POLLS[0] is not catalog:
+        _POLLS = (catalog, rules.poll_endpoints(catalog.by_id.values()))
+    return endpoint.get("id") in _POLLS[1]
 
 
 def _linkedin_fields(endpoint: dict | None) -> frozenset[str]:
@@ -132,18 +168,82 @@ def _linkedin_fields(endpoint: dict | None) -> frozenset[str]:
     return names
 
 
-def check_request(endpoint: dict | None, *parts: bytes | str, path: str = "") -> None:
+def _decoded(text: str) -> tuple[str, ...]:
+    """`text`, and its form-decoded reading when it has escapes: a form body or query carries
+    `jane%40acme.com`. Both are read, since a literal `+` turns into a space once decoded."""
+    return (text, unquote_plus(text)) if "%" in text or "+" in text else (text,)
+
+
+def _readings(part: bytes | str) -> tuple[str, ...]:
+    """Every way a provider may read one request part: gzip or zlib bytes opened, UTF-16 or UTF-32
+    text (a NUL byte gives it away) decoded, and each reading form-decoded too."""
+    if isinstance(part, str):
+        return _decoded(part)
+    if (opened := _sniffed(part)) is not None:
+        part = opened
+    texts = [part.decode("utf-8", errors="replace")]
+    if b"\x00" in part:
+        texts += [part.decode(codec, errors="replace")
+                  for codec in ("utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be")]
+    return tuple(r for t in texts for r in _decoded(t))
+
+
+def _request_names_someone(k: bytes, digests: frozenset[tuple[str, str]], fields: frozenset[str],
+                           path: str, parts: tuple[bytes | str, ...]) -> bool:
+    if path and rules.blocked_path(unquote(path), k, digests):
+        return True
+    return any(rules.blocked(t, k, digests) or rules.blocked_fields(t, fields, k, digests)
+               for p in parts if p for t in _readings(p))
+
+
+def _answer_names_someone(k: bytes, digests: frozenset[tuple[str, str]], body: bytes | str,
+                          content_encoding: str) -> bool:
+    if isinstance(body, bytes) and not content_encoding and (sniffed := _sniffed(body)) is not None:
+        body = sniffed  # a stored replay keeps compressed bytes without their header
+    elif isinstance(body, bytes) and content_encoding:
+        decoded = _decompress_for_scan(body, content_encoding)
+        if decoded is None:
+            raise CallFailure("suppression_unavailable", status_code=503, detail=UNSCANNABLE)
+        body = decoded
+    return rules.blocked(_decode(body), k, digests, kinds=rules.ANSWER_KINDS)
+
+
+async def _scan(work, *args, compressed: bool = False) -> bool:
+    """Run one scan; a large or compressed one goes to a thread so the worker keeps serving other
+    calls (a small compressed answer can open up to the scan bound)."""
+    size = sum(len(a) for a in args if isinstance(a, (bytes, str))) + sum(
+        len(p) for a in args if isinstance(a, tuple) for p in a if p)
+    if size <= INLINE_SCAN_MAX and not compressed:
+        return work(*args)
+    return await asyncio.to_thread(work, *args)
+
+
+def declared_too_large(content_length: str | None) -> bool:
+    """Whether a declared `Content-Length` is over the scan limit, so the body need not be read."""
+    try:
+        return int(content_length or 0) > get_settings().suppression_request_max_bytes
+    except ValueError:
+        return False
+
+
+def check_request_size(endpoint: dict | None, body: bytes | str, declared_too_large: bool = False) -> None:
+    """Refuse a request body too large to scan on an endpoint that is checked. Read before the
+    list, so a call is refused the same way whether the list is empty or not."""
+    if watches(endpoint) and (declared_too_large or (
+            body and len(body) > get_settings().suppression_request_max_bytes)):
+        raise CallFailure("suppression_body_too_large", status_code=413, detail=TOO_LARGE)
+
+
+async def check_request(endpoint: dict | None, *parts: bytes | str, path: str = "") -> None:
     """Refuse a call whose request names a suppressed person (email, phone or LinkedIn profile).
     `path` is the target as the caller wrote it; each segment may be a profile slug."""
     state = _state(endpoint)
     if state is None:
         return
     k, digests = state
-    if path and rules.blocked_path(unquote(path), k, digests):
-        raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
-    fields = _linkedin_fields(endpoint)
-    if any(rules.blocked(_decode(p), k, digests) or rules.blocked_fields(_decode(p), fields, k, digests)
-           for p in parts if p):
+    compressed = any(isinstance(p, bytes) and p[:2] == b"\x1f\x8b" for p in parts)
+    if await _scan(_request_names_someone, k, digests, _linkedin_fields(endpoint), path, parts,
+                   compressed=compressed):
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 
 
@@ -157,21 +257,16 @@ def _sniffed(body: bytes) -> bytes | None:
     return None
 
 
-def check_answer(endpoint: dict | None, body: bytes | str, content_encoding: str = "") -> None:
+async def check_answer(endpoint: dict | None, body: bytes | str, content_encoding: str = "") -> None:
     """Refuse an answer that carries a suppressed person's email or phone. A compressed answer is
     searched decoded; one that cannot be decoded whole within the scan bound is refused too."""
     state = _state(endpoint)
     if state is None or not body:
         return
     k, digests = state
-    if isinstance(body, bytes) and not content_encoding and (sniffed := _sniffed(body)) is not None:
-        body = sniffed  # a stored replay keeps compressed bytes without their header
-    elif isinstance(body, bytes) and content_encoding:
-        decoded = _decompress_for_scan(body, content_encoding)
-        if decoded is None:
-            raise CallFailure("suppression_unavailable", status_code=503, detail=UNSCANNABLE)
-        body = decoded
-    if rules.blocked(_decode(body), k, digests, kinds=rules.ANSWER_KINDS):
+    compressed = bool(content_encoding) or (isinstance(body, bytes) and (
+        body[:2] == b"\x1f\x8b" or body[:1] == b"\x78"))
+    if await _scan(_answer_names_someone, k, digests, body, content_encoding, compressed=compressed):
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 
 
@@ -182,21 +277,25 @@ PEOPLE = {"id": "", "domain": "people"}
 def watches_replay(endpoint: dict | None) -> bool:
     """A replayed answer is checked unless its target is a catalog endpoint that cannot name a
     person: a hub tool's or a team tool's stored answer may carry what its steps returned."""
-    return enabled() and (endpoint is None or rules.applies(endpoint))
+    return enabled() and (endpoint is None or _checked(endpoint))
 
 
 def watches(endpoint: dict | None) -> bool:
     """Whether calls to this endpoint are checked at all (feature on, endpoint can name a person)."""
-    return enabled() and endpoint is not None and rules.applies(endpoint)
+    return enabled() and endpoint is not None and _checked(endpoint)
 
 
-def withheld(endpoint: dict | None, request_parts: tuple[str, ...], answer_text: str,
-             path: str = "") -> str | None:
+async def withheld(endpoint: dict | None, request_parts: tuple[str, ...], answer_text: str,
+                   path: str = "") -> str | None:
     """Why a stored call's request and answer must not be shown again, or None: one names a person
-    on the list, or the list cannot be read on a checked endpoint (fail closed)."""
+    on the list, or the list cannot be read on a checked endpoint (fail closed). A team or hub
+    tool's call (no catalog row) is checked like a replay of it."""
+    if not watches_replay(endpoint):
+        return None
+    endpoint = endpoint or PEOPLE
     try:
-        check_request(endpoint, *request_parts, path=path)
-        check_answer(endpoint, answer_text)
+        await check_request(endpoint, *request_parts, path=path)
+        await check_answer(endpoint, answer_text)
     except CallFailure as exc:
         return ("withheld: this person asked treg not to return their contact details"
                 if exc.kind == "opted_out" else "withheld: treg cannot check its opt-out list right now")

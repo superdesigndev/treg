@@ -293,6 +293,8 @@ class Settings(BaseSettings):
     suppression_enabled: bool = False
     suppression_key: str = ""
     suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    # The largest request body a checked endpoint accepts; a larger one is refused, not scanned.
+    suppression_request_max_bytes: int = Field(default=1_048_576, ge=65_536, le=8_388_608)
 
     @model_validator(mode="after")
     def _route_rules_configuration(self):

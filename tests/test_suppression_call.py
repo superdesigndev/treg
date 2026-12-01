@@ -14,7 +14,7 @@ from treg.config import get_settings
 from treg.domain import suppression as rules
 from treg.infra.db import session_maker
 from treg.models import PeopleSuppression
-from test_marketplace_call import _balance, _dropleads_response
+from test_marketplace_call import _balance, _dropleads_response, platform_on  # noqa: F401
 
 KEY = "test-suppression-key"
 PHONE = "+1 555 555 0100"
@@ -357,3 +357,191 @@ async def test_a_compressed_replay_is_read_decoded(clients, monkeypatch, forager
         await _block("phone", PHONE)
         again = await clients.post("/call/forager.people.phone.find", json={"person_id": 7}, headers=key)
     assert again.status_code == 451, again.text
+
+
+async def test_a_form_encoded_email_is_matched(clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    seen = []
+
+    def upstream(request):
+        seen.append(request.content)
+        return _vendor_answer([])
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.post("/call/forager.people.phone.find", content=b"person_id=7&email=jane.doe%40acme.com",
+                               headers={"content-type": "application/x-www-form-urlencoded"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_a_body_too_large_to_check_is_refused_unscanned_and_not_charged(
+        clients, monkeypatch, forager, suppression_on):
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", "65536")
+    get_settings.cache_clear()
+    before = await _balance(clients)
+    response, seen = await _call(clients, monkeypatch, {"person_id": 7, "pad": "x" * 70_000}, [])
+    assert response.status_code == 413, response.text
+    assert response.json()["detail"]["error"] == "suppression_body_too_large"
+    assert seen == []
+    assert await _balance(clients) == before
+
+
+async def test_a_large_answer_is_scanned_off_the_event_loop(
+        clients, monkeypatch, forager, suppression_on):
+    import asyncio
+    await _block("phone", PHONE)
+    threaded = []
+    real = asyncio.to_thread
+
+    async def to_thread(fn, *args, **kwargs):
+        threaded.append(getattr(fn, "__name__", ""))
+        return await real(fn, *args, **kwargs)
+
+    monkeypatch.setattr(call_suppression.asyncio, "to_thread", to_thread)
+    before = await _balance(clients)
+    numbers = [f"+1555555{i:04d}" for i in range(200, 8000)] + ["+15555550100"]
+    response, _ = await _call(clients, monkeypatch, {"person_id": 7}, numbers)
+    assert response.status_code == 451, response.text
+    assert "_answer_names_someone" in threaded
+    assert await _balance(clients) == before
+
+
+async def test_an_overflow_answer_is_checked_like_a_direct_one(clients, monkeypatch, suppression_on):
+    from test_capacity_overflow import (APOLLO_EP, APOLLO_PATH, _holds, _orthogonal, _route)
+    from test_capacity_overflow_routes import APOLLO_OUT_OF_CREDITS
+    from test_marketplace_call import _fake_relay
+    from treg.application.call import overflow as O
+    from treg.application.call import service as call_service
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apollo")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APOLLO", "PLATFORM-APOLLO")
+    monkeypatch.setenv("TREG_OVERFLOW_MODE", "on")
+    monkeypatch.setenv("TREG_OVERFLOW_KEY_ORTHOGONAL", "ORTH-KEY")
+    get_settings.cache_clear()
+    await _block("email", EMAIL)
+    await _route(endpoint_id=APOLLO_EP, provider="apollo", method="POST", path=APOLLO_PATH,
+                 price_micro=10_000, ratio=0.38)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(422, APOLLO_OUT_OF_CREDITS))
+    person = {"person": {"id": "p1", "email": "Jane.Doe@acme.com"}}
+    envelope = {"success": True, "data": person, "priceCents": 1.0, "requestId": "run_a",
+                "billing": {"chargedPriceCents": 1.0}}
+    seen = []
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, envelope)], seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{APOLLO_EP}", json={"name": "Jane Doe", "domain": "acme.com"})
+    assert r.status_code == 451, r.text
+    assert "Jane.Doe" not in r.text  # the answer never reaches the caller
+    assert len(seen) == 1
+    assert await _balance(clients) == before
+    assert await _holds() == []
+
+
+async def test_a_free_answer_that_would_stream_is_read_and_checked(
+        clients, monkeypatch, platform_on, suppression_on):
+    """A free list streams to the caller unread; on a checked endpoint it is read whole first."""
+    from test_marketplace_call import EP, _fake_relay
+    from treg.application.call import resolve
+    from treg.application.call import service as call_service
+    monkeypatch.setattr(resolve.MarketplaceCall, "streamable_free_result", property(lambda self: True))
+    monkeypatch.setattr(call_suppression.rules, "applies", lambda ep: ep.get("id") == EP)
+    await _block("email", EMAIL)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"contacts": [{"email": "jane.doe@acme.com"}]}'))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 451, r.text
+    assert "jane.doe" not in r.text
+
+
+def test_a_vendor_path_replay_resolves_to_its_catalog_row(monkeypatch):
+    """A replay of `<provider>/<path>` is checked by its own row, not as an unknown target."""
+    from types import SimpleNamespace
+    from test_marketplace_call import EP, EP_PATH
+    from treg.application.call import service as call_service
+    from treg.application.call.resolve import QueryValues
+    request = SimpleNamespace(method="GET", query_params=QueryValues([("aweme_id", "7")]))
+    assert call_service._replay_endpoint(EP, request)["id"] == EP
+    assert call_service._replay_endpoint("tikhub" + EP_PATH, request)["id"] == EP
+    assert call_service._replay_endpoint("my-team-tool/x", request) is None
+
+
+async def test_a_list_no_reload_has_replaced_for_three_intervals_fails_closed(
+        clients, monkeypatch, forager, suppression_on):
+    await _block("phone", PHONE)
+    now = [call_suppression._clock()]
+    monkeypatch.setattr(call_suppression, "_clock", lambda: now[0])
+
+    async def broken_refresh():
+        return None  # every reload fails; the last list stays
+
+    monkeypatch.setattr(call_suppression._list, "refresh", broken_refresh)
+    response, _ = await _call(clients, monkeypatch, {"person_id": 8}, ["+15555550199"])
+    assert response.status_code == 200, response.text
+    now[0] += 3 * get_settings().suppression_refresh_s + 10
+    response, seen = await _call(clients, monkeypatch, {"person_id": 8}, ["+15555550199"])
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"]["error"] == "suppression_unavailable"
+    assert seen == []
+
+
+async def test_the_list_reloads_on_a_timer_without_people_calls(monkeypatch, suppression_on):
+    import asyncio
+    monkeypatch.setenv("TREG_SUPPRESSION_REFRESH_S", "5")
+    get_settings.cache_clear()
+    reloads = []
+
+    async def refresh():
+        reloads.append(1)
+
+    real_sleep = asyncio.sleep
+    monkeypatch.setattr(call_suppression._list, "refresh", refresh)
+    monkeypatch.setattr(call_suppression.asyncio, "sleep", lambda s: real_sleep(0))
+    task = asyncio.create_task(call_suppression.keep_fresh())
+    for _ in range(20):
+        await real_sleep(0)
+    task.cancel()
+    assert len(reloads) >= 2
+
+
+async def test_an_oversized_declared_body_is_refused_before_it_is_read(
+        clients, monkeypatch, forager, suppression_on):
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", "65536")
+    get_settings.cache_clear()
+    sizes = []
+    real = call_suppression.check_request_size
+
+    def watch(endpoint, body, declared=False):
+        sizes.append(len(body))
+        return real(endpoint, body, declared)
+
+    monkeypatch.setattr(call_suppression, "check_request_size", watch)
+    response, seen = await _call(clients, monkeypatch, {"person_id": 7, "pad": "x" * 70_000}, [])
+    assert response.status_code == 413, response.text
+    assert sizes == [0]  # refused from Content-Length; the body was never buffered
+    assert seen == []
+
+
+@pytest.mark.parametrize("encode", ["gzip", "utf-16", "utf-16-be"])
+async def test_a_request_body_in_another_encoding_is_read(clients, monkeypatch, forager, suppression_on, encode):
+    import gzip
+    await _block("email", EMAIL)
+    raw = json.dumps({"person_id": 7, "email": EMAIL})
+    content = gzip.compress(raw.encode()) if encode == "gzip" else raw.encode(encode)
+    seen = []
+
+    def upstream(request):
+        seen.append(1)
+        return _vendor_answer([])
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.post("/call/forager.people.phone.find", content=content,
+                               headers={"content-type": "application/json"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_a_team_tool_s_stored_result_is_withheld_like_its_replay(clients, suppression_on):
+    await _block("email", EMAIL)
+    answer = json.dumps({"lead": {"email": EMAIL}})
+    assert (await call_suppression.withheld(None, (), answer)).startswith("withheld: this person")
+    serp = {"id": "dataforseo.serp.google", "capability": "serp.google"}
+    assert await call_suppression.withheld(serp, (), answer) is None

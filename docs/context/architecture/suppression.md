@@ -10,6 +10,8 @@ sources:
   - src/treg/application/call/service.py
   - src/treg/application/call/route.py
   - src/treg/application/call/types.py
+  - src/treg/application/call/overflow.py
+  - src/treg/application/review_answers.py
   - src/treg/models.py
   - src/treg/config.py
   - src/treg/bootstrap.py
@@ -48,37 +50,52 @@ no field.
 ## On the call path
 
 Each worker holds the digests in memory (`application/call/suppression.py`). A background task
-reloads them every `TREG_SUPPRESSION_REFRESH_S` (60 s) with one short read, so a call never reads
-the database for them and holds no connection for them; a new row is live everywhere within one
-interval. A worker reads the list once before it serves. A failed reload keeps the last list.
+reloads them every `TREG_SUPPRESSION_REFRESH_S` (60 s) with one short read, people calls or not,
+so a call never reads the database for them and holds no connection for them; a new row is live
+everywhere within one interval. A worker reads the list once before it serves. A failed reload
+keeps the last list for up to three intervals; past that the worker fails closed (below).
 
-Only endpoints that can name a person are checked (`domain.suppression.applies`: a `people.*`
-capability, a `.people.` id, `domain: people`, a few company-contact capabilities, or a contact,
-lead or creator-enrichment endpoint named in its id or capability), and
+Only endpoints that can name a person are checked (`domain.suppression.applies`: a `people.*`,
+`linkedin.profile.*` or company-followers capability, a `.people.` id, a `people`, `contacts`,
+`person` or `lead` domain, company contacts and employees, people search, or a contact, lead or
+creator-enrichment endpoint named in its id or capability; plus the poll endpoint that collects a
+checked endpoint's async result), and
 only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
 
 - **Request.** After the caller's body is read and before admission, any hold or a provider trip:
   an email, phone or LinkedIn profile in the query (decoded, and raw, where a literal `+` would
-  otherwise read as a space) or body that is on the list refuses the call
+  otherwise read as a space), body (as sent; form-decoded when it carries `%` escapes; opened
+  when gzip or zlib; decoded as UTF-16 or UTF-32 when it holds NUL bytes) or URL path that is on
+  the list refuses the call
   with 451 `opted_out`. Nothing is sent and nothing is charged. The request is not kept as error
-  evidence.
+  evidence. A body over `TREG_SUPPRESSION_REQUEST_MAX_BYTES` (1 MiB) on a checked endpoint is
+  refused unscanned with 413 `suppression_body_too_large`, whether the list is empty or not; a
+  declared `Content-Length` over it is refused before the body is read.
 - **Answer.** An archive hit is checked as it is read; a live answer is checked as soon as treg
-  has read it whole (every metered answer, and an own-key answer read for the archive), before it
-  is archived, settled or used. An email or phone on the list refuses the whole answer with 451
-  `opted_out`: the hold is released in full, the answer is not archived, and treg bears the
-  provider's cost. An answer is never altered. Contact details only: a public LinkedIn URL in an
-  answer is allowed. A compressed answer (gzip or deflate) is searched decoded, within the same
+  has read it whole (every metered answer, an overflow child's answer, and an own-key answer read
+  for the archive), before it is archived, settled or used. A free answer that would stream to the
+  caller unread is read whole first on a checked endpoint. An email, phone or LinkedIn profile on
+  the list refuses the whole answer with 451 `opted_out`: the hold is released in full, the answer
+  is not archived, and treg bears the provider's cost. An answer is never altered. A compressed answer (gzip or deflate) is searched decoded, within the same
   bound as credential masking; one that cannot be decoded whole is refused with 503.
 - **Idempotent replays** are checked like a live call before the stored answer is returned: the
   request, and the stored answer, unless the target is a catalog endpoint that cannot name a
   person (a hub or team tool's stored answer may carry what its steps returned).
 - **Stored results.** `GET /calls/{id}/result` (and MCP's `call_result`, which reads it) withholds
-  the stored request and answer of a checked endpoint when either names a person on the list, or
-  when the list cannot be read, and says so in `note`; the call's other fields stay.
+  the stored request and answer of a checked endpoint, or of a team or hub tool, when either names
+  a person on the list, or when the list cannot be read, and says so in `note`; the call's other
+  fields stay. The review judge (`application/review_answers.py`), a model outside treg, never
+  reads such an answer.
 - **Routed calls** stop at the first `opted_out` child; no other provider is asked about the person.
-- **Fail closed.** With the feature on, a worker that has not read the list yet, or has no key,
-  refuses checked endpoints with 503 `suppression_unavailable`, not charged. Other endpoints are
+- **Fail closed.** With the feature on, a worker that has not read the list yet, whose list no
+  reload has replaced for three intervals, or that has no key, refuses checked endpoints with 503 `suppression_unavailable`, not charged. Other endpoints are
   untouched.
+
+**Cost.** Every pattern runs in linear time on any input: a caller writes the request, so no shape
+of text may hold a worker (`tests/test_suppression_domain.py` times each against hostile 1 MB
+inputs). A scan over 64 KiB, or of a compressed body, runs in a thread so the event loop keeps
+serving other calls (Python's regex holds the GIL, so the loop slows during a large scan rather
+than stopping); a request scan in a thread holds no database connection.
 
 An own-key answer that streams to the caller unread (one too large for the archive's buffer, or
 on an endpoint the archive does not record) is covered by the request check only.
@@ -95,6 +112,10 @@ A change reaches every worker within one refresh interval.
 
 ## Not yet
 
-Removing one person's row from a list answer instead of refusing it, and a public opt-out page.
+Removing one person's row from a list answer instead of refusing it (today a search whose answer
+names one person on the list is refused whole), and a public opt-out page. An answer refused after
+the provider was paid is not remembered, so the same request costs treg again each time; the
+async worker (`application/asynctasks.py`) settles a finished job before its poll is checked.
+Replacing `TREG_SUPPRESSION_KEY` silently empties the list (rows keep the old key's digests).
 Erasing what the archive already holds is separate (the archive's erasure tools); suppression
 only stops it being served.
