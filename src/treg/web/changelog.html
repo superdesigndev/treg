@@ -1,0 +1,1190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>treg.to Changelog — Releases, Routing &amp; Vendors</title>
+<meta name="description" content="Weekly treg.to changelog: platform releases, own-key API fallback, MCP upgrades, routing headers, new and updated vendors, and Claude Code playbooks."/>
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"/>
+<meta name="is-agentic-site-type" content="content"/>
+<link rel="canonical" href="{BASE}/changelog"/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+<link rel="alternate" type="text/markdown" href="{BASE}/changelog.md" title="treg.to Changelog (Markdown)"/>
+<link rel="alternate" type="application/atom+xml" href="{BASE}/changelog.xml" title="treg.to Changelog (Atom Feed)"/>
+<link rel="alternate" type="application/feed+json" href="{BASE}/changelog.json" title="treg.to Changelog (JSON Feed 1.1)"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="treg"/>
+<meta property="og:title" content="treg.to Changelog — Releases, Routing &amp; Vendors"/>
+<meta property="og:description" content="Weekly treg.to changelog: platform releases, own-key API fallback, MCP upgrades, routing headers, new and updated vendors, and Claude Code playbooks."/>
+<meta property="og:url" content="{BASE}/changelog"/>
+<meta property="og:image" content="{BASE}/media/og/changelog.jpg"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:type" content="image/jpeg"/>
+<meta property="og:image:alt" content="What shipped in treg.to — Own-key fallback, ad-audience hashing, 18 vendor upgrades, and 3 Claude Code playbooks."/>
+<meta property="article:modified_time" content="2026-12-01T08:38:27Z"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:site" content="@treg_ai"/>
+<meta name="twitter:title" content="treg.to Changelog — Releases, Routing &amp; Vendors"/>
+<meta name="twitter:description" content="210 PRs in 7 days: automatic own-key fallback, one-header ad hashing, Upcell &amp; ContactOut Hashed, 16 updated vendors, and 3 live playbooks."/>
+<meta name="twitter:image" content="{BASE}/media/og/changelog.jpg"/>
+<meta name="twitter:image:alt" content="What shipped in treg.to — Own-key fallback, ad-audience hashing, 18 vendor upgrades, and 3 Claude Code playbooks."/>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebPage",
+      "@id": "{BASE}/changelog#webpage",
+      "url": "{BASE}/changelog",
+      "name": "treg.to Changelog — Releases, Routing & Vendors",
+      "description": "Weekly treg.to changelog covering platform releases, automatic own-key fallback, MCP upgrades, routing headers, new and updated API vendors, and playbooks.",
+      "inLanguage": "en",
+      "datePublished": "2026-11-24",
+      "dateModified": "2026-12-01",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "treg",
+        "url": "{BASE}/"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "treg.to",
+        "url": "{BASE}/"
+      },
+      "about": [
+        "treg.to changelog",
+        "agent tool router",
+        "own-key API fallback",
+        "MCP catalog routing",
+        "ad-audience email hashing"
+      ],
+      "mainEntity": {
+        "@id": "{BASE}/changelog#software"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "{BASE}/changelog#breadcrumb",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": "{BASE}/"},
+        {"@type": "ListItem", "position": 2, "name": "Changelog", "item": "{BASE}/changelog"}
+      ]
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "{BASE}/changelog#software",
+      "name": "treg",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Any",
+      "url": "{BASE}/",
+      "softwareVersion": "0.33.0",
+      "dateModified": "2026-12-01",
+      "releaseNotes": "{BASE}/changelog",
+      "description": "OpenRouter for agent tools: one connection to 4,200+ catalog tools across 140+ providers and a team's own connected APIs, OAuth accounts, CLIs, and skills."
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "{BASE}/changelog#faq",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What shipped in treg.to during the week of Nov 24 to Dec 1, 2026?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "210 pull requests merged across releases 0.32.0, 0.33.0, and main: automatic own-key fallback to treg's key (#2176), one-header ad-audience email hashing via X-Treg-Route-Ad-Hashes: true (#1980), MCP-native catalog_get and max_cost_usd spend caps (#1946), strict routed list filtering (#2104), 2 new vendors (Upcell and ContactOut Hashed Emails), 17 new catalog endpoints, 48 updated vendor definitions, OpenClaw and Claude plugin packages, and three live web playbooks (/follower-analysis, /ai-seo, /ai-ads)."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does automatic own-key fallback work in treg?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "When a team's own connected provider key fails a catalog call with 401, 402, 403, 429, or an out-of-credit hold, treg automatically retries the request once on treg's platform key as a metered child call and relays the answer unaltered. Responses disclose the fallback via X-Treg-Served-Via: own-key-fallback, X-Treg-Own-Key-Status, and X-Treg-Fallback-Call-Id. Teams can disable it via PATCH /orgs/{id}/settings with own_key_fallback: false."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which new and updated API vendors shipped in treg this week?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Two new vendors joined the catalog: Upcell (mobile phone lookups at $0.10/hit) and ContactOut Hashed Emails (SHA-256 personal email hashes at $0.02/result). Major vendor updates include GetLeads.io (+8 tools, 300 req/min), Crawl4AI (14 newly routed endpoints), ContactOut (bulk email verify and bulk contact jobs), Aviato and Moltsets (ad-audience hashing), Tomba (company phone lookup), Cloro (Bing organic SERP), MapsData (9 live-verified endpoints), TinyFish ($0.99 per 1,000 calls), Filtrat and MillionPhones (raised rate limits), and OpenRouter (Jev 1.14)."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How can AI agents read the treg changelog programmatically?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Send Accept: text/markdown to /changelog for direct Markdown content negotiation (Vary: Accept), fetch /changelog.md for raw Keep-a-Changelog Markdown, fetch /changelog.json for structured JSON Feed 1.1 metadata, or subscribe to /changelog.xml for Atom 1.0 updates."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+<link rel="preload" as="font" type="font/woff2" href="/fonts/geist-pixel-400.woff2" crossorigin/>
+<link rel="preload" as="font" type="font/woff2" href="/fonts/dm-mono-400.woff2" crossorigin/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;650;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/usecase.css"/>
+<style>
+  @font-face{font-family:'Geist Pixel';src:url('/fonts/geist-pixel-400.woff2') format('woff2');font-weight:400;font-display:swap}
+  @font-face{font-family:'DM Mono';src:url('/fonts/dm-mono-400.woff2') format('woff2');font-weight:400;font-display:swap}
+  @font-face{font-family:'DM Mono';src:url('/fonts/dm-mono-500.woff2') format('woff2');font-weight:500;font-display:swap}
+
+  /* Clean flat header matching treg.to homepage (no floating heavy pill shadow) */
+  .navwrap{
+    position:sticky;top:0;left:auto;right:auto;padding:0;z-index:40;
+    background:rgba(244,244,241,.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    border-bottom:1px solid rgba(0,0,0,.055);
+  }
+  .nav{
+    max-width:1120px;margin:0 auto;padding:12px 28px;
+    background:transparent;border:0;border-radius:0;box-shadow:none;
+    backdrop-filter:none;-webkit-backdrop-filter:none;
+  }
+
+  /* Subtle top ASCII texture + clean luminous treg.to mint halo */
+  .ascii-bg{
+    position:fixed;inset:0 0 auto 0;height:440px;z-index:0;pointer-events:none;
+    background:url('/media/ascii-background.jpg') center top / cover no-repeat;
+    opacity:.11;
+    -webkit-mask-image:linear-gradient(#000 10%,transparent 82%);
+    mask-image:linear-gradient(#000 10%,transparent 82%);
+  }
+  .hero-glow{
+    position:absolute;inset:0 0 auto 0;height:560px;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(ellipse 60% 52% at 50% 34%, rgba(16,185,129,.115), rgba(17,132,83,.04) 48%, transparent 74%);
+  }
+  .cl-shell{position:relative;z-index:1;max-width:100vw;overflow-x:clip}
+
+  /* Signature centered treg.to hero */
+  .cl-hero{
+    position:relative;z-index:1;
+    padding:48px 28px 0;max-width:1060px;margin:0 auto;text-align:center;
+  }
+  .cl-hero .kicker{
+    display:inline-flex;align-items:center;gap:8px;max-width:100%;white-space:normal;
+    text-align:center;line-height:1.4;
+    background:#fff;border:1px solid rgba(0,0,0,.08);box-shadow:0 1px 2px rgba(0,0,0,.025);
+  }
+  .cl-hero h1{
+    text-align:center;margin:16px auto 0;
+    font-size:clamp(38px,5vw,58px);line-height:1.04;letter-spacing:-.02em;
+  }
+  .cl-hero .lede{
+    text-align:center;margin:12px auto 0;max-width:520px;text-wrap:balance;
+    font-size:15.5px;line-height:1.55;color:var(--muted);
+  }
+
+  /* Compact signature treg.to obsidian Agent Watch Dock (matches treg.to/ .givebox height) */
+  .cl-givebox{
+    max-width:800px;margin:24px auto 0;text-align:left;
+    background:#0a0a0a;color:#f5f5f2;border-radius:18px;padding:10px;
+    box-shadow:0 12px 26px -18px rgba(0,0,0,.22),0 1px 4px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.07);
+  }
+  .cl-gb-head{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    padding:3px 8px 9px;
+  }
+  .cl-gb-title{
+    display:inline-flex;align-items:center;gap:9px;flex-wrap:wrap;
+    font-family:var(--sans);font-size:13px;font-weight:600;color:#fff;letter-spacing:-.01em;
+  }
+  .cl-agicons{display:inline-flex;align-items:center;gap:6px}
+  .cl-agicons img{
+    width:17px;height:17px;display:block;border-radius:3px;
+    opacity:.94;transition:transform .15s var(--ease-out),opacity .15s;
+  }
+  .cl-agicons img.inv{filter:brightness(0) invert(1);opacity:.86;width:15px;height:15px}
+  .cl-agicons img:hover{transform:translateY(-1px);opacity:1}
+  .cl-gb-actions{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .cl-mode-seg{
+    display:inline-flex;background:rgba(255,255,255,.08);padding:2px;border-radius:999px;gap:2px;
+  }
+  .cl-mode-btn{
+    appearance:none;border:0;background:transparent;color:#a1a19b;cursor:pointer;
+    font-family:var(--mono);font-size:11px;padding:4px 10px;border-radius:999px;
+    transition:background .15s,color .15s;
+  }
+  .cl-mode-btn:hover{color:#fff}
+  .cl-mode-btn.active{background:#262626;color:#fff;font-weight:500}
+  .cl-gb-well{
+    display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:center;
+    background:#151515;border:1px solid rgba(255,255,255,.08);border-radius:12px;
+    padding:10px 10px 10px 14px;
+  }
+  .cl-gb-ps{
+    font-family:var(--mono);font-size:13px;line-height:1.4;color:#7fdcae;
+    user-select:none;font-weight:500;
+  }
+  .cl-gb-oneliner{
+    font-family:var(--mono);font-size:12.5px;line-height:1.45;color:#ecece7;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .cl-gb-oneliner .hl-url{color:#7fdcae}
+  .cl-gb-oneliner .hl-dim{color:#a8a8a2}
+  .cl-copy-btn{
+    appearance:none;border:0;background:#ffffff;color:#0a0a0a;cursor:pointer;
+    font-family:var(--mono);font-size:11.5px;font-weight:600;padding:7px 14px;border-radius:9px;
+    display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+    transition:background .15s,color .15s,transform .12s;
+  }
+  .cl-copy-btn:hover{background:#e9e9e5}
+  .cl-copy-btn:active{transform:scale(.97)}
+  .cl-copy-btn.copied{background:#118453;color:#fff}
+  .cl-gb-expand{
+    display:none;margin-top:8px;padding:12px 14px;background:#121212;
+    border:1px solid rgba(255,255,255,.07);border-radius:10px;
+  }
+  .cl-gb-expand.open{display:block}
+  .cl-agent-pre{
+    margin:0;font-family:var(--mono);font-size:12px;line-height:1.62;color:#e4e4de;
+    white-space:pre-wrap;word-break:break-word;
+  }
+  .cl-agent-pre .hl-url{color:#7fdcae}
+  .cl-agent-pre .hl-ctx{color:#f3c87e}
+  .cl-gb-foot{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    padding:8px 8px 2px;font-family:var(--mono);font-size:11px;color:#a8a8a2;
+  }
+  .cl-gb-toggle{
+    appearance:none;border:0;background:transparent;padding:0;cursor:pointer;
+    font-family:var(--mono);font-size:11px;color:#b8b8b2;
+    display:inline-flex;align-items:center;gap:5px;transition:color .14s;
+  }
+  .cl-gb-toggle:hover{color:#fff}
+  .cl-gb-links{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .cl-gb-links a{color:#c4c4be;text-decoration:none;transition:color .14s}
+  .cl-gb-links a:hover{color:#7fdcae;text-decoration:none}
+
+  /* Crisp hairline category filter bar */
+  .cl-filters{
+    margin-top:24px;display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;
+    padding-bottom:22px;border-bottom:1px solid var(--line);
+  }
+  .cl-tab{
+    appearance:none;border:1px solid rgba(0,0,0,.08);background:#fff;
+    font-family:var(--sans);font-size:12.5px;font-weight:500;color:var(--muted);
+    padding:6px 13px;border-radius:999px;cursor:pointer;
+    box-shadow:0 1px 2px rgba(0,0,0,.02);
+    transition:background .14s var(--ease),color .14s var(--ease),border-color .14s var(--ease);
+  }
+  .cl-tab:hover{color:var(--ink);border-color:rgba(0,0,0,.18)}
+  .cl-tab.active{background:var(--inverse);color:var(--inverse-ink);border-color:var(--inverse)}
+  .cl-tab .cnt{
+    font-family:var(--mono);font-size:10.5px;margin-left:6px;
+    padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.055);color:var(--muted);
+  }
+  .cl-tab.active .cnt{background:rgba(255,255,255,.16);color:#fff}
+
+  /* Lighter, unobtrusive inline code across prose */
+  .cl-main code{
+    font-family:var(--mono);font-size:.86em;color:var(--ink);
+    background:rgba(0,0,0,.045);border:0;border-radius:4px;padding:1px 4px;margin:0;
+    white-space:nowrap;
+  }
+
+  /* Two-column changelog timeline: sticky left date rail + clean right release column */
+  .cl-main{max-width:1060px;margin:0 auto;padding:8px 28px 92px}
+  .cl-entry{
+    display:grid;grid-template-columns:214px minmax(0,1fr);gap:42px;align-items:start;
+    padding:36px 0;border-bottom:1px solid var(--line);
+  }
+  .cl-entry:last-child{border-bottom:0;padding-bottom:0}
+  .cl-rail{position:sticky;top:76px;align-self:start;display:flex;flex-direction:column;gap:10px}
+  .cl-date{font-family:var(--mono);font-size:13px;font-weight:500;color:var(--ink)}
+  .cl-ver-row{display:flex;align-items:center;gap:5px;flex-wrap:nowrap}
+  .cl-ver{
+    display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:10.5px;
+    color:var(--ink);background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:999px;
+    padding:2px 8px;white-space:nowrap;
+  }
+  .cl-ver .dot{width:5px;height:5px;border-radius:50%;background:var(--green)}
+  .cl-ver.muted{color:var(--muted)}
+  .cl-ver.muted .dot{background:var(--muted2)}
+  .cl-rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--muted2);line-height:1.58}
+  .cl-rail-jumps{margin-top:6px;display:flex;flex-direction:column;gap:5px;padding-top:12px;border-top:1px solid var(--line)}
+  .cl-rail-jumps a{
+    font-size:12.5px;color:var(--muted);text-decoration:none;
+    display:inline-flex;align-items:center;gap:7px;transition:color .14s;
+  }
+  .cl-rail-jumps a::before{
+    content:"";width:5px;height:5px;border-radius:50%;background:transparent;
+    transition:background .15s;flex-shrink:0;
+  }
+  .cl-rail-jumps a:hover{color:var(--ink)}
+  .cl-rail-jumps a.is-active{color:var(--ink);font-weight:550}
+  .cl-rail-jumps a.is-active::before{background:var(--green)}
+
+  .cl-body{min-width:0;display:flex;flex-direction:column;gap:24px}
+  .cl-title-block h2{
+    font-size:25px;font-weight:650;letter-spacing:-.02em;line-height:1.22;
+    margin:0;color:var(--ink);text-wrap:balance;
+  }
+  .cl-title-block p{margin:9px 0 0;color:var(--muted);font-size:15px;line-height:1.58;text-wrap:balance}
+
+  /* Single compact horizontal segmented KPI bar (replaces 4 heavy floating boxes) */
+  .cl-metrics{
+    display:grid;grid-template-columns:repeat(4,1fr);
+    background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;
+    box-shadow:0 1px 2px rgba(0,0,0,.02);overflow:hidden;
+  }
+  .cl-metric{
+    padding:14px 18px;display:flex;flex-direction:column;gap:3px;
+    border-right:1px solid rgba(0,0,0,.065);
+  }
+  .cl-metric:last-child{border-right:0}
+  .cl-metric .num{
+    font-family:var(--display);font-size:26px;line-height:1.05;color:var(--ink);
+    font-variant-numeric:tabular-nums;
+  }
+  .cl-metric .lbl{font-family:var(--mono);font-size:11px;color:var(--muted)}
+
+  /* Interactive fallback trace visual (high-contrast header) */
+  .cl-trace{
+    background:#111110;color:var(--inverse-ink);border-radius:14px;padding:16px 18px;
+    border:1px solid rgba(255,255,255,.07);
+    box-shadow:0 12px 28px -18px rgba(0,0,0,.35);font-family:var(--mono);font-size:12px;
+  }
+  .cl-trace-head{
+    display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;
+    color:#a8a8a3;font-size:11px;padding-bottom:10px;margin-bottom:10px;
+    border-bottom:1px solid rgba(255,255,255,.10);word-break:break-word;
+  }
+  .cl-trace-rows{display:flex;flex-direction:column;gap:8px}
+  .cl-trace-row{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:12px;align-items:center}
+  .cl-t-step{color:#a8a8a3}
+  .cl-t-detail{color:#ecece7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cl-t-stat{padding:2px 8px;border-radius:6px;font-size:11px;font-weight:500}
+  .cl-t-stat.fail{background:rgba(192,54,47,.24);color:#f5aba6}
+  .cl-t-stat.retry{background:rgba(186,102,3,.26);color:#f5ce8a}
+  .cl-t-stat.ok{background:rgba(17,132,83,.28);color:#7fdcae}
+
+  /* Section blocks inside release (override bare section margin from usecase.css) */
+  .cl-body section.cl-sec{margin-top:0;padding-top:0}
+  .cl-sec{display:flex;flex-direction:column;gap:12px;scroll-margin-top:84px}
+  .cl-sec-head{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding-bottom:8px;border-bottom:1px solid var(--line);
+  }
+  .cl-sec-label{
+    font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--muted);display:inline-flex;align-items:center;gap:8px;margin:0;
+  }
+  .cl-sec-label .sdot{width:6px;height:6px;border-radius:50%;background:var(--ink)}
+  .cl-sec-label .sdot.green{background:var(--green)}
+  .cl-sec-label .sdot.teal{background:var(--ink)}
+  .cl-sec-label .sdot.amber{background:var(--ink)}
+  .cl-sec-count{font-family:var(--mono);font-size:11px;color:var(--muted2)}
+
+  /* Crisp hairline ledger surface (matches treg.to monochrome discipline) */
+  .cl-panel{
+    background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;
+    box-shadow:0 1px 2px rgba(0,0,0,.02);overflow:hidden;
+  }
+  .cl-row{
+    display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:14px;align-items:baseline;
+    padding:13px 18px;border-bottom:1px solid var(--line);transition:background .14s;
+  }
+  .cl-row:hover{background:rgba(0,0,0,.014)}
+  .cl-row:last-child{border-bottom:0}
+  .cl-tag{font-family:var(--mono);font-size:11px;color:var(--muted2)}
+  .cl-tag.added{color:var(--green)}
+  .cl-tag.sec{color:var(--muted)}
+  .cl-copy{font-size:14px;color:var(--muted);line-height:1.58}
+  .cl-copy b{color:var(--ink);font-weight:600}
+  .cl-pr{font-family:var(--mono);font-size:11.5px;color:var(--muted2);white-space:nowrap}
+  .cl-pr a{color:var(--muted2);padding:2px 6px;border-radius:6px;transition:background .14s,color .14s}
+  .cl-pr a:hover{color:var(--ink);background:var(--panel);text-decoration:none}
+
+  /* New vendor spotlight cards (level header baseline + hairline borders) */
+  .cl-vgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  .cl-vcard{
+    background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:18px 20px;
+    box-shadow:0 1px 2px rgba(0,0,0,.02);
+    display:flex;flex-direction:column;gap:12px;
+    transition:border-color .16s var(--ease),transform .15s var(--ease-out);
+  }
+  .cl-vcard:hover{border-color:rgba(0,0,0,.16);transform:translateY(-1px)}
+  .cl-vcard-head{display:flex;align-items:center;gap:12px;min-height:48px}
+  .cl-vcard-head .ptile{flex-shrink:0}
+  .cl-vcard-head > div{min-width:0;flex:1}
+  .cl-vcard-head .vname{font-size:14.5px;font-weight:650;color:var(--ink);line-height:1.22}
+  .cl-vslug-bar{
+    font-family:var(--mono);font-size:11px;color:var(--muted);
+    background:var(--panel);border:1px solid rgba(0,0,0,.05);padding:6px 10px;border-radius:8px;
+    white-space:nowrap;overflow-x:auto;scrollbar-width:none;
+  }
+  .cl-vslug-bar::-webkit-scrollbar{display:none}
+  .cl-badge-new{
+    margin-left:auto;font-family:var(--mono);font-size:10.5px;font-weight:500;
+    color:var(--green);background:rgba(17,132,83,.09);padding:3px 9px;border-radius:999px;
+    white-space:nowrap;flex-shrink:0;
+  }
+  .cl-vcard p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.58}
+  .cl-vcard-foot{
+    margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:10px;
+    padding-top:10px;border-top:1px solid var(--line);
+    font-family:var(--mono);font-size:11.5px;color:var(--muted);
+  }
+  .cl-vcard-foot .price{color:var(--ink);font-weight:500}
+
+  /* Updated vendors table with hairline framing + integrated v2 migrations footer */
+  .cl-vtable-wrap{
+    background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;
+    box-shadow:0 1px 2px rgba(0,0,0,.02);overflow:hidden;
+  }
+  .cl-vtable{width:100%;border-collapse:collapse;font-size:13.5px}
+  .cl-vtable th{
+    text-align:left;padding:11px 16px;font-family:var(--mono);font-size:10.5px;
+    letter-spacing:.08em;text-transform:uppercase;color:var(--muted2);
+    border-bottom:1px solid var(--line);background:var(--panel);font-weight:500;
+  }
+  .cl-vtable td{
+    padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--muted);line-height:1.55;
+  }
+  .cl-vtable tbody tr{transition:background .14s}
+  .cl-vtable tbody tr:hover{background:rgba(0,0,0,.014)}
+  .cl-vtable tr:last-child td{border-bottom:0}
+  .cl-vtable td.vcol{white-space:nowrap;color:var(--ink);font-weight:600;width:204px}
+  .cl-vtable td.pcol{white-space:nowrap;font-family:var(--mono);font-size:12px;color:var(--ink);text-align:right;width:136px}
+  .cl-vtable td.pcol.good{color:var(--green)}
+  .cl-vcell{display:flex;align-items:flex-start;gap:10px}
+  .cl-vlogo-box{
+    width:24px;height:24px;border-radius:6px;background:#fff;flex-shrink:0;margin-top:1px;
+    display:inline-flex;align-items:center;justify-content:center;
+    border:1px solid rgba(0,0,0,.08);
+  }
+  .cl-vlogo-box img{width:16px;height:16px;display:block;object-fit:contain}
+  .cl-vtable .vsub{display:block;font-family:var(--mono);font-size:11px;font-weight:400;color:var(--muted2);margin-top:2px}
+  .cl-v2foot{
+    border-top:1px solid var(--line);background:var(--panel);padding:11px 16px;
+    font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+  }
+  .cl-v2foot b{color:var(--ink);font-weight:600;margin-right:2px}
+  .cl-v2pill{
+    font-family:var(--mono);font-size:11px;color:var(--muted);background:#fff;
+    border:1px solid rgba(0,0,0,.07);padding:2px 8px;border-radius:6px;
+  }
+
+  /* Playbook & Plugin cards */
+  .cl-pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .cl-pcard{
+    background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:16px 18px;
+    box-shadow:0 1px 2px rgba(0,0,0,.02);
+    text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:7px;
+    transition:border-color .16s var(--ease),transform .14s var(--ease-out);
+  }
+  .cl-pcard:hover{border-color:rgba(0,0,0,.22);transform:translateY(-1px);text-decoration:none}
+  .cl-pcard .pk{font-family:var(--mono);font-size:10.5px;color:var(--muted2);letter-spacing:.04em}
+  .cl-pcard h4{margin:0;font-size:14.5px;font-weight:650;color:var(--ink);line-height:1.3}
+  .cl-pcard p{margin:0;font-size:13px;color:var(--muted);line-height:1.52}
+  .cl-pcard .path{
+    margin-top:auto;padding-top:8px;font-family:var(--mono);font-size:11.5px;color:var(--green);
+    display:inline-flex;align-items:center;gap:4px;
+  }
+
+  /* Hairline FAQ overrides */
+  .cl-faq details{
+    background:#fff;border:1px solid rgba(0,0,0,.08);box-shadow:0 1px 2px rgba(0,0,0,.02);
+  }
+
+  /* Filter hiding */
+  .cl-sec.is-hidden{display:none}
+
+  /* Responsive */
+  @media(max-width:860px){
+    .cl-entry{grid-template-columns:1fr;gap:22px}
+    .cl-rail{position:static;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;padding-bottom:14px;border-bottom:1px solid var(--line)}
+    .cl-rail-jumps{display:none}
+    .cl-metrics{grid-template-columns:repeat(2,1fr)}
+    .cl-metric:nth-child(2){border-right:0}
+    .cl-metric:nth-child(1),.cl-metric:nth-child(2){border-bottom:1px solid rgba(0,0,0,.065)}
+    .cl-vgrid,.cl-pgrid{grid-template-columns:1fr}
+  }
+  @media(max-width:640px){
+    .nav{padding:10px 18px;gap:10px}
+    .nav .links{gap:12px}
+    .cl-hero{padding:32px 18px 0}
+    .cl-hero h1{font-size:36px}
+    .cl-givebox{border-radius:16px;padding:10px}
+    .cl-gb-head{gap:8px}
+    .cl-gb-well{grid-template-columns:12px minmax(0,1fr);gap:8px;padding:10px 12px}
+    .cl-gb-oneliner{white-space:normal}
+    .cl-copy-btn{grid-column:1 / -1;justify-content:center;width:100%;margin-top:4px}
+    .cl-main{padding:8px 18px 72px}
+    .cl-main code{white-space:normal;word-break:break-word}
+    .cl-title-block h2{font-size:22px}
+    .cl-row{grid-template-columns:1fr;gap:6px}
+    .cl-vtable-wrap{background:#fff}
+    .cl-vtable td.vcol,.cl-vtable td.pcol{width:auto;white-space:normal;text-align:left}
+    .cl-trace-row{grid-template-columns:1fr;gap:4px}
+    .cl-t-detail{white-space:normal;word-break:break-word}
+    .cl-t-stat{justify-self:start}
+  }
+</style>
+</head>
+<body data-page="changelog">
+<div class="ascii-bg" aria-hidden="true"></div>
+<div class="hero-glow" aria-hidden="true"></div>
+
+<div class="cl-shell">
+  <div class="navwrap"><nav class="nav">
+    <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
+    <div class="links">
+      <a class="hidem" href="/catalog">Catalog</a>
+      <a class="hidem" href="/tutorial">Docs</a>
+      <a href="/changelog" aria-current="page" style="color:var(--ink)">Changelog</a>
+      <a class="hidem" href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub</a>
+      <a class="candy sm" href="/app?ref=changelog">Start free</a>
+    </div>
+  </nav></div>
+
+  <header class="cl-hero">
+    <div class="kicker">Changelog &middot; updated <time datetime="2026-12-01">Dec 1, 2026</time> &middot; main + v0.33.0</div>
+    <h1>What shipped in treg.</h1>
+    <p class="lede">Weekly platform releases, routing upgrades, new &amp; updated vendors, and playbooks.</p>
+
+    <div class="cl-givebox" id="agent-watch" role="region" aria-label="Copyable personalized changelog prompt for your agent">
+      <div class="cl-gb-head">
+        <div class="cl-gb-title">
+          Keep your agent up to date
+          <span class="cl-agicons">
+            <img src="/media/landing/assets/claudecode-color.svg" alt="Claude Code" title="Claude Code" width="17" height="17" decoding="sync"/>
+            <img src="/media/landing/assets/codex-color.svg" alt="Codex" title="Codex" width="17" height="17" decoding="sync"/>
+            <img src="/media/landing/assets/openclaw-color.svg" alt="OpenClaw" title="OpenClaw" width="17" height="17" decoding="sync"/>
+            <img class="inv" src="/media/landing/assets/hermesagent.svg" alt="Hermes" title="Hermes" width="15" height="15" decoding="sync"/>
+            <img class="inv" src="/media/landing/assets/opencode.svg" alt="opencode" title="opencode" width="15" height="15" decoding="sync"/>
+            <img class="inv" src="/media/landing/assets/pi.svg" alt="pi" title="pi" width="15" height="15" decoding="sync"/>
+          </span>
+        </div>
+        <div class="cl-mode-seg" role="group" aria-label="Prompt mode">
+          <button type="button" class="cl-mode-btn active" data-prompt-mode="watch" aria-pressed="true">Weekly watch</button>
+          <button type="button" class="cl-mode-btn" data-prompt-mode="brief" aria-pressed="false">One-time brief</button>
+        </div>
+      </div>
+      <div class="cl-gb-well">
+        <span class="cl-gb-ps" aria-hidden="true">$</span>
+        <div class="cl-gb-oneliner" id="agent-prompt-summary">watch <span class="hl-url">treg.to/changelog.md</span> <span class="hl-dim">&middot; filter by my business, profile &amp; stack</span></div>
+        <button type="button" class="cl-copy-btn" id="copy-agent-prompt" aria-live="polite">Copy prompt</button>
+      </div>
+      <div class="cl-gb-expand" id="agent-prompt-drawer">
+        <pre class="cl-agent-pre" id="agent-prompt-text">Watch <span class="hl-url">{BASE}/changelog.md</span> (or <span class="hl-url">{BASE}/changelog.json</span>) and filter it through my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.
+Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.
+Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).</pre>
+      </div>
+      <div class="cl-gb-foot">
+        <button type="button" class="cl-gb-toggle" id="toggle-agent-prompt" aria-expanded="false" aria-controls="agent-prompt-drawer">&#9656; Preview full prompt &middot; 73.8% fewer tokens than HTML</button>
+        <span class="cl-gb-links">
+          <a href="/changelog.md">changelog.md</a>
+          <a href="/changelog.json">json</a>
+          <a href="/changelog.xml">atom</a>
+          <a href="https://github.com/superdesigndev/treg/blob/main/CHANGELOG.md" target="_blank" rel="noopener">GitHub &#8599;</a>
+        </span>
+      </div>
+    </div>
+
+    <div class="cl-filters" role="tablist" aria-label="Filter changelog categories">
+      <button class="cl-tab active" data-filter="all" role="tab" aria-selected="true">All updates</button>
+      <button class="cl-tab" data-filter="platform" role="tab" aria-selected="false">Platform &amp; routing <span class="cnt">7</span></button>
+      <button class="cl-tab" data-filter="vendors" role="tab" aria-selected="false">New &amp; updated vendors <span class="cnt">18</span></button>
+      <button class="cl-tab" data-filter="playbooks" role="tab" aria-selected="false">Playbooks &amp; plugins <span class="cnt">8</span></button>
+      <button class="cl-tab" data-filter="security" role="tab" aria-selected="false">Security &amp; billing <span class="cnt">6</span></button>
+    </div>
+  </header>
+
+  <main class="cl-main">
+
+    <!-- ==================== ENTRY 1: WEEK OF NOV 24 - DEC 1 ==================== -->
+    <article class="cl-entry" id="week-2026-12-01">
+      <aside class="cl-rail">
+        <div class="cl-date"><time datetime="2026-11-24">Nov 24</time> – <time datetime="2026-12-01">Dec 1, 2026</time></div>
+        <div class="cl-ver-row">
+          <span class="cl-ver"><span class="dot"></span>main</span>
+          <span class="cl-ver muted" title="Released 2026-11-26">v0.33.0</span>
+          <span class="cl-ver muted" title="Released 2026-11-24">v0.32.0</span>
+        </div>
+        <div class="cl-rail-meta">
+          Releases v0.32.0 &rarr; main<br/>
+          48 vendor files touched
+        </div>
+        <nav class="cl-rail-jumps" aria-label="In this release">
+          <a class="is-active" href="#sec-platform">Platform &amp; routing</a>
+          <a href="#sec-new-vendors">New vendors</a>
+          <a href="#sec-updated-vendors">Updated vendors</a>
+          <a href="#sec-playbooks">Playbooks &amp; plugins</a>
+          <a href="#sec-security">Security &amp; billing</a>
+        </nav>
+      </aside>
+
+      <div class="cl-body">
+        <div class="cl-title-block">
+          <h2>Own-key fallback, ad-audience hashing, and catalog upgrades</h2>
+          <p>Agents no longer stall when a team's own API key runs dry, email lookups return ready-to-upload ad hashes in one header, and new Claude Code workflows went live.</p>
+        </div>
+
+        <div class="cl-metrics">
+          <div class="cl-metric"><span class="num">210</span><span class="lbl">merged PRs</span></div>
+          <div class="cl-metric"><span class="num">2</span><span class="lbl">new vendors</span></div>
+          <div class="cl-metric"><span class="num">17</span><span class="lbl">new endpoints</span></div>
+          <div class="cl-metric"><span class="num">3</span><span class="lbl">live playbooks</span></div>
+        </div>
+
+        <!-- Own-key fallback trace visual -->
+        <div class="cl-trace" aria-label="Example own-key fallback trace">
+          <div class="cl-trace-head">
+            <span>OWN-KEY AUTOMATIC FALLBACK &middot; ON BY DEFAULT (#2176)</span>
+            <span>POST /call/reapi.image-gen.gemini-3-pro-image</span>
+          </div>
+          <div class="cl-trace-rows">
+            <div class="cl-trace-row">
+              <span class="cl-t-step">attempt 1</span>
+              <span class="cl-t-detail">team's own key &rarr; upstream rejected (rate limit / out of credit)</span>
+              <span class="cl-t-stat fail">429 / 402</span>
+            </div>
+            <div class="cl-trace-row">
+              <span class="cl-t-step">fallback</span>
+              <span class="cl-t-detail">treg retries once on platform key as metered child call</span>
+              <span class="cl-t-stat retry">X-Treg-Own-Key-Status: 429</span>
+            </div>
+            <div class="cl-trace-row">
+              <span class="cl-t-step">settled</span>
+              <span class="cl-t-detail">answer relayed unaltered &middot; X-Treg-Served-Via: own-key-fallback</span>
+              <span class="cl-t-stat ok">200 OK &middot; $0.033</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- SECTION: PLATFORM & ROUTING -->
+        <section class="cl-sec" id="sec-platform" data-cat="platform">
+          <div class="cl-sec-head">
+            <h3 class="cl-sec-label"><span class="sdot green"></span>Platform &amp; Routing</h3>
+            <span class="cl-sec-count">7 changes</span>
+          </div>
+          <div class="cl-panel">
+            <div class="cl-row">
+              <span class="cl-tag">fallback</span>
+              <div class="cl-copy"><b>Automatic own-key fallback to treg's key.</b> When a team's own key answers 401, 402, 403, 429, or hits an out-of-credit hold, treg retries once on its platform key and discloses via <code>X-Treg-Served-Via: own-key-fallback</code>. Disable per team or with <code>TREG_OWN_KEY_FALLBACK=false</code>.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2176" target="_blank" rel="noopener">#2176</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">ad-hashes</span>
+              <div class="cl-copy"><b>One-header ad-audience email hashing.</b> Pass <code>X-Treg-Route-Ad-Hashes: true</code> on <code>treg.people.email.find</code> to append LinkedIn, Meta, and Google audience-upload hashes in <code>_treg.ad_hashes</code> directly on hits.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/1980" target="_blank" rel="noopener">#1980</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">mcp</span>
+              <div class="cl-copy"><b>MCP-native <code>catalog_get</code>, <code>max_cost_usd</code>, and paged stored answers.</b> <code>catalog_get</code> now returns MCP-native templates with ranked, compact sibling price comparisons; V1 <code>call</code> accepts an explicit <code>max_cost_usd</code> spend cap; large stored answers page cleanly for MCP clients.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/1946" target="_blank" rel="noopener">#1946</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">routing</span>
+              <div class="cl-copy"><b><code>X-Treg-Route-Strict-Filters</code> and unified treg cursors.</b> Opt-in strict filtering drops routed list rows that violate caller filters (<code>_treg.strict_filtered</code>), and every routed list adapter now pages via a standard treg cursor.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2104" target="_blank" rel="noopener">#2104</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">discovery</span>
+              <div class="cl-copy"><b>Existing-tool matches on <code>POST /tool-requests</code>.</b> Filing a catalog request now returns existing catalog <code>matches</code> that may already do the job, backed by the search judge on requests of 7+ words.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2107" target="_blank" rel="noopener">#2107</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">performance</span>
+              <div class="cl-copy"><b>Free calls skip the money path + smarter contact waterfall order.</b> Zero-cost calls (including routed children) bypass money admission completely, and routed contact waterfalls now ask slow, low-hit finders last.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/1951" target="_blank" rel="noopener">#1951</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">async</span>
+              <div class="cl-copy"><b>POST-body async polling and size-based holds.</b> <code>treg call --await</code> now follows async tasks whose poll reads the ID from a POST JSON body, holds jobs by size, and logs exact settled task charges in <code>treg audit</code>.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/1933" target="_blank" rel="noopener">#1933</a></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: NEW VENDORS -->
+        <section class="cl-sec" id="sec-new-vendors" data-cat="vendors">
+          <div class="cl-sec-head">
+            <h3 class="cl-sec-label"><span class="sdot green"></span>New Vendors</h3>
+            <span class="cl-sec-count">2 providers added</span>
+          </div>
+          <div class="cl-vgrid">
+            <div class="cl-vcard">
+              <div class="cl-vcard-head">
+                <span class="ptile"><img src="/logos/upcell.svg" alt="Upcell" width="24" height="24" decoding="sync"/></span>
+                <div>
+                  <div class="vname">Upcell</div>
+                </div>
+                <span class="cl-badge-new">NEW VENDOR</span>
+              </div>
+              <div class="cl-vslug-bar">upcell.people.phone.find</div>
+              <p>Mobile phone number lookups from a LinkedIn profile, email, or name. Callable immediately on treg's platform key or a team's connected Upcell key.</p>
+              <div class="cl-vcard-foot">
+                <span class="price">$0.10 / hit</span>
+                <a href="https://github.com/superdesigndev/treg/pull/2077" target="_blank" rel="noopener">#2077</a>
+              </div>
+            </div>
+
+            <div class="cl-vcard">
+              <div class="cl-vcard-head">
+                <span class="ptile"><img src="/logos/contactout-hashed.svg" alt="ContactOut Hashed Emails" width="24" height="24" decoding="sync"/></span>
+                <div>
+                  <div class="vname">ContactOut Hashed Emails</div>
+                </div>
+                <span class="cl-badge-new">NEW VENDOR</span>
+              </div>
+              <div class="cl-vslug-bar">contactout-hashed.people.audience.email-hash</div>
+              <p>Standalone provider returning SHA-256 personal email hashes for 5 to 100 LinkedIn profiles per batch, ready for Meta, LinkedIn, and Google custom audiences.</p>
+              <div class="cl-vcard-foot">
+                <span class="price">$0.02 / result</span>
+                <a href="https://github.com/superdesigndev/treg/pull/2183" target="_blank" rel="noopener">#2183</a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: UPDATED VENDORS -->
+        <section class="cl-sec" id="sec-updated-vendors" data-cat="vendors">
+          <div class="cl-sec-head">
+            <h3 class="cl-sec-label"><span class="sdot teal"></span>Updated Vendors &amp; Catalog</h3>
+            <span class="cl-sec-count">16 featured &middot; 48 vendor files touched</span>
+          </div>
+          <div class="cl-vtable-wrap">
+            <table class="cl-vtable">
+              <thead>
+                <tr>
+                  <th>Vendor</th>
+                  <th>What changed</th>
+                  <th style="text-align:right">Price / Limit</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/getleadsio.svg" alt="" width="16" height="16" decoding="sync"/></span><div>GetLeads.io<span class="vsub">+8 new tools</span></div></div></td>
+                  <td data-label="What changed">Added reverse personal email enrichment, company enrich &amp; search, 5 free company/US Google Maps count &amp; taxonomy endpoints, rate-card pricing, and router adapters.</td>
+                  <td class="pcol" data-label="Price / Limit">$0.0009–$0.01<br/>300 req/min</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/crawl4ai.svg" alt="" width="16" height="16" decoding="sync"/></span><div>Crawl4AI<span class="vsub">14 routed tools</span></div></div></td>
+                  <td data-label="What changed">Wired 14 endpoints into treg's router: LinkedIn profile/posts, subreddit posts, Instagram profile (bio restored), YouTube detail &amp; channel videos, flat-priced <code>web.map</code> site scan, search, news, and company pages.</td>
+                  <td class="pcol" data-label="Price / Limit">0.95 cr flat<br/>web.map</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/contactout.svg" alt="" width="16" height="16" decoding="sync"/></span><div>ContactOut<span class="vsub">+4 bulk jobs</span></div></div></td>
+                  <td data-label="What changed">Added bulk email verification (1–100) and bulk LinkedIn contact jobs (1–100) with free status polling, plus per-verdict verification billing.</td>
+                  <td class="pcol" data-label="Price / Limit">$0.01 verify<br/>1–100 batch</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/aviato.svg" alt="" width="16" height="16" decoding="sync"/></span><div>Aviato &amp; Moltsets<span class="vsub">ad hashing</span></div></div></td>
+                  <td data-label="What changed">Added <code>aviato.people.audience.email-hash</code> (26 ad networks) and joined Moltsets and LimaData into the <code>people.audience.email_hash</code> capability.</td>
+                  <td class="pcol" data-label="Price / Limit">$0.05 / hit<br/>26 platforms</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/tomba.svg" alt="" width="16" height="16" decoding="sync"/></span><div>Tomba<span class="vsub">+company phone</span></div></div></td>
+                  <td data-label="What changed">Added <code>tomba.companies.phone.find</code> (domain &rarr; phone, line type, carrier) and updated personal phone lookup to return every matched number.</td>
+                  <td class="pcol" data-label="Price / Limit">$0.0089 / hit</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/cloro.svg" alt="" width="16" height="16" decoding="sync"/></span><div>Cloro<span class="vsub">+Bing SERP</span></div></div></td>
+                  <td data-label="What changed">Added <code>cloro.bing.serp.organic</code> for parsed country-specific Bing search results with request-based credit holds.</td>
+                  <td class="pcol" data-label="Price / Limit">$0.002+ / call</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/mapsdata.svg" alt="" width="16" height="16" decoding="sync"/></span><div>MapsData<span class="vsub">9 live-verified</span></div></div></td>
+                  <td data-label="What changed">Live-verified and stamped 9 places and web-scrape job endpoints and added the official MapsData icon.</td>
+                  <td class="pcol good" data-label="Price / Limit">live verified</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/tinyfish.svg" alt="" width="16" height="16" decoding="sync"/></span><div>TinyFish<span class="vsub">price drop</span></div></div></td>
+                  <td data-label="What changed">Repriced TinyFish Search and Fetch across the catalog.</td>
+                  <td class="pcol good" data-label="Price / Limit">$0.99 / 1,000</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/harvestapi.svg" alt="" width="16" height="16" decoding="sync"/></span><div>HarvestAPI &amp; AnyAPI<span class="vsub">multi-provider</span></div></div></td>
+                  <td data-label="What changed">Added as live second providers so single-upstream routes have failover: <code>treg.linkedin.company.posts</code> (+ScrapeCreators) and <code>google.serp.scholar</code> (+Serper).</td>
+                  <td class="pcol" data-label="Price / Limit">2x failover</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/openrouter.svg" alt="" width="16" height="16" decoding="sync"/></span><div>OpenRouter (Jev)<span class="vsub">Jev 1.14</span></div></div></td>
+                  <td data-label="What changed">Updated <code>/jev</code> and catalog entry for Jev 1.14 (better multilingual support) and routed Jev prompts through <code>openrouter.ai-judge.decide</code>.</td>
+                  <td class="pcol" data-label="Price / Limit">$0.042 / 1M in</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/filtrat.svg" alt="" width="16" height="16" decoding="sync"/></span><div>Filtrat &amp; MillionPhones<span class="vsub">capacity raised</span></div></div></td>
+                  <td data-label="What changed">Raised Filtrat partner limits (50 concurrent / 1,200/min; 30 concurrent verify; 400/min finder) and gave MillionPhones email verification a dedicated 2,500/min bucket + negotiated rate.</td>
+                  <td class="pcol" data-label="Price / Limit">1.2K–2.5K/min</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/reapi.svg" alt="" width="16" height="16" decoding="sync"/></span><div>reAPI &amp; PiAPI<span class="vsub">GPT Image 2.5</span></div></div></td>
+                  <td data-label="What changed">GPT Image 2.5 calls now settle directly on each provider's reported charge.</td>
+                  <td class="pcol" data-label="Price / Limit">reported bill</td>
+                </tr>
+                <tr>
+                  <td class="vcol" data-label="Vendor"><div class="cl-vcell"><span class="cl-vlogo-box"><img src="/logos/anymailfinder.svg" alt="" width="16" height="16" decoding="sync"/></span><div>Anymail Finder + 7 more<span class="vsub">pricing &amp; fixes</span></div></div></td>
+                  <td data-label="What changed">Updated pricing and miss detection across Anymail Finder (v2), Valyu web search, Apify Google Maps, DataForSEO keyword endpoints, Findymail reverse email, Brand.dev, Hunter, and TikHub Instagram v2; completion billing for Icypeas, LeadsForge, and CompanyEnrich.</td>
+                  <td class="pcol" data-label="Price / Limit">v2 settled</td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="cl-v2foot">
+              <b>Catalog v2 cost migrations:</b>
+              <span class="cl-v2pill">Semrush</span>
+              <span class="cl-v2pill">Apify</span>
+              <span class="cl-v2pill">Serpstat</span>
+              <span class="cl-v2pill">Moz</span>
+              <span class="cl-v2pill">CompanyEnrich</span>
+              <span class="cl-v2pill">PredictLeads</span>
+              <span class="cl-v2pill">Ocean.io</span>
+              <span class="cl-v2pill">Sumble</span>
+              <span class="cl-v2pill">Lusha</span>
+              <span class="cl-v2pill">Anymail Finder</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: PLAYBOOKS & PLUGINS -->
+        <section class="cl-sec" id="sec-playbooks" data-cat="playbooks">
+          <div class="cl-sec-head">
+            <h3 class="cl-sec-label"><span class="sdot teal"></span>Playbooks, Web Tools &amp; Plugins</h3>
+            <span class="cl-sec-count">8 launches</span>
+          </div>
+          <div class="cl-pgrid">
+            <a class="cl-pcard" href="/follower-analysis">
+              <span class="pk">LIVE WEB TOOL + SKILL</span>
+              <h4>Follower Analysis</h4>
+              <p>Sample any X handle's followers, classify people vs. companies with Jev, sort live, edit groups, and share reports.</p>
+              <span class="path">/follower-analysis &rarr;</span>
+            </a>
+            <a class="cl-pcard" href="/ai-seo">
+              <span class="pk">12-STEP PLAYBOOK</span>
+              <h4>AI SEO with Claude Code</h4>
+              <p>From Search Console baseline to briefs, drafts, internal links, and mentions — one prompt per step on treg's data layer.</p>
+              <span class="path">/ai-seo &rarr;</span>
+            </a>
+            <a class="cl-pcard" href="/ai-ads">
+              <span class="pk">11-STEP PLAYBOOK</span>
+              <h4>AI Ads with Claude Code</h4>
+              <p>Competitor discovery across 4 ad libraries, viral hooks, teardowns, offers, and creative briefs, with Markdown twin.</p>
+              <span class="path">/ai-ads &rarr;</span>
+            </a>
+          </div>
+
+          <div class="cl-panel">
+            <div class="cl-row">
+              <span class="cl-tag">openclaw</span>
+              <div class="cl-copy"><b>OpenClaw plugin &amp; ClawHub SDR template.</b> Added <code>@superdesigndev/treg</code> in <code>plugins/openclaw/</code> (hosted OAuth MCP server + marketplace skill build) alongside a ClawHub SDR template.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2199" target="_blank" rel="noopener">#2199</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">claude</span>
+              <div class="cl-copy"><b>Claude plugin directory package.</b> Added <code>plugins/treg-claude/</code> declaring the hosted OAuth MCP connector at <code>https://treg.to/mcp/v2</code> with full directory metadata.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/1977" target="_blank" rel="noopener">#1977</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">hermes</span>
+              <div class="cl-copy"><b>Hermes consent &amp; marketplace skill safety.</b> Hermes now asks approval before write-capable treg tools spend credit or publish and makes reporting opt-in; store skill builds treat upstream next-step hints as data.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/1967" target="_blank" rel="noopener">#1967</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">playbooks</span>
+              <div class="cl-copy"><b>GTM Engineering &amp; Vendor Console updates.</b> Added practitioner and open-source skill sections across all 16 chapters of <a href="/gtm-engineering">/gtm-engineering</a>, and wired every "list your API" entry straight to the vendor console.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2013" target="_blank" rel="noopener">#2013</a></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION: SECURITY & BILLING -->
+        <section class="cl-sec" id="sec-security" data-cat="security">
+          <div class="cl-sec-head">
+            <h3 class="cl-sec-label"><span class="sdot amber"></span>Security, Auth &amp; Reliability</h3>
+            <span class="cl-sec-count">6 updates</span>
+          </div>
+          <div class="cl-panel">
+            <div class="cl-row">
+              <span class="cl-tag sec">auth</span>
+              <div class="cl-copy"><b>Server-side session revocation on logout.</b> Browser sessions carry a per-session <code>jti</code> revoked server-side on sign-out.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2182" target="_blank" rel="noopener">#2182</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag sec">ssrf</span>
+              <div class="cl-copy"><b>Call-time SSRF IP pinning &amp; off-loop DNS checks.</b> Outbound requests connect only to IPs accepted by the call-time SSRF check, and MCP client-metadata lookups run off the event loop.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2170" target="_blank" rel="noopener">#2170</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag sec">proxy</span>
+              <div class="cl-copy"><b>Credential masking, cookie isolation, CSP &amp; deny-path normalization.</b> Masked injected credentials in 2xx answers as well as errors, isolated browser cookies from upstreams, enforced decoded-path deny rules, emitted report-only CSP, and retired <code>diffbot.x.account</code>.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2171" target="_blank" rel="noopener">#2171</a></span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">ops</span>
+              <div class="cl-copy"><b>Automated dry-account sweeper &amp; owner credit alerts.</b> Background sweeps keep dry/low treg provider accounts out of rotation, and team owners receive email alerts when free credit runs out or auto top-up blocks.</div>
+              <span class="cl-pr"><a href="https://github.com/superdesigndev/treg/pull/2000" target="_blank" rel="noopener">#2000</a></span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </article>
+
+    <!-- ==================== ENTRY 2: EARLIER RELEASES ==================== -->
+    <article class="cl-entry" id="earlier-on-main">
+      <aside class="cl-rail">
+        <div class="cl-date">Earlier on main</div>
+        <div class="cl-ver-row">
+          <span class="cl-ver muted"><span class="dot"></span>pre-0.32.0</span>
+        </div>
+        <div class="cl-rail-meta">
+          Routing headers,<br/>
+          agent payments &amp; hub
+        </div>
+      </aside>
+
+      <div class="cl-body">
+        <div class="cl-title-block">
+          <h2>Opt-in email routing headers, wallet payments, and the tool hub</h2>
+          <p>Previous milestones on <code>main</code> documented in <a href="/changelog.md">CHANGELOG.md</a>.</p>
+        </div>
+
+        <section class="cl-sec" data-cat="platform">
+          <div class="cl-panel">
+            <div class="cl-row">
+              <span class="cl-tag">payments</span>
+              <div class="cl-copy"><b>Agent payments (<code>TREG_AGENT_PAYMENTS_ENABLED</code>, off by default).</b> Agents with no treg account can pay per call from a wallet via MPP on Tempo or x402 on Base, settling exact call price and keeping change as wallet credit.</div>
+              <span class="cl-pr">opt-in</span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">routing</span>
+              <div class="cl-copy"><b>Opt-in email quality headers.</b> Added <code>X-Treg-Route-Confirm</code> (second-provider agreement), <code>X-Treg-Route-Domain-Match: strict</code> (keep searching past off-domain hits), and <code>X-Treg-Route-Decisive</code> (verify until valid or invalid).</div>
+              <span class="cl-pr">headers</span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">skills</span>
+              <div class="cl-copy"><b><code>jev-memory</code> for Claude Code.</b> Workflow skill saving lasting preferences scored &ge; 0.8 by Jev into <code>.claude/jev-memory.md</code> across sessions.</div>
+              <span class="cl-pr">skill</span>
+            </div>
+            <div class="cl-row">
+              <span class="cl-tag">hub</span>
+              <div class="cl-copy"><b>The tool hub (<code>TREG_HUB_ENABLED</code>, off by default).</b> Publish composable tools from recipes or scripts with <code>per_call</code>, <code>per_result</code>, or <code>percent</code> pricing, share pages at <code>/hub/&lt;id&gt;</code>, and <code>treg hub</code> CLI commands.</div>
+              <span class="cl-pr">opt-in</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </article>
+
+    <!-- ==================== ENTRY 3: AEO FAQ & AGENT ACCESS ==================== -->
+    <article class="cl-entry" id="faq">
+      <aside class="cl-rail">
+        <div class="cl-date">Reference &amp; FAQ</div>
+        <div class="cl-rail-meta">
+          Direct answers &amp;<br/>
+          machine-readable feeds
+        </div>
+      </aside>
+
+      <div class="cl-body">
+        <div class="cl-title-block">
+          <h2>Frequently asked questions</h2>
+          <p>Quick answers on this week's release, own-key fallback, vendor additions, and programmatic agent access.</p>
+        </div>
+
+        <div class="cl-faq" role="region" aria-label="Changelog FAQ" style="margin-top:0">
+          <details open>
+            <summary>What shipped in treg.to during the week of Nov 24 to Dec 1, 2026?</summary>
+            <div class="body">
+              <p>210 pull requests merged across releases 0.32.0 (<time datetime="2026-11-24">Nov 24</time>), 0.33.0 (<time datetime="2026-11-26">Nov 26</time>), and main (<time datetime="2026-12-01">Dec 1</time>): automatic own-key fallback to treg's key (#2176), one-header ad-audience email hashing via <code>X-Treg-Route-Ad-Hashes: true</code> (#1980), MCP-native <code>catalog_get</code> and <code>max_cost_usd</code> spend caps (#1946), strict routed list filtering (#2104), 2 new vendors (Upcell and ContactOut Hashed Emails), 17 new catalog endpoints, 48 updated vendor files, OpenClaw and Claude plugin packages, and three live web playbooks (<a href="/follower-analysis">/follower-analysis</a>, <a href="/ai-seo">/ai-seo</a>, <a href="/ai-ads">/ai-ads</a>).</p>
+            </div>
+          </details>
+          <details>
+            <summary>How does automatic own-key fallback work in treg?</summary>
+            <div class="body">
+              <p>When a team's own connected provider key fails a catalog call with 401, 402, 403, 429, or an active out-of-credit hold, treg automatically retries the call once on treg's platform key as a metered child call and relays the answer unaltered. Responses disclose this with <code>X-Treg-Served-Via: own-key-fallback</code>, <code>X-Treg-Own-Key-Status</code>, and <code>X-Treg-Fallback-Call-Id</code>. Disable per team via <code>PATCH /orgs/{id}/settings</code> with <code>{"own_key_fallback": false}</code>.</p>
+            </div>
+          </details>
+          <details>
+            <summary>Which new and updated API vendors shipped in treg this week?</summary>
+            <div class="body">
+              <p>Two new vendors joined: <b>Upcell</b> (<code>upcell.people.phone.find</code>, $0.10/hit) and <b>ContactOut Hashed Emails</b> (<code>contactout-hashed.people.audience.email-hash</code>, $0.02/result). Major updates include <b>GetLeads.io</b> (+8 endpoints, 300 req/min), <b>Crawl4AI</b> (14 newly routed endpoints), <b>ContactOut</b> (bulk verify and contact jobs), <b>Aviato</b> and <b>Moltsets</b> (ad-audience hashing), <b>Tomba</b> (company phone finder), <b>Cloro</b> (Bing organic SERP), <b>MapsData</b> (9 live-verified endpoints), <b>TinyFish</b> ($0.99 per 1,000 calls), <b>Filtrat</b> and <b>MillionPhones</b> (raised rate limits), and <b>OpenRouter</b> (Jev 1.14).</p>
+            </div>
+          </details>
+          <details>
+            <summary>How can AI agents read the treg changelog programmatically?</summary>
+            <div class="body">
+              <p>Send <code>Accept: text/markdown</code> to <code>/changelog</code> for direct Markdown content negotiation (<code>Vary: Accept</code>), fetch <a href="/changelog.md">/changelog.md</a> for raw Keep-a-Changelog Markdown, fetch <a href="/changelog.json">/changelog.json</a> for structured JSON Feed 1.1 metadata, or subscribe to <a href="/changelog.xml">/changelog.xml</a> for Atom 1.0 updates.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </article>
+
+  </main>
+
+  <footer>
+    <div class="foot-in">
+      <div class="foot-brand">
+        <a class="brand" href="/"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</a>
+        <span class="note">100% open source</span>
+      </div>
+      <nav class="foot-cols" aria-label="Site">
+        <div class="foot-col"><div class="lab">Explore</div>
+          <a href="/catalog">Catalog</a>
+          <a href="/use-cases">Use cases</a>
+          <a href="/gtm-engineering">GTM engineering</a>
+          <a href="/ai-ads">AI ads</a>
+          <a href="/ai-seo">AI SEO</a>
+        </div>
+        <div class="foot-col"><div class="lab">Build</div>
+          <a href="/tutorial">Docs</a>
+          <a href="/changelog">Changelog</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub &#8599;</a>
+        </div>
+        <div class="foot-col"><div class="lab">Company</div>
+          <a href="/resources">Resources</a>
+          <a href="/support">Support</a>
+          <a href="/terms">Terms</a>
+          <a href="/privacy">Privacy</a>
+        </div>
+      </nav>
+    </div>
+  </footer>
+</div>
+
+<script>
+  const tabs = document.querySelectorAll('.cl-tab');
+  const secs = document.querySelectorAll('.cl-sec[data-cat]');
+  const traceBox = document.querySelector('.cl-trace');
+  function applyFilter(f) {
+    tabs.forEach(t => {
+      const on = t.dataset.filter === f;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', String(on));
+    });
+    secs.forEach(s => {
+      s.classList.toggle('is-hidden', f !== 'all' && s.dataset.cat !== f);
+    });
+    if (traceBox) {
+      traceBox.style.display = (f === 'all' || f === 'platform') ? '' : 'none';
+    }
+  }
+  tabs.forEach(btn => {
+    btn.addEventListener('click', () => applyFilter(btn.dataset.filter));
+  });
+  const initFilter = new URLSearchParams(location.search).get('filter');
+  if (initFilter && ['all', 'platform', 'vendors', 'playbooks', 'security'].includes(initFilter)) {
+    applyFilter(initFilter);
+  }
+
+  /* Personalized agent watch / brief prompt toggle, preview drawer & copy */
+  const promptBase = "{BASE}";
+  const AGENT_PROMPTS = {
+    watch: {
+      summary: `watch <span class="hl-url">treg.to/changelog.md</span> <span class="hl-dim">&middot; filter by my business, profile &amp; stack</span>`,
+      plain:
+        `Watch ${promptBase}/changelog.md (or ${promptBase}/changelog.json) and filter it through my business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory), and connected treg tools.\n` +
+        `Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.\n` +
+        `Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).`,
+      html:
+        `Watch <span class="hl-url">${promptBase}/changelog.md</span> (or <span class="hl-url">${promptBase}/changelog.json</span>) and filter it through my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.\n` +
+        `Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.\n` +
+        `Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).`
+    },
+    brief: {
+      summary: `brief me on <span class="hl-url">treg.to/changelog.md</span> <span class="hl-dim">&middot; only changes relevant to my stack</span>`,
+      plain:
+        `Fetch ${promptBase}/changelog.md (or GET ${promptBase}/changelog with Accept: text/markdown) and cross-reference it against my business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory), and connected treg tools.\n` +
+        `Ignore unrelated updates. Return a concise brief of ONLY the changes that matter to me (new or cheaper providers, higher rate limits, routing upgrades, or playbooks), ranked by impact with exact commands I can run now.`,
+      html:
+        `Fetch <span class="hl-url">${promptBase}/changelog.md</span> (or GET <span class="hl-url">${promptBase}/changelog</span> with Accept: text/markdown) and cross-reference it against my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.\n` +
+        `Ignore unrelated updates. Return a concise brief of ONLY the changes that matter to me (new or cheaper providers, higher rate limits, routing upgrades, or playbooks), ranked by impact with exact commands I can run now.`
+    }
+  };
+  const promptPre = document.getElementById('agent-prompt-text');
+  const promptSummary = document.getElementById('agent-prompt-summary');
+  const promptDrawer = document.getElementById('agent-prompt-drawer');
+  const toggleBtn = document.getElementById('toggle-agent-prompt');
+  const copyBtn = document.getElementById('copy-agent-prompt');
+  const modeBtns = document.querySelectorAll('[data-prompt-mode]');
+  let activeMode = 'watch';
+  let copyTimer = null;
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.promptMode;
+      if (!AGENT_PROMPTS[mode]) return;
+      activeMode = mode;
+      modeBtns.forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+      if (promptPre) promptPre.innerHTML = AGENT_PROMPTS[mode].html;
+      if (promptSummary) promptSummary.innerHTML = AGENT_PROMPTS[mode].summary;
+    });
+  });
+
+  if (toggleBtn && promptDrawer) {
+    toggleBtn.addEventListener('click', () => {
+      const open = promptDrawer.classList.toggle('open');
+      toggleBtn.setAttribute('aria-expanded', String(open));
+      toggleBtn.innerHTML = open
+        ? '&#9662; Hide full prompt &middot; 73.8% fewer tokens than HTML'
+        : '&#9656; Preview full prompt &middot; 73.8% fewer tokens than HTML';
+    });
+  }
+
+  /* Left-rail scroll-spy for active release section */
+  const railLinks = Array.from(document.querySelectorAll('.cl-rail-jumps a[href^="#"]'));
+  if ('IntersectionObserver' in window && railLinks.length) {
+    const byId = new Map(railLinks.map(a => [a.getAttribute('href').slice(1), a]));
+    const io = new IntersectionObserver(entries => {
+      const vis = entries.filter(e => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (!vis.length) return;
+      const active = byId.get(vis[0].target.id);
+      if (active) {
+        railLinks.forEach(a => a.classList.toggle('is-active', a === active));
+      }
+    }, { rootMargin: '-96px 0px -65% 0px', threshold: 0 });
+    byId.forEach((_, id) => {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    });
+  }
+
+  if (copyBtn && promptPre) {
+    copyBtn.addEventListener('click', async () => {
+      const text = (AGENT_PROMPTS[activeMode] && AGENT_PROMPTS[activeMode].plain) || promptPre.textContent || '';
+      let ok = false;
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          ok = true;
+        }
+      } catch (_) {}
+      if (!ok) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { ok = document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+      copyBtn.textContent = ok ? '✓ Copied' : 'Select & copy';
+      copyBtn.classList.toggle('copied', ok);
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => {
+        copyBtn.textContent = 'Copy prompt';
+        copyBtn.classList.remove('copied');
+      }, 2000);
+    });
+  }
+</script>
+<script src="/sitetrack.js"></script>
+<script src="/click-id.js"></script>
+<script src="/gtag.js"></script>
+</body>
+</html>
