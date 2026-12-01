@@ -1,0 +1,418 @@
+/**
+ * treg SDK: call the catalog and your own tools, and let your customers connect their own
+ * accounts through treg's apps, then call tools as one of them.
+ */
+
+export const DEFAULT_BASE_URL = "https://treg.to";
+export const SDK_VERSION = "0.1.0";
+
+export type Query = Record<string, string | number | boolean | Array<string | number | boolean> | null | undefined>;
+
+export interface TregOptions {
+  /** An org-scoped token (`treg org agent-new <name>`). Defaults to `process.env.TREG_TOKEN`. */
+  token?: string;
+  /** Defaults to `process.env.TREG_URL`, then https://treg.to. */
+  baseUrl?: string;
+  /** Only for an identity token that is in several teams: the team's slug. */
+  org?: string;
+  /** Replace the global `fetch` (tests, proxies, edge runtimes). */
+  fetch?: typeof fetch;
+  /** Headers sent on every request. */
+  headers?: Record<string, string>;
+}
+
+export interface CallOptions {
+  method?: string;
+  params?: Query;
+  /** A JSON body; sent as `application/json`. Use `rawBody` for anything else. */
+  body?: unknown;
+  rawBody?: BodyInit;
+  headers?: Record<string, string>;
+  /** Act as one of your customers: their connection serves the call, never your team's. */
+  endUser?: string;
+  /** Up to 5 tags for your own records, for example `{ customer: "cust_42" }`. */
+  meta?: Record<string, string>;
+  /** Refuse the call (402, nothing charged) when its hold would pass this many USD. */
+  maxCostUsd?: number;
+  /** A retry with the same key replays the first answer and is never charged twice. */
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+}
+
+export interface CallResult<T = unknown> {
+  status: number;
+  headers: Headers;
+  /** The parsed JSON body, or the text when the answer is not JSON. */
+  data: T;
+  /** Store this: `calls.get(callId)` and `calls.result(callId)` resolve it later. */
+  callId: string | null;
+  /** What this call cost in micro-USD (1e-6 USD); 0 when it was not billed. */
+  costMicro: number;
+}
+
+export class TregError extends Error {
+  readonly status: number;
+  /** treg's error kind (`end_user_not_connected`, `route_max_cost`, ...) or null for a provider error. */
+  readonly code: string | null;
+  readonly body: unknown;
+  readonly callId: string | null;
+  readonly headers: Headers;
+
+  constructor(status: number, body: unknown, headers: Headers) {
+    const code = errorCode(body);
+    super(`treg ${status}${code ? ` ${code}` : ""}: ${errorText(body)}`);
+    this.name = "TregError";
+    this.status = status;
+    this.code = code;
+    this.body = body;
+    this.headers = headers;
+    this.callId = headers.get("x-treg-call-id");
+  }
+}
+
+function errorCode(body: unknown): string | null {
+  if (body && typeof body === "object") {
+    const b = body as Record<string, unknown>;
+    if (typeof b.error === "string") return b.error;
+    const d = b.detail;
+    if (d && typeof d === "object" && typeof (d as Record<string, unknown>).error === "string") {
+      return (d as Record<string, string>).error;
+    }
+  }
+  return null;
+}
+
+function errorText(body: unknown): string {
+  if (typeof body === "string") return body.slice(0, 300);
+  if (body && typeof body === "object") {
+    const b = body as Record<string, unknown>;
+    const d = b.detail ?? b.message ?? b.error;
+    if (typeof d === "string") return d;
+    if (d && typeof d === "object" && typeof (d as Record<string, unknown>).detail === "string") {
+      return (d as Record<string, string>).detail;
+    }
+  }
+  return JSON.stringify(body)?.slice(0, 300) ?? "";
+}
+
+export interface EndUserConnectOptions {
+  /** A provider treg holds an app for, for example `google-search-console` or `instagram`. */
+  provider: string;
+  capability?: string;
+  /** Where to send the customer after consent. Its host must be on the team's connect return hosts. */
+  returnUrl?: string;
+  /** Your readable name for this customer, shown in the dashboard. */
+  label?: string;
+}
+
+export interface ConnectLink {
+  /** Send your customer here. It works once, for `expires_in_seconds`. */
+  consent_url: string;
+  state: string;
+  end_user: string;
+  provider: string;
+  expires_in_seconds: number;
+  [key: string]: unknown;
+}
+
+export interface EndUserSummary {
+  end_user: string;
+  label: string | null;
+  created_by: string | null;
+  created_at: string;
+  providers: string[];
+  needs_attention: boolean;
+}
+
+export interface EndUserPage {
+  end_users: EndUserSummary[];
+  total: number;
+  /** Pass back as `after` for the next page; null on the last one. */
+  next: string | null;
+}
+
+export interface EndUserConnection {
+  provider: string;
+  authorization_method: string;
+  account: string | null;
+  status: string;
+  expiry_state: string;
+  expires_at: string | null;
+  needs_reconnect: boolean;
+  added_by: string | null;
+  connected_at: string;
+}
+
+export interface EndUser {
+  end_user: string;
+  label: string | null;
+  created_by: string | null;
+  created_at: string;
+  connections: EndUserConnection[];
+}
+
+export interface EndUserListOptions {
+  after?: string;
+  limit?: number;
+  /** Matches the start of your id or any part of the label. */
+  q?: string;
+  provider?: string;
+  /** Only customers with a broken connection or one about to stop working. */
+  attention?: boolean;
+}
+
+/** The outcome treg appends to your `returnUrl` when it sends your customer back. */
+export interface ConnectReturn {
+  status: "connected" | "failed";
+  provider: string | null;
+  reason: string | null;
+}
+
+/** Read `treg_connect`, `provider` and `reason` from the URL treg sent your customer back to. */
+export function parseConnectReturn(url: string | URL): ConnectReturn | null {
+  const params = new URL(url).searchParams;
+  const status = params.get("treg_connect");
+  if (status !== "connected" && status !== "failed") return null;
+  return { status, provider: params.get("provider"), reason: params.get("reason") };
+}
+
+function enc(segment: string): string {
+  return encodeURIComponent(segment);
+}
+
+function appendQuery(url: URL, params?: Query): void {
+  if (!params) return;
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    for (const v of Array.isArray(value) ? value : [value]) url.searchParams.append(key, String(v));
+  }
+}
+
+function metaHeader(meta: Record<string, string>): string {
+  return Object.entries(meta).map(([k, v]) => `${k}=${v}`).join(", ");
+}
+
+interface RequestOptions {
+  params?: Query;
+  body?: unknown;
+  rawBody?: BodyInit;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+export class Treg {
+  readonly baseUrl: string;
+  readonly endUsers: EndUsers;
+  readonly catalog: Catalog;
+  readonly calls: Calls;
+  private readonly token: string;
+  private readonly org?: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly extraHeaders: Record<string, string>;
+
+  constructor(options: TregOptions = {}) {
+    const env: Record<string, string | undefined> =
+      (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+    this.token = options.token ?? env.TREG_TOKEN ?? "";
+    this.baseUrl = (options.baseUrl ?? env.TREG_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.org = options.org;
+    this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+    this.extraHeaders = options.headers ?? {};
+    this.endUsers = new EndUsers(this);
+    this.catalog = new Catalog(this);
+    this.calls = new Calls(this);
+  }
+
+  /**
+   * Call a catalog tool by id (`google-search-console.sites`), a provider path
+   * (`dataforseo/serp/google/organic/live/advanced`) or one of your own tools (`stripe/v1/charges`).
+   * Throws `TregError` on any non-2xx answer, the provider's errors included.
+   */
+  async call<T = unknown>(target: string, options: CallOptions = {}): Promise<CallResult<T>> {
+    const headers: Record<string, string> = { ...options.headers };
+    if (options.endUser) headers["X-Treg-End-User"] = options.endUser;
+    if (options.meta && Object.keys(options.meta).length) headers["X-Treg-Meta"] = metaHeader(options.meta);
+    if (options.maxCostUsd !== undefined) headers["X-Treg-Route-Max-Cost"] = String(options.maxCostUsd);
+    if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    const method = (options.method ?? (options.body !== undefined || options.rawBody !== undefined ? "POST" : "GET")).toUpperCase();
+    const path = `/call/${target.replace(/^\/+/, "")}`;
+    const response = await this.send(method, path, {
+      params: options.params, body: options.body, rawBody: options.rawBody, headers, signal: options.signal,
+    });
+    return {
+      status: response.status,
+      headers: response.headers,
+      data: (await readBody(response)) as T,
+      callId: response.headers.get("x-treg-call-id"),
+      costMicro: Number(response.headers.get("x-treg-cost-micro") ?? 0),
+    };
+  }
+
+  /** A client whose every call acts as one of your customers. */
+  forEndUser(endUser: string): EndUserClient {
+    return new EndUserClient(this, endUser);
+  }
+
+  /**
+   * The MCP server address and headers for an agent runtime. With `endUser`, every tool call acts
+   * as that customer; the model cannot pick or change the account.
+   */
+  mcpConfig(options: { endUser?: string } = {}): { url: string; headers: Record<string, string> } {
+    const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` };
+    if (this.org) headers["X-Treg-Org"] = this.org;
+    if (options.endUser) headers["X-Treg-End-User"] = options.endUser;
+    return { url: `${this.baseUrl}/mcp/`, headers };
+  }
+
+  /** @internal */
+  async request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+    return (await readBody(await this.send(method, path, options))) as T;
+  }
+
+  private async send(method: string, path: string, options: RequestOptions): Promise<Response> {
+    const url = new URL(this.baseUrl + path);
+    appendQuery(url, options.params);
+    const headers: Record<string, string> = {
+      "User-Agent": `treg-sdk-js/${SDK_VERSION}`,
+      ...this.extraHeaders,
+      ...options.headers,
+    };
+    if (this.token) headers["X-Treg-Token"] = this.token;
+    if (this.org) headers["X-Treg-Org"] = this.org;
+    let body: BodyInit | undefined = options.rawBody;
+    if (body === undefined && options.body !== undefined) {
+      body = JSON.stringify(options.body);
+      headers["Content-Type"] ??= "application/json";
+    }
+    const response = await this.fetchImpl(url, { method, headers, body, signal: options.signal });
+    if (!response.ok) throw new TregError(response.status, await readBody(response), response.headers);
+    return response;
+  }
+}
+
+async function readBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  const type = response.headers.get("content-type") ?? "";
+  if (type.includes("json")) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  }
+  return text;
+}
+
+export class EndUserClient {
+  constructor(private readonly client: Treg, readonly endUser: string) {}
+
+  call<T = unknown>(target: string, options: Omit<CallOptions, "endUser"> = {}): Promise<CallResult<T>> {
+    return this.client.call<T>(target, { ...options, endUser: this.endUser });
+  }
+
+  connect(options: EndUserConnectOptions): Promise<ConnectLink> {
+    return this.client.endUsers.connect(this.endUser, options);
+  }
+
+  get(): Promise<EndUser> {
+    return this.client.endUsers.get(this.endUser);
+  }
+
+  disconnect(provider: string) {
+    return this.client.endUsers.disconnect(this.endUser, provider);
+  }
+
+  remove() {
+    return this.client.endUsers.remove(this.endUser);
+  }
+
+  mcpConfig() {
+    return this.client.mcpConfig({ endUser: this.endUser });
+  }
+}
+
+/** Your customers ("end users") and the accounts they connected through treg's apps. */
+export class EndUsers {
+  constructor(private readonly client: Treg) {}
+
+  /** A one-time consent link for this customer. Create it on your backend, never in the browser. */
+  connect(endUser: string, options: EndUserConnectOptions): Promise<ConnectLink> {
+    return this.client.request("POST", `/end-users/${enc(endUser)}/connect`, {
+      body: {
+        provider: options.provider,
+        capability: options.capability,
+        return_url: options.returnUrl,
+        label: options.label,
+      },
+    });
+  }
+
+  /** One page, oldest first. `total` counts every match. */
+  list(options: EndUserListOptions = {}): Promise<EndUserPage> {
+    return this.client.request("GET", "/end-users", {
+      params: {
+        after: options.after,
+        limit: options.limit,
+        q: options.q || undefined,
+        provider: options.provider || undefined,
+        attention: options.attention ? "true" : undefined,
+      },
+    });
+  }
+
+  /** Every match, page by page. */
+  async *iterate(options: Omit<EndUserListOptions, "after"> = {}): AsyncGenerator<EndUserSummary> {
+    let after: string | undefined;
+    do {
+      const page = await this.list({ ...options, after });
+      yield* page.end_users;
+      after = page.next ?? undefined;
+    } while (after);
+  }
+
+  /** The customer's connections, with status and expiry. No token material. */
+  get(endUser: string): Promise<EndUser> {
+    return this.client.request("GET", `/end-users/${enc(endUser)}`);
+  }
+
+  /** Forget the customer's connection to one provider. It is not revoked at the platform. */
+  disconnect(endUser: string, provider: string): Promise<{ end_user: string; provider: string; removed: number }> {
+    return this.client.request("DELETE", `/end-users/${enc(endUser)}/connections/${enc(provider)}`);
+  }
+
+  /** Forget the customer and every connection they made. */
+  remove(endUser: string): Promise<{ end_user: string; removed_connections: number }> {
+    return this.client.request("DELETE", `/end-users/${enc(endUser)}`);
+  }
+}
+
+export class Catalog {
+  constructor(private readonly client: Treg) {}
+
+  /** Find tools by the job they do. Each result has an id and a price. */
+  search(q: string, options: { limit?: number } = {}): Promise<Record<string, unknown>> {
+    return this.client.request("GET", "/catalog/search", { params: { q, limit: options.limit } });
+  }
+
+  /** One tool: its parameters, method and an example. */
+  get(id: string): Promise<Record<string, unknown>> {
+    return this.client.request("GET", `/catalog/endpoints/${enc(id)}`);
+  }
+}
+
+export class Calls {
+  constructor(private readonly client: Treg) {}
+
+  /** The record of one call by its `X-Treg-Call-Id`. */
+  get(callId: string): Promise<Record<string, unknown>> {
+    return this.client.request("GET", `/calls/${enc(callId)}`);
+  }
+
+  /** The stored answer of a successful catalog call whose answer you lost. */
+  result<T = unknown>(callId: string): Promise<T> {
+    return this.client.request("GET", `/calls/${enc(callId)}/result`);
+  }
+}
+
+export default Treg;
