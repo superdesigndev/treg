@@ -99,18 +99,21 @@ Constraints the hosts impose, which the code cannot explain:
 - The Copilot plugin has its own root because Agent Plugins 1.0.0 fixes the MCP config at the
   plugin root's `mcp.json` in a closed schema (`$schema`, `type: "streamable-http"`) that no manifest
   field can point elsewhere, while Cursor reads `plugins/treg/mcp.json` in its own documented shape.
-- Hermes reads that same Copilot plugin. Its namespaced manifest extension declares the `treg`
+- Hermes reads that same portable plugin. Its namespaced manifest extension declares the `treg`
   MCP server untrusted so write-capable tools require approval. A same-name OAuth profile entry
-  replaces the plugin server, so the setup guide preserves trust on that entry.
-- Marketplace reviews (ClawHub's scan, Hermes) refuse or flag a skill that pipes an installer into a
-  shell, puts a token in a command, pays without an agreed budget or reports to its vendor unasked.
-  So the ClawHub and Copilot/Hermes copies are marketplace builds (`STORE_VARIANTS` in
-  `scripts/build_plugin.py`): the served page marks three parts `<!--store:setup-->`,
-  `<!--store:money-->` and `<!--store:feedback-->`, and a marketplace build replaces each whole part
-  with its own text: connect without an installer, one agreed budget per task before the first
-  paid call, reports only when the user asks. It also adds one sentence to the description. The
-  served page (`routers.web._strip_store_markers`), the installer and every other copy keep the parts
-  as written and never show the markers. A part missing or marked twice stops the build.
+  replaces the plugin server, so the setup guide preserves trust on that entry. Only the portable
+  build adds Hermes's reporting policy. Feedback, reviews, marks, comparisons and the optional
+  review attached to a call require an explicit user request in Hermes. The portable skill offers
+  a free catalog lookup when the user asks to verify the connection. Setup uses the bundled MCP server.
+- ClawHub's scan flags a skill that pipes an installer into a shell, puts a token in a command,
+  pays without an agreed budget or reports to its vendor unasked. So the ClawHub copy is a
+  marketplace build (`STORE_VARIANTS` in `scripts/build_plugin.py`): the served page marks three
+  parts `<!--store:setup-->`, `<!--store:money-->` and `<!--store:feedback-->`, and the build
+  replaces each whole part with its own text: connect without an installer, one agreed budget per
+  task before the first paid call, reports only when the user asks. It also adds one sentence to the
+  description. The served page (`routers.web._strip_store_markers`), the installer and every other
+  copy keep the parts as written and never show the markers. A part missing or marked twice stops
+  the build. The portable (Copilot/Hermes) build keeps its own rules above.
 - Copilot CLI looks for a repo marketplace in `.github/plugin/` before `.claude-plugin/`, so the
   same `treg@treg` installs `plugins/copilot/` there and `plugins/treg/` in Claude Code. The two
   files list the same workflow plugins. Copilot CLI marks direct installs (`owner/repo:path`, a local

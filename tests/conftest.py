@@ -171,6 +171,15 @@ from treg.application import media as media_app  # noqa: E402
 
 
 @pytest.fixture
+def no_own_key_fallback(monkeypatch):
+    """A test of what the team's own key alone answers: no fallback child on treg's key."""
+    monkeypatch.setenv("TREG_OWN_KEY_FALLBACK", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
 async def load_db_module(monkeypatch):
     """`load(**settings)` imports a fresh `treg.infra.db` built from those settings, without
     replacing the application's imported engines and makers; each one is disposed afterwards."""
@@ -238,6 +247,11 @@ def pause_loop_once_in_flight(stores, calls: int, seconds: float) -> None:
             return await evaluate(*args)
 
         store._client.eval = paused
+
+
+def auth_digest(value: str) -> str:
+    """The echo upstream's `auth_sha256` for an `Authorization` value: which credential it got."""
+    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def make_upstream(hook_hits: list | None = None) -> FastAPI:
@@ -355,6 +369,7 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
         if request.headers.get("authorization") == "Bearer IG-LONG-TOKEN":
             return {
                 "auth": request.headers["authorization"],
+                "auth_sha256": auth_digest(request.headers["authorization"]),
                 "raw_path": request.scope.get("raw_path", b"").decode(),
                 "data": [{"id": "IG-DIRECT-CONVERSATION-1", "ig_user_id": page_id}],
             }
@@ -489,8 +504,11 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
     @up.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def echo(request: Request) -> dict:
         body = (await request.body()).decode()
+        auth = request.headers.get("authorization")
         return {
-            "auth": request.headers.get("authorization"),
+            "auth": auth,
+            # treg masks an injected credential the answer quotes; this says which one arrived.
+            "auth_sha256": auth_digest(auth) if auth else None,
             "headers": {k.lower(): v for k, v in request.headers.items()},
             "query": dict(request.query_params),
             "query_multi": request.query_params.multi_items(),  # preserves duplicate keys
@@ -758,9 +776,6 @@ def _reset_call_path_caches():
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
-        # Teams at today's trial allowance: org ids restart with every reset_db().
-        from treg.application.call import reserve as call_reserve
-        call_reserve._spent_trials.clear()
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()

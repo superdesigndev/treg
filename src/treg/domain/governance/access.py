@@ -1,7 +1,8 @@
 """Tool, project, and upstream deny policy shared by call, run, and resource surfaces."""
 
 from collections.abc import Iterable
-from urllib.parse import urlsplit
+import re
+from urllib.parse import unquote, urlsplit
 
 from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -103,6 +104,24 @@ def method_overrides(
         part.strip().upper() for value in values for part in value.split(",") if part.strip()))
 
 
+def canonical_path(path: str) -> str:
+    """The path as an upstream may route it: every percent-escape decoded (twice-encoded ones
+    included), `\\` read as `/`, and a run of slashes read as one. Policy matches this spelling
+    so another spelling of the same route cannot dodge it; the request itself is relayed as sent."""
+    for _ in range(3):
+        decoded = unquote(path)
+        if decoded == path:
+            break
+        path = decoded
+    return re.sub(r"/{2,}", "/", path.replace("\\", "/")) or "/"
+
+
+def has_dot_segment(path: str) -> bool:
+    """Whether any spelling of `path` holds a `.` or `..` segment, which an upstream resolves to
+    another path than the one policy was checked against."""
+    return any(segment in (".", "..") for segment in canonical_path(path).split("/"))
+
+
 def _deny_match(rules: list[DenyRule], host: str, path: str, method: str,
                 overrides: Iterable[str] = ()) -> DenyRule | None:
     """The FIRST rule that matches — pure, so it unit-tests without a DB (like `localrun.check_deny`).
@@ -115,14 +134,14 @@ def _deny_match(rules: list[DenyRule], host: str, path: str, method: str,
     """
     host = host.lower()
     methods = {m.upper() for m in (method, *overrides)}
-    path = path or "/"
+    path = canonical_path(path or "/")
     for r in rules:
         if r.host and r.host.lower() != host:
             continue
         if r.method and r.method.upper() not in methods:
             continue
         if r.path_prefix:
-            p = (r.path_prefix if r.path_prefix.startswith("/") else "/" + r.path_prefix).rstrip("/")
+            p = canonical_path("/" + r.path_prefix).rstrip("/")
             # Anchored at a segment boundary: `/v1/charges` must NOT match `/v1/chargesX`.
             if not (path == p or path.startswith(p + "/")):
                 continue

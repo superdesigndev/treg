@@ -835,6 +835,7 @@ async def auth_logout(request: Request) -> JSONResponse:
     # request). Bind it to same-origin: reject a request whose Origin isn't treg's own.
     if not _same_origin(request):
         raise HTTPException(status_code=403, detail="cross-origin logout rejected")
+    await auth_use_cases.end_session(request.cookies.get(sess.COOKIE, ""))
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(sess.COOKIE)
     return resp
@@ -1003,6 +1004,9 @@ def _consent_page(*, client_name: str, client_uri: str, user_email: str, teams: 
                   '<input type="hidden" name="org_id" value="0"/>')
     who = _h.escape(client_name or "An application")
     where = (f' <span class="who">({_h.escape(client_uri)})</span>' if client_uri else "")
+    back_to = urlsplit(str(hidden.get("redirect_uri") or "")).hostname or ""
+    destination = (f'<p class="who">Allowing sends you back to <b>{_h.escape(back_to)}</b></p>'
+                   if back_to else "")
     warn = ("" if not unverified else
             '<p class="fine"><b>This application registered itself.</b> treg has not reviewed it — '
             'only continue if you recognise it and started this yourself.</p>')
@@ -1013,6 +1017,7 @@ def _consent_page(*, client_name: str, client_uri: str, user_email: str, teams: 
         f"<h1>{who} wants to use treg</h1>{where}"
         f'<p class="who">Signed in as {_h.escape(user_email)}</p>'
         f'<ul class="grants">{grants}</ul>'
+        f"{destination}"
         f'<form method="post" action="/oauth/authorize">{fields}'
         f"{picker}"
         f'<div class="row">'

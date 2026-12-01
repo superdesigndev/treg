@@ -260,3 +260,44 @@ async def test_another_orgs_rule_is_never_reachable(env):
     tok, _ = await _mint("o@x.dev", other_id, "owner")
     r = await env.c.delete(f"/orgs/{other_id}/deny/{rule['id']}", headers=_h(tok))
     assert r.status_code == 404, "never confirm another org's ids"
+
+
+# ---- a path rule holds against every spelling of the path the upstream would route the same ----
+@pytest.mark.parametrize("path", [
+    "/v1/charges", "/v1/%63harges", "/v1/%2563harges", "/v1/charges%2f", "/v1/charges%2Fch_1",
+    "//v1/charges", "/v1//charges", "/v1\\charges", "/v1%5ccharges",
+])
+async def test_a_path_rule_holds_against_another_spelling_of_the_path(env, path):
+    await _rule(env, path_prefix="/v1/charges")
+    for call in (f"/call/alpha{path}", f"/call/http://upstream{path}"):
+        r = await env.c.post(call, headers=_h(env.member), json={})
+        assert r.status_code == 403, (call, r.text)
+        assert "policy rule" in r.text
+
+
+@pytest.mark.parametrize("path", [
+    "/v1/x/%2e%2e/charges", "/v1/%2e%2e/v1/charges", "/v1/x/%2E%2E/charges", "/v1/x/.%2e/charges",
+    "/v1/x/%252e%252e/charges", "/v1/x%2f..%2fcharges", "/v1/x%5c..%5ccharges",
+])
+async def test_a_dot_segment_never_reaches_the_upstream(env, path):
+    for call in (f"/call/alpha{path}", f"/call/http://upstream{path}"):
+        r = await env.c.get(call, headers=_h(env.member))
+        assert r.status_code == 400, (call, r.text)
+        assert "dot segment" in r.text
+
+
+@pytest.mark.parametrize("path", ["/v1/customers", "/v1/charges.json/x", "/v1/a..b", "/v1/scope%2fname"])
+async def test_a_path_outside_the_rule_still_relays(env, path):
+    await _rule(env, path_prefix="/v1/charges")
+    r = await env.c.get(f"/call/alpha{path}", headers=_h(env.member))
+    assert r.status_code == 200, r.text
+
+
+async def test_a_call_cannot_climb_out_of_its_tools_base_path(env):
+    r = await env.c.post("/tools", headers=_h(env.owner),
+                         json={"name": "zoned", "base_url": "http://upstream/anything/zonea"})
+    assert r.status_code == 200, r.text
+    assert (await env.c.get("/call/zoned/item", headers=_h(env.member))).status_code == 200
+    for path in ("/%2e%2e/zoneb", "/%2e%2e/%2e%2e/get"):
+        r = await env.c.get(f"/call/zoned{path}", headers=_h(env.member))
+        assert r.status_code == 400, (path, r.text)

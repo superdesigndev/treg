@@ -37,7 +37,7 @@ from ...timeutil import utcnow_naive as _utcnow_naive
 from .idempotency import _release_idempotent_claim
 from . import allowance as allowance_runtime
 from . import cost as call_cost
-from . import keyslots
+from . import keyslots, trial
 from .resolve import MarketplaceCall, _openmart_credits, _usd_to_micro
 from .types import GatewayFailed, UpstreamResponse
 
@@ -873,7 +873,9 @@ async def _read_whole_if_small(
     to `limit` (the archive's own body cap, 2 MB by default) before sending headers costs an
     own-key call the same bounded buffering a metered call already pays; an answer that does not
     fit streams on from the first byte past the limit and is NOT recorded — never a prefix. A
-    declared Content-Length above the limit skips the read entirely."""
+    declared Content-Length above the limit skips the read entirely. An upstream that fails during
+    the read is closed here, since no response carries it on; a cancelled read is left to the
+    caller's cancellation cleanup, which closes it."""
     declared = next((v for k, v in response.raw_headers if k.lower() == b"content-length"), None)
     if declared is not None:
         try:
@@ -885,15 +887,19 @@ async def _read_whole_if_small(
     consumed: list[bytes] = []
     size = 0
     complete = False
-    while size <= limit:
-        try:
-            chunk = await iterator.__anext__()
-        except StopAsyncIteration:
-            complete = True
-            break
-        raw = chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8", "replace")
-        consumed.append(raw)
-        size += len(raw)
+    try:
+        while size <= limit:
+            try:
+                chunk = await iterator.__anext__()
+            except StopAsyncIteration:
+                complete = True
+                break
+            raw = chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8", "replace")
+            consumed.append(raw)
+            size += len(raw)
+    except Exception:
+        await response.close()
+        raise
     if complete:
         body = b"".join(consumed)
 
@@ -1063,6 +1069,7 @@ async def _platform_settle(
     turn a served call into a 500. A hold that fails to close is not lost money either — the reaper
     releases it, which errs in the org's favour. Runs on its OWN session because the request's session
     may be mid-rollback from the very error we are releasing for."""
+    await trial.finish_place(mk, keep=trial.keeps_place(status_code, cached_hit=cached_hit))
     if mk.metered and mk.holdless:
         decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
                                  observed_override=observed_override, cached_hit=cached_hit,
@@ -1196,27 +1203,34 @@ async def _platform_settle(
             return charged
 
     try:
-        try:
-            charged = await _close()
-        except (*DB_BUSY_ERRORS, DBAPIError) as exc:
-            # asyncpg deadlocks arrive as SQLAlchemy DBAPIError with SQLSTATE on its orig wrapper.
-            # Retry only 40P01, 57014 (a statement the money session's statement_timeout
-            # cancelled, which aborts the transaction) and a refused connection (raised before
-            # any statement ran), never an error-message match or an arbitrary database failure.
-            if (isinstance(exc, DBAPIError)
-                    and getattr(exc.orig, "sqlstate", None) not in _RETRIED_SQLSTATES
-                    and not is_db_busy(exc)):
-                raise
-            # _close has exited its session, rolling back all staged money/overflow writes.
-            # One fresh transaction gets the same bounded retry as a pool timeout; another failure
-            # goes to the log and leaves the hold for the reaper. No upstream call is repeated.
-            await asyncio.sleep(0.5)
-            charged = await _close()
+        # _close exits its session on failure, rolling back all staged money/overflow writes.
+        # Another failure goes to the log and leaves the hold for the reaper. No upstream call is
+        # repeated.
+        charged = await _once_more_if_busy(_close)
     except Exception as exc:
         logging.getLogger("treg.ledger").error(
             "settle/release failed for call %s (%s, status %s): %s",
             call_id, mk.endpoint_id, status_code, exc, exc_info=True)
     return charged, observed
+
+
+async def _once_more_if_busy(close):
+    """Run a money close; after a failure that left nothing behind, run it once more in a fresh
+    transaction after a short pause.
+
+    asyncpg deadlocks arrive as SQLAlchemy DBAPIError with SQLSTATE on its orig wrapper. Retry
+    only 40P01, 57014 (a statement the money session's statement_timeout cancelled, which aborts
+    the transaction) and a refused connection (raised before any statement ran), never an
+    error-message match or an arbitrary database failure."""
+    try:
+        return await close()
+    except (*DB_BUSY_ERRORS, DBAPIError) as exc:
+        if (isinstance(exc, DBAPIError)
+                and getattr(exc.orig, "sqlstate", None) not in _RETRIED_SQLSTATES
+                and not is_db_busy(exc)):
+            raise
+    await asyncio.sleep(0.5)
+    return await close()
 
 
 @dataclass
@@ -1271,9 +1285,8 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
         billable=charge and d.billable, actual_micro=d.actual_micro, reserved_micro=d.reserved_micro)
         for d in pending)
     admission_operation = "deferred" if consumes else "release"
-    total = 0
-    try:
-        admission_orgs = money_admission.require_balance_orgs([d.payer_org_id for d in pending])
+
+    async def _close_all() -> tuple[int, list]:
         with observe_money("deferred", batch_size=len(pending)) as timing:
             async with (
                 money_admission.admit(
@@ -1304,7 +1317,12 @@ async def close_deferred(items: list[DeferredSettle], *, charge: bool, why: str 
                             db, d.payer_org_id, amount, d.reserved_micro)})
                 with timing.phase("commit"):
                     await db.commit()
-                frozen = [allowance_runtime.freeze(org_id) for org_id in overran]
+                return total, [allowance_runtime.freeze(org_id) for org_id in overran]
+
+    try:
+        admission_orgs = money_admission.require_balance_orgs([d.payer_org_id for d in pending])
+        # A failed attempt has rolled back: every hold is still open for the next one.
+        total, frozen = await _once_more_if_busy(_close_all)
         for tried in frozen:
             if tried is not None:
                 await asyncio.shield(tried)
@@ -1342,6 +1360,7 @@ async def _finish_cancelled_call(
     *,
     trusted_org_id: int | None = None,
     sent: bool = False,
+    dispatched: bool = False,
 ) -> None:
     """Finish compensation before propagating cancellation from a call that may have reserved.
 
@@ -1357,6 +1376,10 @@ async def _finish_cancelled_call(
     async def _cleanup() -> None:
         # Every branch contains its own failure: raising here would replace the original cancellation
         # when shield joins this task, instead of letting the remaining compensation finish.
+        # Only a request the transport started writing to the provider may have spent its credit:
+        # the trial place stays. One still waiting for a connection, or an archive answer, gives
+        # it back.
+        await trial.finish_place(mk, keep=dispatched)
         if response is not None:
             try:
                 await response.close()

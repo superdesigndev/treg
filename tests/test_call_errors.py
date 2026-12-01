@@ -97,7 +97,8 @@ async def test_a_balance_refusal_logs_the_caller_side_line(clients: AsyncClient,
     (False, "our_provider_account", False),
 ])
 async def test_an_upstream_402_is_the_account_of_whoever_owns_the_key(
-        clients: AsyncClient, platform_on, call_error_lines, own_key, expected, caller_side):
+        clients: AsyncClient, platform_on, call_error_lines, own_key, expected, caller_side,
+        no_own_key_fallback):
     if own_key:
         await clients.post("/secrets", json={"name": "tikhub", "value": "OWN-KEY"})
     await _answering(402, {"error": "out of credits", "echo": PROVIDER_ANSWER, "id": CALLER_INPUT})

@@ -10,8 +10,11 @@
     treg-worker agentpay stripe-address --network tempo|base   # one-time setup for settlement `stripe`
     treg-worker arena insights [--max-seconds 110]   # fold new audit rows into the Arena aggregate
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
+    treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
+    treg-worker lifecycle free-credit-used-up [--limit 200] [--lookback-hours 3]   # owners of unpaid teams out of free credit (hourly)
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
+    treg-worker tagspend rollup [--max-days 40]      # roll closed days of settled tag spend into per-tag daily sums
     treg-worker showcase activity                    # add new calls to the /showcase activity rows (hourly)
     treg-worker rankings refresh                     # rebuild the public /rankings boards from the day stats (hourly)
     treg-worker media sweep                          # delete public pictures nothing uses any more (daily)
@@ -525,6 +528,15 @@ async def _spend_rollup(args) -> int:
     return 0
 
 
+async def _tagspend_rollup(args) -> int:
+    from .infra.db import verify_db
+    from .application.tag_spend_rollup import refresh
+
+    await verify_db()
+    print(json.dumps(await refresh(max_days=args.max_days), sort_keys=True))
+    return 0
+
+
 async def _billing_reconcile(args) -> int:
     """Exit 1 and alert when a paid top-up is missing from the ledger; exit 0 when every one matches."""
     from datetime import datetime, timedelta, timezone
@@ -548,6 +560,44 @@ async def _billing_reconcile(args) -> int:
     if webhook:
         await slack.post(webhook, billing.reconcile_alert(report))
     return 1
+
+
+async def _billing_autotopup_blocked(args) -> int:
+    """Post the paying teams whose auto top-up is held against their wish (a declined card, a limit):
+    those that started this hour every run, and every one still refused once a day at
+    `--digest-hour`. The JSON report keeps every team, the ones that chose auto top-up off included.
+    Then each posted team's owner is emailed when `autotopup_notice` allows; its outcome goes to stderr."""
+    import sys
+    from datetime import datetime, timezone
+    from .application import autotopup_notice, autotopup_watch
+    from .config import get_settings
+    from .infra import slack
+    from .infra.db import verify_db
+
+    await verify_db()
+    blocked = await autotopup_watch.find_blocked(min_refusals=args.min_refusals)
+    print(json.dumps(autotopup_watch.to_json(blocked), sort_keys=True, default=str))
+    digest = datetime.now(timezone.utc).hour == args.digest_hour
+    to_post = [b for b in blocked if b.posted and (digest or b.new)]
+    webhook = get_settings().ops_slack_webhook_url
+    if to_post and webhook:
+        await slack.post(webhook, autotopup_watch.alert(to_post))
+    try:
+        emails = await autotopup_notice.email_owners([b for b in blocked if b.posted])
+    except Exception as exc:  # noqa: BLE001 — the owner email never fails the operator alert
+        emails = {"error": f"{type(exc).__name__}: {exc}"}
+    print(json.dumps({"owner_emails": emails}, sort_keys=True), file=sys.stderr)
+    return 0
+
+
+async def _lifecycle_free_credit_used_up(args) -> int:
+    from .application import lifecycle_email
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await lifecycle_email.run(limit=args.limit, lookback_s=args.lookback_hours * 3600),
+                     sort_keys=True))
+    return 0
 
 
 async def _usage_rollup(args) -> int:
@@ -1062,6 +1112,12 @@ def main(argv: list[str] | None = None) -> int:
     rollup.add_argument("--max-recount-seconds", type=float, default=60.0,
                         help="time one run spends on the daily recount; the next run resumes it")
     rollup.set_defaults(fn=_spend_rollup)
+    tagspend = sub.add_parser("tagspend", help="tag spend read models derived from the tag rows")
+    tagspendsub = tagspend.add_subparsers(dest="cmd", required=True)
+    trollup = tagspendsub.add_parser("rollup", help="roll closed UTC days of settled tag spend into per-tag daily sums")
+    trollup.add_argument("--max-days", type=_positive_int, default=40,
+                         help="days to roll up in one run; the next run resumes from the cursor")
+    trollup.set_defaults(fn=_tagspend_rollup)
     bill = sub.add_parser("billing", help="prepaid balance top-ups")
     billsub = bill.add_subparsers(dest="cmd", required=True)
     breconcile = billsub.add_parser("reconcile", help="check every top-up Stripe collected against the ledger")
@@ -1070,6 +1126,21 @@ def main(argv: list[str] | None = None) -> int:
     breconcile.add_argument("--grace-minutes", type=_positive_int, default=30,
                             help="leave the newest payments to their in-flight webhook")
     breconcile.set_defaults(fn=_billing_reconcile)
+    bblocked = billsub.add_parser("autotopup-blocked",
+                                  help="alert on paying teams their own auto top-up settings are refusing")
+    bblocked.add_argument("--min-refusals", type=_positive_int, default=20,
+                          help="refusals for balance in the last hour before a team is reported")
+    bblocked.add_argument("--digest-hour", type=int, choices=range(24), default=9,
+                          help="UTC hour whose run also lists teams already reported, once a day")
+    bblocked.set_defaults(fn=_billing_autotopup_blocked)
+    lifecycle = sub.add_parser("lifecycle", help="lifecycle email to team owners")
+    lifecyclesub = lifecycle.add_subparsers(dest="cmd", required=True)
+    lfree = lifecyclesub.add_parser("free-credit-used-up",
+                                    help="email owners of teams that never bought credit and ran out of free credit")
+    lfree.add_argument("--limit", type=_positive_int, default=200, help="emails to send in one run at most")
+    lfree.add_argument("--lookback-hours", type=_positive_int, default=3,
+                       help="balance refusals this recent count; longer once to catch up a backlog")
+    lfree.set_defaults(fn=_lifecycle_free_credit_used_up)
     usage = sub.add_parser("usage", help="call-count read models derived from the audit table")
     usagesub = usage.add_subparsers(dest="cmd", required=True)
     urollup = usagesub.add_parser("rollup", help="fold new audit rows into per-member, per-tool, per-day call counts")

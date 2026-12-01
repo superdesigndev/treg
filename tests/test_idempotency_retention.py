@@ -301,6 +301,91 @@ async def test_a_copy_is_kept_unless_the_archive_holds_the_same_bytes(clients, p
         assert (await db.get(IdempotentCall, row_id)).response_body == body
 
 
+async def test_bytes_on_file_reads_snapshots_by_key_never_by_a_shared_answer_hash(clients):
+    """One common answer is shared by a large part of archivesnapshot, so a `content_hash IN`
+    filter let the planner walk every snapshot of it and the trim page hit statement_timeout.
+    The lookup goes through the keys and still matches each key to its own hash."""
+    from treg import archive
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    shared = archive.content_hash(b"[]")
+    async with session_maker() as db:
+        for n, storage in enumerate(["db", "r2", "both", "db", None]):
+            key = ArchiveKey(key_hash=f"k{n}", endpoint_id=EP)
+            db.add(key)
+            await db.flush()
+            db.add(ArchiveSnapshot(key_id=key.id, version=1, content_hash=shared, size_bytes=2,
+                                   body=b"[]" if storage == "db" else None, body_storage=storage))
+            db.add(ArchiveSnapshot(key_id=key.id, version=2, content_hash=f"own-{n}", size_bytes=1,
+                                   body=b"x"))
+        await db.commit()
+        engine = db.bind.sync_engine
+    asked = {(f"k{n}", shared) for n in range(5)} | {("k0", "own-1"), ("k1", "own-1"), ("missing", shared)}
+
+    seen: list[str] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if "archivesnapshot" in statement.lower():
+            seen.append(statement.lower())
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        async with session_maker() as db:
+            on_file = await archive.bytes_on_file(db, asked)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert on_file == {("k0", shared), ("k1", shared), ("k2", shared), ("k3", shared), ("k1", "own-1")}
+    assert seen and not any("content_hash in" in sql for sql in seen)
+
+
+async def test_bytes_on_file_binds_each_chunk_of_keys_and_only_those(clients, monkeypatch):
+    """Every statement binds its own chunk: the asked key hashes, then the ids of the keys found,
+    two at a time, never the whole page and never a key nobody asked about. A version whose bytes
+    live only in its `body_of` carrier is on file; a hash-only one is not."""
+    from treg import archive
+    from treg.models import ArchiveKey, ArchiveSnapshot
+
+    monkeypatch.setattr(archive, "_ON_FILE_CHUNK", 2)
+    ids: dict[str, int] = {}
+    async with session_maker() as db:
+        for name in ["c0", "c1", "c2", "c3", "c4", "unasked"]:
+            key = ArchiveKey(key_hash=name, endpoint_id=EP)
+            db.add(key)
+            await db.flush()
+            ids[name] = key.id
+            db.add(ArchiveSnapshot(key_id=key.id, version=1, content_hash="hot" if name == "unasked" else f"h{name}",
+                                   size_bytes=1, body=b"x", body_storage="db"))
+        await db.flush()
+        carrier = (await db.execute(select(ArchiveSnapshot.id).where(ArchiveSnapshot.key_id == ids["c4"]))).scalar_one()
+        db.add(ArchiveSnapshot(key_id=ids["c4"], version=2, content_hash="carried", size_bytes=1, body_of=carrier))
+        db.add(ArchiveSnapshot(key_id=ids["c3"], version=2, content_hash="hash-only", size_bytes=1))
+        await db.commit()
+        engine = db.bind.sync_engine
+    asked = {(f"c{n}", f"hc{n}") for n in range(5)} | {
+        ("c0", "hot"), ("c4", "carried"), ("c3", "hash-only"), ("missing", "hot")}
+    key_hash_batches: list[set] = []
+    key_id_batches: list[set] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        sql, bound = statement.lower(), set(parameters or ())
+        if "from archivesnapshot" in sql:
+            key_id_batches.append(bound & set(ids.values()))
+        elif "from archivekey" in sql:
+            key_hash_batches.append(bound)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        async with session_maker() as db:
+            on_file = await archive.bytes_on_file(db, asked)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert on_file == {(f"c{n}", f"hc{n}") for n in range(5)} | {("c4", "carried")}
+    assert key_hash_batches == [{"c0", "c1"}, {"c2", "c3"}, {"c4", "missing"}]
+    assert key_id_batches == [{ids["c0"], ids["c1"]}, {ids["c2"], ids["c3"]}, {ids["c4"]}]
+
+
 async def test_a_trimmed_answer_the_archive_lost_answers_410_and_never_runs_again(clients, platform_on):
     from treg.models import ArchiveSnapshot
 
@@ -337,6 +422,19 @@ async def test_a_trimmed_replay_reads_the_archive_with_no_db_connection_held(
     replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "pool-check"})
     assert replay.status_code == 200 and replay.content == body
     assert held == [0], held
+
+
+@pytest.mark.parametrize("trimmed", [False, True])
+async def test_a_large_answer_replays_whole(clients, platform_on, trimmed):
+    body = b'{"rows":[' + b",".join(b'{"n":%d,"t":"%s"}' % (i, b"z" * 90) for i in range(1000)) + b"]}"
+    assert len(body) > 100_000
+    row_id = await _seed_answer(clients, "large-" + str(trimmed), body=body)
+    if trimmed:
+        await _link(row_id, call_ref="call-large", archived=body)
+        assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 1
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "large-" + str(trimmed)})
+    assert replay.status_code == 200 and replay.content == body
+    assert replay.headers["X-Treg-Idempotent-Replay"] == "true"
 
 
 async def test_the_trim_resumes_after_the_rows_it_decided_and_stops_at_young_ones(clients, platform_on):

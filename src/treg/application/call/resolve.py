@@ -37,7 +37,7 @@ from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, Org, 
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
-from .types import ResolutionFailed, ResolvedTarget
+from .types import ResolutionFailed, ResolvedTarget, TrialPlace
 
 _param_log = logging.getLogger("treg.param_check")
 
@@ -402,6 +402,7 @@ class MarketplaceCall:
     resource_ownership: dict | None = None
     managed_resource: dict | None = None
     kind: str = ""                  # the row's `kind`; a free `utility` list streams (streamable_free_result)
+    echoes_credential: bool = False  # the row's `echoes_credential`: its answers are read whole, never streamed
     public_resource_ids: tuple[str, ...] = ()
     # On an endpoint declaring `spooled_response`: the response paths its settlement reads (the
     # usage meters, the `expect` success rule). A metered 2xx goes to disk; only these are kept.
@@ -411,6 +412,9 @@ class MarketplaceCall:
     async_owner_call_id: str | None = None
     # Reserved with no hold (`holdless_eligible` and an untagged caller): settle has nothing to close.
     holdless: bool = False
+    # (org_id, provider, UTC day) of the trial place this call took (`trial.take_place`), until
+    # `trial.finish_place` keeps or returns it.
+    trial_place: TrialPlace | None = None
     # Reserved from the team's allowance counter of this epoch, not a hold (money.md "Allowance").
     allowance_epoch: int | None = None
     # That reserve marked the call in flight in the shared store (a keyed call): cleared once its
@@ -447,10 +451,11 @@ class MarketplaceCall:
     def streamable_free_result(self) -> bool:
         """A free answer with no body evidence to settle or learn: an authorized final fetch, or a
         free reference list (`kind: utility`) with no ownership rule, which can outgrow the 8 MiB
-        settlement buffer (DataForSEO's US location list)."""
+        settlement buffer (DataForSEO's US location list). Never on a row marked
+        `echoes_credential`: its answer is read whole to be masked."""
         ownership = self.resource_ownership or {}
         required = ownership.get("requires") or {}
-        return (self.tier == "platform" and self.cost_type == "free"
+        return (self.tier == "platform" and self.cost_type == "free" and not self.echoes_credential
                 and self.estimate_micro == 0 and not self.billed_oauth
                 and self.async_owner_call_id is None and not self.async_descriptor
                 and not ownership.get("produces")
@@ -1168,6 +1173,23 @@ def anonymous_served(ep: dict) -> dict | None:
         return None
     cost = cat.cost_view(ep.get("cost"), ep["provider"])
     return cost if cost and cost.get("type") == "free" else None
+
+
+def own_key_fallback_offered(endpoint_id: str, org) -> bool:
+    """Whether a call of `endpoint_id` whose own key failed could be served below the own-key tiers
+    (treg's key, or a verified keyless route), checked before an own-key fallback starts a child.
+    No database: the same pure offers the ladder asks, so a row only a team's grant serves (OAuth)
+    or one treg cannot price never starts a child."""
+    ep = catalog_store.load().by_id.get(endpoint_id)
+    provider = oauth_providers.get(ep["provider"]) if ep else None
+    if ep is None or provider is None:
+        return False
+    try:
+        if connection_authorization.select_endpoint_methods(ep, ""):
+            return False
+    except ValueError:
+        return False
+    return _platform_offer(ep, provider, org) is not None or _anonymous_offer(ep, org) is not None
 
 
 def _anonymous_offer(ep: dict, org: Org) -> dict | None:
@@ -2533,8 +2555,10 @@ async def _resolve_catalog_tier(
     would: list[tuple[str, str]],
     request_headers=None,
     authorization_method: str = "",
+    skip_own_key: bool = False,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
+    `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
 
     Endpoints without authorization metadata retain the normal tool → credential → platform
     ladder. Annotated endpoints select by provider plus grant method. That generic identity avoids
@@ -2574,6 +2598,10 @@ async def _resolve_catalog_tier(
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
+    if methods and skip_own_key:
+        # Only the team's own grant can serve an annotated endpoint; treg's key has nothing to add.
+        raise ResolutionFailed("authorization_required", status_code=403,
+                               detail=f"{ep['id']} is served only on the team's own authorization")
     if methods:
         authorization = None
         grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep)
@@ -2609,7 +2637,8 @@ async def _resolve_catalog_tier(
                 detail=f"{ep['id']} declares an upstream host that is not approved for {service}",
             ) from exc
 
-    upstream, consumed = _marketplace_upstream(ep, provider, query, chosen_method)
+    written, consumed = _marketplace_upstream(ep, provider, query, chosen_method)
+    upstream = pathsegment.without_dot_segments(written)
     if refused := _enforce_declared_query(ep, query):
         would.append(refused)
     body = await read_body() if has_body else b""
@@ -2630,7 +2659,7 @@ async def _resolve_catalog_tier(
         reported_charge_unit_micro=pricing.reported_charge_unit_micro,
         settlement_basis=pricing.settlement_basis, request_data=pricing.request_data,
         cost_terms=pricing.terms,
-        kind=str(ep.get("kind") or ""),
+        kind=str(ep.get("kind") or ""), echoes_credential=ep.get("echoes_credential") is True,
         async_descriptor=ep.get("async"), resource_ownership=ep.get("resource_ownership"),
         managed_resource=ep.get("managed_resource"),
         spooled_evidence=_spool_evidence_paths(ep, ep.get("cost") or {}),
@@ -2638,19 +2667,19 @@ async def _resolve_catalog_tier(
     if chosen_tool is not None:
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
-    if not methods:
-        for candidate in provider.tool_lookup_urls(upstream):
+    if not methods and not skip_own_key:
+        for candidate in provider.tool_lookup_urls(written):
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db)
-                return MarketplaceCall(
-                    tool=target.tool, tier="tool", **{**common, "upstream": target.upstream})
+                return MarketplaceCall(tool=target.tool, tier="tool", **{
+                    **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
             except ResolutionFailed as exc:
                 if exc.status_code != 404:  # 403 (ACL) / 409 (ambiguous) are real answers, not fall-through
                     raise
 
     # tier 2. A public provider has nothing to connect, so a team secret that merely shares its name
     # (a vendor's private-API key saved under the provider's name) is not its credential: the keyless relay serves it.
-    secret = None if provider.auth_kind == "public" else (
+    secret = None if provider.auth_kind == "public" or skip_own_key else (
         chosen_secret or await _marketplace_secret(service, caller.org_id, db))
     if secret is not None:
         virtual = Tool(
@@ -2678,8 +2707,8 @@ async def _resolve_catalog_tier(
         )
 
     # tier 4 — treg's own key, metered against the org's balance. Shadowed by tiers 1 and 2 above:
-    # an org that brought its own credential is billed by the provider, not by us, and must never be
-    # silently switched onto our key (their quota, their rate limits, their data agreements).
+    # an org that brought its own credential is billed by the provider, not by us. Only a failed
+    # own-key call reaches here with them skipped, as a disclosed child (`skip_own_key`).
     cost = _platform_offer(ep, provider, caller.org)
     async_owner_call_id = None
     async_owners: tuple[str | None, ...] = ()
@@ -2869,6 +2898,7 @@ async def resolve_marketplace_target(
     request_headers=None,
     authorization_method: str = "",
     log_would_refuse: bool = True,
+    skip_own_key: bool = False,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -2891,6 +2921,7 @@ async def resolve_marketplace_target(
             request_headers=request_headers,
             authorization_method=authorization_method,
             log_would_refuse=log_would_refuse,
+            skip_own_key=skip_own_key,
         )
 
 

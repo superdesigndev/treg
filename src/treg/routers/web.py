@@ -226,7 +226,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -606,7 +606,8 @@ _pub = catalog_store.browsable
 
 
 def _catalog_census() -> tuple[int, int]:
-    """(browse-surface endpoint count, platform count): the two numbers the agent pages state."""
+    """(browse-surface endpoint count, platform count). The agent pages state the platform count;
+    their endpoint count is `catalog_store.headline_counts`, the same one the front door quotes."""
     cat = catalog_store.load()
     browse = [e for e in cat.endpoints if _pub(e)]
     return len(browse), len({e["platform"] for e in browse})
@@ -784,8 +785,9 @@ async def agents_hub():
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     def _blurb(defn: str) -> str:
         # The card answers "which client, and does it install as a plugin or an MCP server" — the
         # definition's opening clause. The counts already live on the meta line.
@@ -850,8 +852,9 @@ async def agent_page(request: Request, agent: str):
     spec = agent_pages.AGENTS[agent]
     cat = catalog_store.load()
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     name = spec["name"]
     title = spec["title"].format(n=n, p=p)
     desc = _serp_desc(spec["description"].format(n=n, p=p))
@@ -1055,7 +1058,7 @@ async def agent_page(request: Request, agent: str):
         'treg.to; <b>free</b> means the job runs on an account you already own and is never metered. Where '
         f'several providers do one job, {_esc_html(name)} sees them side by side and choosing is yours.</p>'
         f'<div class="cards">{"".join(cards)}</div>'
-        f'<p style="margin-top:20px"><a href="/catalog">Browse all {n} endpoints &rarr;</a> &middot; '
+        f'<p style="margin-top:20px"><a href="/catalog">Browse the catalog &rarr;</a> &middot; '
         f'<a href="/use-cases">read the job guides &rarr;</a></p></div></section>'
 
         # The workflows: several jobs from the menu chained into one prompt, each with a receipt from
@@ -1912,7 +1915,8 @@ async def workflow_page(request: Request, slug: str,
             price = f"{money(s['usd'])} per {s['unit']}" if s["usd"] else "no dollar rate published"
             rel = (f"{pct(s['ok_rate'])} over {s['samples']} calls, {ms(s['p50'])} median" if s["samples"]
                    else "a verdict on rows already fetched" if s["decision"] else "not yet measured")
-            md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} (`{s['ep_id']}`, {s['providers']} providers, "
+            tool = f"call it as `{s['ep_id']}`" if s["decision"] else f"`{s['ep_id']}`"
+            md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} ({tool}, {s['providers']} providers, "
                       f"{base}{s['link']}) | {price} | {rel} |")
         md += [""] + [f"- {s['name']}: {s['why']}" for s in steps]
         md += ["", f"At the rates above, {rows_in} rows where every call hits comes to ${worst:,.2f}. The receipt below is what it actually cost, and why it differs.", ""]
@@ -3660,6 +3664,10 @@ async def sitemap_xml():
             add(f"/workflows/{w}", copy_day, "0.7")
         hub = _WEB_DIR / "gtm-engineering.html"
         add("/gtm-engineering", _iso_day(hub.stat().st_mtime) if hub.exists() else "", "0.8")
+        ads_hub = _WEB_DIR / "ai-ads.html"
+        add("/ai-ads", _iso_day(ads_hub.stat().st_mtime) if ads_hub.exists() else "", "0.8")
+        seo_hub = _WEB_DIR / "ai-seo.html"
+        add("/ai-seo", _iso_day(seo_hub.stat().st_mtime) if seo_hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
@@ -4329,6 +4337,50 @@ async def gtm_engineering_md():
     return resp
 
 
+@app.get("/ai-ads", include_in_schema=False)
+async def ai_ads_page(request: Request):
+    """The AI ads playbook: eleven steps for a marketer in Claude Code, from competitor ad research
+    to a paused campaign, each a prompt with what came back, what to check and what to do next.
+    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
+    page: its runs and credit describe treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-ads.html", request)
+
+
+@app.get("/ai-ads.md", include_in_schema=False)
+async def ai_ads_md():
+    """The ads playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_ads_page.py` fails if
+    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-ads.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+@app.get("/ai-seo", include_in_schema=False)
+async def ai_seo_page(request: Request):
+    """The AI SEO playbook: twelve steps for a marketer in Claude Code, from a Search Console baseline
+    to a brief, a draft, internal links and mentions, each a prompt with what came back, what to check and what to do next.
+    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
+    page: its runs and credit describe treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-seo.html", request)
+
+
+@app.get("/ai-seo.md", include_in_schema=False)
+async def ai_seo_md():
+    """The SEO playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_seo_page.py` fails if
+    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-seo.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
 @app.get("/follower-analysis", include_in_schema=False)
 async def follower_analysis_page(request: Request, db: AsyncSession = Depends(get_session)):
     """Follower analysis: a signed-in visitor types an X handle; the page reads a sample of its
@@ -4482,7 +4534,7 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
         db, _JEV_JUDGE_NS, [*ratestore.ip_limit(ip, 5, key=f"ip:{ip}"), ("all", 60)], window_s=3600)
     await db.commit()
     if not ok:
-        raise HTTPException(status_code=429, detail="that is enough for this hour; the daily run continues")
+        raise HTTPException(status_code=429, detail="that is enough for this hour; try again later")
     try:
         judged = await jev_xboost.judge_url(request.app.state.http, url)
     except jev_xboost.XboostError as exc:
@@ -4500,6 +4552,10 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
 # chronological (newest first), not alphabetical.
 _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
     # (slug, title, date, one-line blurb)
+    ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
+     "Twelve steps from a Search Console baseline to a brief, a draft, internal links and mentions: a prompt in each, run in Claude Code."),
+    ("/ai-ads", "The AI Ads Playbook", "2026-11-27",
+     "Eleven steps from competitor ad research to a paused campaign: a prompt in each, run in Claude Code."),
     ("/doomscroll", "Let Your Agent Doomscroll for You", "2026-11-19",
      "Name a topic and a time window; your agent reads six platforms and hands back the posts worth seeing."),
     ("/aigc", "AI Video Generation for Your Agent", "2026-11-11",

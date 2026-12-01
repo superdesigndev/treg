@@ -98,7 +98,7 @@ class Catalog:
     # capped free taste served on treg's own free-tier key. Endpoints whose catalog cost is `free`
     # do not consume it. The allowance lives beside the zero because at $0 the price gives no brake
     # — the cap is the only per-team congestion control, so an entry without one is invalid
-    # (check_fx). application.call.reserve._enforce_trial_allowance reads this.
+    # (check_fx). application.call.trial.take_place reads this.
     trial_pools: dict[str, int] = field(default_factory=dict)
     # provider service -> meter name -> USD per one unit of that meter (fx.yaml `unit_rates_usd`).
     # Providers that bill in a proprietary meter (Semrush API units, Majestic's three pools, Moz's
@@ -758,6 +758,9 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # A metered 2xx too large to buffer (inline media): read to disk and settled from the
         # keys its usage terms read (application/call/settle.py `_spool_response`).
         "spooled_response": raw.get("spooled_response") is True,
+        # The provider writes the credential treg injected into a successful answer (Meta's Graph
+        # API puts `access_token` in its paging links): the call path masks this row's answers.
+        "echoes_credential": raw.get("echoes_credential") is True,
         "platform_request": raw.get("platform_request") or None,
         **({"platform_check": raw["platform_check"]} if raw.get("platform_check") else {}),
         **({"platform_query": raw["platform_query"]} if raw.get("platform_query") else {}),
@@ -1185,6 +1188,12 @@ _STOPWORDS = frozenset("""a an and are as at be by can do does for from how i in
     of on or that the this to was what when where which who will with you your""".split())
 
 
+def content_words(text: str) -> list[str]:
+    """The distinct words of `text` that search would score, in order: no function words, no
+    single letters. Each one costs search a pass over the catalog."""
+    return list(dict.fromkeys(t for t in _tokens(text) if t not in _STOPWORDS and len(t) > 1))
+
+
 def _haystacks(ep: dict, cat: Catalog) -> list[tuple[int, str]]:
     plat = cat.platforms.get(ep["platform"], {})
     return [
@@ -1529,6 +1538,21 @@ def score_extra(query: str, cat: Catalog,
             continue
         out.append((ep, round(sum(w * idf[i] for i, w in enumerate(per_tok)), 4)))
     return out
+
+
+def matches_every_word(query: str, ep: dict, cat: Catalog) -> bool:
+    """Whether `ep`'s searched fields hold every word `search` scores for `query`, matched as
+    `search` matches them (word starts, aliases). `search` itself admits a row that misses one
+    word in three."""
+    raw = _tokens(query)
+    tokens = [t for t in raw if t not in _STOPWORDS and len(t) > 1] or raw
+    if not tokens:
+        return False
+    short = _short_provider_names(cat)
+    fields = [_padded(text) for _, text in _haystacks(ep, cat)]
+    return all(any(v in text for text in fields
+                   for v in _needles([tok, *cat.aliases.get(tok, ())], whole=tok in short))
+               for tok in tokens)
 
 
 def merge_by_score(primary: list[tuple[dict, float]], extra: list[tuple[dict, float]]) -> list[tuple[dict, float]]:

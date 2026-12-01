@@ -29,7 +29,9 @@ bills fractions of a cent per call.
   once, when they create an eligible team.
 - **Your own tools** — anything a teammate registered: a paid API account, an OAuth connection, a
   vendor CLI, a `SKILL.md`. **Your own key always wins over treg's, and those calls are never
-  metered.**
+  metered.** If your key fails a catalog call (rejected, out of credit, rate-limited), treg sends
+  it once more on its own key, billed to the balance and disclosed on the response; a team can turn
+  that off.
 
 The vocabulary for the second half:
 
@@ -400,6 +402,7 @@ Environment variables (prefix `TREG_`, read from `.env`):
 | `TREG_META_CLIENT_ID` / `_SECRET`         | *(empty)*                       | Meta app credentials for Facebook Pages, Meta Ads, and optional Instagram `page-tools`                                                                                     |
 | `TREG_OAUTH_REVIEW_PENDING`               | `instagram-login,page-messages` | Comma-separated registry review keys whose capabilities must remain gated; hosted review state is maintained privately.                                                   |
 | `TREG_RESEND_API_KEY` / `TREG_EMAIL_FROM` | *(empty)*                       | transactional email via Resend (OTP codes + invites); From must be a Resend-verified sender                                                                                |
+| `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` / `_REPLY_TO` / `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY` | *(empty)* | the owner email of `treg-worker billing autotopup-blocked`; empty From sends none; the key must be allowed to send from the From domain (the shared key is used only for a From on treg.to) |
 | `TREG_BLOCKED_EMAIL_DOMAINS`              | *(empty)*                       | comma-separated email domains refused at every sign-up/sign-in door and at team creation (subdomains included, case-insensitive). Empty blocks nothing — no list ships in the code |
 | `TREG_CLIENT_IP_HEADER`                   | *(empty)*                       | a header only your edge can set, used as the client address for every per-IP limit (`cf-connecting-ip` behind Cloudflare) |
 | `TREG_TRUSTED_PROXY_HOPS`                 | `1`                             | without that header: the `X-Forwarded-For` entry this many hops from the RIGHT (the one your nearest proxy appended); `0` when clients connect directly. The first entry is client-written and never trusted |
@@ -412,6 +415,9 @@ Environment variables (prefix `TREG_`, read from `.env`):
 | `TREG_ADMIN_TOKEN`                        | *(empty)*                       | cross-tenant **super-admin** bearer; authorizes every `/admin/*` endpoint. Empty disables the env path (only `is_superadmin` users reach `/admin`). Keep it long + secret. |
 | `TREG_EMAIL_DEV_MODE`                     | `false`                         | when true, `/auth/email/start` returns the OTP in its response (no mail sender needed) — **dev/local only**, never in prod.                                                |
 | `TREG_KV_URL`                             | *(empty)*                       | shared key-value store (Redis protocol) for counters every worker must agree on, today the per-team review-invitation budget. Empty = an in-process fallback, fine for one worker |
+| `TREG_KV_MAX_CONNECTIONS`                 | `100`                           | connections each process may hold to the key-value store; an operation that finds them all busy waits, then treats the store as unavailable |
+| `TREG_KV_POOL_WAIT_S`                     | `0.5`                           | how long an operation waits for a free key-value connection, within its own deadline |
+| `TREG_KV_IDLE_CLOSE_S`                    | `60`                            | a key-value connection unused this long is closed, so connections opened for a peak do not stay open |
 
 
 No `.env` is needed for local dev — every setting has a working default (ephemeral key, sqlite).

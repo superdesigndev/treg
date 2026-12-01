@@ -33,6 +33,12 @@ Faithfulness contract — it alters ONLY these, everything else is relayed verba
      split usage, errors and cost per customer on treg's one account without learning who the
      customer is, and two providers' codes for one team do not match. Any value the caller sent
      under that name is replaced. A team's own key relays the caller's headers verbatim.
+  7. `Accept-Encoding`, a transport header: `identity` when the caller sent none or the application
+     parses the answer (`force_identity`); and, on a team's own credential to a catalog row marked
+     `echoes_credential` that the archive does not record, only the codings the application can
+     decode (`readable_encodings_only`), since it reads that answer whole to mask the credential
+     the provider writes into it: a caller offering br gets gzip there, or no compression from a
+     provider that offers only br. Every other request carries the caller's value as sent.
 
 Except for that explicit JSON-binding contract, it never buffers the body (rule 5: stream, don't
 duplicate) and uses the shared long-lived httpx client (rule 1: keepalive). Secrets are passed
@@ -44,6 +50,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import inspect
 import json
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -107,6 +114,23 @@ def identify_as_treg(raw_headers: tuple[tuple[bytes, bytes], ...]) -> tuple[tupl
     return kept + ((b"user-agent", TREG_USER_AGENT.encode()),)
 
 
+def readable_encodings_only(
+    raw_headers: tuple[tuple[bytes, bytes], ...], codings: frozenset[str],
+) -> tuple[tuple[bytes, bytes], ...]:
+    """Rewrite 7 of the faithfulness contract: the caller's `Accept-Encoding` keeping only `codings`
+    and `identity` (`identity` when none is left), for a request whose answer the call application
+    reads whole to search: a coding it cannot decode would hide what it must search. No header is
+    left as none: the relay then asks for identity."""
+    values = [v.decode("latin-1") for k, v in raw_headers if k.lower() == b"accept-encoding"]
+    if not values:
+        return raw_headers
+    allowed = codings | {"identity"}
+    kept = [part.strip() for value in values for part in value.split(",")
+            if part.strip() and part.split(";", 1)[0].strip().lower() in allowed]
+    rest = tuple((k, v) for k, v in raw_headers if k.lower() != b"accept-encoding")
+    return rest + ((b"accept-encoding", (", ".join(kept) or "identity").encode("latin-1")),)
+
+
 def shared_client_code(secret: str, provider: str, org_id: int) -> str:
     """treg's opaque code for one team at one provider: stable per (provider, team), not reversible
     without the secret, and different at every provider."""
@@ -148,22 +172,18 @@ def scope_shared_idempotency_key(
         for k, v in raw_headers
     )
 _DROP_RESPONSE = _HOP_BY_HOP
-_TREG_COOKIES = frozenset({"treg_session", "treg_oauth_state"})  # our cookies, scrubbed from Cookie
+_TREG_COOKIES = frozenset({"treg_session", "treg_oauth_state"})  # an upstream may not set these
 
 
-def _scrub_treg_cookies(headers: httpx.Headers) -> None:
-    """Drop treg's own cookies from the forwarded Cookie header so a dashboard `credentials:'include'`
-    call never leaks our session token upstream. Other caller cookies are kept; an emptied header is removed."""
-    cookie = headers.get("cookie")
-    if not cookie:
+def _drop_browser_cookies(headers: httpx.Headers) -> None:
+    """A browser's Cookie header is its jar for treg's own site: the session, analytics and
+    support-chat ids, none of it the upstream's. Drop it whole when the request came from a browser
+    (fetch metadata, or a `treg_` cookie in the jar). A Cookie an agent writes is relayed as sent."""
+    jar = headers.get_list("cookie")
+    if not jar:
         return
-    kept = [
-        c.strip() for c in cookie.split(";")
-        if c.strip() and c.split("=", 1)[0].strip().lower() not in _TREG_COOKIES
-    ]
-    if kept:
-        headers["cookie"] = "; ".join(kept)
-    else:
+    names = {pair.split("=", 1)[0].strip().lower() for value in jar for pair in value.split(";")}
+    if "sec-fetch-site" in headers or "sec-fetch-mode" in headers or any(n.startswith("treg_") for n in names):
         del headers["cookie"]
 
 
@@ -171,6 +191,27 @@ def _scrub_treg_cookies(headers: httpx.Headers) -> None:
 # Set by a caller that needs to know the request actually left: called once every local check
 # above has passed, immediately before the send. Not called for a request refused here.
 ON_SEND: ContextVar[Callable[[], None] | None] = ContextVar("relay_on_send", default=None)
+# Set by a caller that needs to know the request was actually written: called when the transport
+# starts writing the request headers (httpcore's `send_request_headers` trace), so not for a
+# request still waiting for a connection or one whose connection could not be opened.
+ON_WRITE: ContextVar[Callable[[], None] | None] = ContextVar("relay_on_write", default=None)
+
+_HEADER_WRITE_EVENTS = frozenset({"http11.send_request_headers.started",
+                                  "http2.send_request_headers.started"})
+
+
+def _trace_header_write(upstream_req: httpx.Request, on_write: Callable[[], None]) -> None:
+    prior = upstream_req.extensions.get("trace")
+
+    async def trace(event: str, info: dict) -> None:
+        if event in _HEADER_WRITE_EVENTS:
+            on_write()
+        if prior is not None:
+            result = prior(event, info)
+            if inspect.isawaitable(result):
+                await result
+
+    upstream_req.extensions["trace"] = trace
 
 async def relay(
     request: UpstreamRequest,
@@ -191,7 +232,7 @@ async def relay(
         [(k, v) for k, v in request.raw_headers
          if not _is_dropped_request_header(k.decode("latin-1").lower(), req_drop)]
     )
-    _scrub_treg_cookies(headers)  # keep caller cookies, drop treg's own session cookie
+    _drop_browser_cookies(headers)
     # The body is relayed RAW (aiter_raw), and httpx adds its own `Accept-Encoding: gzip,...` when
     # the request has none: ask for identity so a caller never gets gzip it did not ask for.
     if "accept-encoding" not in headers:
@@ -314,6 +355,8 @@ async def relay(
         await before_outbound()
     if (on_send := ON_SEND.get()) is not None:
         on_send()
+    if (on_write := ON_WRITE.get()) is not None:
+        _trace_header_write(upstream_req, on_write)
     upstream_resp = await client.send(upstream_req, stream=True)
 
     # Response drop set: hop-by-hop + whatever the upstream marked hop-by-hop via its Connection
