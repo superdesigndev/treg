@@ -21,6 +21,7 @@ changing production behavior.
 Everything else in this file is guidance; these are the contract, and they win over any other passage.
 
 1. A team's own key always wins over treg's, is never metered, and is never routed or overflowed.
+   It does not bypass people suppression: a person on treg's opt-out list is refused on every key.
    One fallback, on by default: when a team's own key fails a root catalog call (the provider
    answers 401, 402, 403 or 429, or an error the capacity signature table reads as the account
    out of money or allowance, or the call is held out of credit), treg sends it once more as a
@@ -140,6 +141,9 @@ Everything else in this file is guidance; these are the contract, and they win o
    list with no ownership rule) stream in full, save on a row marked `echoes_credential`.
    `/table/` runs the same call through the same road and returns it as rows and columns; it never
    changes what `/call/` returns (docs/context/architecture/table.md).
+   On an endpoint that can name a person, a request or answer naming someone on treg's opt-out list
+   is refused whole with 451 `opted_out`, not charged; the answer is never altered
+   (docs/context/architecture/suppression.md).
    A keyless agent-payments call (no treg credential of any kind) has its payment credential
    (`Authorization: Payment …`, `PAYMENT-SIGNATURE`, `X-PAYMENT`, `SIGN-IN-WITH-X`) consumed
    by treg and removed before the relay; nothing else it sent changes. A request carrying any treg
@@ -225,7 +229,7 @@ agents then built against a constitution that was wrong.
   `docs/context/architecture/lifecycle-email.md`.
 - **The call runtime is self-contained.** `src/treg/application/call/` depends on no management
   code (routes, login, OAuth consent, Stripe top-up), reads only membership, deny rules,
-  credentials, catalog prices and balances (plus, when a policy extension asks `call_admission`,
+  credentials, catalog prices, balances and the opt-out list (plus, when a policy extension asks `call_admission`,
   the team's first owner and whether it ever bought credit), and writes only what
   `tests/test_call_architecture.py`
   allowlists (the ledger entries, the allowance counter, its refills and queued call charges,

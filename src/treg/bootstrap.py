@@ -865,6 +865,9 @@ def _lifespan(role: AppRole):
             # serving, so a new worker's first calls do not fall back to the YAML order.
             from .application.call import route_rules as route_rules_app
             await route_rules_app.warm()
+            # The people opt-out list is read once before serving (application/call/suppression.py).
+            from .application.call import suppression as suppression_app
+            await suppression_app.warm()
             # Targeted review invitations read their per-endpoint counts once before serving.
             from .application import review_targets
             await review_targets.warm()

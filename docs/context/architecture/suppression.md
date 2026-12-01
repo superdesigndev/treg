@@ -1,0 +1,74 @@
+---
+title: People suppression - people treg never returns
+status: building
+sources:
+  - src/treg/domain/suppression/__init__.py
+  - src/treg/application/call/suppression.py
+  - src/treg/application/call/service.py
+  - src/treg/application/call/route.py
+  - src/treg/application/call/types.py
+  - src/treg/models.py
+  - src/treg/config.py
+  - src/treg/bootstrap.py
+  - src/treg/alembic/versions/0145_peoplesuppression.py
+  - tests/test_suppression_domain.py
+  - tests/test_suppression_call.py
+related:
+  - architecture/archive.md
+  - architecture/proxy-model.md
+---
+
+# People suppression
+
+A person who asks treg never to return their contact details is put on the opt-out list. From
+then on no call through treg returns them: not a live answer, not an archived one, on any surface
+(web, API, MCP, `/table/`, hub steps) and on every key, a team's own included.
+
+## The list
+
+`PeopleSuppression` holds one row per identifier: an email, a phone number or a LinkedIn profile
+slug. A row keeps only the HMAC-SHA256 of the identifier's normalized form
+(`domain.suppression.normalize`), keyed by `TREG_SUPPRESSION_KEY`, a secret used for nothing else.
+The address itself is never stored, so the list can confirm a given person but cannot be read
+back as a list of people. A row also keeps why (a note that may not contain an email or phone),
+who added it, when the person asked, and when it was added. Rows do not expire.
+
+Normalizing makes spellings meet: an email is lowercased and loses its `+tag` (and its dots on
+Gmail); a phone keeps its last ten digits, so `+1 415 ...`, `(415) ...` and `415.` agree; a
+LinkedIn URL becomes its `/in/` slug.
+
+## On the call path
+
+Each worker holds the digests in memory (`application/call/suppression.py`). A background task
+reloads them every `TREG_SUPPRESSION_REFRESH_S` (60 s) with one short read, so a call never reads
+the database for them and holds no connection for them; a new row is live everywhere within one
+interval. A worker reads the list once before it serves. A failed reload keeps the last list.
+
+Only endpoints that can name a person are checked (`domain.suppression.applies`: a `people.*`
+capability, a `.people.` id, `domain: people`, or one of a few company-contact capabilities), and
+only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
+
+- **Request.** After the caller's body is read and before admission, any hold or a provider trip:
+  an email, phone or LinkedIn profile in the query or body that is on the list refuses the call
+  with 451 `opted_out`. Nothing is sent and nothing is charged. The request is not kept as error
+  evidence.
+- **Answer.** An archive hit is checked as it is read; a live answer is checked as soon as treg
+  has read it whole (every metered answer, and an own-key answer read for the archive), before it
+  is archived, settled or used. An email or phone on the list refuses the whole answer with 451
+  `opted_out`: the hold is released in full, the answer is not archived, and treg bears the
+  provider's cost. An answer is never altered. Contact details only: a public LinkedIn URL in an
+  answer is allowed.
+- **Routed calls** stop at the first `opted_out` child; no other provider is asked about the person.
+- **Fail closed.** With the feature on, a worker that has not read the list yet, or has no key,
+  refuses checked endpoints with 503 `suppression_unavailable`, not charged. Other endpoints are
+  untouched.
+
+An own-key answer that streams to the caller unread (one too large for the archive's buffer, or
+on an endpoint the archive does not record) is covered by the request check only.
+
+## Not yet
+
+Removing one person's row from a list answer instead of refusing it, a public opt-out page, and
+the staff API that adds rows. Erasing what the archive already holds about a person is the
+archive's erasure (`treg-worker admin erase-call-data`), not this; suppression only stops it
+being served.

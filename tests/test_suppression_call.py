@@ -1,0 +1,183 @@
+"""People suppression on the call path: a suppressed person is refused in the request and in the
+answer, on every key, before any charge; everything else is untouched."""
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+from httpx import AsyncClient
+
+import treg.api as A
+from treg.application.call import suppression as call_suppression
+from treg.config import get_settings
+from treg.domain import suppression as rules
+from treg.infra.db import session_maker
+from treg.models import PeopleSuppression
+from test_marketplace_call import _balance, _dropleads_response
+
+KEY = "test-suppression-key"
+PHONE = "+1 555 555 0100"
+EMAIL = "jane.doe@acme.com"
+
+
+def _vendor_answer(numbers):
+    return _dropleads_response(200, {"data": [{"phone_number": n} for n in numbers]})
+
+
+@pytest.fixture
+def forager(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER", "PLATFORM-FORAGER")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER_ACCOUNT", "1234")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "forager")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def suppression_on(monkeypatch):
+    monkeypatch.setenv("TREG_SUPPRESSION_ENABLED", "true")
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", KEY)
+    get_settings.cache_clear()
+    call_suppression.reset()
+    yield
+    call_suppression.reset()
+    get_settings.cache_clear()
+
+
+async def _block(kind: str, value: str) -> None:
+    normalized = rules.normalize(kind, value)
+    async with session_maker() as db:
+        db.add(PeopleSuppression(kind=kind, digest=rules.digest(KEY.encode(), kind, normalized),
+                                 note="test"))
+        await db.commit()
+    call_suppression.reset()
+    await call_suppression.warm()
+
+
+async def _call(clients, monkeypatch, body, numbers):
+    seen = []
+
+    def upstream(request):
+        seen.append(json.loads(request.content))
+        return _vendor_answer(numbers)
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        response = await clients.post("/call/forager.people.phone.find", json=body)
+    return response, seen
+
+
+async def test_answer_naming_a_suppressed_phone_is_refused_and_not_charged(
+        clients, monkeypatch, forager, suppression_on):
+    await _block("phone", PHONE)
+    before = await _balance(clients)
+    response, seen = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
+    assert response.status_code == 451, response.text
+    assert response.json()["detail"]["error"] == "opted_out"
+    assert len(seen) == 1                       # the vendor answered; treg kept the answer back
+    assert await _balance(clients) == before    # the hold was released in full
+
+
+async def test_request_naming_a_suppressed_email_never_reaches_the_vendor(
+        clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    before = await _balance(clients)
+    response, seen = await _call(clients, monkeypatch,
+                                 {"person_id": 7, "email": "Jane.Doe+work@ACME.com"}, [])
+    assert response.status_code == 451, response.text
+    assert seen == []
+    assert await _balance(clients) == before
+
+
+async def test_other_people_are_answered_as_before(clients, monkeypatch, forager, suppression_on):
+    await _block("phone", PHONE)
+    response, seen = await _call(clients, monkeypatch, {"person_id": 8}, ["+15555550199"])
+    assert response.status_code == 200, response.text
+    assert response.json() == {"data": [{"phone_number": "+15555550199"}]}
+    assert len(seen) == 1
+
+
+async def test_off_switch_leaves_every_call_alone(clients, monkeypatch, forager):
+    response, _ = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
+    assert response.status_code == 200, response.text
+
+
+async def test_on_without_a_key_refuses_people_endpoints_only(clients, monkeypatch, forager):
+    monkeypatch.setenv("TREG_SUPPRESSION_ENABLED", "true")
+    get_settings.cache_clear()
+    call_suppression.reset()
+    await call_suppression.warm()
+    before = await _balance(clients)
+    response, seen = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"]["error"] == "suppression_unavailable"
+    assert seen == []
+    assert await _balance(clients) == before
+
+
+async def test_own_key_is_refused_too(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "forager", "value": "OWN-FORAGER"})
+    await _block("email", EMAIL)
+    response, seen = await _call(clients, monkeypatch, {"person_id": 7, "email": EMAIL}, [])
+    assert response.status_code == 451, response.text
+    assert seen == []
+
+
+async def test_refused_request_is_not_kept_as_error_evidence(
+        clients, monkeypatch, forager, suppression_on):
+    from sqlmodel import select
+
+    from treg import audit
+    from treg.models import CallRecord
+    await _block("email", EMAIL)
+    response, _ = await _call(clients, monkeypatch, {"person_id": 7, "email": EMAIL}, [])
+    assert response.status_code == 451
+    await audit.drain()
+    async with session_maker() as db:
+        row = (await db.execute(select(CallRecord).where(
+            CallRecord.call_ref == response.headers["X-Treg-Call-Id"]))).scalar_one()
+    assert row.refused_by == "opted_out"
+    assert row.error_request is None
+    assert "acme" not in (row.error_response or "")
+
+
+async def test_routed_find_stops_at_the_first_refusal(clients, monkeypatch, suppression_on):
+    from test_route_verify_phone import _relay, _tomba
+    from treg.application.call import service as call_service
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "PLATFORM-TOMBA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA_SECRET", "PLATFORM-TOMBA-SECRET")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_QUICKENRICH", "PLATFORM-QUICKENRICH-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tomba,quickenrich")
+    get_settings.cache_clear()
+    await _block("phone", "+14155550142")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay(
+        {"tomba": [_tomba("+14155550142")] * 3, "quickenrich": [], "hlrlookup": []}, seen))
+    before = await _balance(clients)
+    r = await clients.post("/call/treg.people.phone.find", json={"email": "patrick@stripe.com"})
+    assert r.status_code == 451, r.text
+    assert len(seen) == 1, "no second provider is asked about a suppressed person"
+    assert await _balance(clients) == before
+
+
+async def test_an_archived_answer_is_refused_once_its_person_opts_out(clients, monkeypatch, suppression_on):
+    from test_cache_result_admission import EMPTY, FOUND, URL, _call as cached_call, cache_on  # noqa: F401
+    from treg.domain.catalog import store as catalog_store
+    assert rules.applies(catalog_store.load().by_id["hunter.companies.emails"])
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "test-platform-key")
+    get_settings.cache_clear()
+    s = get_settings()
+    monkeypatch.setattr(s, "archive_mode", "serve")
+    monkeypatch.setattr(s, "archive_serve_endpoints", "hunter.companies.emails")
+    monkeypatch.setattr(s, "archive_serve_percent", 100)
+    await call_suppression.warm()
+    first = await cached_call(clients, monkeypatch, FOUND)
+    assert first.status_code == 200 and first.content == FOUND
+    await _block("email", "hello@example.com")
+    before = await _balance(clients)
+    second = await cached_call(clients, monkeypatch, EMPTY)
+    assert second.status_code == 451, second.text
+    assert await _balance(clients) == before

@@ -193,6 +193,8 @@ speed), `last_ok_days` and `verified`. Work down this order:
 After a 429, a 5xx or a timeout, switch to the next provider and say which. **Never retry a 4xx
 elsewhere:** it is almost always your request, and retrying spends money on several providers for
 one mistake. treg does not switch providers on a direct call; only you know which inputs you hold.
+A 451 `opted_out` means the person asked treg not to return their contact details: do not look
+them up again with another provider.
 
 **More on searching.**
 

@@ -45,7 +45,7 @@ from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, trial
+from . import admission, call_errors, keyslots, suppression, trial
 from .authorize import authorize_call, return_daily_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
@@ -514,7 +514,7 @@ def _refusal_kind(status_code: int) -> str | None:
     if status_code >= 500:
         return None
     return {401: "auth", 402: "balance", 403: "policy", 404: "resolution", 410: "retired",
-            429: "cap"}.get(status_code, "request")
+            429: "cap", 451: "opted_out"}.get(status_code, "request")
 
 
 async def _empty_body():
@@ -1369,7 +1369,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except ValueError:
             small_declared_body = False
     caller_body_read = False
-    if request.has_body and ((mk is not None and mk.metered) or small_declared_body):
+    watched_ep = catalog_store.load().by_id.get(mk.endpoint_id) if mk is not None else None
+    watched = suppression.watches(watched_ep)
+    if request.has_body and ((mk is not None and mk.metered) or small_declared_body or watched):
         try:
             caller_body = await _await_before_reserve(request.body(), request, call_ref)
             caller_body_read = True
@@ -1576,6 +1578,17 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         ), request, call_ref)
         request.context.endpoint_id = mk.endpoint_id
 
+    if watched:
+        # A person on the opt-out list is refused before any hold, token refresh or provider trip,
+        # on every key. The request that named them is not kept as error evidence.
+        try:
+            suppression.check_request(
+                watched_ep,
+                "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()), caller_body)
+        except CallFailure as exc:
+            _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
+                   answered=False, error_response=f"treg: {exc.kind}", failure=exc)
+            raise
     if mk is not None and mk.metered:
         # Before anything reaches the provider on treg's account: the public-resource check below,
         # the direct reserve and an overflow-only attempt all spend it.
@@ -1848,6 +1861,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             if served is not None:
                 await _admit_org_endpoint(request, mk.endpoint_id)
                 body = served["body"]
+                if watched:
+                    suppression.check_answer(watched_ep, body)
                 if echoes:
                     answer_masks = answer_mask(tool, secrets, provider=mk.provider)
                     body = answer_masks.answer(body)
@@ -1993,6 +2008,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         response, body, spooled_bytes = await _read_evidence(mk, retry_response)
                         upstream_ms += _now_ms() - retry_started
                         smoothed.append("retry=1")
+                if watched and 200 <= response.status < 300 and spooled_bytes is None:
+                    # Before anything keeps or uses the answer: a refusal here releases the hold.
+                    suppression.check_answer(watched_ep, body)
                 if mk.async_owner_call_id and 200 <= response.status < 300:
                     try:
                         await async_task_app.observe_owned_poll(
@@ -2054,6 +2072,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 response, whole = await _read_whole_if_small(
                     response, get_settings().archive_max_body_bytes)
                 task_answer, task_answer_read = whole, True
+                if watched and whole is not None:
+                    suppression.check_answer(watched_ep, whole)
                 if (whole is not None and not _echoes_own_credential(tool, secrets, whole)
                         and not _unfinished_submission(mk, whole)):
                     body = whole
@@ -2140,9 +2160,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         _audit(exc.status_code, charged_micro=0 if metered or free_poll else None,
                refused_by="policy" if exc.kind in routed._QUOTA_REFUSALS
                else "capacity" if exc.kind == "share_busy"
+               else "opted_out" if exc.kind == "opted_out"
                else "own_credit" if exc.kind == "own_key_out_of_credit" else None,
                duration_ms=_now_ms() - started, answered=False, failure=exc,
                error_request=(
+                   None if exc.kind == "opted_out" else
                    _ERROR_MASKING_FAILED if _renderings is None else
                    _caller_request_snippet(
                        request.query_params.items,

@@ -111,6 +111,11 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "org_concurrency_limit": ("caller", "treg_policy"),
     "org_rate_limit": ("caller", "treg_policy"),
     "org_traffic_paused": ("caller", "treg_policy"),
+    # The request or the answer names a person on treg's opt-out list (application/call/suppression.py):
+    # nothing reaches the caller, not charged, and a routed call stops.
+    "opted_out": ("caller", "treg_policy"),
+    # The opt-out list could not be read on this worker yet: people endpoints refuse, not charged.
+    "suppression_unavailable": ("treg", "treg_capacity"),
 }
 
 
