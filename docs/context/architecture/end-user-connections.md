@@ -4,11 +4,12 @@ status: shipped
 sources:
   - src/treg/domain/connections/end_users.py
   - src/treg/application/end_users.py
-  - src/treg/alembic/versions/0143_end_user.py
+  - src/treg/alembic/versions/0145_end_user.py
 related:
   - architecture/auth-secrets.md
   - architecture/proxy-model.md
   - architecture/data-model.md
+  - architecture/sdks.md
 ---
 
 # End-user connections
@@ -95,6 +96,8 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   the end user's connection is the only candidate. It skips the team's tool, the team's connection
   and treg's own key, and refuses with `end_user_not_connected` (404) when there is none. Other
   providers ignore the header: a data call is the team's, on the team's key or balance.
+  Such a call is never sent again on treg's key (the own-key fallback, `proxy-model.md`): the
+  fallback child refuses an end user's call before anything is sent.
 - **Own tools** (`rebind_to_end_user`, after the bound secrets load): each bound account-provider
   connection of the team is swapped for the end user's connection of the same provider and grant
   method, on a transient copy of the tool. A missing one refuses the call.
@@ -110,6 +113,9 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
 
 Archive keys of `own_account` endpoints and token-refresh locks are per secret id, so each end user
 is separate there with no extra code.
+
+The SDKs (`sdks.md`) wrap all of this: connect links, the end-user list, calls with the header and
+the MCP config.
 
 ## Health
 

@@ -287,6 +287,34 @@ async def test_an_end_user_call_needs_no_team_connection(clients: AsyncClient, t
     assert (await clients.get(f"/call/{GSC}.sites")).status_code != 200
 
 
+async def test_an_end_user_call_is_never_sent_again_on_tregs_key(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    from treg.application.call.types import UpstreamResponse
+
+    cust_42 = await _end_user_connects(clients, "cust_42")
+    sent: list[set[int]] = []
+
+    async def _rate_limited(request, upstream_url, tool, secrets, *args, before_outbound=None, **kwargs):
+        if before_outbound is not None:
+            await before_outbound()
+        sent.append({b.get("secret_id") for b in tool.bindings or []})
+
+        async def _stream():
+            yield b'{"error":"rate limited"}'
+
+        async def _close():
+            return None
+
+        return UpstreamResponse(429, ((b"content-type", b"application/json"),), _stream(), _close)
+
+    monkeypatch.setattr(call_service, "relay", _rate_limited)
+    monkeypatch.setattr(call_service, "_own_key_fallback_due", lambda *a, **k: True)
+    r = await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))
+    assert r.status_code == 429, r.text
+    assert sent == [{cust_42}]
+
+
 async def test_another_teams_end_user_id_is_unknown_here(clients: AsyncClient, treg_google_app, used):
     await _end_user_connects(clients, "cust_42")
     async with session_maker() as db:

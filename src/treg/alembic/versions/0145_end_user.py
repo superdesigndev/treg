@@ -1,7 +1,7 @@
 """enduser + secret/pendingoauth end-user columns + org.connect_return_hosts: per-user connections
 
-Revision ID: 0143
-Revises: 0142
+Revision ID: 0145
+Revises: 0144
 Create Date: 2026-11-30
 
 A team's own customers ("end users") connect accounts through the team's connect links. `enduser`
@@ -22,8 +22,8 @@ import sqlalchemy as sa
 import sqlmodel
 from alembic import op
 
-revision: str = "0143"
-down_revision: str | Sequence[str] | None = "0142"
+revision: str = "0145"
+down_revision: str | Sequence[str] | None = "0144"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

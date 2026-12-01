@@ -737,6 +737,8 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   `resolve.own_key_fallback_offered` asks the ladder's pure offers (no database) whether treg's key
   or a keyless route could serve the row at all; an OAuth row (only the team's grant serves it) or
   one treg cannot price never starts a child, so Activity gains no failed second row.
+  A call as an end user (`X-Treg-End-User`, end-user-connections.md) on an account provider is
+  refused by the child's resolution before anything is sent, so it keeps the end user's own answer.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request
   through `execute_call` as a child, `{call_ref}:fallback`, with `CallInput.own_key_fallback` set:
   resolution starts below both own-key tiers (`skip_own_key`), so the child is the anonymous or
