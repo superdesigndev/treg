@@ -3713,11 +3713,18 @@ adapters:
     out: {results: urls, count: "len(urls)"}
     miss: "coalesce(urls, []) == []"
 
+  # The endpoint returns at most 10 pages.
   anyapi.web.crawl:
     accepts: [[url]]
     in: {url: body.url}
     in_expr: {body.limit: limit}
+    max: {limit: 10}
     out: {pages: output.data.items, count: "len(output.data.items)"}
+  crawl4ai.web.crawl:
+    accepts: [[url]]
+    in: {url: body.url, limit: body.max_pages}
+    max: {limit: 60}
+    out: {pages: results, count: "len(results)"}
 
   # ---- Fetchin LinkedIn reads ---------------------------------------------------------------
   fetchinio.linkedin.user.profile:
