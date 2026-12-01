@@ -7,9 +7,9 @@ provider answered 2xx, and every other ending gives it back. A place whose retur
 that crashes in between, stays taken until 00:00 UTC: the error falls on the side of the shared
 vendor quota.
 
-The counter's database work is bounded: in each process one take at a time per team and provider
-checks out a connection (the others wait in memory, up to `_TURN_WAIT_S`), and every statement
-waits for the row at most its lock timeout, so one team hammering its trial cannot park the
+The counter's database work is bounded: in each process one take or return at a time per team and
+provider checks out a connection (the others wait in memory: a take up to `_TURN_WAIT_S`, a return
+until its turn, since it must land), and every statement waits for the row at most its lock timeout, so one team hammering its trial cannot park the
 shared API pool's connections on its row.
 """
 
@@ -49,15 +49,15 @@ _turns: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 
 @contextlib.asynccontextmanager
-async def _turn(org_id: int, provider: str):
+async def _turn(org_id: int, provider: str, *, wait_s: float | None):
     """This process's one turn at the team's trial row for `provider`, waited for at most
-    `_TURN_WAIT_S` (TimeoutError past it)."""
+    `wait_s` (TimeoutError past it; None waits as long as it takes)."""
     table = _turns.setdefault(asyncio.get_running_loop(), {})
     key = (org_id, provider)
     entry = table.setdefault(key, [asyncio.Lock(), 0])
     entry[1] += 1
     try:
-        async with asyncio.timeout(_TURN_WAIT_S):
+        async with asyncio.timeout(wait_s):
             await entry[0].acquire()
         try:
             yield
@@ -83,7 +83,7 @@ def _allowance(mk: MarketplaceCall) -> int | None:
 
 
 async def _take(org_id: int, provider: str, day: str, allowance: int) -> tuple[bool, int | None]:
-    async with _turn(org_id, provider), session_maker() as db:
+    async with _turn(org_id, provider, wait_s=_TURN_WAIT_S), session_maker() as db:
         admitted = await trial_usage.take(db, org_id, provider, day, allowance,
                                           lock_timeout_ms=_TAKE_LOCK_TIMEOUT_MS)
         used = None if admitted else await trial_usage.used(db, org_id, provider, day)
@@ -145,7 +145,7 @@ def keeps_place(status_code: int | None, *, cached_hit: bool = False) -> bool:
 
 async def _give_back(place: tuple[int, str, str]) -> None:
     try:
-        async with session_maker() as db:
+        async with _turn(place[0], place[1], wait_s=None), session_maker() as db:
             await trial_usage.give_back(db, *place, lock_timeout_ms=_GIVE_BACK_LOCK_TIMEOUT_MS)
             await db.commit()
     except Exception:

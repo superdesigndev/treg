@@ -2009,8 +2009,8 @@ conditional upsert of the team's `trialusage` row for the provider and day
 count, so calls sent together cannot each read a figure under the allowance and together exceed it.
 PostgreSQL locks the conflicting row even when that WHERE refuses, so the counter's database work is
 bounded: a team already at its allowance is refused by a plain read and takes no lock; in each
-process one take at a time per team and provider checks out a connection, the rest wait in memory
-for a short budget; and each statement waits for the row at most its lock timeout. Either budget
+process one take or return at a time per team and provider checks out a connection, the rest wait
+in memory (a take for a short budget, a return until its turn, since it must land); and each statement waits for the row at most its lock timeout. Either budget
 spent refuses the call 503 `trial_allowance_unavailable`, taking no place.
 The place is kept only when the provider answered 2xx (`trial.keeps_place`); a refusal or any error after the
 take, any other status, a call that never reached the provider and an archive hit give it back
