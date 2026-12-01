@@ -3716,7 +3716,7 @@ adapters:
   crawl4ai.web.crawl:
     accepts: [[url]]
     in: {url: body.url, limit: body.max_pages}
-    max: {limit: 150}
+    max: {limit: 60}
     out: {pages: results, count: "len(results)"}
 
   # ---- Fetchin LinkedIn reads ---------------------------------------------------------------
