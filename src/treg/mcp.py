@@ -620,7 +620,7 @@ class CatalogGetOut(TypedDict, total=False):
                                            # response is a list of records (brightdata datasets)
     hints: list[str] | None
     did_you_mean: list[str] | None         # real ids close to one that missed
-    usd_per_call: float | None             # typical-call quote (display_usd when grouped; else usd)
+    usd_per_call: float | None             # typical-call quote (display_usd, a table's usd_default, else usd)
     overflow_price_usd: float | None       # what a call bills when treg's own account is out and the
                                            # overflow relay serves it instead (absent = never relayed)
     overflow_price_unit: str | None        # "call" | "result": what one unit of that price buys

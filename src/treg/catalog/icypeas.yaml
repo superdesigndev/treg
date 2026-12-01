@@ -267,6 +267,7 @@ endpoints:
       fallback: {value: 5000, note: "5,000 rows at the dearest rate, one credit each."}
       currency: credit
       unit: row
+      display: {unit: row, value: 1, maximum: true}
       settle: usage
       usage:
         unit: credit
