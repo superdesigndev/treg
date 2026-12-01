@@ -419,6 +419,26 @@ async def test_each_team_pays_full_price_once_per_question(clients: AsyncClient,
     assert len(rows) == 4 and sorted(r.calls for r in rows) == [1, 1, 2, 2]
 
 
+async def test_a_paid_call_marks_its_question_only_where_the_archive_serves(
+        clients: AsyncClient, serve, monkeypatch):
+    """A mark only prices a hit, so an endpoint off the serving allowlist is recorded but never
+    marked; once the endpoint serves, the next paid call marks it."""
+    from treg.models import ArchiveKeyOrg
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", "some.other.endpoint")
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200 and int(r.headers["X-Treg-Cost-Micro"]) > 0
+    await archive.drain()
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKey))).scalars().all() != []
+        assert (await s.execute(select(ArchiveKeyOrg))).scalars().all() == []
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", EP)
+    hit = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert hit.headers["X-Treg-Cache"] == "hit"
+    assert hit.headers["X-Treg-Cost-Micro"] == r.headers["X-Treg-Cost-Micro"]   # first mark: full
+    async with session_maker() as s:
+        assert [m.calls for m in (await s.execute(select(ArchiveKeyOrg))).scalars()] == [1]
+
+
 async def test_repeat_price_at_100_percent_bills_like_live(clients: AsyncClient, serve, monkeypatch):
     monkeypatch.setattr(get_settings(), "archive_hit_repeat_price_percent", 100)
     r1 = await clients.get(f"/call/{EP}?aweme_id=7&count=5")

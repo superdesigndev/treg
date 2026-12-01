@@ -288,7 +288,11 @@ The evidence is `ArchiveKeyOrg`, one row per (org, key_hash), written by
 `archive.note_org_use(s)_in_transaction` inside `_platform_settle` (the allowlisted write
 `archive_org_use_in_settle`), so the mark lands with the charge or not at all. It is an atomic
 upsert against the pair's primary key (the key, not any lookup, arbitrates concurrent counting); batches go in `(org_id, key_hash)` order and a write error propagates so
-charge and marks roll back together. Only a storable question is marked. `lookup` reports
+charge and marks roll back together. Only a question that can be a hit is marked: a storable
+endpoint on the serving allowlist (`archive.markable`). Most recordings are one-off questions on
+endpoints that never serve, and each mark is an insert into two large indexes inside the settle
+transaction. So an endpoint added to the allowlist starts with no marks: each team's first hit on
+a question it paid for before is billed at full price once, then repeats as usual. `lookup` reports
 `repeat_for_org`; the settle scales the raw amount (floor division) before the ledger applies the
 margin. `tool_called` carries `cache_price` (`full` | `repeat` | `free`). 100 restores "a hit
 bills like a live call"; 0 makes repeats free.

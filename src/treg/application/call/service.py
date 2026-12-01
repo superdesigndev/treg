@@ -2241,10 +2241,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     # for a question that CAN be served: `record()` hands back a hash for every
                     # metered 2xx (the phase-0 statistics count actions and forbidden providers
                     # too), and a mark for an answer that can never be a hit is a wasted write on
-                    # the money path.
+                    # the money path: an endpoint off the serving allowlist is never a hit.
                     archive_use=((caller.org_id, archive_key_hash)
                                  if archive_key_hash and 200 <= response.status < 300
-                                 and archive.storable(catalog_store.load().by_id.get(mk.endpoint_id))
+                                 and archive.markable(catalog_store.load().by_id.get(mk.endpoint_id),
+                                                      mk.endpoint_id)
                                  else None),
                     cached_hit=served_hit, cached_repeat=served_repeat,
                     cached_headers=served_headers,

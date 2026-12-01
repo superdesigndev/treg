@@ -147,6 +147,14 @@ def storable(entry: dict[str, Any] | None) -> bool:
     return policy(entry) in _STORABLE
 
 
+def markable(entry: dict[str, Any] | None, endpoint_id: str) -> bool:
+    """Whether a paid call on this endpoint marks the team's question (`ArchiveKeyOrg`): only
+    where a hit can happen, a storable endpoint on the serving allowlist. A mark only ever
+    changes the price of a hit."""
+    return storable(entry) and endpoint_served(
+        endpoint_id, str((entry or {}).get("capability") or ""))
+
+
 # Sharing: whose question is it? (orthogonal to the licence, which says whether bytes are kept)
 
 SHARING_PUBLIC = "public"          # the same answer for everyone: treg's platform key asked
