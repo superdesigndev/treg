@@ -81,17 +81,26 @@ DIRECTORY_SKILL = DIRECTORY_PLUGIN_DIR / "skills" / "treg" / "SKILL.md"
 
 # ClawHub publishes a skill folder, the marketplace build of the served page.
 CLAWHUB_SKILL = ROOT / "plugins" / "clawhub" / "skills" / "treg" / "SKILL.md"
-STORE_VARIANTS = {"clawhub"}
+# OpenClaw installs a plugin package from ClawHub: manifests, the MCP server and a marketplace build.
+OPENCLAW_DIR = ROOT / "plugins" / "openclaw"
+OPENCLAW_SKILL = OPENCLAW_DIR / "skills" / "treg" / "SKILL.md"
+OPENCLAW_TEMPLATE = ROOT / "plugins" / "openclaw-sdr"
+STORE_VARIANTS = {"clawhub", "openclaw"}
 
 # Every generated SKILL.md, and every manifest a public directory reads. Tests that apply to the
 # product as a whole (version, positioning) parametrise over these rather than being
 # written against whichever plugin happened to exist first.
 ALL_SKILLS = {"codex": SKILL, "skills": BARE_SKILL, "plugin": PLUGIN_SKILL, "dsh": DSH_SKILL,
               "minimax": MINIMAX_SKILL, "copilot": COPILOT_SKILL,
-              "claude-directory": DIRECTORY_SKILL, "clawhub": CLAWHUB_SKILL}
+              "claude-directory": DIRECTORY_SKILL, "clawhub": CLAWHUB_SKILL,
+              "openclaw": OPENCLAW_SKILL}
 ALL_MANIFESTS = {"codex": MANIFEST, "claude": CLAUDE_MANIFEST, "cursor": CURSOR_MANIFEST,
                  "dsh": DSH_MANIFEST, "minimax": MINIMAX_MANIFEST, "copilot": COPILOT_MANIFEST,
-                 "claude-directory": DIRECTORY_MANIFEST}
+                 "claude-directory": DIRECTORY_MANIFEST,
+                 "openclaw": OPENCLAW_DIR / "openclaw.plugin.json",
+                 "openclaw-claude": OPENCLAW_DIR / ".claude-plugin" / "plugin.json",
+                 "openclaw-npm": OPENCLAW_DIR / "package.json",
+                 "openclaw-sdr": OPENCLAW_TEMPLATE / "package.json"}
 
 # The one line that positions the product. It is the same sentence `llms.txt` opens with, and it is
 # hand-maintained in three places across two stores — which is exactly the shape of thing that
@@ -533,3 +542,40 @@ def test_the_directory_skill_names_only_the_directory_tools():
 def test_the_directory_skill_keeps_to_the_directory_policy(phrase):
     """Each phrase is something Anthropic's directory policy or validator refuses or flags."""
     assert phrase.lower() not in DIRECTORY_SKILL.read_text(encoding="utf-8").lower()
+
+
+# --------------------------------------------------------------------------------------------
+# OpenClaw: the plugin (ClawHub bundle-plugin family) and the SDR Template.
+# --------------------------------------------------------------------------------------------
+
+def test_the_openclaw_plugin_signs_in_with_openclaws_own_client_and_ships_no_secret():
+    """OpenClaw reads `openclaw.plugin.json` and ClawHub detects the bundle family by
+    `.claude-plugin/plugin.json`; both point at the one hosted server, signed in through OpenClaw's
+    published client-id metadata document, so the package holds no token or client secret."""
+    native = json.loads((OPENCLAW_DIR / "openclaw.plugin.json").read_text(encoding="utf-8"))
+    bundle = json.loads((OPENCLAW_DIR / ".mcp.json").read_text(encoding="utf-8"))
+    assert native["id"] == "treg" and native["skills"] == ["./skills"]
+    for server, transport in ((native["mcpServers"]["treg"], ("transport", "streamable-http")),
+                              (bundle["mcpServers"]["treg"], ("type", "http"))):
+        assert server["url"] == "https://treg.to/mcp/" and server["auth"] == "oauth"
+        assert server["oauth"] == {"clientMetadataUrl": "https://clawhub.ai/oauth/clients/openclaw.json"}
+        assert server[transport[0]] == transport[1]
+        assert not {"headers", "env", "token"} & set(server)
+    assert (OPENCLAW_DIR / "LICENSE").read_text() == (ROOT / "LICENSE").read_text()
+    assert (OPENCLAW_DIR / "assets" / "icon.png").read_bytes() == (PLUGIN / "assets" / "icon.png").read_bytes()
+    assert "mcp login" not in OPENCLAW_SKILL.read_text() + (OPENCLAW_DIR / "README.md").read_text()
+
+
+def test_the_sdr_template_needs_the_published_plugin_and_starts_paused():
+    """The Template references the plugin at the version this repo publishes, bundles its own
+    lead-signals copy, and installs its weekly job paused: the job spends the user's balance."""
+    import yaml  # the test suite's dependency, not the CLI's: the manifest is nested YAML
+
+    claw = yaml.safe_load((OPENCLAW_TEMPLATE / "CLAW.md").read_text(encoding="utf-8").split("---")[1])
+    package = json.loads((OPENCLAW_TEMPLATE / "package.json").read_text(encoding="utf-8"))
+    assert package["openclaw"] == {"template": "CLAW.md"}
+    assert claw["plugins"] == [{"ref": json.loads((OPENCLAW_DIR / "package.json").read_text())["name"],
+                                "version": package_version()}]
+    for skill in claw["skills"]:
+        assert (OPENCLAW_TEMPLATE / skill["path"] / "SKILL.md").exists()
+    assert claw["automations"] and all(job["enabled"] is False for job in claw["automations"])

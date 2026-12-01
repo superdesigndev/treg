@@ -1,0 +1,11 @@
+{
+  "name": "treg",
+  "version": "0.33.0",
+  "description": "Live data and generative models for your agent through treg's hosted MCP service: search, SEO, enrichment, social, ads, scraping, image and video generation, paid per call from your treg team's balance.",
+  "author": {
+    "name": "Superdesign dev, Inc.",
+    "email": "jason@superdesign.dev",
+    "url": "https://treg.to"
+  },
+  "mcpServers": "./.mcp.json"
+}
