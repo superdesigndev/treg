@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import socket
 import sys
 
 
@@ -59,8 +58,7 @@ def main() -> None:
     if admin_port is None or "--reload" in sys.argv:
         uvicorn.run("treg.api:app", host="0.0.0.0", port=port, reload="--reload" in sys.argv)
         return
-    sockets = [_listen(port), _listen(admin_port)]
-    uvicorn.Server(uvicorn.Config("treg.api:app")).run(sockets=sockets)
+    _serve_two_ports(port, admin_port)
 
 
 def _admin_port(port: int) -> int | None:
@@ -72,11 +70,21 @@ def _admin_port(port: int) -> int | None:
     return admin_port
 
 
-def _listen(port: int) -> socket.socket:
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    sock.bind(("0.0.0.0", port))
-    return sock
+def _serve_two_ports(port: int, admin_port: int) -> None:
+    """`uvicorn.run` for two listening sockets: the same workers (WEB_CONCURRENCY) serve both."""
+    import uvicorn
+    from uvicorn.supervisors import Multiprocess
+
+    config = uvicorn.Config("treg.api:app", host="0.0.0.0", port=port)
+    sockets = [config.bind_socket(),
+               uvicorn.Config("treg.api:app", host="0.0.0.0", port=admin_port).bind_socket()]
+    server = uvicorn.Server(config)
+    if config.workers > 1:
+        Multiprocess(config, target=server.run, sockets=sockets).run()
+    else:
+        server.run(sockets=sockets)
+        if not server.started:
+            sys.exit(3)
 
 
 if __name__ == "__main__":

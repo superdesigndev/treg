@@ -79,3 +79,35 @@ def test_the_admin_port_must_differ_from_the_public_one(monkeypatch):
         assert entry._admin_port(10002) == 10000
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("workers", ["1", "8"])
+def test_both_ports_share_the_configured_workers(monkeypatch, workers):
+    import uvicorn
+    import uvicorn.supervisors
+    from treg import __main__ as entry
+
+    ran: dict = {}
+
+    class Supervisor:
+        def __init__(self, config, target, sockets):
+            ran.update(workers=config.workers, ports=[s.getsockname()[1] for s in sockets])
+
+        def run(self):
+            ran["supervised"] = True
+
+    def serve(self, sockets=None):
+        ran.update(workers=self.config.workers, ports=[s.getsockname()[1] for s in sockets], supervised=False)
+        self.started = True
+
+    monkeypatch.setenv("WEB_CONCURRENCY", workers)
+    monkeypatch.setattr(uvicorn.supervisors, "Multiprocess", Supervisor)
+    monkeypatch.setattr(uvicorn.Server, "run", serve)
+    import socket
+    ports = []
+    for _ in range(2):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            ports.append(probe.getsockname()[1])
+    entry._serve_two_ports(*ports)
+    assert ran == {"workers": int(workers), "ports": ports, "supervised": workers != "1"}
