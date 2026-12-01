@@ -1,7 +1,7 @@
 {
-  "text": "Teams work together; efficiency is facilitated. Stakeholders benefit from robust tooling, the framework is designed to make work easier for them and teams, it streamlines collaboration across teams and delivers value by doing this.",
+  "text": "The framework facilitates efficiency, it's designed to work well. The framework streamlines collaboration across teams, this helps teams work together. It delivers value to stakeholders, the framework has robust tooling that supports its use; it helps stakeholders in several ways.",
   "scoreBefore": 21,
-  "scoreAfter": 68,
+  "scoreAfter": 52,
   "bandBefore": "reads like one-pass model prose",
   "bandAfter": "reads human",
   "labelBefore": "reads like one-pass model prose",
@@ -31,5 +31,5 @@
   "facts_changed": [],
   "fact_rejects": 0,
   "words_debited": 32,
-  "words_remaining": 168
+  "words_remaining": 86
 }
