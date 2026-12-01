@@ -288,6 +288,12 @@ class Settings(BaseSettings):
     route_rules_enabled: bool = False
     route_rules_refresh_s: float = Field(default=30.0, ge=1, le=300)
 
+    # People suppression (docs/context/architecture/suppression.md): a person on the list is never
+    # returned. The key is used for nothing else; enabled without it, people endpoints refuse.
+    suppression_enabled: bool = False
+    suppression_key: str = ""
+    suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+
     @model_validator(mode="after")
     def _route_rules_configuration(self):
         if self.route_rules_enabled:

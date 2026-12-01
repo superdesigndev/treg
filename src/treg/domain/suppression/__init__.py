@@ -1,0 +1,103 @@
+"""People suppression: which identifiers name a person, how they are normalized and keyed, and
+which catalog endpoints are checked.
+
+Pure rules. A suppressed person is kept only as an HMAC digest of a normalized identifier, so the
+list never holds an address; `application.suppression` keeps the list, `application.call` asks it.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+from urllib.parse import unquote
+
+KINDS = ("email", "phone", "linkedin")
+ANSWER_KINDS = ("email", "phone")  # a public profile URL in an answer stays; contact details do not
+
+_EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+_PHONE = re.compile(r"(?<![\w.])\+?\d[\d ().-]{5,20}\d(?![\w])")
+_LINKEDIN = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
+_SLUG = re.compile(r"^[A-Za-z0-9%_-]{2,100}$")
+_UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_GMAIL = ("gmail.com", "googlemail.com")
+_PHONE_MIN, _PHONE_MAX, _PHONE_KEY = 7, 15, 10
+
+_PEOPLE_CAPABILITIES = frozenset({
+    "companies.emails.list", "companies.employees", "companies.founders",
+    "linkedin.company.people", "linkedin.user.profile",
+})
+
+
+def normalize(kind: str, raw: str) -> str | None:
+    """The one form an identifier is keyed by, or None when `raw` is not one.
+
+    Email: lowercase, no `+tag`, and no dots in a Gmail local part (Gmail ignores them). Phone: the
+    last ten digits, so `+1 415 ...`, `(415) ...` and `415.` spellings meet; fewer than seven
+    digits is not a phone. LinkedIn: the `/in/` profile slug, lowercase."""
+    if kind == "email":
+        e = (raw or "").strip().lower()
+        local, _, domain = e.rpartition("@")
+        if not local or not domain or "." not in domain:
+            return None
+        local = local.split("+", 1)[0]
+        if domain in _GMAIL:
+            local = local.replace(".", "")
+        return f"{local}@{domain}" if local else None
+    if kind == "phone":
+        digits = re.sub(r"\D", "", raw or "")
+        if not _PHONE_MIN <= len(digits) <= _PHONE_MAX:
+            return None
+        return digits[-_PHONE_KEY:]
+    if kind == "linkedin":
+        s = (raw or "").strip()
+        m = _LINKEDIN.search(s)
+        slug = m.group(1) if m else s
+        slug = unquote(slug).strip("/").lower()
+        return slug if _SLUG.match(slug) else None
+    raise ValueError(f"unknown identifier kind: {kind}")
+
+
+def digest(key: bytes, kind: str, normalized: str) -> str:
+    """Hex HMAC-SHA256 of one normalized identifier; the kind is part of the message."""
+    return hmac.new(key, f"{kind}\x1f{normalized}".encode(), hashlib.sha256).hexdigest()
+
+
+def _readable(text: str) -> str:
+    """`text` with JSON's `\\uXXXX` and `\\/` escapes undone, so an escaped address still reads."""
+    if "\\" not in text:
+        return text
+    return _UNICODE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text.replace("\\/", "/"))
+
+
+def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
+    """Every (kind, normalized identifier) written anywhere in `text`."""
+    text = _readable(text)
+    out: set[tuple[str, str]] = set()
+    if "email" in kinds and "@" in text:
+        out.update(("email", n) for m in _EMAIL.finditer(text) if (n := normalize("email", m.group(0))))
+    if "phone" in kinds:
+        out.update(("phone", n) for m in _PHONE.finditer(text) if (n := normalize("phone", m.group(0))))
+    if "linkedin" in kinds and "linkedin" in text.lower():
+        out.update(("linkedin", n) for m in _LINKEDIN.finditer(text)
+                   if (n := normalize("linkedin", m.group(1))))
+    return out
+
+
+def blocked(text: str, key: bytes, digests: set[tuple[str, str]] | frozenset[tuple[str, str]],
+            kinds: tuple[str, ...] = KINDS) -> bool:
+    """Whether `text` names anyone whose (kind, digest) is in `digests`."""
+    if not digests or not text:
+        return False
+    return any((kind, digest(key, kind, value)) in digests for kind, value in found(text, kinds))
+
+
+def note_names_someone(note: str) -> bool:
+    """A staff note must say why, never who: True when it carries an email or a phone number."""
+    return bool(found(note or "", ANSWER_KINDS))
+
+
+def applies(endpoint: dict) -> bool:
+    """Whether a catalog endpoint can name a person, and so is checked."""
+    capability = endpoint.get("capability") or ""
+    return (capability.startswith("people.") or capability in _PEOPLE_CAPABILITIES
+            or ".people." in (endpoint.get("id") or "") or endpoint.get("domain") == "people")
