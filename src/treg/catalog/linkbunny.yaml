@@ -1,0 +1,50 @@
+provider: linkbunny
+source:
+  docs: https://getlinkbunny.com/docs/placement-checker.md
+  openapi: null
+  curated: "2026-11-29"
+pricing_url: https://getlinkbunny.com/docs/placement-checker.md
+limits: "Free and keyless. All callers share 10 requests per minute and one in-flight check per instance. Back off on 429 and 503. Use public HTTPS URLs without private path or query values."
+response_retention: forbidden
+
+defaults:
+  price: { value: "0", currency: USD, unit: call }
+  provenance:
+    {
+      source: docs,
+      source_url: "https://getlinkbunny.com/docs/placement-checker.md",
+      checked: "2026-11-29",
+      confidence: documented,
+    }
+
+endpoints:
+  - id: linkbunny.web.backlinks.placement
+    added: '2026-11-29'
+    capability: web.backlinks.status
+    platform: web
+    scope: any_account
+    platform_auth: anonymous
+    method: GET
+    path: /v1/placement-checks/inspect
+    name: Check a published page for an expected backlink
+    summary: Fetch a page and check its HTML for an expected link, including anchor text, rel and nofollow, redirects, declared source canonical and destination HTTP status.
+    docs_url: https://getlinkbunny.com/docs/placement-checker.md
+    strict_query: true
+    input:
+      queryParams:
+        publishedPageURL:
+          type: string
+          required: true
+          maxLength: 2048
+          example: https://getlinkbunny.com/sandbox/chatgpt/reviewer-1/resources/
+          note: Public HTTPS URL of the page that should contain the backlink.
+        expectedDestinationURL:
+          type: string
+          required: true
+          maxLength: 2048
+          example: https://getlinkbunny.com/sandbox/chatgpt/partner-1/
+          note: Public HTTPS URL the backlink should point to.
+    test_request:
+      queryParams:
+        publishedPageURL: https://getlinkbunny.com/sandbox/chatgpt/reviewer-1/resources/
+        expectedDestinationURL: https://getlinkbunny.com/sandbox/chatgpt/partner-1/
