@@ -508,6 +508,19 @@ async def test_end_users_can_be_searched_and_filtered(clients: AsyncClient, treg
     assert listed["cust_2"]["needs_attention"] and not listed["cust_1"]["needs_attention"]
 
 
+async def test_a_failed_renewal_puts_the_customer_in_needs_attention(clients: AsyncClient, treg_google_app):
+    await _end_user_connects(clients, "cust_42")
+    assert (await clients.get("/end-users?attention=true")).json()["end_users"] == []
+    async with session_maker() as db:  # what refresh.ensure_fresh keeps when Google refuses renewal
+        [secret] = (await db.execute(select(Secret).where(Secret.end_user_id.is_not(None)))).scalars().all()
+        secret.last_error = "invalid_grant: Token has been expired or revoked."
+        await db.commit()
+    [row] = (await clients.get("/end-users?attention=true")).json()["end_users"]
+    assert row["end_user"] == "cust_42" and row["needs_attention"] is True
+    [conn] = (await clients.get("/end-users/cust_42")).json()["connections"]
+    assert conn["needs_reconnect"] is True
+
+
 async def test_label_and_who_added_them_are_shown(clients: AsyncClient, treg_google_app):
     await _seed_end_users(clients)
     listed = {e["end_user"]: e for e in (await clients.get("/end-users")).json()["end_users"]}

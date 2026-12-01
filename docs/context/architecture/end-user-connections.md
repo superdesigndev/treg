@@ -67,7 +67,9 @@ the resource themselves, and the agent lists them as the end user.
 with its connected providers, `label`, `created_by` and `needs_attention`; `total` counts every match).
 Filters run in SQL, never in the browser: `q` matches the start of the team's id or any part of the
 label (case-insensitive, `%` and `_` literal); `provider` keeps end users connected to it;
-`attention=true` keeps those with a broken connection or a token treg cannot renew that expires
+`attention=true` keeps those with a broken connection, a failed renewal (`last_error`, kept by
+`refresh.ensure_fresh` until a renewal succeeds; such a connection also reads `needs_reconnect`), or
+a token treg cannot renew that expires
 within `EXPIRING_SOON_DAYS` (the SQL twin of `health.needs_reconnect`). Also `GET /end-users/{id}` (connections with status and expiry, no token
 material), `DELETE /end-users/{id}/connections/{provider}` (every grant method of that provider) and
 `DELETE /end-users/{id}` (all connections, unfinished links, the row). Deleting forgets the token

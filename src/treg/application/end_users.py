@@ -24,6 +24,13 @@ class EndUserError(Exception):
         super().__init__(kind)
 
 
+def _renewal_failed(s: Secret) -> bool:
+    """treg's last renewal of this token failed (`refresh.ensure_fresh` keeps the reason until a
+    renewal succeeds): the customer revoked access or the grant is gone. The health run skips
+    end-user connections, so this is the only place it shows."""
+    return s.kind == "oauth" and bool(s.last_error)
+
+
 def _connection_view(s: Secret) -> dict:
     refreshable = oauth.secret_is_refreshable(s)
     return {
@@ -33,7 +40,7 @@ def _connection_view(s: Secret) -> dict:
         "status": s.health_status,
         "expiry_state": oauth.expiry_state(s.expires_at, refreshable),
         "expires_at": s.expires_at.isoformat() if s.expires_at else None,
-        "needs_reconnect": health.needs_reconnect(s),
+        "needs_reconnect": _renewal_failed(s) or health.needs_reconnect(s),
         "added_by": s.owner or None,
         "connected_at": s.created_at.isoformat(),
     }
@@ -58,15 +65,17 @@ ATTENTION_STATUSES = ("invalid", "setup_required")
 
 
 def _needs_attention(secrets: list[Secret]) -> bool:
-    return any(s.health_status in ATTENTION_STATUSES or health.needs_reconnect(s) for s in secrets)
+    return any(s.health_status in ATTENTION_STATUSES or _renewal_failed(s) or health.needs_reconnect(s)
+               for s in secrets)
 
 
 def _attention_clause():
-    """SQL twin of `_needs_attention` for one end user's connections: broken, or a token treg
-    cannot renew that is expiring or gone (refresh.expiry_state)."""
+    """SQL twin of `_needs_attention` for one end user's connections: broken, a renewal that
+    failed, or a token treg cannot renew that is expiring or gone (refresh.expiry_state)."""
     soon = utcnow_naive() + timedelta(days=EXPIRING_SOON_DAYS)
     return or_(
         Secret.health_status.in_(ATTENTION_STATUSES),  # type: ignore[attr-defined]
+        and_(Secret.kind == "oauth", Secret.last_error != ""),
         and_(Secret.kind == "oauth", Secret.refreshable.is_not(True),  # type: ignore[union-attr]
              Secret.expires_at.is_not(None), Secret.expires_at <= soon),  # type: ignore[union-attr,operator]
     )
