@@ -61,6 +61,7 @@ switchOrg(o){ this.parkCredentialIssue(); this.ticket('agentIssue'); this.ticket
       this.billing=null; this.billingNote=''; this.topupOpen=false;
       if(this.sessionMode){ this.activeSlug=o.slug; storageSet('treg-active',o.slug); }
       else { this.cfg.active=o.slug; this.save(); }
+      this.resetEndUsers();
       this.loadAll(); this.intercomUpdate(); },
 // Every await re-checks the ticket: a team switch starts a newer loadAll, and the previous team's
 // late answers are dropped instead of overwriting the new team's (see tickets.js).

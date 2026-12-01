@@ -535,14 +535,7 @@ async def start_oauth_connection(
             except end_user_rules.EndUserRuleError as exc:
                 raise ConnectError("invalid_return_url", str(exc)) from None
             end_user = await _end_user(org_id, end_user_external_id, owner, end_user_label, db)
-            end_user_id = end_user.id
-            # One connection per end user per provider grant: connecting again replaces it.
-            current = (await db.execute(select(Secret).where(
-                Secret.org_id == org_id, Secret.end_user_id == end_user_id,
-                Secret.provider == provider_name,
-                Secret.authorization_method == authorization_method,
-            ).order_by(Secret.id.desc()))).scalars().first()
-            replaces_id = current.id if current is not None else None
+            end_user_id = end_user.id  # the callback finds the connection this one replaces
 
         state = crypto.new_token()
         treg_callback = f"{get_settings().public_url.rstrip('/')}/oauth/callback"
@@ -647,11 +640,21 @@ async def complete_oauth_connection(
             # A consent either REPLACES one named connection or ADDS another. `replaces_secret_id` says
             # which, decided back at /oauth/start where the user's intent was known.
             secret = None
-            if pending.replaces_secret_id is not None:
+            if pending.end_user_id is not None:
+                # One connection per end user per provider grant, found now rather than when the
+                # link was made: two links consented in turn leave one connection, the newest grant.
+                slot = (await db.execute(select(Secret).where(
+                    Secret.org_id == pending.org_id, Secret.end_user_id == pending.end_user_id,
+                    Secret.provider == (pending.provider or ""),
+                    Secret.authorization_method == (pending.authorization_method or ""),
+                ).order_by(Secret.id.desc()))).scalars().all()
+                secret = slot[0] if slot else None
+                for extra in slot[1:]:
+                    await db.delete(extra)
+            elif pending.replaces_secret_id is not None:
                 secret = (await db.execute(select(Secret).where(
                     Secret.id == pending.replaces_secret_id, Secret.org_id == pending.org_id,
-                    Secret.end_user_id == pending.end_user_id if pending.end_user_id is not None
-                    else Secret.end_user_id.is_(None),
+                    Secret.end_user_id.is_(None),
                 ))).scalars().first()
                 # Deleted between consent and callback: fall through and add it back rather than 500.
             if secret is None:
@@ -1204,7 +1207,10 @@ async def list_connection_resources(
             current.health_detail = (
                 provider.empty_resource_detail or "No usable account was returned."
             )
-        else:
+        elif not (current.end_user_id is not None and current.health_status == "setup_required"
+                  and needs_end_user_pick(provider, current)):
+            # An end user's connection waiting for its choice stays in Needs attention until
+            # end_user_pick binds one; showing the choices is not making it.
             current.health_status, current.health_detail = "ok", "listed upstream resources"
         current.health_checked_at = _utcnow_naive()
         if current.resource_ref and not current.resource_name:

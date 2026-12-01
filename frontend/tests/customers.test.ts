@@ -67,3 +67,23 @@ test('filters that match nobody offer to clear them instead of the getting-start
   expect(html).toContain('No customer matches')
   expect(html).not.toContain('No customers yet')
 })
+
+test('switching teams clears the previous team\'s customers and drops its late answers', async () => {
+  let answer: (v: unknown) => void = () => {}
+  const loads: string[] = []
+  const vm: any = {
+    view: 'customers', authed: true,
+    endUsers: { list: [{ end_user: 'cust_42' }], next: '9', total: 3, loading: false, loaded: true, err: '',
+      open: {}, confirm: 'cust_42', q: '', provider: '', attention: false },
+    api: (path: string) => { loads.push(path); return path.startsWith('/end-users/') ? new Promise(r => { answer = r }) : Promise.resolve({ end_users: [], next: null, total: 0 }) },
+    ...endUsers,
+  }
+  const opening = vm.toggleEndUser('cust_42')   // asked on the old team
+  vm.resetEndUsers()
+  expect(vm.endUsers.list).toEqual([])
+  expect(vm.endUsers.confirm).toBe(null)
+  answer({ connections: [{ provider: 'old-team' }] })
+  await opening
+  expect(vm.endUsers.open).toEqual({})
+  expect(loads.at(-1)).toBe('/end-users?limit=50')  // the open view reloads for the new team
+})

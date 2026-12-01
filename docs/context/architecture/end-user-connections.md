@@ -34,7 +34,8 @@ them**. An end user never signs in to treg; the team names them with its own id 
 `POST /end-users/{external_id}/connect {provider, capability?, return_url?}` reuses
 `start_oauth_connection`: treg's own client only (no bring-your-own app), registry providers only,
 no name and no `connection_id`. One connection per (end user, provider, grant method): connecting
-again replaces it. The callback stores the connection with `end_user_id` and **provisions no tool**;
+again replaces it. The callback finds that connection when the consent completes, not when the link
+was made, so two links consented in turn leave one connection with the newest grant. The callback stores the connection with `end_user_id` and **provisions no tool**;
 an end user's connection is reached through the team's provider tool or the catalog, never a tool of
 its own.
 
@@ -52,7 +53,7 @@ serve calls until one account is chosen. For those, the callback stores the conn
 (15 minutes, `end_user_pick`) and sends the browser to `GET /oauth/pick?t=`. That page lists the
 accounts live (`list_connection_resources`); `POST /oauth/pick` accepts only an id the live listing
 returns, binds it (`select_connection_resource`), marks the connection ok, ends the token and goes on
-to the return URL. One connection holds one Page; a second Page needs its own end user id.
+to the return URL. Listing the choices leaves `setup_required` in place; only a choice clears it. One connection holds one Page; a second Page needs its own end user id.
 Google sites, GA4 properties, ad accounts and YouTube channels are never asked for: those calls name
 the resource themselves, and the agent lists them as the end user.
 
@@ -72,7 +73,8 @@ The dashboard shows them on **Your customers** (`frontend/src/pages/CustomersPag
 `frontend/src/state/endUsers.js`, address `/app#customers`), the second tab of Connections
 (`ConnectionsHeader.vue`): each end user
 with its providers, expandable to its connections, with Remove and Disconnect for members who may
-register. Connect links are never made there; the team's backend makes them.
+register. Connect links are never made there; the team's backend makes them. A team switch clears
+the list, open rows and armed removes and drops the previous team's late answers (`resetEndUsers`).
 
 A connect link may carry `label`, the team's readable name for the end user; a later link with a
 label replaces it. `created_by` is the email of the member or agent key whose link created the end

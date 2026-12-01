@@ -144,6 +144,11 @@ async def test_connecting_again_replaces_the_end_users_connection(clients: Async
     state = (await _link(clients, "cust_43")).json()["state"]
     await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
     assert len(await _end_user_secrets("cust_43")) == 1
+    # Two links made before either consent finishes (a resent invite) still leave one connection.
+    first, second = [(await _link(clients, "cust_44")).json()["state"] for _ in range(2)]
+    for state in (first, second):
+        await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert len(await _end_user_secrets("cust_44")) == 1
 
 
 async def test_return_url_must_be_on_a_listed_host(clients: AsyncClient, treg_google_app):
@@ -523,6 +528,8 @@ async def test_an_end_user_picks_their_facebook_page_before_the_connection_works
     page = await clients.get(pick_url)
     assert page.status_code == 200 and "Choose your Page" in page.text and "PAGE-DIRECT" in page.text
     assert "PAGE-TOKEN" not in page.text and "META-TOKEN" not in page.text
+    waiting = (await clients.get("/end-users?attention=true")).json()["end_users"]
+    assert [e["end_user"] for e in waiting] == ["cust_fb"]  # seeing the choices is not choosing
     unpicked = await clients.get("/call/facebook/PAGE-DIRECT/posts?fields=id", headers=_as("cust_fb"))
     assert unpicked.status_code != 200  # no Page chosen yet: Meta refuses the user token on a Page
 
