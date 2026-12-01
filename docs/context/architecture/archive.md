@@ -222,7 +222,11 @@ archive no longer names the team; `callrecord` still keeps the team's `params_ha
 
 On request (`erase-archive --include-sole-public`), erasure also takes the public keys only this
 team paid for (`teams.sole_public_archive_key_ids`: marked by it and by no other team). A question
-another team also paid for stays. These keys are found through the team's marks, so this phase
+another team also paid for stays. Marks are the only record of who paid for a public answer, and
+only an endpoint on the serving allowlist is marked ("Pricing a hit"), so this phase reaches the
+public answers of served endpoints only, and judges "no other team" by the marks there are: a
+public answer on any other endpoint stays, as every public answer does by default, and a payment
+another team made while its endpoint was off the allowlist is not counted. These keys are found through the team's marks, so this phase
 runs first, before the private phase deletes the marks. It reads every candidate before anything
 is deleted, a page of marks (`teams.archive_mark_hashes`, by `key_hash` from a cursor) per capped
 statement, so the read fits the cap however many questions the team paid for. An erasure of the
