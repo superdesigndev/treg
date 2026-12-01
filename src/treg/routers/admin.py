@@ -107,16 +107,35 @@ async def admin_stats(_: str = Depends(require_superadmin), db: AsyncSession = D
     }
 
 
-@app.get("/admin/orgs")
-async def admin_orgs(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> list[dict]:
-    orgs = (await db.execute(select(Org))).scalars().all()
+def _page(model, columns, q: str, before: int | None, limit: int):
+    """Newest first, `limit` rows older than `before`. `q` is an id or a case-insensitive part of
+    any of `columns`; the caller pages on with `before` = the last id it received."""
+    stmt = select(model).order_by(model.id.desc()).limit(limit)
+    if before is not None:
+        stmt = stmt.where(model.id < before)
+    if q := q.strip():
+        part = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        match = or_(*(col.ilike(f"%{part}%", escape="\\") for col in columns))
+        stmt = stmt.where(or_(model.id == int(q), match) if q.isdigit() and len(q) <= 18 else match)
+    return stmt
 
-    async def _counts(model) -> dict[int, int]:  # one grouped COUNT instead of one per org
-        rows = await db.execute(select(model.org_id, func.count()).group_by(model.org_id))
+
+@app.get("/admin/orgs")
+async def admin_orgs(
+    q: str = Query("", max_length=200), before: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+) -> list[dict]:
+    orgs = (await db.execute(_page(Org, (Org.name, Org.slug), q, before, limit))).scalars().all()
+    ids = [o.id for o in orgs]
+
+    async def _counts(model) -> dict[int, int]:  # one grouped COUNT for the page, not one per org
+        rows = await db.execute(select(model.org_id, func.count())
+                                .where(model.org_id.in_(ids)).group_by(model.org_id))
         return {oid: n for oid, n in rows.all()}
 
     mems: dict[int, list] = {}
-    for m in (await db.execute(select(Membership))).scalars().all():
+    for m in (await db.execute(select(Membership).where(Membership.org_id.in_(ids)))).scalars().all():
         mems.setdefault(m.org_id, []).append(m)
     tool_n, secret_n, bundle_n = await _counts(Tool), await _counts(Secret), await _counts(Bundle)
     return [
@@ -160,10 +179,16 @@ async def admin_org_detail(
 
 
 @app.get("/admin/users")
-async def admin_users(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> list[dict]:
-    users = (await db.execute(select(User))).scalars().all()
-    mems_by_user: dict[int, list] = {}  # all memberships in one query, grouped
-    for m in (await db.execute(select(Membership))).scalars().all():
+async def admin_users(
+    q: str = Query("", max_length=320), before: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+) -> list[dict]:
+    users = (await db.execute(_page(User, (User.email,), q, before, limit))).scalars().all()
+    mems_by_user: dict[int, list] = {}  # the page's memberships in one query, grouped
+    for m in (await db.execute(
+        select(Membership).where(Membership.user_id.in_([u.id for u in users]))
+    )).scalars().all():
         mems_by_user.setdefault(m.user_id, []).append(m)
     omap = {o.id: o for o in (await db.execute(  # all referenced orgs in one query
         select(Org).where(Org.id.in_({m.org_id for ms in mems_by_user.values() for m in ms}))

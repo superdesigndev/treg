@@ -59,6 +59,10 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
   org-admin, for that reason, and `GET /calls` deliberately neither exposes nor fetches those columns.
   Past `ERROR_EVIDENCE_TTL_DAYS` a row is listed as `expired` even before `treg-worker admin
   purge-evidence` (`application/evidence_retention.py`) blanks it.
+- **Org and user lists** (`GET /admin/orgs`, `/admin/users`) page newest first: `limit` (default 50,
+  at most 200) rows with ids below `before`, the last id received. `q` matches an id exactly or a
+  case-insensitive part of the name or slug (orgs) or the email (users), `%` and `_` as plain text.
+  Counts and memberships are read for the page only; the whole table never loads.
 - **Reconciliation** (`admin_reconcile_*`, `src/treg/reconcile.py`) aggregates platform-tier spend
   across orgs, hence super-admin; query-time, read-only, no scheduler.
 - **Last-superadmin floor:** demoting, suspending or deleting the last active super-admin user is 409;
