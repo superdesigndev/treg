@@ -411,6 +411,22 @@ async def end_user_secret(
     return next((by_method[m] for m in methods if m in by_method), None)
 
 
+def _rebound_binding(binding: dict, found: Secret) -> dict:
+    """`binding` on the end user's connection. The injected blob field follows that connection: a
+    provider with a derived resource token (Facebook Pages) injects it once the end user chose a
+    resource, whatever the team's own connection had selected."""
+    out = {**binding, "secret_id": found.id}
+    if "secret_field" in binding:
+        provider = oauth_providers.get(found.provider)
+        if provider is not None:
+            provider = provider.profile_for_authorization(
+                provider.authorization_method_name(found.authorization_method))
+        if provider is not None and provider.resource_token_path:
+            out["secret_field"] = (provider.call_token_field if found.resource_ref
+                                   else "access_token")
+    return out
+
+
 async def rebind_to_end_user(
     tool: Tool, secrets: dict[int, Secret], end_user: tuple[int, str] | None, org_id: int,
     db: AsyncSession,
@@ -438,7 +454,7 @@ async def rebind_to_end_user(
         swap[sid] = found
     if not swap:
         return tool, secrets
-    bindings = [{**b, "secret_id": swap[b["secret_id"]].id} if b.get("secret_id") in swap else b
+    bindings = [_rebound_binding(b, swap[b["secret_id"]]) if b.get("secret_id") in swap else b
                 for b in tool.bindings]
     rebound = Tool(**{**tool.model_dump(), "bindings": bindings})
     kept = {sid: s for sid, s in secrets.items() if sid not in swap}

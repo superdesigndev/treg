@@ -554,6 +554,41 @@ async def test_an_end_user_picks_their_facebook_page_before_the_connection_works
     assert (await clients.get("/oauth/pick?t=made-up")).status_code == 404
 
 
+async def test_the_teams_facebook_tool_injects_the_end_users_page_token(clients: AsyncClient, monkeypatch):
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    team = (await clients.post("/oauth/start", json={"provider": "facebook"})).json()["state"]
+    await clients.get(f"/oauth/callback?code=AUTHCODE&state={team}")  # the team chose no Page
+    state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+    token = (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).headers["location"].split("t=", 1)[1]
+    assert (await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})).status_code in (200, 303)
+    r = await clients.get("/call/facebook/PAGE-DIRECT/posts?fields=id", headers=_as("cust_fb"))
+    assert r.status_code == 200, r.text
+
+
+async def test_a_reconnect_that_lost_the_chosen_page_asks_again(clients: AsyncClient, monkeypatch):
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+    token = (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).headers["location"].split("t=", 1)[1]
+    await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})
+    async with session_maker() as db:  # the Page the end user chose is gone from their account
+        [secret] = (await db.execute(select(Secret).where(Secret.end_user_id.is_not(None)))).scalars().all()
+        secret.resource_ref = "PAGE-GONE"
+        await db.commit()
+    state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+    cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert cb.status_code == 303 and cb.headers["location"].startswith("/oauth/pick?t="), cb.text
+    waiting = (await clients.get("/end-users?attention=true")).json()["end_users"]
+    assert [e["end_user"] for e in waiting] == ["cust_fb"]
+
+
 async def test_a_google_connection_needs_no_choice(clients: AsyncClient, treg_google_app):
     state = (await _link(clients)).json()["state"]
     cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")

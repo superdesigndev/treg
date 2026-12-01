@@ -53,7 +53,9 @@ serve calls until one account is chosen. For those, the callback stores the conn
 (15 minutes, `end_user_pick`) and sends the browser to `GET /oauth/pick?t=`. That page lists the
 accounts live (`list_connection_resources`); `POST /oauth/pick` accepts only an id the live listing
 returns, binds it (`select_connection_resource`), marks the connection ok, ends the token and goes on
-to the return URL. Listing the choices leaves `setup_required` in place; only a choice clears it. One connection holds one Page; a second Page needs its own end user id.
+to the return URL. Listing the choices leaves `setup_required` in place; only a choice clears it.
+A reconnect re-derives the chosen Page's token; when the new grant no longer reaches it, the picker
+opens again. One connection holds one Page; a second Page needs its own end user id.
 Google sites, GA4 properties, ad accounts and YouTube channels are never asked for: those calls name
 the resource themselves, and the agent lists them as the end user.
 
@@ -102,7 +104,8 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   fallback child refuses an end user's call before anything is sent.
 - **Own tools** (`rebind_to_end_user`, after the bound secrets load): each bound account-provider
   connection of the team is swapped for the end user's connection of the same provider and grant
-  method, on a transient copy of the tool. A missing one refuses the call.
+  method, on a transient copy of the tool. A missing one refuses the call. The injected blob field
+  follows the end user's connection (a chosen Page injects its Page token), not the team's.
 - **Isolation, without the header:** every team-side query of `secret` filters
   `end_user_id IS NULL` (catalog credential choice, connection naming, reconnect targets, the
   connection and secret lists, connection health, the health run). `rebind_to_end_user` also

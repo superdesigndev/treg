@@ -17,6 +17,7 @@ async loadEndUsers(more){ if(!this.authed) return;
         const out=await this.api('/end-users?'+params.toString());
         if(seq!==this._endUsersSeq) return;
         eu.list=more ? [...eu.list, ...out.end_users] : out.end_users;
+        if(!more) eu.open={};  // expanded rows are re-read on demand, never kept from an older list
         eu.next=out.next; eu.total=out.total; eu.loaded=true;
       }catch(e){ if(seq===this._endUsersSeq) eu.err='Could not load your customers: '+(e.detail||e.status); }
       finally{ if(seq===this._endUsersSeq) eu.loading=false; } },

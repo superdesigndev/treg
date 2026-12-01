@@ -715,24 +715,29 @@ async def complete_oauth_connection(
     if reselect is not None:
         await _reselect_after_reconnect(*reselect, org_id=pending.org_id,
                                         client_factory=client_factory, provider=profile)
-    elif pending.end_user_id is not None and needs_end_user_pick(profile, secret):
-        token = crypto.new_token()
-        async with session_maker() as db:
-            # Until the choice is made the connection cannot serve calls: say so where the team
-            # looks (Needs attention), in case the end user closes the tab first.
-            row = await db.get(Secret, secret.id)
-            if row is not None:
-                row.health_status = "setup_required"
-                row.health_detail = f"The end user has not chosen a {profile.resource_label} yet."
-                row.health_checked_at = _utcnow_naive()
-            await ratestore.sweep(db, END_USER_PICK_NS)
-            await ratestore.kv_put(db, END_USER_PICK_NS, token, {
-                "secret_id": secret.id, "org_id": pending.org_id,
-                "provider": pending.provider, "return_url": pending.return_url,
-            }, END_USER_PICK_TTL_S)
-            await db.commit()
-        return OAuthCallbackOutcome("pick", for_end_user=True, pick_token=token)
-    return _outcome("connected", pending)
+    if pending.end_user_id is None:
+        return _outcome("connected", pending)
+    async with session_maker() as db:
+        # Read after any reselection: a reconnect whose grant lost the chosen Page asks again.
+        row = await db.get(Secret, secret.id)
+        if row is None or not needs_end_user_pick(profile, row):
+            return _outcome("connected", pending)
+    token = crypto.new_token()
+    async with session_maker() as db:
+        # Until the choice is made the connection cannot serve calls: say so where the team
+        # looks (Needs attention), in case the end user closes the tab first.
+        row = await db.get(Secret, secret.id)
+        if row is not None:
+            row.health_status = "setup_required"
+            row.health_detail = f"The end user has not chosen a {profile.resource_label} yet."
+            row.health_checked_at = _utcnow_naive()
+        await ratestore.sweep(db, END_USER_PICK_NS)
+        await ratestore.kv_put(db, END_USER_PICK_NS, token, {
+            "secret_id": secret.id, "org_id": pending.org_id,
+            "provider": pending.provider, "return_url": pending.return_url,
+        }, END_USER_PICK_TTL_S)
+        await db.commit()
+    return OAuthCallbackOutcome("pick", for_end_user=True, pick_token=token)
 
 
 async def end_user_pick_choices(*, token: str, client_factory) -> dict:
