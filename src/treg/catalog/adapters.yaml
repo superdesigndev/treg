@@ -504,6 +504,13 @@ adapters:
     const: {body.fields: [mobile]}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {phone: contact.mobilePhone}
+  surfe.people.phone.find:
+    accepts: [[linkedin_url], [first_name, last_name, domain]]
+    in: {}
+    in_expr: {body.people: "list(obj('linkedinUrl', linkedin_url, 'firstName', first_name, 'lastName', last_name, 'companyDomain', domain))"}
+    const: {body.include.mobile: true}
+    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
+    out: {phone: "people[0].mobilePhones[0].mobilePhone"}
   forager.people.phone.find:
     # most_coverage returns every verified number, the highest_quality ones included, for fewer credits.
     accepts: [[linkedin_handle]]
