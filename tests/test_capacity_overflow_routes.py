@@ -510,6 +510,7 @@ _UNRECORDED_SIGNATURE = {
     "enrichlayer",  # PAYG auto top-up remains funded; the docs name 403 but not its response body
     "theirstack",  # funded API credits remain; the documented 402 body was not observed
     "forager",  # funded plan credits remain; the out-of-credits answer is undocumented and unobserved
+    "airscale",  # credits remain; the docs give one 403 for no credits and no access, its body unobserved
 
     "serpapi", "spyfu", "tiingo", "tikhub", "twelvedata",
 }

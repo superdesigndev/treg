@@ -162,6 +162,12 @@ adapters:
     const: {queryParams.type: work}
     out: {email: "emails[0].email"}
     miss: "emails == []"
+  airscale.people.email.find:
+    # No `verified`: Airscale labels wrong addresses email_status "valid" too, so the label is not
+    # a mailbox check.
+    accepts: [[linkedin_url], [first_name, last_name, domain]]
+    in:  {linkedin_url: body.linkedin_profile_url, first_name: body.first_name, last_name: body.last_name, domain: body.domain}
+    out: {email: email}
   fiber-ai.people.contacts.reveal:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedinUrl}
@@ -250,6 +256,10 @@ adapters:
     const: {queryParams.type: personal}
     out: {email: "emails[0].email"}
     miss: "coalesce(emails, []) == []"
+  airscale.people.email.find.personal:
+    accepts: [[linkedin_url]]
+    in:  {linkedin_url: body.linkedin_profile_url}
+    out: {email: email}
   sixtyfour.people.email.find.personal:
     accepts: [[linkedin_url]]
     in: {linkedin_url: body.lead.linkedin_url}
@@ -477,6 +487,10 @@ adapters:
     in:  {linkedin_url: queryParams.linkedinURL, email: queryParams.email}
     out: {phone: "phones[0].phoneNumber"}
     miss: "phones == []"
+  airscale.people.phone.find:
+    accepts: [[linkedin_url]]
+    in:  {linkedin_url: body.linkedin_profile_url}
+    out: {phone: phone_numbers, line_type: line_type}
   descovo.people.phone.find:
     # Standard mode, phone only: the 3-credit row of the reveal's price table.
     accepts: [[linkedin_url]]

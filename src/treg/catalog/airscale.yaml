@@ -7,6 +7,7 @@ pricing_url: https://airscale.io/pricing
 endpoints:
 - id: airscale.people.email.find
   added: '2026-11-28'
+  example_response: examples/airscale.people.email.find.json
   capability: people.email.find
   platform: people
   domain: contacts
@@ -47,6 +48,7 @@ endpoints:
     body:
       linkedin_profile_url: https://www.linkedin.com/in/vdetraz
   docs_url: https://docs.airscale.io/api-reference/email-finder
+  verified: '2026-12-01'
   price:
     value: '2'
     currency: credit
@@ -67,6 +69,7 @@ endpoints:
     confidence: verified
 - id: airscale.people.email.find.personal
   added: '2026-11-28'
+  example_response: examples/airscale.people.email.find.personal.json
   capability: people.email.find.personal
   platform: people
   domain: contacts
@@ -94,6 +97,7 @@ endpoints:
     body:
       linkedin_profile_url: https://www.linkedin.com/in/vdetraz
   docs_url: https://docs.airscale.io/api-reference/personal-email
+  verified: '2026-12-01'
   price:
     value: '7'
     currency: credit
@@ -114,6 +118,7 @@ endpoints:
     confidence: verified
 - id: airscale.people.phone.find
   added: '2026-11-28'
+  example_response: examples/airscale.people.phone.find.json
   capability: people.phone.find
   platform: people
   domain: contacts
@@ -134,6 +139,7 @@ endpoints:
     body:
       linkedin_profile_url: https://www.linkedin.com/in/vdetraz
   docs_url: https://docs.airscale.io/api-reference/mobile-finder
+  verified: '2026-12-01'
   price:
     value: '40'
     currency: credit

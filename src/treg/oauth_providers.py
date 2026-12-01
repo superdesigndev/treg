@@ -1351,6 +1351,8 @@ AIRSCALE = OAuthProvider(
     token_placeholder="your Airscale API key",
     token_header="Authorization",
     token_format="Bearer {secret}",
+    # Airscale's firewall answers 403 (Cloudflare 1010) to library defaults such as Python-urllib.
+    required_headers=(("User-Agent", "treg/1.0 (+https://treg.to)"),),
     setup_url="https://app.airscale.io/?tab=key",
     setup_action_label="Get your Airscale API key",
     setup_steps=(
