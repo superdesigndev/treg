@@ -22,8 +22,8 @@ test("a call sends the token, the params and the end user, and reads cost and ca
     status: 200, body: { siteEntry: [] },
     headers: { "x-treg-call-id": "c_1", "x-treg-cost-micro": "1500" },
   });
-  const treg = new Treg({ token: "tok", baseUrl: "https://example.test/", fetch });
-  const r = await treg.call("google-search-console.sites", {
+  const treg = new Treg({ token: "tok", baseUrl: "https://example.test//", fetch });
+  const r = await treg.call("//google-search-console.sites", {
     params: { siteUrl: "sc-domain:a.com", dims: ["query", "page"], skip: undefined },
     endUser: "cust_42", meta: { customer: "cust_42", feature: "seo" }, maxCostUsd: 0.5,
     idempotencyKey: "k1",

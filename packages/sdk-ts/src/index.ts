@@ -176,6 +176,14 @@ export function parseConnectReturn(url: string | URL): ConnectReturn | null {
   return { status, provider: params.get("provider"), reason: params.get("reason") };
 }
 
+function trimSlashes(text: string, side: "start" | "end"): string {
+  let start = 0;
+  let end = text.length;
+  if (side === "start") while (start < end && text[start] === "/") start++;
+  else while (end > start && text[end - 1] === "/") end--;
+  return text.slice(start, end);
+}
+
 function enc(segment: string): string {
   return encodeURIComponent(segment);
 }
@@ -214,7 +222,7 @@ export class Treg {
     const env: Record<string, string | undefined> =
       (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
     this.token = options.token ?? env.TREG_TOKEN ?? "";
-    this.baseUrl = (options.baseUrl ?? env.TREG_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.baseUrl = trimSlashes(options.baseUrl ?? env.TREG_URL ?? DEFAULT_BASE_URL, "end");
     this.org = options.org;
     this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
     this.extraHeaders = options.headers ?? {};
@@ -235,7 +243,7 @@ export class Treg {
     if (options.maxCostUsd !== undefined) headers["X-Treg-Route-Max-Cost"] = String(options.maxCostUsd);
     if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
     const method = (options.method ?? (options.body !== undefined || options.rawBody !== undefined ? "POST" : "GET")).toUpperCase();
-    const path = `/call/${target.replace(/^\/+/, "")}`;
+    const path = `/call/${trimSlashes(target, "start")}`;
     const response = await this.send(method, path, {
       params: options.params, body: options.body, rawBody: options.rawBody, headers, signal: options.signal,
     });
