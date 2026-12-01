@@ -9,6 +9,7 @@ import pytest
 
 from treg.domain.governance import trial_usage
 from treg.infra.db import reset_db, session_maker
+from treg.models import Org
 
 DAY = "2026-11-30"
 
@@ -16,6 +17,9 @@ DAY = "2026-11-30"
 @pytest.fixture(autouse=True)
 async def _fresh_db():
     await reset_db()
+    async with session_maker() as db:
+        db.add_all([Org(id=1, name="one", slug="trial-one"), Org(id=2, name="two", slug="trial-two")])
+        await db.commit()
 
 
 async def _take(org_id: int = 1, provider: str = "getleadsio", day: str = DAY,
@@ -77,3 +81,11 @@ async def test_teams_providers_and_days_each_have_their_own_allowance():
 async def test_a_zero_allowance_admits_nothing():
     assert not await _take(allowance=0)
     assert await _used() == 0
+
+
+async def test_a_deleted_team_takes_no_place():
+    async with session_maker() as db:
+        await db.delete(await db.get(Org, 2))
+        await db.commit()
+    assert not await _take(org_id=2)
+    assert await _used(org_id=2) == 0

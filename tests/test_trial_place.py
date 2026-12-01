@@ -11,12 +11,16 @@ import pytest
 from treg.application.call import trial
 from treg.domain.governance import trial_usage
 from treg.infra.db import reset_db, session_maker
+from treg.models import Org
 from treg.timeutil import utcnow_naive
 
 
 @pytest.fixture(autouse=True)
 async def _fresh_db(monkeypatch):
     await reset_db()
+    async with session_maker() as db:
+        db.add(Org(id=1, name="one", slug="trial-place"))
+        await db.commit()
     monkeypatch.setattr(trial, "_allowance", lambda mk: 5)
 
 

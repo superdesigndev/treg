@@ -287,6 +287,10 @@ a local run's grant) hold the audit guard shared, waiting, and answer 404 once t
 share-lock every team it named until it committed; once MultiXact contention slowed each check,
 a batch held the busiest teams' rows share-locked for minutes, feeding the contention.
 
+`TrialUsage` never had a foreign key and is on the list on the same terms: its take and its return
+hold the team's guard shared, and a take for a team already gone takes nothing
+(`team_guard.share_if_there`).
+
 The same trade holds off `org`: the allowance charge writer once took `FOR KEY SHARE` on the
 team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per
 charge write. It holds a third key, the hold guard (`HOLD_GUARD`), shared instead, and whatever

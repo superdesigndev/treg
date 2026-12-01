@@ -7,6 +7,7 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from ...infra import team_guard
 from ...models import TrialUsage
 
 
@@ -37,12 +38,18 @@ async def take(db: AsyncSession, org_id: int, provider: str, day: str, allowance
     them, and each re-reads `used` after the one before it committed. PostgreSQL locks the
     conflicting row even when that WHERE refuses, so a team already at its allowance is refused
     by a plain read first and takes no lock. `lock_timeout_ms` bounds the wait for the row on
-    PostgreSQL; past it the statement fails."""
+    PostgreSQL; past it the statement fails.
+
+    The team's guard is held shared to the end of the transaction, so a deletion of the team
+    either waits for this place to commit and sweeps it, or has already removed the team, and
+    then nothing is taken."""
     if allowance <= 0:
+        return False
+    await _bound_lock_wait(db, lock_timeout_ms)
+    if not await team_guard.share_if_there(db, org_id):
         return False
     if await used(db, org_id, provider, day) >= allowance:
         return False
-    await _bound_lock_wait(db, lock_timeout_ms)
     stmt = _insert(db)(TrialUsage).values(org_id=org_id, provider=provider, day=day, used=1)
     table = TrialUsage.__table__
     stmt = stmt.on_conflict_do_update(
@@ -56,8 +63,10 @@ async def take(db: AsyncSession, org_id: int, provider: str, day: str, allowance
 async def give_back(db: AsyncSession, org_id: int, provider: str, day: str, *,
                     lock_timeout_ms: int | None = None) -> None:
     """Return one place `take` admitted on `day`. Never below 0; a place taken before midnight
-    goes back to its own day, never to the new one."""
+    goes back to its own day, never to the new one. Under the team's guard, like `take`: a
+    return that comes after its team's deletion finds no row and changes nothing."""
     await _bound_lock_wait(db, lock_timeout_ms)
+    await team_guard.share(db, org_id)
     await db.execute(
         update(TrialUsage)
         .where(TrialUsage.org_id == org_id, TrialUsage.provider == provider,
