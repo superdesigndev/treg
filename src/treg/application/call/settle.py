@@ -1376,8 +1376,9 @@ async def _finish_cancelled_call(
     async def _cleanup() -> None:
         # Every branch contains its own failure: raising here would replace the original cancellation
         # when shield joins this task, instead of letting the remaining compensation finish.
-        # Only a request confirmed sent to the provider may have spent its credit: the trial place
-        # stays. Admission passed but not yet sent, or an answer from the archive, gives it back.
+        # Only a request the transport started writing to the provider may have spent its credit:
+        # the trial place stays. One still waiting for a connection, or an archive answer, gives
+        # it back.
         await trial.finish_place(mk, keep=dispatched)
         if response is not None:
             try:

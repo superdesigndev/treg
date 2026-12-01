@@ -267,7 +267,7 @@ async def _finish_cancelled_call(
         request.context.finalization = FinalizationState.FINALIZING
     await finish_cancelled_call(
         claim, mk, call_ref, response, trusted_org_id=trusted_org_id, sent=sent,
-        dispatched=request.context.reached_provider and not request.context.cached)
+        dispatched=request.context.dispatched)
 
 
 # Compensations that outlive a cancelled caller; referenced here until they finish.
@@ -1942,6 +1942,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                             upstream_request.raw_headers, READABLE_ENCODINGS))
                 upstream_started = _now_ms()
                 reached = relay_module.ON_SEND.set(_reached_provider(request.context))
+                wrote = relay_module.ON_WRITE.set(_dispatched(request.context))
                 try:
                     response = await relay(
                         upstream_request,
@@ -1955,6 +1956,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     )
                 finally:
                     relay_module.ON_SEND.reset(reached)
+                    relay_module.ON_WRITE.reset(wrote)
                     rate_observe.record(rate_seen, response.status if response is not None else None)
                 upstream_ms = _now_ms() - upstream_started
             streaming_free_result = (mk is not None and mk.streamable_free_result
@@ -2494,6 +2496,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 def _response_retention_forbidden(endpoint_id: str | None) -> bool:
     entry = catalog_store.load().by_id.get(endpoint_id or "")
     return bool(entry and entry.get("response_retention") == "forbidden")
+
+
+def _dispatched(context: CallContext):
+    def mark() -> None:
+        context.dispatched = True
+    return mark
 
 
 def _reached_provider(context: CallContext):

@@ -398,6 +398,9 @@ class CallContext:
     # archived answer was served.
     # A routed parent attributes its order only to children that did (route.py `_note_call`).
     reached_provider: bool = False
+    # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
+    # `reached_provider`, never set while the request waits for a connection or for an archive answer.
+    dispatched: bool = False
 
 
 @dataclass(frozen=True)

@@ -2494,11 +2494,11 @@ async def test_a_trial_call_whose_reserve_crashes_gives_its_place_back(clients: 
     assert await _trial_used() == 0
 
 
-@pytest.mark.parametrize("dispatched", [False, True], ids=["admitted-not-sent", "sent"])
+@pytest.mark.parametrize("dispatched", [False, True], ids=["waiting-for-a-connection", "written"])
 async def test_a_cancelled_trial_call_keeps_its_place_only_once_it_was_sent(
         clients: AsyncClient, trial_on, monkeypatch, dispatched: bool):
-    """Passing admission is not reaching the provider: only a request the relay confirms it sent
-    may have spent the provider's credit."""
+    """Passing admission, or even the relay's last local check, is not reaching the provider:
+    only a request the transport started writing may have spent the provider's credit."""
     from treg.infra.upstream import relay as relay_module
 
     waiting = asyncio.Event()
@@ -2506,8 +2506,9 @@ async def test_a_cancelled_trial_call_keeps_its_place_only_once_it_was_sent(
     async def blocking_relay(*_args, before_outbound=None, **_kwargs):
         if before_outbound is not None:
             await before_outbound()
+        relay_module.ON_SEND.get()()
         if dispatched:
-            relay_module.ON_SEND.get()()
+            relay_module.ON_WRITE.get()()
         waiting.set()
         await asyncio.Event().wait()
 
