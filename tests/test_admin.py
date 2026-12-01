@@ -390,3 +390,33 @@ async def test_admin_share_counts_teams_so_one_heavy_team_is_one_vote(c):
     assert teams["weighted"] == {"crawl4ai": 0.5, "tinyfish": 0.5}
     assert teams["direct"] == {"total": 1, "by_provider": {"crawl4ai": 1}}
     assert teams["routed"] == {"total": 1, "by_provider": {"tinyfish": 1}}
+
+
+async def test_two_erasures_in_one_team_take_turns_and_leave_an_owner(c):
+    """Two account erasures in a team that survives both. Each takes the team's hold guard
+    before it touches a membership, so the second waits holding nothing; the other way round,
+    one held a membership row the other needed to hand ownership to, and they deadlocked."""
+    import asyncio
+    from uuid import uuid4
+
+    from treg.models import Membership, Org, User
+
+    async with session_maker() as db:
+        org = Org(name="erasures", slug=f"erasures-{uuid4().hex}")
+        users = [User(email=f"{name}-{uuid4().hex}@x.dev") for name in ("owner", "admin", "stays")]
+        db.add(org)
+        db.add_all(users)
+        await db.flush()
+        for user, role in zip(users, ("owner", "member", "member")):
+            db.add(Membership(user_id=user.id, org_id=org.id, role=role,
+                              token_hash=uuid4().hex))
+        await db.commit()
+        org_id, ids = org.id, [user.id for user in users]
+
+    answers = await asyncio.gather(*(c.delete(f"/admin/users/{uid}", headers=_a())
+                                     for uid in ids[:2]))
+    assert [answer.status_code for answer in answers] == [200, 200], [a.text for a in answers]
+    async with session_maker() as db:
+        left = (await db.execute(select(Membership.user_id, Membership.role)
+                                 .where(Membership.org_id == org_id))).all()
+    assert [tuple(row) for row in left] == [(ids[2], "owner")]

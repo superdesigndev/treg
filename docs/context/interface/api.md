@@ -10,6 +10,7 @@ sources:
   - src/treg/api.py
   - src/treg/bootstrap_handlers.py
   - src/treg/bootstrap_http.py
+  - tests/test_csp_report_only.py
   - src/treg/call_surface.py
   - src/treg/caller_metadata.py
   - src/treg/client_identity.py
@@ -91,7 +92,8 @@ explained in [seo](seo.md).
 `require_member()` resolves a membership token, a team Default key, a legacy identity bearer plus
 `X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. A 401 keeps `detail`
 and adds a top-level `hint`, because scripts and older CLIs print it verbatim. Open by design:
-`GET /oauth/callback` (protected by `state`). `POST /invites/accept` requires the invitee's own
+`GET /oauth/callback` (protected by `state`) and `/email/unsubscribe` (protected by its HMAC, see
+[lifecycle email](../architecture/lifecycle-email.md)). `POST /invites/accept` requires the invitee's own
 identity: the code names the invite and the signed-in email must match it. Identity and
 session validation live in `domain.identity.session`, authorization in `domain.identity.access`;
 org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
@@ -115,6 +117,13 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
   a generation. MCP's internal exchange token is the deliberate 120-second identity exception.
   `token_version` revokes permanent keys (missing `tv` means zero). See
   [auth-secrets](../architecture/auth-secrets.md).
+- `POST /auth/logout` ends that one session on the server, not just in the browser: each session
+  carries a random `jti`, logout records it in `Ephemeral` (`session_revoked`) until the cookie's
+  own expiry, and `_user_from_session` refuses it, so a copied cookie dies with the sign-out. The
+  user's other sessions and keys keep working; `POST /auth/revoke-tokens` is "sign out
+  everywhere". Logout still answers `{"ok": true}` with no, a forged or an expired cookie; only a
+  validly signed one is recorded. A session minted before `jti` existed cannot be revoked one at a
+  time and lapses at its own `exp`.
 - Every identity door (GitHub, Google, email OTP) reuses one first-proof
   provisioning command and creates no automatic org. Suspended users and addresses on
   `TREG_BLOCKED_EMAIL_DOMAINS` (subdomains included) are refused at every door with the same 403.
@@ -264,7 +273,7 @@ the provider.
 | `X-Treg-Cost-Micro` | The metered charge; on an async submission the reservation; explicit `0` for a reserved call that failed before a provider answer (the balance can lag it if the release fails, [money](../architecture/money.md)) and for owned free polls. Absent on own-key and own-tool calls. |
 | `X-Treg-Error: 1` | treg's own refusal on `/call/`, `/catalog/call/`, `/table/`, so a caller can tell treg's 404 from the vendor's. Status and body untouched. |
 | `X-Treg-Async` | The effective async descriptor as compact JSON, attached before streaming; the router reads no provider bytes. |
-| `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); MCP results carry `served_via`. |
+| `X-Treg-Served-Via` | `overflow:<aggregator>` when served through an overflow relay ([proxy-model](../architecture/proxy-model.md), Overflow); `own-key-fallback` when treg's key served a catalog call the team's own key failed ([proxy-model](../architecture/proxy-model.md), Own-key fallback), with `X-Treg-Own-Key-Status` naming what the own key answered and `X-Treg-Fallback-Call-Id` the child's call id. MCP results carry `served_via`. |
 | `X-Treg-Upstream-Failed` | `<json_path>=<value>` on a metered 2xx failing the endpoint's `expect` rule. Body relayed like any answer, settlement unchanged, never archived or counted found. |
 | `X-Treg-Review-Pending`, `X-Treg-Review-Pending-Text` | On a relayed 4xx whose body carries the provider's declared "app lacks this permission" code (`review_refusal`) while the connection holds scopes still in app review (`review_scopes` under `TREG_OAUTH_REVIEW_PENDING`): the scopes (only the endpoint's own `required_scopes` when declared), and one sentence saying the pending review may be the reason. Body untouched; MCP puts the sentence in `hint`, both CLIs on stderr. |
 | `X-Treg-Smoothed` | `wait=`, `retry=1` or `share_wait=` when treg spaced or re-sent a platform call ([capacity](../ops/capacity.md)). Informational. |
@@ -283,8 +292,9 @@ the provider.
 | 429 `provider_rate_limited` | On a bucket listed in `TREG_PROVIDER_RATE_ENFORCE`, the shared rate window is full ([capacity](../ops/capacity.md)); refused before it is sent, not charged, `detail` carries `provider`, `endpoint_id`, `retry_after_s`, with `Retry-After` the same. An enabled overflow route may serve it instead. A routed job skips the candidate without spending its error budget and answers this itself only when every candidate was skipped. |
 | 429 `money_admission_timeout` | Money admission exhausted its reserve wait; no hold, no upstream request, `Retry-After` jittered between `money_admission_retry_after_s` and twice that. Not stored under `Idempotency-Key`, so the same key can retry. |
 | 503 `money_statement_timeout` | A reserve statement ran past the money session's `statement_timeout` and its transaction rolled back; no hold, no upstream request, `Retry-After` jittered like `money_admission_timeout`. Logged as `money_statement_timeout operation=reserve`, apart from `db_pool` and money admission. Not stored under `Idempotency-Key`. |
+| 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable`, `trial_allowance_unavailable` | A spend limit that applies to the call could not be read (the database pool timed out, a statement was cancelled, any other error): fail-closed, so no hold and no upstream request, and `Retry-After` jittered like `money_admission_timeout`. treg's own capacity, not the caller's limit: recorded `refused_by=capacity`, never `cap`, and logged once per call as `limit_check_unavailable check=<name> org_id=<id> cause=<db_busy|statement_timeout|error>`. A holdless $0 call is admitted instead (`limit_check_unavailable_admitted`). Not stored under `Idempotency-Key`. |
 | 499 `client_disconnected` | The caller closed its connection before treg read the request body; nothing held, nothing sent upstream. The answer reaches no one; it is logged as the caller-side `caller_disconnected` class, never as a 500. The same holds on the keyless payment road, before any payment is opened. A caller that hangs up while its body is already streaming to the provider is not this refusal. |
-| 429 `member_spend_cap_reached` | The caller's own daily spend limit on treg's keys is reached ([money](../architecture/money.md)); refused before it is sent, not charged. `detail` carries `spent_today_micro`, `daily_spend_cap_micro`, `resets_at` (the next 00:00 UTC) and `retry_after_s`, with `Retry-After` the same. `member_spend_cap_unavailable` when the limit cannot be checked. |
+| 429 `member_spend_cap_reached` | The caller's own daily spend limit on treg's keys is reached ([money](../architecture/money.md)); refused before it is sent, not charged. `detail` carries `spent_today_micro`, `daily_spend_cap_micro`, `resets_at` (the next 00:00 UTC) and `retry_after_s`, with `Retry-After` the same. `member_spend_cap_unavailable` (503) when the limit cannot be checked. |
 | 402 `free_credit_excludes_video` | The endpoint's platform is `purchased_credit_only` (no platform sets it today) and the team's purchased credit, less its open purchased-only holds, cannot cover the reserve; free credit (promotional, referral, bonus, earned) never pays for it. Refused before any upstream request, nothing held; `detail` carries `purchased_balance_micro`, `balance_micro`, `estimated_cost_micro`, `topup_url`. A routed job stops on it. |
 | 403 `funds_required`, `own_key_required` | An installed policy extension's `call_admission` point refused treg's money for this call ([policy extensions](../architecture/policy-extensions.md)); refused before any hold or provider request, never naming the rule. `funds_required` (a team that never bought credit) names `topup_url` and the own-key alternative, `own_key_required` only the own-key alternative. Not charged; `refused_by=policy`; MCP strips the top-up link. |
 | 402 `route_max_cost` | `X-Treg-Route-Max-Cost: <usd>` would be exceeded by the reserve with margin; no charge. No default on a direct call (unlike routed calls); non-numeric is 400. Where the catalog declares `ceiling_param`, treg forwards the remaining ceiling net of margin unless the caller sent that parameter (AGENTS.md non-negotiable 4). |
@@ -420,7 +430,13 @@ allow-lists and the OAuth token-audience set (old grants keep their audience for
 retire the legacy host.
 
 **Security headers**: `_SecurityHeadersMiddleware` uses `setdefault`, so the `/call` proxy's
-stricter CSP wins. An oversized all-digit id is a 404, not a 500; malformed URLs are 422/400.
+stricter CSP wins. An HTML answer that carries no CSP of its own gets
+`Content-Security-Policy-Report-Only` (`_CSP_SOURCES`): browsers report what the policy would block
+and block nothing. Where `posthog_key` is set, reports go to PostHog's CSP endpoint on the browser
+analytics host, sampled at `csp_report_sample_rate`. The policy lists no `'unsafe-inline'` or
+`'unsafe-eval'` for scripts, so inline scripts, inline event handlers and `eval` are reported; they
+have to move to files, nonces or hashes before the policy can be enforced. A new third-party script,
+style, font, frame or connection origin goes into `_CSP_SOURCES` with the code that loads it. An oversized all-digit id is a 404, not a 500; malformed URLs are 422/400.
 `auth_logout` rejects a cross-site `Origin`; `_same_origin` is the shared CSRF check for every
 cookie-authenticated mutation.
 

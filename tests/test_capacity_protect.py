@@ -622,7 +622,7 @@ async def test_a_providers_own_account_answer_on_tregs_key_is_the_typed_refusal(
 
 @pytest.mark.parametrize("endpoint, out, _mistake", _ACCOUNT_OUT)
 async def test_the_same_answer_on_a_teams_own_key_is_relayed_as_sent(
-        clients: AsyncClient, monkeypatch, endpoint, out, _mistake):
+        clients: AsyncClient, monkeypatch, endpoint, out, _mistake, no_own_key_fallback):
     """The team's own key wins over treg's, and its account is the team's business."""
     provider = endpoint.split(".")[0]
     _on_tregs_key(monkeypatch, provider)

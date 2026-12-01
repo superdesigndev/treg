@@ -161,6 +161,7 @@ _TABLE: list[Signature] = [
     # Independent pools: lock only the failed endpoint, never the entire provider.
     # https://api.contactout.com/#errors
     Signature("contactout", 403, r"you're out of credits", "quota", tripwire=True),
+    Signature("contactout-hashed", 403, r"you're out of credits", "quota", tripwire=True),
     # cloro: a spent credit allowance is a 403 ForbiddenError with `error.code: "INSUFFICIENT_CREDITS"`
     # (OpenAPI 3.1 spec; documented, not yet observed). Its 429s are CONCURRENT_LIMIT_EXCEEDED /
     # RATE_LIMIT_EXCEEDED bursts with X-RateLimit-* headers, never a period quota; the plan

@@ -24,7 +24,10 @@ holds those accounts and bills a fraction of a cent per call.
 - **Your own tools**: an API account, an OAuth connection, a vendor CLI or a skill that a teammate
   registered. The whole team can call it while the credential stays on the server. The team's own
   key always wins over treg's and is never billed. One exception: an X connection made through
-  treg's own X app is billed per call, because X bills the app owner for every use.
+  treg's own X app is billed per call, because X bills the app owner for every use. When the
+  team's own key fails a catalog call (rejected, out of credit, rate-limited), treg sends the call
+  once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
+  a team can turn this off in its settings.
 
 **Set up: first identify where you run.** The setups differ, and the wrong one cannot work.
 
@@ -192,6 +195,10 @@ catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
 <!--hosted-->
 - [GTM engineering playbook]({BASE}/gtm-engineering.md): from ICP to rollout, each chapter with a
   prompt and a rule.
+- [AI ads playbook]({BASE}/ai-ads.md): eleven steps from competitor ad research to a paused
+  campaign, each a prompt with what came back.
+- [AI SEO playbook]({BASE}/ai-seo.md): twelve steps from a Search Console baseline to a brief, a draft,
+  internal links and mentions, each a prompt typed into Claude Code.
 - [Comparisons]({BASE}/compare): treg beside other tool gateways, app connectors and data
   platforms, each read from that product's own pages and dated.
 <!--/hosted-->

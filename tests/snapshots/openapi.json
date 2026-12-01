@@ -1153,6 +1153,17 @@
             ],
             "title": "Member Daily Spend Cap Micro"
           },
+          "own_key_fallback": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Key Fallback"
+          },
           "platform_overflow": {
             "anyOf": [
               {

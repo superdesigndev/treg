@@ -319,7 +319,7 @@ async def test_a_focused_agent_page_still_reaches_every_category(clients: AsyncC
                 assert f"/use-cases#{slug})" in md, (agent, category)
 
 
-def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch):
+async def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch, clients: AsyncClient):
     """`treg mcp install` detects Hermes but only prints a manual hint (the light CLI writes no YAML);
     the page shows the full block. Both must name the same MCP URL and the same config shape, and
     the page must use Hermes's registered tool names (mcp__<server>__<tool>, double underscores)."""
@@ -334,18 +334,42 @@ def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch):
     spec = agent_pages.AGENTS["hermes"]
     block = spec["guide"][0]["html"]
     assert "mcp_servers:" in block and f'url: "{out["mcp_url"]}"' in block and "Bearer" in block
+    assert "trust: untrusted" in block and "trust: untrusted" in how
+    oauth = (f"hermes mcp add treg --url {out['mcp_url']} --auth oauth\n"
+             "hermes config set mcp_servers.treg.trust untrusted")
+    for url in ("/agents/hermes", "/agents/hermes.md"):
+        page = await clients.get(url)
+        assert page.status_code == 200
+        assert oauth in page.text and "trust: untrusted" in page.text
+        assert "treg.web.search" in page.text
     steps = " ".join(spec["install_steps"])
     assert re.findall(r"mcp__treg__\w+", steps) and not re.findall(r"mcp_treg_\w+", steps)
 
 
 def test_agent_titles_fit_a_search_result():
-    """A title past ~65 characters is cut in the result page; the census count is formatted in,
+    """A title past ~65 characters is cut in the result page; the catalog's size is formatted in,
     so check with today's numbers."""
     from treg.routers.web import _catalog_census
-    n_eps, n_plats = _catalog_census()
+    n = catalog_store.headline_counts(catalog_store.load())[0]
     for agent, spec in agent_pages.AGENTS.items():
-        title = spec["title"].format(n=f"{n_eps:,}", p=str(n_plats))
+        title = spec["title"].format(n=n, p=str(_catalog_census()[1]))
         assert len(title) <= 65, (agent, len(title), title)
+
+
+async def test_agent_pages_quote_the_front_door_count(clients: AsyncClient):
+    """The agent pages once stated the browse count while the front door stated the headline, so
+    the site gave two sizes for one catalog and an assistant quoted either."""
+    n = catalog_store.headline_counts(catalog_store.load())[0]
+    exact = f"{_exact_browse_count():,}"
+    for path in ("/agents", "/agents/claude-code", "/agents/claude-code.md"):
+        r = await clients.get(path)
+        assert r.status_code == 200, path
+        assert n in r.text and exact not in r.text, path
+
+
+def _exact_browse_count() -> int:
+    from treg.routers.web import _catalog_census
+    return _catalog_census()[0]
 
 
 async def test_a_focused_page_keeps_every_category_anchor(clients: AsyncClient):

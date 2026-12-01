@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, Protocol
+from typing import (
+    TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, NamedTuple, Protocol,
+)
 
 if TYPE_CHECKING:
     from ...models import Tool
@@ -242,6 +245,8 @@ class OrgSnapshot:
     archive_opt_out_at: Any = None   # set = the team opted out of the archive (archive.md)
     created_at: Any = None
     member_daily_spend_cap_micro: int | None = None
+    own_key_fallback_disabled: bool = False
+    stripe_customer_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -306,6 +311,8 @@ class CallerSnapshot:
                 first_call_at=org.first_call_at,
                 created_at=getattr(org, "created_at", None),
                 member_daily_spend_cap_micro=org.member_daily_spend_cap_micro,
+                own_key_fallback_disabled=bool(getattr(org, "own_key_fallback_disabled", False)),
+                stripe_customer_id=org.stripe_customer_id,
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,
@@ -333,6 +340,8 @@ class CallInput:
     child_of: str | None = None
     # Set on every child call of a routed call.
     routed_child: bool = False
+    # Set on the one child an own-key fallback sends: it resolves on treg's key only.
+    own_key_fallback: bool = False
 
 
 class FinalizationState(Enum):
@@ -392,6 +401,18 @@ class CallContext:
     # archived answer was served.
     # A routed parent attributes its order only to children that did (route.py `_note_call`).
     reached_provider: bool = False
+    # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
+    # `reached_provider`, never set while the request waits for a connection or for an archive answer.
+    dispatched: bool = False
+
+
+class TrialPlace(NamedTuple):
+    """A call's place in its team's trial of a provider: which counter, and when it was taken, so
+    a late return cannot reach a counter of a later team given the same id."""
+    org_id: int
+    provider: str
+    day: str
+    taken_at: datetime
 
 
 @dataclass(frozen=True)

@@ -25,7 +25,7 @@ from treg.routers import call as call_routes
 from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.domain.governance import budgets as budget_policy
-from treg.models import CreditBlock, Hold, LedgerEntry, Membership, Org, TagSpend, User
+from treg.models import CreditBlock, Hold, LedgerEntry, Membership, Org, TagBudget, TagSpend, User
 
 
 EP = "tikhub.tiktok.video.comments"
@@ -539,3 +539,39 @@ def test_review_local_proxy_keeps_meta_but_replaces_identity():
     assert grouped["x-treg-token"] == ["real-token"]
     assert grouped["x-treg-org"] == ["real-org"]
     assert grouped["x-custom"] == ["kept"]
+
+
+async def test_attack_5_two_first_calls_racing_to_register_a_tag_value_both_get_its_row(
+    clients: AsyncClient, monkeypatch: pytest.MonkeyPatch,
+):
+    org_id = await _org_id(clients)
+    async with session_maker() as winner:
+        first = await budget_policy._tag_budget(winner, org_id, "customer", "raced", create=True)
+        assert first.created
+        await winner.commit()
+        winner_id = first.row.id
+
+    async with session_maker() as loser:
+        real_execute = loser.execute
+        missed = False
+
+        async def miss_once(statement, *args, **kwargs):
+            nonlocal missed
+            result = await real_execute(statement, *args, **kwargs)
+            if not missed:
+                missed = True  # the loser looked before the winner committed
+                return type("Empty", (), {"scalar_one_or_none": lambda self: None})()
+            return result
+
+        monkeypatch.setattr(loser, "execute", miss_once)
+        second = await budget_policy._tag_budget(loser, org_id, "customer", "raced", create=True)
+        assert missed
+        assert not second.created
+        assert second.row.id == winner_id
+        await loser.commit()
+
+    async with session_maker() as db:
+        rows = (await db.execute(select(TagBudget).where(
+            TagBudget.org_id == org_id, TagBudget.dim == "customer",
+            TagBudget.val == "raced"))).scalars().all()
+        assert [row.id for row in rows] == [winner_id]
