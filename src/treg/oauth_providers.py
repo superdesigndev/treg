@@ -4642,6 +4642,46 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+WISEWAND = OAuthProvider(
+    service="wisewand",
+    display_name="Wisewand",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sk_live_…",
+    # Wisewand reads the key from Authorization as "Bearer <key>", the form its API docs give. Header,
+    # so the key never lands in a logged URL. Keys are `sk_live_` + an opaque string.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    # Marked so a user who signs up from treg is recognised: the app keeps utm_* for 90 days and copies
+    # them onto the profile at sign-up and checkout.
+    setup_url="https://app.wisewand.ai/api?utm_source=treg&utm_medium=catalog",
+    setup_action_label="Get your Wisewand API key",
+    setup_steps=(
+        "Sign up or sign in at app.wisewand.ai and open API in the menu.",
+        "Generate a key and copy it.",
+    ),
+    setup_note=(
+        "Pricing and writing an article need a Pro or Agency plan: past its trial, a Starter key "
+        "reads only and gets 402 plan_required. Writing an article spends 1 credit from your "
+        "Wisewand balance; credits come with the plan and roll over. Reading an article's state and "
+        "result, and listing your articles are free. Connecting spends nothing: the probe is the "
+        "free GET /v1/."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Write a full SEO article on a subject, researched from the live search results, then read "
+        "its title, HTML, meta title, meta description and cover image."
+    ),
+    base_url="https://api.wisewand.ai",
+    docs_url="https://api.wisewand.ai/docs",
+    # Free and writes nothing: a valid key answers 200 {"name": "wisewand", ...}, an unknown or
+    # expired key 401 {"name": "Unauthorized", "message": "Your key is invalid or expired"}.
+    probe_path="/v1/",
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4659,7 +4699,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, WISEWAND,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
