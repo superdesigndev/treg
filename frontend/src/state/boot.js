@@ -100,7 +100,7 @@ export default async function boot(){
         if(/^[a-z0-9][a-z0-9-]*$/.test(pendingSso)){
           location.replace('/auth/sso/'+encodeURIComponent(pendingSso)+'/start'); return;
         } }
-      this.sessionMode=true; this.me=me.email; this.isAdmin=!!me.is_superadmin; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
+      this.sessionMode=true; this.me=me.email; this.isAdmin=!!me.is_superadmin && me.admin_routes!==false; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
       if(welcomeReplay && (this.onboarded || !this.inviteFirstRun)){ this.welcome.replay=true; this.welcome.on=true; }
       // Share-born arrival (/app/skills/x?invite_org=N from the invite email): accept silently and
       // enter that team — the emailed "Sign in & accept" click was the consent. Otherwise the normal

@@ -7,6 +7,7 @@ sources:
   - src/treg/application/evidence_retention.py
   - src/treg/domain/identity/access.py
   - src/treg/config.py
+  - src/treg/bootstrap_http.py
 related:
   - architecture/multi-tenancy.md
   - interface/cli.md
@@ -23,6 +24,11 @@ separate from org roles.
 (`hmac.compare_digest`, principal `"env-admin"`) or a token whose user has `is_superadmin` and is not
 suspended (principal = that email); otherwise 403. The env token bootstraps; `POST
 /admin/users/{id}/superadmin` grants named users.
+
+`TREG_ADMIN_HOSTS` keeps the routes off a public name: set, `/admin` and everything under it answer
+404 on any other `Host` before authorization runs, and `/auth/me` reports `admin_routes: false` there
+so the dashboard hides its admin page. A deployment lists only a hostname the internet cannot
+route to it, such as a private-network name its own console calls. Unset serves every host.
 
 The gate always checks the primary (admin pool, `get_admin_session`), so replication lag never delays
 suspension or revocation, and commits before returning to release that connection. Read-only reports

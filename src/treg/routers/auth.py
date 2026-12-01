@@ -809,6 +809,7 @@ def _intercom_user_hash(email: str) -> str:
 
 @app.get("/auth/me")
 async def auth_me(
+    request: Request,
     x_treg_token: str = Header(default=""),
     treg_session: str = Cookie(default=""),
 ) -> dict:
@@ -819,7 +820,9 @@ async def auth_me(
         identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
-    out = {"email": identity.email, "is_superadmin": identity.is_superadmin, "onboarded": identity.onboarded,
+    out = {"email": identity.email, "is_superadmin": identity.is_superadmin,
+           "admin_routes": get_settings().serves_admin(request.headers.get("host", "")),
+           "onboarded": identity.onboarded,
            "github": identity.github, "avatar_url": images.public_url(identity.avatar_key),
            "uploads": images.enabled()}
     if (ich := _intercom_user_hash(identity.email)):

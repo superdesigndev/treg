@@ -41,6 +41,21 @@ _REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", 
 _REDIRECT_ALWAYS = {"/auth/github", "/auth/google", "/oauth/authorize"}
 
 
+class _AdminHostMiddleware:
+    """Answer 404 for `/admin` and everything under it on a host outside `admin_hosts`."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (path == "/admin" or path.startswith("/admin/")):
+            host = Request(scope).headers.get("host", "")
+            if not get_settings().serves_admin(host):
+                return await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 class _LegacyHostRedirectMiddleware:
     """Redirect marketing pages (301) and auth entries (302) from a legacy host to the canonical
     host. Auth entries get a temporary redirect: their URLs carry one-shot OAuth parameters, and a
@@ -283,6 +298,7 @@ class _BodyDecodeMiddleware:
 
 
 for _middleware in (
+    _AdminHostMiddleware,
     _LegacyHostRedirectMiddleware,
     _SecurityHeadersMiddleware,
     _BodyDecodeMiddleware,
