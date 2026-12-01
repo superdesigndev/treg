@@ -513,7 +513,7 @@ Loopni merge.
 Apache 2.0 with additional terms ([`LICENSE`](LICENSE)): use it freely — including commercially,
 inside your own organization (self-hosting your own registry is encouraged). The restriction: don't
 redistribute the code to third parties as a competing hosted/managed registry service without written
-permission (`jason@superdesign.dev`). **Using the hosted treg.to API** inside your own product —
+permission (`dev@treg.to`). **Using the hosted treg.to API** inside your own product —
 with pass-through billing via `X-Treg-Meta` and `usage/by-tag` — is allowed without permission;
 that's calling our API, not redistributing our software.
 
