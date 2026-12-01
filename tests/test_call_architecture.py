@@ -133,8 +133,8 @@ _DATAPLANE_DERIVED_WRITES = {
         (service._execute_call, "trial.finish_place"),
         (settle._platform_settle, "trial.finish_place"),
         (settle._finish_cancelled_call, "trial.finish_place"),
-        (trial.take_place, "trial_usage.take"),
-        (trial.finish_place, "trial_usage.give_back"),
+        (trial._take, "trial_usage.take"),
+        (trial._give_back, "trial_usage.give_back"),
     ),
     # A hold on a member with a daily spend limit is attributed to them in the SAME transaction
     # (revision 0102); settle and release move or drop that row with the hold.
@@ -451,8 +451,8 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_platform_settle", "trial.finish_place"),
     ("application/call/settle.py", "_finish_cancelled_call", "trial.finish_place"),
     ("application/call/settle.py", "_cleanup", "trial.finish_place"),
-    ("application/call/trial.py", "take_place", "trial_usage.take"),
-    ("application/call/trial.py", "finish_place", "trial_usage.give_back"),
+    ("application/call/trial.py", "_take", "trial_usage.take"),
+    ("application/call/trial.py", "_give_back", "trial_usage.give_back"),
     ("domain/money/__init__.py", "reserve_in_transaction", "MemberSpend"),
     ("application/call/reserve.py", "_platform_reserve",
      "billing.maybe_schedule_autotopup"),
