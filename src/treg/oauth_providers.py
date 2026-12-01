@@ -4660,13 +4660,13 @@ LEEWOU = OAuthProvider(
     setup_note=(
         "Credits are spent only when data comes back: search 1 per creator returned, profile 3, "
         "full report 80 (the same creator is free again for 30 days), contacts 20 only when found, "
-        "live posts, a post or its comments 2, a transcript 4. Filter values and the credit check are free."
+        "a post or its comments 2, a transcript 4. Filter values and the credit check are free."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
-    summary="Find Instagram, TikTok and YouTube creators by niche and audience demographics, then get audience reports, contacts and live posts.",
+    summary="Find Instagram, TikTok and YouTube creators by niche and audience demographics, then get audience reports, contacts, posts and transcripts.",
     base_url="https://api.leewou.com/v1",
     docs_url="https://api.leewou.com/docs",
     # Free; a made-up key answers 401 {"error": {"code": "invalid_api_key", ...}}, a missing one 401 missing_api_key.

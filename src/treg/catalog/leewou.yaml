@@ -18,7 +18,7 @@ endpoints:
     path: /creators/search
     name: "Find creators by niche, size and audience"
     summary: "Find creators by keywords, followers, engagement, location and language, and by audience country, gender, age, language and interests; up to 50 per page, 10,000 deep"
-    note: "Location, interest, language and topic values come from the free filter-value routes; place names such as \"France\" also work. Interest and brand filters are Instagram-only. Audience shares are fractions (0.3 = 30%)."
+    note: "Follower bounds go in steps of 1,000 below 5,000 and of 5,000 above (10,000, 15,000…): other values answer 400 invalid_filter naming the nearest steps. Place names such as \"France\" work as locations. Interest and brand filters are Instagram-only. Audience shares are fractions (0.3 = 30%)."
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
@@ -43,7 +43,7 @@ endpoints:
     path: /creators/search
     name: "Find creators similar to a reference creator"
     summary: "Find creators whose audience resembles a reference creator's (Instagram, TikTok, YouTube), or whose content does (Instagram, YouTube), with the same size, location and audience filters as search"
-    note: "The reference creator is left out of its own results, so a page holds one creator fewer than page_size: ask for at least 2."
+    note: "The reference creator is left out of its own results, so a page holds one creator fewer than page_size: ask for at least 2. Follower bounds go in steps of 1,000 below 5,000 and of 5,000 above."
     input:
       body:
         platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
@@ -122,30 +122,6 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   # --- live posts --------------------------------------------------------------------------------
-  - id: leewou.creators.posts
-    added: '2026-11-29'
-    capability: creators.posts
-    platform: creators
-    scope: any_account
-    method: POST
-    path: /live/posts
-    name: "List a creator's latest posts, read live"
-    summary: "List a creator's latest Instagram posts, reels, tagged posts or stories, TikTok videos, or YouTube videos, shorts or lives, with stats, media and captions"
-    note: "Page sizes vary by platform and type (1 to about 50 posts): follow next_cursor. An empty page still costs its credits."
-    input:
-      body:
-        platform: {type: string, required: true, enum: [instagram, tiktok, youtube], example: "instagram"}
-        username: {type: string, required: true, note: "handle with or without @, or a profile link; YouTube also takes a channel id (UC…)", example: "natgeo"}
-        type: {type: string, required: false, enum: [posts, reels, tagged, stories, videos, shorts, lives], note: "Instagram: posts (default), reels, tagged, stories. TikTok: videos. YouTube: videos (default), shorts, lives", example: "posts"}
-        sort: {type: string, required: false, enum: [latest, popular], note: "TikTok and YouTube; default latest", example: "latest"}
-        cursor: {type: string, required: false, note: "next_cursor from the previous page", example: ""}
-    test_request:
-      body: {platform: "instagram", username: "natgeo"}
-    price: {value: '2', currency: credit, per: 1, unit: call}
-    settle: {reported: {header: x-credits-charged, unit: credit}}
-    miss: {status: [404], means: "no public account with this handle on this platform"}
-    docs_url: https://api.leewou.com/docs
-
   - id: leewou.creators.post.details
     added: '2026-11-29'
     capability: creators.post.details
@@ -307,5 +283,4 @@ proposed_capabilities:
   creators.filters.values: "Look up valid filter values (locations, languages, interests)"
   creators.profile: "Get a creator's profile, contacts and stats"
   creators.analytics: "Get a creator's performance analytics and audience"
-  creators.posts: "List a creator's recent posts with engagement"
   creators.post.details: "Get one post's data, comments or transcript"
