@@ -94,7 +94,8 @@ only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
 
 **Cost.** Every pattern runs in linear time on any input: a caller writes the request, so no shape
 of text may hold a worker (`tests/test_suppression_domain.py` times each against hostile 1 MB
-inputs). A scan over 64 KiB, or of a compressed body, runs in a thread so the event loop keeps
+inputs). A JSON body is also read as JSON for LinkedIn fields, so a list of any length or
+spacing is read item by item. A scan over 64 KiB, or of a compressed body, runs in a thread so the event loop keeps
 serving other calls (Python's regex holds the GIL, so the loop slows during a large scan rather
 than stopping); a request scan in a thread holds no database connection.
 

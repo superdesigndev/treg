@@ -167,6 +167,8 @@ HOSTILE = {
     "escapes": "\\u0040" * (MB // 6),
     "spaced fields": "linkedin:" + " " * MB,
     "spaced lists": 'linkedin :  [ "a" ' * (MB // 18),
+    "one long list": '{"linkedin_ids": [' + '"jane-doe",' * (MB // 11) + '"x"]}',
+    "deep json": '{"linkedin":' * 50_000 + "1" + "}" * 50_000,
 }
 
 
@@ -266,4 +268,16 @@ def test_no_checked_endpoint_spools_its_answer_unread():
 def test_any_json_whitespace_around_a_linkedin_field_is_read(text):
     assert ("linkedin", "jane-doe") in sup.found(text)
     names = frozenset({"linkedin_public_identifier", "linkedin_handle", "person_linkedin_public_identifiers"})
+    assert ("linkedin", "jane-doe") in sup.found_in_fields(text, names)
+
+
+@pytest.mark.parametrize("text", [
+    '{"person_linkedin_public_identifiers": ["jane-doe"' + " " * 20_001 + "]}",
+    '{"person_linkedin_public_identifiers": ["x[y]", "jane-doe"]}',
+    '{"person_linkedin_public_identifiers": ["x]", "jane-doe"]}',
+    '{"q": {"filters": [{"linkedin_urls": ["https://www.linkedin.com/in/Jane-Doe/"]}]}}',
+])
+def test_every_linkedin_list_item_is_read_however_long_or_odd(text):
+    assert ("linkedin", "jane-doe") in sup.found(text)
+    names = frozenset({"person_linkedin_public_identifiers", "linkedin_urls"})
     assert ("linkedin", "jane-doe") in sup.found_in_fields(text, names)

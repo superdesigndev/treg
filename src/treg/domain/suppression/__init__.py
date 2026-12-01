@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import re
 from functools import lru_cache
 from urllib.parse import unquote
@@ -28,7 +29,7 @@ _LINKEDIN_FIELD = re.compile(r"linkedin\w{0,40}[\"']?\s*+[:=]\s*+[\"']?([\w%-]{2
                              re.IGNORECASE)
 # The same fields holding a list: `"person_linkedin_public_identifiers": ["jane-doe", ...]`. The
 # list stops at the next `[` too, so each try scans only to the next bracket (linear time).
-_LINKEDIN_LIST = re.compile(r"linkedin\w{0,40}[\"']?\s*+:\s*+\[([^\[\]]{0,20000})\]", re.IGNORECASE)
+_LINKEDIN_LIST = re.compile(r"linkedin\w{0,40}[\"']?\s*+:\s*+\[([^\[\]]*+)\]", re.IGNORECASE)
 _LIST_ITEM = re.compile(r"[\"']([\w%-]{2,100})[\"']")
 _SLUG = re.compile(r"^[\w%-]{2,100}$")  # LinkedIn slugs may hold any letter (`jörg-müller`)
 # One JSON escape: `\uXXXX`, a quote, backslash or slash, or a control character (`\n`, `\t`, ...).
@@ -111,8 +112,36 @@ def _phones(text: str) -> set[str]:
     return out
 
 
+def _json_profiles(text: str, wanted) -> set[str]:
+    """LinkedIn profiles held by the keys `wanted` accepts, anywhere in a JSON document, whether one
+    value or a list: read as JSON, so no length, spacing or odd item hides one. Empty when `text`
+    is not JSON."""
+    head = text.lstrip()[:1]
+    if head not in ("{", "["):
+        return set()
+    try:
+        stack = [json.loads(text)]
+    except (ValueError, RecursionError):
+        return set()
+    out: set[str] = set()
+    while stack:
+        value = stack.pop()
+        if isinstance(value, dict):
+            for key, item in value.items():
+                if wanted(key):
+                    for one in (item if isinstance(item, list) else [item]):
+                        if isinstance(one, str) and (n := normalize("linkedin", one)):
+                            out.add(n)
+                if isinstance(item, (dict, list)):
+                    stack.append(item)
+        elif isinstance(value, list):
+            stack.extend(item for item in value if isinstance(item, (dict, list)))
+    return out
+
+
 def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
     """Every (kind, normalized identifier) written anywhere in `text`."""
+    raw = text
     text = _readable(text)
     out: set[tuple[str, str]] = set()
     if "email" in kinds and "@" in text:
@@ -127,6 +156,7 @@ def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
         out.update(("linkedin", n) for m in _LINKEDIN_LIST.finditer(text)
                    for item in _LIST_ITEM.finditer(m.group(1))
                    if (n := normalize("linkedin", item.group(1))))
+        out.update(("linkedin", n) for n in _json_profiles(raw, lambda key: "linkedin" in key.lower()))
     return out
 
 
@@ -156,7 +186,7 @@ def _field_pattern(names: frozenset[str]) -> tuple[re.Pattern, re.Pattern]:
     """(one value, a list of values) for the named fields."""
     alternatives = "(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in sorted(names)) + ")"
     return (re.compile(alternatives + r"[\"']?\s*+[:=]\s*+[\"']?([\w%-]{2,100})(?![\w%.:/-])"),
-            re.compile(alternatives + r"[\"']?\s*+:\s*+\[([^\[\]]{0,20000})\]"))
+            re.compile(alternatives + r"[\"']?\s*+:\s*+\[([^\[\]]*+)\]"))
 
 
 def found_in_fields(text: str, names: frozenset[str]) -> set[tuple[str, str]]:
@@ -164,10 +194,12 @@ def found_in_fields(text: str, names: frozenset[str]) -> set[tuple[str, str]]:
     if not names or not text:
         return set()
     field, listed = _field_pattern(names)
+    raw = text
     text = _readable(text)
     out = {("linkedin", n) for m in field.finditer(text) if (n := normalize("linkedin", m.group(1)))}
     out.update(("linkedin", n) for m in listed.finditer(text) for item in _LIST_ITEM.finditer(m.group(1))
                if (n := normalize("linkedin", item.group(1))))
+    out.update(("linkedin", n) for n in _json_profiles(raw, lambda key: key in names))
     return out
 
 
