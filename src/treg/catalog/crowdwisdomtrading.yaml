@@ -1,0 +1,86 @@
+provider: crowdwisdomtrading
+source:
+  docs: https://www.crowdwisdomtrading.com/x402
+  openapi: https://api.crowdwisdomtrading.com/openapi.json
+  curated: '2026-11-29'
+limits: "Keyless and free: 50 calls a day per IP for each route; past that the API answers 429 FREE_LIMIT_REACHED with a Retry-After header. Daily scores update around 14:30 UTC on weekdays, weekly scores each Monday. Tickers use Yahoo-style symbols: AAPL, BTC-USD, GC=F, ^SPX, EURUSD=X."
+pricing_url: https://www.crowdwisdomtrading.com/x402
+proposed_capabilities:
+  stocks.sentiment.daily: "Get today's crowd sentiment score for a ticker"
+  stocks.sentiment.weekly: "Get this week's crowd sentiment score for a ticker"
+  stocks.setups.sample: "Get one sample crowd trade setup, at least 7 days old"
+  stocks.sentiment.catalog: "List the crowd-sentiment routes with their prices, fields and examples"
+
+# Only the free /x402 routes are listed. They answer without any credential, so every row relays
+# anonymously. The paid /x402 routes (consensus, setups, crowdmap, history) are x402 pay-per-call
+# in USDC on Base, and the /v1 routes need a B2B plan key; neither is listed here. Every answer
+# carries `meta.price` ("free" on these routes) and `meta.free_daily_per_ip` (50).
+defaults:
+  provenance: {source: observed, source_url: 'https://api.crowdwisdomtrading.com/x402/catalog', checked: '2026-11-29', confidence: verified}
+  price: {value: '0', currency: USD, unit: call, note: "Free and keyless, with a daily cap per IP for each route (see limits)."}
+
+endpoints:
+  - id: crowdwisdomtrading.stocks.sentiment.daily
+    added: '2026-11-29'
+    platform_auth: anonymous
+    capability: stocks.sentiment.daily
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /x402/daily/{ticker}
+    name: "Daily crowd sentiment score for a ticker"
+    summary: "Get the newest daily ProCrowdSentimentScore for one ticker, from -100 (short) to +100 (long), with ProTraders, the number of traders behind it, and the session date."
+    note: "A ticker the traders discussed without taking a side answers 200 with `low_coverage: true` and a null score."
+    input:
+      pathParams:
+        ticker: {type: string, required: true, note: "US stock or ETF ticker, or a Yahoo-style symbol: BTC-USD, GC=F, ^SPX, EURUSD=X", example: NVDA}
+    test_request: {pathParams: {ticker: NVDA}}
+    miss: {status: [404], when: {path: response.error.code, op: equals, value: NO_DATA}, ok_when: {path: response.data.low_coverage, op: equals, value: true}, means: "404 NO_DATA: no trader covered this ticker. 200 with low_coverage true: traders named it without taking a side, so there is no score."}
+    docs_url: https://www.crowdwisdomtrading.com/x402
+
+  - id: crowdwisdomtrading.stocks.sentiment.weekly
+    added: '2026-11-29'
+    platform_auth: anonymous
+    capability: stocks.sentiment.weekly
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /x402/weekly/{ticker}
+    name: "Weekly crowd sentiment score for a ticker"
+    summary: "Get the newest weekly ProCrowdSentimentScore for one ticker, from -100 (short) to +100 (long), with ProTraders, the number of traders behind it, and the week's Monday date."
+    note: "A ticker the traders discussed without taking a side answers 200 with `low_coverage: true` and a null score."
+    input:
+      pathParams:
+        ticker: {type: string, required: true, note: "US stock or ETF ticker, or a Yahoo-style symbol: BTC-USD, GC=F, ^SPX, EURUSD=X", example: NVDA}
+    test_request: {pathParams: {ticker: NVDA}}
+    miss: {status: [404], when: {path: response.error.code, op: equals, value: NO_DATA}, ok_when: {path: response.data.low_coverage, op: equals, value: true}, means: "404 NO_DATA: no trader covered this ticker. 200 with low_coverage true: traders named it without taking a side, so there is no score."}
+    docs_url: https://www.crowdwisdomtrading.com/x402
+
+  - id: crowdwisdomtrading.stocks.setups.sample
+    added: '2026-11-29'
+    platform_auth: anonymous
+    capability: stocks.setups.sample
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /x402/sample
+    name: "Sample crowd trade setup"
+    summary: "Get one real crowd trade setup published at least 7 days ago: ticker, direction, entry, two targets, two stops, confidence, risk/reward and the crowd's reasoning."
+    note: "The setup is chosen by the API, not by the caller, and is at least 7 days old: it shows the shape of the paid setup routes, not a current signal."
+    test_request: {queryParams: {}}
+    docs_url: https://www.crowdwisdomtrading.com/x402
+    kind: utility
+
+  - id: crowdwisdomtrading.stocks.sentiment.catalog
+    added: '2026-11-29'
+    platform_auth: anonymous
+    capability: stocks.sentiment.catalog
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /x402/catalog
+    name: "CrowdWisdom Trading route list and prices"
+    summary: "List every CrowdWisdom Trading route with its price, parameters, an example answer, the x402 payment terms and the free routes."
+    test_request: {queryParams: {}}
+    docs_url: https://www.crowdwisdomtrading.com/x402
+    kind: utility
