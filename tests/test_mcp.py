@@ -1653,6 +1653,25 @@ async def test_catalog_get_shows_what_a_FREE_endpoint_bills_through_the_relay(cl
         assert overflow_hint in out["hints"]
 
 
+async def test_catalog_search_shows_what_a_FREE_endpoint_bills_through_the_relay(clients, overflow_on):
+    """Search is the planning surface an agent uses before catalog_get; it must name the overflow price too."""
+    from test_capacity_overflow import APOLLO_SEARCH_EP, APOLLO_SEARCH_PATH
+    from test_mcp_directory import _call_tool as _directory_call, directory_session
+
+    token = clients.headers["X-Treg-Token"]
+    await _route(endpoint_id=APOLLO_SEARCH_EP, provider="apollo", method="POST", path=APOLLO_SEARCH_PATH,
+                 price_micro=2_000, ratio=None)
+    async with mcp_session(clients) as c:
+        team = await _call_tool(c, "catalog_search", {"query": APOLLO_SEARCH_EP, "limit": 8}, token=token)
+    async with directory_session() as client:
+        directory = await _directory_call(client, "catalog_search", {"query": APOLLO_SEARCH_EP, "limit": 8}, token)
+    for out in (team, directory):
+        row = next(x for x in out["results"] if x["endpoint_id"] == APOLLO_SEARCH_EP)
+        assert row.get("usd_per_call") in (0, 0.0)
+        assert row["overflow_price_usd"] == 0.002 and row["overflow_via"] == "orthogonal"
+        assert row["overflow_price_unit"] == "call"
+
+
 def test_catalog_get_builds_the_overflow_hint_from_billing_fields():
     from treg import mcp
 

@@ -68,6 +68,7 @@ from .application import catalog_find as find_app
 from .application import catalog_search as search_app
 from .application import search_experiment
 from .domain.catalog import store as catalog_store
+from .domain.catalog import overflow as overflow_price
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import printable_ascii
 from .config import get_settings
@@ -459,6 +460,9 @@ class SearchResult(TypedDict, total=False):
     job: str | None              # a judged answer: the job (capability) this row does
     more_providers: int | None   # a judged answer, on a job's first row: vendors of it the page left out
     usd_per_call: float | None
+    overflow_price_usd: float | None  # billed when treg's own account is out and the overflow relay serves; absent = never relayed
+    overflow_price_unit: str | None  # "call" | "result"
+    overflow_via: str | None
     no_key_needed: bool | None
     added: str | None            # the UTC day the tool reached the catalog (YYYY-MM-DD); null on a routed row
     score: float | None          # the lexical score; null on a judged answer (no probability is shown)
@@ -1217,6 +1221,7 @@ async def _catalog_search_impl(
             "works": obs.get("ok_rate"),
             "samples": obs.get("samples") or 0,
         })
+    await overflow_price.attach(results, cat, id_key="endpoint_id")
     out = {"query": query, "count": len(results), "total_matches": total, "results": results}
     if opts.active:
         out["sort"] = "newest" if opts.newest or not query.strip() else "best"

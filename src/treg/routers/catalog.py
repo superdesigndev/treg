@@ -17,7 +17,7 @@ from ..application import feedback as feedback_app
 from ..application import view_context
 from ..config import get_settings
 from ..infra.db import get_session
-from ..domain.capacity.routes_view import view as overflow_routes_view
+from ..domain.catalog import overflow as overflow_price
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
 from . import view
@@ -269,26 +269,8 @@ def _plan_row(c, cat) -> dict:
 async def _overflow_disclosure(ep: dict, cat) -> dict:
     """What a platform-eligible endpoint bills when treg's own account is out and the deployment's
     overflow relay serves it instead: the enabled route's aggregator price, on the row, so a "free"
-    endpoint is never silently a paid one. Same admission facts as the call path (`application.call.
-    overflow`: mode on, a key for the aggregator, an enabled route, Orthogonal first) minus the
-    per-process health marks, which change by the minute and are not a price. Empty when the
-    deployment cannot relay this endpoint at all; the route view is a 60 s in-process copy."""
-    settings = get_settings()
-    if settings.overflow_mode != "on" or not cat.platform_eligible(ep):
-        return {}
-    try:
-        await overflow_routes_view.load()
-    except Exception:
-        logging.getLogger("treg.catalog").warning("overflow routes unavailable", exc_info=True)
-        return {}
-    for route in overflow_routes_view.for_endpoint(ep["id"]):
-        if not settings.overflow_key_for(route.aggregator) or route.agg_price_micro is None:
-            continue
-        return {"overflow_price_usd": route.agg_price_micro / 1_000_000,
-                "overflow_price_unit": route.agg_unit or "call",
-                "overflow_via": route.aggregator}
-    return {}
-
+    endpoint is never silently a paid one."""
+    return await overflow_price.disclose(ep, cat)
 
 async def _observed_or_empty(
     reader: endpoint_stats.EndpointObservationReader, endpoint_ids: list[str],
@@ -395,6 +377,7 @@ async def catalog_search(request: Request, q: str = "", limit: int = 25,
         for ep, score in ranked
     ]
     results = catalog_store.group_routed(results, max_children=catalog_store.MAX_ROUTED_CHILDREN)[:limit]
+    await overflow_price.attach(results, cat)
     if not q.strip():
         hints = ["pass ?q= — e.g. /catalog/search?q=tiktok+comments"]
     elif not results:
@@ -490,6 +473,7 @@ async def _agent_search(request: Request, q: str, limit: int, cat,
         for ep, score in page.rows
     ]
     results = catalog_store.group_routed(results, max_children=catalog_store.MAX_ROUTED_CHILDREN)[:limit]
+    await overflow_price.attach(results, cat)
     out = {"query": q, "count": len(results), "total": page.total, "results": results, "engine": "agent"}
     if page.verdict is not None:
         out["verdict"] = page.verdict
@@ -520,6 +504,7 @@ async def _added_search(request: Request, q: str, limit: int, opts: catalog_stor
          | {"score": score, "observed": page.stats.get(ep["id"])})
         for ep, score in page.rows
     ]
+    await overflow_price.attach(results, cat)
     window = f"in the last {opts.days} days" if opts.days else "yet"
     hints = ([f"treg catalog get {results[0]['id']}   # params, cost and an example response"] if results
              else [f"no tool{' matching ' + repr(q) if q.strip() else ''} was added {window}"])
