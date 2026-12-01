@@ -26,6 +26,7 @@ invisible locally and embarrassing in a store.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -139,6 +140,17 @@ def test_the_plugin_skill_is_not_stale():
     assert r.returncode == 0, (
         f"plugin SKILL.md is stale — regenerate with `uv run python scripts/build_plugin.py`\n"
         f"{r.stdout}{r.stderr}")
+
+
+def test_a_grown_catalog_does_not_make_the_plugin_stale(monkeypatch):
+    """A listing pull request adds a provider without regenerating every copy of the skill."""
+    spec = importlib.util.spec_from_file_location("build_plugin", ROOT / "scripts" / "build_plugin.py")
+    build_plugin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build_plugin)
+    monkeypatch.setattr(build_plugin.catalog_store, "headline_counts", lambda _cat: ("98,700+", "6,540+"))
+    monkeypatch.setattr(sys, "argv", ["build_plugin.py", "--check"])
+    assert build_plugin.main() == 0
+    assert "98,700+ tools across 6,540+ providers" in build_plugin.with_catalog_size(build_plugin.render("skills"))
 
 
 @pytest.mark.parametrize("variant", sorted(ALL_SKILLS))
