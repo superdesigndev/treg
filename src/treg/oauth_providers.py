@@ -3659,6 +3659,43 @@ HLRLOOKUP = OAuthProvider(
 )
 
 
+XGO = OAuthProvider(
+    service="xgo",
+    display_name="xGO",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your xGO API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    # Every data route carries xGO's fixed serving account in its address
+    # (/v1/accounts/{account_id}/lookups/…); treg fills {account_id} from its own platform
+    # setting, so the API key is the only credential a user provides.
+    extra_credential_location="path",
+    extra_credential_param="account_id",
+    extra_credential_setting="platform_key_xgo_account",
+    setup_url="https://portal.xgo.net/signup",
+    setup_action_label="Get your xGO API key",
+    setup_steps=(
+        "Sign up at portal.xgo.net with a Google account, set up a second factor, and verify your mobile.",
+        "Open API Keys, create a key with the lookup permission and copy it; its secret is shown once.",
+    ),
+    setup_note=(
+        "A lookup is charged when it gives a definitive answer, including a definite "
+        "no-data; an inconclusive answer is charged only when the upstream charged for "
+        "it, and a failed one never is. The identity check treg verifies the key with "
+        "is free."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Caller name (CNAM) intelligence for US and Canadian phone numbers.",
+    base_url="https://api.xgo.net",
+    docs_url="https://xgo.net/developers/",
+    # Free. GET /v1/whoami answers 200 {"keyId":…,"accountId":…,"sandbox":…,"permissions":…}
+    # for a valid key and 401 RFC 9457 problem JSON for a missing, malformed or unknown one.
+    probe_path="/v1/whoami",
+)
+
+
 FORAGER = OAuthProvider(
     service="forager",
     display_name="Forager",
@@ -4899,7 +4936,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, XGO, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,

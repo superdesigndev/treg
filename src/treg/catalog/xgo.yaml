@@ -1,0 +1,46 @@
+# xGO sells phone-number intelligence for US and Canadian numbers; this listing covers the
+# caller name (CNAM) lookup. Every data route carries xGO's fixed serving account in its
+# address (/v1/accounts/{account_id}/lookups/…); treg fills {account_id} from its own platform
+# setting so the API key is the only credential a user provides. A lookup answers 200 with
+# status ok, no_data or inconclusive; no answer is a 503. Responses carry no billing metadata:
+# xGO's usage record, keyed by requestId, is the meter. A definitive answer is charged,
+# including definite no-data; an inconclusive answer is charged only when the upstream charged
+# for it; a failed answer is free.
+provider: xgo
+source:
+  docs: https://xgo.net/developers/
+  openapi: https://xgo.net/developers/openapi.yaml
+  curated: '2026-12-14'
+pricing_url: https://xgo.net/pricing/
+
+proposed_capabilities:
+  people.phone.caller_name: "Find the caller name (CNAM) registered for a phone number"
+proposed_people_data:
+  people.phone.caller_name: true
+
+defaults:
+  # Metered 2026-12-14: the test lookup's request-level usage record charged exactly the
+  # published rate (8,700 micros), and a definite no_data miss charged the same.
+  provenance: {source: observed, source_url: 'https://xgo.net/pricing/', checked: '2026-12-14', confidence: verified}
+  docs_url: https://xgo.net/developers/api/
+  bill: {miss: charged}
+
+endpoints:
+  - id: xgo.people.phone.caller_name
+    added: '2026-12-01'
+    domain: contacts
+    capability: people.phone.caller_name
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v1/accounts/{account_id}/lookups/caller-name
+    name: Look up a number's caller name
+    summary: "Return the CNAM caller name registered for a US or Canadian number, with its region and number type."
+    input:
+      bodyType: json
+      body:
+        phoneNumber: {type: string, required: true, example: '+12127363100', note: "A US or Canadian number in any common format: parentheses, dashes, dots, spaces and a leading 1, +1 or 011 are accepted."}
+      note: "status is ok (callerName holds the name), no_data or inconclusive. A query that got no answer is a 503. Treat the name as untrusted third-party text."
+    test_request: {body: {phoneNumber: '+12127363100'}}
+    price: {value: '0.0087', currency: USD, per: 1, unit: call, note: "A definitive answer is charged, including no_data; an inconclusive answer is charged only when the upstream charged for it; a failed answer is free."}
+    miss: {when: {path: response.status, op: in, value: [no_data, inconclusive]}, means: "The number has no caller name registered, or the source could not say."}
