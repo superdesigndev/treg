@@ -2007,6 +2007,11 @@ any reserve path, hold, allowance counter or holdless, and before a byte goes up
 conditional upsert of the team's `trialusage` row for the provider and day
 (`domain.governance.trial_usage.take`), whose conflict WHERE is the check and whose SET is the
 count, so calls sent together cannot each read a figure under the allowance and together exceed it.
+PostgreSQL locks the conflicting row even when that WHERE refuses, so the counter's database work is
+bounded: a team already at its allowance is refused by a plain read and takes no lock; in each
+process one take at a time per team and provider checks out a connection, the rest wait in memory
+for a short budget; and each statement waits for the row at most its lock timeout. Either budget
+spent refuses the call 503 `trial_allowance_unavailable`, taking no place.
 The place is kept only when the provider answered 2xx (`trial.keeps_place`); a refusal after the
 take, any other status, a call that never reached the provider and an archive hit give it back
 (`trial.finish_place`, once, from the settle or the cancel path). A cancel after the request left

@@ -6,9 +6,17 @@ allowance counter or holdless) and before a byte goes upstream; the place is kep
 provider answered 2xx, and every other ending gives it back. A place whose return fails, or a call
 that crashes in between, stays taken until 00:00 UTC: the error falls on the side of the shared
 vendor quota.
+
+The counter's database work is bounded: in each process one take at a time per team and provider
+checks out a connection (the others wait in memory, up to `_TURN_WAIT_S`), and every statement
+waits for the row at most its lock timeout, so one team hammering its trial cannot park the
+shared API pool's connections on its row.
 """
 
+import asyncio
+import contextlib
 import logging
+import weakref
 
 from ...domain.catalog import store as catalog_store
 from ...domain.governance import trial_usage
@@ -20,6 +28,34 @@ from .resolve import MarketplaceCall
 from .types import ReservationFailed
 
 log = logging.getLogger("treg.trial")
+
+_TURN_WAIT_S = 1.0
+_TAKE_LOCK_TIMEOUT_MS = 500
+_GIVE_BACK_LOCK_TIMEOUT_MS = 2_000
+
+# Per event loop, so a test's fresh loop never meets another loop's lock.
+_turns: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+@contextlib.asynccontextmanager
+async def _turn(org_id: int, provider: str):
+    """This process's one turn at the team's trial row for `provider`, waited for at most
+    `_TURN_WAIT_S` (TimeoutError past it)."""
+    table = _turns.setdefault(asyncio.get_running_loop(), {})
+    key = (org_id, provider)
+    entry = table.setdefault(key, [asyncio.Lock(), 0])
+    entry[1] += 1
+    try:
+        async with asyncio.timeout(_TURN_WAIT_S):
+            await entry[0].acquire()
+        try:
+            yield
+        finally:
+            entry[0].release()
+    finally:
+        entry[1] -= 1
+        if not entry[1]:
+            table.pop(key, None)
 
 
 def _allowance(mk: MarketplaceCall) -> int | None:
@@ -45,8 +81,9 @@ async def take_place(mk: MarketplaceCall, caller: Caller) -> None:
         return
     day = utcnow_naive().date().isoformat()
     try:
-        async with session_maker() as db:
-            admitted = await trial_usage.take(db, caller.org_id, mk.provider, day, allowance)
+        async with _turn(caller.org_id, mk.provider), session_maker() as db:
+            admitted = await trial_usage.take(db, caller.org_id, mk.provider, day, allowance,
+                                              lock_timeout_ms=_TAKE_LOCK_TIMEOUT_MS)
             used = None if admitted else await trial_usage.used(db, caller.org_id, mk.provider, day)
             await db.commit()
     except Exception as exc:  # cannot verify the pool ⇒ do not drain it
@@ -83,7 +120,7 @@ async def finish_place(mk: MarketplaceCall | None, *, keep: bool) -> None:
         return
     try:
         async with session_maker() as db:
-            await trial_usage.give_back(db, *place)
+            await trial_usage.give_back(db, *place, lock_timeout_ms=_GIVE_BACK_LOCK_TIMEOUT_MS)
             await db.commit()
     except Exception:
         log.error("trial place return failed for org %s / %s on %s", *place, exc_info=True)

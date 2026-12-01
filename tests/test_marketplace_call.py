@@ -2452,6 +2452,22 @@ async def test_a_trial_call_refused_after_its_place_gives_it_back(clients: Async
     assert await _trial_used() == 0
 
 
+async def test_a_trial_take_waits_its_turn_only_briefly_then_refuses_unavailable(
+        clients: AsyncClient, trial_on, monkeypatch):
+    """One take per team and provider holds a connection at a time; a call that cannot get its
+    turn within the budget is refused before it checks out a connection, and takes no place."""
+    from treg.application.call import trial
+
+    monkeypatch.setattr(trial, "_TURN_WAIT_S", 0.05)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
+    async with trial._turn(1, "finnhub"):
+        r = await clients.get("/call/finnhub.quote?symbol=AAPL")
+    assert r.status_code == 503, r.text
+    assert "cannot verify today's finnhub trial usage" in r.json()["detail"]
+    assert await _trial_used() == 0
+    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
+
+
 async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, trial_on, monkeypatch):
     """The allowance is per TEAM. Another org's fifty calls must not touch this org's pool — the
     multi-tenancy assertion, and the one failure here that would be unfair rather than merely
