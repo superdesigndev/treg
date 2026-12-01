@@ -288,26 +288,48 @@ specific calls without deleting the account or its entire archive. The target is
 `erase-archive`: when a user ran enrichment lookups on themselves while testing and asks to delete
 only those records.
 
-**What goes:** error evidence (`callrecord.error_request`, `error_response`), reviews and marks
-named by id, the archive keys those calls created (with their snapshots and the team's marks on
-them), `IdempotentCall` response bodies, and the archive links on the call records (so
-`/calls/{id}/result` returns `expired`).
+**What goes:** error evidence (`callrecord.error_request`, `error_response` → `<erased:gdpr>`),
+reviews and marks named by `--review` and `--mark`, the archive keys those calls created (with
+their snapshots, R2 objects, and the team's `ArchiveKeyOrg` marks on them), `IdempotentCall`
+response bodies, and the archive links on the call records (so `/calls/{id}/result` returns
+`expired`). Endpoint running totals (`ArchiveEndpointStat`) are decremented by what the DELETE
+returns.
 
 **What stays:** the billing and audit rows (`callrecord`, `ledgerentry`) remain with their
 accounting fields (`org_id`, `endpoint_id`, `cost_*`, `created_at`). The team keeps its credit
 and history. Only the personal data is scrubbed.
 
-A dry run (the default) prints counts and a fingerprint; the execute step verifies the fingerprint
-matches a fresh dry run before writing:
+**Shared archive keys:** when an archive key is marked by multiple teams (each team that paid for
+a call on that question has an `ArchiveKeyOrg` mark), the key and its snapshots are kept intact;
+only this team's mark is removed. The dry run shows such keys as `archive_keys_shared` and the
+result shows `archive_keys_shared_kept`.
+
+**Call identifiers:** accepts both hex `call_ref` values (e.g. `ec790b7a11a74572a85d48071e9f31f2`
+or with `:r1` suffix) and numeric `callrecord.id` values (e.g. `353169217`).
+
+**Marks via calls:** marks specified via `--mark` are deleted. Marks REACHED through calls (the
+`CallMark` rows whose `call_id` matches a specified call) are discovered and listed in the dry run
+(`marks_via_calls`) but are not deleted unless also specified via `--mark`. This avoids accidental
+deletion of marks the operator didn't explicitly name.
+
+A dry run (the default) prints counts, R2 keys and a fingerprint; the execute step verifies the
+fingerprint matches a fresh dry run before writing:
 
 ```bash
 # Dry run: prints counts and fingerprint
 treg-worker admin erase-call-data --org 106993 --call ec790b7a... --review 55766 --mark 2282
+# Or with numeric id:
+treg-worker admin erase-call-data --org 106993 --call 353169217
 
 # Execute with the fingerprint
 treg-worker admin erase-call-data --org 106993 --call ec790b7a... --review 55766 --mark 2282 \
     --execute <fingerprint>
 ```
+
+**R2 objects:** R2 bodies are deleted BEFORE database rows. If any R2 delete fails, the execution
+stops with an error and no database rows are deleted, so the operator can retry once the R2 issue
+is resolved. The dry run lists the R2 content hashes that would be deleted (`archive_r2_keys`);
+they are included in the fingerprint.
 
 The command refuses any call, review or mark that does not belong to `--org`.
 `application/call_data_erasure.py` owns both the dry run and the execution.

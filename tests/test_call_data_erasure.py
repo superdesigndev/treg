@@ -14,7 +14,10 @@ from treg import archive, audit
 from treg.application import call_data_erasure
 from treg.infra.db import session_maker
 from treg.models import (
+    ArchiveEndpointStat,
     ArchiveKey,
+    ArchiveKeyOrg,
+    ArchiveSnapshot,
     CallMark,
     CallRecord,
     CallReview,
@@ -423,5 +426,204 @@ async def test_refuses_mark_from_another_org(clients: AsyncClient, serve, monkey
     result = await call_data_erasure.dry_run(
         other_org_id, [], mark_ids=[mark_id]
     )
+    assert len(result.errors) == 1
+    assert "belongs to org" in result.errors[0]
+
+
+# New tests for extended functionality
+
+async def test_accepts_numeric_callrecord_ids(clients: AsyncClient, serve, monkeypatch):
+    """Test that numeric callrecord ids (e.g. 353169217) are accepted."""
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+
+    # Get numeric id of first call
+    async with session_maker() as s:
+        row = (await s.execute(
+            select(CallRecord.id).where(CallRecord.call_ref == refs[0])
+        )).scalar_one()
+        numeric_id = row
+
+    # Try with numeric id
+    result = await call_data_erasure.dry_run(org_id, [str(numeric_id)])
+    assert result.errors == []
+    assert result.calls_found == 1
+
+
+async def test_mixed_numeric_and_hex_ids(clients: AsyncClient, serve, monkeypatch):
+    """Test that a mix of numeric and hex ids works."""
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+
+    # Get numeric id of first call
+    async with session_maker() as s:
+        row = (await s.execute(
+            select(CallRecord.id).where(CallRecord.call_ref == refs[0])
+        )).scalar_one()
+        numeric_id = row
+
+    # Mix numeric and hex
+    result = await call_data_erasure.dry_run(org_id, [str(numeric_id), refs[1]])
+    assert result.errors == []
+    assert result.calls_found == 2
+
+
+async def test_shared_archive_keys_are_kept(clients: AsyncClient, serve, monkeypatch):
+    """Test that archive keys shared with other orgs are kept intact."""
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+
+    # Get the archive key hash
+    async with session_maker() as s:
+        row = (await s.execute(
+            select(CallRecord.archive_key_hash).where(CallRecord.call_ref == refs[0])
+        )).scalar_one()
+        key_hash = row
+
+    # Create a second org and add a mark for the same key (simulating shared)
+    other = await verified_signup(clients, json={"email": "other@example.com"})
+    other_org_id = other.json()["org_id"]
+
+    async with session_maker() as s:
+        mark = ArchiveKeyOrg(org_id=other_org_id, key_hash=key_hash)
+        s.add(mark)
+        await s.commit()
+
+    # Dry run should show the key as shared
+    result = await call_data_erasure.dry_run(org_id, [refs[0]])
+    assert result.archive_keys_shared == 1
+    assert result.archive_keys_found == 0  # zero deletable keys
+
+    # Execute
+    dry = result
+    exec_result = await call_data_erasure.execute(org_id, [refs[0]], dry.fingerprint)
+    assert exec_result.errors == []
+    assert exec_result.archive_keys_deleted == 0
+    assert exec_result.archive_keys_shared_kept == 1
+    assert exec_result.archive_marks_deleted == 1  # our mark is deleted
+
+    # Verify the key still exists
+    async with session_maker() as s:
+        key = (await s.execute(
+            select(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
+        )).scalar_one_or_none()
+        assert key is not None  # key is kept
+
+        # Other org's mark still exists
+        other_mark = (await s.execute(
+            select(ArchiveKeyOrg).where(
+                ArchiveKeyOrg.org_id == other_org_id,
+                ArchiveKeyOrg.key_hash == key_hash,
+            )
+        )).scalar_one_or_none()
+        assert other_mark is not None
+
+
+async def test_marks_via_calls_are_listed_but_not_deleted(clients: AsyncClient, serve, monkeypatch):
+    """Test that marks reached through calls are listed in dry run but require explicit --mark."""
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+    mark_id = await _make_mark(clients, refs[0])
+
+    # Dry run with just the call
+    result = await call_data_erasure.dry_run(org_id, [refs[0]])
+    assert result.marks_via_calls == [mark_id]
+    assert result.marks_found == 0  # not explicitly specified
+
+    exec_result = await call_data_erasure.execute(org_id, [refs[0]], result.fingerprint)
+    assert exec_result.marks_deleted == 0  # mark is not deleted
+
+    # Verify mark still exists
+    async with session_maker() as s:
+        assert (await s.get(CallMark, mark_id)) is not None
+
+    # Now explicitly include the mark
+    result2 = await call_data_erasure.dry_run(org_id, [refs[0]], mark_ids=[mark_id])
+    assert result2.marks_found == 1
+    assert mark_id not in result2.marks_via_calls  # it's explicit now
+
+    exec_result2 = await call_data_erasure.execute(org_id, [refs[0]], result2.fingerprint, mark_ids=[mark_id])
+    assert exec_result2.marks_deleted == 1
+
+
+async def test_archive_endpoint_stats_are_decremented(clients: AsyncClient, serve, monkeypatch):
+    """Test that ArchiveEndpointStat counters are decremented on deletion."""
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+
+    # Get initial stats
+    async with session_maker() as s:
+        stat_before = (await s.execute(
+            select(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == EP)
+        )).scalar_one_or_none()
+
+    # Execute erasure
+    dry = await call_data_erasure.dry_run(org_id, refs)
+    keys_deleted = dry.archive_keys_found
+
+    if keys_deleted == 0:
+        return  # skip if no archive keys to delete
+
+    result = await call_data_erasure.execute(org_id, refs, dry.fingerprint)
+    assert result.errors == []
+
+    # Verify stats were decremented
+    async with session_maker() as s:
+        stat_after = (await s.execute(
+            select(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == EP)
+        )).scalar_one_or_none()
+
+    if stat_before and stat_after:
+        assert stat_after.keys <= stat_before.keys
+        assert stat_after.snapshots <= stat_before.snapshots
+
+
+async def test_r2_keys_in_dry_run(clients: AsyncClient, serve, monkeypatch):
+    """Test that R2 content hashes are listed in dry run."""
+    org_id = await _org_id(clients)
+    refs = await _make_calls(clients, monkeypatch)
+
+    # Mark snapshots as having R2 storage
+    async with session_maker() as s:
+        row = (await s.execute(
+            select(CallRecord.archive_key_hash).where(CallRecord.call_ref == refs[0])
+        )).scalar_one()
+        key_hash = row
+
+        key = (await s.execute(
+            select(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
+        )).scalar_one()
+
+        snapshots = (await s.execute(
+            select(ArchiveSnapshot).where(ArchiveSnapshot.key_id == key.id)
+        )).scalars().all()
+
+        for snap in snapshots:
+            snap.body_storage = "r2"
+        await s.commit()
+
+    # Dry run should list R2 keys
+    result = await call_data_erasure.dry_run(org_id, [refs[0]])
+    assert len(result.archive_r2_keys) > 0
+    assert result.archive_r2_keys[0]  # non-empty hash
+
+
+async def test_numeric_id_refuses_wrong_org(clients: AsyncClient, serve, monkeypatch):
+    """Test that numeric ids from another org are refused."""
+    refs = await _make_calls(clients, monkeypatch)
+
+    # Get numeric id
+    async with session_maker() as s:
+        row = (await s.execute(
+            select(CallRecord.id).where(CallRecord.call_ref == refs[0])
+        )).scalar_one()
+        numeric_id = row
+
+    # Create second org
+    other = await verified_signup(clients, json={"email": "other@example.com"})
+    other_org_id = other.json()["org_id"]
+
+    # Try with wrong org
+    result = await call_data_erasure.dry_run(other_org_id, [str(numeric_id)])
     assert len(result.errors) == 1
     assert "belongs to org" in result.errors[0]

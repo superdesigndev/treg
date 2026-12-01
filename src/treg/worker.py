@@ -26,7 +26,7 @@
     treg-worker admin purge-evidence [--batch-size 5000]  # blank expired error evidence past 14-day retention
     treg-worker admin purge-ad-clicks                      # delete email-to-click stash rows past 90 days
     treg-worker admin erase-archive --org <id>             # erase what an opted-out team stored in the archive
-    treg-worker admin erase-call-data --org <id> --call <id>...  # erase specific call data (GDPR)
+    treg-worker admin erase-call-data --org <id> --call <id>...  # erase specific call data (GDPR); R2 included
     treg-worker admin revoke-refund <payment_intent>       # revoke a refunded top-up's unspent credit now
     treg-worker admin card-sync --org <id> [--org <id>] [--apply]  # adopt a newer portal card treg missed
     treg-worker admin reencrypt-credentials [--dry-run]    # re-seal stored Fernet credentials under KMS
@@ -689,10 +689,15 @@ async def _admin_erase_call_data(args) -> int:
     `--execute <fingerprint>` where the fingerprint matches the dry run's output.
 
     Scrubs error evidence from callrecord, deletes specified reviews and marks, removes archive
-    keys and snapshots that those calls created, and clears IdempotentCall response bodies.
-    Keeps billing and ledger rows for accounting (the charges stay, only the personal data goes).
+    keys and snapshots that those calls created (including R2 objects), and clears IdempotentCall
+    response bodies.  Keeps billing and ledger rows for accounting.
+
+    Archive keys shared with other orgs (marked by other teams) are kept intact; only this org's
+    marks are removed.  Marks can be specified directly (--mark) or discovered via calls; marks
+    reached through calls are listed in the dry run but require explicit --mark to delete.
 
     Refuses any call, review or mark that does not belong to the specified org."""
+    from . import bootstrap
     from .application import call_data_erasure
     from .infra.db import verify_db
 
@@ -707,10 +712,12 @@ async def _admin_erase_call_data(args) -> int:
         return 1
 
     if execute_fingerprint:
-        result = await call_data_erasure.execute(
-            args.org, call_ids, execute_fingerprint,
-            review_ids=review_ids, mark_ids=mark_ids,
-        )
+        # Execute needs R2 access for object deletion
+        async with bootstrap.archive_object_store():
+            result = await call_data_erasure.execute(
+                args.org, call_ids, execute_fingerprint,
+                review_ids=review_ids, mark_ids=mark_ids,
+            )
         print(json.dumps(result.to_json(), sort_keys=True))
         return 1 if result.errors else 0
 
@@ -1218,11 +1225,12 @@ def main(argv: list[str] | None = None) -> int:
                                      help="erase specific personal data from calls (GDPR right to erasure)")
     erase_call.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
     erase_call.add_argument("--call", action="append", metavar="CALL_ID",
-                            help="call_ref to erase data from (repeatable)")
+                            help="call_ref (hex) or callrecord id (numeric) to erase data from (repeatable)")
     erase_call.add_argument("--review", type=_positive_int, action="append", metavar="ID",
                             help="review id to delete (repeatable)")
     erase_call.add_argument("--mark", type=_positive_int, action="append", metavar="ID",
-                            help="mark id to delete (repeatable)")
+                            help="mark id to delete explicitly; marks reached via --call are listed in "
+                                 "dry run but require --mark to delete (repeatable)")
     erase_call.add_argument("--execute", metavar="FINGERPRINT",
                             help="execute deletion with fingerprint from dry run; without this, dry run only")
     erase_call.set_defaults(fn=_admin_erase_call_data)
