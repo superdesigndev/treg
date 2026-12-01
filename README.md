@@ -29,7 +29,9 @@ bills fractions of a cent per call.
   once, when they create an eligible team.
 - **Your own tools** — anything a teammate registered: a paid API account, an OAuth connection, a
   vendor CLI, a `SKILL.md`. **Your own key always wins over treg's, and those calls are never
-  metered.**
+  metered.** If your key fails a catalog call (rejected, out of credit, rate-limited), treg sends
+  it once more on its own key, billed to the balance and disclosed on the response; a team can turn
+  that off.
 
 The vocabulary for the second half:
 
@@ -178,7 +180,7 @@ treg topup            # add funds, or set up automatic top-ups
 ```
 
 Out of balance is an HTTP **402** `error: insufficient_balance` carrying `balance_micro`, `estimated_cost_micro` and a `topup_url`,
-so an agent can act on it without reading prose.
+so an agent can act on it without reading prose. Its `Retry-After` header says how long to wait before asking again.
 
 **No account at all?** When the operator switches agent payments on, an agent with a stablecoin
 wallet can pay for catalog calls one at a time over HTTP, with MPP (Tempo) or x402 (Base): a
@@ -400,6 +402,7 @@ Environment variables (prefix `TREG_`, read from `.env`):
 | `TREG_META_CLIENT_ID` / `_SECRET`         | *(empty)*                       | Meta app credentials for Facebook Pages, Meta Ads, and optional Instagram `page-tools`                                                                                     |
 | `TREG_OAUTH_REVIEW_PENDING`               | `instagram-login,page-messages` | Comma-separated registry review keys whose capabilities must remain gated; hosted review state is maintained privately.                                                   |
 | `TREG_RESEND_API_KEY` / `TREG_EMAIL_FROM` | *(empty)*                       | transactional email via Resend (OTP codes + invites); From must be a Resend-verified sender                                                                                |
+| `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` / `_REPLY_TO` / `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY` | *(empty)* | the owner email of `treg-worker billing autotopup-blocked`; empty From sends none; the key must be allowed to send from the From domain (the shared key is used only for a From on treg.to) |
 | `TREG_BLOCKED_EMAIL_DOMAINS`              | *(empty)*                       | comma-separated email domains refused at every sign-up/sign-in door and at team creation (subdomains included, case-insensitive). Empty blocks nothing — no list ships in the code |
 | `TREG_CLIENT_IP_HEADER`                   | *(empty)*                       | a header only your edge can set, used as the client address for every per-IP limit (`cf-connecting-ip` behind Cloudflare) |
 | `TREG_TRUSTED_PROXY_HOPS`                 | `1`                             | without that header: the `X-Forwarded-For` entry this many hops from the RIGHT (the one your nearest proxy appended); `0` when clients connect directly. The first entry is client-written and never trusted |
@@ -410,8 +413,12 @@ Environment variables (prefix `TREG_`, read from `.env`):
 | `TREG_TURNSTILE_SOCIAL`                   | `true`                          | `false` skips the check on a new address's first GitHub/Google sign-in, which then gets signup credit as with no widget; the email door is unchanged |
 | `TREG_TURNSTILE_HOSTNAMES`                | *(empty)*                       | comma-separated hosts a token must be solved on; empty = the `TREG_PUBLIC_URL` host (and its known aliases) |
 | `TREG_ADMIN_TOKEN`                        | *(empty)*                       | cross-tenant **super-admin** bearer; authorizes every `/admin/*` endpoint. Empty disables the env path (only `is_superadmin` users reach `/admin`). Keep it long + secret. |
+| `TREG_ADMIN_PORT`                         | *(empty)*                       | a second port the server listens on; `/admin/*` answers only there (404 on `PORT`). Never publish it; reach it over a private network. Empty = `/admin/*` on `PORT` |
 | `TREG_EMAIL_DEV_MODE`                     | `false`                         | when true, `/auth/email/start` returns the OTP in its response (no mail sender needed) — **dev/local only**, never in prod.                                                |
 | `TREG_KV_URL`                             | *(empty)*                       | shared key-value store (Redis protocol) for counters every worker must agree on, today the per-team review-invitation budget. Empty = an in-process fallback, fine for one worker |
+| `TREG_KV_MAX_CONNECTIONS`                 | `100`                           | connections each process may hold to the key-value store; an operation that finds them all busy waits, then treats the store as unavailable |
+| `TREG_KV_POOL_WAIT_S`                     | `0.5`                           | how long an operation waits for a free key-value connection, within its own deadline |
+| `TREG_KV_IDLE_CLOSE_S`                    | `60`                            | a key-value connection unused this long is closed, so connections opened for a peak do not stay open |
 
 
 No `.env` is needed for local dev — every setting has a working default (ephemeral key, sqlite).
@@ -507,7 +514,7 @@ Loopni merge.
 Apache 2.0 with additional terms ([`LICENSE`](LICENSE)): use it freely — including commercially,
 inside your own organization (self-hosting your own registry is encouraged). The restriction: don't
 redistribute the code to third parties as a competing hosted/managed registry service without written
-permission (`jason@superdesign.dev`). **Using the hosted treg.to API** inside your own product —
+permission (`dev@treg.to`). **Using the hosted treg.to API** inside your own product —
 with pass-through billing via `X-Treg-Meta` and `usage/by-tag` — is allowed without permission;
 that's calling our API, not redistributing our software.
 

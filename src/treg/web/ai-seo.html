@@ -1,0 +1,1003 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI SEO with Claude Code: The 12-Step Playbook | treg.to</title>
+<meta name="description" content="Twelve prompts that take a marketer from a Search Console baseline to keywords, a brief, a draft, internal links and mentions, with what came back when we ran each one in Claude Code.">
+<link rel="canonical" href="{BASE}/ai-seo"/>
+<link rel="alternate" type="text/markdown" href="{BASE}/ai-seo.md"/>
+<meta property="og:type" content="article"/>
+<meta property="og:site_name" content="treg"/>
+<meta property="og:url" content="{BASE}/ai-seo"/>
+<meta property="og:title" content="The AI SEO playbook (2026), with Claude Code"/>
+<meta property="og:description" content="Twelve prompts that take a marketer from a Search Console baseline to keywords, a brief, a draft, internal links and mentions, with what came back when we ran each one in Claude Code."/>
+<meta property="og:image" content="{BASE}/media/og.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="The AI SEO playbook (2026), with Claude Code"/>
+<meta name="twitter:image" content="{BASE}/media/og.png"/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"treg.to","item":"{BASE}/"},{"@type":"ListItem","position":2,"name":"AI SEO Playbook","item":"{BASE}/ai-seo"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"The AI SEO playbook (2026), with Claude Code","description":"Twelve prompts that take a marketer from a Search Console baseline to keywords, a brief, a draft, internal links and mentions, with what came back when we ran each one in Claude Code.","datePublished":"2026-11-27","dateModified":"2026-11-27","mainEntityOfPage":"{BASE}/ai-seo","author":{"@type":"Person","name":"Jason Zhou","url":"https://github.com/JayZeeDesign"},"publisher":{"@type":"Organization","name":"treg.to","url":"{BASE}/"},"about":["AI SEO","Claude Code","Search Console","keyword research","AI visibility"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How do you do SEO with Claude Code?","acceptedAnswer":{"@type":"Answer","text":"To do SEO with Claude Code, you describe each job in a prompt and the agent does the work in a folder on your computer: it reads your Search Console, checks that Google and AI search can read your site, pulls real keyword volumes, finds what competitors rank for, asks ChatGPT what it recommends, and writes a brief, a draft, a refresh plan and internal links. Every step ends in a file you read and approve. Nothing is published for you. This playbook is the twelve prompts, in order, with what came back when we ran them on our own site."}},{"@type":"Question","name":"Can Claude Code do keyword research on its own?","acceptedAnswer":{"@type":"Answer","text":"No. The model has no search data of its own, so any volume or difficulty it gives without a data source is invented. Connect one: Search Console for your own site, and a keyword data provider for everything else. In our run the volumes came from DataForSEO through treg.to, and the prompt says never estimate a number."}},{"@type":"Question","name":"Will Google penalise AI-written content?","acceptedAnswer":{"@type":"Answer","text":"Google's guidance does not ban AI content. Its spam policy is about scale without value: many pages made to rank and not to help. The same guidance calls a manual fact check of AI content critical before publishing, and that covers titles, descriptions and structured data too. So write few pages, from your own facts, and check every one."}},{"@type":"Question","name":"Do I need llms.txt or special schema to appear in AI answers?","acceptedAnswer":{"@type":"Answer","text":"Not for Google. Google's own page says Search ignores llms.txt, that no special schema is needed for AI features, and that there is no need to break content into small pieces. To be cited by ChatGPT, Claude or Perplexity, their search crawlers must be allowed in robots.txt. Their documentation gives no formatting advice beyond access."}},{"@type":"Question","name":"How long until SEO changes show results?","acceptedAnswer":{"@type":"Answer","text":"There is no rule. Practitioners we read wait days to two weeks for technical fixes, one to three weeks for titles, four to eight weeks for content, and longer for links. This playbook logs every change with a date and reads the result after 28 days. That number is our choice, not Google's."}},{"@type":"Question","name":"How much does it cost to run this playbook?","acceptedAnswer":{"@type":"Answer","text":"In our 27 Nov 2026 run steps 1 to 9 cost $0.42 on treg.to: keyword data $0.23, competitor rankings $0.10, 30 ChatGPT answers $0.08 and page reads about a cent. The brand check and step 12, run on 30 Nov, added under a cent. Search Console calls are free because they run on your own Google account. Claude Code's own usage is separate."}},{"@type":"Question","name":"Can an agent get my site to rank?","acceptedAnswer":{"@type":"Answer","text":"It cannot promise that, and neither can this playbook. An agent can show what you rank for, fix what is on the page and draft what is missing. It cannot create demand or the reputation that comes from other sites mentioning you. The most common complaint we read was a technically clean site whose traffic did not move. Step 12 is a first, honest action on that."}}]}</script>
+<style>
+  :root {
+    --bg: #FDFCFB; --card: #F5F4F1; --ink: #101010; --ink2: #33312E; --muted: #8A8885; --line: #E9E7E2;
+    --green: #118453; --green-soft: rgba(17,132,83,.12); --red: #C0362F; --amber: #B26A00;
+    --display: "Inter Tight", "Inter", ui-sans-serif, system-ui, sans-serif;
+    --text: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  [id] { scroll-margin-top: 80px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--text); font-size: 16px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(17,132,83,.22); }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  code { font-family: var(--mono); font-size: .9em; background: var(--card); padding: 1px 5px; border-radius: 5px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; padding: 10px 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); text-decoration: none; cursor: pointer; }
+  .pill:hover { background: var(--card); }
+  .pill.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pill.dark:hover { background: #2b2b2a; }
+
+  /* nav */
+  .nav { position: fixed; inset: 0 0 auto 0; z-index: 90; display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; background: rgba(253,252,251,.88); backdrop-filter: blur(12px); border-bottom: 1px solid transparent; transition: border-color .3s; }
+  .nav.scrolled { border-color: var(--line); }
+  .wordmark { display: flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 15px; }
+  .wordmark img, .wordmark svg { width: 22px; height: 22px; border-radius: 6px; }
+  .wm-agents { display: inline-flex; gap: 5px; }
+  .nav-links { display: flex; gap: 22px; align-items: center; margin-right: 10px; }
+  .nav-links a { font-size: 14px; font-weight: 500; color: #43413E; text-decoration: none; }
+  .nav-links a:hover { color: var(--ink); }
+  @media (max-width: 1020px) { .nav-links { display: none; } }
+
+  /* hero */
+  .hero { padding: 140px 24px 26px; text-align: center; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--green); background: var(--green-soft); border: 1px solid rgba(17,132,83,.3); padding: 6px 14px; border-radius: 999px; margin-bottom: 26px; }
+  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  .hero h1 { font-family: var(--display); font-weight: 500; letter-spacing: -.03em; font-size: clamp(38px, 6.2vw, 70px); line-height: 1.05; margin: 0 auto 22px; max-width: 17ch; text-wrap: balance; }
+  .hero h1 .hl { color: var(--green); font-weight: 600; }
+  .hero p.sub { max-width: 60ch; margin: 0 auto 28px; color: var(--muted); font-size: 18px; text-wrap: balance; }
+  .hero p.sub strong { color: var(--ink); font-weight: 500; }
+  .stats { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin: 0 auto 30px; }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 16px; min-width: 132px; text-align: left; }
+  .stat b { display: block; font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: -.02em; }
+  .stat span { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ctas { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .ag { display: inline-flex; align-items: center; gap: .18em; vertical-align: -.08em; transition: opacity .28s ease, transform .3s cubic-bezier(.3,.7,.3,1); }
+  .ag img { width: .82em; height: .82em; border-radius: .18em; }
+  .ag.out { opacity: 0; transform: translateY(-.22em); transition-timing-function: ease, cubic-bezier(.6,0,.8,.4); }
+  .ag.pre { opacity: 0; transform: translateY(.22em); transition: none; }
+  .hw { display: inline-block; opacity: 0; transform: translateY(14px); }
+  .hw.in { opacity: 1; transform: none; transition: opacity .4s ease, transform .45s cubic-bezier(.3,.7,.3,1); }
+
+  /* the self-playing demo */
+  .define { max-width: 720px; margin: 8px auto 34px; padding: 26px 30px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  .define h2 { font-family: var(--display); font-weight: 600; font-size: 20px; letter-spacing: -.015em; margin: 0 0 10px; }
+  .define p { margin: 0; color: var(--ink2); font-size: 16px; }
+  .define .define-more { margin-top: 12px; color: #66635F; font-size: 14.5px; }
+  @media (max-width: 760px) { .define { margin: 4px 16px 28px; padding: 20px 20px; } }
+  .demo-wrap { padding: 20px 24px 0; }
+  .demo { max-width: 900px; margin: 0 auto; background: #fff; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: 0 30px 90px -38px rgba(20,18,12,.28); text-align: left; }
+  .strip { background: #1B1B1A; color: #E8E8E8; padding: 15px 20px; display: flex; gap: 12px; align-items: center; font-family: var(--mono); font-size: 15px; min-height: 52px; }
+  .strip img { width: 24px; height: 24px; border-radius: 7px; flex: none; }
+  .strip .pr { color: #6FCDF0; flex: none; }
+  .strip .typed, .strip .reply { white-space: nowrap; overflow: hidden; }
+  .strip .reply { color: #45E39E; }
+  .strip .reply s { color: #9A9A9A; text-decoration: none; }
+  .strip .cur { display: inline-block; width: 9px; height: 19px; background: #6FCDF0; vertical-align: -3px; animation: blink 1s steps(1) infinite; flex: none; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .strip [hidden] { display: none !important; }
+  .demo-body { display: flex; align-items: stretch; }
+  table.sheet { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 14px; flex: 1; min-width: 0; }
+  .sheet th { background: #F8F7F5; color: #8A8885; font-weight: 500; font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; text-align: left; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  .sheet th:first-child, .sheet td:first-child { width: 40px; text-align: center; padding-left: 0; padding-right: 0; }
+  .sheet th.fitc, .sheet td.fitc { width: 92px; }
+  .sheet td { border-bottom: 1px solid #F0EFEB; padding: 9px 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 44px; }
+  .sheet td.c-mail { text-overflow: clip; }
+  .sheet td.num { font-family: var(--mono); font-size: 11.5px; color: #B4B2AD; background: #FBFAF8; }
+  .sheet .fade { opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+  .sheet .fade.in { opacity: 1; transform: none; }
+  .sheet .co { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .sheet .co img { width: 24px; height: 24px; border-radius: 7px; flex: none; object-fit: contain; background: #FBFAF7; border: 1px solid rgba(0,0,0,.06); }
+  .sheet .who { display: flex; align-items: center; gap: 9px; }
+  .sheet .who img { width: 22px; height: 22px; border-radius: 50%; flex: none; object-fit: cover; }
+  .sheet .em { font-family: var(--mono); font-size: 12.5px; color: var(--green); }
+  .sheet .em.unk { color: var(--amber); }
+  .sheet .fit { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .sheet .fit i { display: block; width: 34px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; position: relative; }
+  .sheet .fit i::after { content: ""; position: absolute; inset: 0; width: var(--w); background: var(--green); border-radius: 3px; }
+  .sheet tr.drop td:not(.num) { background: repeating-linear-gradient(45deg, transparent 0 6px, #F7E9E7 6px 8px); }
+  .sheet tr.drop .co { color: var(--muted); text-decoration: line-through; text-decoration-color: rgba(192,54,47,.6); }
+  .sheet tr.drop .fit i::after { background: var(--red); }
+  .board { width: 250px; flex: none; border-left: 1px solid var(--line); background: #FBFAF8; padding: 12px; opacity: 0; transform: translateX(10px); transition: opacity .35s, transform .35s; }
+  .board.in { opacity: 1; transform: none; }
+  .bd-head { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; font-weight: 500; white-space: nowrap; }
+  .bd-head svg { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+  .bd-sub { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin: 3px 0 10px; }
+  .bd-row { display: flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; font-size: 11.5px; margin-bottom: 6px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s, box-shadow .3s, border-color .3s; }
+  .bd-row.in { opacity: 1; transform: none; }
+  .bd-row.picked { border-color: rgba(17,132,83,.65); box-shadow: 0 0 0 2px rgba(17,132,83,.28); }
+  .bd-row img { width: 18px; height: 18px; border-radius: 5px; flex: none; object-fit: contain; }
+  .bd-row b { font-weight: 600; white-space: nowrap; }
+  .bd-row .st { margin-left: auto; font-family: var(--mono); font-size: 9.5px; color: var(--muted); white-space: nowrap; }
+  .bd-row .st.hit { color: var(--green); font-weight: 600; }
+  .bd-row .st.miss { color: var(--red); }
+  .bd-badge { margin-top: 8px; text-align: center; font-family: var(--mono); font-size: 9.5px; color: var(--green); background: var(--green-soft); border: 1px solid rgba(17,132,83,.3); border-radius: 999px; padding: 3px 8px; opacity: 0; transition: opacity .3s; }
+  .bd-badge.in { opacity: 1; }
+  @media (max-width: 860px) { .board { display: none; } .sheet th.fitc, .sheet td.fitc { width: 70px; } }
+  @media (max-width: 600px) { .sheet .c-mail { display: none; } }
+  .demo-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; font-family: var(--mono); font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); background: #FBFAF8; }
+  .demo-foot .meter { color: var(--green); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .demo-cap { text-align: center; color: var(--muted); font-size: 13px; margin: 16px auto 0; font-family: var(--mono); max-width: 72ch; }
+
+  /* sections */
+  .section { padding: 96px 24px; }
+  .section h2, .cta-final h2 { font-family: var(--display); font-weight: 500; letter-spacing: -.025em; line-height: 1.12; font-size: clamp(30px, 4.6vw, 46px); text-align: center; margin: 0 0 14px; text-wrap: balance; }
+  .section .lede { text-align: center; color: var(--muted); max-width: 62ch; margin: 0 auto 40px; font-size: 17px; text-wrap: balance; }
+  .hl2 { color: var(--green); font-weight: 600; }
+  .fineprint { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 26px; }
+
+  /* diagnostic: the practitioner problems, reframed as symptoms */
+  .diag { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+  .sym { display: grid; grid-template-columns: 28px 1fr auto; gap: 14px; align-items: start; background: #fff; border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); cursor: pointer; transition: box-shadow .2s, border-color .2s; border: 1px solid transparent; }
+  .sym:hover { box-shadow: 0 2px 4px rgba(20,18,12,.06), 0 14px 30px -10px rgba(20,18,12,.16); }
+  .sym input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--green); cursor: pointer; }
+  .sym .t b { display: block; font-family: var(--display); font-weight: 600; font-size: 17.5px; letter-spacing: -.01em; }
+  .sym .t q { display: block; color: var(--muted); font-size: 14px; margin-top: 4px; quotes: "“" "”"; }
+  .sym .t q cite { font-style: normal; font-family: var(--mono); font-size: 11px; }
+  .sym .go { font-family: var(--mono); font-size: 12px; color: var(--green); white-space: nowrap; padding-top: 3px; }
+  .sym.on { border-color: rgba(17,132,83,.55); }
+  .diag-out { max-width: 860px; margin: 18px auto 0; background: var(--ink); color: #F4F3EF; border-radius: 16px; padding: 18px 22px; font-size: 15.5px; display: none; }
+  .diag-out.on { display: block; }
+  .diag-out b { color: #7FDCAE; font-weight: 600; }
+  .diag-out a { color: #fff; }
+  @media (max-width: 600px) { .sym { grid-template-columns: 24px 1fr; } .sym .go { grid-column: 2; padding-top: 0; } }
+
+  /* the playbook: sticky table of contents + a readable column */
+  .book { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 56px; max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  .toc { position: sticky; top: 84px; align-self: start; max-height: calc(100vh - 100px); overflow-y: auto; padding: 8px 0 24px; font-size: 13.5px; scrollbar-width: thin; }
+  .toc .tl { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; }
+  .toc .tl:first-child { margin-top: 0; }
+  .toc a { display: flex; gap: 9px; padding: 5px 8px; margin: 0 -8px; border-radius: 8px; text-decoration: none; color: var(--ink2); line-height: 1.35; }
+  .toc a span { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: none; width: 18px; padding-top: 1px; }
+  .toc a:hover { background: var(--card); }
+  .toc a.cur { background: var(--green-soft); color: var(--green); }
+  .toc a.cur span { color: var(--green); }
+  .toc a.hit { box-shadow: inset 2px 0 0 var(--green); }
+  .toc-m { display: none; }
+  @media (max-width: 960px) {
+    .book { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+    .toc { display: none; }
+    .toc-m { display: block; position: sticky; top: 61px; z-index: 50; background: rgba(253,252,251,.96); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+    .toc-m summary { list-style: none; cursor: pointer; padding: 11px 18px; font-family: var(--mono); font-size: 12px; display: flex; justify-content: space-between; }
+    .toc-m summary::-webkit-details-marker { display: none; }
+    .toc-m summary::after { content: "▾"; color: var(--muted); }
+    .toc-m nav { max-height: 60vh; overflow-y: auto; padding: 0 18px 12px; font-size: 14px; }
+    .toc-m nav a { display: block; padding: 6px 0; text-decoration: none; border-bottom: 1px solid var(--line); }
+    .toc-m nav a.hit { color: var(--green); font-weight: 600; }
+    .toc-m nav .tl { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-top: 12px; }
+  }
+  .part { padding: 70px 0 10px; }
+  .part .pk { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--green); }
+  .part h2 { font-family: var(--display); font-weight: 500; letter-spacing: -.025em; font-size: clamp(30px, 4vw, 42px); line-height: 1.1; margin: 8px 0 10px; }
+  .part p { color: var(--muted); font-size: 17px; max-width: 60ch; margin: 0; }
+  .chapter { padding: 56px 0 30px; border-top: 1px solid var(--line); margin-top: 40px; max-width: 740px; }
+  .part + .chapter { margin-top: 30px; }
+  .ch-k { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-family: var(--mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .badge { font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em; text-transform: none; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink2); }
+  .badge.run { color: var(--green); background: var(--green-soft); border-color: rgba(17,132,83,.3); }
+  .chapter h3.ct { font-family: var(--display); font-weight: 500; letter-spacing: -.022em; line-height: 1.15; font-size: clamp(26px, 3.6vw, 34px); margin: 0 0 18px; text-wrap: balance; }
+  .chapter p { font-size: 17px; color: var(--ink2); margin: 0 0 14px; }
+  .chapter h4 { font-family: var(--display); font-weight: 600; font-size: 16.5px; margin: 26px 0 10px; letter-spacing: -.01em; }
+  .symptom { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 18px; }
+  .symptom .ic { flex: none; font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--red); padding-top: 3px; width: 64px; }
+  .symptom .bd { font-size: 15.5px; color: var(--ink2); }
+  .symptom q { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; quotes: "“" "”"; }
+  .symptom cite { font-style: normal; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  ol.play { margin: 0 0 8px; padding: 0; list-style: none; counter-reset: s; }
+  ol.play li { position: relative; padding: 0 0 12px 36px; font-size: 16.5px; color: var(--ink2); counter-increment: s; }
+  ol.play li::before { content: counter(s); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-family: var(--mono); font-size: 12px; display: grid; place-items: center; }
+  ul.ticks { margin: 0 0 8px; padding: 0; list-style: none; }
+  ul.ticks li { position: relative; padding: 0 0 10px 26px; font-size: 16.5px; color: var(--ink2); }
+  ul.ticks li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+  .rule { margin: 22px 0; background: var(--green-soft); border: 1px solid rgba(17,132,83,.28); border-radius: 14px; padding: 15px 20px; font-size: 16.5px; }
+  .rule b { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--green); margin-bottom: 4px; font-weight: 500; }
+  .fit-line { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+  .fit-line div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; color: var(--ink2); }
+  .fit-line div b { display: block; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin-bottom: 4px; }
+  .fit-line div.yes b { color: var(--green); }
+  @media (max-width: 640px) { .fit-line { grid-template-columns: 1fr; } }
+  /* run it: the prompt card */
+  .runit { margin: 20px 0 6px; background: #1B1B1A; border-radius: 14px; overflow: hidden; }
+  .runit .rh { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-bottom: 1px solid #2E2E2B; font-family: var(--mono); font-size: 11px; color: #9A9A96; letter-spacing: .04em; }
+  .runit .rh img { width: 16px; height: 16px; border-radius: 4px; vertical-align: -3px; margin-right: 6px; }
+  .runit pre { margin: 0; padding: 14px 16px; color: #F2F1ED; font-family: var(--mono); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
+  .runit button, .ws button { border: 1px solid #3A3A38; background: #262624; color: #D8D8D6; font-family: var(--mono); font-size: 11.5px; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  .runit button:hover { background: #313130; }
+  /* worksheet */
+  .ws { margin: 20px 0 6px; background: #fff; border: 1px dashed #CFCBC2; border-radius: 14px; overflow: hidden; }
+  .ws .rh { display: flex; justify-content: space-between; align-items: center; padding: 9px 14px; border-bottom: 1px dashed #DDD9D0; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  .ws pre { margin: 0; padding: 14px 16px; font-family: var(--mono); font-size: 12.5px; line-height: 1.65; white-space: pre-wrap; color: var(--ink2); }
+  .ws button { background: var(--card); color: var(--ink2); border-color: var(--line); }
+  .deeper { margin: 22px 0 0; padding-top: 14px; border-top: 1px dashed var(--line); font-size: 14px; color: var(--muted); }
+  .deeper b { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--green); font-weight: 500; margin-right: 8px; }
+  .deeper a { display: inline-block; color: var(--ink2); text-underline-offset: 3px; margin-right: 14px; white-space: nowrap; }
+  /* chapter visuals */
+  .viz { margin: 20px 0 6px; background: #fff; border-radius: 16px; padding: 18px 20px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); }
+  .viz .vh { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; margin-bottom: 12px; text-transform: uppercase; }
+  .viz .vcap { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 12px; line-height: 1.55; }
+  .viz .vcap a { color: var(--muted); }
+  .funnel { display: flex; flex-direction: column; gap: 9px; }
+  .frow { display: grid; grid-template-columns: 190px 1fr 64px; gap: 12px; align-items: center; font-size: 14px; }
+  .frow .bar { height: 12px; border-radius: 6px; background: var(--card); overflow: hidden; }
+  .frow .bar i { display: block; height: 100%; width: var(--w); background: var(--green); border-radius: 6px; transform: scaleX(0); transform-origin: left center; transition: transform .7s cubic-bezier(.3,.7,.3,1); }
+  .frow.red .bar i { background: var(--red); }
+  .frow.grey .bar i { background: #CFCDC7; }
+  .frow .n { font-family: var(--mono); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+  .seen .frow .bar i { transform: scaleX(1); }
+  .seen .frow:nth-child(2) .bar i { transition-delay: .12s; } .seen .frow:nth-child(3) .bar i { transition-delay: .24s; }
+  .seen .frow:nth-child(4) .bar i { transition-delay: .36s; } .seen .frow:nth-child(5) .bar i { transition-delay: .48s; }
+  .seen .frow:nth-child(6) .bar i { transition-delay: .6s; } .seen .frow:nth-child(7) .bar i { transition-delay: .72s; } .seen .frow:nth-child(8) .bar i { transition-delay: .84s; }
+  @media (max-width: 560px) { .frow { grid-template-columns: 120px 1fr 54px; font-size: 13px; } }
+  .bill2 { display: flex; align-items: flex-end; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
+  .bill2 .was { font-family: var(--mono); font-size: 22px; color: var(--muted); position: relative; }
+  .bill2 .was::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 3px; background: var(--red); border-radius: 2px; transform: scaleX(0); transform-origin: left; transition: transform .4s cubic-bezier(.3,.7,.3,1) .8s; }
+  .seen .bill2 .was::after { transform: scaleX(1); }
+  .bill2 .now { font-family: var(--display); font-weight: 600; font-size: 42px; line-height: 1; color: var(--green); letter-spacing: -.03em; }
+  .bill2 small { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .cbars { display: flex; flex-direction: column; gap: 10px; }
+  .cbar { display: grid; grid-template-columns: 110px 1fr 74px; gap: 12px; align-items: center; font-size: 14px; }
+  .cbar .t { height: 22px; border-radius: 6px; background: var(--card); overflow: hidden; }
+  .cbar .t i { display: block; height: 100%; width: var(--w); background: #CFCDC7; border-radius: 6px; transform: scaleX(0); transform-origin: left; transition: transform .8s cubic-bezier(.3,.7,.3,1); }
+  .cbar.win .t i { background: var(--green); }
+  .cbar .v { font-family: var(--mono); font-size: 13px; text-align: right; }
+  .cbar.win .v { color: var(--green); font-weight: 500; }
+  .seen .cbar .t i { transform: scaleX(1); }
+  @media (max-width: 560px) { .cbar { grid-template-columns: 84px 1fr 64px; font-size: 13px; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+  .chip.ok { color: var(--green); background: var(--green-soft); border-color: rgba(17,132,83,.3); }
+  .chip.warn { color: var(--amber); background: rgba(178,106,0,.1); border-color: rgba(178,106,0,.3); }
+  .chip.bad { color: var(--red); background: rgba(192,54,47,.07); border-color: rgba(192,54,47,.3); }
+  .dots { display: grid; grid-template-columns: repeat(19, 1fr); gap: 6px; max-width: 520px; }
+  .dots.d71 { grid-template-columns: repeat(24, 1fr); gap: 5px; }
+  .dots i { aspect-ratio: 1; border-radius: 50%; background: #E3E1DB; transform: scale(.4); opacity: 0; transition: transform .35s cubic-bezier(.3,.7,.3,1), opacity .35s; }
+  .dots i.good { background: var(--green); }
+  .seen .dots i { transform: none; opacity: 1; }
+  .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kv div { background: var(--card); border-radius: 12px; padding: 12px 14px; }
+  .kv b { display: block; font-family: var(--display); font-weight: 600; font-size: 26px; letter-spacing: -.02em; }
+  .kv b.g { color: var(--green); } .kv b.r { color: var(--red); }
+  .kv span { font-size: 12.5px; color: var(--muted); line-height: 1.4; display: block; }
+  @media (max-width: 560px) { .kv { grid-template-columns: 1fr 1fr; } }
+  .sigrow { font-family: var(--mono); font-size: 12.5px; background: #1B1B1A; color: #E8E8E8; border-radius: 12px; padding: 14px 16px; overflow-x: auto; white-space: pre; line-height: 1.7; }
+  @media (max-width: 560px) { .sigrow { white-space: pre-wrap; } }
+  .sigrow .k { color: #6FCDF0; } .sigrow .g { color: #45E39E; } .sigrow .m { color: #8A8885; }
+  .stack { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .layer { display: grid; grid-template-columns: 150px 1fr; gap: 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 14.5px; }
+  .layer b { font-family: var(--display); font-weight: 600; }
+  .layer.tr { border-color: rgba(17,132,83,.5); box-shadow: 0 0 0 2px rgba(17,132,83,.14); }
+  @media (max-width: 560px) { .layer { grid-template-columns: 1fr; gap: 2px; } }
+
+  /* tables */
+  .tw { overflow-x: auto; background: #fff; border-radius: 14px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); margin: 18px 0 6px; }
+  table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .data th { background: #F8F7F5; font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; text-align: left; padding: 10px 14px; }
+  .data td { padding: 11px 14px; border-top: 1px solid #F0EFEB; vertical-align: top; }
+  .data td a { color: var(--ink); text-underline-offset: 3px; }
+  .data td.m { font-family: var(--mono); font-size: 13px; white-space: nowrap; }
+  .data tr.win td { background: #F4FAF7; }
+  @media (max-width: 700px) {
+    .data thead { display: none; }
+    .data tr { display: block; border-top: 1px solid var(--line); padding: 8px 0; }
+    .data td { display: block; border: 0; padding: 4px 14px; }
+    .data td[data-label]::before { content: attr(data-label); display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  }
+
+  /* faq */
+  .faq { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .faq details { background: #fff; border-radius: 14px; box-shadow: 0 1px 2px rgba(20,18,12,.05), 0 4px 14px -6px rgba(20,18,12,.08); }
+  .faq summary { cursor: pointer; padding: 15px 20px; font-weight: 600; font-size: 15.5px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; color: var(--muted); font-weight: 400; }
+  .faq details[open] summary::after { content: "−"; }
+  .faq .body { padding: 0 20px 16px; color: var(--ink2); font-size: 15px; }
+  .faq .body p { margin: 0; }
+
+  /* final CTA */
+  .cta-final { text-align: center; padding: 110px 24px 40px; }
+  .cmd { max-width: 620px; margin: 0 auto 14px; display: flex; align-items: center; gap: 14px; background: #1B1B1A; border-radius: 12px; padding: 18px 22px; text-align: left; }
+  .cmd .ps { color: #7FDCAE; font-family: var(--mono); font-size: 16px; flex: none; }
+  .cmd .cline { color: #F8F8F7; font-family: var(--mono); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .cmd button { flex: none; border: 1px solid #3A3A38; background: #262624; color: #D8D8D6; font-family: var(--mono); font-size: 12px; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+
+  /* footer */
+  .bigfoot { border-top: 1px solid var(--line); margin-top: 80px; padding: 46px 24px 40px; background: #FBFAF8; text-align: left; }
+  .bigfoot-in { max-width: 1020px; margin: 0 auto; display: flex; gap: 44px; justify-content: space-between; flex-wrap: wrap; }
+  .bf-brand .bfb { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 600; font-size: 16px; }
+  .bf-brand svg { width: 20px; height: 20px; border-radius: 6px; }
+  .bf-brand .note { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .bf-cols { display: flex; gap: 56px; flex-wrap: wrap; }
+  .bf-col { display: flex; flex-direction: column; gap: 7px; min-width: 108px; }
+  .bf-col .lab { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+  .bf-col a { text-decoration: none; font-size: 13.5px; }
+  .bf-col a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .bf-tag { max-width: 1020px; margin: 36px auto 0; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+  @media (max-width: 640px) {
+    .nav { padding: 12px 14px; }
+    .wm-agents, .wm-x { display: none; }
+    .section { padding: 70px 18px; }
+    .chapter, .part { padding-left: 18px; padding-right: 18px; }
+    .hero { padding-top: 110px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .strip .cur { animation: none; }
+    .hw { opacity: 1; transform: none; }
+    .frow .bar i, .cbar .t i { transform: none; transition: none; }
+    .dots i { opacity: 1; transform: none; transition: none; }
+    .bill2 .was::after { transform: scaleX(1); transition: none; }
+  }
+
+  /* playbook additions */
+  .files { flex: 1; min-width: 0; padding: 6px 0; }
+  .files .f { display: flex; gap: 12px; align-items: baseline; padding: 9px 20px; border-bottom: 1px solid #F0EFEB; font-size: 14px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+  .files .f.in { opacity: 1; transform: none; }
+  .files .f b { font-family: var(--mono); font-weight: 500; font-size: 13px; min-width: 168px; }
+  .files .f span { color: var(--muted); flex: 1; min-width: 0; }
+  .files .f i { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--green); }
+  @media (max-width: 640px) { .files .f { flex-wrap: wrap; gap: 4px 12px; } .files .f b { min-width: 0; } }
+  .shots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .shots img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); display: block; }
+  .shots.two { grid-template-columns: repeat(2, minmax(0, 220px)); justify-content: center; }
+  @media (max-width: 640px) { .shots { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .chapter code { font-family: var(--mono); font-size: .92em; background: #F4F3EF; padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body data-page="ai-seo">
+
+<nav class="nav" id="nav">
+  <span class="wordmark"><span class="wm-agents"><img src="/media/people-search/claude-code.png" alt="Claude Code"><img src="/media/people-search/codex.png" alt="Codex"><img src="/media/people-search/openclaw.png" alt="OpenClaw"><img src="/media/people-search/hermes.png" alt="Hermes"></span> <span class="wm-x" style="color:var(--muted);font-weight:400">×</span> <a href="/" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none" aria-label="treg home"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg> treg</a> <span style="color:var(--muted);font-weight:400">/</span> <span style="font-weight:500">AI SEO playbook</span></span>
+  <span style="display:flex;gap:8px;align-items:center">
+    <span class="nav-links"><a href="#diagnostic">Where to start</a><a href="#book">Steps</a><a href="#seo-data">SEO data</a><a href="#skills">Skills</a></span>
+    <a class="pill dark" href="/app?ref=ai-seo" data-ev="seo_cta_nav">Set up treg</a>
+  </span>
+</nav>
+
+<header class="hero">
+  <div class="eyebrow"><span class="dot"></span>All twelve steps typed as written and run · Nov 2026</div>
+  <h1><span class="hw">The AI SEO playbook</span><br><span class="hw hl">with <span class="ag" id="agWrap"><img id="agLogo" src="/media/people-search/claude-code.png" alt=""><span id="agName">Claude Code</span></span></span></h1>
+  <p class="sub">Twelve steps for a marketer who does not know where to start: see what you rank for, check the site can be read, get keywords with real numbers, see what ChatGPT says, write a brief, a draft, a refresh and internal links, then ask for the mentions you are missing. Each step is <strong>a prompt to type, what comes back, what to check, and what to do next</strong>. We typed every step as written into Claude Code on our own site.</p>
+  <div class="stats">
+    <div class="stat"><b>12</b><span>steps, a prompt in each</span></div>
+    <div class="stat"><b>12</b><span>run as written</span></div>
+    <div class="stat"><b>$0.43</b><span>metered on treg.to, all twelve</span></div>
+    <div class="stat"><b>0</b><span>pages published for you</span></div>
+  </div>
+  <div class="ctas">
+    <a class="pill dark" href="#ch0" data-ev="seo_cta_start">Start here</a>
+    <a class="pill" href="#diagnostic" data-ev="seo_cta_read">Find your step</a>
+  </div>
+</header>
+
+<section class="define" id="how-to-do-seo-with-claude-code">
+  <h2>How do you do SEO with Claude Code?</h2>
+  <p>To do SEO with Claude Code, you describe each job in a prompt and the agent does the work in a folder on your computer: it reads your Search Console, checks that Google and AI search can read your site, pulls real keyword volumes, finds what competitors rank for, asks ChatGPT what it recommends, and writes a brief, a draft, a refresh plan and internal links. Every step ends in a file you read and approve. Nothing is published for you. This playbook is the twelve prompts, in order, with what came back when we ran them on our own site.</p>
+  <p class="define-more">New to this? <a href="#ch0">Start at step 0</a>. Already doing SEO? <a href="#diagnostic">Pick your problem</a> and jump in.</p>
+</section>
+
+<div class="demo-wrap" id="proof">
+  <div class="demo" aria-label="Demo: one prompt per step, each ending in a file">
+    <div class="strip">
+      <img src="/media/people-search/claude-code.png" alt="">
+      <span class="pr">›</span>
+      <span class="typed" id="dTyped"></span><span class="cur" id="dCur"></span>
+    </div>
+    <div class="demo-body"><div class="files" id="dFiles" aria-hidden="true"></div></div>
+    <div class="demo-foot"><span id="dStatus">agent idle</span><span class="meter" id="dMeter">$0.00</span></div>
+  </div>
+  <div class="demo-cap">An abbreviated replay of the 27 Nov 2026 run. The prompts are shortened here; the full ones are in each step. The meter is what treg.to charged, running total.</div>
+</div>
+
+<section class="section" id="diagnostic">
+  <h2>Start here:<br><span class="hl2">which of these sounds like your week?</span></h2>
+  <p class="lede">We read 451 Reddit threads about SEO with AI, from r/SEO, r/ClaudeAI and others, June to November 2026. The same problems repeat. Tick the ones you recognise and the playbook tells you where to start. If none fits yet, <a href="#ch0">start at step 0</a>.</p>
+  <div class="diag" id="diag">
+    <label class="sym" data-ch="ch1"><input type="checkbox"><span class="t"><b>You do not know where to start, or what you rank for today.</b></span><span class="go">→ step 1</span></label>
+    <label class="sym" data-ch="ch2"><input type="checkbox"><span class="t"><b>You are not sure Google or ChatGPT can read your site at all.</b></span><span class="go">→ step 2</span></label>
+    <label class="sym" data-ch="ch3,ch4"><input type="checkbox"><span class="t"><b>Claude gives you keyword numbers and you cannot tell if they are real.</b></span><span class="go">→ steps 3, 4</span></label>
+    <label class="sym" data-ch="ch5"><input type="checkbox"><span class="t"><b>You are told to get cited by AI and nobody can say how to measure it.</b></span><span class="go">→ step 5</span></label>
+    <label class="sym" data-ch="ch6,ch7"><input type="checkbox"><span class="t"><b>You publish AI drafts and they read like everyone else&rsquo;s.</b></span><span class="go">→ steps 6, 7</span></label>
+    <label class="sym" data-ch="ch8"><input type="checkbox"><span class="t"><b>Pages that used to bring clicks are fading.</b></span><span class="go">→ step 8</span></label>
+    <label class="sym" data-ch="ch9"><input type="checkbox"><span class="t"><b>New pages sit alone with nothing linking to them.</b></span><span class="go">→ step 9</span></label>
+    <label class="sym" data-ch="ch10"><input type="checkbox"><span class="t"><b>You are afraid an agent will change the live site and break it.</b></span><span class="go">→ step 10</span></label>
+    <label class="sym" data-ch="ch11"><input type="checkbox"><span class="t"><b>You change ten things at once and never learn what worked.</b></span><span class="go">→ step 11</span></label>
+    <label class="sym" data-ch="ch12"><input type="checkbox"><span class="t"><b>The site is clean and traffic still does not move.</b></span><span class="go">→ step 12</span></label>
+  </div>
+  <div class="diag-out" id="diagOut" aria-live="polite"></div>
+</section>
+
+<details class="toc-m" id="tocM"><summary><span>Steps</span><span id="tocMCur">Contents</span></summary><nav aria-label="Steps (mobile)"></nav></details>
+
+<div class="book" id="book">
+  <nav class="toc" id="toc" aria-label="Steps">
+    <div class="tl">Start</div>
+    <a href="#ch0"><span>0</span>Start here</a>
+    <div class="tl">I · Look</div>
+    <a href="#ch1"><span>1</span>What you rank for</a>
+    <a href="#ch2"><span>2</span>Can it be read</a>
+    <a href="#ch3"><span>3</span>Keywords with real numbers</a>
+    <a href="#ch4"><span>4</span>Competitor gaps</a>
+    <a href="#ch5"><span>5</span>What ChatGPT says</a>
+    <div class="tl">II · Make</div>
+    <a href="#ch6"><span>6</span>Write the brief</a>
+    <a href="#ch7"><span>7</span>Draft from your facts</a>
+    <a href="#ch8"><span>8</span>Refresh a fading page</a>
+    <a href="#ch9"><span>9</span>Internal links</a>
+    <div class="tl">III · Run</div>
+    <a href="#ch10"><span>10</span>Publish and check</a>
+    <a href="#ch11"><span>11</span>Every week</a>
+    <a href="#ch12"><span>12</span>Earn mentions</a>
+    <div class="tl">Appendix</div>
+    <a href="#seo-data"><span>A</span>Ways to get SEO data</a>
+    <a href="#skills"><span>B</span>Claude Code skills for SEO</a>
+    <a href="#runs"><span>C</span>Every run</a>
+    <a href="#glossary"><span>D</span>Glossary and FAQ</a>
+  </nav>
+
+  <main>
+  <!-- ============================== START ============================== -->
+  <section class="chapter" id="ch0" data-ch="0" style="border-top:0;margin-top:0;padding-top:20px">
+    <div class="ch-k">Step 0 · Start <span class="badge">Setup</span></div>
+    <h3 class="ct">How do I start doing SEO with Claude Code?</h3>
+    <p>You need a website, Claude Code and twenty minutes. No code. Every step after this one is a prompt you type; it ends in a file, and the next step reads that file. Nothing in this playbook changes your site.</p>
+    <ol class="play">
+      <li><b>Add your site to Google Search Console</b> if it is not there yet. It is free, and it takes a few days to fill with data.</li>
+      <li><b>Install Claude Code</b> and open it in an empty folder.</li>
+      <li><b>Set up treg.to.</b> Paste the line below into Claude Code and follow it. A new verified account gets $1.00 of credit, once. Our steps 1 to 9 cost $0.42.</li>
+      <li><b>Connect Search Console</b> with the second line. Claude gives you a Google link; you approve it in the browser. It runs on your own Google account, and those calls are free.</li>
+      <li><b>Save seven lines about your site</b> as <code>site.md</code>. Write &ldquo;I don&rsquo;t know&rdquo; for competitors if you do not; step 4 finds them.</li>
+    </ol>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">paste into Claude Code</span><button data-copy="#p0" data-ev="seo_copy_setup" data-q="0">copy</button></div><pre id="p0">set up treg &mdash; https://treg.to/llms.txt</pre></div>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">then</span><button data-copy="#p0b" data-ev="seo_copy_connect" data-q="0">copy</button></div><pre id="p0b">Using treg, connect my Google Search Console. Give me the link to approve, then list the sites you can read.</pre></div>
+    <div class="ws"><div class="rh"><span>worksheet · site.md</span><button data-copy="#w0" data-ev="seo_copy_worksheet" data-q="site">copy</button></div><pre id="w0">Site: [your site address]
+Brand: [the name people search for]
+What: [what you sell, in one line]
+Who it is for: [who, and when they need it]
+Topic: [the one subject you want to be found for first]
+Best for: [the one case where you are the right answer]
+Competitors: [three sites, or "I don't know"]</pre></div>
+    <p>The example in every step is <b>our own site, treg.to</b>, with the topic &ldquo;ad library data&rdquo;. We print no figures from our own Search Console, only the shape of what came back. Other sites in the runs are shown as Site A, B and C.</p>
+    <p><b>What this playbook cannot do.</b> It cannot make a site rank. It shows what you rank for, fixes what is on the page and drafts what is missing. The rest is other people finding you useful.</p>
+    <div class="rule"><b>Next</b>Type the prompt in step 1.</div>
+  </section>
+
+  <!-- ============================== I · LOOK ============================== -->
+  <section class="chapter" id="ch1" data-ch="1">
+    <div class="ch-k">Step 1 · Baseline <span class="badge run">Run 27 Nov · free</span></div>
+    <h3 class="ct">How do I see what my site already ranks for?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You do not know what you rank for, so every idea feels equally urgent.</span></div>
+    <p><b>You have.</b> <code>site.md</code> from the start page, and Search Console connected.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p1" data-ev="seo_copy_prompt" data-q="1">copy</button></div><pre id="p1">Read site.md. Using treg, read Search Console for my site, last 3 months. Save baseline.md: clicks, impressions, click rate and average position; the top 25 queries and the top 25 pages by clicks; the split between queries that contain my brand and those that do not. Then save striking.csv: queries at positions 5 to 20 with at least 100 impressions, sorted by impressions, with the page that ranks. Use only numbers from Search Console. Change nothing.</pre></div>
+    <p><b>You get.</b> <code>baseline.md</code> and <code>striking.csv</code>, in about two minutes, free. These are our own Search Console figures, so we print the shape and not the numbers.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>File</th><th>What is in it</th></tr></thead><tbody><tr><td>baseline.md</td><td data-label="What is in it">Totals for 91 days. Top 25 queries, top 25 pages. Three rows for the split: brand, non-brand, and queries Search Console withholds.</td></tr><tr><td>striking.csv</td><td data-label="What is in it">Queries at positions 5 to 20, each with impressions, clicks, position and the page that ranks.</td></tr></tbody></table></div><div class="vcap">27 Nov 2026, our own site. Claude also reported that two of our Search Console connections had expired, and which one it used.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The brand split. If nearly every click contains your brand name, Google is not yet bringing you strangers. That was true for us.</li>
+      <li>The withheld row. Search Console hides rare queries, so the brand and non-brand rows will not add up to the total.</li>
+      <li>Junk queries. Ours had a pasted spreadsheet header and a forum name. Delete them before you read the list.</li>
+      <li>Compare clicks, not impressions, across 27 Apr 2026. Google misreported impressions for almost a year before that date.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Keep both files. <code>striking.csv</code> is your first work queue: pages already near page one.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Reads Search Console on your own Google account. Those calls are free.</div><div><b>You decide</b>The band. Positions 5 to 20 is our choice. Practitioners use anything from 4 to 20 up to 10 to 30.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/tools/google-search-console">Search Console in your agent</a><a href="/use-cases/search-console-queries">Search Console queries and clicks</a><a href="/use-cases/google-analytics-traffic-and-behaviour-reports">Google Analytics reports</a></p>
+  </section>
+
+  <section class="chapter" id="ch2" data-ch="2">
+    <div class="ch-k">Step 2 · Can it be read <span class="badge run">Run 27 Nov · free</span></div>
+    <h3 class="ct">Can Google and AI search read my site?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You write and nothing is indexed, or you are not sure ChatGPT can see the site at all.</span></div>
+    <p><b>You have.</b> <code>baseline.md</code> from step 1.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p2" data-ev="seo_copy_prompt" data-q="2">copy</button></div><pre id="p2">Read site.md and baseline.md. Check whether Google and AI search can read my site. Read robots.txt and the sitemap. For each of Googlebot, Bingbot, OAI-SearchBot, Claude-SearchBot and PerplexityBot say allowed or blocked. Using treg, inspect my top 10 pages from baseline.md in Search Console: indexed or not, and why. Fetch each of those pages as served and check the title, the h1, the canonical and noindex. Save audit.md: at most ten fixes, ranked, each with its evidence. Fix nothing.</pre></div>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">then</span><button data-copy="#p2-0" data-ev="seo_copy_prompt" data-q="2">copy</button></div><pre id="p2-0">Read audit.md. Four more checks, added to audit.md under a new heading. One: does any Disallow line in robots.txt cover a folder of pages I want found? Two: do any of my top 10 pages carry nosnippet, data-nosnippet or max-snippet? Three: can each of the top 10 be reached from the home page in three clicks or fewer, and are there broken links on the way? Four: is there an About page that says who runs the site, and does each article name its author? Fix nothing.</pre></div>
+    <p><b>You get.</b> <code>audit.md</code>: who can read the site, and ten fixes at most. Ours took six minutes and cost nothing; the four extra checks took four more.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>Check</th><th>What came back</th></tr></thead><tbody><tr><td>Five crawlers in robots.txt</td><td data-label="Result">All allowed</td></tr><tr><td>Sitemap</td><td data-label="Result">652 pages, all load, none marked noindex</td></tr><tr><td>Top 10 pages in Search Console</td><td data-label="Result">All indexed</td></tr><tr><td>Top 10 pages as served</td><td data-label="Result">Five have a broken main heading when scripts are off</td></tr><tr><td>One page</td><td data-label="Result">Indexed although robots.txt blocks it, so its noindex tag is never read</td></tr><tr><td>Blocked folders, snippet limits</td><td data-label="Result">None</td></tr><tr><td>Three clicks from the home page</td><td data-label="Result">Nine of ten. One top page has no link pointing to it at all</td></tr><tr><td>About page, authors</td><td data-label="Result">No About page. No article shows its author to a reader</td></tr></tbody></table></div><div class="vcap">27 and 30 Nov 2026, our own site. A site can pass every index check and still serve a broken heading, hide a page from its own links, and never say who runs it.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The search bots, not the training bots. OAI-SearchBot, Claude-SearchBot and PerplexityBot decide whether you can be cited. GPTBot and ClaudeBot are for training.</li>
+      <li>The audit fetched pages from your computer. Only Googlebot is confirmed from Google&rsquo;s side, by Search Console. A firewall can still block the others.</li>
+      <li>In Search Console, open Settings and look at &ldquo;Search generative AI&rdquo;. It must say included. Claude cannot read this setting.</li>
+      <li>Ten fixes, ranked. Ask for a longer list and you get a hundred small ones and fix none.</li>
+    </ol>
+    <p><b>Skip these.</b> Google&rsquo;s own pages say Search ignores <code>llms.txt</code>, needs no special schema for AI features, and does not want content cut into small pieces for AI. The FAQ rich result ended in May 2026. Several popular SEO skills still recommend them.</p>
+    <div class="rule"><b>Next</b>Fix the top three yourself, or hand them to your developer. Then go on.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Inspects pages in Search Console on your own account, free. Claude Code reads the pages itself.</div><div><b>You decide</b>Which fixes are worth doing. A clean audit does not bring traffic on its own.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/use-cases/is-this-page-indexed-and-why-not">Is this page indexed, and why not</a><a href="/tools/google-search-console">Search Console in your agent</a><a href="/web-access">Free web access for agents</a></p>
+  </section>
+
+  <section class="chapter" id="ch3" data-ch="3">
+    <div class="ch-k">Step 3 · Keywords <span class="badge run">Run 27 Nov · $0.23</span></div>
+    <h3 class="ct">How do I do keyword research with real numbers?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">Claude gives you search volumes with confidence, and you cannot tell which are invented.</span></div>
+    <p><b>You have.</b> <code>site.md</code> and <code>striking.csv</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p3" data-ev="seo_copy_prompt" data-q="3">copy</button></div><pre id="p3">Read site.md and striking.csv. Using treg, find keywords for my topic. Start from the queries in striking.csv and add related keywords from a keyword data provider. Get US monthly volume and difficulty for each, and name the provider. Never estimate a number. Then get the Google US results for the 30 with the most volume, save them as serps.json, and group keywords that share three or more of the same top-ten pages. Save keywords.csv: keyword, volume, difficulty, group, and my page if I rank. Cap $0.50.</pre></div>
+    <p><b>You get.</b> <code>keywords.csv</code> and <code>serps.json</code>. Ours had 292 keywords and 30 sets of results, in four and a half minutes, for $0.23.</p>
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>Keywords with a volume</span><span class="bar"><i style="--w:100%"></i></span><span class="n">292</span></div><div class="frow"><span>With a difficulty score</span><span class="bar"><i style="--w:73%"></i></span><span class="n">212</span></div><div class="frow"><span>Results fetched (top 30 by volume)</span><span class="bar"><i style="--w:10%"></i></span><span class="n">30</span></div><div class="frow"><span>Groups that share top-ten pages</span><span class="bar"><i style="--w:3%"></i></span><span class="n">8</span></div><div class="frow red"><span>Of the 30, where our site is in the top ten</span><span class="bar"><i style="--w:1%"></i></span><span class="n">0</span></div></div><div class="vcap">27 Nov 2026, topic &ldquo;ad library data&rdquo;. Volume and difficulty from DataForSEO, results from ScrapeCreators, both through treg.to. The largest group leads with a 90,500-a-month keyword; the agent terms are small (&ldquo;meta ad library api&rdquo;, 320).</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The provider is named and no number is estimated. A blank difficulty is honest. A round guess is not.</li>
+      <li>The result links are real pages. Our first pull returned Google redirect links, so no two keywords shared a page. Claude noticed, said so, and pulled again from a second provider.</li>
+      <li>Volumes in a group do not add up. Close spellings share one number.</li>
+      <li>Your striking list may not match your topic. Ours did not, so Claude started from the topic and said so.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Step 4 uses <code>serps.json</code> to find who you are up against.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Keyword volume and difficulty, and Google results, from several providers through one account.</div><div><b>You decide</b>The topic. One subject you can honestly be the best answer for.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/use-cases/keyword-volume-cpc-and-competition">Keyword volume and CPC</a><a href="/use-cases/google-results-for-a-keyword">Google results for a keyword</a><a href="/use-cases/seo-data-for-ai-agents">SEO data for AI agents</a><a href="/tools/dataforseo">DataForSEO</a><a href="/tools/scrapecreators">ScrapeCreators</a><a href="#seo-data">Ways to get SEO data</a></p>
+  </section>
+
+  <section class="chapter" id="ch4" data-ch="4">
+    <div class="ch-k">Step 4 · Competitors <span class="badge run">Run 27 Nov · $0.10</span></div>
+    <h3 class="ct">How do I find what competitors rank for and I do not?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You cannot name your search competitors. They are often not the companies you sell against.</span></div>
+    <p><b>You have.</b> <code>serps.json</code> from step 3.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p4" data-ev="seo_copy_prompt" data-q="4">copy</button></div><pre id="p4">Read site.md and serps.json. Name the five sites that appear most often in the top ten, leaving out Google, Meta, YouTube, Reddit, LinkedIn and Wikipedia. For the top three, using treg, get the keywords each ranks for in Google US, positions 1 to 20. Keep the ones about my topic where my site is not in serps.json or striking.csv. Save gaps.csv: keyword, volume, who ranks, their page. Then mark the ten I could honestly write about, given site.md. Cap $0.50.</pre></div>
+    <p><b>You get.</b> <code>gaps.csv</code>. Ours had 146 keywords from three sites, with ten marked, in three minutes, for $0.10.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>Site</th><th>What it is</th><th>Keywords kept</th></tr></thead><tbody><tr><td>Site A</td><td data-label="What it is">A tool built on this exact topic</td><td class="m" data-label="Keywords kept">128</td></tr><tr><td>Site B</td><td data-label="What it is">A social platform ranking for its own name</td><td class="m" data-label="Keywords kept">23</td></tr><tr><td>Site C</td><td data-label="What it is">An ecommerce platform&rsquo;s blog</td><td class="m" data-label="Keywords kept">21</td></tr></tbody></table></div><div class="vcap">27 Nov 2026. 172 rows, 146 different keywords. Only Site A is a competitor in the usual sense.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Who the three are. A platform that ranks for its own brand is not a gap you can close. Swap it for the next site on the list.</li>
+      <li>The same keyword can show two volumes. Ours showed 74,000 in one file and 90,500 in the other, from two endpoints of one provider. Both are estimates.</li>
+      <li>&ldquo;Could honestly write about&rdquo; is the filter that matters. Ten is plenty.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Step 6 picks one of the ten.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>The keywords a domain ranks for, with position and volume.</div><div><b>You decide</b>Which gaps are yours. A keyword you rank for and cannot serve brings visitors who leave.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/use-cases/keywords-a-domain-ranks-for">Keywords a domain ranks for</a><a href="/use-cases/backlink-profile-of-a-domain">Backlink profile of a domain</a><a href="/tools/serpstat">Serpstat</a><a href="/tools/seranking">SE Ranking</a><a href="/tools/semrush">Semrush on your own key</a></p>
+  </section>
+
+  <section class="chapter" id="ch5" data-ch="5">
+    <div class="ch-k">Step 5 · AI answers <span class="badge run">Run 27 Nov · $0.08</span></div>
+    <h3 class="ct">How do I check what ChatGPT says when buyers ask?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You are told to get cited by AI. Nobody can tell you where you stand today.</span></div>
+    <p><b>You have.</b> <code>site.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p5" data-ev="seo_copy_prompt" data-q="5">copy</button></div><pre id="p5">Read site.md. Write 10 questions a buyer of what I sell would ask ChatGPT. None may name my brand. Using treg, ask each one to ChatGPT three times, US, with web search. Save ai-answers.md: for each question, the brands named, the pages cited, and in how many of the three runs my brand was named. Then list the ten pages cited most across all questions. Cap $1.</pre></div>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">then</span><button data-copy="#p5-0" data-ev="seo_copy_prompt" data-q="5">copy</button></div><pre id="p5-0">Read site.md and ai-answers.md. Using treg, ask ChatGPT three times, US, with web search: what is my brand and who is it for? Use the brand and site in site.md. Add a section to ai-answers.md: what it said, anything wrong or out of date compared with site.md, and the page each wrong fact came from. Cap $0.05.</pre></div>
+    <p><b>You get.</b> <code>ai-answers.md</code>. Ours held 30 answers, in 13 minutes, for $0.08. The brand check added three more for under a cent.</p>
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>Questions</span><span class="bar"><i style="--w:33%"></i></span><span class="n">10</span></div><div class="frow"><span>Answers (three runs each)</span><span class="bar"><i style="--w:100%"></i></span><span class="n">30</span></div><div class="frow red"><span>Answers that named us</span><span class="bar"><i style="--w:1%"></i></span><span class="n">0</span></div></div><div class="vcap">27 Nov 2026. One question described our product almost word for word, and ChatGPT named three other companies. The page cited most, in 9 of 30 answers, was a &ldquo;best APIs&rdquo; list on a competitor&rsquo;s blog.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Three runs, not one. The same question names different brands each time. Count runs, not a single answer.</li>
+      <li>Read the questions before you trust the result. If they sound like your homepage, rewrite them.</li>
+      <li>The cited pages are your to-do list. Most of ours were comparison lists on other sites.</li>
+      <li>This is ChatGPT only. Engines disagree with each other. Google shows its own AI numbers in Search Console, by page and with no queries.</li>
+      <li>One screenshot of one answer proves nothing, yours or anyone else&rsquo;s. Ask for the before, and for three runs.</li>
+      <li>Telling the chatbot it is wrong changes nothing for the next person. Fix the page it read.</li>
+    </ol>
+    <p><b>The brand check.</b> Asked by name, ChatGPT knew us in all three runs and described us the same way each time. Asked without the name, it never brought us up. One figure was out of date, and it came from another site&rsquo;s article about us. A second figure looked wrong and was not: our own <code>site.md</code> was the stale one.</p><p><b>What moves it.</b> No AI company publishes formatting advice for being cited; their pages cover crawler access only. Google says AI search is still search. Practitioners who report progress say it came from other sites: comparison pages, directories and review listings that name you. Check the answer again after each change, or you will never know.</p>
+    <div class="rule"><b>Next</b>Keep the ten questions. You ask the same ten again in step 11.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Asks the live ChatGPT with web search and returns the answer and its citations, about $0.003 an answer.</div><div><b>You decide</b>The questions. They should be what a buyer asks, in a buyer&rsquo;s words.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/use-cases/how-ai-answers-mention-your-brand">How AI answers mention your brand</a><a href="/aeo">The AEO workflow</a><a href="/catalog/ai-search">AI search endpoints and prices</a><a href="/tools/cloro">cloro</a></p>
+  </section>
+
+  <!-- ============================== II · MAKE ============================== -->
+  <section class="chapter" id="ch6" data-ch="6">
+    <div class="ch-k">Step 6 · Brief <span class="badge run">Run 27 Nov · $0.01</span></div>
+    <h3 class="ct">How do I write a content brief from the live search results?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You ask for an article and get the same article as everyone else.</span></div>
+    <p><b>You have.</b> <code>keywords.csv</code> and <code>gaps.csv</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p6" data-ev="seo_copy_prompt" data-q="6">copy</button></div><pre id="p6">Read site.md, keywords.csv and gaps.csv. Pick one keyword group to write a page for and say why in two lines. Using treg, read the top five Google results for its main keyword. Write brief.md: who searches this and what they want; what every top page covers; what none of them covers; a title; the headings; and the facts only I can supply, as questions to me. Then stop.</pre></div>
+    <p><b>You get.</b> <code>brief.md</code>. Ours took three minutes and about half a cent, and ended with 13 questions for us.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><tbody><tr><td><b>Keyword picked</b></td><td>&ldquo;meta ad library api&rdquo;, 320 searches a month, difficulty 30</td></tr><tr><td><b>Why</b></td><td>It asks for what we sell, and the site ranking tenth does it with a home page</td></tr><tr><td><b>Top five read</b></td><td>The platform&rsquo;s own documentation, two product pages, a forum thread, the platform&rsquo;s search page</td></tr><tr><td><b>What none covers</b></td><td>The cost of one real job, and an agent doing the work</td></tr><tr><td><b>Questions to us</b></td><td>13, such as: one real run with the date, the count and the cost</td></tr></tbody></table></div><div class="vcap">27 Nov 2026. Claude chose the 320-a-month keyword over the 90,500 one, and said why.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>The pick. Small and exact beats large and vague. Change it if you disagree.</li>
+      <li>What was read only in part. Ours said a forum thread came back without its comments.</li>
+      <li>The ranking can differ by provider. Two providers gave different top fives; the brief says which it used.</li>
+      <li>Answer the questions yourself. They are the part no other page has.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Write your answers down. Step 7 needs them.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Reads a web page for a fraction of a cent.</div><div><b>You decide</b>The keyword, and what you have that the top five do not. The easiest is a fact only you hold: your price or terms, set beside the usual alternative, with the arithmetic shown.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/use-cases/google-results-for-a-keyword">Google results for a keyword</a><a href="/web-access">Free web access for agents</a><a href="/catalog/web">Web reading endpoints</a></p>
+  </section>
+
+  <section class="chapter" id="ch7" data-ch="7">
+    <div class="ch-k">Step 7 · Draft <span class="badge run">Run 27 Nov · $0</span></div>
+    <h3 class="ct">How do I draft a page without invented facts?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">The draft reads well and you cannot tell which sentences are true.</span></div>
+    <p><b>You have.</b> <code>brief.md</code> and your answers to its questions.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p7" data-ev="seo_copy_prompt" data-q="7">copy</button></div><pre id="p7">Read brief.md. My answers: [your answers to the brief's questions, in plain sentences]. Anything else: I do not know. Write draft.md from brief.md. Use only facts in site.md and my answers. Where you need a fact you do not have, write [NEED: ...] and do not guess. Answer the search in the first paragraph. Then list every sentence that contains a number, for me to check.</pre></div>
+    <p><b>You get.</b> <code>draft.md</code>, with a marker wherever a fact is missing, and a list of every sentence with a number. Ours took a minute and a half.</p>
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>Facts we gave</span><span class="bar"><i style="--w:29%"></i></span><span class="n">5</span></div><div class="frow red"><span>[NEED] markers in the draft</span><span class="bar"><i style="--w:100%"></i></span><span class="n">17</span></div><div class="frow"><span>Sentences with a number, listed for checking</span><span class="bar"><i style="--w:100%"></i></span><span class="n">17</span></div></div><div class="vcap">27 Nov 2026. Claude also told us which sentences came from the brief and not from us, and asked whether to keep them.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Every [NEED]. Fill it from what you know or delete the sentence. Do not let Claude fill it.</li>
+      <li>Every number, against its source. Google calls this check critical before you publish, and includes the title and description.</li>
+      <li>Does the first paragraph answer the search? If it does, leave the rest plain. No block of questions added for its own sake.</li>
+      <li>Would you put your name on it? Then do: add who wrote it and why they know the subject. Google&rsquo;s guidance names author and About pages as how it tells who is behind a page.</li>
+      <li>A question block only for real questions the page has not answered, taken from your Search Console queries. No special markup is needed.</li>
+    </ol>
+    <p><b>How many pages.</b> One at a time. Google&rsquo;s spam policy is about many pages made to rank and not to help, however they are made. Nobody we read could name a safe number, and people who published in bulk report pages dropping out of the index.</p>
+    <div class="rule"><b>Next</b>Publish it the way you publish anything: your CMS, your review. Then step 9 links to it.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing here. This step uses your own files.</div><div><b>You decide</b>Every claim. Your experience is the only part of the page a model could not have written.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/gtm-engineering">The GTM engineering playbook</a><a href="/ai-ads">The AI ads playbook</a></p>
+  </section>
+
+  <section class="chapter" id="ch8" data-ch="8">
+    <div class="ch-k">Step 8 · Refresh <span class="badge run">Run 27 Nov · under $0.01</span></div>
+    <h3 class="ct">Which pages should I refresh, and how?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">A page that used to bring clicks is fading, and you find out months later.</span></div>
+    <p><b>You have.</b> Search Console connected, and at least six months of data.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p8" data-ev="seo_copy_prompt" data-q="8">copy</button></div><pre id="p8">Read site.md. Using treg, compare Search Console clicks by page for the last 3 months with the 3 months before. List the ten pages whose clicks fell most, with the queries that fell. For the first one, fetch the page as served and read the top three Google results for its main query. Write refresh.md: what is out of date, what to add, a new title. Add only; remove nothing. Do not edit the site.</pre></div>
+    <p><b>You get.</b> <code>refresh.md</code>: ten pages that lost clicks, and a plan for the first. Ours took three and a half minutes. The figures are our own, so we print none.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>What happened</th><th>What Claude did</th></tr></thead><tbody><tr><td>Our site had almost no data in the earlier 3 months</td><td data-label="Claude">Said the comparison was empty, split the last 3 months in half, and labelled the result as that</td></tr><tr><td>The top page fell after a launch week</td><td data-label="Claude">Said most of the fall was the spike ending, not a ranking loss</td></tr><tr><td>Two pages fell to zero impressions</td><td data-label="Claude">Said it looked like changed addresses, not lost rankings</td></tr><tr><td>The plan for the first page</td><td data-label="Claude">What is out of date, each item checked against the pages now ranking</td></tr></tbody></table></div><div class="vcap">27 Nov 2026, our own site. The useful output was the reasons, not the list.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Why it fell, before you rewrite. A spike ending, a holiday, a changed address or lost links are not fixed by new words.</li>
+      <li>Add only. The worst story we read was an agent that replaced three live articles with stubs and reported success.</li>
+      <li>The dates. Compare the fall with Google&rsquo;s published list of ranking updates before you rewrite anything.</li>
+      <li>A page that still ranks: leave it alone.</li>
+      <li>No decay threshold is standard. &ldquo;Fell most in clicks&rdquo; is our choice.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Make the edits yourself. Write the date and the page in <code>log.md</code>.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Reads Search Console on your own account, free, and the pages that rank now.</div><div><b>You decide</b>Whether the page is worth saving. Some should be left to fade.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/use-cases/search-console-queries">Search Console queries and clicks</a><a href="/use-cases/google-results-for-a-keyword">Google results for a keyword</a></p>
+  </section>
+
+  <section class="chapter" id="ch9" data-ch="9">
+    <div class="ch-k">Step 9 · Links <span class="badge run">Run 27 Nov · $0</span></div>
+    <h3 class="ct">How do I add internal links with Claude Code?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">New pages sit alone. Nothing on your site points to them.</span></div>
+    <p><b>You have.</b> <code>striking.csv</code>, <code>draft.md</code> and a sitemap.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p9" data-ev="seo_copy_prompt" data-q="9">copy</button></div><pre id="p9">Read site.md, striking.csv and draft.md. Read my sitemap. For the draft and for the top five pages in striking.csv, suggest three internal links each: the page to link from, the sentence to add there, and the anchor text. Use only pages that are in the sitemap, and fetch each one to confirm it loads. Save links.md. Change nothing.</pre></div>
+    <p><b>You get.</b> <code>links.md</code>. Ours had 18 suggestions, each from a page that loads and does not link there yet, in four minutes.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>Found on the way</th><th>Why it matters</th></tr></thead><tbody><tr><td>Three live pages already aim at the draft&rsquo;s keyword</td><td data-label="Why">Decide which one should rank before you add a fourth</td></tr><tr><td>One live page says the opposite of the draft</td><td data-label="Why">Fix one of them</td></tr><tr><td>A number in <code>site.md</code> differs from the live site</td><td data-label="Why">The draft would have published the old one</td></tr><tr><td>Most impressions on one page are people looking for another company</td><td data-label="Why">No link will turn those into clicks</td></tr></tbody></table></div><div class="vcap">27 Nov 2026, our own site. Reading every page it wanted to link from is what surfaced these.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Each sentence reads naturally where it would sit. If not, skip that link.</li>
+      <li>Pages that already target the same keyword. Two of your own pages competing help neither.</li>
+      <li>Template pages. A sentence added to one may have to go into the template.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Add the links yourself. Then step 10.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing here. Claude Code reads your sitemap and pages itself.</div><div><b>You decide</b>Which links to add. A few that help a reader, not a link in every paragraph.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/web-access">Free web access for agents</a><a href="/workflows">More workflows</a></p>
+  </section>
+
+  <!-- ============================== III · RUN ============================== -->
+  <section class="chapter" id="ch10" data-ch="10">
+    <div class="ch-k">Step 10 · Publish <span class="badge run">Run 30 Nov · $0</span></div>
+    <h3 class="ct">How do I publish safely and check that Google indexed it?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You are afraid an agent will change the live site, or the new page never shows up in Google.</span></div>
+    <p><b>You have.</b> A page you have published yourself, and <code>draft.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p10" data-ev="seo_copy_prompt" data-q="10">copy</button></div><pre id="p10">Using treg, inspect [the new page address] in Search Console. Is it indexed? If not, give Google's reason. Check that the page is in my sitemap and that the pages in links.md now link to it. Fetch the live page and confirm that the title and the first paragraph match draft.md. List any placeholder text, example.com links or buttons that go nowhere. Change nothing.</pre></div>
+    <p><b>You get.</b> A yes or no on indexing, with Google&rsquo;s reason, and a check that what is live is what you approved. Ours took two minutes, on a page we had published eleven days before.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>Check</th><th>What came back</th></tr></thead><tbody><tr><td>Indexed</td><td data-label="Result">Yes, crawled the day before</td></tr><tr><td>In the sitemap</td><td data-label="Result">Yes, once</td></tr><tr><td>Linked from the three pages in links.md</td><td data-label="Result">None of the three. Google found the page through the sitemap and two outside links, none of ours</td></tr><tr><td>Title and first paragraph match draft.md</td><td data-label="Result">Yes, word for word</td></tr><tr><td>Placeholders, example.com, dead buttons</td><td data-label="Result">None. One outside link returned an error; Claude said to open it by hand</td></tr></tbody></table></div><div class="vcap">30 Nov 2026, a page on our own site. Indexed is not finished: the links we had planned were never added.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Ask Claude to check the served page, not its own report of what it did.</li>
+      <li>Not indexed after a few days is normal. A sitemap does not make Google index a page.</li>
+      <li>To ask Google to look, use Request indexing in Search Console, by hand. Google&rsquo;s Indexing API is only for job postings and livestreams.</li>
+      <li>IndexNow tells Bing and others about a new page. Google does not take part.</li>
+      <li>Before you publish, search the page&rsquo;s keyword signed out and save what Google&rsquo;s AI answer says and links to, with the date. Do the same a week after. Without the first one you cannot say anything changed.</li>
+    </ol>
+    <p><b>Who publishes.</b> You do. Let the agent read anything and write only files. If you let it edit the site, have it open a change for you to review, and never let it merge its own work.</p>
+    <div class="rule"><b>Next</b>Write the page and the date in <code>log.md</code>.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Checks a page&rsquo;s index status in Search Console on your own account, free.</div><div><b>You decide</b>When it goes live, and what the agent may touch.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/use-cases/is-this-page-indexed-and-why-not">Is this page indexed, and why not</a><a href="/agents/claude-code">treg.to in Claude Code</a></p>
+  </section>
+
+  <section class="chapter" id="ch11" data-ch="11">
+    <div class="ch-k">Step 11 · Weekly <span class="badge run">Run 30 Nov · $0</span></div>
+    <h3 class="ct">What should I do every week?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">You change ten things at once, then cannot say which one worked.</span></div>
+    <p><b>You have.</b> <code>baseline.md</code>, <code>ai-answers.md</code> and <code>log.md</code>.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p11" data-ev="seo_copy_prompt" data-q="11">copy</button></div><pre id="p11">Read log.md. For each change older than 28 days, using treg, compare Search Console clicks and position for that page in the 28 days before and after. Write one line each: better, worse or no change. Then pull striking.csv again and name the one page to work on this week. Once a month, ask the ten questions in ai-answers.md again and show what changed.</pre></div>
+    <p><b>You get.</b> One line per past change, and one page to work on. Ours took three minutes, over six changes from October.</p>
+    <div class="viz seen-target"><div class="tw"><table class="data"><thead><tr><th>Change in log.md</th><th>Verdict</th></tr></thead><tbody><tr><td>Corrected examples on a launch page</td><td data-label="Verdict">Worse, but the launch spike was already ending. Not the edit</td></tr><tr><td>Rewrote a page&rsquo;s opening</td><td data-label="Verdict">No change, while the whole site grew. So it fell behind</td></tr><tr><td>Removed a row from a comparison</td><td data-label="Verdict">Better</td></tr><tr><td>Three new pages</td><td data-label="Verdict">No before to compare. First 28 days recorded instead</td></tr><tr><td>This week</td><td data-label="Verdict">The launch page: a how-to query where it sits low on page one</td></tr></tbody></table></div><div class="vcap">30 Nov 2026, our own site. Claude skipped the monthly ChatGPT questions: step 5 had asked them three days before.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>28 days is our choice. Practitioners wait from one week to two months, and during a Google update the numbers move on their own.</li>
+      <li>One change a week on one page. Then the log means something.</li>
+      <li>A verdict against the whole site, not only the page. Ours: a page that held steady while the site grew had lost ground.</li>
+      <li>New pages have no before. Note their first 28 days and compare the next 28.</li>
+      <li>Sales and signups per landing page, not impressions. Impressions at position 60 are not progress, and Google&rsquo;s own advice for AI search is to measure what visitors do.</li>
+      <li>Ask new customers how they found you, with &ldquo;an AI assistant&rdquo; as one of the answers. No report shows it.</li>
+      <li>If nothing moves after the page work is done, the gap is reputation: other sites that mention you. Step 12 is where that starts.</li>
+    </ol>
+    <div class="rule"><b>Next</b>Back to step 6 or step 8 with this week&rsquo;s page. Once a month, step 12.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>The same free Search Console calls as step 1, and the same ChatGPT check as step 5. treg.to does not schedule; you or your agent start it.</div><div><b>You decide</b>What counts as better. Decide before you look.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="#ch1">Step 1: the baseline</a><a href="#ch5">Step 5: AI answers</a><a href="/pricing">Pricing</a></p>
+  </section>
+
+  <section class="chapter" id="ch12" data-ch="12">
+    <div class="ch-k">Step 12 · Mentions <span class="badge run">Run 30 Nov · $0</span></div>
+    <h3 class="ct">How do I get other sites to mention me?</h3>
+    <div class="symptom"><span class="ic">Symptom</span><span class="bd">The site is clean, the pages are written, and traffic still does not move.</span></div>
+    <p><b>You have.</b> <code>ai-answers.md</code> from step 5.</p>
+    <div class="runit"><div class="rh"><span><img src="/media/people-search/claude-code.png" alt="">type this</span><button data-copy="#p12" data-ev="seo_copy_prompt" data-q="12">copy</button></div><pre id="p12">Read site.md and ai-answers.md. Take the ten pages cited most. Fetch each one. For each say: what kind of page it is, who runs it, whether it names my brand, and how a company gets added (a form, an editor's address, or not possible). Save mentions.md. Then draft a short pitch for the three I could most honestly ask, using only facts in site.md, with [NEED: ...] where a fact is missing. Use my brand name or site address as the link text, never a keyword. Send nothing.</pre></div>
+    <p><b>You get.</b> <code>mentions.md</code>: the ten pages ChatGPT leans on, how to get onto each, and three draft pitches. Ours took three minutes.</p>
+    <div class="viz seen-target"><div class="funnel"><div class="frow"><span>Pages ChatGPT cited most</span><span class="bar"><i style="--w:100%"></i></span><span class="n">10</span></div><div class="frow red"><span>That name us today</span><span class="bar"><i style="--w:1%"></i></span><span class="n">0</span></div><div class="frow"><span>Lists that name outside companies and give an address</span><span class="bar"><i style="--w:30%"></i></span><span class="n">3</span></div><div class="frow"><span>Lists with no way in</span><span class="bar"><i style="--w:20%"></i></span><span class="n">2</span></div><div class="frow"><span>Product or marketplace pages</span><span class="bar"><i style="--w:40%"></i></span><span class="n">4</span></div><div class="frow"><span>Would not load</span><span class="bar"><i style="--w:10%"></i></span><span class="n">1</span></div></div><div class="vcap">30 Nov 2026. Every page that loaded belongs to a company selling the same thing, and each puts its own product first. Claude said so, and said a no is likely.</div></div>
+    <p style="margin-bottom:4px"><b>Check.</b></p>
+    <ol class="play">
+      <li>Who runs each list. Ours were all competitors&rsquo; own blogs. Look for independent lists, directories and review sites too.</li>
+      <li>Every [NEED]. Ours wanted the sender&rsquo;s name, a price and a page to link to. A pitch with a guessed fact is worse than none.</li>
+      <li>The link text is your name or your address. Google lists keyword links in articles and press releases sent to other sites as link spam.</li>
+      <li>Never pay for a mention or ask friends to post one. Google&rsquo;s spam policy names both paid links and attempts to manipulate AI answers.</li>
+      <li>Measure it. Ask step 5&rsquo;s ten questions before you send, and again a month later.</li>
+    </ol>
+    <p><b>Other honest routes.</b> Answer journalists and podcast hosts who ask for sources in your field. Publish one number from your own customers that others can quote. Add an About page that says who you are; step 2 showed we had none. A press release is a document for journalists. Nobody has shown that it teaches an AI anything.</p>
+    <div class="rule"><b>Next</b>Send the three yourself. Write the date in <code>log.md</code>.</div>
+    <div class="fit-line"><div class="yes"><b>treg does</b>Nothing new here. It uses step 5&rsquo;s answers; Claude Code reads the pages itself.</div><div><b>You decide</b>Who you ask and what you say. One honest pitch a week, not fifty templates.</div></div>
+      <p class="deeper"><b>Go deeper</b><a href="/aeo">The AEO workflow</a><a href="/use-cases/how-ai-answers-mention-your-brand">How AI answers mention your brand</a><a href="/use-cases/backlink-profile-of-a-domain">Backlink profile of a domain</a></p>
+  </section>
+
+  <!-- ============================== APPENDICES ============================== -->
+  <section class="chapter" id="seo-data" data-ch="A">
+    <div class="ch-k">Appendix A</div>
+    <h3 class="ct">Ways to get SEO data into Claude</h3>
+    <p>Read on 27 Nov 2026 from each provider&rsquo;s own pages. We ran the first and last rows ourselves. Prices change; check before you choose.</p>
+    <div class="tw"><table class="data"><thead><tr><th>Way</th><th>What you get</th><th>Cost</th><th>The catch</th></tr></thead><tbody>
+      <tr><td>Google Search Console</td><td data-label="What you get">Your own queries, pages, clicks and index status</td><td data-label="Cost">Free</td><td data-label="The catch">Your site only. Nothing about anyone else</td></tr>
+      <tr><td>Search Console&rsquo;s AI report</td><td data-label="What you get">Impressions in AI Overviews and AI Mode, by page</td><td data-label="Cost">Free</td><td data-label="The catch">No queries, no clicks. Read it in the browser</td></tr>
+      <tr><td>Ahrefs&rsquo; hosted connector</td><td data-label="What you get">Rankings, keywords and backlinks for any site</td><td data-label="Cost">A paid plan, Lite or higher</td><td data-label="The catch">Each call spends API units</td></tr>
+      <tr><td>Semrush&rsquo;s hosted connector</td><td data-label="What you get">Keywords, rankings and competitors</td><td data-label="Cost">Plans that include 50,000 API units</td><td data-label="The catch">Units refresh on renewal</td></tr>
+      <tr><td>DataForSEO directly</td><td data-label="What you get">Keywords, results, rankings and backlinks</td><td data-label="Cost">Pay as you go, $50 minimum top-up</td><td data-label="The catch">Its Google result links came back as redirects in our run</td></tr>
+      <tr><td>treg.to</td><td data-label="What you get">Search Console on your own account, plus keyword, results, ranking, backlink and AI answer data from several providers</td><td data-label="Cost">Search Console free. Our steps 1 to 9 cost $0.42</td><td data-label="The catch">Pay per call. No dashboard</td></tr>
+    </tbody></table></div>
+    <p>Your own site only: Search Console, and nothing else is needed. Already paying for Ahrefs or Semrush: use their connector. No subscription and a few jobs a week: pay per call.</p>
+    <div class="rule"><b>The rule</b>Search Console first. Pay only for data about sites that are not yours.</div>
+  </section>
+
+  <section class="chapter" id="skills" data-ch="B">
+    <div class="ch-k">Appendix B</div>
+    <h3 class="ct">Claude Code skills and connectors for SEO, and what each needs from you</h3>
+    <p>We read these repositories on 27 Nov 2026. We have not run them end to end. Star counts are from that day.</p>
+    <div class="tw"><table class="data"><thead><tr><th>Repository</th><th>Stars</th><th>What it does</th><th>What you bring</th></tr></thead><tbody>
+      <tr><td><a href="https://github.com/coreyhaines31/marketingskills" rel="noopener">coreyhaines31/marketingskills</a></td><td class="m" data-label="Stars">62.9k</td><td data-label="What it does">Nine SEO skills: audit, AI SEO, schema, site structure, content plan</td><td data-label="What you bring">Nothing for the skills. Your own keys for live data</td></tr>
+      <tr><td><a href="https://github.com/AgriciDaniel/claude-seo" rel="noopener">AgriciDaniel/claude-seo</a></td><td class="m" data-label="Stars">32.7k</td><td data-label="What it does">An audit with 28 sub-skills. Reports only, apart from index submissions</td><td data-label="What you bring">Nothing required. Optional Google, DataForSEO and other keys</td></tr>
+      <tr><td><a href="https://github.com/every-app/open-seo" rel="noopener">every-app/open-seo</a></td><td class="m" data-label="Stars">29.0k</td><td data-label="What it does">An open-source SEO app with its own connector</td><td data-label="What you bring">A data account, or its hosted plan</td></tr>
+      <tr><td><a href="https://github.com/zubair-trabzada/geo-seo-claude" rel="noopener">zubair-trabzada/geo-seo-claude</a></td><td class="m" data-label="Stars">11.9k</td><td data-label="What it does">An AI-search audit with scores. It has no ranking or volume data</td><td data-label="What you bring">Nothing</td></tr>
+      <tr><td><a href="https://github.com/TheCraigHewitt/seomachine" rel="noopener">TheCraigHewitt/seomachine</a></td><td class="m" data-label="Stars">7.6k</td><td data-label="What it does">Long articles written into WordPress as drafts</td><td data-label="What you bring">Search Console and Analytics keys, a DataForSEO login, a WordPress password</td></tr>
+      <tr><td><a href="https://github.com/AminForou/mcp-gsc" rel="noopener">AminForou/mcp-gsc</a></td><td class="m" data-label="Stars">2.3k</td><td data-label="What it does">A community Search Console connector, 21 tools</td><td data-label="What you bring">Your own Google Cloud OAuth client</td></tr>
+      <tr><td><a href="https://github.com/Illyism/seo-skills" rel="noopener">Illyism/seo-skills</a></td><td class="m" data-label="Stars">2.2k</td><td data-label="What it does">30 skills. Several edit your code and open or merge changes</td><td data-label="What you bring">Most need nothing. Some need Ahrefs or DataForSEO</td></tr>
+    </tbody></table></div>
+    <p>What to check before you install one: which data it needs from you, and whether it only reports or also changes your site. Several score things Google says it ignores, such as <code>llms.txt</code>. Google has published no official Search Console connector; the ones here are community projects.</p>
+  </section>
+
+  <section class="chapter" id="runs" data-ch="C">
+    <div class="ch-k">Appendix C</div>
+    <h3 class="ct">Every run behind this playbook</h3>
+    <div class="tw"><table class="data"><thead><tr><th>Run</th><th>Date</th><th>What came back</th><th>Metered on treg.to</th></tr></thead><tbody>
+      <tr><td>Steps 1 to 9, each printed prompt typed as written, in order, in one empty folder (9 prompts, 40 minutes)</td><td class="m" data-label="Date">27 Nov</td><td data-label="What came back">baseline.md, striking.csv, audit.md, a 292-keyword file, gaps.csv, 30 ChatGPT answers, brief.md, draft.md, refresh.md, links.md</td><td class="m" data-label="Metered">$0.42</td></tr>
+      <tr><td>Steps 10 and 11, in a new folder: a page published 19 Nov, three planned links, and seven real changes from our log</td><td class="m" data-label="Date">30 Nov</td><td data-label="What came back">Index, sitemap, link and match checks; a verdict per change and one page for the week</td><td class="m" data-label="Metered">$0</td></tr>
+      <tr><td>Three more prompts in the same folder: four extra audit checks, the brand check, and step 12</td><td class="m" data-label="Date">30 Nov</td><td data-label="What came back">Extra checks in audit.md, three brand answers, mentions.md with three draft pitches</td><td class="m" data-label="Metered">$0.01</td></tr>
+      <tr><td>One open-source skill&rsquo;s keyword grouping, on 12 keywords, on two providers</td><td class="m" data-label="Date">26 Nov</td><td data-label="What came back">On the first provider the result links were redirects and nothing grouped. On the second, 11 groups</td><td class="m" data-label="Metered">$0.03</td></tr>
+    </tbody></table></div>
+    <p>Step 12&rsquo;s pitches were drafted and not sent. Claude Code&rsquo;s own usage is not in these figures.</p>
+  </section>
+
+  <section class="chapter" id="glossary" data-ch="D">
+    <div class="ch-k">Appendix D</div>
+    <h3 class="ct">Glossary and questions</h3>
+    <div class="tw"><table class="data"><tbody>
+      <tr><td><b>Search Console</b></td><td>Google&rsquo;s free report of the searches and pages that bring people to your site (step 1).</td></tr>
+      <tr><td><b>Impression</b></td><td>One time your page was shown in a result. Not a visit.</td></tr>
+      <tr><td><b>Position</b></td><td>Where your page sits in the results, averaged. 1 is the top.</td></tr>
+      <tr><td><b>Striking distance</b></td><td>Queries where you already rank just off the top, positions 5 to 20 here (step 1).</td></tr>
+      <tr><td><b>Indexed</b></td><td>Google has stored the page and can show it (steps 2 and 10).</td></tr>
+      <tr><td><b>Search bot</b></td><td>The crawler that decides whether an AI assistant can cite you: OAI-SearchBot, Claude-SearchBot, PerplexityBot (step 2).</td></tr>
+      <tr><td><b>Difficulty</b></td><td>A provider&rsquo;s estimate, 0 to 100, of how hard a keyword is to rank for. Each provider has its own (step 3).</td></tr>
+      <tr><td><b>Brief</b></td><td>One page that says who searches, what the top pages cover, what they miss, and what only you can add (step 6).</td></tr>
+      <tr><td><b>AEO, GEO</b></td><td>Names for being named in AI answers. Google says it is still search (step 5).</td></tr>
+      <tr><td><b>Internal link</b></td><td>A link from one of your pages to another (step 9).</td></tr>
+    </tbody></table></div>
+    <div class="faq" id="faq">
+      <details data-ev="seo_faq" data-q="1"><summary>Can Claude Code do keyword research on its own?</summary><div class="body"><p>No. The model has no search data of its own, so any volume or difficulty it gives without a data source is invented. Connect one: Search Console for your own site, and a keyword data provider for everything else. In our run the volumes came from DataForSEO through treg.to, and the prompt says never estimate a number.</p></div></details>
+      <details data-ev="seo_faq" data-q="2"><summary>Will Google penalise AI-written content?</summary><div class="body"><p>Google's guidance does not ban AI content. Its spam policy is about scale without value: many pages made to rank and not to help. The same guidance calls a manual fact check of AI content critical before publishing, and that covers titles, descriptions and structured data too. So write few pages, from your own facts, and check every one.</p></div></details>
+      <details data-ev="seo_faq" data-q="3"><summary>Do I need llms.txt or special schema to appear in AI answers?</summary><div class="body"><p>Not for Google. Google's own page says Search ignores llms.txt, that no special schema is needed for AI features, and that there is no need to break content into small pieces. To be cited by ChatGPT, Claude or Perplexity, their search crawlers must be allowed in robots.txt. Their documentation gives no formatting advice beyond access.</p></div></details>
+      <details data-ev="seo_faq" data-q="4"><summary>How long until SEO changes show results?</summary><div class="body"><p>There is no rule. Practitioners we read wait days to two weeks for technical fixes, one to three weeks for titles, four to eight weeks for content, and longer for links. This playbook logs every change with a date and reads the result after 28 days. That number is our choice, not Google's.</p></div></details>
+      <details data-ev="seo_faq" data-q="5"><summary>How much does it cost to run this playbook?</summary><div class="body"><p>In our 27 Nov 2026 run steps 1 to 9 cost $0.42 on treg.to: keyword data $0.23, competitor rankings $0.10, 30 ChatGPT answers $0.08 and page reads about a cent. The brand check and step 12, run on 30 Nov, added under a cent. Search Console calls are free because they run on your own Google account. Claude Code's own usage is separate.</p></div></details>
+      <details data-ev="seo_faq" data-q="6"><summary>Can an agent get my site to rank?</summary><div class="body"><p>It cannot promise that, and neither can this playbook. An agent can show what you rank for, fix what is on the page and draft what is missing. It cannot create demand or the reputation that comes from other sites mentioning you. The most common complaint we read was a technically clean site whose traffic did not move. Step 12 is a first, honest action on that.</p></div></details>
+    </div>
+  </section>
+  </main>
+</div>
+
+<section class="cta-final">
+  <h2>Run step 1<br><span class="hl2">in your agent today.</span></h2>
+  <p style="text-align:center;color:var(--muted);max-width:56ch;margin:0 auto 30px;font-size:17px;text-wrap:balance">One key for {ENDPOINTS} tools across {PROVIDERS} providers. $1.00 of free credit once per new verified account, which covers every step as we ran it.</p>
+  <div class="cmd"><span class="ps">›</span><span class="cline" id="setup">set up treg &mdash; https://treg.to/llms.txt</span><button data-copy="#setup" data-ev="seo_copy_setup">copy</button></div>
+  <div class="ctas" style="margin-top:22px"><a class="pill dark" href="/app?ref=ai-seo" data-ev="seo_cta_primary">Set up treg</a><a class="pill" href="/ai-seo.md" data-ev="seo_cta_md">Read as Markdown</a></div>
+</section>
+
+<footer class="bigfoot">
+  <div class="bigfoot-in">
+    <div class="bf-brand">
+      <span class="bfb"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg> treg</span>
+      <div class="note">100% open source</div>
+    </div>
+    <nav class="bf-cols" aria-label="Site">
+      <div class="bf-col"><div class="lab">Explore</div>
+        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/agents/claude-code">Agents</a><a href="/ai-ads">AI ads playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/blog">Blog</a></div>
+      <div class="bf-col"><div class="lab">Playbooks</div>
+        <!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><!--hosted--><a href="/ai-ads">AI ads</a><!--/hosted--><a href="/ugc">UGC videos</a><a href="/rea-growth">REA for growth</a><a href="/people-search">People search</a><a href="/leads-signals">Buyer signals</a><a href="/use-cases/lead-enrichment-for-ai-agents">Lead enrichment</a><a href="/use-cases/company-research-for-ai-agents">Company research</a></div>
+      <div class="bf-col"><div class="lab">Build</div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div class="bf-col"><div class="lab">Company</div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+      <!--hosted--><div class="bf-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
+    </nav>
+  </div>
+  <div class="bf-tag">© 2026 treg · OpenRouter for agent tools</div>
+</footer>
+
+
+<script>
+(function () {
+  'use strict';
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---- value events: queued until sitetrack.js has initialised PostHog, then flushed ---- */
+  window.tregEvents = window.tregEvents || [];
+  var pending = [];
+  function flush() {
+    if (!(window.posthog && window.posthog.capture)) return false;
+    while (pending.length) { var e = pending.shift(); window.posthog.capture(e[0], e[1]); }
+    return true;
+  }
+  var tries = 0, ftimer = setInterval(function () { if (flush() || ++tries > 30) clearInterval(ftimer); }, 1000);
+  function ev(name, props) {
+    var p = Object.assign({ page: document.body.dataset.page }, props || {});
+    window.tregEvents.push([name, p, Date.now()]); pending.push([name, p]); flush();
+  }
+
+  var nav = document.getElementById('nav');
+  addEventListener('scroll', function () { nav.classList.toggle('scrolled', scrollY > 8); }, { passive: true });
+
+  /* ---- hero: word entrance, then the agent rotates. The served H1 says "Claude Code". ---- */
+  document.querySelectorAll('.hero .hw').forEach(function (w, i) {
+    if (reduced) w.classList.add('in'); else setTimeout(function () { w.classList.add('in'); }, 200 + i * 320);
+  });
+  var AGENTS = [['/media/people-search/claude-code.png', 'Claude Code'], ['/media/people-search/codex.png', 'Codex'],
+                ['/media/people-search/openclaw.png', 'OpenClaw'], ['/media/people-search/hermes.png', 'Hermes']];
+  AGENTS.forEach(function (a) { (new Image()).src = a[0]; });
+  if (!reduced) {
+    var agWrap = document.getElementById('agWrap'), agLogo = document.getElementById('agLogo'), agName = document.getElementById('agName'), ai = 0;
+    setInterval(function () {
+      if (document.hidden || scrollY > innerHeight * .7) return;
+      agWrap.classList.add('out');
+      setTimeout(function () {
+        ai = (ai + 1) % AGENTS.length; agLogo.src = AGENTS[ai][0]; agName.textContent = AGENTS[ai][1];
+        agWrap.classList.remove('out'); agWrap.classList.add('pre'); void agWrap.offsetWidth; agWrap.classList.remove('pre');
+      }, 300);
+    }, 2600);
+  }
+
+  /* ---- the self-playing demo: an abbreviated replay of the 27 Nov run, one prompt per file ---- */
+  var STEPS = [["what does my site rank for? save a baseline", "baseline.md", "queries, pages, brand split", 0.0], ["can Google and AI search read my site?", "audit.md", "5 crawlers, 10 pages, 10 fixes", 0.0], ["find keywords with real volume, group them", "keywords.csv", "292 keywords, 8 groups", 0.23], ["what do competitors rank for that I do not?", "gaps.csv", "146 keywords, 10 marked", 0.33], ["ask ChatGPT ten buyer questions, three times", "ai-answers.md", "30 answers, who is named", 0.41], ["write a brief from the top five results", "brief.md", "one keyword, 13 questions for you", 0.42], ["draft it from my facts, mark the gaps", "draft.md", "17 gaps marked, numbers listed", 0.42], ["which pages lost clicks, and why?", "refresh.md", "ten pages, a plan for one", 0.42], ["suggest internal links from pages that exist", "links.md", "18 links, each page checked", 0.42]];
+  var host = document.getElementById('dFiles');
+  STEPS.forEach(function (s) {
+    var r = document.createElement('div'); r.className = 'f';
+    var b = document.createElement('b'); b.textContent = s[1]; var sp = document.createElement('span'); sp.textContent = s[2];
+    var i = document.createElement('i'); i.textContent = '$' + s[3].toFixed(2);
+    r.appendChild(b); r.appendChild(sp); r.appendChild(i); host.appendChild(r);
+  });
+  var rows = Array.prototype.slice.call(host.children);
+  var dTyped = document.getElementById('dTyped'), dCur = document.getElementById('dCur'),
+      dStatus = document.getElementById('dStatus'), dMeter = document.getElementById('dMeter');
+  var timers = [];
+  function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
+  function play() {
+    timers.forEach(clearTimeout); timers = [];
+    rows.forEach(function (r) { r.classList.remove('in'); });
+    dTyped.textContent = ''; dStatus.textContent = 'agent idle'; dMeter.textContent = '$0.00';
+    var last = STEPS[STEPS.length - 1];
+    if (reduced) {
+      rows.forEach(function (r) { r.classList.add('in'); }); dCur.hidden = true; dTyped.textContent = last[0];
+      dStatus.textContent = STEPS.length + ' prompts, ' + STEPS.length + ' files'; dMeter.textContent = '$' + last[3].toFixed(2); return;
+    }
+    var t = 400;
+    STEPS.forEach(function (s, k) {
+      for (var i = 0; i <= s[0].length; i++) (function (i, t0) { at(t0 + i * 24, function () { dTyped.textContent = s[0].slice(0, i); }); })(i, t);
+      t += s[0].length * 24 + 500;
+      at(t, function () { rows[k].classList.add('in'); dStatus.textContent = 'saved ' + s[1]; dMeter.textContent = '$' + s[3].toFixed(2); });
+      t += 1100;
+    });
+    at(t + 5000, play);
+  }
+  var started = false;
+  new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting && !started) { started = true; play(); ev('seo_scroll_proof'); } });
+  }, { threshold: 0.35 }).observe(document.querySelector('.demo'));
+
+  /* ---- diagnostic: the symptoms point at chapters ---- */
+  var TITLES = {};
+  function tocTitle(a) { var n = a.querySelector('span'); return a.textContent.slice(n ? n.textContent.length : 0).trim(); }
+  document.querySelectorAll('#toc a').forEach(function (a) { TITLES[a.getAttribute('href').slice(1)] = tocTitle(a); });
+  var out = document.getElementById('diagOut');
+  function renderDiag() {
+    var picked = {}, order = [];
+    document.querySelectorAll('.sym').forEach(function (s) {
+      var on = s.querySelector('input').checked; s.classList.toggle('on', on);
+      if (on) s.dataset.ch.split(',').forEach(function (c) { if (!picked[c]) { picked[c] = 1; order.push(c); } });
+    });
+    document.querySelectorAll('#toc a, #tocM nav a').forEach(function (a) { a.classList.toggle('hit', !!picked[a.getAttribute('href').slice(1)]); });
+    out.textContent = '';
+    /* Built from nodes, never an HTML string: the chapter ids come from data-ch and are checked
+       against a fixed shape, and titles are set as text. */
+    order = order.filter(function (c) { return /^ch\d{1,2}$/.test(c); });
+    if (!order.length) { out.classList.remove('on'); return; }
+    order.sort(function (a, b) { return parseInt(a.slice(2), 10) - parseInt(b.slice(2), 10); });
+    var lead = document.createElement('b'); lead.textContent = 'Start with: '; out.appendChild(lead);
+    order.forEach(function (c, i) {
+      if (i) out.appendChild(document.createTextNode(' \u00a0·\u00a0 '));
+      var a = document.createElement('a'); a.href = '#' + c;
+      a.textContent = 'step ' + c.slice(2) + ' · ' + (TITLES[c] || '');
+      out.appendChild(a);
+    });
+    out.appendChild(document.createElement('br'));
+    var note = document.createElement('span'); note.style.color = '#B8B8B4'; note.style.fontSize = '13px';
+    note.textContent = 'They are marked in the chapter list too.'; out.appendChild(note);
+    out.classList.add('on');
+  }
+  document.querySelectorAll('.sym input').forEach(function (i) {
+    i.addEventListener('change', function () { renderDiag(); if (i.checked) ev('seo_diag_tick', { chs: i.closest('.sym').dataset.ch }); });
+  });
+
+  /* ---- table of contents: current chapter; mobile copy ---- */
+  var tocM = document.querySelector('#tocM nav');
+  Array.prototype.forEach.call(document.getElementById('toc').children, function (n) { tocM.appendChild(n.cloneNode(true)); });
+  tocM.addEventListener('click', function (e) { if (e.target.closest('a')) document.getElementById('tocM').open = false; });
+  var links = {};
+  document.querySelectorAll('#toc a').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
+  var curEl = document.getElementById('tocMCur');
+  var chIO = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var id = e.target.id;
+      Object.keys(links).forEach(function (k) { links[k].classList.toggle('cur', k === id); });
+      if (links[id]) curEl.textContent = links[id].querySelector('span').textContent + ' · ' + tocTitle(links[id]);
+      if (!e.target.dataset.seenEv) { e.target.dataset.seenEv = '1'; ev('seo_chapter_view', { ch: e.target.dataset.ch }); }
+    });
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  document.querySelectorAll('.chapter').forEach(function (c) { chIO.observe(c); });
+
+  /* ---- reveal on scroll for chapter visuals ---- */
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('seen'); io.unobserve(e.target); } });
+  }, { threshold: 0.3 });
+  document.querySelectorAll('.seen-target').forEach(function (el) { if (reduced) el.classList.add('seen'); else io.observe(el); });
+
+  /* ---- copy buttons: only a write that succeeded says "copied" and counts ---- */
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-copy]');
+    if (b) {
+      var src = document.querySelector(b.dataset.copy); if (!src) return;
+      var old = b.textContent;
+      (navigator.clipboard ? navigator.clipboard.writeText(src.textContent.trim()) : Promise.reject())
+        .then(function () { b.textContent = 'copied'; ev(b.dataset.ev || 'seo_copy', { what: b.dataset.copy, ch: b.dataset.q }); },
+              function () { b.textContent = 'select and copy'; ev('seo_copy_failed', { what: b.dataset.copy }); })
+        .then(function () { setTimeout(function () { b.textContent = old; }, 1800); });
+      return;
+    }
+    var a = e.target.closest('a[data-ev]');
+    if (a) ev(a.dataset.ev);
+  });
+  document.querySelectorAll('details[data-ev]').forEach(function (d) {
+    var initial = d.open;
+    d.addEventListener('toggle', function () { if (d.open && !initial) ev('seo_faq_open', { q: d.dataset.q }); initial = false; });
+  });
+})();
+</script>
+<script src="/sitetrack.js"></script>
+<script src="/click-id.js"></script>
+<script src="/gtag.js"></script>
+</body>
+</html>

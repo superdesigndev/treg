@@ -126,8 +126,8 @@ Fernet token and still opens locally, so the two formats coexist until every row
   path ends its transaction before opening or sealing (AGENTS.md, non-negotiable 3): a bundle
   import seals all its credentials before its single write transaction.
 - **Once per call.** A call opens each credential once, after its database phase ends
-  (`open_for_call` in a per-call `call_scope`); injection (`relay`), error masking (`evidence`)
-  and refresh read that copy. The health run scopes the same way per run.
+  (`open_for_call` in a per-call `call_scope`); injection (`relay`), masking of error bodies and
+  answers (`evidence`) and refresh read that copy. The health run scopes the same way per run.
 - **Listing never opens.** `Secret.refreshable` is recorded with every oauth write, so connection
   lists and expiry state read a column instead of opening every credential. A null on a Fernet row
   written before the column opens locally; the re-encryption job fills it.
@@ -141,7 +141,8 @@ Fernet token and still opens locally, so the two formats coexist until every row
   (all of them without KMS) under the first key with a compare-and-set write. Demo
   seeds are not rotated; they stop opening once the old key is dropped.
   Without `TREG_SESSION_SECRET` the session signature falls back to the whole setting, so a
-  rotation signs everyone out; set a session secret first.
+  rotation signs everyone out; set a session secret first. Rotating the session secret also voids
+  every lifecycle email unsubscribe link already sent (`session.derived_key`).
 
 ## OAuth freshness (`domain/connections/refresh.py`)
 
@@ -362,9 +363,10 @@ member call cannot read someone else's key.
 
 A tool's `base_url` is checked against the internal-address block-list (including numeric IP
 encodings) at registration, and the proxy re-resolves the host at call time
-(`infra.upstream.ssrf.host_is_public_async`, off the event loop, gated by `proxy_ssrf_check`), so DNS rebinding does not
-bypass it. The health probe and the OAuth token endpoint (refresh and code exchange) get the same
-resolve check before sending; a token answer without `access_token` is reported without its body,
+(`infra.upstream.ssrf.host_is_public_async`, off the event loop, gated by `proxy_ssrf_check`) and
+connects only to an address that lookup accepted (proxy-model.md "Call-time SSRF guard"), so DNS
+rebinding does not bypass it. The health probe and the OAuth token endpoint (refresh and code
+exchange) get the same resolve check before sending, on the same pinned client; a token answer without `access_token` is reported without its body,
 naming only a standard OAuth error code (`invalid_grant`) when the answer carries one.
 `routers.resources._require_public_base_url` also rejects a `base_url` pointing back at
 treg itself, so a team uses treg's tools by id instead of proxying treg through treg.

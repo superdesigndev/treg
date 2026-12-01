@@ -548,6 +548,8 @@ async def test_the_consent_page_says_what_it_costs_in_WORDS(clients):
     # the only one who can tell whether they started this, and they can only judge if we say so.
     assert "registered itself" in page
     assert "only continue if you recognise it" in page
+    # A name is the client's own claim; the place the grant is sent is the fact to judge it by.
+    assert "Allowing sends you back to <b>client.test</b>" in page
 
 
 async def test_CANCEL_tells_the_client_no_rather_than_hanging(clients):
@@ -1210,6 +1212,7 @@ async def test_a_grant_dies_with_the_membership_it_was_consented_under(clients):
     springing back to life, with no new consent, the day membership was restored."""
     from sqlmodel import select
 
+    from treg.domain.governance import teams
     from treg.infra.db import session_maker
     from treg.models import Membership, User
 
@@ -1219,7 +1222,7 @@ async def test_a_grant_dies_with_the_membership_it_was_consented_under(clients):
             User.email == "departing@superdesign.dev"))).scalar_one()
         m = (await db.execute(select(Membership).where(
             Membership.user_id == user.id, Membership.org_id == org_id))).scalar_one()
-        await db.delete(m)
+        await teams.delete_membership(db, m)
         await db.commit()
 
     r = await clients.post("/oauth/token", data={

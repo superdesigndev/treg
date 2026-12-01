@@ -98,7 +98,7 @@ class Catalog:
     # capped free taste served on treg's own free-tier key. Endpoints whose catalog cost is `free`
     # do not consume it. The allowance lives beside the zero because at $0 the price gives no brake
     # — the cap is the only per-team congestion control, so an entry without one is invalid
-    # (check_fx). application.call.reserve._enforce_trial_allowance reads this.
+    # (check_fx). application.call.trial.take_place reads this.
     trial_pools: dict[str, int] = field(default_factory=dict)
     # provider service -> meter name -> USD per one unit of that meter (fx.yaml `unit_rates_usd`).
     # Providers that bill in a proprietary meter (Semrush API units, Majestic's three pools, Moz's
@@ -213,6 +213,11 @@ class Catalog:
         floor = cost.get("table_min")
         if isinstance(floor, (int, float)) and rate is not None and per > 0 and usd is not None:
             out["usd_min"] = min(usd, round(floor * rate / per, 9))
+        # `usd_default` is what the table holds for a call that takes every declared default, the
+        # figure a table is quoted at (`advertised_usd`); reserve and eligibility still read `usd`.
+        quoted = cost.get("table_default")
+        if isinstance(quoted, (int, float)) and rate is not None and per > 0 and usd is not None:
+            out["usd_default"] = round(quoted * rate / per, 9)
         # A meter-priced table is advertised as a unit rate; `usd`/`usd_min` stay the reserve
         # ceiling and floor for a whole call.
         span = cost.get("table_rate")
@@ -235,15 +240,17 @@ class Catalog:
         `usd` is the reserve unit: for `per` > 1 it is the linear slice (Hunter Domain Search
         → $0.00245/email). When `display.grouped` is set, `display_usd` is the chargeable
         event — one search credit, one started block — which is what a live successful call
-        actually bills and what `usd_per_call` must say. Settlement still reads `usd`.
+        actually bills and what `usd_per_call` must say. A price table without a `display` is
+        quoted at `usd_default`, its hold for a call that takes every declared default, not at its
+        ceiling. Settlement still reads `usd`.
         """
         if not cost or cost.get("varies"):
             return None  # a routed row whose children bill misses: the note carries the range
-        shown = cost.get("display_usd")
-        if isinstance(shown, (int, float)) and not isinstance(shown, bool):
-            return shown
-        usd = cost.get("usd")
-        return usd if isinstance(usd, (int, float)) and not isinstance(usd, bool) else None
+        for key in ("display_usd", "usd_default", "usd"):
+            value = cost.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return value
+        return None
 
     def platform_eligible(self, endpoint: dict) -> bool:
         """May treg serve this endpoint with a PLATFORM key, billed to the caller's balance?
@@ -410,6 +417,71 @@ def _table_rate(cost: object) -> tuple[float, float, str] | None:
     return (min(values), max(values), meter)
 
 
+_ABSENT = object()
+
+
+def _defaults(block: object, sample: object) -> dict:
+    """One input block's fields as a default call sends them: each field's declared `default`, a
+    required field's `test_request` value, else the one value its enum admits; nested objects
+    likewise. Other fields are left out."""
+    out: dict = {}
+    for name, spec in (block.items() if isinstance(block, dict) else ()):
+        if not isinstance(spec, dict):
+            continue
+        given = sample.get(name, _ABSENT) if isinstance(sample, dict) else _ABSENT
+        enum = spec.get("enum")
+        value = (spec["default"] if "default" in spec
+                 else given if spec.get("required") and given is not _ABSENT
+                 else enum[0] if spec.get("required") and isinstance(enum, list) and len(enum) == 1
+                 else _ABSENT)
+        nested = spec.get("properties")
+        if isinstance(nested, dict) and (value is _ABSENT or isinstance(value, dict)):
+            inner = _defaults(nested, given)
+            if inner or value is not _ABSENT:
+                value = {**(value if isinstance(value, dict) else {}), **inner}
+        if value is not _ABSENT:
+            out[name] = value
+    return out
+
+
+def default_request(ep: dict) -> dict:
+    """The request a call that takes every declared default sends (`_defaults`), in the
+    `queryParams` / `pathParams` / `body` shape the hold prices."""
+    sample = ep.get("test_request") if isinstance(ep.get("test_request"), dict) else {}
+    out = {}
+    for location in ("queryParams", "pathParams", "body"):
+        block = (ep.get("input") or {}).get(location)
+        if isinstance(block, dict) and isinstance(block.get("properties"), dict):
+            block = block["properties"]
+        out[location] = _defaults(block, sample.get(location))
+    return out
+
+
+def _no_table_price(ep: dict, request: dict) -> None:
+    return None
+
+
+_table_price: Callable[[dict, dict], object] = _no_table_price
+
+
+def configure_table_price(price: Callable[[dict, dict], object]) -> None:
+    """Composition seam (`bootstrap`): what a price table holds for a request, in the table's own
+    currency per `per` units, read from the call runtime's pricer, which this domain does not
+    import. The catalog quotes each table at its default request (`table_default`); unconfigured,
+    a table is quoted at its ceiling. A catalog loaded before this is loaded again."""
+    global _table_price, _CACHE
+    if price is not _table_price:
+        _table_price, _CACHE = price, None
+
+
+def _table_default(ep: dict) -> float | None:
+    table = (ep.get("price") or {}).get("table") if schema.v2.is_v2(ep) else (ep.get("cost") or {}).get("table")
+    if not isinstance(table, list):
+        return None
+    value = _table_price(ep, default_request(ep))
+    return None if value is None else float(value)
+
+
 def _parse(directory: Path) -> Catalog:
     if not directory.is_dir():
         return Catalog()
@@ -518,6 +590,8 @@ def _parse(directory: Path) -> Catalog:
                     ep["cost"].update(table_rate=list(span[:2]), table_rate_unit=span[2])
             else:
                 ep = _normalize(raw, provider, directory)
+            if (quoted := _table_default(ep)) is not None:
+                ep["cost"] = {**ep["cost"], "table_default": quoted}
             if ep["id"] in by_id:
                 raise schema.CatalogSchemaError(f"{path.name}: duplicate endpoint id {ep['id']}")
             by_id[ep["id"]] = ep
@@ -758,7 +832,12 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # A metered 2xx too large to buffer (inline media): read to disk and settled from the
         # keys its usage terms read (application/call/settle.py `_spool_response`).
         "spooled_response": raw.get("spooled_response") is True,
+        # The provider writes the credential treg injected into a successful answer (Meta's Graph
+        # API puts `access_token` in its paging links): the call path masks this row's answers.
+        "echoes_credential": raw.get("echoes_credential") is True,
         "platform_request": raw.get("platform_request") or None,
+        **({"platform_check": raw["platform_check"]} if raw.get("platform_check") else {}),
+        **({"platform_query": raw["platform_query"]} if raw.get("platform_query") else {}),
         # Request fields that must carry the calling team's own label on treg's shared key, so
         # objects a provider keeps per label (monitors, schedules, feeds) stay one team's.
         "team_label": raw.get("team_label") or None,
@@ -1183,6 +1262,12 @@ _STOPWORDS = frozenset("""a an and are as at be by can do does for from how i in
     of on or that the this to was what when where which who will with you your""".split())
 
 
+def content_words(text: str) -> list[str]:
+    """The distinct words of `text` that search would score, in order: no function words, no
+    single letters. Each one costs search a pass over the catalog."""
+    return list(dict.fromkeys(t for t in _tokens(text) if t not in _STOPWORDS and len(t) > 1))
+
+
 def _haystacks(ep: dict, cat: Catalog) -> list[tuple[int, str]]:
     plat = cat.platforms.get(ep["platform"], {})
     return [
@@ -1529,6 +1614,21 @@ def score_extra(query: str, cat: Catalog,
     return out
 
 
+def matches_every_word(query: str, ep: dict, cat: Catalog) -> bool:
+    """Whether `ep`'s searched fields hold every word `search` scores for `query`, matched as
+    `search` matches them (word starts, aliases). `search` itself admits a row that misses one
+    word in three."""
+    raw = _tokens(query)
+    tokens = [t for t in raw if t not in _STOPWORDS and len(t) > 1] or raw
+    if not tokens:
+        return False
+    short = _short_provider_names(cat)
+    fields = [_padded(text) for _, text in _haystacks(ep, cat)]
+    return all(any(v in text for text in fields
+                   for v in _needles([tok, *cat.aliases.get(tok, ())], whole=tok in short))
+               for tok in tokens)
+
+
 def merge_by_score(primary: list[tuple[dict, float]], extra: list[tuple[dict, float]]) -> list[tuple[dict, float]]:
     """Merge a second ranked list into the first by descending score. On a tie the primary (catalog)
     rows stay first: a hub tool gets no boost."""
@@ -1692,8 +1792,9 @@ def rerank(rows: list[tuple[dict, float]], stats: dict[str, dict],
         return 0 if tier == "good" else 2 if tier == "bad" else 1
 
     def price(ep: dict) -> float:
-        cost = (cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")) or {}
-        usd = cost.get("usd")
+        cost = cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")
+        usd = cat.advertised_usd(cost) if cat else None
+        usd = usd if usd is not None else (cost or {}).get("usd")
         return float(usd) if isinstance(usd, (int, float)) else float("inf")
 
     # Evidence outranks curation — a core row that has never once answered is not the better
@@ -1967,20 +2068,20 @@ def tool_examples(service: str) -> list[dict]:
     return out
 
 
-_HEADLINE: tuple[Catalog, tuple[str, int]] | None = None
+_HEADLINE: tuple[Catalog, tuple[str, str]] | None = None
 
 
-def headline_counts(cat: Catalog) -> tuple[str, int]:
+def headline_counts(cat: Catalog) -> tuple[str, str]:
     """The two numbers every agent-facing surface quotes, taken from the loaded catalog instead of
-    typed by hand: direct (non-routed) endpoints rounded DOWN to the hundred with a trailing "+",
-    and the providers behind them. Six hand-written copies once disagreed with each other and the
-    smallest undersold the catalog by six hundred endpoints; generated, the number cannot drift."""
+    typed by hand: direct (non-routed) endpoints rounded DOWN to the hundred and the providers
+    behind them rounded DOWN to the ten, each with a trailing "+". Rounded down, a copy generated
+    earlier still tells the truth while the catalog grows."""
     global _HEADLINE
     if _HEADLINE is not None and _HEADLINE[0] is cat:
         return _HEADLINE[1]
     direct = [e for e in cat.by_id.values() if e.get("kind") != "routed"]
     providers = {e.get("provider") for e in direct if e.get("provider")}
-    counts = f"{len(direct) // 100 * 100:,}+", len(providers)
+    counts = f"{len(direct) // 100 * 100:,}+", f"{len(providers) // 10 * 10:,}+"
     _HEADLINE = cat, counts
     return counts
 

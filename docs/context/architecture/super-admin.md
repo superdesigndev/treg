@@ -7,6 +7,7 @@ sources:
   - src/treg/application/evidence_retention.py
   - src/treg/domain/identity/access.py
   - src/treg/config.py
+  - src/treg/bootstrap_http.py
 related:
   - architecture/multi-tenancy.md
   - interface/cli.md
@@ -23,6 +24,16 @@ separate from org roles.
 (`hmac.compare_digest`, principal `"env-admin"`) or a token whose user has `is_superadmin` and is not
 suspended (principal = that email); otherwise 403. The env token bootstraps; `POST
 /admin/users/{id}/superadmin` grants named users.
+
+`TREG_ADMIN_PORT` keeps the routes off the public port: set, `python -m treg` also listens there, and
+`/admin` and everything under it answer 404 before authorization runs unless the connection was
+accepted on that port (`scope["server"]`, never a header). Publish only `PORT`; the operator console
+reaches the admin port over a private network. Unset serves them on the one port. treg ships no admin
+page or CLI command.
+
+Staff writes made with the env token may name who acted in `actor` (an email or a machine name such
+as an agent's), recorded as `admin:<name>` (`domain.identity.access.staff_actor`); a credit's ledger
+entry keeps it in `meta.principal`. A superadmin user is always recorded as themselves.
 
 The gate always checks the primary (admin pool, `get_admin_session`), so replication lag never delays
 suspension or revocation, and commits before returning to release that connection. Read-only reports
@@ -48,6 +59,10 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
   org-admin, for that reason, and `GET /calls` deliberately neither exposes nor fetches those columns.
   Past `ERROR_EVIDENCE_TTL_DAYS` a row is listed as `expired` even before `treg-worker admin
   purge-evidence` (`application/evidence_retention.py`) blanks it.
+- **Org and user lists** (`GET /admin/orgs`, `/admin/users`) page newest first: `limit` (default 50,
+  at most 200) rows with ids below `before`, the last id received. `q` matches an id exactly or a
+  case-insensitive part of the name or slug (orgs) or the email (users), `%` and `_` as plain text.
+  Counts and memberships are read for the page only; the whole table never loads.
 - **Reconciliation** (`admin_reconcile_*`, `src/treg/reconcile.py`) aggregates platform-tier spend
   across orgs, hence super-admin; query-time, read-only, no scheduler.
 - **Last-superadmin floor:** demoting, suspending or deleting the last active super-admin user is 409;
@@ -63,7 +78,3 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
   shared-token events identify `env-admin`, not an individual approver. See the
   [API contract](../interface/api.md) and [reward rules](money.md).
 
-## CLI
-
-`treg admin ...` ([cli](../interface/cli.md)) sends the saved `admin_token` if present, else the
-active org token, which works for an `is_superadmin` user.

@@ -74,6 +74,10 @@ if _test_db_url and _worker and _test_db_url.startswith("postgresql"):
     _test_db_url = os.environ.get("TREG_TEST_DB_URL_WORKER") or _per_worker_postgres(_test_db_url)
     os.environ["TREG_TEST_DB_URL_WORKER"] = _test_db_url
 os.environ["TREG_DATABASE_URL"] = _test_db_url or _default
+# A server on Postgres refuses to start without a Fernet key (`verify_db`), as production always has
+# one; only a local SQLite server may fall back to an ephemeral key.
+if (_test_db_url or "").startswith("postgresql"):
+    os.environ.setdefault("TREG_SECRET_KEY", "dHJlZy10ZXN0LWtleS1mb3ItcG9zdGdyZXMtcnVucyE=")
 # Replica tests opt in explicitly; never inherit a real replica from the shell or .env.
 os.environ["TREG_READ_DATABASE_URL"] = ""
 # The background pool goes through a pooler only when TREG_TEST_POOLER_URL names one (CONTRIBUTING.md).
@@ -167,6 +171,15 @@ from treg.application import media as media_app  # noqa: E402
 
 
 @pytest.fixture
+def no_own_key_fallback(monkeypatch):
+    """A test of what the team's own key alone answers: no fallback child on treg's key."""
+    monkeypatch.setenv("TREG_OWN_KEY_FALLBACK", "false")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
 async def load_db_module(monkeypatch):
     """`load(**settings)` imports a fresh `treg.infra.db` built from those settings, without
     replacing the application's imported engines and makers; each one is disposed afterwards."""
@@ -234,6 +247,11 @@ def pause_loop_once_in_flight(stores, calls: int, seconds: float) -> None:
             return await evaluate(*args)
 
         store._client.eval = paused
+
+
+def auth_digest(value: str) -> str:
+    """The echo upstream's `auth_sha256` for an `Authorization` value: which credential it got."""
+    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def make_upstream(hook_hits: list | None = None) -> FastAPI:
@@ -351,6 +369,7 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
         if request.headers.get("authorization") == "Bearer IG-LONG-TOKEN":
             return {
                 "auth": request.headers["authorization"],
+                "auth_sha256": auth_digest(request.headers["authorization"]),
                 "raw_path": request.scope.get("raw_path", b"").decode(),
                 "data": [{"id": "IG-DIRECT-CONVERSATION-1", "ig_user_id": page_id}],
             }
@@ -485,8 +504,11 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
     @up.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def echo(request: Request) -> dict:
         body = (await request.body()).decode()
+        auth = request.headers.get("authorization")
         return {
-            "auth": request.headers.get("authorization"),
+            "auth": auth,
+            # treg masks an injected credential the answer quotes; this says which one arrived.
+            "auth_sha256": auth_digest(auth) if auth else None,
             "headers": {k.lower(): v for k, v in request.headers.items()},
             "query": dict(request.query_params),
             "query_multi": request.query_params.multi_items(),  # preserves duplicate keys
@@ -497,10 +519,29 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
     return up
 
 
-async def verified_identity(client, email):
-    """Real OTP proof, capturing mail delivery even when Postgres hides dev codes."""
+async def seed_teams(*ids):
+    """Create the teams these ids name, for rows a test seeds with a literal `org_id`: Postgres
+    enforces the foreign key that SQLite ignores. The id sequence moves past them, so a team the
+    test creates afterwards gets a fresh id."""
+    from sqlalchemy import text
+    from treg.infra import db as infra_db
+    from treg.models import Org
+
+    async with infra_db.session_maker() as db:
+        for org_id in ids:
+            if await db.get(Org, org_id) is None:
+                db.add(Org(id=org_id, name=f"Team {org_id}", slug=f"seeded-team-{org_id}"))
+        await db.flush()
+        if not infra_db._is_sqlite:
+            await db.execute(text(
+                "SELECT setval(pg_get_serial_sequence('org', 'id'), (SELECT max(id) FROM org))"))
+        await db.commit()
+
+
+async def email_code(client, email):
+    """Start the email sign-in and return the code the inbox gets: the dev code a local SQLite
+    server shows, or else the one handed to the mail sender (Postgres never shows one)."""
     from unittest.mock import patch
-    import httpx
     from treg import email as email_sender
 
     delivered = {}
@@ -508,12 +549,19 @@ async def verified_identity(client, email):
     async def receive(email, code, **kwargs):
         delivered[email] = code
 
+    with patch.object(email_sender, "send_otp", receive):
+        started = await client.post("/auth/email/start", json={"email": email})
+    assert started.status_code == 200, started.text
+    return started.json().get("dev_code") or delivered[started.json()["email"]]
+
+
+async def verified_identity(client, email):
+    """Real OTP proof, on any database."""
+    import httpx
+
     previous_cookies = httpx.Cookies(client.cookies)
     try:
-        with patch.object(email_sender, "send_otp", receive):
-            started = await client.post("/auth/email/start", json={"email": email})
-        assert started.status_code == 200, started.text
-        code = started.json().get("dev_code") or delivered[started.json()["email"]]
+        code = await email_code(client, email)
         proof = await client.post("/auth/email/verify", json={"email": email, "code": code})
         assert proof.status_code == 200, proof.text
         return proof.json()["token"]
@@ -688,11 +736,13 @@ async def clients():
 
 
 @pytest.fixture(autouse=True, scope="session")
-def _provider_labels():
-    """The provider display names search matches ("people data labs"), wired as `create_app` wires
-    them, for the tests that search without building an app."""
+def _catalog_seams():
+    """The provider display names search matches ("people data labs") and the price a table is
+    quoted at, wired as `create_app` wires them, for the tests that read the catalog without
+    building an app."""
     from treg import bootstrap
     bootstrap.configure_provider_labels()
+    bootstrap.configure_table_price()
 
 
 @pytest.fixture(autouse=True)
@@ -728,9 +778,6 @@ def _reset_call_path_caches():
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
-        # Teams at today's trial allowance: org ids restart with every reset_db().
-        from treg.application.call import reserve as call_reserve
-        call_reserve._spent_trials.clear()
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
@@ -824,3 +871,23 @@ def pytest_runtest_teardown(item, nextitem):
         raise AssertionError(f"{item.nodeid} left the working directory at {leaked}; "
                              "use monkeypatch.chdir so it is restored")
     return result
+
+
+def pytest_collection_modifyitems(config, items):
+    """`TREG_TEST_SHARD=k/n` keeps one of n disjoint shards of the collected tests, so CI can split
+    the suite across machines. A test's shard follows from its id alone, so every xdist worker and
+    every machine agrees, and the shards together are exactly the suite."""
+    shard = os.environ.get("TREG_TEST_SHARD", "")
+    if not shard:
+        return
+    k, n = (int(part) for part in shard.split("/"))
+    if not 1 <= k <= n:
+        raise pytest.UsageError(f"TREG_TEST_SHARD={shard}: want k/n with 1 <= k <= n")
+    import zlib
+
+    kept, dropped = [], []
+    for item in items:
+        (kept if zlib.crc32(item.nodeid.encode()) % n == k - 1 else dropped).append(item)
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = kept

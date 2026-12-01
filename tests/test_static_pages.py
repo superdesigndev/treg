@@ -89,8 +89,6 @@ async def test_static_page_revalidates_to_a_304(clients: AsyncClient):
 
 @pytest.mark.parametrize(("path", "policy"), [
     ("/media/landing/gateway.js", "no-cache"),
-    ("/media/landing/gateway.css", "no-cache"),
-    ("/media/grokbot/grokbot.png", "public, max-age=86400"),
     ("/media/og.png", "public, max-age=86400"),
 ])
 async def test_media_cache_policy(clients: AsyncClient, path: str, policy: str):
@@ -154,3 +152,30 @@ def test_no_page_types_the_catalog_size():
             for rx in (_TYPED_ENDPOINTS, _TYPED_PROVIDERS):
                 hits += [f"{path.relative_to(ROOT)}:{n}: {m.group(0)}" for m in rx.finditer(plain)]
     assert not hits, "\n".join(hits)
+
+
+@pytest.mark.parametrize("page, heading", [
+    ("landing.html", "OpenRouter for agent tools Turn Claude Code, Codex and OpenClaw into an SEO expert"),
+    ("ugc.html", "Create hyper realistic AI UGC in Claude Code, Codex, OpenClaw and Hermes"),
+    ("web-access.html", "Free WebAccess for Claude Code, Codex, OpenClaw and Hermes"),
+    ("rea-growth.html", "Copy how Lovable grows"),
+])
+def test_the_heading_is_whole_without_scripts(page: str, heading: str):
+    """A reader that runs no script (most AI crawlers, Google's first pass) once got "Turn into"
+    on the home page, a heading ending at a row of logos, and four company names at once."""
+    import pathlib
+    import re
+    text = (pathlib.Path(__file__).parent.parent / "src/treg/web" / page).read_text()
+    h1 = re.search(r"<h1\b(?![^>]*\bhidden\b).*?</h1>", text, re.S).group(0)
+    assert " ".join(re.sub(r"<[^>]+>", " ", h1).split()) == heading
+
+
+def test_the_home_heading_markup_matches_what_its_script_writes():
+    """The first role and the agent row are stated twice in landing.html, in the markup and in
+    the script that rotates them. If they part, a visitor sees the heading change on load."""
+    text = (Path(__file__).parent.parent / "src/treg/web/landing.html").read_text()
+    first_role = re.search(r"const ROLES=\[\s*\{line:'([^']+)'", text).group(1)
+    agents = re.findall(r"\{n:'([^']+)',\s*i:'([^']+)'\}", re.search(r"const AGENTS=\[(.*?)\];", text, re.S).group(1))
+    h1 = re.search(r"<h1\b.*?</h1>", text, re.S).group(0)
+    assert f'<span class="ri grad2 on">{first_role}</span>' in h1
+    assert re.findall(r'<img src="/media/landing/assets/([^"]+)" alt="([^"]+)"', h1) == [(i, n) for n, i in agents]

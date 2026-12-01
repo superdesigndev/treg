@@ -226,7 +226,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -606,7 +606,8 @@ _pub = catalog_store.browsable
 
 
 def _catalog_census() -> tuple[int, int]:
-    """(browse-surface endpoint count, platform count): the two numbers the agent pages state."""
+    """(browse-surface endpoint count, platform count). The agent pages state the platform count;
+    their endpoint count is `catalog_store.headline_counts`, the same one the front door quotes."""
     cat = catalog_store.load()
     browse = [e for e in cat.endpoints if _pub(e)]
     return len(browse), len({e["platform"] for e in browse})
@@ -784,8 +785,9 @@ async def agents_hub():
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     def _blurb(defn: str) -> str:
         # The card answers "which client, and does it install as a plugin or an MCP server" — the
         # definition's opening clause. The counts already live on the meta line.
@@ -850,8 +852,9 @@ async def agent_page(request: Request, agent: str):
     spec = agent_pages.AGENTS[agent]
     cat = catalog_store.load()
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     name = spec["name"]
     title = spec["title"].format(n=n, p=p)
     desc = _serp_desc(spec["description"].format(n=n, p=p))
@@ -1055,7 +1058,7 @@ async def agent_page(request: Request, agent: str):
         'treg.to; <b>free</b> means the job runs on an account you already own and is never metered. Where '
         f'several providers do one job, {_esc_html(name)} sees them side by side and choosing is yours.</p>'
         f'<div class="cards">{"".join(cards)}</div>'
-        f'<p style="margin-top:20px"><a href="/catalog">Browse all {n} endpoints &rarr;</a> &middot; '
+        f'<p style="margin-top:20px"><a href="/catalog">Browse the catalog &rarr;</a> &middot; '
         f'<a href="/use-cases">read the job guides &rarr;</a></p></div></section>'
 
         # The workflows: several jobs from the menu chained into one prompt, each with a receipt from
@@ -1912,7 +1915,8 @@ async def workflow_page(request: Request, slug: str,
             price = f"{money(s['usd'])} per {s['unit']}" if s["usd"] else "no dollar rate published"
             rel = (f"{pct(s['ok_rate'])} over {s['samples']} calls, {ms(s['p50'])} median" if s["samples"]
                    else "a verdict on rows already fetched" if s["decision"] else "not yet measured")
-            md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} (`{s['ep_id']}`, {s['providers']} providers, "
+            tool = f"call it as `{s['ep_id']}`" if s["decision"] else f"`{s['ep_id']}`"
+            md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} ({tool}, {s['providers']} providers, "
                       f"{base}{s['link']}) | {price} | {rel} |")
         md += [""] + [f"- {s['name']}: {s['why']}" for s in steps]
         md += ["", f"At the rates above, {rows_in} rows where every call hits comes to ${worst:,.2f}. The receipt below is what it actually cost, and why it differs.", ""]
@@ -3577,6 +3581,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/rea-marketing", "rea-marketing.html", "0.8"),
     ("/social", "social-search.html", "0.8"),
     ("/jev", "jev.html", "0.8"),
+    ("/follower-analysis", "follower-analysis.html", "0.8"),
     ("/terms", "terms.html", "0.2"),
     ("/privacy", "privacy.html", "0.2"),
     # The outcome pages. Listed WITHOUT a trailing slash on purpose: `/use-cases/<slug>/` 307s to
@@ -3659,6 +3664,10 @@ async def sitemap_xml():
             add(f"/workflows/{w}", copy_day, "0.7")
         hub = _WEB_DIR / "gtm-engineering.html"
         add("/gtm-engineering", _iso_day(hub.stat().st_mtime) if hub.exists() else "", "0.8")
+        ads_hub = _WEB_DIR / "ai-ads.html"
+        add("/ai-ads", _iso_day(ads_hub.stat().st_mtime) if ads_hub.exists() else "", "0.8")
+        seo_hub = _WEB_DIR / "ai-seo.html"
+        add("/ai-seo", _iso_day(seo_hub.stat().st_mtime) if seo_hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
@@ -3776,11 +3785,18 @@ def _strip_routed(text: str, hub_on: bool | None = None) -> str:
     `<!--agentpay-->…<!--/agentpay-->` blocks the same way behind agent payments, and the
     `<!--hub-->…<!--/hub-->` blocks behind `hub_enabled`: an agent-facing file must never describe
     what this deployment has not switched on (AGENTS.md: do not document what is not built)."""
+    text = _strip_store_markers(text)
     text = _keep_block(text, "routed", routed_discovery_on())
     text = _keep_block(text, "agentpay", agent_payments.enabled())
     # The hub sections follow the reader: while TREG_HUB_TEAMS limits the hub, only a reader acting
     # for a listed team gets them (`hub_on`, from the route); with no reader, the public answer.
     return _keep_block(text, "hub", hub_on if hub_on is not None else _hub_app_visible(None))
+
+
+def _strip_store_markers(text: str) -> str:
+    """`<!--store:NAME-->…<!--/store:NAME-->` marks a part that a marketplace build of the skill
+    replaces (scripts/build_plugin.py). The served page always keeps the content, never the markers."""
+    return re.sub(r"\n<!--/store:[a-z]+-->", "", re.sub(r"<!--store:[a-z]+-->\n", "", text))
 
 
 def _keep_block(text: str, name: str, keep: bool) -> str:
@@ -3794,7 +3810,7 @@ def _fill_headline(text: str) -> str:
     `{BASE}` comes from settings: the front-door files quote the catalog's size and a typed number
     was always stale (see `catalog_store.headline_counts`)."""
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", str(providers))
+    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", providers)
 
 
 def _strip_hosted(text: str) -> str:
@@ -3905,6 +3921,14 @@ async def recruit_skill_md():
     return _serve_md("skills/recruit/SKILL.md")
 
 
+@app.get("/skills/follower-analysis/SKILL.md", include_in_schema=False)
+async def follower_analysis_skill_md():
+    """The follower-analysis skill: a handle on X, Instagram or TikTok in; the followers who could buy,
+    judged by Jev, and who they are and what they care about, out. The skill behind /follower-analysis.
+    Bundled like recruit."""
+    return _serve_md("skills/follower-analysis/SKILL.md")
+
+
 @app.get("/skills/doomscroll/SKILL.md", include_in_schema=False)
 async def doomscroll_skill_md():
     """The doomscroll skill: a topic and a window in, the posts worth seeing across platforms out,
@@ -3984,7 +4008,7 @@ async def legal_css():
     return FileResponse(f, media_type="text/css", headers={"Cache-Control": "no-cache"})
 
 
-def _static_page(name: str, request: Request) -> Response:
+def _static_page(name: str, request: Request, fill: dict[str, str] | None = None) -> Response:
     """A bundled HTML page with its placeholders filled: `{BASE}` so each page's canonical and
     og:url name the host actually serving it (a hardcoded treg.to would tell a self-hosted
     registry's crawler that the real page lives on someone else's domain), and `{ENDPOINTS}` /
@@ -3997,6 +4021,8 @@ def _static_page(name: str, request: Request) -> Response:
         raise HTTPException(status_code=404, detail=f"{name} not bundled")
     base = get_settings().public_url.rstrip("/")
     html = _strip_hosted(_fill_headline(page.read_text(encoding="utf-8"))).replace("{BASE}", base)
+    for old, new in (fill or {}).items():
+        html = html.replace(old, new)
     etag = '"' + hashlib.sha256(html.encode("utf-8")).hexdigest()[:32] + '"'
     headers = {"Cache-Control": "no-cache", "ETag": etag}
     # An edge that compresses the body weakens the tag (W/"..."), so compare the opaque part.
@@ -4311,6 +4337,135 @@ async def gtm_engineering_md():
     return resp
 
 
+@app.get("/ai-ads", include_in_schema=False)
+async def ai_ads_page(request: Request):
+    """The AI ads playbook: eleven steps for a marketer in Claude Code, from competitor ad research
+    to a paused campaign, each a prompt with what came back, what to check and what to do next.
+    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
+    page: its runs and credit describe treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-ads.html", request)
+
+
+@app.get("/ai-ads.md", include_in_schema=False)
+async def ai_ads_md():
+    """The ads playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_ads_page.py` fails if
+    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-ads.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+@app.get("/ai-seo", include_in_schema=False)
+async def ai_seo_page(request: Request):
+    """The AI SEO playbook: twelve steps for a marketer in Claude Code, from a Search Console baseline
+    to a brief, a draft, internal links and mentions, each a prompt with what came back, what to check and what to do next.
+    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
+    page: its runs and credit describe treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-seo.html", request)
+
+
+@app.get("/ai-seo.md", include_in_schema=False)
+async def ai_seo_md():
+    """The SEO playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_seo_page.py` fails if
+    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-seo.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+@app.get("/follower-analysis", include_in_schema=False)
+async def follower_analysis_page(request: Request, db: AsyncSession = Depends(get_session)):
+    """Follower analysis: a signed-in visitor types an X handle; the page reads a sample of its
+    followers and has Jev sort each one, every step an ordinary `/call/` billed to the visitor's
+    team. Finished scans join a board every visitor sees. Served like /jev: canonical, in the
+    sitemap, no-cache. `?u=<handle>` is the link to one analysed account: the page opens it, and the
+    link preview names the account and its biggest groups."""
+    from ..application import follower_board
+
+    handle = (request.query_params.get("u") or "").lstrip("@")
+    fill = None
+    if re.fullmatch(r"[A-Za-z0-9_]{1,15}", handle):
+        row = next((r for r in await follower_board.board(db) if follower_board.key(r["handle"]) == handle.lower()), None)
+        if row is None:
+            row = next((r for r in _follower_examples() if follower_board.key(r["handle"]) == handle.lower()), None)
+        if row is not None:
+            title, desc = (_html.escape(t, quote=True) for t in follower_board.share_text(row))
+            url = "{BASE}/follower-analysis?u=" + quote(row["handle"])
+            base = get_settings().public_url.rstrip("/")
+            fill = {
+                '<meta property="og:title" content="See who follows you on X | treg"/>': f'<meta property="og:title" content="{title}"/>',
+                '<meta property="og:description" content="100 of your followers, picked at random and sorted one by one into the groups you choose."/>':
+                    f'<meta property="og:description" content="{desc}"/>',
+                f'<meta property="og:url" content="{base}/follower-analysis"/>': f'<meta property="og:url" content="{url.replace("{BASE}", base)}"/>',
+                "<title>Treg × Jev Follower API: Analyse Anyone's Followers</title>": f"<title>{title} | Treg × Jev</title>",
+            }
+    return _static_page("follower-analysis.html", request, fill)
+
+
+_FOLLOWER_SAVE_NS = "follower_board_save"
+
+
+@lru_cache(maxsize=1)
+def _follower_examples() -> list[dict]:
+    """The bundled default list (row summaries), shown before and beside the shared board."""
+    path = _MEDIA_DIR / "follower-analysis" / "examples.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+@app.get("/follower-analysis/board.json", include_in_schema=False)
+async def follower_board_json(db: AsyncSession = Depends(get_session)):
+    """Every account analysed so far, newest first, as the rows of the page's table."""
+    from ..application import follower_board
+
+    return JSONResponse({"rows": await follower_board.board(db)}, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/follower-analysis/board/{handle}.json", include_in_schema=False)
+async def follower_board_entry(handle: str, db: AsyncSession = Depends(get_session)):
+    """One analysed account in full, for the report under its row."""
+    from ..application import follower_board
+
+    found = await follower_board.entry(db, handle)
+    if found is None:
+        raise HTTPException(status_code=404, detail="not analysed yet")
+    return JSONResponse(follower_board.public(found), headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/follower-analysis/board", include_in_schema=False)
+async def follower_board_save(
+    request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
+):
+    """A signed-in visitor's finished scan joins the board. The scan itself ran on their own team's
+    balance; this only stores the result, so a per-user and a global window bound the writes."""
+    from .. import ratestore
+    from ..application import follower_board
+
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-site request")
+    user = await _user_from_session(treg_session, db) if treg_session else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="sign in to save an analysis")
+    try:
+        result = follower_board.clean(await request.json())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    ok = await ratestore.rate_check(db, _FOLLOWER_SAVE_NS, [(f"u:{user.id}", 30), ("all", 600)], window_s=3600)
+    await db.commit()
+    if not ok:
+        raise HTTPException(status_code=429, detail="too many saves this hour")
+    stored = await follower_board.save(db, result, user.id)
+    await db.commit()
+    return JSONResponse({"kept": bool(stored.get("kept")), "at": stored.get("at")})
+
+
 @app.get("/jev", include_in_schema=False)
 async def jev_page(request: Request):
     """Landing page for jev + treg ("jev for GTM engineers"): three agent recipes, each with a prompt
@@ -4379,7 +4534,7 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
         db, _JEV_JUDGE_NS, [*ratestore.ip_limit(ip, 5, key=f"ip:{ip}"), ("all", 60)], window_s=3600)
     await db.commit()
     if not ok:
-        raise HTTPException(status_code=429, detail="that is enough for this hour; the daily run continues")
+        raise HTTPException(status_code=429, detail="that is enough for this hour; try again later")
     try:
         judged = await jev_xboost.judge_url(request.app.state.http, url)
     except jev_xboost.XboostError as exc:
@@ -4397,6 +4552,10 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
 # chronological (newest first), not alphabetical.
 _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
     # (slug, title, date, one-line blurb)
+    ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
+     "Twelve steps from a Search Console baseline to a brief, a draft, internal links and mentions: a prompt in each, run in Claude Code."),
+    ("/ai-ads", "The AI Ads Playbook", "2026-11-27",
+     "Eleven steps from competitor ad research to a paused campaign: a prompt in each, run in Claude Code."),
     ("/doomscroll", "Let Your Agent Doomscroll for You", "2026-11-19",
      "Name a topic and a time window; your agent reads six platforms and hands back the posts worth seeing."),
     ("/aigc", "AI Video Generation for Your Agent", "2026-11-11",
@@ -4799,7 +4958,8 @@ async def well_known_skills_index():
     for name, path in (("treg", "skill.md"), ("make-ugc", "skills/make-ugc/SKILL.md"),
                        ("lead-signals", "skills/lead-signals/SKILL.md"),
                        ("web-access", "skills/web-access/SKILL.md"), ("recruit", "skills/recruit/SKILL.md"),
-                       ("doomscroll", "skills/doomscroll/SKILL.md")):
+                       ("doomscroll", "skills/doomscroll/SKILL.md"),
+                       ("follower-analysis", "skills/follower-analysis/SKILL.md")):
         fm = _skill_frontmatter(path)
         entry = {"name": fm.get("name", name), "description": fm.get("description", ""), "files": ["SKILL.md"]}
         if summary := (fm.get("metadata") or {}).get("summary"):
@@ -4845,6 +5005,12 @@ async def well_known_recruit_md():
 async def well_known_doomscroll_md():
     """The sixth entry `index.json` promises; the same file as /skills/doomscroll/SKILL.md."""
     return _serve_md("skills/doomscroll/SKILL.md")
+
+
+@app.get("/.well-known/skills/follower-analysis/SKILL.md", include_in_schema=False)
+async def well_known_follower_analysis_md():
+    """The seventh entry `index.json` promises; the same file as /skills/follower-analysis/SKILL.md."""
+    return _serve_md("skills/follower-analysis/SKILL.md")
 
 
 @app.get("/connect-demo", include_in_schema=False)

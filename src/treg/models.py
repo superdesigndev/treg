@@ -163,6 +163,12 @@ class Org(SQLModel, table=True):
     # The team's picture: a media key (`img/team_avatar/<sha256>.webp`) in the public media bucket, or
     # NULL for initials. Set by owners and admins through `application.images`. Appended last.
     avatar_key: str | None = Field(default=None)
+    # Opt-OUT of the own-key fallback (proxy-model.md "Own-key fallback"): when the team's own key
+    # fails a catalog call (401, 402, 403, 429), the call is sent once more on treg's key and
+    # charged to the balance. Default allowed; a team that must never spend its balance for a
+    # call its own key failed sets this. Appended last, like the columns above.
+    own_key_fallback_disabled: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
 
 
 class OrgFlowControlVersion(SQLModel, table=True):
@@ -287,6 +293,8 @@ class User(SQLModel, table=True):
     # This person's picture: a media key (`img/user_avatar/<sha256>.webp`) in the public media bucket, or
     # NULL for initials. Set by the person themselves through `application.images`. Appended last.
     avatar_key: str | None = Field(default=None)
+    # When this person turned lifecycle email off (`application.lifecycle_email`). Appended last.
+    lifecycle_email_off_at: NaiveUTC | None = Field(default=None)
 
 
 class SignupPromoClaim(SQLModel, table=True):
@@ -580,7 +588,8 @@ class CallRecord(SQLModel, table=True):
                             sqlite_where=text("api_key_id IS NOT NULL")),)
 
     id: int | None = Field(default=None, primary_key=True)
-    org_id: int | None = Field(default=None, foreign_key="org.id")
+    # No foreign key (revision 0140): data-model.md, "Call-path tables have no foreign key to `org`".
+    org_id: int | None = Field(default=None)
     user_email: str = Field(index=True)
     tool_name: str = Field(index=True)
     method: str
@@ -638,7 +647,8 @@ class CallRecord(SQLModel, table=True):
     # Set when TREG refused the call before a byte went upstream; NULL when the provider answered
     # (whatever its status). Values: auth (bad/expired token) | policy (ACL/deny rule/suspension) |
     # balance (402 insufficient prepaid balance) | cap (429 daily caps) | resolution (no such tool
-    # or endpoint) | request (malformed pre-relay: wrong method, missing param, bad body). What
+    # or endpoint) | request (malformed pre-relay: wrong method, missing param, bad body) |
+    # own_credit (402 an own key held after a streak of out-of-credit answers). What
     # separates "the provider failed" from "we said no" — without it a paywall 402 is
     # indistinguishable from a provider error, and provider stats absorb our own refusals.
     refused_by: str | None = Field(default=None)
@@ -1431,7 +1441,8 @@ class TagSpend(SQLModel, table=True):
     and errs toward refusing, which is the right direction for money.
     """
 
-    __table_args__ = (Index("ix_tagspend_org_dim_val_created", "org_id", "dim", "val", "created_at"),)
+    __table_args__ = (Index("ix_tagspend_org_dim_val_created_amount", "org_id", "dim", "val",
+                            "created_at", postgresql_include=["amount_micro", "settled"]),)
 
     id: int | None = Field(default=None, primary_key=True)
     org_id: int
@@ -1445,6 +1456,55 @@ class TagSpend(SQLModel, table=True):
     settled: bool = Field(default=False)
     amount_micro: int = Field(default=0)
     created_at: NaiveUTC = Field(default_factory=_now, index=True)
+
+
+class TagSpendDay(SQLModel, table=True):
+    """One tag value's SETTLED `TagSpend` over one closed UTC day: the sum and the row count.
+
+    A cache of rows that no longer change, so a monthly cap reads a few of these instead of every
+    tag row of the month. A settled row is stamped with the instant it settled (or was folded), so
+    once a day has ended no settled row is written into it; an open hold's row is not settled and
+    is never rolled up (it moves to its settle day, or goes with its release). Written only by
+    `domain.money.tag_rollup` through the `treg-worker tagspend rollup` cron; team deletion clears
+    it with the team. No foreign key (AGENTS.md).
+    """
+
+    org_id: int = Field(primary_key=True)
+    dim: str = Field(primary_key=True)
+    val: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from TagSpend.created_at
+    amount_micro: int = Field(default=0, sa_column=Column(BigInteger, nullable=False))
+    calls: int = Field(default=0)
+    updated_at: NaiveUTC = Field(default_factory=_now)
+
+
+class TrialUsage(SQLModel, table=True):
+    """How many trial-pool calls one team has taken from one provider's trial on one UTC day.
+
+    The gate and the count are one conditional upsert (`domain.governance.trial_usage.take`), so
+    concurrent calls cannot each read a figure under the allowance and together exceed it. A call
+    takes its place before it goes upstream and gives it back unless the provider answered 2xx
+    (`application.call.trial`). Written only by `domain.governance.trial_usage`; team deletion
+    clears it with the team. No foreign key (AGENTS.md).
+    """
+
+    org_id: int = Field(primary_key=True)
+    provider: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, the day the place was taken
+    used: int = Field(default=0)
+
+
+class TagSpendRollupCursor(SQLModel, table=True):
+    """Which days `TagSpendDay` holds. One row (`id = "tagspend"`): every UTC day in
+    `[first_day, next_day)` is rolled up, completely, and no other day is. A cap read takes the
+    days in that range from `TagSpendDay` and everything else from `TagSpend`.
+    `rechecked_on` is the UTC day the last recount of the most recent rolled days ran."""
+
+    id: str = Field(primary_key=True)
+    first_day: str  # YYYY-MM-DD
+    next_day: str   # YYYY-MM-DD; == first_day while nothing is rolled up
+    rechecked_on: str | None = Field(default=None)
+    updated_at: NaiveUTC = Field(default_factory=_now)
 
 
 class TagBudget(SQLModel, table=True):
@@ -1981,8 +2041,8 @@ class CallReview(SQLModel, table=True):
     reason: str | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
     # Jev's judgements of `reason` (`application.review_judge`), each written once and on its own:
-    # the probability it names or identifies a person (gates public quotes), and for a `partly` or
-    # `not_useful` review the codebook codes for what it blames.
+    # the probability it names or identifies a person (gates public quotes), and the codebook
+    # codes for what a `partly` or `not_useful` review blames or a `useful` one praises.
     person_p: float | None = Field(default=None)
     privacy_judged_at: NaiveUTC | None = Field(default=None)
     primary_code: str | None = Field(default=None)
@@ -1992,6 +2052,7 @@ class CallReview(SQLModel, table=True):
     # What the codes were judged from (`application.review_judge`): NULL or "reason" (an upgrade with
     # the call's answer may follow), "answer", or "reason_final" (no answer can be shown). An answer
     # not readable yet is tried again from `answer_retry_at`, backing off with `answer_attempts`.
+    # A `useful` review, never upgraded, keeps there its back-off while Jev cannot code its reason.
     code_basis: str | None = Field(default=None)
     answer_retry_at: NaiveUTC | None = Field(default=None)
     answer_attempts: int | None = Field(default=None)
@@ -2037,7 +2098,7 @@ class CallMark(SQLModel, table=True):
 class CallComparison(SQLModel, table=True):
     """Two vendors' answers to one routed call's input, and the team's agent's blinded verdict.
 
-    A is the answer the team was served; B is the other vendor of a configured pair, asked later by
+    A is the answer the team was served; B is another vendor of the capability, chosen per call and asked later by
     `treg-worker compare collect` on treg's key (application/compare.py). `first` is which of the
     two is shown as answer 1. Bodies are stored truncated; `input` is the capability input,
     truncated. Written only by `domain/feedback/comparisons.py`.
@@ -2074,14 +2135,26 @@ class CallComparison(SQLModel, table=True):
     client: str = Field(default="")
     created_at: NaiveUTC = Field(default_factory=_now)
     decided_at: NaiveUTC | None = Field(default=None)
+    # Jev's blind verdict (`application.compare_judge`), apart from the agent's `choice`: a | b |
+    # tie | both_bad, or split when its two orders disagreed. `jev_orders` is its verdict with A
+    # shown first, then with B first; a pair not judged yet backs off with `jev_retry_at`.
+    jev_choice: str | None = Field(default=None)
+    jev_orders: str | None = Field(default=None)
+    jev_version: str | None = Field(default=None)
+    jev_judged_at: NaiveUTC | None = Field(default=None)
+    jev_retry_at: NaiveUTC | None = Field(default=None)
+    jev_attempts: int | None = Field(default=None)
 
 
 class CompareAttemptDay(SQLModel, table=True):
-    """Second-vendor calls the comparison worker claimed on one UTC day (`YYYYMMDD`): the daily
-    limit's count. Not a team's row, so deleting a team gives no quota back."""
+    """Second-vendor calls the comparison worker claimed on one UTC day (`YYYYMMDD`) and B's catalog
+    prices of those claims: the daily limits' counts. Not a team's row, so deleting a team gives no
+    quota and no spend back."""
 
     day: str = Field(primary_key=True)
     attempts: int = Field(default=0)
+    spent_micro: int = Field(default=0, sa_column=Column("spent_micro", BigInteger, nullable=False,
+                                                        server_default="0"))
 
 
 class Media(SQLModel, table=True):
@@ -2360,7 +2433,8 @@ class ArchiveKey(SQLModel, table=True):
     created_at: NaiveUTC = Field(default_factory=_now)
     # The pre-injection request shape, stored so the refresh worker can re-ask the exact question.
     # Credentials cannot appear here: injection happens inside the relay, after this shape is
-    # fixed. Declared LAST to match the migration's ALTER TABLE append position.
+    # fixed. Declared LAST to match the migration's ALTER TABLE append position. `req_body` is
+    # read only through `archive.stored_request_body`: a large body is a marker, not the bytes.
     req_method: str = Field(default="")
     req_url: str = Field(default="")
     req_body: bytes | None = Field(default=None)
@@ -2435,6 +2509,11 @@ class ArchiveSnapshot(SQLModel, table=True):
     # Provenance for the admin views - what confines the answer is the KEY's scope, not this
     # column. Declared LAST (migration 0039).
     origin_org_id: int | None = Field(default=None)
+    # The response headers this answer's settlement reads (a v2 row's `settle.reported.header`),
+    # as {name: raw value}; {} when the provider sent none. NULL when nothing was recorded: the
+    # row reads no header, or the snapshot predates the column. A hit settles from it. Declared
+    # LAST (migration 0138).
+    reported_headers: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
 
 class ArchiveKeyOrg(SQLModel, table=True):
@@ -2734,6 +2813,22 @@ class EndpointStatCursor(SQLModel, table=True):
     watermark: NaiveUTC | None = Field(default=None)  # created_at of the last consumed row
     caught_up_at: NaiveUTC | None = Field(default=None)
     updated_at: NaiveUTC = Field(default_factory=_now)
+
+
+class LifecycleEmail(SQLModel, table=True):
+    """One lifecycle email to one person: which flow and step, for which team, and Resend's id once
+    it was accepted. Written by `application.lifecycle_email` alone; the row is claimed before the
+    send, so a row without `message_id` is a send whose outcome is unknown and is never retried."""
+
+    __table_args__ = (UniqueConstraint("user_id", "flow", "step", name="uq_lifecycleemail_user_flow_step"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(index=True)
+    org_id: int
+    flow: str
+    step: int
+    created_at: NaiveUTC = Field(default_factory=_now, index=True)
+    message_id: str | None = Field(default=None)
 
 
 class ApiKeySpendDay(SQLModel, table=True):

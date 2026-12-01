@@ -420,7 +420,8 @@ async def fetch_client_id_metadata(url: str) -> dict | None:
     except health.AddressLookupTimedOut:
         return None
     try:
-        async with httpx.AsyncClient(timeout=_CIMD_TIMEOUT_S, follow_redirects=False) as c:
+        async with httpx.AsyncClient(timeout=_CIMD_TIMEOUT_S, follow_redirects=False, trust_env=False,
+                                     transport=health.pinned_transport(always=True, trust_env=False)) as c:
             r = await c.get(url, headers={"Accept": "application/json"})
         if r.status_code != 200 or len(r.content) > _CIMD_MAX_BYTES:
             return None

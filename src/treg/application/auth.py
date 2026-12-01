@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hmac
 import secrets as _secrets
+import time
 from typing import Any
 from urllib.parse import quote
 
@@ -577,6 +578,21 @@ async def revoke_identity_tokens(user_id: int, *, sso_org_id: int | None = None)
             session_cookie=sess.make_session(user.id, token_version=user.token_version,
                                              sso_org_id=sso_org_id),
         )
+
+
+async def end_session(session_cookie: str) -> None:
+    """Sign out this one browser session on the server. Its jti is recorded until the cookie's own
+    expiry and `_user_from_session` refuses it from then on, so a copy of the cookie dies with it.
+    The user's other sessions and identity keys are untouched; `revoke_identity_tokens` ends those.
+    Only a validly signed, unexpired session is recorded, so a caller cannot grow the table."""
+    claims = sess.read_session_claims(session_cookie)
+    if claims is None or not claims.get("jti"):
+        return
+    async with database.session_maker() as db:
+        await ratestore.sweep(db, sess.REVOKED_SESSION_NS)
+        await ratestore.kv_claim(db, sess.REVOKED_SESSION_NS, claims["jti"],
+                                 claims["exp"] - time.time(), {"uid": claims["uid"]})
+        await db.commit()
 
 
 async def _remember_cli_state(state: str, cli: str) -> None:
@@ -1155,18 +1171,25 @@ async def prepare_oauth_authorization(
         if user is None:
             return None
 
+        from .call import allowance as call_allowance
         sso_org_id = (sess.read_session_claims(session_cookie) or {}).get("sso_org_id")
         memberships = (await db.execute(
             select(Membership).where(Membership.user_id == user.id))).scalars().all()
-        teams = []
+        usable = []
         for membership in memberships:
             org = await db.get(Org, membership.org_id)
             if org is not None and not org.suspended and await sso_team_allowed(db, membership, sso_org_id):
-                # The BALANCE belongs on this list. Choosing a team here decides which balance the
-                # client spends for the life of the grant, and a list of slugs makes the one question
-                # that matters - "which of these can actually pay?" - invisible at the moment of choosing.
-                teams.append({"org_id": org.id, "slug": org.slug, "role": membership.role,
-                              "balance_usd": round((org.balance_micro or 0) / 1_000_000, 4)})
+                usable.append((membership.role, org.id, org.slug))
+        # The read ends before the store is asked for the counters: a slow store must not keep
+        # this session's connection.
+        await db.commit()
+        offers = await call_allowance.counter_offers(org_id for _, org_id, _ in usable)
+        # The BALANCE belongs on this list. Choosing a team here decides which balance the
+        # client spends for the life of the grant, and a list of slugs makes the one question
+        # that matters - "which of these can actually pay?" - invisible at the moment of choosing.
+        teams = [{"org_id": org_id, "slug": slug, "role": role,
+                  "balance_usd": round(await call_allowance.spendable(db, org_id, offers[org_id]) / 1_000_000, 4)}
+                 for role, org_id, slug in usable]
         new_team = (first_run.team_names(user.email)[0]
                     if _first_team_due(client, user, memberships, sso_org_id) else "")
         if not teams and not new_team:

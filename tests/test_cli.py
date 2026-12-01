@@ -303,15 +303,6 @@ def test_pop_org_flag():
     assert cli._pop_org_flag(["x"]) is None
 
 
-def test_admin_client_prefers_admin_token():
-    cfg = {"base_url": "http://x", "admin_token": "ENV", "token": "USER"}
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "ENV"
-    del cfg["admin_token"]
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "USER"
-
-
 def test_org_delete_requires_matching_slug():
     cfg = {"base_url": "http://x", "token": "T", "active_org": "team-a"}
     args = type("A", (), {"slug": "wrong"})()

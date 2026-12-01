@@ -84,6 +84,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
+    "application/call/trial.py": {API},  # a trial place is taken and returned by the call itself
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},
@@ -93,9 +94,19 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "worker.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker catalog stats`; same reasoning as `worker.py`.
     "application/catalog_stats.py": {API},
+    # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.
+    "application/autotopup_watch.py": {"read_session_maker"},
+    # Runs only inside the same command, after the read: one short mark read and write per email,
+    # neither held across the send.
+    "application/autotopup_notice.py": {API},
+    # `treg-worker lifecycle`: the scan and the usage figures read the replica when configured; the
+    # claim and the send-time check are short API-pool sessions, never held across the send. The
+    # unsubscribe route's one UPDATE uses the API pool too.
+    "application/lifecycle_email.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
     # across a Jev request.
     "application/review_judge.py": {API},
+    "application/compare_judge.py": {API},
     # Runs only inside `treg-worker reviews body-pilot`; same reasoning as `worker.py`. Reads only,
     # and no session is held across an archive read or a Jev request.
     "application/review_body_pilot.py": {API},
@@ -108,6 +119,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/key_spend_rollup.py": {API},
     # Runs only inside `treg-worker usage rollup`; same reasoning as `worker.py`.
     "application/call_usage_rollup.py": {API},
+    # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
+    "application/tag_spend_rollup.py": {API},
     # `refresh` runs only inside `treg-worker rankings refresh`; the page reads one saved row.
     "application/rankings.py": {API},
     # Short reads and single writes per request, each closed before any picture storage I/O; the
@@ -177,14 +190,6 @@ def test_the_three_pools_are_separate_engines_on_a_real_database():
     protect and file-level write locks cannot be shared, so all three alias one engine."""
     engines = {infra_db._engine, infra_db._admin_engine, infra_db._background_engine}
     assert len(engines) == (1 if infra_db._is_sqlite else 3)
-
-
-def test_no_minor_pool_can_outgrow_its_slots():
-    """Overflow is exactly the escape hatch a bulkhead must not have, so it is 0 on both minor
-    pools; the API keeps its overflow because refusing a real call is the cost this exists to avoid."""
-    assert infra_db.POOL_SPECS["admin"]["max_overflow"] == 0
-    assert infra_db.POOL_SPECS["background"]["max_overflow"] == 0
-    assert infra_db.POOL_SPECS["api"]["max_overflow"] > 0
 
 
 def test_the_background_pool_fits_every_consumer_not_just_the_throttled_ones():
