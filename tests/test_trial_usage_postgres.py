@@ -14,9 +14,9 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from treg.domain.governance import trial_usage
-from treg.infra.db import reset_db, session_maker
+from treg.domain.governance import teams, trial_usage
 from treg.infra import team_guard
+from treg.infra.db import reset_db, session_maker
 from treg.models import Org, TrialUsage
 
 _LOCAL = {"127.0.0.1", "localhost", "::1"}
@@ -105,3 +105,41 @@ async def test_a_take_and_a_return_hold_the_team_guard_until_they_commit(postgre
             assert not await _guard_free(1)
             await db.commit()
         assert await _guard_free(1)
+
+
+async def _waiting_on_a_lock(pid: int) -> None:
+    async with session_maker() as db:
+        for _ in range(200):
+            waiting = (await db.execute(text(
+                "SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :pid"),
+                {"pid": pid})).scalar()
+            if waiting:
+                return
+            await asyncio.sleep(0.02)
+    raise AssertionError("the deletion never waited for the return's guard")
+
+
+async def test_a_return_and_the_teams_deletion_take_their_locks_in_one_order(postgres):
+    """A return holds the team's guard shared and then updates its row; the deletion must not
+    lock that row before it holds the guard exclusive, or each waits for the other."""
+    await _seed(1)
+    returning = session_maker()
+    await team_guard.share(returning, 1)
+
+    pid: asyncio.Future = asyncio.get_running_loop().create_future()
+
+    async def delete_team() -> None:
+        async with session_maker() as db:
+            pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
+            await teams.cascade_delete_org(await db.get(Org, 1), db)
+            await db.commit()
+
+    deletion = asyncio.create_task(delete_team())
+    await _waiting_on_a_lock(await pid)
+    await trial_usage.give_back(returning, 1, "getleadsio", DAY, lock_timeout_ms=5_000)
+    await returning.commit()
+    await returning.close()
+    await asyncio.wait_for(deletion, 10)
+    async with session_maker() as db:
+        assert await db.get(Org, 1) is None
+        assert await trial_usage.used(db, 1, "getleadsio", DAY) == 0

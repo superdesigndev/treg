@@ -289,7 +289,9 @@ a batch held the busiest teams' rows share-locked for minutes, feeding the conte
 
 `TrialUsage` never had a foreign key and is on the list on the same terms: its take and its return
 hold the team's guard shared, and a take for a team already gone takes nothing
-(`team_guard.share_if_there`).
+(`team_guard.share_if_there`). Because those writers take the guard before they lock their row, it
+is deleted only in the last pass, under the guard (`ORG_ROWS_AFTER_GUARD_ONLY`), never in the walk:
+locking its rows first and the guard second would be the opposite order, and the two could deadlock.
 
 The same trade holds off `org`: the allowance charge writer once took `FOR KEY SHARE` on the
 team's allowance hold row, which every fold and refill updates, and wrote a MultiXact there per

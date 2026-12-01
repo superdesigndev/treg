@@ -306,7 +306,6 @@ ORG_SCOPED_MODELS = (
     MemberSpend,  # likewise: its rows reference a Hold
     TagSpend,  # before the money tables it attributes: its rows reference a Hold that is about to go
     TagSpendDay,  # the tag spend rollup: a deleted team's history goes with it
-    TrialUsage,  # the day's trial places: a deleted team's go with it
     CallCharge,  # calls not yet applied to the blocks that are about to go
     CallTask, AsyncResourceRecord, ProviderResource, AsyncTaskRecord, LedgerEntry, Hold, CreditBlock,
     OAuthCode, OAuthRefresh,   # grants naming a team that no longer exists
@@ -333,6 +332,10 @@ ORG_SCOPED_MODELS = (
 # more after the team row is gone, for the rows a call committed while the deletion waited.
 ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
                                 TrialUsage)
+# Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
+# the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
+# would take the two locks in the opposite order and could deadlock with them.
+ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")
