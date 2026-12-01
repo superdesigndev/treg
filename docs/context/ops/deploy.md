@@ -386,9 +386,9 @@ provider-connect callbacks. Register each alias's `/auth/google/callback` and
 (a non-empty `TREG_TURNSTILE_HOSTNAMES` overrides the server-side fallback and must list every
 host). Apply alias configuration before deploying code that consumes it.
 
-**Admin hosts.** `TREG_ADMIN_HOSTS` is a JSON list of bare hostnames that may reach `/admin/...`;
-every other host answers 404 ([super-admin](../architecture/super-admin.md#authorization)). Point
-the operator console at a listed host before setting it.
+**Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
+only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point
+the operator console at it over the private network before setting it. It must differ from `PORT`.
 
 **Client address.** Per-IP limits need an address the client cannot write. Behind Cloudflare set
 `TREG_CLIENT_IP_HEADER=cf-connecting-ip`; otherwise set `TREG_TRUSTED_PROXY_HOPS` to the number of

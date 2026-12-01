@@ -25,10 +25,15 @@ separate from org roles.
 suspended (principal = that email); otherwise 403. The env token bootstraps; `POST
 /admin/users/{id}/superadmin` grants named users.
 
-`TREG_ADMIN_HOSTS` keeps the routes off a public name: set, `/admin` and everything under it answer
-404 on any other `Host` before authorization runs. A deployment lists only a hostname the internet
-cannot route to it, such as a private-network name its own console calls. Unset serves every host.
-treg ships no admin page or CLI command; an operator calls these routes from its own console.
+`TREG_ADMIN_PORT` keeps the routes off the public port: set, `python -m treg` also listens there, and
+`/admin` and everything under it answer 404 before authorization runs unless the connection was
+accepted on that port (`scope["server"]`, never a header). Publish only `PORT`; the operator console
+reaches the admin port over a private network. Unset serves them on the one port. treg ships no admin
+page or CLI command.
+
+Staff writes made with the env token may name who acted in `actor` (an email or a machine name such
+as an agent's), recorded as `admin:<name>` (`domain.identity.access.staff_actor`); a credit's ledger
+entry keeps it in `meta.principal`. A superadmin user is always recorded as themselves.
 
 The gate always checks the primary (admin pool, `get_admin_session`), so replication lag never delays
 suspension or revocation, and commits before returning to release that connection. Read-only reports

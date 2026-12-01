@@ -1243,22 +1243,19 @@ class Settings(BaseSettings):
     # provider's OAuth app). Self-hosting? Set TREG_PUBLIC_URL to your deployment's URL.
     public_url: str = "https://treg.to"
     public_host_aliases: tuple[str, ...] = ()
-    # Hostnames that may reach the super-admin routes (`/admin/...`). Empty serves them on every
-    # host; set, every other host answers 404, so a deployment can keep them off its public name.
-    admin_hosts: tuple[str, ...] = ()
+    # A second port the server also listens on. Set, the super-admin routes (`/admin/...`) answer
+    # only on connections accepted there, so a deployment that never publishes it keeps them off
+    # the internet. Unset, they answer on the one port.
+    admin_port: int | None = Field(default=None, ge=1, le=65535)
 
-    @field_validator("public_host_aliases", "admin_hosts")
+    @field_validator("public_host_aliases")
     @classmethod
-    def _hostnames_shape(cls, hosts: tuple[str, ...], info) -> tuple[str, ...]:
+    def _public_host_aliases_shape(cls, hosts: tuple[str, ...]) -> tuple[str, ...]:
         normalized = tuple(dict.fromkeys(h.lower().rstrip(".") for h in hosts))
         if any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", h)
                or ".." in h for h in normalized):
-            raise ValueError(f"{info.field_name} must contain hostnames without schemes, paths or ports")
+            raise ValueError("public_host_aliases must contain hostnames without schemes, paths or ports")
         return normalized
-
-    def serves_admin(self, host: str) -> bool:
-        name = host.rsplit(":", 1)[0] if host.count(":") == 1 else host
-        return not self.admin_hosts or name.lower().rstrip(".") in self.admin_hosts
 
     # Proof to OpenAI's plugin directory that we control this domain. The portal generates a token
     # and fetches it from /.well-known/openai-apps-challenge; that endpoint must return THAT token

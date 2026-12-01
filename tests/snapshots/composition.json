@@ -53,7 +53,7 @@
     },
     {
       "args": [],
-      "class": "treg.api._AdminHostMiddleware",
+      "class": "treg.api._AdminPortMiddleware",
       "kwargs": {}
     },
     {

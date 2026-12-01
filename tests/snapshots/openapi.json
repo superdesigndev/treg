@@ -442,6 +442,17 @@
       },
       "CreditIn": {
         "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
           "amount_usd": {
             "anyOf": [
               {

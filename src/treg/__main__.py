@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import socket
 import sys
 
 
@@ -54,7 +55,28 @@ def main() -> None:
     # Honor $PORT (hosting platforms set it and route/health-check that port) - a hard-coded port
     # makes the deploy unreachable. Falls back to the local dev port.
     port = int(os.environ.get("PORT", "18790"))
-    uvicorn.run("treg.api:app", host="0.0.0.0", port=port, reload="--reload" in sys.argv)
+    admin_port = _admin_port(port)
+    if admin_port is None or "--reload" in sys.argv:
+        uvicorn.run("treg.api:app", host="0.0.0.0", port=port, reload="--reload" in sys.argv)
+        return
+    sockets = [_listen(port), _listen(admin_port)]
+    uvicorn.Server(uvicorn.Config("treg.api:app")).run(sockets=sockets)
+
+
+def _admin_port(port: int) -> int | None:
+    from .config import get_settings
+
+    admin_port = get_settings().admin_port
+    if admin_port == port:
+        raise SystemExit("TREG_ADMIN_PORT must differ from PORT: it keeps /admin off the public port")
+    return admin_port
+
+
+def _listen(port: int) -> socket.socket:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("0.0.0.0", port))
+    return sock
 
 
 if __name__ == "__main__":
