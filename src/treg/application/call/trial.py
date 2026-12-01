@@ -25,7 +25,7 @@ from ...infra.db import session_maker
 from ...timeutil import utcnow_naive
 from .reserve import _limit_check_unavailable
 from .resolve import MarketplaceCall
-from .types import ReservationFailed
+from .types import ReservationFailed, TrialPlace
 
 log = logging.getLogger("treg.trial")
 
@@ -91,7 +91,7 @@ async def _take(org_id: int, provider: str, day: str, allowance: int) -> tuple[b
     return admitted, used
 
 
-async def _return_if_taken(take: asyncio.Future, place: tuple[int, str, str]) -> None:
+async def _return_if_taken(take: asyncio.Future, place: TrialPlace) -> None:
     """The cancelled caller's take, once it is known: a place it committed goes back."""
     try:
         admitted, _ = await take
@@ -111,8 +111,9 @@ async def take_place(mk: MarketplaceCall, caller: Caller) -> None:
     allowance = _allowance(mk)
     if allowance is None or mk.trial_place is not None:
         return
-    day = utcnow_naive().date().isoformat()
-    place = (caller.org_id, mk.provider, day)
+    taken_at = utcnow_naive()
+    day = taken_at.date().isoformat()
+    place = TrialPlace(caller.org_id, mk.provider, day, taken_at)
     take = _detach(_take(caller.org_id, mk.provider, day, allowance))
     try:
         admitted, used = await asyncio.shield(take)
@@ -143,13 +144,16 @@ def keeps_place(status_code: int | None, *, cached_hit: bool = False) -> bool:
     return status_code is not None and 200 <= status_code < 300 and not cached_hit
 
 
-async def _give_back(place: tuple[int, str, str]) -> None:
+async def _give_back(place: TrialPlace) -> None:
     try:
-        async with _turn(place[0], place[1], wait_s=None), session_maker() as db:
-            await trial_usage.give_back(db, *place, lock_timeout_ms=_GIVE_BACK_LOCK_TIMEOUT_MS)
+        async with _turn(place.org_id, place.provider, wait_s=None), session_maker() as db:
+            await trial_usage.give_back(db, place.org_id, place.provider, place.day,
+                                        taken_at=place.taken_at,
+                                        lock_timeout_ms=_GIVE_BACK_LOCK_TIMEOUT_MS)
             await db.commit()
     except Exception:
-        log.error("trial place return failed for org %s / %s on %s", *place, exc_info=True)
+        log.error("trial place return failed for org %s / %s on %s", place.org_id,
+                  place.provider, place.day, exc_info=True)
 
 
 async def finish_place(mk: MarketplaceCall | None, *, keep: bool) -> None:

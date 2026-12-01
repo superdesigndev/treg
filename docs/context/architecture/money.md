@@ -2016,7 +2016,8 @@ The place is kept only when the provider answered 2xx (`trial.keeps_place`); a r
 take, any other status, a call that never reached the provider and an archive hit give it back
 (`trial.finish_place`, once, from the settle or the cancel path). The take and the return each run
 in a task of their own that outlives a cancelled request, so a cancel can neither strand a place the
-take committed nor return one twice. A cancel keeps it only once the transport started writing the request to
+take committed nor return one twice. A place carries the time it was taken, and its return applies only to
+a team created before then, so a late return never reaches a later team given the same id. A cancel keeps it only once the transport started writing the request to
 the provider (`CallContext.dispatched`, set by the relay's `ON_WRITE` on httpcore's
 `send_request_headers` trace), since the provider may have spent the credit; a cancel while the
 request waits for a connection, or for an archive answer, gives it back. A crash in between, or a return that

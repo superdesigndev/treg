@@ -3,12 +3,14 @@
 The only writer of `trialusage`. Nothing here commits; the caller's transaction owns it.
 """
 
-from sqlalchemy import text, update
+from datetime import datetime
+
+from sqlalchemy import exists, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...infra import team_guard
-from ...models import TrialUsage
+from ...models import Org, TrialUsage
 
 
 def _postgres(db: AsyncSession) -> bool:
@@ -61,16 +63,19 @@ async def take(db: AsyncSession, org_id: int, provider: str, day: str, allowance
 
 
 async def give_back(db: AsyncSession, org_id: int, provider: str, day: str, *,
-                    lock_timeout_ms: int | None = None) -> None:
-    """Return one place `take` admitted on `day`. Never below 0; a place taken before midnight
-    goes back to its own day, never to the new one. Under the team's guard, like `take`: a
-    return that comes after its team's deletion finds no row and changes nothing."""
+                    taken_at: datetime, lock_timeout_ms: int | None = None) -> None:
+    """Return one place `take` admitted on `day`, at `taken_at`. Never below 0; a place taken
+    before midnight goes back to its own day, never to the new one. Under the team's guard, like
+    `take`: a return that comes after its team's deletion changes nothing, even where a later team
+    was given the same id (SQLite reuses the highest one), since that team was created after the
+    place was taken."""
     await _bound_lock_wait(db, lock_timeout_ms)
     await team_guard.share(db, org_id)
     await db.execute(
         update(TrialUsage)
         .where(TrialUsage.org_id == org_id, TrialUsage.provider == provider,
-               TrialUsage.day == day, TrialUsage.used > 0)
+               TrialUsage.day == day, TrialUsage.used > 0,
+               exists().where(Org.id == org_id, Org.created_at <= taken_at))
         .values(used=TrialUsage.used - 1)
     )
 

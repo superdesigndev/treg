@@ -4,12 +4,14 @@ concurrency."""
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta
 
 import pytest
 
 from treg.domain.governance import trial_usage
 from treg.infra.db import reset_db, session_maker
-from treg.models import Org
+from treg.models import Org, TrialUsage
+from treg.timeutil import utcnow_naive
 
 DAY = "2026-11-30"
 
@@ -30,9 +32,10 @@ async def _take(org_id: int = 1, provider: str = "getleadsio", day: str = DAY,
         return admitted
 
 
-async def _give_back(org_id: int = 1, provider: str = "getleadsio", day: str = DAY) -> None:
+async def _give_back(org_id: int = 1, provider: str = "getleadsio", day: str = DAY,
+                     taken_at: datetime | None = None) -> None:
     async with session_maker() as db:
-        await trial_usage.give_back(db, org_id, provider, day)
+        await trial_usage.give_back(db, org_id, provider, day, taken_at=taken_at or utcnow_naive())
         await db.commit()
 
 
@@ -88,4 +91,21 @@ async def test_a_deleted_team_takes_no_place():
         await db.delete(await db.get(Org, 2))
         await db.commit()
     assert not await _take(org_id=2)
+    assert await _used(org_id=2) == 0
+
+
+async def test_a_late_return_never_reaches_a_later_team_given_the_same_id():
+    """SQLite reuses the highest team id after a deletion: a return for the deleted team's place
+    must not decrement the new team's counter."""
+    taken_at = utcnow_naive() - timedelta(seconds=1)
+    assert await _take(org_id=2)
+    async with session_maker() as db:
+        await db.delete(await db.get(Org, 2))
+        await db.execute(TrialUsage.__table__.delete().where(TrialUsage.org_id == 2))
+        db.add(Org(id=2, name="two again", slug="trial-two-again"))
+        await db.commit()
+    assert await _take(org_id=2)
+    await _give_back(org_id=2, taken_at=taken_at)
+    assert await _used(org_id=2) == 1
+    await _give_back(org_id=2)
     assert await _used(org_id=2) == 0

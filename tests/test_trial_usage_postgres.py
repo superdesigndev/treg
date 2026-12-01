@@ -18,6 +18,7 @@ from treg.domain.governance import teams, trial_usage
 from treg.infra import team_guard
 from treg.infra.db import reset_db, session_maker
 from treg.models import Org, TrialUsage
+from treg.timeutil import utcnow_naive
 
 _LOCAL = {"127.0.0.1", "localhost", "::1"}
 DAY = "2026-11-30"
@@ -99,7 +100,7 @@ async def test_a_take_and_a_return_hold_the_team_guard_until_they_commit(postgre
     """So a deletion of the team, which takes the guard exclusive before its last sweep, waits
     for them and sweeps what they wrote."""
     for write in (lambda db: trial_usage.take(db, 1, "getleadsio", DAY, 5),
-                  lambda db: trial_usage.give_back(db, 1, "getleadsio", DAY)):
+                  lambda db: trial_usage.give_back(db, 1, "getleadsio", DAY, taken_at=utcnow_naive())):
         async with session_maker() as db:
             await write(db)
             assert not await _guard_free(1)
@@ -136,7 +137,8 @@ async def test_a_return_and_the_teams_deletion_take_their_locks_in_one_order(pos
 
     deletion = asyncio.create_task(delete_team())
     await _waiting_on_a_lock(await pid)
-    await trial_usage.give_back(returning, 1, "getleadsio", DAY, lock_timeout_ms=5_000)
+    await trial_usage.give_back(returning, 1, "getleadsio", DAY, taken_at=utcnow_naive(),
+                               lock_timeout_ms=5_000)
     await returning.commit()
     await returning.close()
     await asyncio.wait_for(deletion, 10)
