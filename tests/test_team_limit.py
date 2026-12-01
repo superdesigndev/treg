@@ -105,3 +105,21 @@ async def test_promotion_and_creation_compete_for_same_slot(clients):
     )
     assert sorted(r.status_code for r in results) == [200, 403]
     assert sum(t['role'] == 'owner' for t in (await clients.get('/orgs')).json()) == 10
+
+
+async def test_popular_name_gets_a_random_suffix_after_nine_numbered_slugs(clients):
+    import re
+
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    async with session_maker() as db:
+        db.add(Org(name="Popular", slug="popular"))
+        db.add(Org(name="Popular", slug="popular-renamed", previous_slug="popular-2"))
+        for i in range(3, 10):
+            db.add(Org(name="Popular", slug=f"popular-{i}"))
+        await db.commit()
+    r = await clients.post('/orgs', json={'name': 'Popular'})
+    assert r.status_code == 200, r.text
+    assert re.fullmatch(r"popular-[a-z0-9]{6}", r.json()['org']), r.json()['org']
+
