@@ -2,6 +2,7 @@
 
 import logging
 import re
+import secrets
 import sys
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -115,11 +116,27 @@ async def _slug_taken(slug: str, db: AsyncSession) -> bool:
         (Org.slug == slug) | (Org.previous_slug == slug)).limit(1))).first() is not None
 
 
+SLUG_NUMBERED_TRIES = 9
+_SLUG_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def _random_slug(base: str) -> str:
+    suffix = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(6))
+    return f"{base[:SLUG_LEN[1] - len(suffix) - 1].rstrip('-')}-{suffix}"
+
+
 async def _unique_slug(base: str, db: AsyncSession) -> str:
-    slug, i = base, 2
-    while await _slug_taken(slug, db):
-        slug, i = f"{base}-{i}", i + 1
-    return slug
+    """A free slug in two queries: the base, then base-2 .. base-9, else a random suffix.
+
+    A popular name never costs one query per team that already took it. A slug claimed between
+    this check and the insert fails on the unique index, and the caller retries."""
+    candidates = [base] + [f"{base}-{i}" for i in range(2, SLUG_NUMBERED_TRIES + 1)]
+    taken = set((await db.execute(select(Org.slug).where(Org.slug.in_(candidates)))).scalars()) | set(
+        (await db.execute(select(Org.previous_slug).where(Org.previous_slug.in_(candidates)))).scalars())
+    for slug in candidates:
+        if slug not in taken:
+            return slug
+    return _random_slug(base)
 
 
 MAX_ORG_NAME = 80
@@ -201,9 +218,10 @@ async def _make_org_membership(
     identity token preserves the existing create-org response contract without manufacturing a
     second, hash-backed ``legacy_human`` key for a brand-new membership. Caller commits.
     """
+    slug = await _unique_slug(slug_base, db)
     if role == "owner":
         await require_owned_team_slot(db, user.id)
-    org = Org(name=name, slug=await _unique_slug(slug_base, db))
+    org = Org(name=name, slug=slug)
     db.add(org)
     await db.flush()
     membership = Membership(

@@ -413,23 +413,25 @@ async def create_org(
         partner_code = await _partner_code(db, ref_code)
         if await affiliates.brought_before(db, user) or await affiliates.existing_customer(db, user):
             affiliate_cookie = partner_code = ""
-        for _ in range(3):  # a concurrent create can claim the slug before commit; retry a fresh lookup
-            org, token = await _make_org_membership(
-                db, user, name=name, slug_base=_slugify(name), role="owner",
-            )
-            if gclid:
-                org.ad_gclid = gclid
-                org.ad_click_id_type = click_field
-                org.ad_landing = landing or None
-                # asyncpg rejects aware datetimes for this TIMESTAMP WITHOUT TIME ZONE column.
-                org.ad_click_at = _utcnow_naive()
-                db.add(org)
-                await _forget_ad_click(db, user.email)  # inside the loop: a rollback undoes it
-            _stamp_utm(org, utm_cookie)
-            db.add(org)
-            affiliate = affiliates.stage_lead(db, org=org, user=user, click_id=affiliate_cookie,
-                                              partner_code=partner_code, country=client_country)
+        # The slug is chosen before the user lock, so a concurrent create can claim it before this
+        # insert flushes or commits; either fails on the unique index and retries a fresh lookup.
+        for _ in range(3):
             try:
+                org, token = await _make_org_membership(
+                    db, user, name=name, slug_base=_slugify(name), role="owner",
+                )
+                if gclid:
+                    org.ad_gclid = gclid
+                    org.ad_click_id_type = click_field
+                    org.ad_landing = landing or None
+                    # asyncpg rejects aware datetimes for this TIMESTAMP WITHOUT TIME ZONE column.
+                    org.ad_click_at = _utcnow_naive()
+                    db.add(org)
+                    await _forget_ad_click(db, user.email)  # inside the loop: a rollback undoes it
+                _stamp_utm(org, utm_cookie)
+                db.add(org)
+                affiliate = affiliates.stage_lead(db, org=org, user=user, click_id=affiliate_cookie,
+                                                  partner_code=partner_code, country=client_country)
                 await db.commit()
                 break
             except IntegrityError:
