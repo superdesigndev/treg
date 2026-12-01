@@ -338,3 +338,22 @@ async def test_a_profile_in_a_vendor_path_is_matched(clients, monkeypatch, suppr
         r = await clients.get("/call/coresignal/employee_multi_source/collect/jane-doe")
     assert r.status_code == 451, r.text
     assert seen == []
+
+
+async def test_a_compressed_replay_is_read_decoded(clients, monkeypatch, forager, suppression_on):
+    import gzip
+    await call_suppression.warm()
+    packed = gzip.compress(json.dumps({"data": [{"phone_number": "+15555550100"}]}).encode())
+    key = {"Idempotency-Key": "compressed-replay"}
+
+    def upstream(request):
+        return httpx.Response(200, headers={"content-type": "application/json",
+                                            "content-encoding": "gzip"}, stream=_Bytes(packed))
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        first = await clients.post("/call/forager.people.phone.find", json={"person_id": 7}, headers=key)
+        assert first.status_code == 200, first.text
+        await _block("phone", PHONE)
+        again = await clients.post("/call/forager.people.phone.find", json={"person_id": 7}, headers=key)
+    assert again.status_code == 451, again.text

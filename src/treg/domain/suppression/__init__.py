@@ -22,6 +22,9 @@ _LINKEDIN = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
 # A field named for LinkedIn holding a bare handle (`linkedin_public_identifier`, `linkedin_handle`).
 _LINKEDIN_FIELD = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}[:=]\s{0,5}[\"']?([A-Za-z0-9%_-]{2,100})(?![A-Za-z0-9%_.:/-])",
                              re.IGNORECASE)
+# The same fields holding a list: `"person_linkedin_public_identifiers": ["jane-doe", ...]`.
+_LINKEDIN_LIST = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}:\s{0,5}\[([^\]]{0,20000})\]", re.IGNORECASE)
+_LIST_ITEM = re.compile(r"[\"']([A-Za-z0-9%_-]{2,100})[\"']")
 _SLUG = re.compile(r"^[A-Za-z0-9%_-]{2,100}$")
 _UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _GMAIL = ("gmail.com", "googlemail.com")
@@ -87,6 +90,9 @@ def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
                    if (n := normalize("linkedin", m.group(1))))
         out.update(("linkedin", n) for m in _LINKEDIN_FIELD.finditer(text)
                    if (n := normalize("linkedin", m.group(1))))
+        out.update(("linkedin", n) for m in _LINKEDIN_LIST.finditer(text)
+                   for item in _LIST_ITEM.finditer(m.group(1))
+                   if (n := normalize("linkedin", item.group(1))))
     return out
 
 
@@ -112,18 +118,23 @@ def linkedin_fields(endpoint: dict) -> frozenset[str]:
 
 
 @lru_cache(maxsize=512)
-def _field_pattern(names: frozenset[str]) -> re.Pattern:
-    return re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in sorted(names))
-                      + r")[\"']?\s{0,5}[:=]\s{0,5}[\"']?([A-Za-z0-9%_-]{2,100})(?![A-Za-z0-9%_.:/-])")
+def _field_pattern(names: frozenset[str]) -> tuple[re.Pattern, re.Pattern]:
+    """(one value, a list of values) for the named fields."""
+    alternatives = "(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in sorted(names)) + ")"
+    return (re.compile(alternatives + r"[\"']?\s{0,5}[:=]\s{0,5}[\"']?([A-Za-z0-9%_-]{2,100})(?![A-Za-z0-9%_.:/-])"),
+            re.compile(alternatives + r"[\"']?\s{0,5}:\s{0,5}\[([^\]]{0,20000})\]"))
 
 
 def found_in_fields(text: str, names: frozenset[str]) -> set[tuple[str, str]]:
     """LinkedIn profiles given in the named fields of `text` (a query or a JSON body)."""
     if not names or not text:
         return set()
-    field = _field_pattern(names)
+    field, listed = _field_pattern(names)
     text = _readable(text)
-    return {("linkedin", n) for m in field.finditer(text) if (n := normalize("linkedin", m.group(1)))}
+    out = {("linkedin", n) for m in field.finditer(text) if (n := normalize("linkedin", m.group(1)))}
+    out.update(("linkedin", n) for m in listed.finditer(text) for item in _LIST_ITEM.finditer(m.group(1))
+               if (n := normalize("linkedin", item.group(1))))
+    return out
 
 
 def blocked(text: str, key: bytes, digests: set[tuple[str, str]] | frozenset[tuple[str, str]],

@@ -147,6 +147,16 @@ def check_request(endpoint: dict | None, *parts: bytes | str, path: str = "") ->
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 
 
+def _sniffed(body: bytes) -> bytes | None:
+    """The decoded bytes of an answer whose own bytes say gzip or zlib, or None when they do not or
+    it will not decode (then it is read as it is)."""
+    if body[:2] == b"\x1f\x8b":
+        return _decompress_for_scan(body, "gzip")
+    if len(body) > 1 and body[0] == 0x78 and body[1] in (0x01, 0x5E, 0x9C, 0xDA):
+        return _decompress_for_scan(body, "deflate")
+    return None
+
+
 def check_answer(endpoint: dict | None, body: bytes | str, content_encoding: str = "") -> None:
     """Refuse an answer that carries a suppressed person's email or phone. A compressed answer is
     searched decoded; one that cannot be decoded whole within the scan bound is refused too."""
@@ -154,7 +164,9 @@ def check_answer(endpoint: dict | None, body: bytes | str, content_encoding: str
     if state is None or not body:
         return
     k, digests = state
-    if isinstance(body, bytes) and content_encoding:
+    if isinstance(body, bytes) and not content_encoding and (sniffed := _sniffed(body)) is not None:
+        body = sniffed  # a stored replay keeps compressed bytes without their header
+    elif isinstance(body, bytes) and content_encoding:
         decoded = _decompress_for_scan(body, content_encoding)
         if decoded is None:
             raise CallFailure("suppression_unavailable", status_code=503, detail=UNSCANNABLE)

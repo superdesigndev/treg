@@ -171,3 +171,10 @@ def test_a_field_the_catalog_describes_as_linkedin_is_read_as_a_profile():
 def test_path_segments_are_read_as_profiles():
     assert ("linkedin", "jane-doe") in sup.path_profiles("/employee_multi_source/collect/Jane-Doe")
     assert sup.path_profiles("") == set()
+
+
+def test_linkedin_handles_in_lists_are_read():
+    text = '{"person_linkedin_public_identifiers": ["Jane-Doe", "john-roe"]}'
+    assert {("linkedin", "jane-doe"), ("linkedin", "john-roe")} <= sup.found(text)
+    names = frozenset({"identifiers"})
+    assert ("linkedin", "jane-doe") in sup.found_in_fields('{"identifiers": ["jane-doe"]}', names)
