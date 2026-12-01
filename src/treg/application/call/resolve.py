@@ -454,7 +454,9 @@ async def rebind_to_end_user(
         # A member may point a tool anywhere; an end user's token goes only to its provider's API.
         profile = provider.profile_for_authorization(
             provider.authorization_method_name(found.authorization_method))
-        if (urlsplit(tool.base_url).hostname or "") != (urlsplit(profile.base_url).hostname or ""):
+        allowed = {urlsplit(url).hostname or "" for url in (
+            profile.base_url, *(extra.get("base_url", "") for extra in profile.extra_tools))}
+        if (urlsplit(tool.base_url).hostname or "") not in allowed - {""}:
             raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
                 f"{tool.name} does not call {provider.display_name}'s API; an end user's "
                 "connection is sent only there"))

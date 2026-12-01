@@ -333,6 +333,20 @@ async def test_an_end_users_token_never_goes_to_a_tool_elsewhere(
     assert used == []
 
 
+async def test_a_providers_companion_api_takes_the_end_users_token(clients: AsyncClient, treg_google_app, used):
+    ga4 = "google-analytics"
+    state = (await clients.post("/oauth/start", json={"provider": ga4})).json()["state"]
+    await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    state = (await _link(clients, "cust_ga", provider=ga4)).json()["state"]
+    await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    [customer] = await _end_user_secrets("cust_ga")
+    tools = {t["name"]: t for t in (await clients.get("/tools")).json()}
+    admin = next(name for name, t in tools.items() if "analyticsadmin" in t.get("base_url", ""))
+    r = await clients.get(f"/call/{admin}/v1beta/accountSummaries", headers=_as("cust_ga"))
+    assert r.status_code != 422, r.text
+    assert used[-1] == {customer.id}
+
+
 def test_end_user_retry_labels_never_meet_a_tag_namespace():
     from treg.application.call.idempotency import _scoped_idempotency_key
     from treg.application.call.intake import CallMeta

@@ -108,7 +108,8 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   connection of the team is swapped for the end user's connection of the same provider and grant
   method, on a transient copy of the tool. A missing one refuses the call. The injected blob field
   follows the end user's connection (a chosen Page injects its Page token), not the team's.
-  The tool must call that provider's API host: a member's tool pointing elsewhere is refused
+  The tool must call that provider's API host or one of its companion tools' hosts (`extra_tools`,
+  e.g. the GA4 admin API): a member's tool pointing elsewhere is refused
   (`end_user_unsupported`), so an end user's token never leaves for a host the member chose.
 - **Isolation, without the header:** every team-side query of `secret` filters
   `end_user_id IS NULL` (catalog credential choice, connection naming, reconnect targets, the
