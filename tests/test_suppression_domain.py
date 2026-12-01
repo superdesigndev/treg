@@ -168,6 +168,7 @@ HOSTILE = {
     "spaced fields": "linkedin:" + " " * MB,
     "spaced lists": 'linkedin :  [ "a" ' * (MB // 18),
     "one long list": '{"linkedin_ids": [' + '"jane-doe",' * (MB // 11) + '"x"]}',
+    "email joiners": "=a|b" * (MB // 4) + "@x.com " + "a=b@c.co " * (MB // 9),
     "deep json": '{"linkedin":' * 50_000 + "1" + "}" * 50_000,
 }
 
@@ -301,3 +302,12 @@ def test_only_the_kinds_on_the_list_are_looked_for(monkeypatch):
     monkeypatch.setattr(sup, "_phones", lambda text: pytest.fail("phones read for an email-only list"))
     assert sup.blocked("call jane@acme.com or 415 555 0123", KEY,
                        {("email", sup.digest(KEY, "email", "jane@acme.com"))})
+
+
+@pytest.mark.parametrize("email", ["jane=work@acme.com", "jane/ops@acme.com", "o'brien@acme.com",
+                                   "j{x}@acme.com", "jane.doe@acme.com"])
+def test_an_email_is_read_with_its_whole_local_part(email):
+    want = ("email", sup.normalize("email", email))
+    assert want in sup.found(json.dumps({"email": email}))
+    assert want in sup.found(f"email={email}&x=1")
+    assert want in sup.found(f"?email={email}")

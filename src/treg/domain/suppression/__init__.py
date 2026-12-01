@@ -18,7 +18,12 @@ KINDS = ("email", "phone", "linkedin")
 ANSWER_KINDS = KINDS
 
 # Bounded and anchored to the start of a run, so a long run without an `@` costs linear time.
-_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
+# Every character a local part may hold (RFC 5322 atext and dots).
+_EMAIL = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}"
+                    r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
+# Local-part characters that also join a name to a value in text (`email=jane@...`, `a|jane@...`):
+# an address is read whole and from after each of them.
+_EMAIL_JOINERS = frozenset("!#$%&'*/=?^`{|}~")
 # A run of digits and the separators people write between them (spaces, dots, dashes, slashes,
 # brackets, no-break spaces, Unicode dashes); bounded, so a long run is read in pieces.
 _PHONE_RUN = re.compile(r"(?<![\w.])\+?\d[\d\s().\-/\u00a0\u202f\u2010-\u2015]{0,40}")
@@ -97,6 +102,15 @@ def _readable(text: str) -> str:
         lambda m: chr(int(m.group(1), 16)) if m.group(1) else (m.group(2) or " "), text)
 
 
+def _email_readings(address: str) -> tuple[str, ...]:
+    """`jane=work@acme.com` is one address, and `email=jane@acme.com` is a name and an address:
+    the whole match and each tail after a joining character are all read."""
+    local, _, _ = address.rpartition("@")
+    if not any(ch in _EMAIL_JOINERS for ch in local):
+        return (address,)
+    return (address, *(address[i + 1:] for i, ch in enumerate(local) if ch in _EMAIL_JOINERS))
+
+
 def _phones(text: str) -> set[str]:
     """Every phone number written in `text`, normalized. A run with more digits than one number
     holds several (`415 555 0123 415 555 0199`): its space-separated pieces are then read alone
@@ -155,7 +169,8 @@ def found(text: str, kinds: tuple[str, ...] = KINDS, structural: bool = True) ->
     text = _readable(text)
     out: set[tuple[str, str]] = set()
     if "email" in kinds and "@" in text:
-        out.update(("email", n) for m in _EMAIL.finditer(text) if (n := normalize("email", m.group(0))))
+        out.update(("email", n) for m in _EMAIL.finditer(text) for whole in _email_readings(m.group(0))
+                   if (n := normalize("email", whole)))
     if "phone" in kinds:
         out.update(("phone", n) for n in _phones(text))
     if "linkedin" in kinds and "linkedin" in text.lower():
