@@ -19,6 +19,7 @@ AGGREGATORS = ("orthogonal", "monid")
 # imports as unknown/unknown and is flagged by the sweep - a policy row must be classified by a
 # person, never guessed by code.
 _KNOWN: dict[str, tuple[str, str, str]] = {
+    "wisewand": ("credits", "subscription", "manual"),
     "orbisearch": ("credits", "manual", "api"),
     "theirstack": ("credits", "manual", "api"),
     "jobspipe": ("monthly_quota", "quota_reset", "api"),

@@ -1280,6 +1280,7 @@ BALANCE_ROUTES = {
 # obtain. Kept explicit so the report names them instead of silently skipping, and so a future probe
 # has a list of what to re-check.
 NO_BALANCE_API = {
+    "wisewand": "no standalone balance endpoint (checked api.wisewand.ai/docs/json 2026-11-29 and the API's routes 2026-12-01): the credits left come back only on the free estimate, POST /v1/articles/cost, which needs an article body and spends nothing; the Wisewand app shows the balance",
     "corpoapi": "GET /v1/usage returns usage totals; the published docs name no remaining-balance "
                 "field; the prepaid USD balance is visible in the Corpo API dashboard",
     "bravesearch": "no API-key-readable balance or usage endpoint in Brave's Search API; prepaid credits and usage are visible in its dashboard",
