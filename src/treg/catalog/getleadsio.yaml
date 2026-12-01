@@ -7,7 +7,7 @@ source:
   docs: https://www.getleads.io/docs/
   openapi: null
   curated: '2026-09-16'
-limits: '100 requests per minute by default across all endpoints. Catalog enrichment calls accept exactly one item. Search and company-contact lookups can return up to 5,000 records per request.'
+limits: '300 requests per minute on treg''s account across all endpoints (documented default: 100). Catalog enrichment calls accept exactly one item. Search and company-contact lookups can return up to 5,000 records per request.'
 pricing_url: https://www.getleads.io/pricing/
 proposed_capabilities:
   people.organization_contacts: Find contacts at an organization by domain or role
