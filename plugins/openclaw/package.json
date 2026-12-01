@@ -1,0 +1,9 @@
+{
+  "name": "@superdesigndev/treg",
+  "version": "0.33.0",
+  "description": "Live data and generative models for your agent through treg's hosted MCP service: search, SEO, enrichment, social, ads, scraping, image and video generation, paid per call from your treg team's balance.",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Superdesign Dev Pty Ltd",
+  "homepage": "https://treg.to",
+  "repository": "github:superdesigndev/treg"
+}

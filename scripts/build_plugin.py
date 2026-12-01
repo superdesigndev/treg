@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate every plugin's SKILL.md from the one source: `src/treg/web/skill.md`.
 
-Eight shop windows, one source:
+Nine shop windows, one source:
 
 - **codex**  -> `plugin/skills/treg/SKILL.md` — ships an MCP connector, so its bootstrap points at
   the MCP tools and tells the reader NOT to reach for a terminal.
@@ -24,6 +24,9 @@ Eight shop windows, one source:
   1.0.0). It declares the remote MCP server like the Claude/Cursor folder, so its bootstrap checks for
   the tools first; its own root because that spec fixes the MCP config at `mcp.json` with a schema
   and transport type Cursor does not document.
+- **openclaw** -> `plugins/openclaw/`: the OpenClaw plugin `clawhub package publish` takes. It
+  declares the remote MCP server with OpenClaw's own OAuth client identity and carries a marketplace
+  build of the skill. Its manifests are generated here too.
 - **clawhub** -> `plugins/clawhub/skills/treg/SKILL.md`: the skill `clawhub skill publish` takes. A
   marketplace build (below).
 
@@ -103,6 +106,26 @@ CLAUDE_DIRECTORY_TARGET = ROOT / "plugins" / "treg-claude" / "skills" / "treg" /
 # ClawHub publishes a skill folder: the marketplace build of the served page, which
 # `clawhub skill publish` takes from here. See docs/CLAUDE-PLUGIN.md.
 CLAWHUB_TARGET = ROOT / "plugins" / "clawhub" / "skills" / "treg" / "SKILL.md"
+# OpenClaw installs a plugin package from ClawHub: `openclaw.plugin.json` (OpenClaw reads it and the
+# skills it lists), `.claude-plugin/plugin.json` (ClawHub detects the bundle-plugin family by it),
+# `.mcp.json` and `package.json`. See docs/OPENCLAW-PLUGIN.md.
+OPENCLAW_DIR = ROOT / "plugins" / "openclaw"
+OPENCLAW_TARGET = OPENCLAW_DIR / "skills" / "treg" / "SKILL.md"
+# The OpenClaw SDR Template: `CLAW.md`, `BOOTSTRAP.md` and its workspace are hand-written; its
+# `package.json` and its copy of the lead-signals skill are generated here.
+OPENCLAW_TEMPLATE_DIR = ROOT / "plugins" / "openclaw-sdr"
+# OpenClaw's own client identity, published by ClawHub: treg's authorization server reads it as a
+# client-id metadata document, so no client registration and no secret ship in the package.
+OPENCLAW_CLIENT_METADATA = "https://clawhub.ai/oauth/clients/openclaw.json"
+OPENCLAW_DESCRIPTION = (
+    "Live data and generative models for your agent through treg's hosted MCP service: search, SEO, "
+    "enrichment, social, ads, scraping, image and video generation, paid per call from your treg "
+    "team's balance.")
+OPENCLAW_SETUP = (
+    "Sign in to your own treg account from the plugin's page in OpenClaw Control UI (Settings, Plugins, "
+    "treg, Sign in) and review treg's consent screen, where you pick the team. Paid tools spend your treg team's balance at the listed price; the "
+    "bundled skill tells the agent to agree a budget with you before the first paid call of a task. "
+    "Package scanning does not certify the remote service or complete OAuth consent.")
 CLAUDE_MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 CLAUDE_MANIFEST = ROOT / "plugins" / "treg" / ".claude-plugin" / "plugin.json"
 WORKFLOWS = ROOT / "plugins" / "workflows"
@@ -322,6 +345,7 @@ VARIANTS = {
     "minimax": (MINIMAX_TARGET, None, True),
     "copilot": (COPILOT_TARGET, COPILOT_BOOTSTRAP, True),
     "clawhub": (CLAWHUB_TARGET, None, True),
+    "openclaw": (OPENCLAW_TARGET, None, True),
     "claude-directory": (CLAUDE_DIRECTORY_TARGET, None, False),
 }
 
@@ -334,6 +358,10 @@ def package_version() -> str:
         if line.startswith("version = "):
             return line.split('"')[1]
     raise SystemExit("pyproject.toml has no `version = \"…\"` line")
+
+
+def shared_author() -> dict:
+    return json.loads(CLAUDE_MANIFEST.read_text(encoding="utf-8"))["author"]
 
 
 def workflow_names() -> list[str]:
@@ -351,7 +379,7 @@ def workflow_description(skill: str) -> str:
 # A marketplace build swaps whole parts of the served page, never single sentences: the served page
 # marks each part `<!--store:NAME-->…<!--/store:NAME-->`, and a part that is missing or doubled
 # stops the build. The served page and every other copy keep the part as written.
-STORE_VARIANTS = ("clawhub",)
+STORE_VARIANTS = ("clawhub", "openclaw")
 
 STORE_SETUP = {
     "clawhub": """How treg reached you decides the first step. Take the first case that holds; either the MCP tools
@@ -372,6 +400,12 @@ or the CLI is enough.
    - or install the treg CLI from {BASE}, then run `treg login`.
 
    Never ask the human to paste a treg token into the chat or into a command.""",
+    "openclaw": """This plugin connects treg's MCP server. Its tools (`catalog_search`, `catalog_get`, `call`,
+`balance`; some hosts show them with the server's name as a prefix, such as `treg__call`) replace
+the CLI: every `treg` command on this page maps onto one of them (see "Over MCP" below). A tool that
+answers "not authenticated", or no treg tools at all, means the human signs in: OpenClaw Control
+UI, Settings, Plugins, treg, then **Sign in**. Do not install anything yourself, and never ask the
+human to paste a treg token into the chat or into a command.""",
 }
 
 STORE_PARTS = {
@@ -528,6 +562,38 @@ def main() -> int:
 
     for variant, (target, _, _) in VARIANTS.items():
         emit(target, render(variant), SOURCE)
+
+    # The OpenClaw plugin's manifests: one version and one MCP server entry for all of them.
+    server = {"url": f"{PUBLIC_BASE}/mcp/", "description": OPENCLAW_SETUP, "auth": "oauth",
+              "oauth": {"clientMetadataUrl": OPENCLAW_CLIENT_METADATA}}
+    plugin_meta = {"version": package_version(), "description": OPENCLAW_DESCRIPTION}
+    manifests = {
+        "openclaw.plugin.json": {
+            "id": "treg", "name": "treg", **plugin_meta, "categories": ["integrations"],
+            "configSchema": {"type": "object", "additionalProperties": False, "properties": {}},
+            "skills": ["./skills"],
+            "mcpServers": {"treg": {**server, "transport": "streamable-http"}}},
+        ".mcp.json": {"mcpServers": {"treg": {**server, "type": "http"}}},
+        ".claude-plugin/plugin.json": {
+            "name": "treg", **plugin_meta, "author": shared_author(), "mcpServers": "./.mcp.json"},
+        "package.json": {
+            "name": "@superdesigndev/treg", **plugin_meta, "license": "SEE LICENSE IN LICENSE",
+            "author": "Superdesign Dev Pty Ltd", "homepage": "https://treg.to",
+            "repository": "github:superdesigndev/treg"},
+    }
+    for rel, data in manifests.items():
+        emit(OPENCLAW_DIR / rel, json.dumps(data, indent=2, ensure_ascii=False) + "\n", SOURCE)
+    emit(OPENCLAW_DIR / "LICENSE", (ROOT / "LICENSE").read_text(encoding="utf-8"), ROOT / "LICENSE")
+    emit(OPENCLAW_TEMPLATE_DIR / "package.json", json.dumps({
+        "name": "@superdesigndev/sdr", "version": package_version(), "type": "module",
+        "description": "An SDR agent that finds companies matching your ICP and who to contact, weekly, "
+                       "with live data from treg.",
+        "license": "SEE LICENSE IN LICENSE", "openclaw": {"template": "CLAW.md"}},
+        indent=2, ensure_ascii=False) + "\n", OPENCLAW_TEMPLATE_DIR / "CLAW.md")
+    emit(OPENCLAW_TEMPLATE_DIR / "LICENSE", (ROOT / "LICENSE").read_text(encoding="utf-8"), ROOT / "LICENSE")
+    lead_signals = WORKFLOW_SOURCES / "lead-signals" / "SKILL.md"
+    emit(OPENCLAW_TEMPLATE_DIR / "skills" / "lead-signals" / "SKILL.md",
+         lead_signals.read_text(encoding="utf-8").replace("{BASE}", PUBLIC_BASE), lead_signals)
 
     # The workflow skills (make-ugc, lead-signals…) as real files under skills/: `npx skills add
     # superdesigndev/treg` (skills.sh) reads that folder and skips symlinks, so a link would hide them.

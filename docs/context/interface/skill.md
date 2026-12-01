@@ -74,6 +74,7 @@ other two: a static file cannot follow a team list or a switch.
 | installer | `install.sh` -> `treg skill bootstrap` writes the treg skill into every detected agent's skills dir | `curl {BASE}/install.sh \| sh` |
 | bare skill | generated `skills/treg/SKILL.md` at the repo root, the served page unchanged plus `version:` | `npx skills add superdesigndev/treg -s treg` |
 | ClawHub skill | generated `plugins/clawhub/skills/treg/SKILL.md`, a marketplace build | `clawhub skill publish` ([CLAUDE-PLUGIN.md](../../CLAUDE-PLUGIN.md)); OpenClaw, and Hermes' Skills Hub behind it |
+| OpenClaw plugin + SDR Template | `plugins/openclaw/` (bundle plugin: `openclaw.plugin.json`, `.mcp.json`, generated marketplace build of the skill) and `plugins/openclaw-sdr/` (Template: `CLAW.md`, `BOOTSTRAP.md`, generated `package.json` and `lead-signals` copy) | `openclaw plugins install @superdesigndev/treg`; `openclaw templates add @superdesigndev/sdr` ([OPENCLAW-PLUGIN.md](../../OPENCLAW-PLUGIN.md)) |
 | Claude Code / Cursor plugin | `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json` -> `plugins/treg/`; workflow skills as optional plugins in `plugins/workflows/<name>/` | `/plugin marketplace add superdesigndev/treg`, the Cursor marketplace |
 | Claude plugin directory | `plugins/treg-claude/` (`CLAUDE_DIRECTORY_SKILL`, the `/mcp/v2` connector), in no marketplace | Anthropic's Claude plugin directory, which reads that one folder |
 | Codex/ChatGPT plugin | `plugin/.codex-plugin/` + `CODEX_SKILL`, via `.agents/plugins/marketplace.json` | the ChatGPT/Codex directory, `codex plugin marketplace add superdesigndev/treg` |
@@ -114,6 +115,13 @@ Constraints the hosts impose, which the code cannot explain:
   description. The served page (`routers.web._strip_store_markers`), the installer and every other
   copy keep the parts as written and never show the markers. A part missing or marked twice stops
   the build. The portable (Copilot/Hermes) build keeps its own rules above.
+- The OpenClaw plugin declares the hosted server with `auth: oauth` and OpenClaw's own published
+  client-id metadata document (`clawhub.ai/oauth/clients/openclaw.json`), so it ships no token or
+  secret. OpenClaw reads `openclaw.plugin.json` (`skills: ["./skills"]`); ClawHub picks the
+  bundle-plugin family by `.claude-plugin/plugin.json`, so both exist. A plugin's server signs in
+  only from Control UI (`openclaw mcp login` reads the user's own `mcp.servers`), so its
+  marketplace build's setup names that path. The SDR Template references the plugin on ClawHub at
+  this version and installs its weekly job paused, because the job spends the team's balance.
 - Copilot CLI looks for a repo marketplace in `.github/plugin/` before `.claude-plugin/`, so the
   same `treg@treg` installs `plugins/copilot/` there and `plugins/treg/` in Claude Code. The two
   files list the same workflow plugins. Copilot CLI marks direct installs (`owner/repo:path`, a local
