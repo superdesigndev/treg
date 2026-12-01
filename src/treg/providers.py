@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 # `auth` is the provider's DEFAULT shape; a per-variable form (CLIENT_ID/SECRET → oauth2) can override
 # it. Served at GET /providers.json so the CLI can refresh centrally (bundled copy = offline fallback);
 # bump CATALOG_VERSION whenever entries change so a cache can tell it's stale.
-CATALOG_VERSION = 28  # v28: JobsPipe and Hirebase
+CATALOG_VERSION = 29
 # `skills` (optional) matches a SKILL FOLDER name for file-credential skills that have no env var to
 # key on (OAuth token files etc.) — see `match_skill`. Such providers carry `tokens: []` so the env
 # scanner never mis-detects them as a simple bearer key (their real auth is OAuth + extra headers).
@@ -40,6 +40,8 @@ CATALOG_VERSION = 28  # v28: JobsPipe and Hirebase
 _ERR_AUTH = [{"pattern": r"(?i)\b401\b|unauthorized|invalid.{0,10}(api.)?key|authentication",
               "verdict": "credential_invalid", "message": "the org's credential is invalid or expired"}]
 CATALOG: list[dict] = [
+    {"provider": "10X.ing", "tokens": ["TENXING"], "base_url": "https://10x.ing",
+     "auth": {"shape": "bearer"}},
     {"provider": "Google Ads",  "tokens": [], "skills": ["google-ads", "googleads", "google-adwords"],
      "base_url": "https://googleads.googleapis.com",     "auth": {"shape": "bearer"}},
     {"provider": "Google Search Console", "tokens": [], "skills": ["gsc", "search-console", "google-search-console", "webmasters"],
