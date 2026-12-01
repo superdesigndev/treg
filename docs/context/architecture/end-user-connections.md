@@ -55,7 +55,8 @@ accounts live (`list_connection_resources`); `POST /oauth/pick` accepts only an 
 returns, binds it (`select_connection_resource`), marks the connection ok, ends the token and goes on
 to the return URL. Listing the choices leaves `setup_required` in place; only a choice clears it.
 A reconnect re-derives the chosen Page's token; when the new grant no longer reaches it, the picker
-opens again. One connection holds one Page; a second Page needs its own end user id.
+opens again. A pick token belongs to the consent that made it: it carries a mark of that grant, and
+once a newer consent replaced the grant the older picker has expired. One connection holds one Page; a second Page needs its own end user id.
 Google sites, GA4 properties, ad accounts and YouTube channels are never asked for: those calls name
 the resource themselves, and the agent lists them as the end user.
 

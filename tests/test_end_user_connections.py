@@ -589,6 +589,25 @@ async def test_a_reconnect_that_lost_the_chosen_page_asks_again(clients: AsyncCl
     assert [e["end_user"] for e in waiting] == ["cust_fb"]
 
 
+async def test_an_older_picker_cannot_change_a_newer_consent(clients: AsyncClient, monkeypatch):
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    tokens = []
+    for _ in range(2):  # the first picker is left open while a second connect completes
+        state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+        cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+        tokens.append(cb.headers["location"].split("t=", 1)[1])
+    old, new = tokens
+    assert (await clients.get(f"/oauth/pick?t={old}")).status_code == 404
+    assert (await clients.post("/oauth/pick", data={"t": old, "resource": "PAGE-DIRECT"})).status_code == 404
+    assert (await clients.post("/oauth/pick", data={"t": new, "resource": "PAGE-DIRECT"})).status_code == 200
+    [secret] = await _end_user_secrets("cust_fb")
+    assert secret.resource_ref == "PAGE-DIRECT"
+
+
 async def test_a_google_connection_needs_no_choice(clients: AsyncClient, treg_google_app):
     state = (await _link(clients)).json()["state"]
     cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")

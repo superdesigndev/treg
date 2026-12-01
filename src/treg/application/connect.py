@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import dataclass
+import hashlib
 from datetime import timedelta
 import json
 import logging
@@ -735,17 +736,25 @@ async def complete_oauth_connection(
         await ratestore.kv_put(db, END_USER_PICK_NS, token, {
             "secret_id": secret.id, "org_id": pending.org_id,
             "provider": pending.provider, "return_url": pending.return_url,
+            "grant": _grant_mark(row.value) if row is not None else "",
         }, END_USER_PICK_TTL_S)
         await db.commit()
     return OAuthCallbackOutcome("pick", for_end_user=True, pick_token=token)
 
 
+def _grant_mark(sealed_value: str) -> str:
+    return hashlib.sha256(sealed_value.encode()).hexdigest()
+
+
 async def end_user_pick_choices(*, token: str, client_factory) -> dict:
-    """The accounts the end user behind `token` may choose between, listed live."""
+    """The accounts the end user behind `token` may choose between, listed live. A token belongs
+    to the consent that made it: once a newer consent replaced the grant, it has expired."""
     async with session_maker() as db:
         held = await ratestore.kv_get(db, END_USER_PICK_NS, token)
+        row = await db.get(Secret, held["secret_id"]) if held else None
+        current = _grant_mark(row.value) if row is not None else None
         await db.commit()
-    if not held:
+    if not held or current != held.get("grant"):
         raise ConnectError("unknown_state", "this choice has expired; start the connect again")
     return await list_connection_resources(
         secret_id=held["secret_id"], org_id=held["org_id"], client_factory=client_factory)
