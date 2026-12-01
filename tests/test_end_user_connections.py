@@ -630,6 +630,28 @@ async def test_an_older_picker_cannot_change_a_newer_consent(clients: AsyncClien
     assert secret.resource_ref == "PAGE-DIRECT"
 
 
+async def test_a_failed_page_binding_keeps_the_picker_usable(clients: AsyncClient, monkeypatch):
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+    token = (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).headers["location"].split("t=", 1)[1]
+    real = connect_use_cases.select_connection_resource
+
+    async def _upstream_down(**kwargs):
+        raise connect_use_cases.ConnectError("resource_token_failed", "Meta is down")
+
+    monkeypatch.setattr(connect_use_cases, "select_connection_resource", _upstream_down)
+    failed = await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})
+    assert failed.status_code >= 400
+    monkeypatch.setattr(connect_use_cases, "select_connection_resource", real)
+    assert (await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})).status_code == 200
+    [secret] = await _end_user_secrets("cust_fb")
+    assert secret.resource_ref == "PAGE-DIRECT"
+
+
 async def test_a_google_connection_needs_no_choice(clients: AsyncClient, treg_google_app):
     state = (await _link(clients)).json()["state"]
     cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")

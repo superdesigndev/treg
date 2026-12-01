@@ -772,10 +772,18 @@ async def end_user_pick(*, token: str, resource_ref: str, client_factory) -> OAu
         await db.commit()
     if not held:
         raise ConnectError("unknown_state", "this choice has expired; start the connect again")
-    await select_connection_resource(
-        secret_id=held["secret_id"], resource_ref=resource_ref,
-        resource_name=str(match.get("label") or ""), org_id=held["org_id"],
-        client_factory=client_factory)
+    try:
+        await select_connection_resource(
+            secret_id=held["secret_id"], resource_ref=resource_ref,
+            resource_name=str(match.get("label") or ""), org_id=held["org_id"],
+            client_factory=client_factory)
+    except Exception:
+        # Taking the token kept two submits from both binding; a failed binding gives it back, so
+        # a retry needs no new consent.
+        async with session_maker() as db:
+            await ratestore.kv_put(db, END_USER_PICK_NS, token, held, END_USER_PICK_TTL_S)
+            await db.commit()
+        raise
     async with session_maker() as db:
         row = await db.get(Secret, held["secret_id"])
         if row is not None and row.health_status == "setup_required":
