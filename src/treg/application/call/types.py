@@ -242,6 +242,7 @@ class OrgSnapshot:
     archive_opt_out_at: Any = None   # set = the team opted out of the archive (archive.md)
     created_at: Any = None
     member_daily_spend_cap_micro: int | None = None
+    own_key_fallback_disabled: bool = False
     stripe_customer_id: str | None = None
 
 
@@ -307,6 +308,7 @@ class CallerSnapshot:
                 first_call_at=org.first_call_at,
                 created_at=getattr(org, "created_at", None),
                 member_daily_spend_cap_micro=org.member_daily_spend_cap_micro,
+                own_key_fallback_disabled=bool(getattr(org, "own_key_fallback_disabled", False)),
                 stripe_customer_id=org.stripe_customer_id,
             ),
             api_key_id=key.id if key else None,
@@ -335,6 +337,8 @@ class CallInput:
     child_of: str | None = None
     # Set on every child call of a routed call.
     routed_child: bool = False
+    # Set on the one child an own-key fallback sends: it resolves on treg's key only.
+    own_key_fallback: bool = False
 
 
 class FinalizationState(Enum):

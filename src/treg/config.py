@@ -322,6 +322,10 @@ class Settings(BaseSettings):
     # (proxy-model.md "An own key out of credit"); 0 = off.
     own_key_credit_hold_s: int = Field(default=0, ge=0, le=300)
     own_key_credit_streak: int = Field(default=10, ge=2, le=1000)
+    # A catalog call whose team's own key answered 401, 402, 403 or 429 (or was held out of credit)
+    # is sent once more on treg's key, metered as any call there (proxy-model.md "Own-key
+    # fallback"). A team turns it off in its settings (`own_key_fallback`); false = off for all.
+    own_key_fallback: bool = True
 
     # Orgs whose eligible metered calls spend from a standing allowance instead of one hold per
     # call (money.md "Allowance"); [] = none. Needs the shared key-value store. Every listed

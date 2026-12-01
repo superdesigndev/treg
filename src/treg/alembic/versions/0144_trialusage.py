@@ -1,7 +1,7 @@
 """trialusage: per-team, per-provider, per-UTC-day places taken from a provider's trial
 
-Revision ID: 0143
-Revises: 0142
+Revision ID: 0144
+Revises: 0143
 Create Date: 2026-11-30
 
 `domain.governance.trial_usage.take` admits a trial-pool call with one conditional upsert of the
@@ -21,8 +21,8 @@ import sqlalchemy as sa
 import sqlmodel
 from alembic import op
 
-revision: str = "0143"
-down_revision: str | Sequence[str] | None = "0142"
+revision: str = "0144"
+down_revision: str | Sequence[str] | None = "0143"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
