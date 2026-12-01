@@ -18,9 +18,13 @@ KINDS = ("email", "phone", "linkedin")
 ANSWER_KINDS = KINDS
 
 # Bounded and anchored to the start of a run, so a long run without an `@` costs linear time.
-# Every character a local part may hold (RFC 5322 atext and dots).
-_EMAIL = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}"
-                    r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
+# Two readings, both bounded and anchored to the start of a run (linear time): the common local-part
+# characters, so `email=<a 64-character address>` reads the address; and every character a local
+# part may hold (RFC 5322 atext), so `jane=work@acme.com` reads whole (with each tail, below).
+_DOMAIN = r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}"
+_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}" + _DOMAIN)
+_EMAIL_ATEXT = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,256}"
+                          + _DOMAIN)
 # Local-part characters that also join a name to a value in text (`email=jane@...`, `a|jane@...`):
 # an address is read whole and from after each of them.
 _EMAIL_JOINERS = frozenset("!#$%&'*/=?^`{|}~")
@@ -169,7 +173,8 @@ def found(text: str, kinds: tuple[str, ...] = KINDS, structural: bool = True) ->
     text = _readable(text)
     out: set[tuple[str, str]] = set()
     if "email" in kinds and "@" in text:
-        out.update(("email", n) for m in _EMAIL.finditer(text) for whole in _email_readings(m.group(0))
+        out.update(("email", n) for m in _EMAIL.finditer(text) if (n := normalize("email", m.group(0))))
+        out.update(("email", n) for m in _EMAIL_ATEXT.finditer(text) for whole in _email_readings(m.group(0))
                    if (n := normalize("email", whole)))
     if "phone" in kinds:
         out.update(("phone", n) for n in _phones(text))

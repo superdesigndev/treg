@@ -311,3 +311,9 @@ def test_an_email_is_read_with_its_whole_local_part(email):
     assert want in sup.found(json.dumps({"email": email}))
     assert want in sup.found(f"email={email}&x=1")
     assert want in sup.found(f"?email={email}")
+
+
+@pytest.mark.parametrize("prefix", ["email=", "?email=", "a=1&b=2&email=", "x" * 300 + "&email="])
+def test_a_long_address_after_a_field_name_is_read(prefix):
+    address = "long.firstname.lastname.for.notifications.and.integrations.user@acme.com"
+    assert ("email", address) in sup.found(prefix + address)
