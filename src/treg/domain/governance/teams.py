@@ -216,9 +216,10 @@ async def _make_org_membership(
     identity token preserves the existing create-org response contract without manufacturing a
     second, hash-backed ``legacy_human`` key for a brand-new membership. Caller commits.
     """
+    slug = await _unique_slug(slug_base, db)
     if role == "owner":
         await require_owned_team_slot(db, user.id)
-    org = Org(name=name, slug=await _unique_slug(slug_base, db))
+    org = Org(name=name, slug=slug)
     db.add(org)
     await db.flush()
     membership = Membership(

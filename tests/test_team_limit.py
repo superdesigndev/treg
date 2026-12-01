@@ -123,3 +123,22 @@ async def test_popular_name_gets_a_random_suffix_after_nine_numbered_slugs(clien
     assert r.status_code == 200, r.text
     assert re.fullmatch(r"popular-[a-z0-9]{6}", r.json()['org']), r.json()['org']
 
+
+async def test_slug_is_chosen_before_the_user_lock(clients, monkeypatch):
+    from treg.domain.governance import teams
+
+    order = []
+    real_lock, real_slug = teams.lock_user, teams._unique_slug
+
+    async def lock(db, user_id):
+        order.append("lock")
+        await real_lock(db, user_id)
+
+    async def slug(base, db):
+        order.append("slug")
+        return await real_slug(base, db)
+
+    monkeypatch.setattr(teams, "lock_user", lock)
+    monkeypatch.setattr(teams, "_unique_slug", slug)
+    assert (await clients.post('/orgs', json={'name': 'ordered'})).status_code == 200
+    assert order == ["slug", "lock"]
