@@ -26,6 +26,7 @@
     treg-worker admin purge-evidence [--batch-size 5000]  # blank expired error evidence past 14-day retention
     treg-worker admin purge-ad-clicks                      # delete email-to-click stash rows past 90 days
     treg-worker admin erase-archive --org <id>             # erase what an opted-out team stored in the archive
+    treg-worker admin erase-call-data --org <id> --call <id>...  # erase specific call data (GDPR)
     treg-worker admin revoke-refund <payment_intent>       # revoke a refunded top-up's unspent credit now
     treg-worker admin card-sync --org <id> [--org <id>] [--apply]  # adopt a newer portal card treg missed
     treg-worker admin reencrypt-credentials [--dry-run]    # re-seal stored Fernet credentials under KMS
@@ -681,6 +682,45 @@ async def _admin_erase_archive(args) -> int:
     return 0
 
 
+async def _admin_erase_call_data(args) -> int:
+    """Erase specific personal data from calls without deleting the account.
+
+    Dry run by default: prints counts and a fingerprint.  To delete, run again with
+    `--execute <fingerprint>` where the fingerprint matches the dry run's output.
+
+    Scrubs error evidence from callrecord, deletes specified reviews and marks, removes archive
+    keys and snapshots that those calls created, and clears IdempotentCall response bodies.
+    Keeps billing and ledger rows for accounting (the charges stay, only the personal data goes).
+
+    Refuses any call, review or mark that does not belong to the specified org."""
+    from .application import call_data_erasure
+    from .infra.db import verify_db
+
+    await verify_db()
+    call_ids = args.call or []
+    review_ids = args.review or []
+    mark_ids = args.mark or []
+    execute_fingerprint = getattr(args, "execute", None)
+
+    if not call_ids and not review_ids and not mark_ids:
+        print(json.dumps({"error": "at least one --call, --review, or --mark is required"}))
+        return 1
+
+    if execute_fingerprint:
+        result = await call_data_erasure.execute(
+            args.org, call_ids, execute_fingerprint,
+            review_ids=review_ids, mark_ids=mark_ids,
+        )
+        print(json.dumps(result.to_json(), sort_keys=True))
+        return 1 if result.errors else 0
+
+    result = await call_data_erasure.dry_run(
+        args.org, call_ids, review_ids=review_ids, mark_ids=mark_ids,
+    )
+    print(json.dumps(result.to_json(), sort_keys=True))
+    return 1 if result.errors else 0
+
+
 async def _admin_reencrypt_credentials(args) -> int:
     """Re-seal stored Fernet credentials under KMS (application/credential_reencrypt)."""
     from .application import credential_reencrypt
@@ -1174,6 +1214,18 @@ def main(argv: list[str] | None = None) -> int:
     erase.add_argument("--include-sole-public", action="store_true",
                        help="also erase public answers only this team paid for; shared ones stay")
     erase.set_defaults(fn=_admin_erase_archive)
+    erase_call = adminsub.add_parser("erase-call-data",
+                                     help="erase specific personal data from calls (GDPR right to erasure)")
+    erase_call.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
+    erase_call.add_argument("--call", action="append", metavar="CALL_ID",
+                            help="call_ref to erase data from (repeatable)")
+    erase_call.add_argument("--review", type=_positive_int, action="append", metavar="ID",
+                            help="review id to delete (repeatable)")
+    erase_call.add_argument("--mark", type=_positive_int, action="append", metavar="ID",
+                            help="mark id to delete (repeatable)")
+    erase_call.add_argument("--execute", metavar="FINGERPRINT",
+                            help="execute deletion with fingerprint from dry run; without this, dry run only")
+    erase_call.set_defaults(fn=_admin_erase_call_data)
     reseal = adminsub.add_parser("reencrypt-credentials",
                                  help="re-seal stored Fernet credentials under KMS")
     reseal.add_argument("--batch-size", type=_positive_int, default=200,

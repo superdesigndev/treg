@@ -33,8 +33,10 @@ sources:
   - src/treg/routers/admin.py
   - src/treg/application/asynctasks.py
   - src/treg/application/archive_erasure.py
+  - src/treg/application/call_data_erasure.py
   - src/treg/alembic/versions/0067_org_archive_opt_out.py
   - tests/test_archive_opt_out.py
+  - tests/test_call_data_erasure.py
   - src/treg/application/archive_retention.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0123_idempotentcall_archive_key_hash.py
@@ -278,6 +280,37 @@ another process's upload cache cannot be told, `archive_bodies.prepare` trusts a
 upload only after one `head` confirms the object still exists. Accepted race (documented in the
 module): another team records identical bytes between the orphan judgment and the delete; its
 snapshot then reads as "bytes not on file", which every reader treats as a miss.
+
+### Erasing specific call data (GDPR right to erasure)
+
+`treg-worker admin erase-call-data --org <id> --call <call_ref>...` erases personal data from
+specific calls without deleting the account or its entire archive. The target is narrower than
+`erase-archive`: when a user ran enrichment lookups on themselves while testing and asks to delete
+only those records.
+
+**What goes:** error evidence (`callrecord.error_request`, `error_response`), reviews and marks
+named by id, the archive keys those calls created (with their snapshots and the team's marks on
+them), `IdempotentCall` response bodies, and the archive links on the call records (so
+`/calls/{id}/result` returns `expired`).
+
+**What stays:** the billing and audit rows (`callrecord`, `ledgerentry`) remain with their
+accounting fields (`org_id`, `endpoint_id`, `cost_*`, `created_at`). The team keeps its credit
+and history. Only the personal data is scrubbed.
+
+A dry run (the default) prints counts and a fingerprint; the execute step verifies the fingerprint
+matches a fresh dry run before writing:
+
+```bash
+# Dry run: prints counts and fingerprint
+treg-worker admin erase-call-data --org 106993 --call ec790b7a... --review 55766 --mark 2282
+
+# Execute with the fingerprint
+treg-worker admin erase-call-data --org 106993 --call ec790b7a... --review 55766 --mark 2282 \
+    --execute <fingerprint>
+```
+
+The command refuses any call, review or mark that does not belong to `--org`.
+`application/call_data_erasure.py` owns both the dry run and the execution.
 
 Team deletion sets and commits the opt-out, calls `erase_org` after its request session has let go
 of its connection and before the cascade (a failure keeps the team, opted out, for a retry), then
