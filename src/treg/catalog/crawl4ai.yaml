@@ -494,7 +494,10 @@ endpoints:
     path: /site
     body_allowlist: true
     name: Crawl a whole site as a background job
-    summary: "Crawls one site level by level from a start URL, inside the site, through include and exclude filters, cut at max_pages; runs only as a job. Poll it with crawl4ai.web.scrape.job.status and read the pages (url, level, title, status, links, markdown or html) with crawl4ai.web.scrape.job.results."
+    summary: "Crawls one site level by level from a start URL, inside the site, through include and exclude filters, cut at max_pages; runs only as a job. Poll crawl4ai.web.crawl.status: a done job returns its pages (url, level, title, status, links, markdown or html)."
+    resource_ownership:
+      produces:
+        - {kind: "poll:crawl4ai.web.scrape.job.status", path: job_id}
     input:
       bodyType: json
       body:
@@ -506,28 +509,28 @@ endpoints:
         include_subdomains: {type: boolean, required: false, default: false}
         content: {type: string, required: false, enum: [md, html, none], default: md}
     test_request: {body: {url: "https://example.com/", depth: 1, max_pages: 3}}
-    cost:
-      type: per_success
-      value: 125.15
-      fallback: {value: 125.15, note: "500 pages at 0.25 credits plus the job's unit, when the finished job reports no usage.cost."}
+    price:
+      value: '0.25'
+      base: '0.25'
       currency: credit
-      unit: call
-      settle: usage
-      usage: {path: usage.cost, unit: credit}
-      source: observed
-      source_url: https://crawl4ai.com/llms.txt
-      checked: '2026-11-12'
-      confidence: verified
-      display: {unit: page, value: 0.25, variable: true}
-      note: "Each page fetched at treg's scrape price (0.25 credits, 3.70 at the hard effort); the finished job's usage.cost settles the call. The 125.15-credit hold is the 500-page maximum."
-    verified: '2026-10-11'
+      unit: page
+      note: "treg's account price: 0.25 credits a crawl plus 0.25 a page, 3.70 for a page that needs the hard effort; a crawl that returns no page is free. The finished job's usage.cost settles the call. The hold is the crawl plus max_pages plain pages, so a crawl with hard pages settles above it."
+    provenance: {source: observed, source_url: "https://crawl4ai.com/llms.txt", checked: '2026-12-01', confidence: verified}
+    reserve: {rows: {param: body.max_pages, default: {value: 100, source: docs}, max: 500}}
+    settle: {usage: {path: response.usage.cost, unit: credit}}
+    miss:
+      when:
+        - {path: response.status, op: equals, value: done}
+        - {path: "response.results[status=200]", op: absent}
+    verified: '2026-12-01'
     added: '2026-10-11'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.crawl.json
+    terminal_example_response: examples/crawl4ai.web.crawl.status.json
     async:
       id_from: job_id
       poll:
-        endpoint: crawl4ai.web.scrape.job.status
+        endpoint: crawl4ai.web.crawl.status
         param: {in: pathParams, name: id}
       status:
         path: status
@@ -535,8 +538,33 @@ endpoints:
         success: [done]
         failure: []
         billed_failure: [failed, cancelled]
-      result: {path: usage}
+      result: {path: results}
       interval: 10
+
+  - id: crawl4ai.web.crawl.status
+    async: false
+    kind: utility
+    capability: web.crawl.status
+    platform: web
+    scope: any_account
+    method: GET
+    path: /scrape/jobs/{id}?include=results
+    name: Check a site crawl and read its pages
+    summary: "An owned crawl's status, per-status counts and credit usage; once the job is done, its pages under results (url, level, title, status, links, markdown or html)."
+    resource_ownership:
+      requires: {kind: "poll:crawl4ai.web.crawl.status", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "j_sin-cd6336bafcd5829c1661fdbb92a31d11"}
+      queryParams:
+        results_limit: {type: integer, required: false, min: 1, max: 500, note: "the most pages returned in this answer"}
+      note: "When the pages do not fit one answer, results_truncated is true and results_next names where the rest starts: read it with crawl4ai.web.scrape.job.results and its after parameter."
+    test_request: {pathParams: {id: "j_sin-cd6336bafcd5829c1661fdbb92a31d11"}}
+    cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling spends no credits."}
+    verified: '2026-12-01'
+    added: '2026-12-01'
+    docs_url: https://crawl4ai.com/llms.txt
+    example_response: examples/crawl4ai.web.crawl.status.json
 
   - id: crawl4ai.web.scrape.job.status
     async: false
