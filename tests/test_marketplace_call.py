@@ -2452,6 +2452,36 @@ async def test_a_trial_call_refused_after_its_place_gives_it_back(clients: Async
     assert await _trial_used() == 0
 
 
+async def test_a_member_cap_refusal_cancelled_mid_refund_still_returns_both(
+        clients: AsyncClient, trial_on, monkeypatch):
+    """The member's call slot and the trial place are both owed back; a cancellation during the
+    first refund must not skip the second."""
+    from treg.application.call.types import ReservationFailed
+
+    async def _refuse(*_args, **_kwargs):
+        raise ReservationFailed("member_spend_cap_reached", status_code=429, detail={
+            "error": "member_spend_cap_reached", "message": "cap"})
+
+    slot_started, slot_returned = asyncio.Event(), asyncio.Event()
+
+    async def slow_slot_return(*_args, **_kwargs):
+        slot_started.set()
+        await asyncio.sleep(0.05)
+        slot_returned.set()
+
+    monkeypatch.setattr(call_service, "_platform_reserve", _refuse)
+    monkeypatch.setattr(call_service, "return_daily_slot", slow_slot_return)
+    task = asyncio.create_task(clients.get("/call/finnhub.quote?symbol=AAPL"))
+    await asyncio.wait_for(slot_started.wait(), 10)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    while call_service._compensations:
+        await asyncio.gather(*call_service._compensations, return_exceptions=True)
+    assert slot_returned.is_set()
+    assert await _trial_used() == 0
+
+
 async def test_a_trial_call_whose_reserve_crashes_gives_its_place_back(clients: AsyncClient,
                                                                        trial_on, monkeypatch):
     """Not only a refusal: any error between the take and the dispatch returns the place."""

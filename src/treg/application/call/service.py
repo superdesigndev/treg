@@ -270,6 +270,19 @@ async def _finish_cancelled_call(
         dispatched=request.context.reached_provider and not request.context.cached)
 
 
+# Compensations that outlive a cancelled caller; referenced here until they finish.
+_compensations: set[asyncio.Future] = set()
+
+
+async def _compensate(*steps) -> None:
+    """Run every step in one task of its own, so a cancellation of the caller while the first is
+    in flight cannot skip the rest. The caller's cancellation still propagates."""
+    task = asyncio.ensure_future(asyncio.gather(*steps, return_exceptions=True))
+    _compensations.add(task)
+    task.add_done_callback(_compensations.discard)
+    await asyncio.shield(task)
+
+
 async def _await_before_reserve(awaitable, request: _ApplicationRequest, call_ref: str):
     try:
         return await awaitable
@@ -1699,9 +1712,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                        _ERROR_MASKING_FAILED if refusal_secrets is None else
                        _redact_snippet(f"treg: {exc.detail}", refusal_secrets,
                                        _ERROR_RESPONSE_MAX)))
+            refunds = [trial.finish_place(mk, keep=False)]
             if exc.kind in _MEMBER_SPEND_REFUSALS:
-                await return_daily_slot(caller, slot_day)
-            await trial.finish_place(mk, keep=False)
+                refunds.append(return_daily_slot(caller, slot_day))
+            await _compensate(*refunds)
             raise
         except Exception:
             # Infrastructure trouble (a pool checkout timeout, a dropped connection): nothing was
