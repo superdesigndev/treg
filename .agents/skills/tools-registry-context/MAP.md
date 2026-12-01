@@ -355,7 +355,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/call/invite.py` | architecture/feedback.md |
 | `src/treg/application/call/keyslots.py` | architecture/proxy-model.md |
 | `src/treg/application/call/octen.py` | architecture/catalog.md, architecture/money.md |
-| `src/treg/application/call/overflow.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, ops/capacity.md |
+| `src/treg/application/call/overflow.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/suppression.md, ops/capacity.md |
 | `src/treg/application/call/reserve.py` | architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/application/call/resolve.py` | architecture/agent-payments.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/application/call/route.py` | architecture/catalog.md, architecture/import-boundaries.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/route-rules.md, architecture/suppression.md |
@@ -409,7 +409,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/replay/engine.py` | architecture/replay.md |
 | `src/treg/application/replay/fixtures.py` | architecture/replay.md |
 | `src/treg/application/replay/records.py` | architecture/replay.md |
-| `src/treg/application/review_answers.py` | architecture/feedback.md |
+| `src/treg/application/review_answers.py` | architecture/feedback.md, architecture/suppression.md |
 | `src/treg/application/review_body_audit.py` | architecture/feedback.md |
 | `src/treg/application/review_body_pilot.py` | architecture/feedback.md |
 | `src/treg/application/review_judge.py` | architecture/feedback.md |
@@ -1015,7 +1015,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
-| `architecture/suppression.md` | `__init__.py`, `suppression.py`, `suppression.py`, `suppression.py`, `api.py`, `service.py`, `route.py`, `types.py`, `models.py`, `config.py`, `bootstrap.py`, `0145_peoplesuppression.py`, `test_suppression_domain.py`, `test_suppression_call.py`, `test_suppression_staff.py` |
+| `architecture/suppression.md` | `__init__.py`, `suppression.py`, `suppression.py`, `suppression.py`, `api.py`, `service.py`, `route.py`, `types.py`, `overflow.py`, `review_answers.py`, `models.py`, `config.py`, `bootstrap.py`, `0145_peoplesuppression.py`, `test_suppression_domain.py`, `test_suppression_call.py`, `test_suppression_staff.py` |
 | `architecture/table.md` | `__init__.py`, `table.py`, `table.py`, `call.py`, `call_surface.py`, `config.py`, `mcp_oauth.py`, `auth.py`, `auth.py`, `test_table.py`, `test_table_oauth.py` |
 | `architecture/tasks.md` | `tasks.py`, `tasks.py`, `asynctasks.py`, `0098_call_task.py`, `await.go`, `test_tasks.py`, `test_await_parity.py` |
 | `architecture/workbench-storage.md` | `models.py`, `0077_workbench_table_metadata.py`, `teams.py`, `test_workbench_table_schema.py`, `workbench_store.py`, `test_workbench_store.py`, `test_workbench_store_lifecycle.py` |
