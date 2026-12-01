@@ -956,7 +956,7 @@ def test_generic_price_display_metadata(display, valid):
     assert (not errors) == valid
 
 
-def test_price_table_may_disclose_its_validated_maximum_only():
+def test_price_table_may_disclose_its_validated_maximum_or_its_unit_price_only():
     base = {'type':'per_success', 'table':[{'when':{'body.mode':'basic'}, 'value':1}],
             'fallback':{'value':2, 'note':'documented upper bound'}, 'currency':'USD', 'unit':'call',
             'source':'docs', 'source_url':'https://example.com', 'checked':'2026-09-21',
@@ -964,6 +964,9 @@ def test_price_table_may_disclose_its_validated_maximum_only():
     input_schema = {'body': {'mode': {'type':'string', 'required':True, 'enum':['basic']}}}
     errors = []
     validator.check_cost(base | {'display':{'unit':'call', 'maximum':True}}, 'test', errors, [], input_schema)
+    assert not errors
+    errors = []
+    validator.check_cost(base | {'display':{'unit':'page', 'value':1}}, 'test', errors, [], input_schema)
     assert not errors
     errors = []
     validator.check_cost(base | {'display':{'unit':'call'}}, 'test', errors, [], input_schema)

@@ -405,7 +405,9 @@ cost:
   `store.configure_table_price`) into `cost.table_default`, served as `usd_default`.
   `usd_per_call` in search and get, the sibling ranking's price and search's equal-score tie-break
   (`store.rerank`) read it (`Catalog.advertised_usd`) unless the row declares a `display`; a
-  default request no row prices quotes the fallback, as before. Hold, settle and eligibility never read it, and a call's frozen basis never carries it.
+  default request no row prices quotes the fallback, as before. Hold, settle and eligibility never
+  read it, and a call's frozen basis never carries it. A size or tier field the provider documents
+  as optional declares the provider's default, so the quote is the provider's own default call.
 
 ### Request- and response-derived billing declarations
 
@@ -445,8 +447,9 @@ cost:
   shared key cannot buy several results under one hold.
 - **`cost.display`** flags (`unit`, `grouped`, `round_up`, `variable`, `value`, `maximum`) change only
   the advertised figure (`Catalog.advertised_usd`, `usd_per_call` in search and get); `usd` and
-  settlement are untouched. A grouped price needs a positive integer `per`; a table display must
-  describe its maximum.
+  settlement are untouched. A grouped price needs a positive integer `per`; a table display
+  describes its maximum or names the price of one unit (`value`), the quote for a table the caller
+  sizes (pages, rows, seconds) when the provider documents no default size inside the row's range.
 - A scalar `unit: character` is request-priced: `_body_text_characters` counts the top-level JSON
   `text` string; invalid or empty input reserves one character, never zero.
 - A provider-specific rate table (`octen_rates`) has an exact mode-key contract: validation rejects
