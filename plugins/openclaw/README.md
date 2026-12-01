@@ -15,10 +15,10 @@ Then open OpenClaw Control UI: Settings, Plugins, treg, **Sign in**. You sign in
 account in the browser, review the consent screen and pick the team whose balance pays. The page
 shows **Connected** when it is done. A new verified account gets $1.00 of credit once.
 
-The package carries no token and no secret. It uses OpenClaw's own client identity
-(`https://clawhub.ai/oauth/clients/openclaw.json`) for the standard local callbacks. A remote Gateway
-origin or a custom port needs a complete `mcp.servers.treg` override with the same endpoint and its
-own hosted `oauth.clientMetadataUrl`; that override replaces the bundled connection.
+The package carries no token and no secret. OpenClaw registers itself with treg when you sign in,
+for your Gateway's own callback, so a Gateway on another port or reached through Tailscale signs in
+the same way. The consent screen shows it as "OpenClaw MCP"; check that the host it sends you back to
+is your Gateway.
 
 ## What the agent does
 

@@ -1,6 +1,6 @@
 {
   "name": "@superdesigndev/sdr",
-  "version": "0.33.1",
+  "version": "0.33.2",
   "type": "module",
   "description": "An SDR agent that finds companies matching your ICP and who to contact, weekly, with live data from treg.",
   "license": "SEE LICENSE IN LICENSE",
