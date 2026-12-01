@@ -26,9 +26,9 @@ suspended (principal = that email); otherwise 403. The env token bootstraps; `PO
 /admin/users/{id}/superadmin` grants named users.
 
 `TREG_ADMIN_HOSTS` keeps the routes off a public name: set, `/admin` and everything under it answer
-404 on any other `Host` before authorization runs, and `/auth/me` reports `admin_routes: false` there
-so the dashboard hides its admin page. A deployment lists only a hostname the internet cannot
-route to it, such as a private-network name its own console calls. Unset serves every host.
+404 on any other `Host` before authorization runs. A deployment lists only a hostname the internet
+cannot route to it, such as a private-network name its own console calls. Unset serves every host.
+treg ships no admin page or CLI command; an operator calls these routes from its own console.
 
 The gate always checks the primary (admin pool, `get_admin_session`), so replication lag never delays
 suspension or revocation, and commits before returning to release that connection. Read-only reports
@@ -69,7 +69,3 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
   shared-token events identify `env-admin`, not an individual approver. See the
   [API contract](../interface/api.md) and [reward rules](money.md).
 
-## CLI
-
-`treg admin ...` ([cli](../interface/cli.md)) sends the saved `admin_token` if present, else the
-active org token, which works for an `is_superadmin` user.

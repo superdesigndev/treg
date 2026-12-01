@@ -5,8 +5,6 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from conftest import verified_signup
-
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db
@@ -53,14 +51,6 @@ async def test_the_listed_host_keeps_admin_routes(site, host):
 async def test_other_routes_on_a_public_host_are_untouched(site):
     assert (await site.get("/meta", headers={"Host": "treg.to"})).status_code == 200
     assert (await site.get("/administer", headers={"Host": "treg.to"})).status_code == 404
-
-
-async def test_the_dashboard_learns_where_admin_routes_live(site):
-    token = (await verified_signup(site, json={"email": "boss@example.com"})).json()["token"]
-    public = await site.get("/auth/me", headers={"X-Treg-Token": token, "Host": "treg.to"})
-    private = await site.get("/auth/me", headers={"X-Treg-Token": token, "Host": "treg-private:10000"})
-    assert public.json()["admin_routes"] is False
-    assert private.json()["admin_routes"] is True
 
 
 async def test_without_the_setting_every_host_serves_admin_routes(monkeypatch):

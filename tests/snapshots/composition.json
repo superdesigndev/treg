@@ -53,6 +53,11 @@
     },
     {
       "args": [],
+      "class": "treg.api._AdminHostMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
       "class": "treg.infra.org_traffic.RequestLogMiddleware",
       "kwargs": {}
     },
