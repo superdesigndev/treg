@@ -42,7 +42,7 @@ covers (frontmatter `sources:`). Regenerate this index with
 | [Shadow provider - a candidate asked the same question as served calls, after the fact, and compared](architecture/shadow.md) | building | shadow.py, shadow.py, 0086_shadow_pairs.py, test_shadow.py |
 | [Showcase leaderboard and pictures - applications, review, votes, avatars](architecture/showcase.md) | shipped | __init__.py, showcase.py, showcase.py, __init__.py, … |
 | [Super-admin - cross-tenant read + control](architecture/super-admin.md) | shipped | api.py, admin.py, evidence_retention.py, access.py, … |
-| [People suppression - people treg never returns](architecture/suppression.md) | building | __init__.py, suppression.py, service.py, route.py, … |
+| [People suppression - people treg never returns](architecture/suppression.md) | building | __init__.py, suppression.py, suppression.py, suppression.py, … |
 | [The table layer - one call, answered as rows and columns (`/table/`)](architecture/table.md) | shipped | __init__.py, table.py, table.py, call.py, … |
 | [Async tasks - `/tasks/{call_id}` follows the task an async call started](architecture/tasks.md) | building | tasks.py, tasks.py, asynctasks.py, 0098_call_task.py, … |
 | [Workbench table storage](architecture/workbench-storage.md) | foundational | models.py, 0077_workbench_table_metadata.py, teams.py, test_workbench_table_schema.py, … |

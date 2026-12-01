@@ -4,6 +4,8 @@ status: building
 sources:
   - src/treg/domain/suppression/__init__.py
   - src/treg/application/call/suppression.py
+  - src/treg/application/suppression.py
+  - src/treg/routers/suppression.py
   - src/treg/application/call/service.py
   - src/treg/application/call/route.py
   - src/treg/application/call/types.py
@@ -13,6 +15,7 @@ sources:
   - src/treg/alembic/versions/0145_peoplesuppression.py
   - tests/test_suppression_domain.py
   - tests/test_suppression_call.py
+  - tests/test_suppression_staff.py
 related:
   - architecture/archive.md
   - architecture/proxy-model.md
@@ -66,9 +69,18 @@ only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
 An own-key answer that streams to the caller unread (one too large for the archive's buffer, or
 on an endpoint the archive does not record) is covered by the request check only.
 
+## Staff
+
+`application/suppression.py` is the table's only writer, reached through superadmin routes on the
+admin port: `POST /admin/suppression` (`kind`, `value`, `note`, `request_received_at`; adding an
+identifier already there returns its entry), `POST /admin/suppression/check` (is this email, phone
+or profile on the list, and since when), `GET /admin/suppression` (newest first: reference
+`SUP-<id>`, kind, note, who and when, never the value) and `DELETE /admin/suppression/{id}` for a
+mistaken add. A value is never echoed back. Staff adds need no email proof; the note records why.
+A change reaches every worker within one refresh interval.
+
 ## Not yet
 
-Removing one person's row from a list answer instead of refusing it, a public opt-out page, and
-the staff API that adds rows. Erasing what the archive already holds about a person is the
-archive's erasure (`treg-worker admin erase-call-data`), not this; suppression only stops it
-being served.
+Removing one person's row from a list answer instead of refusing it, and a public opt-out page.
+Erasing what the archive already holds is separate (the archive's erasure tools); suppression
+only stops it being served.
