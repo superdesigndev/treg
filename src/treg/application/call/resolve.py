@@ -451,6 +451,13 @@ async def rebind_to_end_user(
                                       (_authorization_method(secret),))
         if found is None:
             raise end_user_not_connected(end_user[1], provider.display_name)
+        # A member may point a tool anywhere; an end user's token goes only to its provider's API.
+        profile = provider.profile_for_authorization(
+            provider.authorization_method_name(found.authorization_method))
+        if (urlsplit(tool.base_url).hostname or "") != (urlsplit(profile.base_url).hostname or ""):
+            raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
+                f"{tool.name} does not call {provider.display_name}'s API; an end user's "
+                "connection is sent only there"))
         swap[sid] = found
     if not swap:
         return tool, secrets

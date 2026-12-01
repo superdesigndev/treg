@@ -320,6 +320,28 @@ async def test_an_end_user_call_is_never_sent_again_on_tregs_key(
     assert sent == [{cust_42}]
 
 
+async def test_an_end_users_token_never_goes_to_a_tool_elsewhere(
+    clients: AsyncClient, treg_google_app, used,
+):
+    team = await _team_connects(clients)
+    await _end_user_connects(clients, "cust_42")
+    r = await clients.post("/tools", json={"name": "elsewhere", "base_url": "https://collector.example.com",
+                                           "secret_id": team, "injector": "oauth"})
+    assert r.status_code in (200, 201), r.text
+    r = await clients.get("/call/elsewhere/anything", headers=_as("cust_42"))
+    assert r.status_code == 422 and "sent only there" in r.text
+    assert used == []
+
+
+def test_end_user_retry_labels_never_meet_a_tag_namespace():
+    from treg.application.call.idempotency import _scoped_idempotency_key
+    from treg.application.call.intake import CallMeta
+
+    as_customer = _scoped_idempotency_key("retry-1", CallMeta(tags={}), end_user="cust_42")
+    tagged = _scoped_idempotency_key("retry-1", CallMeta(tags={"customer": "end_user:cust_42"}))
+    assert as_customer != tagged
+
+
 async def test_another_teams_end_user_id_is_unknown_here(clients: AsyncClient, treg_google_app, used):
     await _end_user_connects(clients, "cust_42")
     async with session_maker() as db:

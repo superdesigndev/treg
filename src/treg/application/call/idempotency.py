@@ -86,7 +86,8 @@ def _scoped_idempotency_key(
         return key
     scoped = f"{meta.primary_val}{_IDEM_SCOPE_SEP}{key}" if meta.primary_val else key
     if end_user:
-        scoped = f"end_user:{end_user}{_IDEM_SCOPE_SEP}{scoped}"
+        # A control character no tag value may carry: `customer=end_user:x` can never reach it.
+        scoped = f"\x1eend_user\x1e{end_user}{_IDEM_SCOPE_SEP}{scoped}"
     if pinned_tags:
         pins = json.dumps(pinned_tags, sort_keys=True, separators=(",", ":"))
         return f"pins:{pins}{_IDEM_SCOPE_SEP}{scoped}"

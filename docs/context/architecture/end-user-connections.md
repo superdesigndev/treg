@@ -107,12 +107,14 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   connection of the team is swapped for the end user's connection of the same provider and grant
   method, on a transient copy of the tool. A missing one refuses the call. The injected blob field
   follows the end user's connection (a chosen Page injects its Page token), not the team's.
+  The tool must call that provider's API host: a member's tool pointing elsewhere is refused
+  (`end_user_unsupported`), so an end user's token never leaves for a host the member chose.
 - **Isolation, without the header:** every team-side query of `secret` filters
   `end_user_id IS NULL` (catalog credential choice, connection naming, reconnect targets, the
   connection and secret lists, connection health, the health run). `rebind_to_end_user` also
   refuses any loaded secret of an end user other than the one named.
-- **Idempotency labels** are scoped by the end user, so one label never replays another end user's
-  answer.
+- **Idempotency labels** are scoped by the end user under a control-character prefix no tag value
+  can carry, so one label never replays another end user's answer or a tagged team call's.
 - **MCP** takes the end user from the transport header (team surface only) and strips it from
   model-filled tool arguments, as it does `X-Treg-Meta`: the model cannot pick or switch the account.
 - Hub tools refuse the header (`end_user_unsupported`).
