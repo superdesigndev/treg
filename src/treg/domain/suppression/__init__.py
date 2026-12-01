@@ -24,11 +24,11 @@ _PHONE_RUN = re.compile(r"(?<![\w.])\+?\d[\d\s().\-/\u00a0\u202f\u2010-\u2015]{0
 _DIGITS = re.compile(r"\d+")
 _LINKEDIN = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
 # A field named for LinkedIn holding a bare handle (`linkedin_public_identifier`, `linkedin_handle`).
-_LINKEDIN_FIELD = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}[:=]\s{0,5}[\"']?([\w%-]{2,100})(?![\w%.:/-])",
+_LINKEDIN_FIELD = re.compile(r"linkedin\w{0,40}[\"']?\s*+[:=]\s*+[\"']?([\w%-]{2,100})(?![\w%.:/-])",
                              re.IGNORECASE)
 # The same fields holding a list: `"person_linkedin_public_identifiers": ["jane-doe", ...]`. The
 # list stops at the next `[` too, so each try scans only to the next bracket (linear time).
-_LINKEDIN_LIST = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}:\s{0,5}\[([^\[\]]{0,20000})\]", re.IGNORECASE)
+_LINKEDIN_LIST = re.compile(r"linkedin\w{0,40}[\"']?\s*+:\s*+\[([^\[\]]{0,20000})\]", re.IGNORECASE)
 _LIST_ITEM = re.compile(r"[\"']([\w%-]{2,100})[\"']")
 _SLUG = re.compile(r"^[\w%-]{2,100}$")  # LinkedIn slugs may hold any letter (`jörg-müller`)
 # One JSON escape: `\uXXXX`, a quote, backslash or slash, or a control character (`\n`, `\t`, ...).
@@ -155,8 +155,8 @@ def linkedin_fields(endpoint: dict) -> frozenset[str]:
 def _field_pattern(names: frozenset[str]) -> tuple[re.Pattern, re.Pattern]:
     """(one value, a list of values) for the named fields."""
     alternatives = "(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in sorted(names)) + ")"
-    return (re.compile(alternatives + r"[\"']?\s{0,5}[:=]\s{0,5}[\"']?([\w%-]{2,100})(?![\w%.:/-])"),
-            re.compile(alternatives + r"[\"']?\s{0,5}:\s{0,5}\[([^\[\]]{0,20000})\]"))
+    return (re.compile(alternatives + r"[\"']?\s*+[:=]\s*+[\"']?([\w%-]{2,100})(?![\w%.:/-])"),
+            re.compile(alternatives + r"[\"']?\s*+:\s*+\[([^\[\]]{0,20000})\]"))
 
 
 def found_in_fields(text: str, names: frozenset[str]) -> set[tuple[str, str]]:

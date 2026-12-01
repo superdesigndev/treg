@@ -165,6 +165,8 @@ HOSTILE = {
     "digit run": "1" * MB,
     "brackets": "(1" * (MB // 2),
     "escapes": "\\u0040" * (MB // 6),
+    "spaced fields": "linkedin:" + " " * MB,
+    "spaced lists": 'linkedin :  [ "a" ' * (MB // 18),
 }
 
 
@@ -254,3 +256,14 @@ def test_no_checked_endpoint_spools_its_answer_unread():
     polls = sup.poll_endpoints(eps)
     assert [e["id"] for e in eps if (sup.applies(e) or e["id"] in polls)
             and e.get("spooled_response")] == []
+
+
+@pytest.mark.parametrize("text", [
+    '{"linkedin_public_identifier":\n        "jane-doe"}',
+    '{"linkedin_handle"   \t :\r\n "jane-doe"}',
+    '{"person_linkedin_public_identifiers":\n  [\n    "jane-doe"\n  ]}',
+])
+def test_any_json_whitespace_around_a_linkedin_field_is_read(text):
+    assert ("linkedin", "jane-doe") in sup.found(text)
+    names = frozenset({"linkedin_public_identifier", "linkedin_handle", "person_linkedin_public_identifiers"})
+    assert ("linkedin", "jane-doe") in sup.found_in_fields(text, names)
