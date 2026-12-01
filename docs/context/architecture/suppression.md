@@ -40,7 +40,8 @@ who added it, when the person asked, and when it was added. Rows do not expire.
 Normalizing makes spellings meet: an email is lowercased and loses its `+tag` (and its dots on
 Gmail); a phone keeps its last ten digits, so `+1 415 ...`, `(415) ...` and `415.` agree; a
 LinkedIn URL becomes its `/in/` slug, and so does a bare handle in a field named for LinkedIn
-(`linkedin_public_identifier`, `linkedin_handle`).
+(`linkedin_public_identifier`, `linkedin_handle`) or in a field the catalog describes as taking a
+LinkedIn profile (Coresignal's `identifier`).
 
 ## On the call path
 

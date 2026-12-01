@@ -119,13 +119,27 @@ def _decode(data: bytes | str) -> str:
     return data if isinstance(data, str) else data.decode("utf-8", errors="replace")
 
 
+_FIELDS: dict[str, frozenset[str]] = {}
+
+
+def _linkedin_fields(endpoint: dict | None) -> frozenset[str]:
+    """The endpoint's LinkedIn input fields, worked out once per endpoint per worker."""
+    if not endpoint or not endpoint.get("id"):
+        return frozenset()
+    if (names := _FIELDS.get(endpoint["id"])) is None:
+        names = _FIELDS[endpoint["id"]] = rules.linkedin_fields(endpoint)
+    return names
+
+
 def check_request(endpoint: dict | None, *parts: bytes | str) -> None:
     """Refuse a call whose request names a suppressed person (email, phone or LinkedIn profile)."""
     state = _state(endpoint)
     if state is None:
         return
     k, digests = state
-    if any(rules.blocked(_decode(p), k, digests) for p in parts if p):
+    fields = _linkedin_fields(endpoint)
+    if any(rules.blocked(_decode(p), k, digests) or rules.blocked_fields(_decode(p), fields, k, digests)
+           for p in parts if p):
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 
 

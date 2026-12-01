@@ -156,3 +156,13 @@ def test_email_scan_stays_fast_on_hostile_text():
     started = time.monotonic()
     sup.found(hostile)
     assert time.monotonic() - started < 1.0
+
+
+def test_a_field_the_catalog_describes_as_linkedin_is_read_as_a_profile():
+    from treg.domain.catalog import store
+    ep = store.load().by_id["coresignal.people.enrich"]
+    names = sup.linkedin_fields(ep)
+    assert "identifier" in names
+    assert sup.found_in_fields("identifier=Jane-Doe", names) == {("linkedin", "jane-doe")}
+    assert sup.found_in_fields('{"identifier": "jane-doe"}', names) == {("linkedin", "jane-doe")}
+    assert sup.found_in_fields("other=jane-doe", names) == set()

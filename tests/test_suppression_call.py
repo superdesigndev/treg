@@ -277,3 +277,19 @@ async def test_a_stored_result_is_withheld_once_its_person_opts_out(clients, mon
     assert hidden["response"] is None and hidden["request"] is None
     assert hidden["note"].startswith("withheld: this person asked")
     assert "hello@example.com" not in json.dumps(hidden)
+
+
+async def test_an_endpoint_specific_linkedin_field_is_matched(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "coresignal", "value": "OWN-CORESIGNAL"})
+    await _block("linkedin", "linkedin.com/in/jane-doe")
+    seen = []
+
+    def upstream(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, json={})
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.get("/call/coresignal.people.enrich?identifier=jane-doe")
+    assert r.status_code == 451, r.text
+    assert seen == []

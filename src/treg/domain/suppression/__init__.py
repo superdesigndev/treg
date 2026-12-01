@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+from functools import lru_cache
 from urllib.parse import unquote
 
 KINDS = ("email", "phone", "linkedin")
@@ -89,12 +90,55 @@ def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
     return out
 
 
+def linkedin_fields(endpoint: dict) -> frozenset[str]:
+    """Input fields the catalog describes as taking a LinkedIn profile, whatever their name (a
+    Coresignal `identifier` takes the profile slug)."""
+    names: set[str] = set()
+
+    def walk(params: object, depth: int = 0) -> None:
+        if not isinstance(params, dict) or depth > 3:
+            return
+        for name, spec in params.items():
+            if isinstance(spec, dict):
+                said = " ".join(str(spec.get(k, "")) for k in ("note", "description", "example"))
+                if ("type" in spec or "note" in spec) and "linkedin" in said.lower():
+                    names.add(str(name))
+                walk(spec.get("properties"), depth + 1)
+                if "type" not in spec:
+                    walk(spec, depth + 1)
+
+    walk(endpoint.get("input"))
+    return frozenset(names)
+
+
+@lru_cache(maxsize=512)
+def _field_pattern(names: frozenset[str]) -> re.Pattern:
+    return re.compile(r"(?<![A-Za-z0-9_])(?:" + "|".join(re.escape(n) for n in sorted(names))
+                      + r")[\"']?\s{0,5}[:=]\s{0,5}[\"']?([A-Za-z0-9%_-]{2,100})(?![A-Za-z0-9%_.:/-])")
+
+
+def found_in_fields(text: str, names: frozenset[str]) -> set[tuple[str, str]]:
+    """LinkedIn profiles given in the named fields of `text` (a query or a JSON body)."""
+    if not names or not text:
+        return set()
+    field = _field_pattern(names)
+    text = _readable(text)
+    return {("linkedin", n) for m in field.finditer(text) if (n := normalize("linkedin", m.group(1)))}
+
+
 def blocked(text: str, key: bytes, digests: set[tuple[str, str]] | frozenset[tuple[str, str]],
             kinds: tuple[str, ...] = KINDS) -> bool:
     """Whether `text` names anyone whose (kind, digest) is in `digests`."""
     if not digests or not text:
         return False
     return any((kind, digest(key, kind, value)) in digests for kind, value in found(text, kinds))
+
+
+def blocked_fields(text: str, names: frozenset[str], key: bytes,
+                   digests: set[tuple[str, str]] | frozenset[tuple[str, str]]) -> bool:
+    """Whether a LinkedIn profile given in one of `names` is in `digests`."""
+    return bool(digests) and any(
+        (kind, digest(key, kind, value)) in digests for kind, value in found_in_fields(text, names))
 
 
 def note_names_someone(note: str) -> bool:
