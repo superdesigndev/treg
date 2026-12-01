@@ -293,3 +293,32 @@ async def test_an_endpoint_specific_linkedin_field_is_matched(clients, monkeypat
         r = await clients.get("/call/coresignal.people.enrich?identifier=jane-doe")
     assert r.status_code == 451, r.text
     assert seen == []
+
+
+async def test_a_replay_keeps_the_endpoint_s_linkedin_fields(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "coresignal", "value": "OWN-CORESIGNAL"})
+    await call_suppression.warm()
+    key = {"Idempotency-Key": "coresignal-replay"}
+
+    def upstream(request):
+        return httpx.Response(200, headers={"content-type": "application/json"},
+                              stream=_Bytes(b'{"id": 1, "full_name": "Jane Doe"}'))
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        first = await clients.get("/call/coresignal.people.enrich?identifier=jane-doe", headers=key)
+        assert first.status_code == 200, first.text
+        await _block("linkedin", "linkedin.com/in/jane-doe")
+        again = await clients.get("/call/coresignal.people.enrich?identifier=jane-doe", headers=key)
+    assert again.status_code == 451, again.text
+
+
+def test_stored_request_parts_keep_the_body_as_it_was():
+    from treg.api import _stored_request_parts
+    parts = _stored_request_parts({"url": "https://x.test/a?b=jane%2Bx%40acme.com",
+                                   "body_text": '{"linkedin_public_identifier":"jane-doe"}'})
+    assert '{"linkedin_public_identifier":"jane-doe"}' in parts
+    assert any("jane+x@acme.com" in p for p in parts)
+    key = KEY.encode()
+    assert any(rules.blocked(p, key, {("linkedin", rules.digest(key, "linkedin", "jane-doe"))})
+               for p in parts)

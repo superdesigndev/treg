@@ -174,11 +174,11 @@ def watches(endpoint: dict | None) -> bool:
     return enabled() and endpoint is not None and rules.applies(endpoint)
 
 
-def withheld(endpoint: dict | None, request_text: str, answer_text: str) -> str | None:
+def withheld(endpoint: dict | None, request_parts: tuple[str, ...], answer_text: str) -> str | None:
     """Why a stored call's request and answer must not be shown again, or None: one names a person
     on the list, or the list cannot be read on a checked endpoint (fail closed)."""
     try:
-        check_request(endpoint, request_text)
+        check_request(endpoint, *request_parts)
         check_answer(endpoint, answer_text)
     except CallFailure as exc:
         return ("withheld: this person asked treg not to return their contact details"

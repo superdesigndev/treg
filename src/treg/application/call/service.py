@@ -1057,9 +1057,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         replay_ep = _catalog_endpoint_for(rest)
         if suppression.watches_replay(replay_ep) and 200 <= replayed.status_code < 300:
             suppression.check_request(
-                suppression.PEOPLE, "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()),
+                replay_ep or suppression.PEOPLE,
+                "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()),
                 unquote(request.raw_query or ""), await request.body() if request.has_body else b"")
-            suppression.check_answer(suppression.PEOPLE, replayed.body)
+            suppression.check_answer(replay_ep or suppression.PEOPLE, replayed.body)
         return _bytes_response(
             replayed.body,
             status_code=replayed.status_code,
