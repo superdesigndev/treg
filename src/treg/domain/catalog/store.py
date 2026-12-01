@@ -1993,20 +1993,20 @@ def tool_examples(service: str) -> list[dict]:
     return out
 
 
-_HEADLINE: tuple[Catalog, tuple[str, int]] | None = None
+_HEADLINE: tuple[Catalog, tuple[str, str]] | None = None
 
 
-def headline_counts(cat: Catalog) -> tuple[str, int]:
+def headline_counts(cat: Catalog) -> tuple[str, str]:
     """The two numbers every agent-facing surface quotes, taken from the loaded catalog instead of
-    typed by hand: direct (non-routed) endpoints rounded DOWN to the hundred with a trailing "+",
-    and the providers behind them. Six hand-written copies once disagreed with each other and the
-    smallest undersold the catalog by six hundred endpoints; generated, the number cannot drift."""
+    typed by hand: direct (non-routed) endpoints rounded DOWN to the hundred and the providers
+    behind them rounded DOWN to the ten, each with a trailing "+". Rounded down, a copy generated
+    earlier still tells the truth while the catalog grows."""
     global _HEADLINE
     if _HEADLINE is not None and _HEADLINE[0] is cat:
         return _HEADLINE[1]
     direct = [e for e in cat.by_id.values() if e.get("kind") != "routed"]
     providers = {e.get("provider") for e in direct if e.get("provider")}
-    counts = f"{len(direct) // 100 * 100:,}+", len(providers)
+    counts = f"{len(direct) // 100 * 100:,}+", f"{len(providers) // 10 * 10:,}+"
     _HEADLINE = cat, counts
     return counts
 
