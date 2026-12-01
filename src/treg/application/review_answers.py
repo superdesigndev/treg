@@ -16,7 +16,6 @@ from sqlmodel import select
 from .. import archive
 from .call import suppression as call_suppression
 from .call.evidence import platform_answer_mask
-from .call.types import CallFailure
 from ..config import get_settings
 from ..domain.catalog import reported_charge
 from ..domain.catalog import store as catalog_store
@@ -74,13 +73,10 @@ async def answer_of(r) -> Answer:
         text = found["response"]["body_text"]
         if text is None or "\x00" in text:  # not UTF-8 text, or text in another encoding
             return ABSENT
-        # A person on the opt-out list is never shown to the reviewing model.
-        endpoint = call_suppression.endpoint_for(record.endpoint_id)
-        if call_suppression.watches_replay(endpoint):
-            try:
-                await call_suppression.check_answer(endpoint or call_suppression.PEOPLE, text)
-            except CallFailure as exc:
-                return ABSENT if exc.kind == "opted_out" else UNREADABLE
+        # A person on the opt-out list is never shown to the reviewing model: its stored request
+        # (sent to the judge too) and its answer are both checked.
+        if (reason := await call_suppression.withheld_stored(record.endpoint_id, found)) is not None:
+            return ABSENT if reason == call_suppression.WITHHELD_OPTED_OUT else UNREADABLE
         return Answer("read", as_delivered(found, record.status_code, record.endpoint_id,
                                            record.cost_charged_micro, provider=record.provider))
     except Exception:  # tried again later; the reason codes stand after the last try

@@ -12,7 +12,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from urllib.parse import unquote, unquote_plus
+import zlib
+from urllib.parse import unquote, unquote_plus, urlsplit
 
 from sqlalchemy import select
 
@@ -181,6 +182,9 @@ def _readings(part: bytes | str) -> tuple[str, ...]:
         return _decoded(part)
     if (opened := _sniffed(part)) is not None:
         part = opened
+    elif _compressed(part):
+        # Real gzip or zlib that will not open within the scan bound: refused, never read raw.
+        raise CallFailure("suppression_body_too_large", status_code=413, detail=TOO_LARGE)
     texts = [part.decode("utf-8", errors="replace")]
     if b"\x00" in part:
         texts += [part.decode(codec, errors="replace")
@@ -200,6 +204,8 @@ def _answer_names_someone(k: bytes, digests: frozenset[tuple[str, str]], body: b
                           content_encoding: str) -> bool:
     if isinstance(body, bytes) and not content_encoding and (sniffed := _sniffed(body)) is not None:
         body = sniffed  # a stored replay keeps compressed bytes without their header
+    elif isinstance(body, bytes) and not content_encoding and _compressed(body):
+        raise CallFailure("suppression_unavailable", status_code=503, detail=UNSCANNABLE)
     elif isinstance(body, bytes) and content_encoding:
         decoded = _decompress_for_scan(body, content_encoding)
         if decoded is None:
@@ -241,10 +247,23 @@ async def check_request(endpoint: dict | None, *parts: bytes | str, path: str = 
     if state is None:
         return
     k, digests = state
-    compressed = any(isinstance(p, bytes) and p[:2] == b"\x1f\x8b" for p in parts)
+    compressed = any(isinstance(p, bytes) and _compressed(p) for p in parts)
     if await _scan(_request_names_someone, k, digests, _linkedin_fields(endpoint), path, parts,
                    compressed=compressed):
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
+
+
+def _compressed(body: bytes) -> bool:
+    """Whether `body` starts as a gzip or zlib stream (a text body that merely begins `x^` does not)."""
+    if body[:2] == b"\x1f\x8b":
+        return True
+    if len(body) > 1 and body[0] == 0x78 and body[1] in (0x01, 0x5E, 0x9C, 0xDA):
+        try:
+            zlib.decompressobj().decompress(body[:64])
+        except zlib.error:
+            return False
+        return True
+    return False
 
 
 def _sniffed(body: bytes) -> bytes | None:
@@ -269,6 +288,9 @@ async def check_answer(endpoint: dict | None, body: bytes | str, content_encodin
     if await _scan(_answer_names_someone, k, digests, body, content_encoding, compressed=compressed):
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 
+
+WITHHELD_OPTED_OUT = "withheld: this person asked treg not to return their contact details"
+WITHHELD_UNAVAILABLE = "withheld: treg cannot check its opt-out list right now"
 
 # Stands for "an endpoint that can name a person" where the target is not one catalog row.
 PEOPLE = {"id": "", "domain": "people"}
@@ -297,11 +319,25 @@ async def withheld(endpoint: dict | None, request_parts: tuple[str, ...], answer
         await check_request(endpoint, *request_parts, path=path)
         await check_answer(endpoint, answer_text)
     except CallFailure as exc:
-        return ("withheld: this person asked treg not to return their contact details"
-                if exc.kind == "opted_out" else "withheld: treg cannot check its opt-out list right now")
+        return WITHHELD_OPTED_OUT if exc.kind == "opted_out" else WITHHELD_UNAVAILABLE
     return None
 
 
 def endpoint_for(endpoint_id: str | None) -> dict | None:
     """The catalog row a stored call was made to, or None for a team or hub tool."""
     return catalog_store.load().by_id.get(endpoint_id or "") if endpoint_id else None
+
+
+def stored_request_parts(stored: dict | None) -> tuple[str, ...]:
+    """A stored request as the opt-out check reads a live one: its URL as sent and decoded, and
+    its body as it was, never re-encoded."""
+    url = (stored or {}).get("url") or ""
+    return url, unquote(url), unquote_plus(url), (stored or {}).get("body_text") or ""
+
+
+async def withheld_stored(endpoint_id: str | None, found: dict) -> str | None:
+    """`withheld` for an archived call (`archive.resolve_result`): its stored request and answer."""
+    stored = found.get("request") or {}
+    return await withheld(endpoint_for(endpoint_id), stored_request_parts(stored),
+                          (found.get("response") or {}).get("body_text") or "",
+                          path=urlsplit(stored.get("url") or "").path)

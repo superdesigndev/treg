@@ -14,7 +14,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
-import urllib.parse
 from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -819,10 +818,7 @@ async def get_call_result(
     if not found["stored"]:
         out["note"] = ("hash-only: the provider's licence or the size cap did not allow keeping "
                        "the bytes")
-    elif (reason := await call_suppression.withheld(
-            call_suppression.endpoint_for(row.endpoint_id), _stored_request_parts(found.get("request")),
-            (found.get("response") or {}).get("body_text") or "",
-            path=urllib.parse.urlsplit((found.get("request") or {}).get("url") or "").path)) is not None:
+    elif (reason := await call_suppression.withheld_stored(row.endpoint_id, found)) is not None:
         out |= {"request": None, "response": None, "note": reason}
         return out
     elif (text := (found.get("response") or {}).get("body_text")) is not None:
@@ -833,13 +829,6 @@ async def get_call_result(
     if offset is not None or limit is not None:
         _page_result(out, offset or 0, limit or RESULT_PAGE_MAX_CHARS)
     return out
-
-
-def _stored_request_parts(stored: dict | None) -> tuple[str, ...]:
-    """A stored request as the opt-out check reads a live one: its URL as sent and decoded, and
-    its body as it was, never re-encoded."""
-    url = (stored or {}).get("url") or ""
-    return url, urllib.parse.unquote(url), urllib.parse.unquote_plus(url), (stored or {}).get("body_text") or ""
 
 
 def _page_result(out: dict, start: int, size: int) -> None:

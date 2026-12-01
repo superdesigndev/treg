@@ -314,8 +314,7 @@ async def test_a_replay_keeps_the_endpoint_s_linkedin_fields(clients, monkeypatc
 
 
 def test_stored_request_parts_keep_the_body_as_it_was():
-    from treg.api import _stored_request_parts
-    parts = _stored_request_parts({"url": "https://x.test/a?b=jane%2Bx%40acme.com",
+    parts = call_suppression.stored_request_parts({"url": "https://x.test/a?b=jane%2Bx%40acme.com",
                                    "body_text": '{"linkedin_public_identifier":"jane-doe"}'})
     assert '{"linkedin_public_identifier":"jane-doe"}' in parts
     assert any("jane+x@acme.com" in p for p in parts)
@@ -545,3 +544,30 @@ async def test_a_team_tool_s_stored_result_is_withheld_like_its_replay(clients, 
     assert (await call_suppression.withheld(None, (), answer)).startswith("withheld: this person")
     serp = {"id": "dataforseo.serp.google", "capability": "serp.google"}
     assert await call_suppression.withheld(serp, (), answer) is None
+
+
+async def test_a_compressed_request_too_large_to_open_is_refused_not_read_raw(
+        clients, monkeypatch, forager, suppression_on):
+    import gzip
+    await _block("email", EMAIL)
+    padded = json.dumps({"person_id": 7, "email": EMAIL, "pad": " " * (9 * 1024 * 1024)})
+    seen = []
+
+    def upstream(request):
+        seen.append(1)
+        return _vendor_answer([])
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.post("/call/forager.people.phone.find", content=gzip.compress(padded.encode()),
+                               headers={"content-type": "application/json"})
+    assert r.status_code == 413, r.text
+    assert seen == []
+
+
+async def test_the_judge_never_reads_a_stored_request_naming_an_opted_out_person(suppression_on, clients):
+    await _block("linkedin", "linkedin.com/in/jane-doe")
+    found = {"request": {"url": "https://api.x.test/people?linkedin_url=linkedin.com/in/jane-doe"},
+             "response": {"body_text": '{"email": "someone@acme.com"}'}}
+    assert await call_suppression.withheld_stored("apollo.people.enrich", found) == \
+        call_suppression.WITHHELD_OPTED_OUT

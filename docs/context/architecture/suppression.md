@@ -70,7 +70,8 @@ only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
   with 451 `opted_out`. Nothing is sent and nothing is charged. The request is not kept as error
   evidence. A body over `TREG_SUPPRESSION_REQUEST_MAX_BYTES` (1 MiB) on a checked endpoint is
   refused unscanned with 413 `suppression_body_too_large`, whether the list is empty or not; a
-  declared `Content-Length` over it is refused before the body is read.
+  declared `Content-Length` over it is refused before the body is read, and so is a gzip or zlib
+  body that will not open within the scan bound (never read compressed).
 - **Answer.** An archive hit is checked as it is read; a live answer is checked as soon as treg
   has read it whole (every metered answer, an overflow child's answer, and an own-key answer read
   for the archive), before it is archived, settled or used. A free answer that would stream to the
@@ -85,7 +86,7 @@ only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
   the stored request and answer of a checked endpoint, or of a team or hub tool, when either names
   a person on the list, or when the list cannot be read, and says so in `note`; the call's other
   fields stay. The review judge (`application/review_answers.py`), a model outside treg, never
-  reads such an answer.
+  reads such a call: its stored request and answer are checked the same way.
 - **Routed calls** stop at the first `opted_out` child; no other provider is asked about the person.
 - **Fail closed.** With the feature on, a worker that has not read the list yet, whose list no
   reload has replaced for three intervals, or that has no key, refuses checked endpoints with 503 `suppression_unavailable`, not charged. Other endpoints are
