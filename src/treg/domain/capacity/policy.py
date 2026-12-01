@@ -241,9 +241,9 @@ _RATE_LIMITS: dict[str, dict] = {
     "crustdata": {"limit": 30, "window_s": 60, "source": "headers"},
     # The shared account's upgraded level: 100 RPS, honored only on the enterprise node (base_url).
     "tikhub": {"limit": 100, "window_s": 1, "source": "policy"},
-    # GetLeads.io raised treg's account to 300 requests a minute (its documented default is 100),
-    # shared by the account's keys; a batch of items is one request. Change this and the
-    # GetLeads.io line in `_CONCURRENCY` together when the account's allowance changes.
+    # GetLeads.io's per-account allowance (documented default: 100 a minute), shared by the
+    # account's keys; a batch of items is one request. Change this and the GetLeads.io line in
+    # `_CONCURRENCY` together when the account's allowance changes.
     "getleadsio": {"limit": 300, "window_s": 60, "source": "policy"},
 }
 # Defaults `_RATE_LIMITS` used to carry. A stored policy still holding one of these exactly was
