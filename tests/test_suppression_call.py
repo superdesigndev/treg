@@ -181,3 +181,21 @@ async def test_an_archived_answer_is_refused_once_its_person_opts_out(clients, m
     second = await cached_call(clients, monkeypatch, EMPTY)
     assert second.status_code == 451, second.text
     assert await _balance(clients) == before
+
+
+async def test_a_literal_plus_in_the_query_is_still_matched(clients, monkeypatch, suppression_on):
+    """Decoded, `jane.doe+work@acme.com` in a query reads `jane.doe work@acme.com`; a provider
+    may still read the `+`, so the raw query is checked too."""
+    await clients.post("/secrets", json={"name": "hunter", "value": "OWN-HUNTER"})
+    await _block("email", EMAIL)
+    seen = []
+
+    def upstream(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, json={})
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.get("/call/hunter.people.email.verify?email=Jane.Doe+work@Acme.com")
+    assert r.status_code == 451, r.text
+    assert seen == []

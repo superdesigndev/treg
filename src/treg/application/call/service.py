@@ -9,7 +9,7 @@ import logging
 import time
 import uuid
 from types import SimpleNamespace
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 import httpx
 
@@ -1584,7 +1584,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         try:
             suppression.check_request(
                 watched_ep,
-                "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()), caller_body)
+                "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()),
+                # The raw query too: a literal `+` reads as a space once decoded, and the
+                # provider may read it as `+`.
+                unquote(request.raw_query or ""), caller_body)
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
                    answered=False, error_response=f"treg: {exc.kind}", failure=exc)
