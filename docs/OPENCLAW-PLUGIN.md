@@ -9,8 +9,13 @@ Two ClawHub packages under the `@superdesigndev` org:
 
 `scripts/build_plugin.py` generates the plugin's skill and manifests and the Template's
 `package.json` and skill copy; never edit them by hand. The Template's `CLAW.md`, `BOOTSTRAP.md`,
-`workspace/` and both READMEs are hand-written. Both versions follow `pyproject.toml`
-(`test_plugin_version_tracks_the_package`), and the Template pins the plugin at that version.
+`workspace/` and both READMEs are hand-written. Both packages carry `OPENCLAW_VERSION` from
+`scripts/build_plugin.py`, not the CLI version: ClawHub never takes a version twice, and a fix here
+ships without a CLI release. Bump it to republish, and the Template's `CLAW.md` plugin `version`
+with it (`test_the_sdr_template_needs_the_published_plugin_and_starts_paused`).
+
+Run `clawhub package validate` with `--out <elsewhere>`: without it the report lands in
+`plugins/openclaw/reports/` and the next publish ships it.
 
 ## How sign-in works
 
@@ -46,7 +51,7 @@ Template: `openclaw templates validate plugins/openclaw-sdr`, then `openclaw tem
 The plugin first, because the Template resolves it on ClawHub:
 
 ```bash
-clawhub package validate plugins/openclaw
+clawhub package validate plugins/openclaw --out /tmp/oc-reports
 clawhub package publish plugins/openclaw --family bundle-plugin --owner superdesigndev --dry-run
 clawhub package publish plugins/openclaw --family bundle-plugin --owner superdesigndev --wait
 
