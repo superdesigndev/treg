@@ -2012,7 +2012,7 @@ bounded: a team already at its allowance is refused by a plain read and takes no
 process one take at a time per team and provider checks out a connection, the rest wait in memory
 for a short budget; and each statement waits for the row at most its lock timeout. Either budget
 spent refuses the call 503 `trial_allowance_unavailable`, taking no place.
-The place is kept only when the provider answered 2xx (`trial.keeps_place`); a refusal after the
+The place is kept only when the provider answered 2xx (`trial.keeps_place`); a refusal or any error after the
 take, any other status, a call that never reached the provider and an archive hit give it back
 (`trial.finish_place`, once, from the settle or the cancel path). A cancel after the request left
 keeps it, since the provider may have spent the credit. A crash in between, or a return that

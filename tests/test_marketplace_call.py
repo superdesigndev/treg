@@ -2452,6 +2452,18 @@ async def test_a_trial_call_refused_after_its_place_gives_it_back(clients: Async
     assert await _trial_used() == 0
 
 
+async def test_a_trial_call_whose_reserve_crashes_gives_its_place_back(clients: AsyncClient,
+                                                                       trial_on, monkeypatch):
+    """Not only a refusal: any error between the take and the dispatch returns the place."""
+    async def _crash(*_args, **_kwargs):
+        raise TimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(call_service, "_platform_reserve", _crash)
+    with pytest.raises(TimeoutError):
+        await clients.get("/call/finnhub.quote?symbol=AAPL")
+    assert await _trial_used() == 0
+
+
 async def test_a_trial_take_waits_its_turn_only_briefly_then_refuses_unavailable(
         clients: AsyncClient, trial_on, monkeypatch):
     """One take per team and provider holds a connection at a time; a call that cannot get its

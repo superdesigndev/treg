@@ -1702,6 +1702,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await return_daily_slot(caller, slot_day)
             await trial.finish_place(mk, keep=False)
             raise
+        except Exception:
+            # Infrastructure trouble (a pool checkout timeout, a dropped connection): nothing was
+            # sent, so the trial place goes back and the original error propagates.
+            await trial.finish_place(mk, keep=False)
+            raise
     body = b""
     task_answer: bytes | None = None
     task_answer_read = False
