@@ -118,6 +118,9 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "suppression_unavailable": ("treg", "treg_capacity"),
     # A request body on a checked endpoint over `suppression_request_max_bytes`: refused unscanned.
     "suppression_body_too_large": ("caller", "caller_input"),
+    # A team past its hourly count of answers refused after treg paid the provider: its checked
+    # calls on treg's key wait (application/call/suppression.py).
+    "suppression_refusal_limit": ("caller", "treg_policy"),
 }
 
 

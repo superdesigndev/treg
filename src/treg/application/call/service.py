@@ -1617,6 +1617,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 # The raw query too: a literal `+` reads as a space once decoded, and the
                 # provider may read it as `+`.
                 unquote(request.raw_query or ""), caller_body, path=request.raw_rest)
+            if mk is not None and mk.metered:
+                suppression.check_repeat(caller.org_id, mk.params_hash)
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
                    answered=False, error_response=f"treg: {exc.kind}", failure=exc)
@@ -2042,8 +2044,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         smoothed.append("retry=1")
                 if watched and 200 <= response.status < 300 and spooled_bytes is None:
                     # Before anything keeps or uses the answer: a refusal here releases the hold.
-                    await suppression.check_answer(watched_ep, body,
-                                                   _response_header(response, "content-encoding"))
+                    try:
+                        await suppression.check_answer(watched_ep, body,
+                                                       _response_header(response, "content-encoding"))
+                    except CallFailure as exc:
+                        if exc.kind == "opted_out" and mk.metered:
+                            suppression.note_paid_refusal(caller.org_id, mk.params_hash)
+                        raise
                 if mk.async_owner_call_id and 200 <= response.status < 300:
                     try:
                         await async_task_app.observe_owned_poll(

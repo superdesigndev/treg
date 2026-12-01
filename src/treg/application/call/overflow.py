@@ -368,6 +368,8 @@ async def _maybe_overflow_attempt(
             await suppression.check_answer(endpoint, res.upstream_body)
         except CallFailure as exc:
             # Checked like a direct answer: nothing reaches the caller, the child's hold is released.
+            if exc.kind == "opted_out":
+                suppression.note_paid_refusal(caller.org_id, mk.params_hash)
             spend_adjustment = _overflow_spend_adjustment(budget)
             await _platform_settle(child, None, reason=f"overflow_{exc.kind}",
                                    overflow_spend=spend_adjustment)

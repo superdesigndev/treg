@@ -281,3 +281,23 @@ def test_every_linkedin_list_item_is_read_however_long_or_odd(text):
     assert ("linkedin", "jane-doe") in sup.found(text)
     names = frozenset({"person_linkedin_public_identifiers", "linkedin_urls"})
     assert ("linkedin", "jane-doe") in sup.found_in_fields(text, names)
+
+
+def test_a_large_people_answer_scans_fast_and_is_not_parsed_as_json(monkeypatch):
+    """An answer is read as text only: an 8 MB list of people took 2.8 s when it was also parsed."""
+    import time
+    people = [{"email": f"p{i}@acme{i % 50}.com", "phone": f"+1 415 555 {i % 10000:04d}",
+               "linkedin_url": f"https://www.linkedin.com/in/person-{i}", "bio": "Builds.\nSells."}
+              for i in range(50_000)]
+    text = json.dumps({"data": people})
+    listed = {(k, sup.digest(KEY, k, "zz")) for k in sup.KINDS}
+    monkeypatch.setattr(sup.json, "loads", lambda *_: pytest.fail("an answer was parsed as JSON"))
+    started = time.monotonic()
+    assert not sup.blocked(text, KEY, listed, kinds=sup.ANSWER_KINDS, structural=False)
+    assert time.monotonic() - started < 2.0
+
+
+def test_only_the_kinds_on_the_list_are_looked_for(monkeypatch):
+    monkeypatch.setattr(sup, "_phones", lambda text: pytest.fail("phones read for an email-only list"))
+    assert sup.blocked("call jane@acme.com or 415 555 0123", KEY,
+                       {("email", sup.digest(KEY, "email", "jane@acme.com"))})

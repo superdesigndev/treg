@@ -76,9 +76,16 @@ def normalize(kind: str, raw: str) -> str | None:
     raise ValueError(f"unknown identifier kind: {kind}")
 
 
+@lru_cache(maxsize=4)
+def _keyed(key: bytes):
+    return hmac.new(key, digestmod=hashlib.sha256)
+
+
 def digest(key: bytes, kind: str, normalized: str) -> str:
     """Hex HMAC-SHA256 of one normalized identifier; the kind is part of the message."""
-    return hmac.new(key, f"{kind}\x1f{normalized}".encode(), hashlib.sha256).hexdigest()
+    mac = _keyed(key).copy()
+    mac.update(f"{kind}\x1f{normalized}".encode())
+    return mac.hexdigest()
 
 
 def _readable(text: str) -> str:
@@ -96,9 +103,11 @@ def _phones(text: str) -> set[str]:
     and joined with up to three neighbours."""
     out: set[str] = set()
     for m in _PHONE_RUN.finditer(text):
-        groups = _DIGITS.findall(m.group(0))
-        if (n := normalize("phone", "".join(groups))) is not None:
-            out.add(n)
+        digits = "".join(_DIGITS.findall(m.group(0)))
+        if _PHONE_MIN <= len(digits) <= _PHONE_MAX:
+            out.add(digits[-_PHONE_KEY:])
+            continue
+        if len(digits) < _PHONE_MIN:
             continue
         pieces = ["".join(_DIGITS.findall(p)) for p in m.group(0).split()]
         for i in range(len(pieces)):
@@ -139,8 +148,9 @@ def _json_profiles(text: str, wanted) -> set[str]:
     return out
 
 
-def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
-    """Every (kind, normalized identifier) written anywhere in `text`."""
+def found(text: str, kinds: tuple[str, ...] = KINDS, structural: bool = True) -> set[tuple[str, str]]:
+    """Every (kind, normalized identifier) written anywhere in `text`. `structural` also reads a
+    JSON document as JSON for LinkedIn fields (a caller's request; an answer is read as text)."""
     raw = text
     text = _readable(text)
     out: set[tuple[str, str]] = set()
@@ -156,7 +166,8 @@ def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
         out.update(("linkedin", n) for m in _LINKEDIN_LIST.finditer(text)
                    for item in _LIST_ITEM.finditer(m.group(1))
                    if (n := normalize("linkedin", item.group(1))))
-        out.update(("linkedin", n) for n in _json_profiles(raw, lambda key: "linkedin" in key.lower()))
+        if structural:
+            out.update(("linkedin", n) for n in _json_profiles(raw, lambda key: "linkedin" in key.lower()))
     return out
 
 
@@ -204,11 +215,17 @@ def found_in_fields(text: str, names: frozenset[str]) -> set[tuple[str, str]]:
 
 
 def blocked(text: str, key: bytes, digests: set[tuple[str, str]] | frozenset[tuple[str, str]],
-            kinds: tuple[str, ...] = KINDS) -> bool:
-    """Whether `text` names anyone whose (kind, digest) is in `digests`."""
+            kinds: tuple[str, ...] = KINDS, structural: bool = True) -> bool:
+    """Whether `text` names anyone whose (kind, digest) is in `digests`. Only the kinds the list
+    holds are looked for: a list of emails alone never reads a phone number."""
     if not digests or not text:
         return False
-    return any((kind, digest(key, kind, value)) in digests for kind, value in found(text, kinds))
+    listed = {kind for kind, _ in digests}
+    kinds = tuple(k for k in kinds if k in listed)
+    if not kinds:
+        return False
+    return any((kind, digest(key, kind, value)) in digests
+               for kind, value in found(text, kinds, structural))
 
 
 def path_profiles(path: str) -> set[tuple[str, str]]:

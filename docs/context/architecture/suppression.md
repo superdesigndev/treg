@@ -79,6 +79,14 @@ only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
   the list refuses the whole answer with 451 `opted_out`: the hold is released in full, the answer
   is not archived, and treg bears the provider's cost. An answer is never altered. A compressed answer (gzip or deflate) is searched decoded, within the same
   bound as credential masking; one that cannot be decoded whole is refused with 503.
+- **Paid refusals.** An answer refused after treg paid the provider is remembered per worker, in
+  memory: the same request (endpoint, query and body, by `params_hash`) from the same team is
+  refused before the provider is asked for `TREG_SUPPRESSION_REPEAT_TTL_S` (1 h), and a team with
+  `TREG_SUPPRESSION_PAID_REFUSALS_PER_HOUR` (30) such refusals in the last hour gets 429
+  `suppression_refusal_limit` on checked calls on treg's key until the oldest ages out. A change
+  to the list forgets the remembered requests. Own-key calls cost treg nothing and are not counted.
+  The request refusal says nothing was sent; the answer refusal says treg withheld the provider's
+  answer.
 - **Idempotent replays** are checked like a live call before the stored answer is returned: the
   request, and the stored answer, unless the target is a catalog endpoint that cannot name a
   person (a hub or team tool's stored answer may carry what its steps returned).
@@ -94,7 +102,8 @@ only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
 
 **Cost.** Every pattern runs in linear time on any input: a caller writes the request, so no shape
 of text may hold a worker (`tests/test_suppression_domain.py` times each against hostile 1 MB
-inputs). A JSON body is also read as JSON for LinkedIn fields, so a list of any length or
+inputs). Only the kinds the list holds are looked for (an email-only list never reads phones),
+and an answer is read as text only. A JSON request body is also read as JSON for LinkedIn fields, so a list of any length or
 spacing is read item by item. A scan over 64 KiB, or of a compressed body, runs in a thread so the event loop keeps
 serving other calls (Python's regex holds the GIL, so the loop slows during a large scan rather
 than stopping); a request scan in a thread holds no database connection.
@@ -115,9 +124,8 @@ A change reaches every worker within one refresh interval.
 ## Not yet
 
 Removing one person's row from a list answer instead of refusing it (today a search whose answer
-names one person on the list is refused whole), and a public opt-out page. An answer refused after
-the provider was paid is not remembered, so the same request costs treg again each time; the
-async worker (`application/asynctasks.py`) settles a finished job before its poll is checked.
+names one person on the list is refused whole), and a public opt-out page. The paid-refusal memory is
+per worker, so each worker may pay once for the same request; the async worker (`application/asynctasks.py`) settles a finished job before its poll is checked.
 Replacing `TREG_SUPPRESSION_KEY` silently empties the list (rows keep the old key's digests).
 Erasing what the archive already holds is separate (the archive's erasure tools); suppression
 only stops it being served.

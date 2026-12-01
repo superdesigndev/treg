@@ -168,7 +168,8 @@ elsewhere:** it is almost always your request, and retrying spends money on seve
 one mistake. treg does not switch providers on a direct call; only you know which inputs you hold.
 A 451 `opted_out` means the person asked treg not to return their contact details: do not look
 them up again with another provider. A list answer that names one such person is refused whole, so
-narrow the search and ask again. A 413 `suppression_body_too_large` means send fewer people per call.
+narrow the search and ask again. A 413 `suppression_body_too_large` means send fewer people per call. A 429
+`suppression_refusal_limit` means wait until `Retry-After`.
 
 **More on searching.**
 

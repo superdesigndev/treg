@@ -571,3 +571,54 @@ async def test_the_judge_never_reads_a_stored_request_naming_an_opted_out_person
              "response": {"body_text": '{"email": "someone@acme.com"}'}}
     assert await call_suppression.withheld_stored("apollo.people.enrich", found) == \
         call_suppression.WITHHELD_OPTED_OUT
+
+
+async def test_each_refusal_says_whether_the_provider_was_asked(
+        clients, monkeypatch, forager, suppression_on):
+    await _block("phone", PHONE)
+    refused_answer, _ = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
+    assert "withheld the provider's answer" in refused_answer.json()["detail"]["message"]
+    refused_request, _ = await _call(clients, monkeypatch, {"person_id": 7, "phone": PHONE}, [])
+    assert "Nothing was sent to a provider" in refused_request.json()["detail"]["message"]
+
+
+async def test_a_repeat_of_a_paid_refusal_is_refused_before_the_provider_is_paid(
+        clients, monkeypatch, forager, suppression_on):
+    await _block("phone", PHONE)
+    first, seen = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
+    assert first.status_code == 451 and len(seen) == 1
+    before = await _balance(clients)
+    again, seen = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
+    assert again.status_code == 451, again.text
+    assert seen == []                                   # the provider was not asked (or paid) again
+    assert "Nothing was sent" in again.json()["detail"]["message"]
+    assert await _balance(clients) == before
+
+
+async def test_a_team_past_its_paid_refusals_waits(clients, monkeypatch, forager, suppression_on):
+    monkeypatch.setenv("TREG_SUPPRESSION_PAID_REFUSALS_PER_HOUR", "2")
+    get_settings.cache_clear()
+    await _block("phone", PHONE)
+    for person in (1, 2):  # each request differs, so only the hourly count can stop the next
+        r, seen = await _call(clients, monkeypatch, {"person_id": person}, ["+15555550100"])
+        assert r.status_code == 451 and len(seen) == 1
+    r, seen = await _call(clients, monkeypatch, {"person_id": 3}, ["+15555550199"])
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["error"] == "suppression_refusal_limit"
+    assert int(r.headers["Retry-After"]) > 0
+    assert seen == []
+
+
+async def test_removing_someone_forgets_the_remembered_refusals(
+        clients, monkeypatch, forager, suppression_on):
+    from sqlalchemy import delete
+    await _block("phone", PHONE)
+    first, _ = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
+    assert first.status_code == 451
+    async with session_maker() as db:
+        await db.execute(delete(PeopleSuppression))
+        await db.commit()
+    await call_suppression._list.refresh()
+    again, seen = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
+    assert again.status_code == 200, again.text
+    assert len(seen) == 1

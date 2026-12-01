@@ -13,6 +13,7 @@ import asyncio
 import logging
 import time
 import zlib
+from collections import OrderedDict, deque
 from urllib.parse import unquote, unquote_plus, urlsplit
 
 from sqlalchemy import select
@@ -39,10 +40,20 @@ UNSCANNABLE = {
     "error": "suppression_unavailable",
     "message": "treg could not read this answer to check its opt-out list; not charged.",
 }
+OPTED_OUT_ANSWER = {
+    "error": "opted_out",
+    "message": ("This person asked treg not to return their contact details. "
+                "treg withheld the provider's answer, and you were not charged."),
+}
 TOO_LARGE = {
     "error": "suppression_body_too_large",
     "message": ("This request is too large for treg to check against its opt-out list; "
                 "send fewer people per call. Not charged."),
+}
+REFUSAL_LIMIT = {
+    "error": "suppression_refusal_limit",
+    "message": ("Too many answers for your team named people who opted out of treg, and treg paid "
+                "for each one. Calls like this on treg's key wait until Retry-After. Not charged."),
 }
 UNAVAILABLE = {
     "error": "suppression_unavailable",
@@ -65,7 +76,10 @@ class _List:
         except Exception:  # a failed or timed-out read keeps the last list
             log.warning("suppression list refresh failed", exc_info=True)
             return
-        self.digests = frozenset((kind, digest) for kind, digest in rows)
+        digests = frozenset((kind, digest) for kind, digest in rows)
+        if digests != self.digests:
+            _paid.clear()  # a remove may make a remembered refusal wrong
+        self.digests = digests
         self.loaded, self.loaded_at = True, _clock()
 
     def current(self) -> tuple[bool, frozenset[tuple[str, str]]]:
@@ -80,6 +94,48 @@ class _List:
 
 
 _list = _List()
+_PAID_MAX = 10_000
+# (team, params hash) -> when to forget it; and each team's recent paid refusals.
+_paid: OrderedDict[tuple[int, str], float] = OrderedDict()
+_paid_by_team: dict[int, deque[float]] = {}
+
+
+def note_paid_refusal(org_id: int | None, params_hash: str) -> None:
+    """An answer was refused after treg paid the provider for it. Remember the request, so a repeat
+    is refused before the provider is asked, and count it against the team's hourly allowance."""
+    if org_id is None or not params_hash:
+        return
+    now = _clock()
+    _paid[(org_id, params_hash)] = now + get_settings().suppression_repeat_ttl_s
+    _paid.move_to_end((org_id, params_hash))
+    while len(_paid) > _PAID_MAX:
+        _paid.popitem(last=False)
+    recent = _paid_by_team.setdefault(org_id, deque())
+    while recent and recent[0] <= now - 3600:
+        recent.popleft()
+    recent.append(now)
+    while len(_paid_by_team) > _PAID_MAX:
+        _paid_by_team.pop(next(iter(_paid_by_team)))
+
+
+def check_repeat(org_id: int | None, params_hash: str) -> None:
+    """Before treg pays a provider on a checked endpoint: refuse a request whose answer was just
+    refused, and a team past its hourly count of paid refusals."""
+    if org_id is None:
+        return
+    now = _clock()
+    if (until := _paid.get((org_id, params_hash))) is not None:
+        if until > now:
+            raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
+        _paid.pop((org_id, params_hash), None)
+    recent = _paid_by_team.get(org_id)
+    if not recent:
+        return
+    while recent and recent[0] <= now - 3600:
+        recent.popleft()
+    if len(recent) >= get_settings().suppression_paid_refusals_per_hour:
+        raise CallFailure("suppression_refusal_limit", status_code=429, detail=REFUSAL_LIMIT,
+                          retry_after_s=max(1, int(recent[0] + 3600 - now) + 1))
 
 
 def enabled() -> bool:
@@ -119,6 +175,8 @@ def _too_old() -> bool:
 def reset() -> None:
     global _list, _POLLS
     _FIELDS.clear()
+    _paid.clear()
+    _paid_by_team.clear()
     _POLLS = (None, frozenset())
     if _list.task is not None and not _list.task.done():
         try:
@@ -211,7 +269,7 @@ def _answer_names_someone(k: bytes, digests: frozenset[tuple[str, str]], body: b
         if decoded is None:
             raise CallFailure("suppression_unavailable", status_code=503, detail=UNSCANNABLE)
         body = decoded
-    return rules.blocked(_decode(body), k, digests, kinds=rules.ANSWER_KINDS)
+    return rules.blocked(_decode(body), k, digests, kinds=rules.ANSWER_KINDS, structural=False)
 
 
 async def _scan(work, *args, compressed: bool = False) -> bool:
@@ -286,7 +344,7 @@ async def check_answer(endpoint: dict | None, body: bytes | str, content_encodin
     compressed = bool(content_encoding) or (isinstance(body, bytes) and (
         body[:2] == b"\x1f\x8b" or body[:1] == b"\x78"))
     if await _scan(_answer_names_someone, k, digests, body, content_encoding, compressed=compressed):
-        raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
+        raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT_ANSWER)
 
 
 WITHHELD_OPTED_OUT = "withheld: this person asked treg not to return their contact details"
