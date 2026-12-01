@@ -570,11 +570,11 @@
       </div>
       <div class="cl-gb-well">
         <span class="cl-gb-ps" aria-hidden="true">$</span>
-        <div class="cl-gb-oneliner" id="agent-prompt-summary">Use treg to watch <span class="hl-url">treg.to/changelog.md</span> <span class="hl-dim">&middot; filter by my business, profile &amp; stack</span></div>
+        <div class="cl-gb-oneliner" id="agent-prompt-summary">Use treg to watch <span class="hl-url">treg.to/changelog</span> <span class="hl-dim">&middot; filter by my business, profile &amp; stack</span></div>
         <button type="button" class="cl-copy-btn" id="copy-agent-prompt" aria-live="polite">Copy prompt</button>
       </div>
       <div class="cl-gb-expand" id="agent-prompt-drawer">
-        <pre class="cl-agent-pre" id="agent-prompt-text">Use treg to watch <span class="hl-url">{BASE}/changelog.md</span> (or <span class="hl-url">{BASE}/changelog.json</span>) and filter it through my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.
+        <pre class="cl-agent-pre" id="agent-prompt-text">Use treg to watch <span class="hl-url">{BASE}/changelog</span> (with Accept: text/markdown, or <span class="hl-url">{BASE}/changelog.json</span>) and filter it through my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.
 Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.
 Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).</pre>
       </div>
@@ -1081,23 +1081,23 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
   const promptBase = "{BASE}";
   const AGENT_PROMPTS = {
     watch: {
-      summary: `Use treg to watch <span class="hl-url">treg.to/changelog.md</span> <span class="hl-dim">&middot; filter by my business, profile &amp; stack</span>`,
+      summary: `Use treg to watch <span class="hl-url">treg.to/changelog</span> <span class="hl-dim">&middot; filter by my business, profile &amp; stack</span>`,
       plain:
-        `Use treg to watch ${promptBase}/changelog.md (or ${promptBase}/changelog.json) and filter it through my business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory), and connected treg tools.\n` +
+        `Use treg to watch ${promptBase}/changelog (with Accept: text/markdown, or ${promptBase}/changelog.json) and filter it through my business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory), and connected treg tools.\n` +
         `Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.\n` +
         `Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).`,
       html:
-        `Use treg to watch <span class="hl-url">${promptBase}/changelog.md</span> (or <span class="hl-url">${promptBase}/changelog.json</span>) and filter it through my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.\n` +
+        `Use treg to watch <span class="hl-url">${promptBase}/changelog</span> (with Accept: text/markdown, or <span class="hl-url">${promptBase}/changelog.json</span>) and filter it through my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.\n` +
         `Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.\n` +
         `Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).`
     },
     brief: {
-      summary: `Use treg to brief me on <span class="hl-url">treg.to/changelog.md</span> <span class="hl-dim">&middot; only changes relevant to my stack</span>`,
+      summary: `Use treg to brief me on <span class="hl-url">treg.to/changelog</span> <span class="hl-dim">&middot; only changes relevant to my stack</span>`,
       plain:
-        `Use treg to read ${promptBase}/changelog.md (or GET ${promptBase}/changelog with Accept: text/markdown) and cross-reference it against my business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory), and connected treg tools.\n` +
+        `Use treg to read ${promptBase}/changelog (with Accept: text/markdown, or ${promptBase}/changelog.json) and cross-reference it against my business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory), and connected treg tools.\n` +
         `Ignore unrelated updates. Return a concise brief of ONLY the changes that matter to me (new or cheaper providers, higher rate limits, routing upgrades, or playbooks), ranked by impact with exact commands I can run now.`,
       html:
-        `Use treg to read <span class="hl-url">${promptBase}/changelog.md</span> (or GET <span class="hl-url">${promptBase}/changelog</span> with Accept: text/markdown) and cross-reference it against my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.\n` +
+        `Use treg to read <span class="hl-url">${promptBase}/changelog</span> (with Accept: text/markdown, or <span class="hl-url">${promptBase}/changelog.json</span>) and cross-reference it against my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.\n` +
         `Ignore unrelated updates. Return a concise brief of ONLY the changes that matter to me (new or cheaper providers, higher rate limits, routing upgrades, or playbooks), ranked by impact with exact commands I can run now.`
     }
   };
