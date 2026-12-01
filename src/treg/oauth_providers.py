@@ -805,6 +805,30 @@ LINKEDIN = OAuthProvider(
     identity_ref_format="urn:li:person:{id}",
 )
 
+POSTIZ = OAuthProvider(
+    service="postiz",
+    display_name="Postiz",
+    auth_uri="https://platform.postiz.com/oauth/authorize",
+    token_uri="https://api.postiz.com/oauth/token",
+    # One capability: a Postiz token acts on the whole workspace the user approves, and Postiz
+    # grants the same two scopes to every app, so a narrower choice would not change the token.
+    scopes={"write": ["mcp:read", "mcp:write"]},
+    client_id_setting="postiz_client_id",
+    client_secret_setting="postiz_client_secret",
+    category="Social media",
+    summary=(
+        "Schedule posts to all your social channels and read how they performed."
+    ),
+    base_url="https://api.postiz.com/public/v1",
+    docs_url="https://docs.postiz.com/public-api/introduction",
+    resource_label="workspace",
+    # /me names the workspace the token acts on, and with an OAuth token also the user who approved it.
+    probe_path="/me",
+    identity_path="/me",
+    identity_id_path="organization.id",
+    identity_label_path="organization.name",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4647,7 +4671,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
