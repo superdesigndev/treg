@@ -4393,15 +4393,15 @@ _CHANGELOG_FEED_ITEMS: tuple[dict, ...] = (
     {
         "id": "treg-changelog-2026-12-01",
         "path": "/changelog#week-2026-12-01",
-        "title": "Week of Nov 24 – Dec 1, 2026: Own-key fallback, ad-audience hashing, 18 vendor upgrades & 3 playbooks",
+        "title": "Week of Nov 24 – Dec 1, 2026: Own-key fallback, ad-audience hashing, 18 vendor upgrades & Follower Analysis",
         "date_published": "2026-12-01T08:38:27Z",
-        "tags": ["platform", "routing", "vendors", "playbooks", "security", "v0.33.0", "v0.32.0"],
+        "tags": ["platform", "routing", "vendors", "plugins", "security", "v0.33.0", "v0.32.0"],
         "summary": (
             "210 merged PRs across main, v0.33.0, and v0.32.0: automatic own-key fallback (#2176), "
             "X-Treg-Route-Ad-Hashes: true (#1980), MCP-native catalog_get and max_cost_usd (#1946), "
             "X-Treg-Route-Strict-Filters (#2104), 2 new vendors (Upcell, ContactOut Hashed Emails), "
             "17 new catalog endpoints, 48 updated vendor definitions, OpenClaw and Claude plugins, "
-            "and three live playbooks (/follower-analysis, /ai-seo, /ai-ads)."
+            "and the public Follower Analysis board (/follower-analysis)."
         ),
         "vendors_added": ["upcell", "contactout-hashed"],
         "vendors_updated": [
@@ -4575,7 +4575,7 @@ async def changelog_json_feed():
         "title": "treg.to Changelog",
         "home_page_url": f"{base}/changelog",
         "feed_url": f"{base}/changelog.json",
-        "description": "Weekly releases, routing upgrades, new and updated API vendors, and playbooks shipped in treg.to.",
+        "description": "Weekly releases, routing upgrades, new and updated API vendors, and agent plugins shipped in treg.to.",
         "language": "en",
         "items": [
             {

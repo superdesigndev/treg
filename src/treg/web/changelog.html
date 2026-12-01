@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>treg.to Changelog — Releases, Routing &amp; Vendors</title>
-<meta name="description" content="Weekly treg.to changelog: platform releases, own-key API fallback, MCP upgrades, routing headers, new and updated vendors, and Claude Code playbooks."/>
+<meta name="description" content="Weekly treg.to changelog: platform releases, own-key API fallback, MCP upgrades, routing headers, new and updated vendors, and agent plugins."/>
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"/>
 <meta name="is-agentic-site-type" content="content"/>
 <link rel="canonical" href="{BASE}/changelog"/>
@@ -15,20 +15,20 @@
 <meta property="og:type" content="website"/>
 <meta property="og:site_name" content="treg"/>
 <meta property="og:title" content="treg.to Changelog — Releases, Routing &amp; Vendors"/>
-<meta property="og:description" content="Weekly treg.to changelog: platform releases, own-key API fallback, MCP upgrades, routing headers, new and updated vendors, and Claude Code playbooks."/>
+<meta property="og:description" content="Weekly treg.to changelog: platform releases, own-key API fallback, MCP upgrades, routing headers, new and updated vendors, and agent plugins."/>
 <meta property="og:url" content="{BASE}/changelog"/>
 <meta property="og:image" content="{BASE}/media/og/changelog.jpg"/>
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
 <meta property="og:image:type" content="image/jpeg"/>
-<meta property="og:image:alt" content="What shipped in treg.to — Own-key fallback, ad-audience hashing, 18 vendor upgrades, and 3 Claude Code playbooks."/>
+<meta property="og:image:alt" content="What shipped in treg.to — Own-key fallback, ad-audience hashing, 18 vendor upgrades, and Follower Analysis."/>
 <meta property="article:modified_time" content="2026-12-01T08:38:27Z"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:site" content="@treg_ai"/>
 <meta name="twitter:title" content="treg.to Changelog — Releases, Routing &amp; Vendors"/>
-<meta name="twitter:description" content="210 PRs in 7 days: automatic own-key fallback, one-header ad hashing, Upcell &amp; ContactOut Hashed, 16 updated vendors, and 3 live playbooks."/>
+<meta name="twitter:description" content="210 PRs in 7 days: automatic own-key fallback, one-header ad hashing, Upcell &amp; ContactOut Hashed, 16 updated vendors, and Follower Analysis."/>
 <meta name="twitter:image" content="{BASE}/media/og/changelog.jpg"/>
-<meta name="twitter:image:alt" content="What shipped in treg.to — Own-key fallback, ad-audience hashing, 18 vendor upgrades, and 3 Claude Code playbooks."/>
+<meta name="twitter:image:alt" content="What shipped in treg.to — Own-key fallback, ad-audience hashing, 18 vendor upgrades, and Follower Analysis."/>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -38,7 +38,7 @@
       "@id": "{BASE}/changelog#webpage",
       "url": "{BASE}/changelog",
       "name": "treg.to Changelog — Releases, Routing & Vendors",
-      "description": "Weekly treg.to changelog covering platform releases, automatic own-key fallback, MCP upgrades, routing headers, new and updated API vendors, and playbooks.",
+      "description": "Weekly treg.to changelog covering platform releases, automatic own-key fallback, MCP upgrades, routing headers, new and updated API vendors, and agent plugins.",
       "inLanguage": "en",
       "datePublished": "2026-11-24",
       "dateModified": "2026-12-01",
@@ -92,7 +92,7 @@
           "name": "What shipped in treg.to during the week of Nov 24 to Dec 1, 2026?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "210 pull requests merged across releases 0.32.0, 0.33.0, and main: automatic own-key fallback to treg's key (#2176), one-header ad-audience email hashing via X-Treg-Route-Ad-Hashes: true (#1980), MCP-native catalog_get and max_cost_usd spend caps (#1946), strict routed list filtering (#2104), 2 new vendors (Upcell and ContactOut Hashed Emails), 17 new catalog endpoints, 48 updated vendor definitions, OpenClaw and Claude plugin packages, and three live web playbooks (/follower-analysis, /ai-seo, /ai-ads)."
+            "text": "210 pull requests merged across releases 0.32.0, 0.33.0, and main: automatic own-key fallback to treg's key (#2176), one-header ad-audience email hashing via X-Treg-Route-Ad-Hashes: true (#1980), MCP-native catalog_get and max_cost_usd spend caps (#1946), strict routed list filtering (#2104), 2 new vendors (Upcell and ContactOut Hashed Emails), 17 new catalog endpoints, 48 updated vendor definitions, OpenClaw and Claude plugin packages, and the public Follower Analysis board (/follower-analysis)."
           }
         },
         {
@@ -472,20 +472,23 @@
     border:1px solid rgba(0,0,0,.07);padding:2px 8px;border-radius:6px;
   }
 
-  /* Playbook & Plugin cards */
-  .cl-pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  /* Web tool & plugin spotlight card */
+  .cl-pgrid{display:grid;grid-template-columns:1fr;gap:12px}
   .cl-pcard{
-    background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:16px 18px;
+    background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:14px;padding:18px 20px;
     box-shadow:0 1px 2px rgba(0,0,0,.02);
-    text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:7px;
+    text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:space-between;gap:20px;
     transition:border-color .16s var(--ease),transform .14s var(--ease-out);
   }
   .cl-pcard:hover{border-color:rgba(0,0,0,.22);transform:translateY(-1px);text-decoration:none}
+  .cl-pcard-copy{display:flex;flex-direction:column;gap:6px;min-width:0}
   .cl-pcard .pk{font-family:var(--mono);font-size:10.5px;color:var(--muted2);letter-spacing:.04em}
-  .cl-pcard h4{margin:0;font-size:14.5px;font-weight:650;color:var(--ink);line-height:1.3}
+  .cl-pcard h4{margin:0;font-size:15px;font-weight:650;color:var(--ink);line-height:1.3}
   .cl-pcard p{margin:0;font-size:13px;color:var(--muted);line-height:1.52}
   .cl-pcard .path{
-    margin-top:auto;padding-top:8px;font-family:var(--mono);font-size:11.5px;color:var(--green);
+    flex-shrink:0;font-family:var(--mono);font-size:12px;color:var(--green);
+    background:rgba(17,132,83,.08);border:1px solid rgba(17,132,83,.16);
+    padding:7px 12px;border-radius:999px;white-space:nowrap;
     display:inline-flex;align-items:center;gap:4px;
   }
 
@@ -506,6 +509,7 @@
     .cl-metric:nth-child(2){border-right:0}
     .cl-metric:nth-child(1),.cl-metric:nth-child(2){border-bottom:1px solid rgba(0,0,0,.065)}
     .cl-vgrid,.cl-pgrid{grid-template-columns:1fr}
+    .cl-pcard{flex-direction:column;align-items:flex-start;gap:12px}
   }
   @media(max-width:640px){
     .nav{padding:10px 18px;gap:10px}
@@ -548,7 +552,7 @@
   <header class="cl-hero">
     <div class="kicker">Changelog &middot; updated <time datetime="2026-12-01">Dec 1, 2026</time> &middot; main + v0.33.0</div>
     <h1>What shipped in treg.</h1>
-    <p class="lede">Weekly platform releases, routing upgrades, new &amp; updated vendors, and playbooks.</p>
+    <p class="lede">Weekly platform releases, routing upgrades, new &amp; updated vendors, and agent plugins.</p>
 
     <div class="cl-givebox" id="agent-watch" role="region" aria-label="Copyable personalized changelog prompt for your agent">
       <div class="cl-gb-head">
@@ -575,7 +579,7 @@
       </div>
       <div class="cl-gb-expand" id="agent-prompt-drawer">
         <pre class="cl-agent-pre" id="agent-prompt-text">Use treg to watch <span class="hl-url">{BASE}/changelog</span> (with Accept: text/markdown, or <span class="hl-url">{BASE}/changelog.json</span>) and filter it through my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.
-Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.
+Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or plugins that improve my workflows, with the exact command or header to adopt each one.
 Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).</pre>
       </div>
       <div class="cl-gb-foot">
@@ -593,7 +597,7 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
       <button class="cl-tab active" data-filter="all" role="tab" aria-selected="true">All updates</button>
       <button class="cl-tab" data-filter="platform" role="tab" aria-selected="false">Platform &amp; routing <span class="cnt">7</span></button>
       <button class="cl-tab" data-filter="vendors" role="tab" aria-selected="false">New &amp; updated vendors <span class="cnt">18</span></button>
-      <button class="cl-tab" data-filter="playbooks" role="tab" aria-selected="false">Playbooks &amp; plugins <span class="cnt">8</span></button>
+      <button class="cl-tab" data-filter="plugins" role="tab" aria-selected="false">Web tools &amp; plugins <span class="cnt">5</span></button>
       <button class="cl-tab" data-filter="security" role="tab" aria-selected="false">Security &amp; billing <span class="cnt">6</span></button>
     </div>
   </header>
@@ -617,7 +621,7 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
           <a class="is-active" href="#sec-platform">Platform &amp; routing</a>
           <a href="#sec-new-vendors">New vendors</a>
           <a href="#sec-updated-vendors">Updated vendors</a>
-          <a href="#sec-playbooks">Playbooks &amp; plugins</a>
+          <a href="#sec-plugins">Web tools &amp; plugins</a>
           <a href="#sec-security">Security &amp; billing</a>
         </nav>
       </aside>
@@ -625,14 +629,14 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
       <div class="cl-body">
         <div class="cl-title-block">
           <h2>Own-key fallback, ad-audience hashing, and catalog upgrades</h2>
-          <p>Agents no longer stall when a team's own API key runs dry, email lookups return ready-to-upload ad hashes in one header, and new Claude Code workflows went live.</p>
+          <p>Agents no longer stall when a team's own API key runs dry, email lookups return ready-to-upload ad hashes in one header, and 16 existing vendors gained new endpoints or higher limits.</p>
         </div>
 
         <div class="cl-metrics">
           <div class="cl-metric"><span class="num">210</span><span class="lbl">merged PRs</span></div>
           <div class="cl-metric"><span class="num">2</span><span class="lbl">new vendors</span></div>
           <div class="cl-metric"><span class="num">17</span><span class="lbl">new endpoints</span></div>
-          <div class="cl-metric"><span class="num">3</span><span class="lbl">live playbooks</span></div>
+          <div class="cl-metric"><span class="num">16</span><span class="lbl">updated vendors</span></div>
         </div>
 
         <!-- Own-key fallback trace visual -->
@@ -845,30 +849,20 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
           </div>
         </section>
 
-        <!-- SECTION: PLAYBOOKS & PLUGINS -->
-        <section class="cl-sec" id="sec-playbooks" data-cat="playbooks">
+        <!-- SECTION: WEB TOOLS & PLUGINS -->
+        <section class="cl-sec" id="sec-plugins" data-cat="plugins">
           <div class="cl-sec-head">
-            <h3 class="cl-sec-label"><span class="sdot teal"></span>Playbooks, Web Tools &amp; Plugins</h3>
-            <span class="cl-sec-count">8 launches</span>
+            <h3 class="cl-sec-label"><span class="sdot teal"></span>Web Tools &amp; Agent Plugins</h3>
+            <span class="cl-sec-count">5 launches</span>
           </div>
           <div class="cl-pgrid">
             <a class="cl-pcard" href="/follower-analysis">
-              <span class="pk">LIVE WEB TOOL + SKILL</span>
-              <h4>Follower Analysis</h4>
-              <p>Sample any X handle's followers, classify people vs. companies with Jev, sort live, edit groups, and share reports.</p>
+              <div class="cl-pcard-copy">
+                <span class="pk">LIVE WEB TOOL + SKILL &middot; TREG &times; JEV 1.14</span>
+                <h4>Public X Follower Analysis Board</h4>
+                <p>Sample any X handle's followers, classify people vs. companies with Jev 1.14, sort live, edit custom groups, and share reports.</p>
+              </div>
               <span class="path">/follower-analysis &rarr;</span>
-            </a>
-            <a class="cl-pcard" href="/ai-seo">
-              <span class="pk">12-STEP PLAYBOOK</span>
-              <h4>AI SEO with Claude Code</h4>
-              <p>From Search Console baseline to briefs, drafts, internal links, and mentions — one prompt per step on treg's data layer.</p>
-              <span class="path">/ai-seo &rarr;</span>
-            </a>
-            <a class="cl-pcard" href="/ai-ads">
-              <span class="pk">11-STEP PLAYBOOK</span>
-              <h4>AI Ads with Claude Code</h4>
-              <p>Competitor discovery across 4 ad libraries, viral hooks, teardowns, offers, and creative briefs, with Markdown twin.</p>
-              <span class="path">/ai-ads &rarr;</span>
             </a>
           </div>
 
@@ -994,7 +988,7 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
           <details open>
             <summary>What shipped in treg.to during the week of Nov 24 to Dec 1, 2026?</summary>
             <div class="body">
-              <p>210 pull requests merged across releases 0.32.0 (<time datetime="2026-11-24">Nov 24</time>), 0.33.0 (<time datetime="2026-11-26">Nov 26</time>), and main (<time datetime="2026-12-01">Dec 1</time>): automatic own-key fallback to treg's key (#2176), one-header ad-audience email hashing via <code>X-Treg-Route-Ad-Hashes: true</code> (#1980), MCP-native <code>catalog_get</code> and <code>max_cost_usd</code> spend caps (#1946), strict routed list filtering (#2104), 2 new vendors (Upcell and ContactOut Hashed Emails), 17 new catalog endpoints, 48 updated vendor files, OpenClaw and Claude plugin packages, and three live web playbooks (<a href="/follower-analysis">/follower-analysis</a>, <a href="/ai-seo">/ai-seo</a>, <a href="/ai-ads">/ai-ads</a>).</p>
+              <p>210 pull requests merged across releases 0.32.0 (<time datetime="2026-11-24">Nov 24</time>), 0.33.0 (<time datetime="2026-11-26">Nov 26</time>), and main (<time datetime="2026-12-01">Dec 1</time>): automatic own-key fallback to treg's key (#2176), one-header ad-audience email hashing via <code>X-Treg-Route-Ad-Hashes: true</code> (#1980), MCP-native <code>catalog_get</code> and <code>max_cost_usd</code> spend caps (#1946), strict routed list filtering (#2104), 2 new vendors (Upcell and ContactOut Hashed Emails), 17 new catalog endpoints, 48 updated vendor files, OpenClaw and Claude plugin packages, and the public Follower Analysis board (<a href="/follower-analysis">/follower-analysis</a>).</p>
             </div>
           </details>
           <details>
@@ -1031,9 +1025,9 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
         <div class="foot-col"><div class="lab">Explore</div>
           <a href="/catalog">Catalog</a>
           <a href="/use-cases">Use cases</a>
+          <a href="/workflows">Workflows</a>
           <a href="/gtm-engineering">GTM engineering</a>
-          <a href="/ai-ads">AI ads</a>
-          <a href="/ai-seo">AI SEO</a>
+          <a href="/showcase">Showcase</a>
         </div>
         <div class="foot-col"><div class="lab">Build</div>
           <a href="/tutorial">Docs</a>
@@ -1073,7 +1067,7 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
     btn.addEventListener('click', () => applyFilter(btn.dataset.filter));
   });
   const initFilter = new URLSearchParams(location.search).get('filter');
-  if (initFilter && ['all', 'platform', 'vendors', 'playbooks', 'security'].includes(initFilter)) {
+  if (initFilter && ['all', 'platform', 'vendors', 'plugins', 'security'].includes(initFilter)) {
     applyFilter(initFilter);
   }
 
@@ -1084,21 +1078,21 @@ Remember the latest changelog date/id you reported so nothing repeats, and set a
       summary: `Use treg to watch <span class="hl-url">treg.to/changelog</span> <span class="hl-dim">&middot; filter by my business, profile &amp; stack</span>`,
       plain:
         `Use treg to watch ${promptBase}/changelog (with Accept: text/markdown, or ${promptBase}/changelog.json) and filter it through my business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory), and connected treg tools.\n` +
-        `Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.\n` +
+        `Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or plugins that improve my workflows, with the exact command or header to adopt each one.\n` +
         `Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).`,
       html:
         `Use treg to watch <span class="hl-url">${promptBase}/changelog</span> (with Accept: text/markdown, or <span class="hl-url">${promptBase}/changelog.json</span>) and filter it through my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.\n` +
-        `Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or playbooks that improve my workflows, with the exact command or header to adopt each one.\n` +
+        `Skip everything irrelevant. Surface only new vendors, price drops, rate-limit bumps, routing headers, or plugins that improve my workflows, with the exact command or header to adopt each one.\n` +
         `Remember the latest changelog date/id you reported so nothing repeats, and set a weekly check (or give me the one schedule command for this harness).`
     },
     brief: {
       summary: `Use treg to brief me on <span class="hl-url">treg.to/changelog</span> <span class="hl-dim">&middot; only changes relevant to my stack</span>`,
       plain:
         `Use treg to read ${promptBase}/changelog (with Accept: text/markdown, or ${promptBase}/changelog.json) and cross-reference it against my business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory), and connected treg tools.\n` +
-        `Ignore unrelated updates. Return a concise brief of ONLY the changes that matter to me (new or cheaper providers, higher rate limits, routing upgrades, or playbooks), ranked by impact with exact commands I can run now.`,
+        `Ignore unrelated updates. Return a concise brief of ONLY the changes that matter to me (new or cheaper providers, higher rate limits, routing upgrades, or plugins), ranked by impact with exact commands I can run now.`,
       html:
         `Use treg to read <span class="hl-url">${promptBase}/changelog</span> (with Accept: text/markdown, or <span class="hl-url">${promptBase}/changelog.json</span>) and cross-reference it against my <span class="hl-ctx">business, profile, preferences, workspace files (CLAUDE.md, AGENTS.md, memory)</span>, and connected treg tools.\n` +
-        `Ignore unrelated updates. Return a concise brief of ONLY the changes that matter to me (new or cheaper providers, higher rate limits, routing upgrades, or playbooks), ranked by impact with exact commands I can run now.`
+        `Ignore unrelated updates. Return a concise brief of ONLY the changes that matter to me (new or cheaper providers, higher rate limits, routing upgrades, or plugins), ranked by impact with exact commands I can run now.`
     }
   };
   const promptPre = document.getElementById('agent-prompt-text');

@@ -31,10 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   now returns `matches` for existing catalog endpoints that may already cover the job, using the
   search judge for requests of seven or more content words, while still recording the request.
 
-- **Playbooks and public web tools.**
-  - `/ai-seo`: 12-step AI SEO playbook for Claude Code using treg as the data layer.
-  - `/ai-ads` (and `/ai-ads.md`): 11-step AI ads playbook covering competitor discovery, four ad
-    libraries, viral hooks, teardowns, offers, and briefs.
+- **Public web tools.**
   - `/follower-analysis` and the `follower-analysis` skill: analyzes any X handle's followers,
     classifies people vs. companies with Jev, and supports live sorting, editable groups, and
     shareable reports.
