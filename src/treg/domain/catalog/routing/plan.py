@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import paths as P
-from .contracts import Adapter, Contract, adapter_accepts
+from .contracts import Adapter, Contract, adapter_accepts, flags_off
 
 MAX_ERROR_FALLBACKS = 2
 # P(hit|2xx) for a child below the `stats.MIN_HIT_SAMPLES` hit-rate publication floor.
@@ -114,6 +114,7 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
     ignored filter this is not a looser answer but a different question, so the candidate is
     dropped, not ranked down: a `{title}`-only people search asked for `{company_domain, title}`
     returns the same title-matched strangers for every company, and each one bills as a hit."""
+    identity = flags_off(contract, identity)
     stand_in = getattr(adapter, "_stand_in", None) or {}
     standing = {k for k in stand_in if identity.get(k) in (None, "")}
     # A key folded into a stand-in's text (`join(q, company_domain)`) scopes only a `q` the caller

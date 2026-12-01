@@ -491,10 +491,12 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
         if stray := sorted(set(c.get("stand_in") or {}) - set(types)):
             raise ValueError(f"contract {cap}: stand_in must name identity keys, got {stray}")
         scoping = c.get("scoping") or []
-        if not isinstance(scoping, list) or any(k not in types for k in scoping):
+        scope_keys = set(types) | {k for k, spec in (c.get("filters") or {}).items()
+                                   if spec.get("type") == "boolean"}
+        if not isinstance(scoping, list) or any(k not in scope_keys for k in scoping):
             # A typo'd key would silently scope nothing; failing the routing load instead makes
             # every `treg.*` capability disappear, which test_routing notices at once.
-            raise ValueError(f"contract {cap}: scoping must list identity keys of the contract, got {scoping!r}")
+            raise ValueError(f"contract {cap}: scoping must list identity keys or boolean filters, got {scoping!r}")
         for section in ("output", "filters"):
             for k, spec in (c.get(section) or {}).items():
                 mode = spec.get("analytics", "skip") if isinstance(spec, dict) else "skip"

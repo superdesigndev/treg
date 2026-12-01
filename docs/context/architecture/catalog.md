@@ -1102,6 +1102,7 @@ hands back the nested call's own), so the archived answer can be read later by e
 - `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter
   never sends a supplied one is dropped from the plan, not ranked down, because a title-only search
   asked for one company's CEO bills title-matched strangers as a hit.
+  A scoped boolean filter applies only when true. Candidates must support the requested behavior.
   `carried_by` names other identity keys that ask the same thing: a contract that maps a company's
   `name` and `domain` to each other keeps a child that sends either for a `{name, domain}` request,
   while a child that sends neither is still dropped. On a stand-in key (`q`) it works as described

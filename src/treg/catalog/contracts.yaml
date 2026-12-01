@@ -26,7 +26,9 @@ contracts:
       last_name: "split_last(full_name)"
       linkedin_url: "linkedin_url(linkedin_handle)"
       linkedin_handle: "linkedin_handle(linkedin_url)"
-    filters: {}
+    filters:
+      bypass_cache: {type: boolean, note: "Set true to use a finder that can skip its saved result. Add Cache-Control: no-cache to bypass Treg's archive."}
+    scoping: [bypass_cache]
     # `analytics` says where an output field lands in a call event: `key` (HMAC'd identifier),
     # `value` (non-sensitive, as is) or `skip` (the default). docs/context/architecture/call-events.md
     output:
@@ -281,7 +283,9 @@ contracts:
     summary: "Verify an email address — treg picks the provider (own keys first, then cheapest) and names the one that served"
     identity:
       - {email: string}
-    filters: {}
+    filters:
+      bypass_cache: {type: boolean, note: "Set true to use a verifier that can skip its saved verdict. Add Cache-Control: no-cache to bypass Treg's archive."}
+    scoping: [bypass_cache]
     output:
       valid: {type: boolean, required: true, note: "the provider says the mailbox accepts mail", analytics: value}
       status: {type: string, note: "the provider's own verdict word (valid | invalid | accept_all | unknown | …)", analytics: value}

@@ -120,7 +120,8 @@ endpoints:
     method: POST
     path: /v1/people/personal-email-finder
     name: "Find a personal email from a profile URL"
-    summary: "Locates personal email addresses associated with a professional profile URL, serving as a fallback when work email is unavailable or undeliverable. ACCURACY WARNING: a 'found' answer is unverified and can belong to someone else entirely — live 2026-09-06, 3 of 5 hits on one team's batch were addresses whose local part did not match the person's name (e.g. a Dennis returned rajasingh…@gmail.com). Verify with people.email.verify before outreach, and do not re-call for the same profile_url: every hit bills 2 credits, including repeats."
+    summary: "Find personal email addresses associated with a professional profile URL"
+    note: "Results are unverified. Confirm the address belongs to the person separately from checking deliverability."
     input:
       bodyType: json
       body:
@@ -160,7 +161,8 @@ endpoints:
         job_title: {type: string, required: true, example: "VP of Sales"}
         company_domain: {type: string, required: false, note: "preferred for accuracy", example: "leadmagic.io"}
         company_name: {type: string, required: false}
-      note: "job_title is required; at least one of company_domain | company_name is also required"
+        linkedin_url: {type: string, required: false, note: "Company profile URL."}
+      note: "Provide a job title and identify the company by domain, name, or profile URL."
     test_request:
       bodyType: json
       body: {job_title: "Head of Marketing", company_domain: "leadmagic.io"}
@@ -194,8 +196,9 @@ endpoints:
       body:
         company_domain: {type: string, required: false, example: "leadmagic.io"}
         company_name: {type: string, required: false}
+        linkedin_url: {type: string, required: false, note: "Company profile URL."}
         limit: {type: integer, required: false, example: 1}
-      note: "at least one of company_domain | company_name is required"
+      note: "Provide a company domain, name, or profile URL. LeadMagic recommends People Search for new integrations."
     test_request:
       bodyType: json
       body: {company_domain: "leadmagic.io", limit: 1}
@@ -310,7 +313,7 @@ endpoints:
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 4 credits if funding data is found; free if none found
+      note: "4 credits when a company profile is returned, including profiles with no funding rounds. A company miss is free."
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.x.company-funding.json
@@ -411,7 +414,7 @@ endpoints:
         limit: {type: integer, required: false, example: 1}
         cursor: {type: string, required: false, note: "opaque pagination token"}
         dryRun: {type: boolean, required: false}
-      note: "every field is optional; an empty body queries the whole index — always set limit deliberately"
+      note: "Provide at least one usable search criterion for a live search. An empty request is allowed only in dry-run mode."
     test_request:
       bodyType: json
       body: {companies: {include: ["leadmagic.io"]}, limit: 1}
@@ -425,7 +428,7 @@ endpoints:
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per returned job/signal; free when no jobs are returned. Rate limit 300 req/min, ~5 req/s burst
+      note: "LeadMagic meters one credit per job on credit-billed plans. Eligible included-plan searches and empty results consume no LeadMagic credits."
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/leadmagic.x.jobs-search-v3.json
