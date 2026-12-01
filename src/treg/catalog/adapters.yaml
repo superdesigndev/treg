@@ -3556,7 +3556,7 @@ adapters:
     test_identity: {url: "https://example.com"}
     const: {body.formats: [markdown]}
     out: {pages: ".", count: "len(.)"}
-    miss: "coalesce([0].markdown, [0].html, '') == ''"
+    miss: "choose([1] == null, choose(coalesce([0].markdown, [0].html, '') == '', true, wall_page(.)), pages_miss(., 'markdown', 'html'))"
   tinyfish.web.fetch:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
@@ -3564,14 +3564,14 @@ adapters:
     const: {body.format: markdown, body.links: true, body.ttl: 0}
     out: {pages: results, count: "len(results)"}
     # final_url is where the page was finally read: a redirect to the home page is not the page
-    miss: "choose(lost_path(results[0].url, results[0].final_url), true, coalesce(results[0].text, '') == '')"
+    miss: "pages_miss(results, 'text', 'url->final_url')"
   exa.web.contents.get:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
     test_identity: {url: "https://en.wikipedia.org/wiki/Hierarchical_navigable_small_world"}
     const: {body.text: true}
     out: {pages: results, count: "len(results)"}
-    miss: "coalesce(results[0].text, '') == ''"
+    miss: "pages_miss(results, 'text')"
   parallel.web.extract:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
@@ -3586,7 +3586,7 @@ adapters:
     in: {url: body.url_to_scrape}
     const: {body.formats: [markdown], body.max_age: 604800}
     out: {pages: "list(result)", count: "len(list(result))"}
-    miss: "coalesce(result.markdown_content, '') == ''"
+    miss: "choose(coalesce(result.markdown_content, '') == '', true, wall_page(result))"
   scrapegraphai.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
@@ -3612,13 +3612,13 @@ adapters:
     in: {url: queryParams.url}
     const: {queryParams.live: false}
     out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "coalesce(content, '') == ''"
+    miss: "choose(coalesce(content, '') == '', true, wall_page(.))"
   serper.web.extract:
     accepts: [[url]]
     in: {url: body.url}
     const: {body.includeMarkdown: true}
     out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "coalesce(text, '') == ''"
+    miss: "choose(coalesce(text, '') == '', true, wall_page(.))"
   anyapi.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
@@ -3907,14 +3907,14 @@ adapters:
     in_expr: {body.urls: "list(url)"}
     test_identity: {url: "https://example.com"}
     out: {pages: results, count: "len(results)"}
-    miss: "coalesce(results[0].content, '') == ''"
+    miss: "pages_miss(results, 'content')"
   limadata.web.extract:
     route: false
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
     test_identity: {url: "https://example.com"}
     out: {pages: results, count: "len(results)"}
-    miss: "coalesce(results[0].content, '') == ''"
+    miss: "pages_miss(results, 'content')"
   spidercloud.web.scrape:
     route: false
     accepts: [[url]]
@@ -3995,7 +3995,7 @@ adapters:
     in_expr: {body.urls: "list(url)"}
     test_identity: {url: "https://example.com"}
     out: {pages: data.results, count: "len(data.results)"}
-    miss: "coalesce(data.results[0].full_content, data.results[0].highlights, '') == ''"
+    miss: "pages_miss(data.results, 'full_content', 'highlights')"
 
   # ---- Crawl4AI recipes (POST /recipes/{name}: {rows: [...]}) --------------------------------
   crawl4ai.google.serp.maps:

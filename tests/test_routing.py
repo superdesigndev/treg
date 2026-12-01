@@ -2386,6 +2386,97 @@ def test_a_wall_page_is_a_miss_the_extract_route_moves_on_from_and_a_per_success
                                                         "metadata": {"statusCode": 200}}})
     assert not firecrawl.is_miss({"success": True, "data": {"markdown": _ARTICLE, "metadata": {"statusCode": 200}}})
 
+    # A wall-billed child (settlement reads reported credits or provider usage, not the generic
+    # `per_success` check) marks the wall a miss for reliability and archive admission while keeping
+    # the charge unchanged; adapter and contract wall checks also agree on the same page object.
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+    from treg.domain.catalog.results import classify
+
+    # A page whose short sign-in text sits beside a normal description is judged on the full page
+    # object by both adapter.miss and question_miss, so it never bypasses question_miss_bound.
+    with_desc = json.dumps({"results": [{"url": ident["url"], "final_url": ident["url"], "title": "Profile",
+                                         "description": "Senior distributed systems engineer in Berlin building data "
+                                                        "pipelines, observability tooling, streaming storage engines, "
+                                                        "and open source libraries for production teams.",
+                                         "text": "Please sign in to continue", "links": []}], "errors": []}).encode()
+    desc_out = call_route.child_outcome(ep, contract, adapter, 200, with_desc, tier="platform", identity=ident)
+    assert desc_out.kind == "hit"
+
+    serper_ep, serper = cat.by_id["serper.web.extract"], cat.adapters["serper.web.extract"]
+    serper_wall = {"text": "Checking your browser before accessing shop.example. Please verify you are human.",
+                   "credits": 2}
+    serper_page = {"text": _ARTICLE, "credits": 2}
+    assert serper.is_miss(serper_wall) and not serper.is_miss(serper_page)
+    mk = platform_call(
+        serper_ep, QueryValues(()), json.dumps({"url": ident["url"], "includeMarkdown": True}).encode(),
+        set(), routed_child=False,
+    )
+    wall_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_wall).encode()).actual_micro
+    page_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_page).encode()).actual_micro
+    assert wall_charge == page_charge > 0
+
+    # Octen is declared per_success but returns early from its own usage calculation (with or
+    # without meta.usage), so adding wall_page keeps both reported-usage and hold-fallback charges.
+    octen_ep, octen = cat.by_id["octen.web.extract"], cat.adapters["octen.web.extract"]
+    octen_wall_item = {"url": ident["url"], "status": "success", "resolved_mode": "standard",
+                       "full_content": "Checking your browser before accessing shop.example. Please verify you are human."}
+    octen_real_item = {"url": ident["url"], "status": "success", "resolved_mode": "standard", "full_content": _ARTICLE}
+    octen_wall_usage = {
+        "code": 0, "msg": "success",
+        "data": {"results": [octen_wall_item]},
+        "meta": {"usage": {"total_urls": 1, "successful_urls": 1,
+                           "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}},
+    }
+    octen_wall_no_usage = {"code": 0, "msg": "success", "data": {"results": [octen_wall_item]}}
+    assert octen.is_miss(octen_wall_usage) and not octen.is_miss({"data": {"results": [octen_real_item]}})
+    octen_mk = platform_call(
+        octen_ep, QueryValues(()), json.dumps({"urls": [ident["url"]]}).encode(), set(), routed_child=False,
+    )
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_usage).encode()).actual_micro == 1000
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_no_usage).encode()).actual_micro == octen_mk.estimate_micro == 2500
+
+    # Cache-eligible multi-URL batch: mixed batches stay found in either order; all-unusable batches
+    # (all walls, all blanks, wall+blank, or all lost_path redirects) are empty.
+    wall_row = {"url": ident["url"], "text": "Checking your browser before accessing shop.example. Please verify you are human."}
+    blank_row = {"url": "https://docs.example/empty", "text": ""}
+    real_row = {"url": "https://docs.example/a", "text": _ARTICLE}
+    assert classify("exa.web.contents.get", 200, json.dumps({"results": [wall_row, real_row]}).encode()).state == "found"
+    assert classify("exa.web.contents.get", 200, json.dumps({"results": [real_row, wall_row]}).encode()).state == "found"
+    assert classify("exa.web.contents.get", 200, json.dumps({"results": [blank_row, real_row]}).encode()).state == "found"
+    assert classify("exa.web.contents.get", 200, json.dumps({"results": [wall_row, wall_row]}).encode()).state == "empty"
+    assert classify("exa.web.contents.get", 200, json.dumps({"results": [blank_row, blank_row]}).encode()).state == "empty"
+    assert classify("exa.web.contents.get", 200, json.dumps({"results": [blank_row, wall_row]}).encode()).state == "empty"
+    assert classify("exa.web.contents.get", 200, json.dumps({"results": [wall_row]}).encode()).state == "empty"
+
+    # TinyFish multi-URL lost_path redirects: all redirected is empty, mixed with a real page stays found.
+    lost_row = {"url": ident["url"], "final_url": "https://shop.example/", "text": _ARTICLE}
+    kept_row = {"url": "https://docs.example/a", "final_url": "https://docs.example/a", "text": _ARTICLE}
+    assert classify("tinyfish.web.fetch", 200, json.dumps({"results": [lost_row, lost_row]}).encode()).state == "empty"
+    assert classify("tinyfish.web.fetch", 200, json.dumps({"results": [lost_row, wall_row]}).encode()).state == "empty"
+    assert classify("tinyfish.web.fetch", 200, json.dumps({"results": [lost_row, kept_row]}).encode()).state == "found"
+    assert classify("tinyfish.web.fetch", 200, json.dumps({"results": [kept_row, lost_row]}).encode()).state == "found"
+
+    # Short-circuiting choose: a single-URL check never scans wall_page twice per adapter call.
+    calls = 0
+    orig_wall_one = P._wall_page_one
+
+    def counted_wall(item, budget):
+        nonlocal calls
+        calls += 1
+        return orig_wall_one(item, budget)
+
+    P._wall_page_one = counted_wall
+    try:
+        assert cat.adapters["you.web.contents"].is_miss([{"url": ident["url"], "markdown": _ARTICLE}]) is False
+        assert calls == 1
+        calls = 0
+        assert cat.adapters["exa.web.contents.get"].is_miss({"results": [real_row]}) is False
+        assert calls == 1
+    finally:
+        P._wall_page_one = orig_wall_one
+
 
 async def test_the_geo_aware_child_wins_a_filtered_search_and_the_answer_says_what_was_dropped(
     clients: AsyncClient, enrichment_on, monkeypatch
