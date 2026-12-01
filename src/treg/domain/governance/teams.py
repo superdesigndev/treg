@@ -120,7 +120,8 @@ _SLUG_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
 
 
 def _random_slug(base: str) -> str:
-    return f"{base}-{''.join(secrets.choice(_SLUG_ALPHABET) for _ in range(6))}"
+    suffix = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(6))
+    return f"{base[:SLUG_LEN[1] - len(suffix) - 1].rstrip('-')}-{suffix}"
 
 
 async def _unique_slug(base: str, db: AsyncSession) -> str:

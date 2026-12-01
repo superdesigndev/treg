@@ -124,6 +124,26 @@ async def test_popular_name_gets_a_random_suffix_after_nine_numbered_slugs(clien
     assert re.fullmatch(r"popular-[a-z0-9]{6}", r.json()['org']), r.json()['org']
 
 
+async def test_a_random_slug_fits_the_rename_limit_so_the_team_can_switch_back(clients):
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    name, base = "Northwood International Studio Group", "northwood-international-studio-group"
+    async with session_maker() as db:
+        db.add(Org(name=name, slug=base))
+        for i in range(2, 10):
+            db.add(Org(name=name, slug=f"{base}-{i}"))
+        await db.commit()
+    created = (await clients.post('/orgs', json={'name': name})).json()
+    generated = created['org']
+    assert len(generated) <= 40 and not generated.startswith(f"{base}-"), generated
+    headers = {'X-Treg-Token': created['token']}
+    away = await clients.patch(f"/orgs/{created['org_id']}", headers=headers, json={'slug': 'northwood-elsewhere'})
+    assert away.status_code == 200, away.text
+    back = await clients.patch(f"/orgs/{created['org_id']}", headers=headers, json={'slug': generated})
+    assert back.status_code == 200, back.text
+
+
 async def test_slug_is_chosen_before_the_user_lock(clients, monkeypatch):
     from treg.domain.governance import teams
 
