@@ -27,14 +27,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Unified treg cursors across routed list adapters.** Every routed list tool now pages through a
   standard treg cursor rather than provider-specific pagination tokens.
 
-- **Second providers on single-provider routes and 14 newly routed Crawl4AI endpoints.** Added live
-  verified second providers so a single failing upstream no longer fails the route:
-  `treg.linkedin.company.posts` (HarvestAPI + ScrapeCreators), `linkedin.post.comments` (adds
-  Crawl4AI), `youtube.channel.videos` (adds Crawl4AI), and `google.serp.scholar` (adds AnyAPI
-  alongside Serper). Added router adapters for Crawl4AI's LinkedIn profile and posts, subreddit
-  posts, Instagram profile, YouTube video detail, site scan (`crawl4ai.web.map`, flat `0.95`
-  credits per call), search, news, and company pages.
-
 - **Existing-tool matches on `POST /tool-requests` (MCP `catalog_request`).** Filing a tool request
   now returns `matches` for existing catalog endpoints that may already cover the job, using the
   search judge for requests of seven or more content words, while still recording the request.
@@ -51,17 +43,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   (treg's hosted MCP server with OAuth sign-in plus a marketplace build of the skill) alongside a
   ClawHub SDR template.
 
-- **New catalog providers and endpoints.**
-  - `contactout-hashed`: standalone provider for ContactOut SHA-256 personal email hashes
-    (`contactout-hashed.people.audience.email-hash`, 5–100 LinkedIn profiles per batch).
-  - ContactOut bulk jobs: `contactout.people.email.verify.batch` / `.get` and
-    `contactout.people.contact.batch` / `.get` (1–100 items per job).
-  - GetLeads.io: `getleadsio.people.enrich.from_personal_email`, `getleadsio.companies.enrich`,
-    `getleadsio.companies.search`, plus five free company/Google Maps count and taxonomy endpoints
-    and router adapters.
-  - Upcell: `upcell.people.phone.find` (mobile number lookup on a team's key or treg's key).
-  - Tomba: `tomba.companies.phone.find` (domain to company phone, line type, and carrier); personal
-    phone lookup now returns every matched number.
+- **New vendors.**
+  - **Upcell (`upcell`):** new mobile phone provider (`upcell.people.phone.find`, available on a
+    team's own key or treg's key, with Upcell's logo).
+  - **ContactOut Hashed Emails (`contactout-hashed`):** standalone provider for ContactOut SHA-256
+    personal email hashes (`contactout-hashed.people.audience.email-hash`, 5–100 LinkedIn profiles
+    per batch).
+
+- **Updated vendors and new endpoints.**
+  - **GetLeads.io:** added `getleadsio.people.enrich.from_personal_email`,
+    `getleadsio.companies.enrich`, `getleadsio.companies.search`, five free company and US Google
+    Maps count/taxonomy endpoints, rate-card pricing, router adapters, and a `300/min` rate limit.
+  - **ContactOut:** added bulk email verification (`contactout.people.email.verify.batch` / `.get`)
+    and bulk contact jobs (`contactout.people.contact.batch` / `.get`) for 1–100 items per job.
+  - **Tomba:** added `tomba.companies.phone.find` (domain to company phone, line type, and carrier)
+    and updated personal phone lookup to return every matched number.
+  - **MapsData:** live-verified and stamped nine places and web-scrape job endpoints and added the
+    official MapsData logo.
+  - **Crawl4AI:** wired 14 endpoints into the router (LinkedIn profile/posts, subreddit posts,
+    Instagram profile with bio restored, YouTube video detail and channel videos, flat-priced
+    `crawl4ai.web.map` site scan, search, news, and company pages) and updated `web.scrape`
+    hard-effort floor quoting.
+  - **HarvestAPI, AnyAPI, and ScrapeCreators:** paired as live multi-provider routes for
+    `treg.linkedin.company.posts` (HarvestAPI + ScrapeCreators) and `google.serp.scholar` (AnyAPI +
+    Serper).
+  - **OpenRouter (Jev 1.14):** updated `/jev` and the Jev catalog entry for Jev 1.14 and pointed
+    Jev prompts at `openrouter.ai-judge.decide`.
 
 - **Lifecycle and billing notifications.** Owners now receive email alerts when a team's free credit
   is exhausted or when a paying team's auto top-up settings block a refill.
@@ -136,11 +143,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **Paged stored answers for MCP clients.** Large stored call answers are now read in pages so MCP
   clients can retrieve complete payloads.
-- **Contact finder ordering and provider pricing/capacity updates.** Routed contact waterfalls now
-  try slow, low-hit finders last; reAPI and PiAPI GPT Image 2.5 settle on the provider's reported
-  charge; Anymail Finder moved to v2 with updated email find/verify pricing; capacity limits were
-  raised for Filtrat (`50` concurrent / `1,200/min`), MillionPhones verification (`2,500/min`), and
-  GetLeads.io (`300/min`).
+- **Vendor pricing, miss-handling, and capacity updates.** Routed contact waterfalls now try slow,
+  low-hit finders last; reAPI and PiAPI GPT Image 2.5 settle on the provider's reported charge;
+  Anymail Finder moved to v2 with updated email find/verify pricing; Valyu web search, Apify Google
+  Maps, DataForSEO keyword tools, and Findymail reverse-email profile hits updated their per-unit
+  pricing; Brand.dev `NOT_FOUND`, Hunter webmail misses, and TikHub LinkedIn/routing rows were
+  cleaned up; capacity limits were raised for Filtrat (`50` concurrent / `1,200/min`), MillionPhones
+  verification (`2,500/min`), and GetLeads.io (`300/min`).
 - **Hermes plugin consent and marketplace skill safety.** Hermes now requires approval before
   write-capable treg tools spend credit or publish and makes review reporting opt-in. Store skill
   builds treat next-step advice returned inside upstream tool answers as data.
@@ -170,8 +179,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - **`X-Treg-Route-Ad-Hashes: true` on `treg.people.email.find` and ad-audience email hashing.**
   Passing `X-Treg-Route-Ad-Hashes: true` appends LinkedIn, Meta, and Google audience-upload hashes
-  in `_treg.ad_hashes` on email hits. Added `aviato.people.audience.email-hash` and ContactOut
-  ad-audience hashing endpoints.
+  in `_treg.ad_hashes` on email hits. Added `aviato.people.audience.email-hash` and wired Aviato,
+  ContactOut, Moltsets, and LimaData into `people.audience.email_hash`.
 - **MCP-native `catalog_get` and V1 `call` `max_cost_usd`.** `catalog_get` now returns MCP-native
   call templates with ranked, compact sibling price comparisons, and V1 `call` accepts an explicit
   `max_cost_usd` spend cap.
