@@ -115,6 +115,11 @@ def test_note_with_identifier_is_refused(note):
     ({"id": "lusha.x.decision-makers", "domain": "people"}, True),
     ({"id": "tomba.companies.emails.list", "capability": "companies.emails.list"}, True),
     ({"id": "anyapi.linkedin.company.people", "capability": "linkedin.company.people"}, True),
+    ({"id": "influencersclub.creators.enrich.profile", "capability": "creators.profile"}, True),
+    ({"id": "anyapi.instagram.profile_contact"}, True),
+    ({"id": "hunter.x.leads-list"}, True),
+    ({"id": "findymail.contacts.get", "capability": "account.contacts"}, True),
+    ({"id": "anyapi.google.serp.maps", "capability": "google.serp.maps"}, False),
     ({"id": "dataforseo.serp.google", "capability": "serp.google"}, False),
     ({"id": "resend.emails.send", "capability": "email.send"}, False),
 ])

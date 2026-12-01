@@ -6,6 +6,7 @@ sources:
   - src/treg/application/call/suppression.py
   - src/treg/application/suppression.py
   - src/treg/routers/suppression.py
+  - src/treg/api.py
   - src/treg/application/call/service.py
   - src/treg/application/call/route.py
   - src/treg/application/call/types.py
@@ -49,7 +50,8 @@ the database for them and holds no connection for them; a new row is live everyw
 interval. A worker reads the list once before it serves. A failed reload keeps the last list.
 
 Only endpoints that can name a person are checked (`domain.suppression.applies`: a `people.*`
-capability, a `.people.` id, `domain: people`, or one of a few company-contact capabilities), and
+capability, a `.people.` id, `domain: people`, a few company-contact capabilities, or a contact,
+lead or creator-enrichment endpoint named in its id or capability), and
 only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
 
 - **Request.** After the caller's body is read and before admission, any hold or a provider trip:
@@ -67,6 +69,9 @@ only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
 - **Idempotent replays** are checked like a live call before the stored answer is returned: the
   request, and the stored answer, unless the target is a catalog endpoint that cannot name a
   person (a hub or team tool's stored answer may carry what its steps returned).
+- **Stored results.** `GET /calls/{id}/result` (and MCP's `call_result`, which reads it) withholds
+  the stored request and answer of a checked endpoint when either names a person on the list, or
+  when the list cannot be read, and says so in `note`; the call's other fields stay.
 - **Routed calls** stop at the first `opted_out` child; no other provider is asked about the person.
 - **Fail closed.** With the feature on, a worker that has not read the list yet, or has no key,
   refuses checked endpoints with 503 `suppression_unavailable`, not charged. Other endpoints are

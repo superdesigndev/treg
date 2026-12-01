@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import re
 from datetime import timedelta
 from functools import lru_cache
@@ -31,6 +32,7 @@ from . import archive, crypto, localrun, oauth_providers, ratestore
 from .application import asynctasks as async_task_app
 from .application import catalog_search as search_app
 from .application.call import service as call_service
+from .application.call import suppression as call_suppression
 from .caller_metadata import _client_of
 from .config import get_settings
 from .domain.catalog import store as catalog_store
@@ -817,6 +819,11 @@ async def get_call_result(
     if not found["stored"]:
         out["note"] = ("hash-only: the provider's licence or the size cap did not allow keeping "
                        "the bytes")
+    elif (reason := call_suppression.withheld(
+            call_suppression.endpoint_for(row.endpoint_id), json.dumps(found.get("request")),
+            (found.get("response") or {}).get("body_text") or "")) is not None:
+        out |= {"request": None, "response": None, "note": reason}
+        return out
     elif (text := (found.get("response") or {}).get("body_text")) is not None:
         out["response"]["body_text"] = call_service.stored_answer_for_caller(
             row.provider, row.endpoint_id, text.encode("utf-8"), request.headers,

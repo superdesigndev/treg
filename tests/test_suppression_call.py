@@ -252,3 +252,28 @@ async def test_a_stored_replay_is_checked_like_a_live_answer(
         again = await clients.post("/call/forager.people.phone.find", json={"person_id": 7}, headers=key)
     assert again.status_code == 451, again.text
     assert len(seen) == 1
+
+
+async def test_a_stored_result_is_withheld_once_its_person_opts_out(clients, monkeypatch, suppression_on):
+    from treg import audit
+    from test_cache_result_admission import FOUND, _call as cached_call
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "test-platform-key")
+    get_settings.cache_clear()
+    s = get_settings()
+    monkeypatch.setattr(s, "archive_mode", "serve")
+    monkeypatch.setattr(s, "archive_serve_endpoints", "hunter.companies.emails")
+    monkeypatch.setattr(s, "archive_serve_percent", 100)
+    await call_suppression.warm()
+    first = await cached_call(clients, monkeypatch, FOUND)
+    assert first.status_code == 200
+    await audit.drain()
+    call_id = first.headers["X-Treg-Call-Id"]
+    shown = (await clients.get(f"/calls/{call_id}/result")).json()
+    assert "hello@example.com" in shown["response"]["body_text"]
+
+    await _block("email", "hello@example.com")
+    hidden = (await clients.get(f"/calls/{call_id}/result")).json()
+    assert hidden["response"] is None and hidden["request"] is None
+    assert hidden["note"].startswith("withheld: this person asked")
+    assert "hello@example.com" not in json.dumps(hidden)

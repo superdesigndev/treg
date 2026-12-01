@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from ...config import get_settings
 from ...domain import suppression as rules
+from ...domain.catalog import store as catalog_store
 from ...infra.db import session_maker
 from ...models import PeopleSuppression
 from .evidence import _decompress_for_scan
@@ -157,3 +158,20 @@ def watches_replay(endpoint: dict | None) -> bool:
 def watches(endpoint: dict | None) -> bool:
     """Whether calls to this endpoint are checked at all (feature on, endpoint can name a person)."""
     return enabled() and endpoint is not None and rules.applies(endpoint)
+
+
+def withheld(endpoint: dict | None, request_text: str, answer_text: str) -> str | None:
+    """Why a stored call's request and answer must not be shown again, or None: one names a person
+    on the list, or the list cannot be read on a checked endpoint (fail closed)."""
+    try:
+        check_request(endpoint, request_text)
+        check_answer(endpoint, answer_text)
+    except CallFailure as exc:
+        return ("withheld: this person asked treg not to return their contact details"
+                if exc.kind == "opted_out" else "withheld: treg cannot check its opt-out list right now")
+    return None
+
+
+def endpoint_for(endpoint_id: str | None) -> dict | None:
+    """The catalog row a stored call was made to, or None for a team or hub tool."""
+    return catalog_store.load().by_id.get(endpoint_id or "") if endpoint_id else None

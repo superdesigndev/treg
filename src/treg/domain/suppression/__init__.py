@@ -102,8 +102,15 @@ def note_names_someone(note: str) -> bool:
     return bool(found(note or "", ANSWER_KINDS))
 
 
+# A contact, a lead or a creator's enrichment, named in the endpoint id or its capability.
+_CONTACT_WORD = re.compile(r"(?:^|[._-])(?:contacts?|leads?)(?:[._-]|$)|(?:^|\.)creators\.enrich", re.IGNORECASE)
+
+
 def applies(endpoint: dict) -> bool:
-    """Whether a catalog endpoint can name a person, and so is checked."""
+    """Whether a catalog endpoint can name a person, and so is checked: people data, company
+    contacts, and any contact, lead or creator-enrichment endpoint."""
     capability = endpoint.get("capability") or ""
+    endpoint_id = endpoint.get("id") or ""
     return (capability.startswith("people.") or capability in _PEOPLE_CAPABILITIES
-            or ".people." in (endpoint.get("id") or "") or endpoint.get("domain") == "people")
+            or ".people." in endpoint_id or endpoint.get("domain") == "people"
+            or bool(_CONTACT_WORD.search(endpoint_id) or _CONTACT_WORD.search(capability)))
