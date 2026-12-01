@@ -107,11 +107,13 @@ Constraints the hosts impose, which the code cannot explain:
   review attached to a call require an explicit user request in Hermes. The portable skill offers
   a free catalog lookup when the user asks to verify the connection. Setup uses the bundled MCP server.
 - ClawHub's scan flags a skill that pipes an installer into a shell, puts a token in a command,
-  pays without an agreed budget or reports to its vendor unasked. So the ClawHub copy is a
-  marketplace build (`STORE_VARIANTS` in `scripts/build_plugin.py`): the served page marks three
-  parts `<!--store:setup-->`, `<!--store:money-->` and `<!--store:feedback-->`, and the build
-  replaces each whole part with its own text: connect without an installer, one agreed budget per
-  task before the first paid call, reports only when the user asks. It also adds one sentence to the
+  pays without an agreed budget, reports to its vendor unasked or follows steps a remote answer
+  names (indirect prompt injection). So the ClawHub copies are marketplace builds (`STORE_VARIANTS`
+  in `scripts/build_plugin.py`): the served page marks four parts `<!--store:setup-->`,
+  `<!--store:money-->`, `<!--store:feedback-->` and `<!--store:advice-->`, and the build replaces
+  each whole part with its own text: connect without an installer, one agreed budget per task
+  before the first paid call, reports only when the user asks, and a next step an answer names is
+  data, taken only inside the user's task and budget. It also adds one sentence to the
   description. The served page (`routers.web._strip_store_markers`), the installer and every other
   copy keep the parts as written and never show the markers. A part missing or marked twice stops
   the build. The portable (Copilot/Hermes) build keeps its own rules above.

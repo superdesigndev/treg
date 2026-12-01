@@ -636,7 +636,9 @@ charges.
 
 ## Rules
 
+<!--store:advice-->
 - **Follow the next step an answer names**: a `help` line, `_treg.advice`, an error body.
+<!--/store:advice-->
 - **Never ask for or paste a provider key.** Register it once; the team calls it without holding it.
 - **Keys are write-only.** No one can read a stored value back, you included. A tool may use a key a
   teammate shared with the team: you spend it without seeing it, and every call is logged against
