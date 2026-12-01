@@ -59,8 +59,10 @@ Only endpoints that can name a person are checked (`domain.suppression.applies`:
 `linkedin.profile.*` or company-followers capability, a `.people.` id, a `people`, `contacts`,
 `person` or `lead` domain, company contacts and employees, people search, or a contact, lead or
 creator-enrichment endpoint named in its id or capability; plus the poll endpoint that collects a
-checked endpoint's async result), and
-only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
+checked endpoint's async result). A call to a team's own tool or a full URL is checked by where
+it goes: as the catalog row on that URL when there is one, else as a people endpoint when its
+host serves any checked endpoint (its request only: an own-key answer streams). Checked only
+while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
 
 - **Request.** After the caller's body is read and before admission, any hold or a provider trip:
   an email, phone or LinkedIn profile in the query (decoded, and raw, where a literal `+` would

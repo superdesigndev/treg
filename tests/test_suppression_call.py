@@ -622,3 +622,40 @@ async def test_removing_someone_forgets_the_remembered_refusals(
     again, seen = await _call(clients, monkeypatch, {"person_id": 7}, ["+15555550100"])
     assert again.status_code == 200, again.text
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("target", [
+    "/call/myhunter/email-verifier?email=Jane.Doe@acme.com",
+    "/call/https://api.hunter.io/v2/email-verifier?email=Jane.Doe@acme.com",
+    "/call/https://api.hunter.io/v2/some-new-path?email=Jane.Doe@acme.com",
+])
+async def test_a_team_s_own_tool_on_a_people_provider_is_checked(clients, monkeypatch, suppression_on, target):
+    sid = (await clients.post("/secrets", json={"name": "my-hunter-key", "value": "OWN"})).json()["id"]
+    await clients.post("/tools", json={"name": "myhunter", "base_url": "https://api.hunter.io/v2",
+                                       "secret_id": sid})
+    await _block("email", EMAIL)
+    seen = []
+
+    def upstream(request):
+        seen.append(str(request.url))
+        return httpx.Response(200, json={})
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.get(target)
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_an_own_tool_elsewhere_is_left_alone(clients, monkeypatch, suppression_on):
+    sid = (await clients.post("/secrets", json={"name": "wx-k", "value": "SEK"})).json()["id"]
+    await clients.post("/tools", json={"name": "wx", "base_url": "https://api.wx.com", "secret_id": sid})
+    await _block("email", EMAIL)
+
+    def upstream(request):
+        return httpx.Response(200, headers={"content-type": "application/json"}, stream=_Bytes(b"{}"))
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.get("/call/https://api.wx.com/echo?email=Jane.Doe@acme.com")
+    assert r.status_code == 200, r.text

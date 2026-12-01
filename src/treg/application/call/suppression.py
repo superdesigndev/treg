@@ -18,12 +18,14 @@ from urllib.parse import unquote, unquote_plus, urlsplit
 
 from sqlalchemy import select
 
+from ... import oauth_providers
 from ...config import get_settings
 from ...domain import suppression as rules
 from ...domain.catalog import store as catalog_store
 from ...infra.db import session_maker
 from ...models import PeopleSuppression
 from .evidence import _decompress_for_scan
+from .resolve import vendor_path_endpoint
 from .types import CallFailure
 
 READ_TIMEOUT_S = 2.0
@@ -399,3 +401,43 @@ async def withheld_stored(endpoint_id: str | None, found: dict) -> str | None:
     return await withheld(endpoint_for(endpoint_id), stored_request_parts(stored),
                           (found.get("response") or {}).get("body_text") or "",
                           path=urlsplit(stored.get("url") or "").path)
+
+
+_HOSTS: tuple[object, dict[str, bool]] = (None, {})
+
+
+def _people_hosts() -> dict[str, bool]:
+    """Every provider host in the catalog -> whether any endpoint on it is checked."""
+    global _HOSTS
+    catalog = catalog_store.load()
+    if _HOSTS[0] is not catalog:
+        hosts: dict[str, bool] = {}
+        for ep in catalog.by_id.values():
+            provider = oauth_providers.get(ep.get("provider") or "")
+            base = provider.base_url if provider and provider.base_url else ""
+            host = (str(ep.get("host") or "") or urlsplit(base).hostname or "").strip().lower()
+            if host:
+                hosts[host] = hosts.get(host, False) or _checked(ep)
+        _HOSTS = (catalog, hosts)
+    return _HOSTS[1]
+
+
+def endpoint_for_upstream(url: str, method: str, query) -> dict | None:
+    """What a call to a team's own tool or a full URL is checked as: the catalog row on that URL
+    when there is one, else `PEOPLE` when its host serves checked endpoints, else None."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if not _people_hosts().get(host):
+        return None
+    for name, provider in oauth_providers.REGISTRY.items():
+        base = urlsplit(provider.base_url or "")
+        base_path = base.path.rstrip("/")
+        if (base.hostname or "").lower() != host or not (parts.path + "/").startswith(base_path + "/"):
+            continue
+        try:
+            found = vendor_path_endpoint(f"{name}/{parts.path[len(base_path):].lstrip('/')}", method, query)
+        except CallFailure:
+            found = None
+        if found is not None:
+            return found[0] if _checked(found[0]) else None
+    return PEOPLE

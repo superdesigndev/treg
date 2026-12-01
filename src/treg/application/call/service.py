@@ -1099,6 +1099,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.lease = asyncio.create_task(_hold_claim_lease(request.state))
 
     drop_params: set[str] = set()
+    upstream_url = ""
     streaming_free_result = False
     # Size of a metered 2xx relayed from disk (`spooled_response`); None when the body was read
     # into memory. A spooled body is settled from its usage evidence and never retained.
@@ -1392,7 +1393,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except ValueError:
             small_declared_body = False
     caller_body_read = False
-    watched_ep = catalog_store.load().by_id.get(mk.endpoint_id) if mk is not None else None
+    if mk is not None:
+        watched_ep = catalog_store.load().by_id.get(mk.endpoint_id)
+    else:  # a team's own tool or a full URL: checked by the provider host it reaches
+        watched_ep = (suppression.endpoint_for_upstream(upstream_url, request.method, request.query_params)
+                      if suppression.enabled() and upstream_url else None)
     watched = suppression.watches(watched_ep)
     # A checked endpoint refuses an oversized body from its declared length, before reading it.
     declared_too_large = watched and suppression.declared_too_large(content_length)
