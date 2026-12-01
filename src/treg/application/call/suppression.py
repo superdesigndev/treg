@@ -18,6 +18,7 @@ from ...config import get_settings
 from ...domain import suppression as rules
 from ...infra.db import session_maker
 from ...models import PeopleSuppression
+from .evidence import _decompress_for_scan
 from .types import CallFailure
 
 READ_TIMEOUT_S = 2.0
@@ -28,6 +29,10 @@ OPTED_OUT = {
     "error": "opted_out",
     "message": ("This person asked treg not to return their contact details. "
                 "Nothing was sent to a provider for this answer and you were not charged."),
+}
+UNSCANNABLE = {
+    "error": "suppression_unavailable",
+    "message": "treg could not read this answer to check its opt-out list; not charged.",
 }
 UNAVAILABLE = {
     "error": "suppression_unavailable",
@@ -123,14 +128,30 @@ def check_request(endpoint: dict | None, *parts: bytes | str) -> None:
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 
 
-def check_answer(endpoint: dict | None, body: bytes | str) -> None:
-    """Refuse an answer that carries a suppressed person's email or phone."""
+def check_answer(endpoint: dict | None, body: bytes | str, content_encoding: str = "") -> None:
+    """Refuse an answer that carries a suppressed person's email or phone. A compressed answer is
+    searched decoded; one that cannot be decoded whole within the scan bound is refused too."""
     state = _state(endpoint)
     if state is None or not body:
         return
     k, digests = state
+    if isinstance(body, bytes) and content_encoding:
+        decoded = _decompress_for_scan(body, content_encoding)
+        if decoded is None:
+            raise CallFailure("suppression_unavailable", status_code=503, detail=UNSCANNABLE)
+        body = decoded
     if rules.blocked(_decode(body), k, digests, kinds=rules.ANSWER_KINDS):
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
+
+
+# Stands for "an endpoint that can name a person" where the target is not one catalog row.
+PEOPLE = {"id": "", "domain": "people"}
+
+
+def watches_replay(endpoint: dict | None) -> bool:
+    """A replayed answer is checked unless its target is a catalog endpoint that cannot name a
+    person: a hub tool's or a team tool's stored answer may carry what its steps returned."""
+    return enabled() and (endpoint is None or rules.applies(endpoint))
 
 
 def watches(endpoint: dict | None) -> bool:

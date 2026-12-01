@@ -199,3 +199,56 @@ async def test_a_literal_plus_in_the_query_is_still_matched(clients, monkeypatch
         r = await clients.get("/call/hunter.people.email.verify?email=Jane.Doe+work@Acme.com")
     assert r.status_code == 451, r.text
     assert seen == []
+
+
+class _Bytes(httpx.AsyncByteStream):
+    def __init__(self, data: bytes):
+        self.data = data
+
+    async def __aiter__(self):
+        yield self.data
+
+
+async def test_a_compressed_answer_is_read_decoded(clients, monkeypatch, forager, suppression_on):
+    import gzip
+    await _block("phone", PHONE)
+    packed = gzip.compress(json.dumps({"data": [{"phone_number": "+15555550100"}]}).encode())
+
+    def upstream(request):
+        return httpx.Response(200, headers={"content-type": "application/json",
+                                            "content-encoding": "gzip"}, stream=_Bytes(packed))
+
+    before = await _balance(clients)
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        r = await clients.post("/call/forager.people.phone.find", json={"person_id": 7})
+    assert r.status_code == 451, r.text
+    assert await _balance(clients) == before
+
+
+async def test_a_bare_linkedin_handle_in_the_request_is_matched(
+        clients, monkeypatch, forager, suppression_on):
+    await _block("linkedin", "https://www.linkedin.com/in/jane-doe")
+    response, seen = await _call(clients, monkeypatch, {"linkedin_public_identifier": "Jane-Doe"}, [])
+    assert response.status_code == 451, response.text
+    assert seen == []
+
+
+async def test_a_stored_replay_is_checked_like_a_live_answer(
+        clients, monkeypatch, forager, suppression_on):
+    key = {"Idempotency-Key": "replay-after-opt-out"}
+    seen = []
+    await call_suppression.warm()
+
+    def upstream(request):
+        seen.append(1)
+        return _vendor_answer(["+15555550100"])
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        first = await clients.post("/call/forager.people.phone.find", json={"person_id": 7}, headers=key)
+        assert first.status_code == 200, first.text
+        await _block("phone", PHONE)
+        again = await clients.post("/call/forager.people.phone.find", json={"person_id": 7}, headers=key)
+    assert again.status_code == 451, again.text
+    assert len(seen) == 1

@@ -128,3 +128,26 @@ def test_applies_covers_the_live_catalog_people_endpoints():
     covered = [e for e in eps if sup.applies(e)]
     assert len(covered) >= 300
     assert all(sup.applies(e) for e in eps if ".people." in e["id"])
+
+
+@pytest.mark.parametrize("text", [
+    '{"linkedin_public_identifier": "Jane-Doe"}',
+    "linkedin_handle=jane-doe&x=1",
+    '{"person": {"linkedinUsername":"jane-doe"}}',
+])
+def test_found_reads_bare_linkedin_handles(text):
+    assert ("linkedin", "jane-doe") in sup.found(text)
+
+
+def test_a_linkedin_url_field_is_read_as_the_url_not_its_scheme():
+    found = sup.found('{"linkedin_url": "https://www.linkedin.com/in/jane-doe"}')
+    assert ("linkedin", "jane-doe") in found
+    assert ("linkedin", "https") not in found
+
+
+def test_email_scan_stays_fast_on_hostile_text():
+    import time
+    hostile = "%" * 200_000 + "a" * 200_000
+    started = time.monotonic()
+    sup.found(hostile)
+    assert time.monotonic() - started < 1.0

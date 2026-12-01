@@ -14,9 +14,13 @@ from urllib.parse import unquote
 KINDS = ("email", "phone", "linkedin")
 ANSWER_KINDS = ("email", "phone")  # a public profile URL in an answer stays; contact details do not
 
-_EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+# Bounded and anchored to the start of a run, so a long run without an `@` costs linear time.
+_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
 _PHONE = re.compile(r"(?<![\w.])\+?\d[\d ().-]{5,20}\d(?![\w])")
 _LINKEDIN = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
+# A field named for LinkedIn holding a bare handle (`linkedin_public_identifier`, `linkedin_handle`).
+_LINKEDIN_FIELD = re.compile(r"linkedin\w{0,40}[\"']?\s{0,5}[:=]\s{0,5}[\"']?([A-Za-z0-9%_-]{2,100})(?![A-Za-z0-9%_.:/-])",
+                             re.IGNORECASE)
 _SLUG = re.compile(r"^[A-Za-z0-9%_-]{2,100}$")
 _UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 _GMAIL = ("gmail.com", "googlemail.com")
@@ -79,6 +83,8 @@ def found(text: str, kinds: tuple[str, ...] = KINDS) -> set[tuple[str, str]]:
         out.update(("phone", n) for m in _PHONE.finditer(text) if (n := normalize("phone", m.group(0))))
     if "linkedin" in kinds and "linkedin" in text.lower():
         out.update(("linkedin", n) for m in _LINKEDIN.finditer(text)
+                   if (n := normalize("linkedin", m.group(1))))
+        out.update(("linkedin", n) for m in _LINKEDIN_FIELD.finditer(text)
                    if (n := normalize("linkedin", m.group(1))))
     return out
 

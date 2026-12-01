@@ -1053,6 +1053,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.replay is not None:
         replayed = intake.replay
         request.context.replay_of = replayed.call_ref or None
+        # A stored answer is checked like a live one: the person may have opted out since.
+        replay_ep = _catalog_endpoint_for(rest)
+        if suppression.watches_replay(replay_ep) and 200 <= replayed.status_code < 300:
+            suppression.check_request(
+                suppression.PEOPLE, "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()),
+                unquote(request.raw_query or ""), await request.body() if request.has_body else b"")
+            suppression.check_answer(suppression.PEOPLE, replayed.body)
         return _bytes_response(
             replayed.body,
             status_code=replayed.status_code,
@@ -2013,7 +2020,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         smoothed.append("retry=1")
                 if watched and 200 <= response.status < 300 and spooled_bytes is None:
                     # Before anything keeps or uses the answer: a refusal here releases the hold.
-                    suppression.check_answer(watched_ep, body)
+                    suppression.check_answer(watched_ep, body,
+                                             _response_header(response, "content-encoding"))
                 if mk.async_owner_call_id and 200 <= response.status < 300:
                     try:
                         await async_task_app.observe_owned_poll(

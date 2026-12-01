@@ -38,7 +38,8 @@ who added it, when the person asked, and when it was added. Rows do not expire.
 
 Normalizing makes spellings meet: an email is lowercased and loses its `+tag` (and its dots on
 Gmail); a phone keeps its last ten digits, so `+1 415 ...`, `(415) ...` and `415.` agree; a
-LinkedIn URL becomes its `/in/` slug.
+LinkedIn URL becomes its `/in/` slug, and so does a bare handle in a field named for LinkedIn
+(`linkedin_public_identifier`, `linkedin_handle`).
 
 ## On the call path
 
@@ -52,7 +53,8 @@ capability, a `.people.` id, `domain: people`, or one of a few company-contact c
 only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
 
 - **Request.** After the caller's body is read and before admission, any hold or a provider trip:
-  an email, phone or LinkedIn profile in the query or body that is on the list refuses the call
+  an email, phone or LinkedIn profile in the query (decoded, and raw, where a literal `+` would
+  otherwise read as a space) or body that is on the list refuses the call
   with 451 `opted_out`. Nothing is sent and nothing is charged. The request is not kept as error
   evidence.
 - **Answer.** An archive hit is checked as it is read; a live answer is checked as soon as treg
@@ -60,7 +62,11 @@ only while `TREG_SUPPRESSION_ENABLED` is on and the list is not empty.
   is archived, settled or used. An email or phone on the list refuses the whole answer with 451
   `opted_out`: the hold is released in full, the answer is not archived, and treg bears the
   provider's cost. An answer is never altered. Contact details only: a public LinkedIn URL in an
-  answer is allowed.
+  answer is allowed. A compressed answer (gzip or deflate) is searched decoded, within the same
+  bound as credential masking; one that cannot be decoded whole is refused with 503.
+- **Idempotent replays** are checked like a live call before the stored answer is returned: the
+  request, and the stored answer, unless the target is a catalog endpoint that cannot name a
+  person (a hub or team tool's stored answer may carry what its steps returned).
 - **Routed calls** stop at the first `opted_out` child; no other provider is asked about the person.
 - **Fail closed.** With the feature on, a worker that has not read the list yet, or has no key,
   refuses checked endpoints with 503 `suppression_unavailable`, not charged. Other endpoints are
