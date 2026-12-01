@@ -1243,6 +1243,10 @@ class Settings(BaseSettings):
     # provider's OAuth app). Self-hosting? Set TREG_PUBLIC_URL to your deployment's URL.
     public_url: str = "https://treg.to"
     public_host_aliases: tuple[str, ...] = ()
+    # A second port the server also listens on. Set, the super-admin routes (`/admin/...`) answer
+    # only on connections accepted there, so a deployment that never publishes it keeps them off
+    # the internet. Unset, they answer on the one port.
+    admin_port: int | None = Field(default=None, ge=1, le=65535)
 
     @field_validator("public_host_aliases")
     @classmethod

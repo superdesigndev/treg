@@ -24,7 +24,7 @@ from ..infra.db import get_admin_read_session, get_admin_report_session, get_adm
 from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
-from ..domain.identity.access import require_superadmin
+from ..domain.identity.access import require_superadmin, staff_actor
 from ..domain.governance.teams import (
     cascade_delete_org,
     delete_membership,
@@ -950,6 +950,7 @@ class CreditIn(BaseModel):
     amount_usd: str | int | float
     ref: str
     reason: str
+    actor: str | None = None
 
 
 @app.post("/admin/orgs/{org_id}/credit")
@@ -999,7 +1000,8 @@ async def admin_credit_org(
 
     block = await money.grant(
         db, org_id, amount_micro=micro, kind="promotional", once=False,
-        meta={"ref": ref, "reason": reason, "source": "admin_credit_org", "principal": principal},
+        meta={"ref": ref, "reason": reason, "source": "admin_credit_org",
+              "principal": staff_actor(principal, body.actor) if body.actor else principal},
     )
     await db.commit()
 

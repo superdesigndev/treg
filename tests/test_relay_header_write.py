@@ -38,7 +38,7 @@ async def _relay(port, marks):
     sent = relay_module.ON_SEND.set(lambda: marks.append("send"))
     wrote = relay_module.ON_WRITE.set(lambda: marks.append("write"))
     try:
-        async with httpx.AsyncClient() as client:
+        async with httpx.AsyncClient(trust_env=False) as client:
             return await relay_module.relay(
                 _request(), f"http://127.0.0.1:{port}/x", _tool(port), {}, client)
     finally:
