@@ -444,6 +444,13 @@ async def _holdless_reserve(mk: MarketplaceCall, caller: Caller) -> None:
                                   exc.kind, caller.org_id)
 
 
+async def clear_holdless_mark(mk: MarketplaceCall) -> None:
+    """Clear a keyed holdless call's in-flight mark, once."""
+    mark, mk.holdless_mark = mk.holdless_mark, None
+    if mark:
+        await idempotency.clear_in_flight(mark)
+
+
 def _allowance_skip(mk: MarketplaceCall, caller: Caller, meta: CallMeta, call_ref: str | None,
                     allowed: bool) -> str | None:
     """Why a call keeps its own hold, or None for a call the team's allowance may pay for: a
@@ -723,9 +730,11 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     dimension here would be a second place that could disagree about who pays.
 
     `allow_holdless` admits a `holdless_eligible` call from an untagged caller of a team
-    `_holdless_listed`, unless it holds an Idempotency-Key claim (`mark_in_flight`), without a hold: a $0 reserve and its release only queued on the org's
-    balance row. A tagged call keeps its hold,
-    because the tag rows written with it count toward `calls_per_day`.
+    `_holdless_listed` without a hold: a $0 reserve and its release only queued on the org's
+    balance row. A call holding an Idempotency-Key claim (`mark_in_flight`) is first marked in
+    flight in the shared store, the one sign of it a stale claim then reads; unmarked, it keeps
+    its $0 hold. A tagged call keeps its hold, because the tag rows written with it count toward
+    `calls_per_day`.
 
     `allow_allowance` lets an eligible call (`_allowance_skip` is None) of a team on the allowance
     (`allowance_runtime.listed`) reserve from the team's allowance counter instead: no hold, no
@@ -739,11 +748,17 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     The hold is the estimate, or the row's declared worst case when that is higher: a settle that
     reads the provider's figure may exceed the estimate, and calls in flight together all passed
     the balance gate already, so only a hold that covers the worst case bounds them."""
-    if (allow_holdless and not mark_in_flight and mk.holdless_eligible and not meta.tags
-            and _holdless_listed(caller.org_id)):
-        await _holdless_reserve(mk, caller)
+    if (allow_holdless and mk.holdless_eligible and not meta.tags
+            and _holdless_listed(caller.org_id)
+            and (not mark_in_flight or await idempotency.mark_in_flight(call_ref))):
+        mk.holdless_mark = call_ref if mark_in_flight else None
+        try:
+            await _holdless_reserve(mk, caller)
+        except BaseException:
+            await clear_holdless_mark(mk)
+            raise
         return
-    mk.holdless = False
+    mk.holdless, mk.holdless_mark = False, None
     held = max(mk.estimate_micro, mk.worst_case_micro)
     charged = ledger.with_margin(held)
     mk.payer_org_id = caller.org_id

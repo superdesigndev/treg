@@ -81,6 +81,9 @@ class FakeStore:
     async def clear_call_in_flight(self, call_ref):
         self.marks.discard(call_ref)
 
+    async def call_in_flight(self, call_ref):
+        return call_ref in self.marks
+
     async def mark_calls_in_flight(self, call_refs, ttl_ms):
         self.renewed.extend(call_refs)
         self.marks.update(call_refs)
@@ -5833,6 +5836,7 @@ async def test_a_keyed_free_call_retried_after_a_give_back_still_keeps_a_hold(
         return True
 
     monkeypatch.setattr(runtime, "give_back_for_exact_path", gave_back)
+    store.mark_answer = False
     caller = await _caller(org_id)
     mk = _call(org_id, estimate=0)
     mk.cost_type, mk.settlement_basis = "free", {"amount": {"kind": "estimate"}, "fallback_micro": 0}
@@ -5841,3 +5845,99 @@ async def test_a_keyed_free_call_retried_after_a_give_back_still_keeps_a_hold(
             mk, caller, CallMeta(tags={}), "keyed-free-1", allow_holdless=True,
             allow_allowance=True, mark_in_flight=True)
     assert not mk.holdless, "the retry kept the claim's mark_in_flight, so it never went holdless"
+
+
+def _free_call(org_id: int):
+    mk = _call(org_id, estimate=0)
+    mk.cost_type, mk.settlement_basis = "free", {"amount": {"kind": "estimate"}, "fallback_micro": 0}
+    return mk
+
+
+async def _money_rows(call_ref: str) -> list:
+    async with session_maker() as db:
+        return [*(await db.execute(select(LedgerEntry.kind).where(
+            LedgerEntry.call_id == call_ref))).scalars(),
+            *([] if await db.get(Hold, call_ref) is None else ["hold"])]
+
+
+@pytest.mark.parametrize("ends", ["settled", "cancelled"])
+async def test_a_keyed_free_call_is_marked_in_flight_instead_of_a_zero_hold(
+        org_id, store, monkeypatch, ends):
+    """The mark stands in for the $0 hold while the call runs: a stale claim reads it as money
+    in flight, and a claim whose owner finished, with nothing charged, stores 410
+    `idempotency_outcome_unknown`, as it did when the $0 hold was closed."""
+    from treg.application.call import idempotency
+    from treg.models import IdempotentCall
+
+    monkeypatch.setattr(get_settings(), "holdless_free_org_ids", [org_id])
+    caller, mk = await _caller(org_id), _free_call(org_id)
+    await _pending_claim(caller, "free-label", "keyed-free-1")
+    await call_reserve._platform_reserve(
+        mk, caller, CallMeta(tags={}), "keyed-free-1", allow_holdless=True,
+        allow_allowance=True, mark_in_flight=True)
+    assert mk.holdless and mk.allowance_epoch is None and store.marks == {"keyed-free-1"}
+
+    async def stale_read():
+        async with session_maker() as db:
+            row = (await db.execute(select(IdempotentCall).where(
+                IdempotentCall.key == "free-label"))).scalar_one()
+            return await idempotency._resolve_stale_claim(row, caller, db)
+
+    assert await stale_read() is None, "a marked call is still running: 409"
+    if ends == "settled":
+        assert await call_settle._platform_settle(mk, 200, b"{}") == (0, None)
+    else:
+        await call_settle._finish_cancelled_call(None, mk, "keyed-free-1")
+    assert store.marks == set() and mk.holdless_mark is None
+    assert await _money_rows("keyed-free-1") == []
+    replay = await stale_read()
+    assert replay.status_code == 410 and replay.charged_micro == 0
+    assert json.loads(replay.body)["detail"]["error"] == "idempotency_outcome_unknown"
+
+
+async def test_a_keyed_free_call_the_store_will_not_mark_keeps_its_zero_hold(
+        org_id, store, monkeypatch):
+    monkeypatch.setattr(get_settings(), "holdless_free_org_ids", [org_id])
+    store.mark_answer = False
+    caller, mk = await _caller(org_id), _free_call(org_id)
+    await call_reserve._platform_reserve(
+        mk, caller, CallMeta(tags={}), "keyed-free-1", allow_holdless=True,
+        allow_allowance=True, mark_in_flight=True)
+    assert not mk.holdless and mk.holdless_mark is None
+    assert sorted(await _money_rows("keyed-free-1")) == ["hold", "reserve"]
+    await call_settle._platform_settle(mk, 200, b"{}")
+    assert sorted(await _money_rows("keyed-free-1")) == ["reserve", "settle"]
+
+
+async def test_a_keyed_free_call_refused_by_a_limit_clears_its_mark(org_id, store, monkeypatch):
+    from treg.domain.governance import budgets as budget_policy
+
+    monkeypatch.setattr(get_settings(), "holdless_free_org_ids", [org_id])
+    caller, mk = await _caller(org_id), _free_call(org_id)
+
+    async def refuse(*_args, **_kwargs):
+        raise ReservationFailed("platform_daily_cap_reached", status_code=429, detail={})
+
+    monkeypatch.setattr(budget_policy, "_effective_daily_cap", lambda _org: 1)
+    monkeypatch.setattr(call_reserve, "_enforce_platform_daily_cap", refuse)
+    with pytest.raises(ReservationFailed):
+        await call_reserve._platform_reserve(
+            mk, caller, CallMeta(tags={}), "keyed-free-1", allow_holdless=True,
+            allow_allowance=True, mark_in_flight=True)
+    assert store.marks == set() and mk.holdless_mark is None
+    assert await _money_rows("keyed-free-1") == []
+
+
+async def test_a_tagged_keyed_free_call_keeps_its_zero_hold_and_tag_rows(org_id, store, monkeypatch):
+    """A tag budget's `calls_per_day` counts calls from the tag rows a hold writes."""
+    from treg.models import TagSpend
+
+    monkeypatch.setattr(get_settings(), "holdless_free_org_ids", [org_id])
+    caller, mk = await _caller(org_id), _free_call(org_id)
+    await call_reserve._platform_reserve(
+        mk, caller, CallMeta(tags={"customer": "acme"}), "keyed-free-1", allow_holdless=True,
+        allow_allowance=True, mark_in_flight=True)
+    assert not mk.holdless and store.marks == set()
+    async with session_maker() as db:
+        assert (await db.execute(select(TagSpend.dim).where(
+            TagSpend.hold_id == "keyed-free-1"))).scalars().all() == ["customer"]

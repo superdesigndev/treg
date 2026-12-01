@@ -38,6 +38,7 @@ from .idempotency import _release_idempotent_claim
 from . import allowance as allowance_runtime
 from . import cost as call_cost
 from . import keyslots
+from .reserve import clear_holdless_mark
 from .resolve import MarketplaceCall, _openmart_credits, _usd_to_micro
 from .types import GatewayFailed, UpstreamResponse
 
@@ -1077,6 +1078,7 @@ async def _platform_settle(
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",
                 mk.endpoint_id, decision.charged_micro)
+        await clear_holdless_mark(mk)
         if finalized is not None:
             finalized()
         return 0, decision.observed_micro
@@ -1388,6 +1390,8 @@ async def _finish_cancelled_call(
                     ) if possible])
         if mk is not None and mk.metered:
             mk.call_id = None
+            if mk.holdless:
+                await clear_holdless_mark(mk)
         if mk is not None and mk.allowance_epoch is not None:
             # The parent reserved from the allowance, so it has no hold: return the take (or
             # charge it, when the purchase was already sent). An overflow child keeps its hold.
