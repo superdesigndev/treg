@@ -120,9 +120,10 @@ Constraints the hosts impose, which the code cannot explain:
   description. The served page (`routers.web._strip_store_markers`), the installer and every other
   copy keep the parts as written and never show the markers. A part missing or marked twice stops
   the build. The portable (Copilot/Hermes) build keeps its own rules above.
-- The OpenClaw plugin declares the hosted server with `auth: oauth` and OpenClaw's own published
-  client-id metadata document (`clawhub.ai/oauth/clients/openclaw.json`), so it ships no token or
-  secret. OpenClaw reads `openclaw.plugin.json` (`skills: ["./skills"]`); ClawHub picks the
+- The OpenClaw plugin declares the hosted server with `auth: oauth` and no client identity, so
+  OpenClaw registers itself (dynamic client registration) for the Gateway's own callback and the
+  plugin ships no token or secret. ClawHub's shared client document lists only loopback callbacks,
+  so naming it would refuse a remote Gateway. OpenClaw reads `openclaw.plugin.json` (`skills: ["./skills"]`); ClawHub picks the
   bundle-plugin family by `.claude-plugin/plugin.json`, so both exist. A plugin's server signs in
   only from Control UI (`openclaw mcp login` reads the user's own `mcp.servers`), so its
   marketplace build's setup names that path. The SDR Template references the plugin on ClawHub at
