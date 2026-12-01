@@ -485,6 +485,7 @@ endpoints:
       fallback: {value: 10, note: "The curated crawl is limited to ten pages."}
       currency: credit
       unit: page
+      display: {unit: page, value: 1}
       settle: usage
       usage: {path: key_metadata.credits_consumed, unit: credit}
       source: observed

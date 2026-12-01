@@ -3582,7 +3582,7 @@ async def test_a_starved_turn_that_is_over_starts_no_batch_and_no_wait_outlasts_
     async def admit(org_ids, *, max_wait_s, priority=False, **named):
         if not priority:  # the team's own sessions keep its admission from a plain try
             raise runtime.money_admission.AdmissionTimeout("wait_timeout")
-        waits.append(max_wait_s)
+        waits.append((asyncio.get_running_loop().time(), max_wait_s))
         yield
 
     async def a_full_batch_each_time(db, team, **kwargs):
@@ -3592,10 +3592,11 @@ async def test_a_starved_turn_that_is_over_starts_no_batch_and_no_wait_outlasts_
 
     monkeypatch.setattr(allowance_sweep.money_admission, "admit", admit)
     monkeypatch.setattr(allowance, "fold_charges_in_transaction", a_full_batch_each_time)
-    began = time.monotonic()
     await allowance_sweep.fold_queued_once(session_maker)
     assert len(batches) == 2, "the batch begun inside the turn is the last"
-    assert waits[0] <= 0.2 and waits[1] <= 0.2 - (batches[1] - began) + 0.01
+    (first_at, first_s), (second_at, second_s) = waits
+    turn_ends = first_at + first_s
+    assert first_s <= 0.2 and second_at + second_s <= turn_ends + 0.01
 
 
 async def test_a_starved_turn_waiting_for_a_connection_begins_no_transaction_past_its_end(

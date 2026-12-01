@@ -3739,6 +3739,27 @@ UPCELL = OAuthProvider(
 )
 
 
+SURFE = OAuthProvider(
+    service="surfe", display_name="Surfe", auth_kind="key",
+    token_label="API key", token_placeholder="your Surfe API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://app.surfe.com/api-settings",
+    setup_action_label="Get your Surfe API key",
+    setup_steps=("Sign in to Surfe and open API Settings.",
+                 "Create an API key and copy it; each user has one key at a time."),
+    setup_note=(
+        "A mobile number found is charged; a lookup with no number and the credit check are free."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find a person's mobile number from LinkedIn, or their name and company.",
+    base_url="https://api.surfe.com",
+    docs_url="https://developers.surfe.com/",
+    # Free: 200 with the credit balances for a good key; 401 for a bad one.
+    probe_path="/v1/credits",
+)
+
+
 MILLIONPHONES = OAuthProvider(
     service="millionphones", display_name="MillionPhones", auth_kind="key",
     token_label="API key", token_placeholder="mp_live_...",
@@ -4686,7 +4707,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,

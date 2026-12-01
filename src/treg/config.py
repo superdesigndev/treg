@@ -669,6 +669,7 @@ class Settings(BaseSettings):
     platform_key_hlrlookup: str = ""         # JSON body api_key; prepaid lookup credits, 1 per mobile lookup
     platform_key_hlrlookup_secret: str = ""  # JSON body api_secret paired with it — BOTH must be set
     platform_key_descovo: str = ""  # Bearer key; monthly plan credits, free balance on /v1/credits
+    platform_key_surfe: str = ""  # Bearer key; free balance on GET /v1/credits (totalMobile)
     platform_key_upcell: str = ""  # raw Authorization header; free balance on /v1/enrich/usageStats
     platform_key_millionphones: str = ""  # x-api-key header; plan credits, free balance on /v1/credits
     platform_key_forager: str = ""          # X-API-KEY header; monthly plan credits, free balance on /api/users/current/
@@ -1243,6 +1244,10 @@ class Settings(BaseSettings):
     # provider's OAuth app). Self-hosting? Set TREG_PUBLIC_URL to your deployment's URL.
     public_url: str = "https://treg.to"
     public_host_aliases: tuple[str, ...] = ()
+    # A second port the server also listens on. Set, the super-admin routes (`/admin/...`) answer
+    # only on connections accepted there, so a deployment that never publishes it keeps them off
+    # the internet. Unset, they answer on the one port.
+    admin_port: int | None = Field(default=None, ge=1, le=65535)
 
     @field_validator("public_host_aliases")
     @classmethod

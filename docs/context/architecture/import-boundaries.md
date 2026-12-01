@@ -86,7 +86,8 @@ domain edges. This fragment records only what the contracts and tests cannot say
 - The catalog contract forbids `treg.oauth_providers` because that module imports
   `domain.connections`, and the indirect-import allowance would otherwise let the catalog reach a
   sibling domain unseen. Provider display names arrive through
-  `bootstrap.configure_provider_labels` instead.
+  `bootstrap.configure_provider_labels` instead, and the pricer a price table is quoted with
+  (the call runtime's, which reads `domain.money`) through `bootstrap.configure_table_price`.
 - `treg.domain.plugins` holds a provider's pure functions that catalog rows name
   ([catalog-schema](catalog-schema.md)). Replay runs them, so its contract forbids every I/O path:
   models, infra, config and the network, database and storage clients. The catalog domain calls

@@ -3810,7 +3810,7 @@ def _fill_headline(text: str) -> str:
     `{BASE}` comes from settings: the front-door files quote the catalog's size and a typed number
     was always stale (see `catalog_store.headline_counts`)."""
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", str(providers))
+    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", providers)
 
 
 def _strip_hosted(text: str) -> str:

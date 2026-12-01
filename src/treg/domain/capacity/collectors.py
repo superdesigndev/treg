@@ -894,6 +894,16 @@ async def _descovo(c, key):
     return {"value": credits, "unit": "credits", "note": f"resets {data.get('resetsOn') or '?'}"}
 
 
+async def _surfe(c, key):
+    # Free. Mobile, email and search credits are separate pools; the phone finder spends mobile.
+    d = await _get(c, "https://api.surfe.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
+    raw = d.get("totalMobile") if isinstance(d, dict) else None
+    credits = _finite(raw)
+    if credits is None:
+        raise ValueError("Surfe returned no mobile credit balance")
+    return {"value": credits, "unit": "credits", "note": "mobile credits"}
+
+
 async def _upcell(c, key):
     # Free: POST /v1/enrich/usageStats never charges. creditBalance is a decimal string, and it
     # moves some time after a call, not with it.
@@ -1226,6 +1236,7 @@ BALANCE_ROUTES = {
     "millionphones": _millionphones,
     "descovo": _descovo,
     "upcell": _upcell,
+    "surfe": _surfe,
     "dataforseo": _dataforseo,
     "tikhub": _tikhub,
     "tinyfish": _tinyfish,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import re
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request
@@ -421,6 +422,19 @@ async def require_member(
     await db.commit()
     managed_keys.touch(api_key)
     return Caller(membership=membership, user=user, org=org, api_key=api_key)
+
+
+_STAFF_ACTOR = re.compile(r"[^@\s]{1,64}@[^@\s]{1,120}|[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def staff_actor(principal: str, named: str | None) -> str:
+    """Who acted: a superadmin's own address, or the person or machine the operator console names.
+    Only the env admin token may name someone; a named superadmin is always themselves."""
+    if principal == "env-admin":
+        if named and _STAFF_ACTOR.fullmatch(named):
+            return f"admin:{named}"
+        return "admin"
+    return principal
 
 
 async def require_superadmin(

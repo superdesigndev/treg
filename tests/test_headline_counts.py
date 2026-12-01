@@ -8,6 +8,6 @@ def test_headline_counts_round_down_and_skip_routed():
         cat.by_id[f"p{i % 69}.e{i}"] = {"id": f"p{i % 69}.e{i}", "provider": f"p{i % 69}"}
     for i in range(75):
         cat.by_id[f"treg.r{i}"] = {"id": f"treg.r{i}", "provider": "treg", "kind": "routed"}
-    assert catalog_store.headline_counts(cat) == ("3,200+", 69)
+    assert catalog_store.headline_counts(cat) == ("3,200+", "60+")
 
 
