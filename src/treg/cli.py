@@ -455,8 +455,8 @@ def _show_call_guidance(resp: httpx.Response) -> None:
         print("treg: the provider returned no match.", file=sys.stderr)
     if routed := headers.get("X-Treg-Routed-Tool"):
         if empty:
-            line = (f"check `treg catalog get {routed}` for its inputs, then call {routed} "
-                    "to try other providers automatically.")
+            line = (f"if other providers are acceptable, check `treg catalog get {routed}` for its "
+                    f"inputs, then call {routed} to try other providers automatically.")
         elif resp.status_code >= 400:
             reason = "rate-limited" if resp.status_code == 429 else "unavailable"
             line = (f"the provider is {reason}. Check `treg catalog get {routed}` for its inputs, "

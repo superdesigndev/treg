@@ -229,7 +229,7 @@ func (p *Printer) callGuidance(r *api.Response) {
 	if routed := r.Header.Get("X-Treg-Routed-Tool"); routed != "" {
 		switch {
 		case empty:
-			fmt.Fprintf(p.Err, "treg: check `treg catalog get %s` for its inputs, then call %s to try other providers automatically.\n", routed, routed)
+			fmt.Fprintf(p.Err, "treg: if other providers are acceptable, check `treg catalog get %s` for its inputs, then call %s to try other providers automatically.\n", routed, routed)
 		case r.Status == 429:
 			fmt.Fprintf(p.Err, "treg: the provider is rate-limited. Check `treg catalog get %s` for its inputs, then call %s for automatic fallback.\n", routed, routed)
 		case r.Status >= 400:

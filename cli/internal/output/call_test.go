@@ -19,7 +19,7 @@ func TestCallResultGuidance(t *testing.T) {
 		wantLine string
 	}{
 		{"success", 200, false, true, "prefer it unless you need options only this provider has."},
-		{"paid empty", 200, true, true, "treg catalog get " + route},
+		{"paid empty", 200, true, true, "if other providers are acceptable, check `treg catalog get " + route},
 		{"declared miss", 404, true, true, "to try other providers automatically."},
 		{"empty without route", 200, true, false, "the provider returned no match."},
 		{"provider limited", 429, false, true, "the provider is rate-limited."},
