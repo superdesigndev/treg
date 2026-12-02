@@ -125,3 +125,105 @@ async def test_people_data_is_never_in_a_public_view(clients: AsyncClient, monke
     assert any("demo.email" in text for text in served[:7])
     for text in served:
         assert "people_data" not in text
+
+
+from scripts import catalog_validate as validator  # noqa: E402
+
+FREE = "    cost: {type: free, value: 0, currency: USD, unit: call}\n"
+
+
+@pytest.mark.parametrize("name", ["email", "work_email", "emailAddress", "phone_number", "mobile",
+                                  "linkedin_url", "linkedinURL", "linkedinID", "e-mail", "Phone"])
+def test_each_spelling_of_a_personal_input_name_is_flagged(name):
+    for place in ("queryParams", "pathParams", "body"):
+        ep = {"id": "demo.x", "input": {place: {name: {"type": "string"}}}}
+        assert validator.people_data_errors(ep, decided=False) == [
+            f"demo.x: takes {name}; set people_data: true or false on the row or its capability"]
+        assert validator.people_data_errors(ep, decided=True) == []
+
+
+@pytest.mark.parametrize("name", ["query", "profile_url", "company", "name", "id"])
+def test_other_input_names_are_not_flagged(name):
+    ep = {"id": "demo.x", "input": {"queryParams": {name: {"type": "string"}}}}
+    assert validator.people_data_errors(ep, decided=False) == []
+
+
+def test_a_nested_name_is_not_flagged_a_documented_limit():
+    ep = {"id": "demo.x", "input": {"body": {"person": {"type": "object", "properties": {
+        "email": {"type": "string"}}}}}}
+    assert validator.people_data_errors(ep, decided=False) == []
+
+
+def _catalog(tmp_path, monkeypatch, rows: str, taxonomy_extra: str = "", header: str = "", holds=None):
+    (tmp_path / "capabilities.yaml").write_text(
+        "platforms: {people: People}\n"
+        "capabilities: {people.email.find: Find an email, people.plain: Plain}\n" + taxonomy_extra)
+    (tmp_path / "fx.yaml").write_text("credit_rates_usd: {}\n")
+    (tmp_path / "tikhub.yaml").write_text(
+        "provider: tikhub\nsource: {docs: https://example.com/docs}\n" + header + "endpoints:\n" + rows)
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    monkeypatch.setattr(validator, "PEOPLE_DATA_HOLDS", holds or {})
+
+
+def _vrow(name: str, capability: str, extra: str = "", param: str = "email") -> str:
+    return (f"  - id: tikhub.{name}\n    capability: {capability}\n    platform: people\n    method: GET\n"
+            f"    path: /{name}\n    summary: Row {name}\n    added: '2026-12-01'\n{extra}"
+            f"    input: {{queryParams: {{{param}: {{type: string, required: true}}}}}}\n{FREE}")
+
+
+def test_the_validator_asks_an_undecided_row_to_decide(tmp_path, monkeypatch, capsys):
+    _catalog(tmp_path, monkeypatch, _vrow("a", "people.plain"))
+    assert validator.main(["tikhub"]) != 0
+    assert ("tikhub.a: takes email; set people_data: true or false on the row or its capability"
+            in capsys.readouterr().out)
+
+
+@pytest.mark.parametrize("decide", ["row", "capability", "provider_default", "proposed"])
+def test_a_decision_anywhere_satisfies_the_validator(tmp_path, monkeypatch, capsys, decide):
+    extra, taxonomy, header, cap = "", "", "", "people.plain"
+    if decide == "row":
+        extra = "    people_data: false\n"
+    elif decide == "capability":
+        taxonomy, cap = "capability_people_data: {people.plain: true}\n", "people.plain"
+    elif decide == "provider_default":
+        header = "defaults: {people_data: true}\n"
+    else:
+        header = ("proposed_capabilities: {people.new.job: A new job}\n"
+                  "proposed_people_data: {people.new.job: true}\n")
+        cap = "people.new.job"
+    _catalog(tmp_path, monkeypatch, _vrow("a", cap, extra), taxonomy, header)
+    assert validator.main(["tikhub"]) == 0, capsys.readouterr().out
+
+
+def test_a_retired_row_is_judged_like_any_other(tmp_path, monkeypatch, capsys):
+    _catalog(tmp_path, monkeypatch, _vrow("old", "people.plain", "    status: retired\n"))
+    assert validator.main(["tikhub"]) != 0
+    assert "tikhub.old: takes email" in capsys.readouterr().out
+
+
+def test_a_listed_row_is_held_and_a_decided_or_gone_one_fails_the_list(tmp_path, monkeypatch, capsys):
+    _catalog(tmp_path, monkeypatch, _vrow("a", "people.plain"), holds={"tikhub.a": "x"})
+    assert validator.main(["tikhub"]) == 0, capsys.readouterr().out
+    assert validator.stale_people_data_holds({"tikhub.a": "x", "tikhub.gone": "x"}, flagged={"tikhub.a"}) == [
+        "people_data_holds.yaml: tikhub.gone is decided, has no such input or is gone; remove it"]
+
+
+def test_a_proposed_people_capability_must_say_people_data(tmp_path, monkeypatch, capsys):
+    _catalog(tmp_path, monkeypatch, _vrow("a", "people.new.job", "    people_data: false\n"),
+             header="proposed_capabilities: {people.new.job: A new job, video-gen.x: Other}\n")
+    assert validator.main(["tikhub"]) != 0
+    out = capsys.readouterr().out
+    assert "proposed_capabilities people.new.job: set people_data on it" in out
+    assert "video-gen.x" not in out
+
+
+def test_the_shipped_hold_list_names_only_rows_the_catalog_has():
+    ids = set(cs.load().by_id)
+    assert set(validator.PEOPLE_DATA_HOLDS) <= ids
+
+
+def test_a_retired_row_resolves_people_data_too(tmp_path):
+    row = _row("old", "people.email.find", LEGACY, "    status: retired\n")
+    cat = _load(tmp_path, row)
+    assert "demo.old" not in {e["id"] for e in cat.endpoints}
+    assert (cat.by_id["demo.old"]["people_data"], cat.by_id["demo.old"]["people_data_set"]) == (True, True)

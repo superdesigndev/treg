@@ -609,7 +609,7 @@ def _parse(directory: Path) -> Catalog:
             if not ep["status"]:
                 endpoints.append(ep)
 
-    for ep in endpoints:
+    for ep in by_id.values():  # retired rows too: they stay addressable by id
         _resolve_people_data(ep, capability_people_data)
     for ep in endpoints:  # a platform seen only in provider files still deserves a label
         platforms.setdefault(ep["platform"], {"label": ep["platform"], "category": "Other"})

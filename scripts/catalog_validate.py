@@ -1507,6 +1507,46 @@ def _description_key(description: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", str(description or "").lower()).split())
 
 
+PEOPLE_DATA_HOLDS_FILE = ROOT / "src" / "treg" / "domain" / "catalog" / "schema" / "people_data_holds.yaml"
+PEOPLE_INPUT_WORDS = ("email", "phone", "mobile", "linkedin")
+
+
+def load_people_data_holds(section: str) -> dict[str, str]:
+    doc = schema.read_yaml(PEOPLE_DATA_HOLDS_FILE) or {}
+    return {str(k): str(v) for k, v in (doc.get(section) or {}).items()}
+
+
+PEOPLE_DATA_HOLDS = load_people_data_holds("rows")
+PEOPLE_DATA_PROPOSED_HOLDS = load_people_data_holds("proposed_capabilities")
+
+
+def _people_input_names(input_schema: object) -> list[str]:
+    """Top-level input names that look like a person's contact or profile; nested names are not read."""
+    if not isinstance(input_schema, dict):
+        return []
+    names: list[str] = []
+    for location in ("queryParams", "pathParams", "body"):
+        specs = input_schema.get(location)
+        if location == "body" and isinstance(specs, dict) and isinstance(specs.get("properties"), dict):
+            specs = specs["properties"]
+        for name in specs if isinstance(specs, dict) else ():
+            if any(w in str(name).lower().replace("-", "").replace("_", "") for w in PEOPLE_INPUT_WORDS):
+                names.append(str(name))
+    return names
+
+
+def people_data_errors(ep: dict, decided: bool) -> list[str]:
+    if decided:
+        return []
+    return [f"{ep.get('id')}: takes {name}; set people_data: true or false on the row or its capability"
+            for name in _people_input_names(ep.get("input"))[:1]]
+
+
+def stale_people_data_holds(holds: dict[str, str], flagged: set[str], what: str = "row") -> list[str]:
+    reason = "is decided, has no such input or is gone" if what == "row" else "is decided or gone"
+    return [f"people_data_holds.yaml: {eid} {reason}; remove it" for eid in sorted(set(holds) - flagged)]
+
+
 def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, dict]],
                                 errors: list[str], warnings: list[str]) -> None:
     """Keep `proposed_capabilities` a staging area, not a second taxonomy.
@@ -1769,6 +1809,16 @@ def main(argv: list[str]) -> int:
                 endpoint_index[endpoint_id] = {**schema.merge(ep, defaults.get(doc.provider)),
                                                "provider": doc.provider}
     check_proposed_capabilities(taxonomy, docs, errors, warnings)
+    people_decided = dict(tax.get("capability_people_data") or {})
+    people_flagged: set[str] = set()
+    proposed_flagged: set[str] = set()
+    for _, doc_raw in docs:
+        people_decided.update(doc_raw.get("proposed_people_data") or {})
+        for cap in doc_raw.get("proposed_capabilities") or {}:
+            if str(cap).split(".")[0] == "people" and cap not in (doc_raw.get("proposed_people_data") or {}):
+                proposed_flagged.add(str(cap))
+                if cap not in PEOPLE_DATA_PROPOSED_HOLDS:
+                    fail(errors, f"proposed_capabilities {cap}", "set people_data on it in proposed_people_data")
     adapter_rows = ((schema.read_yaml(CATALOG / "adapters.yaml") or {}).get("adapters") or {}
                     if (CATALOG / "adapters.yaml").is_file() else {})
     files = [p for p in all_files if p in parsed]
@@ -1824,6 +1874,11 @@ def main(argv: list[str]) -> int:
                 fail(errors, name, str(exc))
                 continue
             uses.append(violations.Use(str(eid), str(service), ep))
+            for line in people_data_errors(
+                    ep, decided=ep.get("people_data") is not None or ep.get("capability") in people_decided):
+                people_flagged.add(str(eid))
+                if str(eid) not in PEOPLE_DATA_HOLDS:
+                    errors.append(line)
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
             if not legacy:
@@ -2027,6 +2082,8 @@ def main(argv: list[str]) -> int:
         fail(errors, eid, "in UNDECLARED_RESERVE but not in the catalog")
     if not only:
         errors += violations.audit(uses, docs, hits)
+        errors += stale_people_data_holds(PEOPLE_DATA_HOLDS, people_flagged)
+        errors += stale_people_data_holds(PEOPLE_DATA_PROPOSED_HOLDS, proposed_flagged, "capability")
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)
 

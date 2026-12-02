@@ -226,6 +226,13 @@ which sits in `capability_people_data:` of `capabilities.yaml` (a provider file 
 `proposed_people_data:`). Every loaded row carries `people_data` (false when nobody decided) and
 `people_data_set` (whether anyone did). Neither key is served by any public view.
 
+The validator fails a row (retired ones too) that takes a top-level `email`, `phone`,
+`mobile` or `linkedin` input (name lowercased, `-` and `_` removed; nested names are not read)
+when neither it nor its capability decided, and a proposed `people.*` capability with no
+`proposed_people_data`. `schema/people_data_holds.yaml` temporarily lists the ones undecided
+today; it only shrinks (the validator fails a listed entry that is decided or gone, and
+`scripts/catalog_shrink_only.py` fails an added one).
+
 ## A row whose answers quote the credential
 
 `echoes_credential: true` is a provider fact on the endpoint row (`RowBase`, both spellings): the
