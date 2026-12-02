@@ -16,9 +16,8 @@ without one — a guessed price is worse than an honest gap, because a gap refus
 a guess spends real money (docs/context/architecture/catalog.md, Cost).
 
 The three confidence levels it assigns, and what earns them:
-  verified   — the price came from the provider's OWN live rate card (TikHub's
-               get_all_endpoints_info, DataForSEO's /appendix/user_data) or was observed being
-               billed on a real call. Re-checkable without trusting a docs page.
+  verified   — the price came from the provider's OWN live rate card (DataForSEO's
+               /appendix/user_data) or was observed being billed on a real call. Re-checkable without trusting a docs page.
   documented — transcribed from the provider's docs or pricing page during the 2026-07-28 sweep.
   inferred   — the recorded figure is a floor or the top of a published range (base-fee-plus-per-row
                endpoints, "1-9 credits", "$0.50-$5.00 per 1,000"), so it is not the whole charge.
@@ -50,34 +49,10 @@ CANONICAL_FREE = {"type": "free", "value": 0, "currency": "USD", "unit": "call"}
 # charge covers for each cost type, so `cost_view` can divide by `per` and a reader knows whether
 # "0.0015" is per call or per row.
 PROVIDERS: dict[str, dict] = {
-    # Prices from the provider's own machine-readable rate card → verified.
-    "tikhub": {
-        "source": "rate_card_api", "confidence": "verified",
-        "url": "https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info",
-        "units": {"*": "call"},
-    },
-    "dataforseo": {
-        "source": "rate_card_api", "confidence": "verified",
-        "url": "https://api.dataforseo.com/v3/appendix/user_data",
-        "units": {"*": "call", "per_result": "page"},
-    },
-    # Credit counts come from `credits_charged` in the provider's own OpenAPI response examples —
-    # first-party, machine-readable and re-fetchable, so the COUNT is verified. (What is merely
-    # inferred is the credits→USD rate, and that lives in fx.yaml with its own basis.)
-    "scrapecreators": {"source": "rate_card_api", "confidence": "verified",
-                       "url": "https://docs.scrapecreators.com/openapi.json", "units": {"*": "call"}},
     # Prices transcribed from docs / pricing pages → documented.
-    # Just One API's figures are a hand-exported snapshot of the logged-in dashboard's pricing page
-    # (operator-supplied justoneapi_prices.json) — first-party, but a local file nothing can re-check.
-    "justoneapi": {"source": "rate_card_api", "confidence": "documented",
-                   "url": "https://www.justoneapi.com/", "units": {"*": "call"}},
-    "brightdata": {"source": "docs", "confidence": "documented",
-                   "url": "https://brightdata.com/pricing", "units": {"*": "record"}},
     "diffbot": {"source": "docs", "confidence": "documented",
                 "url": "https://www.diffbot.com/pricing/",
                 "units": {"*": "page", "per_result": "record"}},
-    "apify": {"source": "docs", "confidence": "documented",
-              "url": "https://apify.com/pricing", "units": {"*": "ad"}},
     "akta": {"source": "docs", "confidence": "documented",
              "url": "https://docs.akta.pro/getting-started/pricing", "units": {"*": "call"}},
     "apollo": {"source": "docs", "confidence": "documented",
@@ -86,12 +61,8 @@ PROVIDERS: dict[str, dict] = {
                    "url": "https://coresignal.com/pricing/", "units": {"*": "record"}},
     "crunchbase": {"source": "docs", "confidence": "documented",
                    "url": "https://data.crunchbase.com/docs/using-the-api", "units": {"*": "call"}},
-    "hunter": {"source": "docs", "confidence": "documented",
-               "url": "https://hunter.io/pricing", "units": {"*": "call", "per_result": "record"}},
     "leadmagic": {"source": "docs", "confidence": "documented",
                   "url": "https://leadmagic.io/pricing", "units": {"*": "call", "per_result": "record"}},
-    "lusha": {"source": "docs", "confidence": "documented",
-              "url": "https://www.lusha.com/pricing/", "units": {"*": "call", "per_result": "result"}},
     "moz": {"source": "docs", "confidence": "documented",
             "url": "https://moz.com/api/pricing", "units": {"*": "quota_row"}},
     "pdl": {"source": "docs", "confidence": "documented",
@@ -105,12 +76,8 @@ PROVIDERS: dict[str, dict] = {
     # Providers whose prices live in prose only; see PRICES below.
     "majestic": {"source": "docs", "confidence": "documented",
                  "url": "https://majestic.com/plans-pricing", "units": {"*": "call"}},
-    "semrush": {"source": "docs", "confidence": "documented",
-                "url": "https://www.semrush.com/api-documentation/", "units": {"*": "call"}},
     "seranking": {"source": "docs", "confidence": "documented",
                   "url": "https://seranking.com/pricing.html", "units": {"*": "call"}},
-    "serpstat": {"source": "docs", "confidence": "documented",
-                 "url": "https://serpstat.com/pay/", "units": {"*": "call"}},
     "spyfu": {"source": "docs", "confidence": "documented",
               "url": "https://www.spyfu.com/api", "units": {"*": "row"}},
 }
@@ -132,21 +99,7 @@ def _cr(value, unit, per=1, **extra):
     return {"value": value, "currency": "credit", "unit": unit, "per": per, **extra}
 
 
-# Semrush: "N API units per LINE returned" / "per REQUEST" — units are pre-purchased in packages,
-# so the unit price in dollars is unpublished and stays null in fx.yaml.
 PRICES: dict[str, dict] = {
-    "semrush.google.domain.ranked_keywords": _u(10, "api_unit"),
-    "semrush.google.domain.paid_keywords": _u(20, "api_unit"),
-    "semrush.google.domain.competitors": _u(40, "api_unit"),
-    "semrush.google.keywords.volume": _u(10, "api_unit"),
-    "semrush.google.keywords.ideas": _u(40, "api_unit"),
-    "semrush.google.serp.organic": _u(10, "api_unit"),
-    "semrush.web.backlinks.summary": _u(40, "api_unit"),
-    "semrush.web.backlinks.list": _u(40, "api_unit"),
-    "semrush.web.linking_domains.list": _u(40, "api_unit"),
-    "semrush.web.anchors.list": _u(40, "api_unit"),
-    "semrush.web.backlinks.competitors": _u(40, "api_unit"),
-
     # Majestic: three independent meters. A list command charges a flat ANALYSIS fee plus 1
     # RETRIEVAL unit per row; the schema records one price, so it records the dominant flat fee and
     # the note keeps the per-row half. `confidence: inferred` says exactly that: the figure is a
@@ -171,19 +124,6 @@ PRICES: dict[str, dict] = {
     "seranking.web.anchors.list": _cr(1, "row"),
     "seranking.web.url.metrics": _cr(10, "target"),
 
-    # Serpstat: API credits come with the plan at no published per-credit price → rate null.
-    "serpstat.google.domain.overview": _cr(5, "domain"),
-    "serpstat.google.domain.ranked_keywords": _cr(1, "keyword"),
-    "serpstat.google.domain.competitors": _cr(1, "result"),
-    "serpstat.google.keywords.volume": _cr(1, "keyword"),
-    "serpstat.google.keywords.ideas": _cr(1, "keyword"),
-    "serpstat.google.serp.organic": _cr(1, "row"),
-    "serpstat.web.backlinks.summary": _cr(5, "call"),
-    "serpstat.web.backlinks.list": _cr(1, "row"),
-    "serpstat.web.linking_domains.list": _cr(1, "domain"),
-    "serpstat.web.anchors.list": _cr(1, "row"),
-    "serpstat.web.site.top_pages": _cr(1, "page"),
-
     # SpyFu prices in dollars per 1,000 rows (a CPM), which is exactly what `per` is for. Two
     # endpoints sit on a published RANGE rather than a figure; the top of the range is recorded (an
     # over-estimate is safe, an under-estimate spends money we did not reserve) and marked inferred.
@@ -196,7 +136,7 @@ PRICES: dict[str, dict] = {
     "spyfu.google.domain.competitors": {"value": 0.20, "currency": "USD", "per": 1000, "unit": "row"},
     "spyfu.google.domain.ppc_competitors": {"value": 0.20, "currency": "USD", "per": 1000, "unit": "row"},
 
-    # Moz meters a ROW QUOTA, not money: `quota_rows` is the provider's own meter, so it stops
+    # Moz meters a ROW QUOTA, not money: `quota_row` is the provider's own meter, so it stops
     # pretending to be dollars.
     "moz.web.url.metrics": _u(1, "quota_row"),
     "moz.web.backlinks.summary": _u(2, "quota_row"),
@@ -213,13 +153,10 @@ PRICES: dict[str, dict] = {
     # `per` > 1 only makes sense against a `type` that counts the same thing: these four billed
     # "per N returned items" while claiming `per_success` (per successful CALL), which would have
     # priced a 50-review response as one charge. The quantity and the trigger have to agree.
-    "hunter.companies.emails": {"per": 10, "unit": "record"},        # 1 credit per 10 emails
     "akta.companies.reviews": {"type": "per_result", "per": 50, "unit": "review"},  # 1.5cr / 50
     "akta.x.product-reviews": {"type": "per_result", "per": 50, "unit": "review"},
     "akta.x.jobs": {"type": "per_result", "per": 10, "unit": "item"},      # 4 credits per 10 listings
     "akta.x.social-posts": {"type": "per_result", "per": 10, "unit": "item"},  # 1 credit per 10 posts
-    "lusha.people.search": {"per": 25, "unit": "result"},            # 1 credit per up to 25 results
-    "lusha.companies.search": {"per": 25, "unit": "result"},
     "leadmagic.x.employee-finder": {"per": 1, "unit": "employee"},
     # 1 credit per 10,000 characters of input
     "diffbot.x.nl-process": _cr(1, "character", per=10000),
@@ -237,8 +174,6 @@ PRICES: dict[str, dict] = {
     "coresignal.people.enrich": {"confidence": "inferred"},
     "diffbot.companies.enrich": {"confidence": "inferred"},          # 25, or 100 with refresh=true
     "diffbot.people.enrich": {"confidence": "inferred"},
-    "apify.meta-ads.library.search": {"confidence": "inferred"},     # "~$5.00 … $3.40-$5.80 by tier"
-    "apify.tiktok-ads.library.search": {"confidence": "inferred"},
     # No figure at all: the note itself calls the number unconfirmed, or the provider publishes
     # none. `value: null` + `confidence: unknown` is the honest pair, and
     # it is what refuses the endpoint a platform key.

@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import hmac
+import re
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request
-from sqlalchemy import update
+from sqlalchemy import exists, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import crypto
 from ...config import get_settings
-from ...infra.db import get_admin_session, get_session
-from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Membership, Org, User
+from ...infra.db import get_session
+from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Ephemeral, Membership, Org, User
 from . import api_keys as managed_keys
 from . import session as sess
 
@@ -109,17 +110,37 @@ async def _user_from_session(cookie: str, db: AsyncSession) -> User | None:
     claims = sess.read_session_claims(cookie)
     if claims is None:
         return None
-    user = await db.get(User, claims["uid"])
+    jti = claims.get("jti")
+    if jti:
+        signed_out = exists().where(Ephemeral.ns == sess.REVOKED_SESSION_NS, Ephemeral.k == jti)
+        row = (await db.execute(select(User, signed_out).where(User.id == claims["uid"]))).first()
+        if row is None or row[1]:
+            return None
+        user = row[0]
+    else:
+        user = await db.get(User, claims["uid"])
     if user is None or user.suspended or claims["tv"] != user.token_version:  # revoked = tv mismatch
         return None
     _refuse_sandbox_visitor(user)
     return user
 
 
-async def _resolve_org(ref: str, db: AsyncSession) -> Org | None:
+async def _resolve_org(ref: str, db: AsyncSession, seen: dict[str, Org | None] | None = None) -> Org | None:
     """Resolve an X-Treg-Org header (a slug, or a numeric id) to an Org. Slug wins first: an
     all-digit slug is producible (`_slugify("2024") == "2024"`), so an id-first lookup would
-    reinterpret a member's own slug as a primary key and lock them out of their org."""
+    reinterpret a member's own slug as a primary key and lock them out of their org.
+
+    `seen` remembers what this request already resolved, so a ref named twice (the header and
+    the token's signed team) reads the team row once."""
+    if seen is not None and ref in seen:
+        return seen[ref]
+    org = await _lookup_org(ref, db)
+    if seen is not None:
+        seen[ref] = org
+    return org
+
+
+async def _lookup_org(ref: str, db: AsyncSession) -> Org | None:
     if not ref:
         return None
     by_slug = (await db.execute(select(Org).where(Org.slug == ref))).scalar_one_or_none()
@@ -214,6 +235,26 @@ async def require_identity(
     raise HTTPException(status_code=401, detail="not authenticated")
 
 
+async def require_person(
+    request: Request,
+    x_treg_token: str = Header(default=""),
+    x_treg_org: str = Header(default=""),
+    treg_session: str = Cookie(default=""),
+    db: AsyncSession = Depends(get_session),
+) -> User:
+    """The caller as a person, for acts on the account rather than inside one team: joining a team
+    or minting a Default key for another team. An identity token or a browser session qualifies; a
+    key that resolves to one membership (an Additional, agent or legacy team key) names a team, not a
+    person, so it is refused here even though `require_identity` accepts it."""
+    if x_treg_token:
+        membership, _ = await _membership_and_key_by_token(x_treg_token, db)
+        if membership is not None:
+            raise HTTPException(status_code=403, detail=(
+                "this key belongs to one team and cannot act for your account — sign in with "
+                "`treg login` or the dashboard"))
+    return await require_identity(request, x_treg_token, x_treg_org, treg_session, db)
+
+
 def _sso_scope_allows(request: Request, org_id: int) -> bool:
     path = request.url.path.split("/")
     scoped_team_path = len(path) > 2 and path[1] == "orgs" and path[2] == str(org_id)
@@ -293,12 +334,13 @@ async def require_member(
         if (identity_claims or {}).get("scope") == sess.BOOTSTRAP_SCOPE:
             raise NoTeam(status_code=403, detail=TEAM_SETUP_PENDING)
         claimed_org = (identity_claims or {}).get("org", "")
+        resolved: dict[str, Org | None] = {}
         # New Default keys are explicitly team-scoped, so their signed team is authoritative.
         # Older unmarked identity tokens retain the header-first behavior during migration.
         if (identity_claims or {}).get("scope") == sess.TEAM_SCOPE:
             if x_treg_org:
-                requested = await _resolve_org(x_treg_org, db)
-                claimed = await _resolve_org(claimed_org, db)
+                requested = await _resolve_org(x_treg_org, db, resolved)
+                claimed = await _resolve_org(claimed_org, db, resolved)
                 if requested is None or claimed is None or requested.id != claimed.id:
                     raise HTTPException(status_code=403, detail=(
                         "this key belongs to another team — use this team's Default key; "
@@ -307,7 +349,7 @@ async def require_member(
             org_ref = claimed_org
         else:
             org_ref = x_treg_org or claimed_org
-        org = await _resolve_org(org_ref, db)
+        org = await _resolve_org(org_ref, db, resolved)
         if org is None:
             # A team-pinned Default token whose team was deleted is no longer a valid credential.
             # Keep the ordinary 400 for callers that simply omitted or mistyped their team header.
@@ -382,37 +424,25 @@ async def require_member(
     return Caller(membership=membership, user=user, org=org, api_key=api_key)
 
 
-async def require_superadmin(
-    x_treg_token: str = Header(default=""),
-    treg_session: str = Cookie(default=""),
-    db: AsyncSession = Depends(get_admin_session),
-) -> str:
-    """Cross-tenant gate for /admin/*. Authorized by the env admin token, a token whose user is
-    is_superadmin, OR a session whose user is is_superadmin. Returns a principal (for audit).
+_STAFF_ACTOR = re.compile(r"[^@\s]{1,64}@[^@\s]{1,120}|[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
-    On the admin primary pool, shared with primary handlers. Successful authorization releases
-    its transaction before an opted-in report opens a read session. A gate on `get_session`
-    would put admin traffic back on the API pool through the back door."""
-    admin = get_settings().admin_token
-    if x_treg_token and admin and hmac.compare_digest(x_treg_token, admin):
-        await db.commit()
-        return "env-admin"
-    user: User | None = None
-    if x_treg_token:
-        if (sess.read_identity_claims(x_treg_token) or {}).get("sso_org_id") is not None:
-            raise HTTPException(status_code=403, detail="sign in normally for platform administration")
-        m, _ = await _membership_and_key_by_token(x_treg_token, db)
-        user = await db.get(User, m.user_id) if m else await _user_from_identity_token(x_treg_token, db)
-    else:
-        if (sess.read_session_claims(treg_session) or {}).get("sso_org_id") is not None:
-            raise HTTPException(status_code=403, detail="sign in normally for platform administration")
-        user = await _user_from_session(treg_session, db)
-    if user is not None and user.is_superadmin and not user.suspended:
-        await db.commit()
-        return user.email
-    if not x_treg_token and not treg_session:  # nothing presented → not authenticated
+
+def staff_actor(named: str | None) -> str:
+    """Who acted, as the operator console names them: a person's email or a machine's name."""
+    if named and _STAFF_ACTOR.fullmatch(named):
+        return f"admin:{named}"
+    return "admin"
+
+
+async def require_superadmin(x_treg_token: str = Header(default="")) -> str:
+    """Cross-tenant gate for /admin/*: the env admin token, held by the operator's own console, and
+    nothing else. Returns the principal recorded for audit."""
+    if not x_treg_token:
         raise HTTPException(status_code=401, detail="not authenticated")
-    raise HTTPException(status_code=403, detail="super-admin required")
+    admin = get_settings().admin_token
+    if not (admin and hmac.compare_digest(x_treg_token, admin)):
+        raise HTTPException(status_code=403, detail="super-admin required")
+    return "env-admin"
 
 
 def _role_at_least(role: str, minimum: str) -> bool:
@@ -449,7 +479,10 @@ PUBLIC_DEMO_DOMAIN = "public-demo.treg.local"  # unroutable — the public ident
 # skill-directory table in `agents.py` (which answers "where does each coding agent keep its skills").
 # The words collide, the concepts don't; kept apart deliberately.
 AGENT_DOMAIN = "agents.treg.local"  # unroutable — an agent acts only by its token
-SANDBOX_DOMAIN = "sandbox.treg.local"  # landing sandbox visitors; the sandbox is closed
+# The landing sandbox is gone, but its visitor users and their tokens may remain in a deployment:
+# every resolver refuses them (`_refuse_sandbox_visitor`) until those rows are removed.
+SANDBOX_DOMAIN = "sandbox.treg.local"
+PAYER_DOMAIN = "payers.treg.local"  # unroutable — an agent payer acts only by a verified payment
 SANDBOX_CLOSED = "the demo sandbox is closed — sign in at treg.to to use treg"
 
 
@@ -464,7 +497,8 @@ def _refuse_sandbox_visitor(user: User | None) -> None:
 
 def _is_machine_email(email: str) -> bool:
     """An identity minted by an admin for a machine — never a person who can sign in."""
-    return _is_agent_email(email) or _norm_email(email).endswith(f"@{PUBLIC_DEMO_DOMAIN}")
+    return _is_agent_email(email) or _norm_email(email).endswith(
+        (f"@{PUBLIC_DEMO_DOMAIN}", f"@{PAYER_DOMAIN}"))
 
 
 # Entirely configuration: `TREG_BLOCKED_EMAIL_DOMAINS` and nothing else. An unset variable blocks

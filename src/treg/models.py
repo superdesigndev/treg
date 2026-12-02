@@ -12,7 +12,7 @@ from datetime import date, datetime, timezone
 from typing import Annotated
 
 from pydantic import NaiveDatetime
-from sqlalchemy import BigInteger, Boolean, JSON, CheckConstraint, Column, Index, Integer, String, UniqueConstraint, text
+from sqlalchemy import BigInteger, Boolean, JSON, CheckConstraint, Column, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlmodel import Field, SQLModel
 
@@ -38,6 +38,11 @@ class Org(SQLModel, table=True):
     Verified sign-in creates only a user; the user explicitly creates or joins a team.
     """
 
+    # Stripe's payment-method events name only the card. Partial: most teams never save one.
+    __table_args__ = (Index("ix_org_stripe_default_pm", "stripe_default_pm",
+                            postgresql_where=text("stripe_default_pm IS NOT NULL"),
+                            sqlite_where=text("stripe_default_pm IS NOT NULL")),)
+
     id: int | None = Field(default=None, primary_key=True)
     name: str
     slug: str = Field(index=True, unique=True)
@@ -46,7 +51,7 @@ class Org(SQLModel, table=True):
     # ponytail: one alias only; a second rename overwrites it. An alias table if that ever bites.
     previous_slug: str | None = Field(default=None, index=True)
     suspended: bool = Field(default=False)  # a suspended org's members are locked out (403)
-    demo: bool = Field(default=False)  # a sandbox team seeded by onboarding — labeled + one-click removable
+    demo: bool = Field(default=False)  # a demo team seeded by onboarding: labeled and one-click removable
     # A team whose token is published (e.g. on the landing page): non-admin members are locked to
     # /call + reads, and may never act as a user (see identity.access.require_member /
     # require_identity).
@@ -73,13 +78,16 @@ class Org(SQLModel, table=True):
     # not card data: treg never sees a PAN, so there is nothing here to leak beyond a token that only
     # works with our own secret key. Null = no card on file → auto-top-up cannot be armed.
     stripe_default_pm: str | None = Field(default=None)
+    # When the payer chose that card, as the Stripe event's `created` time (Unix seconds), so a
+    # choice delivered late never replaces a newer one. Null = chosen before treg recorded it.
+    stripe_default_pm_at: int | None = Field(default=None, sa_type=BigInteger)
     # Auto-top-up: refill the balance without a human when it dips below the threshold. Off unless the
     # org explicitly turned it on AND recorded consent — an off-session charge with no mandate is an
     # unauthorized charge under PSD2/SCA, so `autotopup_consented_at` gates the charge, not the UI.
     autotopup_enabled: bool = Field(default=False)
     autotopup_threshold_micro: int = Field(default=0, sa_type=BigInteger)   # 0 = "use the configured default"
     autotopup_amount_micro: int = Field(default=0, sa_type=BigInteger)      # 0 = "use the configured default"
-    autotopup_monthly_cap_micro: int = Field(default=0)  # 0 = the default, `billing.TOPUP_MAX_USD`
+    autotopup_monthly_cap_micro: int = Field(default=0, sa_type=BigInteger)  # 0 = no monthly cap
     # How many automatic charges may run in one hour after a SUCCESSFUL one (0 = the configured
     # default). Part of the mandate the team agreed to, so it is stored next to the amounts.
     autotopup_max_per_hour: int = Field(default=0)
@@ -112,6 +120,9 @@ class Org(SQLModel, table=True):
     # raising it past the ceiling is refused — which makes that a conversation with us rather than an
     # env-var edit that lifts the blast-radius rail for every team at once.
     daily_cap_micro: int = Field(default=0, sa_type=BigInteger)
+    # The daily spend limit every member and agent gets unless their own row sets one. NULL = none.
+    # Owners and admins never inherit it (governance/budgets.member_daily_spend_cap).
+    member_daily_spend_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
 
     # Google Ads attribution (see adsconv.py).
     # The click that produced this team, captured as a first-party cookie on landing and persisted
@@ -152,6 +163,12 @@ class Org(SQLModel, table=True):
     # The team's picture: a media key (`img/team_avatar/<sha256>.webp`) in the public media bucket, or
     # NULL for initials. Set by owners and admins through `application.images`. Appended last.
     avatar_key: str | None = Field(default=None)
+    # Opt-OUT of the own-key fallback (proxy-model.md "Own-key fallback"): when the team's own key
+    # fails a catalog call (401, 402, 403, 429), the call is sent once more on treg's key and
+    # charged to the balance. Default allowed; a team that must never spend its balance for a
+    # call its own key failed sets this. Appended last, like the columns above.
+    own_key_fallback_disabled: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
 
 
 class OrgFlowControlVersion(SQLModel, table=True):
@@ -194,6 +211,51 @@ class OrgFlowControlVersion(SQLModel, table=True):
     published_at: NaiveUTC | None = Field(default=None)
 
 
+class RouteRuleVersion(SQLModel, table=True):
+    """Saved route rule sets (docs/context/architecture/route-rules.md). The private admin is the
+    only writer; workers read the published snapshot from Redis, never this table."""
+
+    __table_args__ = (
+        CheckConstraint("version > 0", name="ck_routeruleversion_version"),
+        CheckConstraint("review_status IN ('draft', 'approved', 'rejected')",
+                        name="ck_routeruleversion_review_status"),
+        CheckConstraint("publish_status IN ('unpublished', 'pending', 'published', 'failed')",
+                        name="ck_routeruleversion_publish_status"),
+        CheckConstraint("length(trim(created_by)) > 0 AND length(trim(reason)) > 0",
+                        name="ck_routeruleversion_created"),
+        CheckConstraint(
+            "review_status = 'draft' OR (reviewed_by IS NOT NULL AND length(trim(reviewed_by)) > 0"
+            " AND reviewed_at IS NOT NULL)",
+            name="ck_routeruleversion_reviewed"),
+        CheckConstraint("publish_status = 'unpublished' OR review_status = 'approved'",
+                        name="ck_routeruleversion_publish_approved"),
+        CheckConstraint(
+            "publish_status != 'published' OR "
+            "(published_by IS NOT NULL AND length(trim(published_by)) > 0 AND published_at IS NOT NULL)",
+            name="ck_routeruleversion_published"),
+        Index("ix_routeruleversion_publish_status", "publish_status", "version"),
+    )
+    version: int = Field(sa_column=Column(Integer, primary_key=True, autoincrement=False))
+    config: dict = Field(sa_column=Column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
+        nullable=False,
+    ))
+    reason: str
+    created_by: str
+    created_at: NaiveUTC = Field(default_factory=_now)
+    review_status: str = Field(default="draft", sa_column=Column(
+        String, nullable=False, server_default="draft",
+    ))
+    reviewed_by: str | None = Field(default=None)
+    reviewed_at: NaiveUTC | None = Field(default=None)
+    review_note: str | None = Field(default=None)
+    publish_status: str = Field(default="unpublished", sa_column=Column(
+        String, nullable=False, server_default="unpublished",
+    ))
+    published_by: str | None = Field(default=None)
+    published_at: NaiveUTC | None = Field(default=None)
+
+
 class User(SQLModel, table=True):
     """A global identity (one email/login). Identity ONLY — the token and role live on
     Membership, so one person in two orgs has two memberships (two tokens), one User.
@@ -221,10 +283,18 @@ class User(SQLModel, table=True):
     # same human unlimited codes to farm with. NULL until they open the Referrals page; minted lazily
     # so we never generate codes for the majority who never look. See domain/referrals.py.
     referral_code: str | None = Field(default=None, index=True, unique=True)
+    referral_affiliate: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    referral_affiliate_version: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, server_default=text("0")),
+    )
     created_at: NaiveUTC = Field(default_factory=_now)
     # This person's picture: a media key (`img/user_avatar/<sha256>.webp`) in the public media bucket, or
     # NULL for initials. Set by the person themselves through `application.images`. Appended last.
     avatar_key: str | None = Field(default=None)
+    # When this person turned lifecycle email off (`application.lifecycle_email`). Appended last.
+    lifecycle_email_off_at: NaiveUTC | None = Field(default=None)
 
 
 class SignupPromoClaim(SQLModel, table=True):
@@ -271,6 +341,9 @@ class Membership(SQLModel, table=True):
     # capped members are counted; the roster's `used_today` still reads the journal.
     calls_today: int = Field(default=0, sa_column=Column("calls_today", Integer, nullable=False, server_default="0"))
     calls_today_day: date | None = Field(default=None)
+    # This member's daily spend limit on treg's keys, in micro-USD. NULL = follow the team default
+    # (`Org.member_daily_spend_cap_micro`), -1 = no limit, 0 or more = this limit.
+    daily_spend_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
     # Per-member tool ACL: NULL = ALL tools in the org (the default — no restriction, no regression); a
     # JSON list of tool NAMES = the ONLY tools this member may call or run. See
     # governance.access._require_tool_access.
@@ -446,11 +519,10 @@ class Invite(SQLModel, table=True):
     """A one-time invite code (no email server yet). An admin creates it and shares the code
     (Slack/DM); the invitee redeems it and mints their own org-scoped token. (Used by PR2.)
 
-    TWO secrets, deliberately split: `code_hash` is the admin-visible out-of-band code (returned
-    from POST /orgs/{id}/invites so it can be relayed via Slack/DM) — it lets you JOIN but never
-    signs you in, because the admin provably holds it. `email_token_hash` is a second secret that
-    ONLY travels inside the invite email's link: possession proves inbox access (the same bar as
-    the emailed OTP), so /auth/invite-signin may mint a session from it. One-time: nulled on use.
+    TWO secrets: `code_hash` is the admin-visible out-of-band code (returned from
+    POST /orgs/{id}/invites so it can be relayed via Slack/DM); `email_token_hash` travels only in
+    the invite email's link. Neither signs anyone in: the code names the invite for a signed-in
+    invitee, and the link only prefills the invitee's address on the login page.
     """
 
     id: int | None = Field(default=None, primary_key=True)
@@ -458,7 +530,7 @@ class Invite(SQLModel, table=True):
     email: str = Field(index=True)
     role: str = Field(default="member")
     code_hash: str = Field(index=True)
-    email_token_hash: str | None = Field(default=None, index=True)  # inbox-only sign-in secret (see docstring)
+    email_token_hash: str | None = Field(default=None, index=True)  # the emailed link's lookup key (see docstring)
     status: str = Field(default="pending")  # pending | accepted | revoked
     invited_by: str = Field(default="")  # inviter email (audit)
     expires_at: NaiveUTC | None = Field(default=None)  # one-time AND time-bounded; None = never
@@ -516,7 +588,8 @@ class CallRecord(SQLModel, table=True):
                             sqlite_where=text("api_key_id IS NOT NULL")),)
 
     id: int | None = Field(default=None, primary_key=True)
-    org_id: int | None = Field(default=None, foreign_key="org.id")
+    # No foreign key (revision 0140): data-model.md, "Call-path tables have no foreign key to `org`".
+    org_id: int | None = Field(default=None)
     user_email: str = Field(index=True)
     tool_name: str = Field(index=True)
     method: str
@@ -529,7 +602,7 @@ class CallRecord(SQLModel, table=True):
     # The RUNTIME that made the call — "claude-code", "codex", "cursor", … — self-reported by the
     # treg CLI via X-Treg-Client (attribution, NOT authentication: anything holding the token can
     # claim any name). "" = unreported. What makes the observed-agents roster possible.
-    client: str = Field(default="", index=True)
+    client: str = Field(default="")
     # The key snapshot used for this call. Historical rows before managed-key tracking keep NULL.
     # Logical reference only: Activity must survive key and membership lifecycle changes.
     api_key_id: int | None = Field(default=None)
@@ -540,8 +613,8 @@ class CallRecord(SQLModel, table=True):
     # expected it to cost vs what the provider said it cost, and how big/slow the answer was. The
     # money itself is NOT here — it landed synchronously in the ledger (see domain/money); this table is
     # analytics and is allowed to lose rows.
-    endpoint_id: str | None = Field(default=None, index=True)
-    provider: str | None = Field(default=None, index=True)
+    endpoint_id: str | None = Field(default=None)
+    provider: str | None = Field(default=None)
     # tool | credential | platform — which rung of the credential ladder served it. "platform" is the
     # only one that spends treg's own money, so this is what a spend audit groups by.
     credential_tier: str | None = Field(default=None)
@@ -556,7 +629,7 @@ class CallRecord(SQLModel, table=True):
     # The hash itself never carries a body, so it is safe to keep forever; it is the future cache key
     # and the repeat-rate signal. For the ONE case where a body IS retained, see
     # `error_request` below — it is deliberately narrow and does not weaken this column's guarantee.
-    params_hash: str | None = Field(default=None, index=True)
+    params_hash: str | None = Field(default=None)
     # Failure evidence (NULL unless a relayed call failed).
     # The only place treg retains request or response CONTENT, and the exception to "bodies are not
     # stored". Written on failed catalog, own-key, and plain own-tool calls: production failures
@@ -574,21 +647,22 @@ class CallRecord(SQLModel, table=True):
     # Set when TREG refused the call before a byte went upstream; NULL when the provider answered
     # (whatever its status). Values: auth (bad/expired token) | policy (ACL/deny rule/suspension) |
     # balance (402 insufficient prepaid balance) | cap (429 daily caps) | resolution (no such tool
-    # or endpoint) | request (malformed pre-relay: wrong method, missing param, bad body). What
+    # or endpoint) | request (malformed pre-relay: wrong method, missing param, bad body) |
+    # own_credit (402 an own key held after a streak of out-of-credit answers). What
     # separates "the provider failed" from "we said no" — without it a paywall 402 is
     # indistinguishable from a provider error, and provider stats absorb our own refusals.
-    refused_by: str | None = Field(default=None, index=True)
+    refused_by: str | None = Field(default=None)
     # Caller tags (X-Treg-Meta).
     # A builder reselling treg tags each call with their OWN ids ("customer=cust_8123,
     # workspace=ws_9") so they can attribute, budget and invoice their users. `tags` is the whole
-    # bag; `budget_dim`/`budget_val` are the indexed copy of the org's PRIMARY dimension, which is
+    # bag; `budget_dim`/`budget_val` are the flat copy of the org's PRIMARY dimension, which is
     # what a per-tag report groups by without folding JSON (see TagSpend for the money side).
     # "" — never NULL — because NULLs are distinct in a unique index on both engines.
     # Echoed to the caller as X-Treg-Call-Id and used as the ledger call_id on a metered call, so a
     # builder can join this row, the money rows and their OWN records on one value.
     call_ref: str = Field(default="", index=True)
     budget_dim: str = Field(default="")
-    budget_val: str = Field(default="", index=True)
+    budget_val: str = Field(default="")
     tags: dict | None = Field(default=None, sa_column=Column("tags", JSON, nullable=True))
     created_at: NaiveUTC = Field(default_factory=_now)
     # True when the archive served this answer instead of the vendor (X-Treg-Cache: hit).
@@ -608,6 +682,9 @@ class CallRecord(SQLModel, table=True):
     # this row by id and both targets carry their own index. Last columns (alembic appends).
     archive_key_hash: str | None = Field(default=None)
     archive_content_hash: str | None = Field(default=None)
+    # The call surface when it is not `/call/`: "table" for `/table/`, whose caller receives a
+    # reshaped answer rather than the archived bytes. NULL on `/call/` and on rows before 0128.
+    surface: str | None = Field(default=None)
     # The provider's share of `duration_ms` (set by the call path; see `upstream_ms` there): the
     # request until its answer is read. NULL when no request reached the provider, and on rows
     # written before the column existed.
@@ -618,6 +695,33 @@ class CallRecord(SQLModel, table=True):
     # NULL = the contract records no verdict, the answer carried none, or the provider used a
     # word its adapter does not map. Never content: one word from a closed list.
     verdict: str | None = Field(default=None)
+    # What a v2 row's own declaration judged this answer (`results.judged_outcome`): `hit`,
+    # `miss`, `error` or `not_found`. Reliability reads it before the status code, so a 2xx error
+    # is no success and the target's own 404 counts against nobody.
+    # NULL = a row in today's spelling, an async submission, a non-2xx the declaration does not
+    # decide, or a row written before the column existed; those keep the status rule.
+    outcome: str | None = Field(default=None)
+    # A routed parent's link to the answer its caller received: the `call_ref` of the child attempt
+    # whose body is the `raw` returned (the winner; an upgrade's own served child; under a merge the
+    # winner, not `served_by`). Read the child row by this exact ref (`ix_callrecord_call_ref`); its
+    # own archived answer, or for an async provider the terminal answer filed under the ref
+    # (`archive.load_terminal_responses`), is the delivered one only when its content hash is
+    # `served_content_hash` below. Anything else is archive unavailable.
+    # NULL on every other row, on a routed miss or failure, when the router wrote `raw` itself (a
+    # declared miss status, a failed async task, a non-JSON body), when re-serializing `raw` changes
+    # its value (a float past 15 significant digits, a repeated key) or that cannot be told, on an
+    # answer over `route.SERVED_CHECK_MAX` (64 KiB, not checked on the call path), on a pending 202 (the caller got
+    # the submission ticket, not the answer later filed under its ref), on an answer an overflow
+    # aggregator served (its row and the direct attempt's share one ref), and on rows written before
+    # the column (0127). NULL means no usable link was recorded, never that no answer was served.
+    # A logical reference only, never a foreign key: either row may be shed.
+    served_call_ref: str | None = Field(default=None)
+    # sha256 of the exact bytes returned as `raw` (`archive.content_hash`'s digest), set with
+    # `served_call_ref`. The ref says where to look; this says whether what is found there is what
+    # the caller got. A reader takes an archived answer only when its `content_hash` equals this:
+    # another poller's terminal answer, a body the call path changed before delivery (the provider's
+    # reported charge removed) or a ticket never match, and count as archive unavailable.
+    served_content_hash: str | None = Field(default=None)
 
 
 class RunRecord(SQLModel, table=True):
@@ -738,7 +842,7 @@ class PendingOAuth(SQLModel, table=True):
 
 
 class Secret(SQLModel, table=True):
-    """A stored credential blob. `value` is Fernet-encrypted (see crypto.py).
+    """A stored credential blob. `value` is sealed by `infra/credential_cipher.py` (KMS or Fernet).
 
     `kind` selects the injector used at call time (env | secret_file | cli_auth | oauth).
     """
@@ -774,6 +878,9 @@ class Secret(SQLModel, table=True):
     expires_at: NaiveUTC | None = Field(default=None)
     last_refresh_at: NaiveUTC | None = Field(default=None)
     last_error: str = Field(default="")
+    # Whether an oauth credential can be renewed unattended, recorded with each write so listing
+    # connections never opens one. Null on rows written before it existed.
+    refreshable: bool | None = Field(default=None)
 
     created_at: NaiveUTC = Field(default_factory=_now)
 
@@ -821,6 +928,92 @@ class AdConversion(SQLModel, table=True):
     failed_at: NaiveUTC | None = Field(default=None, index=True)
     attempts: int = Field(default=0)
     error: str = Field(default="")
+
+
+class AffiliateLead(SQLModel, table=True):
+    """A team that arrived through an affiliate's Dub link: the lead Dub is owed (an outbox row).
+
+    Written in the team-creation transaction, uploaded later by `application.affiliates`. One per
+    team: the unique org id makes every redelivery and retry idempotent. The row is also the
+    durable record that the team is attributed. Billing tags the team's Stripe customer only once
+    the lead is `verified_at`: Dub accepted it and its partner is not the team's own owner.
+
+    Exactly one source: a link click (`click_id`, from the `?dub_id=` cookie) or a partner code
+    typed at a CLI or agent signup (`partner_code`, with the `country` Dub requires for that lead).
+    """
+
+    __table_args__ = (
+        UniqueConstraint("org_id", name="uq_affiliatelead_org"),
+        CheckConstraint("(click_id IS NULL) <> (partner_code IS NULL)", name="ck_affiliatelead_one_source"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    org_id: int
+    user_id: int = Field(index=True)
+    click_id: str | None = None
+    partner_code: str | None = None
+    country: str = Field(default="")
+    partner_id: str | None = None
+    created_at: NaiveUTC = Field(default_factory=_now)
+    uploaded_at: NaiveUTC | None = Field(default=None, index=True)
+    verified_at: NaiveUTC | None = Field(default=None, index=True)
+    stripe_synced_at: NaiveUTC | None = Field(default=None, index=True)
+    next_attempt_at: NaiveUTC | None = Field(default=None, index=True)
+    failed_at: NaiveUTC | None = Field(default=None, index=True)
+    attempts: int = Field(default=0)
+    error: str = Field(default="")
+
+
+class AffiliateBonus(SQLModel, table=True):
+    """One paid top-up of a team a partner brought, and the bonus credit its offer earned: the
+    partner offer's outbox row (`application.affiliate_bonus`).
+
+    Written with the top-up's credit, decided later by the affiliate worker, which reads the offer
+    from Dub with no connection held. The unique `payment_intent` makes each payment decided once;
+    `outcome` records why it paid what it paid (`granted`, `no_offer`, `below_minimum`, ...), so
+    "why did I not get the bonus" has an answer. `block_id` names the granted credit block.
+    """
+
+    __table_args__ = (UniqueConstraint("payment_intent", name="uq_affiliatebonus_payment"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    org_id: int = Field(index=True)
+    payment_intent: str
+    topup_micro: int = Field(sa_type=BigInteger)
+    fingerprint: str | None = None
+    created_at: NaiveUTC = Field(default_factory=_now)
+    next_attempt_at: NaiveUTC | None = Field(default=None, index=True)
+    attempts: int = Field(default=0)
+    decided_at: NaiveUTC | None = Field(default=None, index=True)
+    outcome: str = Field(default="")
+    offer: str = Field(default="")
+    bonus_micro: int = Field(default=0, sa_type=BigInteger)
+    block_id: str | None = None
+    error: str = Field(default="")
+
+
+class AffiliateCardClaim(SQLModel, table=True):
+    """A card (Stripe's opaque per-card `fingerprint`) that already earned a fixed partner offer. Like
+    `AffiliateClaim` it has no `org_id` and outlives the team: deleting a team that spent its bonus
+    never lets the same card earn it again. Unique, so a card earns it once."""
+
+    __table_args__ = (UniqueConstraint("fingerprint", name="uq_affiliatecardclaim_fingerprint"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    fingerprint: str
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class AffiliateClaim(SQLModel, table=True):
+    """A person a partner already brought, by inbox (`promotions.promo_inbox`): a partner earns on
+    the person, once. Staged with the team's `AffiliateLead`; it has no `org_id` and outlives the
+    team and the user, so deleting a team never makes its creator attributable again. Not unique:
+    two teams racing for one inbox leave two rows, never a failed signup."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    inbox: str = Field(index=True)
+    user_id: int
+    created_at: NaiveUTC = Field(default_factory=_now)
 
 
 class Tool(SQLModel, table=True):
@@ -961,6 +1154,47 @@ class CreditBlock(SQLModel, table=True):
     created_at: NaiveUTC = Field(default_factory=_now)
 
 
+class AgentPayer(SQLModel, table=True):
+    """The payer team of one wallet address on one network that pays per call with no treg
+    account (docs/context/architecture/agent-payments.md). Its membership has no token: only a
+    verified payment or proof from `address` on `network` acts for it. Credit on one network never
+    pays on another: one address can have a different owner per chain (a smart wallet). Staged only
+    by `governance.teams.make_payer_team`."""
+
+    network: str = Field(primary_key=True)  # e.g. tempo:4217, eip155:8453
+    address: str = Field(primary_key=True)  # lowercase 0x hex, 20 bytes
+    org_id: int = Field(unique=True)
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class AgentPayment(SQLModel, table=True):
+    """One payment proof presented by an agent payer, used at most once (`proof_id` UNIQUE).
+    `credit` = proved key control and drew existing credit, never settled; `settling` = chain
+    settlement started; `settled` = confirmed and topped up under `agentpay:<proof_id>`;
+    `failed` = settlement refused or expired unsettled; `expired` = a `credit` proof that expired
+    and was never settled. `treg-worker agentpay reconcile` resolves a `settling` row from the
+    chain and looks each expired `credit` row up once. Written only by `application/agent_payments.py`."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    proof_id: str = Field(sa_column_kwargs={"unique": True}, index=True)
+    protocol: str          # mpp | x402
+    network: str           # e.g. tempo:42431, eip155:84532
+    payer_address: str = Field(index=True)
+    org_id: int = Field(index=True)
+    amount_micro: int = Field(sa_column=Column("amount_micro", BigInteger, nullable=False))
+    # treg's fee kept from `amount_micro`; the payer team is credited the rest.
+    fee_micro: int = Field(default=0, sa_column=Column("fee_micro", BigInteger, nullable=False))
+    status: str = Field(index=True)
+    asset: str             # the token contract the transfer moves
+    pay_to: str            # the address the transfer credits
+    expires_at: NaiveUTC   # after this the authorization can no longer be settled
+    reference: str | None = Field(default=None)  # the settlement transaction
+    stripe_payment_intent: str | None = Field(default=None)  # settlement `stripe`: the record
+    error: str | None = Field(default=None)
+    created_at: NaiveUTC = Field(default_factory=_now)
+    updated_at: NaiveUTC = Field(default_factory=_now)
+
+
 class LedgerEntry(SQLModel, table=True):
     """APPEND-ONLY money journal: every balance/block movement writes exactly one row, in the same
     transaction as the movement itself. Nothing edits or deletes a row — a correction is a new
@@ -985,12 +1219,15 @@ class LedgerEntry(SQLModel, table=True):
                             sqlite_where=text("kind = 'settle'")),
                       Index("ix_ledgerentry_topup_org_id_created_at", "org_id", "created_at",
                             postgresql_where=text("kind = 'topup'"),
-                            sqlite_where=text("kind = 'topup'")))
+                            sqlite_where=text("kind = 'topup'")),
+                      Index("ix_ledgerentry_grant_org_id_created_at", "org_id", "created_at",
+                            postgresql_where=text("kind = 'grant'"),
+                            sqlite_where=text("kind = 'grant'")))
 
     id: str = Field(primary_key=True)  # uuid4 hex
-    org_id: int = Field(foreign_key="org.id")
+    org_id: int
     block_id: str | None = Field(default=None, index=True)
-    # grant | topup | reserve | settle | release
+    # grant | topup | reserve | settle | release | revoke
     kind: str = Field(index=True)
     amount_micro: int  # signed (see docstring)
     call_id: str | None = Field(default=None, index=True)
@@ -1010,10 +1247,45 @@ class Hold(SQLModel, table=True):
     """
 
     id: str = Field(primary_key=True)  # == call_id
-    org_id: int = Field(foreign_key="org.id", index=True)
+    org_id: int = Field(index=True)
     endpoint_id: str = Field(default="")
     amount_micro: int = Field(sa_type=BigInteger)  # what was withheld from the balance (margin already applied)
     created_at: NaiveUTC = Field(default_factory=_now, index=True)
+    # Reserved for an endpoint free credit may not pay for: settle draws only `purchased` blocks.
+    purchased_only: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    # A team's standing allowance rather than one call's reservation, and the instant until
+    # which calls may be admitted against it (set by each refill).
+    allowance: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    heartbeat_at: NaiveUTC | None = Field(default=None)
+
+
+class CallCharge(SQLModel, table=True):
+    """What one call cost, recorded before the charge is applied to the team's credit blocks.
+
+    A short-lived queue, not history: the transaction that applies a row deletes it, and the
+    permanent record of the call stays its `settle` ledger entry. `call_id` is the primary key, so
+    a call can be recorded once. Owned by `domain/money`.
+    """
+
+    __table_args__ = (Index("ix_callcharge_org_id_created_at", "org_id", "created_at"),)
+
+    call_id: str = Field(primary_key=True)
+    org_id: int
+    endpoint_id: str = Field(default="")
+    amount_micro: int = Field(sa_type=BigInteger)  # what the team owes for the call, margin applied
+    # The part of `amount_micro` the call never set aside: owed to the balance, not to the
+    # allowance hold, which still stands behind other calls.
+    overrun_micro: int = Field(
+        default=0, sa_column=Column(BigInteger, nullable=False, server_default=text("0")))
+    # `created_at` of the allowance hold the call set its money aside from. Only that hold pays
+    # for what the call set aside: one opened since stands behind other calls.
+    hold_created_at: NaiveUTC | None = Field(default=None)
+    meta: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
+    created_at: NaiveUTC = Field(default_factory=_now)
 
 
 class AsyncTaskRecord(SQLModel, table=True):
@@ -1077,6 +1349,22 @@ class AsyncResourceRecord(SQLModel, table=True):
     key_slot: str | None = Field(default=None)  # config.PlatformSlot label; NULL = primary
 
 
+class CallTask(SQLModel, table=True):
+    """The provider task an async call's answer names, on every credential tier, read when treg
+    relayed that answer. `/tasks/{call_id}` follows it for the team that made the call."""
+
+    call_id: str = Field(primary_key=True)  # the X-Treg-Call-Id the caller holds
+    org_id: int = Field(index=True)
+    endpoint_id: str
+    descriptor: dict = Field(default_factory=dict, sa_column=Column("descriptor", JSON, nullable=False))
+    task_id: str | None = Field(default=None)  # NULL: the answer named no task
+    poll_url: str | None = Field(default=None)
+    # Of the bytes relayed; NULL for a routed pending answer, whose body is treg's own envelope.
+    submission_sha256: str | None = Field(default=None)
+    tags: dict | None = Field(default=None, sa_column=Column("tags", JSON, nullable=True))
+    created_at: NaiveUTC = Field(default_factory=_now, index=True)
+
+
 class ProviderResource(SQLModel, table=True):
     """A durable object created with treg's shared provider credential for one organization.
 
@@ -1111,6 +1399,29 @@ class ProviderResource(SQLModel, table=True):
     key_slot: str | None = Field(default=None)  # config.PlatformSlot label; NULL = primary
 
 
+class MemberSpend(SQLModel, table=True):
+    """What one metered call cost, attributed to the member who made it. Written by `domain/money`
+    only, in the transaction that moves the money, and only for a member whose daily spend limit
+    applies: the limit is checked against these rows, so an unlimited member writes none.
+
+    Follows its hold like `TagSpend`: the estimate while in flight, the consumed figure (restamped
+    to settle time) once settled, deleted on release.
+    """
+
+    __table_args__ = (Index("ix_memberspend_membership_created", "membership_id", "created_at"),
+                      Index("ix_memberspend_org_created", "org_id", "created_at"))
+
+    id: int | None = Field(default=None, primary_key=True)
+    # No foreign keys (AGENTS.md): team deletion clears these rows (ORG_SCOPED_MODELS), and removing
+    # a member leaves today's rows for the ledger to reconcile against.
+    org_id: int
+    membership_id: int
+    hold_id: str = Field(index=True)
+    settled: bool = Field(default=False)
+    amount_micro: int = Field(default=0, sa_type=BigInteger)
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
 class TagSpend(SQLModel, table=True):
     """What one call cost, attributed to ONE of its caller tags. Written by `domain/money` only, inside
     the same transaction as the money movement — never through `audit.py`, which drops rows.
@@ -1130,10 +1441,11 @@ class TagSpend(SQLModel, table=True):
     and errs toward refusing, which is the right direction for money.
     """
 
-    __table_args__ = (Index("ix_tagspend_org_dim_val_created", "org_id", "dim", "val", "created_at"),)
+    __table_args__ = (Index("ix_tagspend_org_dim_val_created_amount", "org_id", "dim", "val",
+                            "created_at", postgresql_include=["amount_micro", "settled"]),)
 
     id: int | None = Field(default=None, primary_key=True)
-    org_id: int = Field(foreign_key="org.id")
+    org_id: int
     dim: str  # the tag key, e.g. "customer"
     val: str  # the tag value, e.g. "cust_8123"
     # The hold this belongs to (== call_id). Kept after settle so a row can be traced back to its call.
@@ -1144,6 +1456,55 @@ class TagSpend(SQLModel, table=True):
     settled: bool = Field(default=False)
     amount_micro: int = Field(default=0)
     created_at: NaiveUTC = Field(default_factory=_now, index=True)
+
+
+class TagSpendDay(SQLModel, table=True):
+    """One tag value's SETTLED `TagSpend` over one closed UTC day: the sum and the row count.
+
+    A cache of rows that no longer change, so a monthly cap reads a few of these instead of every
+    tag row of the month. A settled row is stamped with the instant it settled (or was folded), so
+    once a day has ended no settled row is written into it; an open hold's row is not settled and
+    is never rolled up (it moves to its settle day, or goes with its release). Written only by
+    `domain.money.tag_rollup` through the `treg-worker tagspend rollup` cron; team deletion clears
+    it with the team. No foreign key (AGENTS.md).
+    """
+
+    org_id: int = Field(primary_key=True)
+    dim: str = Field(primary_key=True)
+    val: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, from TagSpend.created_at
+    amount_micro: int = Field(default=0, sa_column=Column(BigInteger, nullable=False))
+    calls: int = Field(default=0)
+    updated_at: NaiveUTC = Field(default_factory=_now)
+
+
+class TrialUsage(SQLModel, table=True):
+    """How many trial-pool calls one team has taken from one provider's trial on one UTC day.
+
+    The gate and the count are one conditional upsert (`domain.governance.trial_usage.take`), so
+    concurrent calls cannot each read a figure under the allowance and together exceed it. A call
+    takes its place before it goes upstream and gives it back unless the provider answered 2xx
+    (`application.call.trial`). Written only by `domain.governance.trial_usage`; team deletion
+    clears it with the team. No foreign key (AGENTS.md).
+    """
+
+    org_id: int = Field(primary_key=True)
+    provider: str = Field(primary_key=True)
+    day: str = Field(primary_key=True)  # YYYY-MM-DD, UTC, the day the place was taken
+    used: int = Field(default=0)
+
+
+class TagSpendRollupCursor(SQLModel, table=True):
+    """Which days `TagSpendDay` holds. One row (`id = "tagspend"`): every UTC day in
+    `[first_day, next_day)` is rolled up, completely, and no other day is. A cap read takes the
+    days in that range from `TagSpendDay` and everything else from `TagSpend`.
+    `rechecked_on` is the UTC day the last recount of the most recent rolled days ran."""
+
+    id: str = Field(primary_key=True)
+    first_day: str  # YYYY-MM-DD
+    next_day: str   # YYYY-MM-DD; == first_day while nothing is rolled up
+    rechecked_on: str | None = Field(default=None)
+    updated_at: NaiveUTC = Field(default_factory=_now)
 
 
 class TagBudget(SQLModel, table=True):
@@ -1190,6 +1551,27 @@ class TagBudget(SQLModel, table=True):
     note: str = Field(default="")
     created_at: NaiveUTC = Field(default_factory=_now)
     updated_at: NaiveUTC = Field(default_factory=_now)
+
+
+class ReferralAffiliateEvent(SQLModel, table=True):
+    """Durable affiliate operations, retained independently of account deletion."""
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "user_created_at", "version", name="uq_referralaffiliateevent_user_version"),
+        CheckConstraint("version > 0", name="ck_referralaffiliateevent_version"),
+        CheckConstraint("length(trim(reason)) > 0 AND length(trim(principal)) > 0",
+                        name="ck_referralaffiliateevent_reason_principal"),
+    )
+
+    operation_id: str = Field(primary_key=True)
+    user_id: int = Field(index=True)
+    user_created_at: NaiveUTC
+    version: int
+    previous_affiliate: bool
+    affiliate: bool
+    reason: str
+    principal: str
+    created_at: NaiveUTC = Field(default_factory=_now)
 
 
 class Referral(SQLModel, table=True):
@@ -1442,17 +1824,29 @@ class IdempotentCall(SQLModel, table=True):
         UniqueConstraint("membership_id", "key", name="uq_idem_caller_key"),
         # The per-call expired-label sweep in `_claim_idempotent` (Alembic 0053).
         Index("ix_idempotentcall_membership_id_expires_at", "membership_id", "expires_at"),
+        # Only rows that dropped their copy: the archive pruner's "still needed" read (Alembic 0066).
+        Index("ix_idempotentcall_archive_live", "expires_at",
+              postgresql_where=text("archive_content_hash IS NOT NULL"),
+              sqlite_where=text("archive_content_hash IS NOT NULL")),
+        # Only rows that dropped their copy: archive row retention's "a live retry replays from
+        # this key" check (Alembic 0123).
+        Index("ix_idempotentcall_archive_key_hash", "archive_key_hash",
+              postgresql_where=text("archive_content_hash IS NOT NULL"),
+              sqlite_where=text("archive_content_hash IS NOT NULL")),
     )
 
     id: int | None = Field(default=None, primary_key=True)
     # org_id is kept alongside the caller so the row is still org-scoped for deletion and audit.
     # The response cache cannot outlive its caller: once a membership is revoked nobody can replay
     # its key, so the membership foreign key cascades instead of blocking token revocation.
-    org_id: int = Field(foreign_key="org.id", index=True)
+    org_id: int = Field(index=True)
     membership_id: int = Field(foreign_key="membership.id", ondelete="CASCADE", index=True)
     key: str = Field(index=True)
     request_fingerprint: str = Field(default="")
     endpoint_id: str = Field(default="")
+    # The surface the label was taken on, `call` or `table`: a label never replays on the other
+    # one. NULL on labels taken before it was kept (Alembic 0128), which replay as before.
+    surface: str | None = Field(default=None)
     # The X-Treg-Call-Id the FIRST call returned. A replay hands this back rather than a fresh
     # reference, so a retry resolves to the row that actually holds the money.
     call_ref: str = Field(default="")
@@ -1465,6 +1859,11 @@ class IdempotentCall(SQLModel, table=True):
     charged_micro: int = Field(default=0)
     created_at: NaiveUTC = Field(default_factory=_now)
     expires_at: NaiveUTC
+    # Set when the hourly `treg-worker idempotency prune` dropped `response_body` because the archive
+    # holds the same bytes (`ArchiveKey.key_hash`, `ArchiveSnapshot.content_hash`); a replay then
+    # reads them from there, instead of the same answer being stored twice.
+    archive_key_hash: str | None = Field(default=None)
+    archive_content_hash: str | None = Field(default=None)
 
 
 class Feedback(SQLModel, table=True):
@@ -1641,6 +2040,121 @@ class CallReview(SQLModel, table=True):
     usefulness: str
     reason: str | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
+    # Jev's judgements of `reason` (`application.review_judge`), each written once and on its own:
+    # the probability it names or identifies a person (gates public quotes), and the codebook
+    # codes for what a `partly` or `not_useful` review blames or a `useful` one praises.
+    person_p: float | None = Field(default=None)
+    privacy_judged_at: NaiveUTC | None = Field(default=None)
+    primary_code: str | None = Field(default=None)
+    secondary_code: str | None = Field(default=None)
+    codebook_version: str | None = Field(default=None)
+    code_judged_at: NaiveUTC | None = Field(default=None)
+    # What the codes were judged from (`application.review_judge`): NULL or "reason" (an upgrade with
+    # the call's answer may follow), "answer", or "reason_final" (no answer can be shown). An answer
+    # not readable yet is tried again from `answer_retry_at`, backing off with `answer_attempts`.
+    # A `useful` review, never upgraded, keeps there its back-off while Jev cannot code its reason.
+    code_basis: str | None = Field(default=None)
+    answer_retry_at: NaiveUTC | None = Field(default=None)
+    answer_attempts: int | None = Field(default=None)
+
+
+class CallMark(SQLModel, table=True):
+    """What an agent found wrong (or confirmed right) in one call's answer, after checking it.
+
+    Append-only: a correction or withdrawal is a new row naming the one it `replaces`. `items`
+    holds what the caller claimed, per row `index` and `field`; an index is a position in the
+    answer the caller saw and is not attributed to a routed child. `checked` is how many rows the
+    caller looked at, never a denominator for an error rate. `note` is private: never published.
+    """
+
+    __table_args__ = (
+        Index("ix_callmark_endpoint_id_created_at", "endpoint_id", "created_at"),
+        Index("ix_callmark_org_id_content_hash", "org_id", "content_hash", unique=True),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    # No foreign keys (AGENTS.md): team deletion clears these rows (ORG_SCOPED_MODELS).
+    org_id: int = Field(index=True)
+    user_email: str
+    call_id: str = Field(index=True)
+    endpoint_id: str
+    provider: str | None = Field(default=None)
+    credential_tier: str | None = Field(default=None)
+    client: str = Field(default="")
+    basis: str
+    items: list[dict] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    checked: int | None = Field(default=None)
+    evidence_call_id: str | None = Field(default=None)
+    evidence_verified: bool = Field(default=False)
+    note: str | None = Field(default=None)
+    replaces: int | None = Field(default=None)
+    # The review whose `rows` this mark records (POST /reviews); None for a mark sent on its own.
+    review_id: int | None = Field(default=None)
+    tags: dict | None = Field(default=None, sa_column=Column("tags", JSON, nullable=True))
+    content_hash: str
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class CallComparison(SQLModel, table=True):
+    """Two vendors' answers to one routed call's input, and the team's agent's blinded verdict.
+
+    A is the answer the team was served; B is another vendor of the capability, chosen per call and asked later by
+    `treg-worker compare collect` on treg's key (application/compare.py). `first` is which of the
+    two is shown as answer 1. Bodies are stored truncated; `input` is the capability input,
+    truncated. Written only by `domain/feedback/comparisons.py`.
+    """
+
+    __table_args__ = (
+        Index("ix_callcomparison_org_id_status_created_at", "org_id", "status", "created_at"),
+        Index("ix_callcomparison_org_id_capability_created_at", "org_id", "capability", "created_at"),
+        Index("ix_callcomparison_created_at", "created_at"),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    # No foreign keys (AGENTS.md): team deletion clears these rows (ORG_SCOPED_MODELS), and every
+    # `treg-worker compare collect` run removes any it missed.
+    org_id: int
+    user_email: str
+    call_ref: str = Field(unique=True, index=True)
+    capability: str
+    a_endpoint: str
+    a_provider: str
+    b_endpoint: str | None = Field(default=None)
+    b_provider: str
+    b_call_ref: str | None = Field(default=None)
+    b_cost_micro: int = Field(default=0, sa_type=BigInteger)
+    input: str = Field(default="", sa_type=Text)
+    a_body: str = Field(default="", sa_type=Text)
+    b_body: str = Field(default="", sa_type=Text)
+    # The parts stored cut at their limit: a comma list of input, a, b ("" = none).
+    truncated: str = Field(default="")
+    first: str = Field(default="a")      # a | b: which answer is shown as answer 1
+    status: str = Field(default="ready")  # pending | ready | failed | decided
+    choice: str | None = Field(default=None)  # a | b | tie | both_bad
+    reason: str | None = Field(default=None)
+    client: str = Field(default="")
+    created_at: NaiveUTC = Field(default_factory=_now)
+    decided_at: NaiveUTC | None = Field(default=None)
+    # Jev's blind verdict (`application.compare_judge`), apart from the agent's `choice`: a | b |
+    # tie | both_bad, or split when its two orders disagreed. `jev_orders` is its verdict with A
+    # shown first, then with B first; a pair not judged yet backs off with `jev_retry_at`.
+    jev_choice: str | None = Field(default=None)
+    jev_orders: str | None = Field(default=None)
+    jev_version: str | None = Field(default=None)
+    jev_judged_at: NaiveUTC | None = Field(default=None)
+    jev_retry_at: NaiveUTC | None = Field(default=None)
+    jev_attempts: int | None = Field(default=None)
+
+
+class CompareAttemptDay(SQLModel, table=True):
+    """Second-vendor calls the comparison worker claimed on one UTC day (`YYYYMMDD`) and B's catalog
+    prices of those claims: the daily limits' counts. Not a team's row, so deleting a team gives no
+    quota and no spend back."""
+
+    day: str = Field(primary_key=True)
+    attempts: int = Field(default=0)
+    spent_micro: int = Field(default=0, sa_column=Column("spent_micro", BigInteger, nullable=False,
+                                                        server_default="0"))
 
 
 class Media(SQLModel, table=True):
@@ -1919,7 +2433,8 @@ class ArchiveKey(SQLModel, table=True):
     created_at: NaiveUTC = Field(default_factory=_now)
     # The pre-injection request shape, stored so the refresh worker can re-ask the exact question.
     # Credentials cannot appear here: injection happens inside the relay, after this shape is
-    # fixed. Declared LAST to match the migration's ALTER TABLE append position.
+    # fixed. Declared LAST to match the migration's ALTER TABLE append position. `req_body` is
+    # read only through `archive.stored_request_body`: a large body is a marker, not the bytes.
     req_method: str = Field(default="")
     req_url: str = Field(default="")
     req_body: bytes | None = Field(default=None)
@@ -1976,7 +2491,8 @@ class ArchiveSnapshot(SQLModel, table=True):
     media_type: str = Field(default="")
     content_hash: str                              # sha256 of the RAW body (dedup identity)
     body: bytes | None = Field(default=None)       # verbatim bytes, or NULL when body_of is set
-    body_of: int | None = Field(default=None, foreign_key="archivesnapshot.id")
+    # An archivesnapshot.id in the same key, deliberately not a foreign key (alembic 0094).
+    body_of: int | None = Field(default=None)
     size_bytes: int = Field(default=0)             # of the raw body, even when deduplicated
     fetched_at: NaiveUTC = Field(default_factory=_now, index=True)
     # Who triggered the fetch: "caller" (a real request) | "refresh" (worker) | "sample" (learner).
@@ -1993,6 +2509,11 @@ class ArchiveSnapshot(SQLModel, table=True):
     # Provenance for the admin views - what confines the answer is the KEY's scope, not this
     # column. Declared LAST (migration 0039).
     origin_org_id: int | None = Field(default=None)
+    # The response headers this answer's settlement reads (a v2 row's `settle.reported.header`),
+    # as {name: raw value}; {} when the provider sent none. NULL when nothing was recorded: the
+    # row reads no header, or the snapshot predates the column. A hit settles from it. Declared
+    # LAST (migration 0138).
+    reported_headers: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
 
 
 class ArchiveKeyOrg(SQLModel, table=True):
@@ -2004,13 +2525,15 @@ class ArchiveKeyOrg(SQLModel, table=True):
     `archive_hit_repeat_price_percent` of the live price (`archive.md`, "Pricing a hit"). Keyed by
     `key_hash` rather than `ArchiveKey.id` because the hash is known on the call path before the
     background recorder has created the key row. Written only by `archive`.
+
+    The primary key is (org, key_hash), so a mark takes no number from a sequence. `id` is the
+    retired surrogate key: nullable, without a default, written only by code older than revision
+    0121 during a rolling deploy, and read by nothing (`archive.md`, "Pricing a hit").
     """
 
-    __table_args__ = (UniqueConstraint("org_id", "key_hash", name="uq_archive_key_org"),)
-
-    id: int | None = Field(default=None, primary_key=True)
-    org_id: int
-    key_hash: str = Field(index=True)
+    id: int | None = Field(default=None)
+    org_id: int = Field(primary_key=True)
+    key_hash: str = Field(primary_key=True, index=True)
     first_call_at: NaiveUTC = Field(default_factory=_now)
     last_call_at: NaiveUTC = Field(default_factory=_now)
     calls: int = Field(default=1)
@@ -2128,6 +2651,33 @@ class ArenaEvaluation(SQLModel, table=True):
     created_at: NaiveUTC = Field(default_factory=_now)
 
 
+class ArchiveRetentionCursor(SQLModel, table=True):
+    """Where `application.archive_retention` has got to in `archivekey`. One row
+    (`id = "archivekey"`): `after_id` is the last key id a run finished; a pass that reaches the
+    end of the table starts again from 0. Written only by `application.archive_retention`."""
+
+    id: str = Field(primary_key=True)
+    after_id: int = Field(default=0, sa_column=Column(BigInteger, nullable=False, server_default="0"))
+    passes: int = Field(default=0)               # completed walks over the whole table
+    updated_at: NaiveUTC = Field(default_factory=_now)
+
+
+class ArchiveObjectPending(SQLModel, table=True):
+    """An object-stored archive body whose last snapshot row retention deleted, waiting to be
+    deleted from object storage once `recorded_at` is older than the grace period and no snapshot
+    references `content_hash` again. Written only by `application.archive_retention`; the
+    recorder reads it `FOR SHARE` (`archive._store_locked`)."""
+
+    __table_args__ = (Index("ix_archiveobjectpending_recorded_at", "recorded_at"),)
+
+    content_hash: str = Field(primary_key=True)
+    recorded_at: NaiveUTC = Field(default_factory=_now)
+    # A delete was attempted: the object may be gone, so a recorder keeps its own copy.
+    deleting: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default="false"))
+    deleted_at: NaiveUTC | None = None   # the object went; the row stays one grace period
+    attempts: int = Field(default=0, sa_column=Column(Integer, nullable=False, server_default="0"))
+
+
 class ArchiveEndpointStat(SQLModel, table=True):
     """The archive report's running totals, one row per endpoint — maintained by the recorder
     through batched per-endpoint deltas (archive.flush_stats), so the panel reads 50 tiny rows instead of walking
@@ -2166,6 +2716,9 @@ class ArenaInsightState(SQLModel, table=True):
     """Persistent collection cursor and public aggregate, never raw request/response content."""
     id: str = Field(primary_key=True)
     cursor: int = 0
+    # Where the next cycle starts when the rewind finds no recent row: the cycle's starting
+    # cursor, moved up only to rows it collected. None (rows from before it existed): `cursor`.
+    resume_cursor: int | None = None
     scan_until: NaiveUTC
     updated_at: NaiveUTC | None = None
     payload: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
@@ -2260,6 +2813,22 @@ class EndpointStatCursor(SQLModel, table=True):
     watermark: NaiveUTC | None = Field(default=None)  # created_at of the last consumed row
     caught_up_at: NaiveUTC | None = Field(default=None)
     updated_at: NaiveUTC = Field(default_factory=_now)
+
+
+class LifecycleEmail(SQLModel, table=True):
+    """One lifecycle email to one person: which flow and step, for which team, and Resend's id once
+    it was accepted. Written by `application.lifecycle_email` alone; the row is claimed before the
+    send, so a row without `message_id` is a send whose outcome is unknown and is never retried."""
+
+    __table_args__ = (UniqueConstraint("user_id", "flow", "step", name="uq_lifecycleemail_user_flow_step"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: int = Field(index=True)
+    org_id: int
+    flow: str
+    step: int
+    created_at: NaiveUTC = Field(default_factory=_now, index=True)
+    message_id: str | None = Field(default=None)
 
 
 class ApiKeySpendDay(SQLModel, table=True):

@@ -23,9 +23,10 @@ from collections import deque
 
 from sqlalchemy import select, update
 
+from .infra import team_guard
 from .infra.catalog_stat_dirty import mark_dirty
 from .infra.db import background_session_maker
-from .models import AsyncTaskRecord, CallRecord, RunRecord, SearchLog, SearchMiss
+from .models import AsyncTaskRecord, CallRecord, Org, RunRecord, SearchLog, SearchMiss
 
 _pending: set[asyncio.Task] = set()
 # ONE writer per process, and it writes in batches. Audit rows are single-row inserts that cost
@@ -78,15 +79,17 @@ def record_call(
     ))
 
 
-def record_async_call_hit(call_id: str, endpoint_id: str, org_id: int, hit: bool, *,
-                          verdict: str | None = None) -> None:
+def record_async_call_terminal(call_id: str, endpoint_id: str, org_id: int, *,
+                               hit: bool | None = None, verdict: str | None = None,
+                               charged_micro: int | None = None) -> None:
     """Queue the terminal audit correction without delaying the provider's response.
 
-    If the insert has not landed, its task-row read supplies the durable verdict. If it
-    has landed, this update corrects it. Both operations use the one audit writer.
+    If the insert has not landed, its task-row read supplies the durable verdict and charge. If it
+    has landed, this update corrects it. Both operations use the one audit writer. A `None` field
+    leaves the column as it is.
     """
-    _enqueue(_AsyncHitUpdate, dict(call_id=call_id, endpoint_id=endpoint_id,
-                                   org_id=org_id, hit=hit, verdict=verdict))
+    _enqueue(_AsyncHitUpdate, dict(call_id=call_id, endpoint_id=endpoint_id, org_id=org_id,
+                                   hit=hit, verdict=verdict, charged_micro=charged_micro))
 
 
 def _known_fields(model, telemetry: dict | None) -> dict:
@@ -211,6 +214,7 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                 tasks = {row.call_id: row for row in (await session.execute(
                     select(AsyncTaskRecord).where(AsyncTaskRecord.call_id.in_(async_ids))
                     .with_for_update())).scalars()}
+            rows = await _rows_of_teams_still_there(session, rows)
             records = []
             dirty: set[tuple[str, str]] = set()
             for model, fields in rows:
@@ -220,19 +224,29 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                         session.add_all(records)
                         records = []
                         await session.flush()
+                    judged = fields.get("hit") is not None
+                    changes = {"hit": fields["hit"], "verdict": fields.get("verdict")} if judged else {}
+                    if fields.get("charged_micro") is not None:
+                        changes["cost_charged_micro"] = fields["charged_micro"]
+                    if not changes:
+                        continue
                     corrected = await session.execute(update(CallRecord).where(
                         CallRecord.call_ref == fields["call_id"],
                         CallRecord.endpoint_id == fields["endpoint_id"],
                         CallRecord.org_id == fields["org_id"],
-                    ).values(hit=fields["hit"], verdict=fields["verdict"])
+                    ).values(**changes)
                       .returning(CallRecord.endpoint_id, CallRecord.created_at))
-                    dirty.update((endpoint_id, created_at.strftime("%Y-%m-%d"))
-                                 for endpoint_id, created_at in corrected.all())
+                    # Only a verdict changes what the endpoint's stats count; a charge alone does not.
+                    if judged:
+                        dirty.update((endpoint_id, created_at.strftime("%Y-%m-%d"))
+                                     for endpoint_id, created_at in corrected.all())
                     continue
                 values = {k: v for k, v in fields.items() if k != "_async_submission"}
                 if fields.get("_async_submission") and (task := tasks.get(fields["call_ref"])) is not None:
                     values["hit"] = task.hit
                     values["verdict"] = task.verdict
+                    if task.settled_micro is not None:
+                        values["cost_charged_micro"] = task.settled_micro
                 records.append(model(**values))
             session.add_all(records)
             await mark_dirty(session, dirty)
@@ -247,6 +261,35 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
             logging.getLogger("treg.audit").error(
                 "audit write dropped for %s", rows[0][0].__name__, exc_info=True)
         return False
+
+
+async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> list[tuple[type, dict]]:
+    """The rows to write: a `CallRecord`, or a correction to one, of a team that is gone or being
+    deleted is left out.
+
+    `callrecord` names its team with no foreign key (revision 0140), so this is what the foreign
+    key used to reject. Each team's audit guard (`infra/team_guard.py`) is held shared until the
+    batch commits, without waiting: a deletion that started first turns it away, and one that
+    starts after waits for this batch before its walk and deletes its rows. PostgreSQL only, where the foreign key was
+    enforced."""
+    if session.get_bind().dialect.name != "postgresql":
+        return rows
+    named = {fields["org_id"] for model, fields in rows
+             if model in (CallRecord, _AsyncHitUpdate) and fields.get("org_id") is not None}
+    if not named:
+        return rows
+    guarded = await team_guard.try_share(session, named, guard=team_guard.AUDIT_GUARD)
+    there = set((await session.execute(select(Org.id).where(Org.id.in_(sorted(guarded)))))
+                .scalars()) if guarded else set()
+    if there == named:
+        return rows
+    kept = [(model, fields) for model, fields in rows
+            if model not in (CallRecord, _AsyncHitUpdate) or fields.get("org_id") is None
+            or fields["org_id"] in there]
+    logging.getLogger("treg.audit").info(
+        "audit rows of %d team(s) gone or being deleted left out: %d row(s)",
+        len(named - there), len(rows) - len(kept))
+    return kept
 
 
 async def drain() -> None:

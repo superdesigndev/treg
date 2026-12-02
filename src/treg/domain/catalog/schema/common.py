@@ -13,6 +13,7 @@ Json = Any
 
 
 class ParamSpec(Model):
+    """One parameter in the one vocabulary (`catalog.params`); the validator holds its rules."""
     type: str | list[str] | None = None
     required: bool | list[str] | None = None
     note: str | None = None
@@ -21,27 +22,28 @@ class ParamSpec(Model):
     default: Json = None
     min: int | float | None = None
     max: int | float | None = None
+    minLength: int | None = None
+    maxLength: int | None = None
     minItems: int | None = None
     maxItems: int | None = None
+    format: str | None = None
+    items: ParamSpec | None = None
     properties: dict[str, ParamSpec] | None = None
     item_required_all: list[str] | None = None
     item_required_any: list[str] | None = None
     authorization_methods: list[str] | None = None
+    # Spelled min and max now; parsed so a catalog written before still loads, refused by the validator
+    minimum: int | float | None = None
+    maximum: int | float | None = None
+    applied: Literal["soft"] | None = None
     # JSON Schema words nothing reads; each row using one is on the shrink-only list
     description: str | None = None
     examples: list[Json] | None = None
-    minimum: int | float | None = None
-    maximum: int | float | None = None
-    minLength: int | None = None
-    maxLength: int | None = None
-    format: str | None = None
-    items: ParamSpec | None = None
     anyOf: list[Json] | None = None
     additionalProperties: bool | None = None
 
 
-UNREAD_SPEC_WORDS = ("description", "examples", "minimum", "maximum", "minLength", "maxLength",
-                     "format", "items", "anyOf", "additionalProperties")
+UNREAD_SPEC_WORDS = ("description", "examples", "anyOf", "additionalProperties")
 
 
 class ObjectBody(Model):
@@ -104,8 +106,7 @@ class RowBase(Model):
     name: str | None = None
     summary: str | None = field(kind="P")
     docs_url: str | None = field(kind="P")
-    note: str | None = None
-    call_note: str | None = field(kind="P")
+    note: str | None = field(kind="P")
 
     input: Input | None = field(kind="P")
     test_request: TestRequest | None = None
@@ -138,6 +139,7 @@ class RowBase(Model):
 
     cache: str | dict[str, Json] | None = field(kind="P")
     spooled_response: bool | None = field(kind="P")
+    echoes_credential: bool | None = field(kind="P")
     resource_ownership: dict[str, Json] | None = field(kind="P")
     managed_resource: dict[str, Json] | None = field(kind="P")
     response_retention: str | None = field(kind="P")

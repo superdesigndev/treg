@@ -557,6 +557,7 @@
   .vbox video { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 14px; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
   .vbox .x { position: absolute; top: -44px; right: 0; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
   .vbox .x:hover { background: rgba(255,255,255,.26); }
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 </style>
 <script src="/captcha.js" defer></script>
 </head>
@@ -572,7 +573,7 @@
 
 <header class="hero">
   <h1 id="heroA"><span class="hw ag-line"><span class="ag" id="agWrap"><img id="agLogo" src="media/people-search/claude-code.png" alt=""><span id="agName">Claude</span></span> for</span><br><span class="hw hl">people search.</span></h1>
-  <h1 id="heroB" hidden><span class="hw">Run GTM</span> <span class="hw">from your</span><br><span class="hw"><span class="hero-agents"><img src="media/people-search/claude-code.png" alt="Claude Code"><img src="media/people-search/codex.png" alt="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes"></span></span> <span class="hw hl">terminal.</span></h1>
+  <h1 id="heroB" hidden><span class="hw">Run GTM</span> <span class="hw">from your</span><br><span class="hw"><span class="vh">Claude Code, Codex, OpenClaw and Hermes</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code"><img src="media/people-search/codex.png" alt="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes"></span></span> <span class="hw hl">terminal.</span></h1>
   <p class="sub">One skill gives your agent <strong>1B+ contacts</strong> across Apollo, Hunter, Tomba, People&nbsp;Data&nbsp;Labs — {PROVIDERS} providers behind one token. It finds the companies, the people, and their <strong>verified work emails</strong>. You pay per answer, misses are free. <a href="#receipt" style="color:var(--green);text-decoration:underline;text-underline-offset:3px">27-person receipt: 20 verified emails for $0.58</a></p>
   <div class="ctas">
     <a class="pill dark" href="/app?ref=people-search" id="ctaHero">Setup treg</a>
@@ -1077,11 +1078,13 @@
     </div>
     <nav class="bf-cols" aria-label="Site">
       <div class="bf-col"><div class="lab">Explore</div>
-        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><!--hosted--><a href="/showcase">Showcase</a><!--/hosted--><a href="/rankings">Rankings</a><!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><a href="/agents/claude-code">Agents</a><a href="/blog">Blog</a></div>
+        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><!--hosted--><a href="/showcase">Showcase</a><!--/hosted--><a href="/rankings">Rankings</a><!--hosted--><a href="/gtm-engineering">GTM engineering</a><!--/hosted--><!--hosted--><a href="/ai-ads">AI ads</a><!--/hosted--><!--hosted--><a href="/ai-seo">AI SEO</a><!--/hosted--><a href="/agents/claude-code">Agents</a><a href="/blog">Blog</a></div>
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+      <!--hosted--><div class="bf-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
     </nav>
   </div>
   <div class="bf-tag">© 2026 treg — OpenRouter for agent tools</div>
@@ -1632,7 +1635,7 @@
   } catch (e) { /* analytics must never break the page */ }
 })();
 </script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 <script src="/media/signin-sso.js" defer></script>
 <script>

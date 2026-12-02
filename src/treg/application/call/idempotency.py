@@ -6,18 +6,25 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
+import re
+import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
-from sqlalchemy import delete, or_, update
-from sqlalchemy.exc import IntegrityError, TimeoutError as PoolTimeoutError
+from sqlalchemy import delete, func, or_, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from ... import archive
 from ...config import get_settings
-from ...infra.db import session_maker
+from ...domain.catalog import store as catalog_store
+from ...infra import kv
+from ...infra.db import is_db_busy, session_maker
 from ...domain.identity.access import Caller
-from ...models import AsyncTaskRecord, Hold, IdempotentCall, LedgerEntry
+from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
 from .types import IdempotencyFailed, IdempotentReplay
 
 if TYPE_CHECKING:
@@ -34,6 +41,10 @@ IDEMPOTENCY_SWEEP_BATCH = 100  # expired labels one claim reclaims; the rest go 
 # terminal answer rather than answering 409 for the whole window; see `_resolve_stale_claim`.
 IDEMPOTENCY_LEASE_RENEW_S = 5 * 60
 IDEMPOTENCY_STALE_PENDING_S = 3 * IDEMPOTENCY_LEASE_RENEW_S
+# A keyed call on the team's allowance has no hold to show it is running, so it keeps a mark in
+# the shared store instead, renewed with its lease. Outlives one missed renewal; gone well before
+# the lease reads stale when the process that set it has died.
+IN_FLIGHT_MARK_MS = 2 * IDEMPOTENCY_LEASE_RENEW_S * 1000
 _POOL_RETRY_PAUSE_S = 0.5  # the settle retry's pause (settle.py); one retry, fresh session
 
 _IDEM_MAX_KEY = 200
@@ -96,7 +107,19 @@ def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -
     calls are GETs that carry all their arguments in the query, that made the check almost inert: two
     genuinely different lookups under one label matched, and the second was answered with the first
     one's data instead of the 422 this function exists to raise.
+
+    The surface a label was taken on (`/call/` or `/table/`) is checked beside it, from
+    `IdempotentCall.surface`, not hashed into it (`_replay_idempotent`).
     """
+    return _fingerprint(method, rest, _canonical_json(body), query)
+
+
+def _raw_request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -> str:
+    """The fingerprint of the body's exact bytes, as labels taken before `_canonical_json` stored it."""
+    return _fingerprint(method, rest, body, query)
+
+
+def _fingerprint(method: str, rest: str, body: bytes, query: str) -> str:
     h = hashlib.sha256()
     h.update(method.upper().encode())
     h.update(b"\0")
@@ -108,8 +131,101 @@ def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "") -
     return h.hexdigest()
 
 
+class _NotCanonical(ValueError):
+    pass
+
+
+def _unique_pairs(pairs: list) -> dict:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise _NotCanonical("duplicate key")
+    return out
+
+
+def _exact_float(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value) or repr(value) != text:
+        raise _NotCanonical("float spelling")
+    return value
+
+
+def _no_constant(text: str):
+    raise _NotCanonical(text)
+
+
+def _exact_int(text: str) -> int:
+    if text == "-0":
+        raise _NotCanonical(text)
+    return int(text)
+
+
+# The parse runs on the event loop; past this a body keeps the byte-for-byte comparison.
+_CANONICAL_MAX_BYTES = 256 * 1024
+
+
+def _canonical_json(body: bytes) -> bytes:
+    """A JSON body's meaning rather than its spelling: a retry that serializes the same object with
+    its keys in another order, or with other whitespace, is the same request. A body whose parse
+    could merge two different requests (a duplicate key, `-0`, a number a float does not spell back
+    exactly, NaN or Infinity), a body over `_CANONICAL_MAX_BYTES` and any non-JSON body are compared
+    byte for byte."""
+    if not body or len(body) > _CANONICAL_MAX_BYTES or body.lstrip()[:1] not in (b"{", b"["):
+        return body
+    try:
+        parsed = json.loads(body, object_pairs_hook=_unique_pairs, parse_float=_exact_float,
+                            parse_int=_exact_int, parse_constant=_no_constant)
+    except (ValueError, RecursionError):
+        return body
+    return json.dumps(parsed, sort_keys=True, separators=(",", ":")).encode()
+
+
+_IN_PROGRESS_RETRY_S = 5
+
+
+def _in_progress(key: str, call_ref: str | None) -> IdempotencyFailed:
+    """The 409 for a label whose first call is still running. It names that call, so a caller whose
+    client gave up can find its answer instead of paying for the work again."""
+    return IdempotencyFailed(
+        "idempotency_in_progress", status_code=409, retry_after_s=_IN_PROGRESS_RETRY_S,
+        detail={"error": "idempotency_in_progress", "call_id": call_ref or None,
+                "message": (f"a call with Idempotency-Key {_idem_display(key)!r} is still in progress. "
+                            "Retry with the same key shortly to receive its answer without a second "
+                            "charge; `call_id` names that call"
+                            + (f" (GET /calls/{call_ref}/result once it is done)." if call_ref else "."))})
+
+
+async def _lost_claim(key: str, fingerprint: str, caller: Caller, db: AsyncSession, *,
+                      raw_fingerprint: str | None = None, surface: str | None = None) -> IdempotencyFailed:
+    """What a request that lost the race to claim this caller's label is told, from the row that won:
+    the 422 mismatch when the winner is another request or surface, else that it is in progress
+    and which call holds it."""
+    row = (await db.execute(select(IdempotentCall).where(
+        IdempotentCall.membership_id == caller.membership.id,
+        IdempotentCall.key == key))).scalar_one_or_none()
+    if row is not None:
+        _check_same_request(row, key, fingerprint, raw_fingerprint, surface)
+    return _in_progress(key, row.call_ref if row is not None else None)
+
+
+def _check_same_request(row: IdempotentCall, key: str, fingerprint: str, raw_fingerprint: str | None,
+                        surface: str | None) -> None:
+    """Raise the 422 mismatch unless `row` holds this same request on this same surface.
+
+    A `/table/` caller receives a reshaped answer, so a label taken on one surface never replays on
+    the other: its call id would name an answer that caller never saw. A label taken before the
+    surface was kept (NULL) cannot say which, and replays as it always did rather than turning a
+    retry of a call already made into a new paid one; such labels expire within the window."""
+    crossed = row.surface is not None and row.surface != _surface(surface)
+    if crossed or (row.request_fingerprint and row.request_fingerprint not in (fingerprint, raw_fingerprint)):
+        raise IdempotencyFailed(
+            "idempotency_mismatch", status_code=422,
+            detail=(f"Idempotency-Key {_idem_display(key)!r} was already used for a different request. Use a new key, or "
+                    f"repeat the original request exactly."))
+
+
 async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
-                             db: AsyncSession) -> IdempotentReplay | None:
+                             db: AsyncSession, *, raw_fingerprint: str | None = None,
+                             surface: str | None = None) -> IdempotentReplay | None:
     """The stored answer for this caller's label, or None if there is nothing to replay.
 
     Returns a real response, so the provider is never reached and no money moves. That is the whole
@@ -126,11 +242,7 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
         await db.delete(row)
         await db.commit()
         return None
-    if row.request_fingerprint and row.request_fingerprint != fingerprint:
-        raise IdempotencyFailed(
-            "idempotency_mismatch", status_code=422,
-            detail=(f"Idempotency-Key {_idem_display(key)!r} was already used for a different request. Use a new key, or "
-                    f"repeat the original request exactly."))
+    _check_same_request(row, key, fingerprint, raw_fingerprint, surface)
     if (row.status != "done" and row.call_ref
             and row.created_at < _utcnow() - timedelta(seconds=IDEMPOTENCY_STALE_PENDING_S)):
         resolved = await _resolve_stale_claim(row, caller, db)
@@ -139,12 +251,13 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
     if row.status != "done" or row.response_status is None:
         # Still in flight. The first call is talking to the provider right now; telling the caller to
         # retry is honest and cheap, and it is what stops the second one duplicating the spend.
-        raise IdempotencyFailed(
-            "idempotency_in_progress", status_code=409,
-            detail=(f"a call with Idempotency-Key {_idem_display(key)!r} "
-                    "is still in progress — retry shortly"))
+        raise _in_progress(key, row.call_ref)
+    # A trimmed row names its archive entry instead of carrying bytes. Not read here: this runs
+    # inside the request's session, and the read can go to object storage.
+    trimmed = row.response_body is None and bool(row.archive_content_hash)
     return IdempotentReplay(
         body=row.response_body or b"",
+        archive=(row.archive_key_hash or "", row.archive_content_hash or "") if trimmed else None,
         status_code=row.response_status,
         media_type=row.response_media_type or "application/json",
         charged_micro=row.charged_micro,
@@ -152,6 +265,11 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
         # money, not to a fresh reference for work that never happened.
         call_ref=row.call_ref or "",
     )
+
+
+def _surface(surface: str | None) -> str:
+    """The surface a label is kept under: `call` for `/call/` (whose `CallInput.surface` is None)."""
+    return surface or "call"
 
 
 def _utcnow() -> datetime:
@@ -176,12 +294,26 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
     settling or releasing it, so the tasks the owner started in its lifetime are found the same
     way and their ledger rows read by exact call id, with no time bound: a still-pending task is
     money in flight, and a late settle is a charge.
+
+    A call on the team's allowance has no hold of its own: its charge is a `CallCharge` row until a
+    fold turns it into its settle entry, deleting the row in the same transaction. Until then the
+    amount is what the team owes, not what its credit paid, so a queued charge is money in flight.
+    The row is read before the ledger, so a fold committing in between leaves the settle to be
+    found. A backlog can push the fold past the owner's lifetime, so the owner's own entries are
+    also read past it, by exact id.
     """
     def mine(col):
         return or_(col == call_ref, col.like(f"{call_ref}:%"))
+    # The allowance call's stand-in for its hold (`IN_FLIGHT_MARK_MS`), read before the database:
+    # the mark is cleared only once the charge is written, so one gone by now left its charge to
+    # be found below. Unread is not proof the owner stopped.
+    marked = await kv.store().call_in_flight(call_ref) if kv.configured() else False
     open_hold = (await db.execute(select(Hold.id).where(
         Hold.org_id == org_id, mine(Hold.id)).limit(1))).first() is not None
-    rows = list((await db.execute(select(LedgerEntry.kind, LedgerEntry.amount_micro).where(
+    queued = set((await db.execute(select(CallCharge.call_id).where(
+        CallCharge.org_id == org_id, mine(CallCharge.call_id)))).scalars())
+    rows = list((await db.execute(select(
+        LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
         LedgerEntry.org_id == org_id, LedgerEntry.created_at >= since, LedgerEntry.created_at <= until,
         mine(LedgerEntry.call_id)))).all())
     tasks = (await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.status).where(
@@ -189,12 +321,53 @@ async def _money_of(db: AsyncSession, org_id: int, call_ref: str, since: datetim
         AsyncTaskRecord.created_at <= until, mine(AsyncTaskRecord.call_id)))).all()
     if any(status == "pending" for _, status in tasks):
         open_hold = True  # a task's hold is its worker's until it resolves
-    if tasks:
-        rows += (await db.execute(select(LedgerEntry.kind, LedgerEntry.amount_micro).where(
-            LedgerEntry.call_id.in_([task_id for task_id, _ in tasks]),
-            LedgerEntry.created_at > until))).all()
+    # Past the lifetime only by exact id, which the call_id index serves: the tasks' late settles,
+    # and the folds of the owner and of every routed child it could have had, which a backlog can
+    # push past it (a fold deletes the queued row it settles).
+    late_ids = list({call_ref, *queued, *(task_id for task_id, _ in tasks),
+                     *_routed_child_ids(call_ref)})
+    rows += (await db.execute(select(
+        LedgerEntry.kind, LedgerEntry.amount_micro, LedgerEntry.call_id).where(
+        LedgerEntry.call_id.in_(late_ids), LedgerEntry.created_at > until))).all()
+    settled = {cid for kind, _, cid in rows if kind == "settle"}
+    if queued - settled:
+        open_hold = True
+    # The mark matters only while the ledger cannot speak for the owner. An entry of its own (a
+    # reserve: it took a hold; a settle: its allowance charge is folded) or of a hub child (a hub
+    # run's steps never take the allowance) puts all its money in the database, so a store that
+    # cannot answer does not keep its claim waiting. An overflow child's or a routed child's
+    # entries do not: the parent's own charge, or another routed child's, may still be unwritten.
+    if marked is not False and not any(_speaks_for(call_ref, cid) for _, _, cid in rows):
+        open_hold = True
     # settle entries are negative (money leaving)
-    return {"in_flight": open_hold, "charged": -sum(amount for kind, amount in rows if kind == "settle")}
+    return {"in_flight": open_hold, "charged": -sum(amount for kind, amount, _ in rows if kind == "settle")}
+
+
+def _routed_child_ids(call_ref: str) -> list[str]:
+    """Every id a routed child of `call_ref` can carry: an attempt `rN` (N a candidate's place in
+    its plan, which never holds more than its capability's endpoints), the check `v`, the
+    upgrade `u`, and the attempts of a routed check or upgrade."""
+    width = _routed_width()
+    attempts = [f"r{n}" for n in range(width)]
+    return [f"{call_ref}:{child}" for child in (
+        *attempts, "v", "u", *(f"{via}:{a}" for via in ("v", "u") for a in attempts))]
+
+
+def _routed_width() -> int:
+    catalog = catalog_store.load()
+    routed = {e["capability"] for e in catalog.by_id.values() if e.get("kind") == "routed"}
+    return max((len(catalog.for_capability(cap)) for cap in routed), default=0)
+
+
+_ROUTED_OR_OVERFLOW = re.compile(r"r\d+(?:\.\d+)*|v|u|overflow")
+
+
+def _speaks_for(call_ref: str, cid: str) -> bool:
+    """Whether a ledger entry under `cid` shows the owner's money is all in the database."""
+    if cid == call_ref:
+        return True
+    child = cid[len(call_ref) + 1:].split(":", 1)[0]
+    return not _ROUTED_OR_OVERFLOW.fullmatch(child)
 
 
 async def _resolve_stale_claim(row: IdempotentCall, caller: Caller, db: AsyncSession):
@@ -248,7 +421,9 @@ async def _with_pool_retry(work):
     pool is the usual reason bookkeeping fails, and a failed write here strands a claim."""
     try:
         return await work()
-    except PoolTimeoutError:
+    except Exception as exc:
+        if not is_db_busy(exc):
+            raise
         await asyncio.sleep(_POOL_RETRY_PAUSE_S)
         return await work()
 
@@ -272,13 +447,58 @@ async def _renew_claim_lease(claim: tuple[int, str, str]) -> None:
 
 
 async def _hold_claim_lease(state) -> None:
-    """Renew `state.idem_claim` until the request drops it; the caller cancels this task on exit."""
+    """Renew `state.idem_claim` until the request drops it; the caller cancels this task on exit.
+    The owner's in-flight mark is renewed with it, when it has one: a lease the database could not
+    renew still reads as running."""
     while True:
         await asyncio.sleep(IDEMPOTENCY_LEASE_RENEW_S)
         claim = getattr(state, "idem_claim", None)
         if not claim:
             return
+        if kv.configured():
+            await kv.store().renew_call_in_flight(claim[2], IN_FLIGHT_MARK_MS)
         await _renew_claim_lease(claim)
+
+
+async def mark_in_flight(call_ref: str) -> bool:
+    """Mark a keyed call on the allowance as running; False when the store did not take it, and
+    the call then keeps a hold of its own. Without the shared store the mark would live in this
+    process only, where a stale claim never reads it (`_money_of`), so it is never set."""
+    if not kv.configured():
+        return False
+    return await kv.store().mark_call_in_flight(call_ref, IN_FLIGHT_MARK_MS)
+
+
+async def clear_in_flight(call_ref: str) -> None:
+    """Remove the mark of a call that did not take the allowance. A call that did hands its mark
+    to the charge writer (`allowance.finish`)."""
+    await kv.store().clear_call_in_flight(call_ref)
+
+
+async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> IdempotentReplay:
+    """A trimmed row's answer, read back from the archive (hash-checked there). Call it with NO
+    session held: `archive.answer_bytes` takes its own short session, then reads object storage.
+    When the bytes are gone the answer is the same 410 as an answer never kept; the key is not run
+    again, which would be a second charge. Never raises."""
+    if replay.archive is None:
+        return replay
+    try:
+        body = await archive.answer_bytes(*replay.archive)
+    except Exception:  # a failed read is the 410 below, never a 500
+        logging.getLogger("treg.idempotency").warning(
+            "idempotency %s: archived answer unreadable", _idem_display(key), exc_info=True)
+        body = None
+    if body is not None:
+        return IdempotentReplay(body=body, status_code=replay.status_code, media_type=replay.media_type,
+                                charged_micro=replay.charged_micro, call_ref=replay.call_ref)
+    detail = {"error": "idempotency_response_lost", "call_id": replay.call_ref,
+              "charged_micro": replay.charged_micro,
+              "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed and was charged, "
+                          f"but its response could not be read back. GET /calls/{replay.call_ref}/result may "
+                          "still have it; send a new key to call again.")}
+    return IdempotentReplay(body=json.dumps({"detail": detail}, separators=(",", ":")).encode(),
+                            status_code=410, media_type="application/json",
+                            charged_micro=replay.charged_micro, call_ref=replay.call_ref)
 
 
 async def _release_idempotent_claim(claim: tuple[int, str, str] | None) -> None:
@@ -305,7 +525,7 @@ async def _release_idempotent_claim(claim: tuple[int, str, str] | None) -> None:
 
 
 async def _claim_idempotent(key: str, fingerprint: str, rest: str, caller: Caller,
-                            db: AsyncSession, *, call_ref: str) -> bool:
+                            db: AsyncSession, *, call_ref: str, surface: str | None = None) -> bool:
     """Take the label for this caller, or report that somebody else already has it.
 
     The pending row IS the lock. It goes in before the upstream call, so a concurrent retry loses the
@@ -313,11 +533,8 @@ async def _claim_idempotent(key: str, fingerprint: str, rest: str, caller: Calle
     carries the owner's `call_ref` from the start: every later write is fenced on it, and a stale
     claim is resolved from that call's money.
     """
-    # Sweep this caller's expired labels first. LAZY and caller-scoped, matching the hold reaper in
-    # domain/money and for the same reasons: a background timer would need a scheduler and a leader
-    # election on a multi-instance deploy, and would still only run on a timer. One indexed DELETE
-    # paid by the caller who benefits from it, and a caller who never calls again leaves rows that
-    # can no longer answer anything, because a replay checks the window before it serves.
+    # Opportunistically release this caller's expired labels. The hourly worker additionally
+    # cleans completed answers for callers who never return; see prune_expired_idempotency.
     #
     # The label being reused is freed by `_replay_idempotent`, which deletes that one expired row
     # before this runs; this sweep reclaims the caller's OTHER expired labels. It deletes only rows
@@ -332,7 +549,7 @@ async def _claim_idempotent(key: str, fingerprint: str, rest: str, caller: Calle
 
     row = IdempotentCall(
         org_id=caller.org_id, membership_id=caller.membership.id, key=key, call_ref=call_ref,
-        request_fingerprint=fingerprint, endpoint_id=rest[:200], status="pending",
+        request_fingerprint=fingerprint, endpoint_id=rest[:200], surface=_surface(surface), status="pending",
         expires_at=datetime.now(timezone.utc).replace(tzinfo=None)
         + timedelta(seconds=IDEMPOTENCY_WINDOW_S))
     db.add(row)
@@ -410,3 +627,293 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     except Exception as exc:
         logging.getLogger("treg.idempotency").error(
             "could not record idempotency key %s: %s", key, exc, exc_info=True)
+
+
+@dataclass(frozen=True)
+class IdempotencyPruneResult:
+    cutoff: datetime
+    upper_id: int
+    eligible: int
+    deleted: int
+    batches: int
+    complete: bool
+    page_timeouts: int = 0
+
+
+_PAGE_TIMEOUT_S = 60
+_DELETE_TIMEOUT_S = 15
+
+
+async def prune_expired_idempotency(*, batch_size: int = 200, pause_s: float = 0.25,
+                                   max_batches: int = 10000, dry_run: bool = False,
+                                   make_session=session_maker) -> IdempotencyPruneResult:
+    """Remove only completed, expired answers, with a fixed window and bounded transactions.
+
+    Page IDs first, then filter the DELETE: filtering before LIMIT can walk the entire cold
+    history to find one expired row. The primary-key cursor bounds each page without a migration.
+    Concurrent caller cleanup is harmless: the DELETE repeats the eligibility predicate.
+    Pending claims and responses valid at the start of the sweep cannot be removed.
+
+    **Timeout resilience.** After a large first prune (or any mass delete), dead tuple bloat can
+    make even a bounded page SELECT slow: the executor must skip invisible rows to find N visible
+    ones. The page SELECT uses a 60s timeout; if that expires, the cursor advances by batch_size
+    (the page is skipped, not retried) and the sweep continues. The next cron run starts from the
+    front, so skipped pages are retried on fresh autovacuum state. Any skipped page makes the
+    result incomplete, even when later pages succeed; three consecutive timeouts stop traversal.
+
+    Ops note: after a large initial prune, run `VACUUM (ANALYZE) idempotentcall` once. Autovacuum
+    handles routine churn; manual vacuum is only needed after an abnormally large delete ratio.
+    """
+    if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
+        raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
+    if not 0 <= pause_s <= 60:
+        raise ValueError("pause_s must be 0..60")
+    log = logging.getLogger("treg.idempotency")
+
+    async def bound_page(db):
+        if db.bind.dialect.name == "postgresql":
+            await db.execute(text("SET LOCAL lock_timeout = '1s'"))
+            await db.execute(text(f"SET LOCAL statement_timeout = '{_PAGE_TIMEOUT_S}s'"))
+
+    async def bound_delete(db):
+        if db.bind.dialect.name == "postgresql":
+            await db.execute(text("SET LOCAL lock_timeout = '1s'"))
+            await db.execute(text(f"SET LOCAL statement_timeout = '{_DELETE_TIMEOUT_S}s'"))
+
+    async with make_session() as db:
+        await bound_page(db)
+        cutoff = (await db.scalar(select(func.current_timestamp()))).replace(tzinfo=None)
+        upper_id = (await db.scalar(select(func.max(IdempotentCall.id)))) or 0
+        eligible_where = (
+            IdempotentCall.status == "done",
+            IdempotentCall.expires_at < cutoff,
+            IdempotentCall.id <= upper_id,
+        )
+    cursor = eligible = deleted = batches = page_timeouts = 0
+    consecutive_timeouts = 0
+    complete = False
+    while batches < max_batches:
+        rows = None
+        try:
+            async with make_session() as db:
+                await bound_page(db)
+                rows = (await db.execute(select(
+                    IdempotentCall.id, IdempotentCall.status, IdempotentCall.expires_at,
+                ).where(
+                    IdempotentCall.id <= upper_id, IdempotentCall.id > cursor,
+                ).order_by(IdempotentCall.id).limit(batch_size))).all()
+        except Exception as exc:
+            is_timeout = "statement timeout" in str(exc).lower() or "QueryCanceledError" in type(exc).__name__
+            if is_timeout:
+                page_timeouts += 1
+                consecutive_timeouts += 1
+                log.warning(
+                    "idempotency prune page timeout: cursor=%d batch_size=%d consecutive=%d (advancing)",
+                    cursor, batch_size, consecutive_timeouts)
+                cursor += batch_size
+                batches += 1
+                if cursor >= upper_id:
+                    complete = True
+                    break
+                if consecutive_timeouts >= 3:
+                    log.error("idempotency prune: %d consecutive page timeouts, stopping", consecutive_timeouts)
+                    break
+                await asyncio.sleep(pause_s)
+                continue
+            raise
+        consecutive_timeouts = 0
+        if not rows:
+            complete = True
+            break
+        ids = [row.id for row in rows if row.status == "done" and row.expires_at < cutoff]
+        eligible += len(ids)
+        if ids and not dry_run:
+            async with make_session() as db:
+                await bound_delete(db)
+                removed = (await db.execute(delete(IdempotentCall).where(
+                    *eligible_where, IdempotentCall.id.in_(ids),
+                ).returning(IdempotentCall.id))).all()
+                await db.commit()
+                deleted += len(removed)
+        cursor = rows[-1].id
+        batches += 1
+        complete = len(rows) < batch_size or cursor == upper_id
+        if batches % 50 == 0:
+            log.info(
+                "idempotency prune: batches=%d deleted=%d cursor=%d timeouts=%d",
+                batches, deleted, cursor, page_timeouts)
+        if complete:
+            break
+        await asyncio.sleep(pause_s)
+
+    return IdempotencyPruneResult(
+        cutoff, upper_id, eligible, deleted, batches, complete and page_timeouts == 0, page_timeouts,
+    )
+
+
+@dataclass(frozen=True)
+class IdempotencyTrimResult:
+    cutoff: datetime
+    upper_id: int
+    examined: int
+    trimmed: int
+    bytes_freed: int
+    batches: int
+    complete: bool
+    start_after: int = 0
+    resume_after: int = 0
+    stopped: str = ""
+
+
+async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
+                                max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
+                                after: int = 0, max_seconds: float | None = None, on_progress=None,
+                                make_session=session_maker, clock=time.monotonic) -> IdempotencyTrimResult:
+    """Drop a live retry row's own copy of an answer the archive holds byte for byte.
+
+    Without this the same answer is stored twice, once per table, for a day. A row qualifies when its call's `CallRecord`
+    names an archive answer, that answer still carries its bytes (`archive.bytes_on_file`), and the
+    sha256 of the row's own bytes equals it. Only then is `response_body` cleared and the archive
+    entry named; a replay reads it from there (`_archived_answer`), and a 410 answers if it is gone.
+
+    `min_age_s`: the archive records a moment after the call and can shed a recording under load,
+    so a row is looked at only once it is ten minutes old. Paged like `prune_expired_idempotency`:
+    a fixed upper id, id pages without bodies first, bodies read only for qualifying rows.
+
+    `after` starts the walk past an id an earlier pass already decided; `resume_after` is the last id
+    up to which every row was decided here, so the next pass starts there instead of re-reading the
+    whole live day. A row is left for the next pass while it is a live pending claim (neither expired
+    nor stale: its owner renews it), younger than `min_age_s`, its archive key is held by someone
+    else (`FOR SHARE SKIP LOCKED` skipped it), or the budget ran out before its update. A dead claim
+    no prune removes is passed over, not deleted. `on_progress(resume_after)` runs after each
+    committed page, outside its session, so a run that fails later keeps what it did, and once at
+    the start when a stale `after` was reset. The walk stops at the first page whose rows were all
+    claimed too recently (`stopped="young"`; the claim time is `expires_at` less the window, which
+    a lease renewal never moves, unlike `created_at`), or once `max_seconds` have gone by, inside a
+    page too (`stopped="budget"`). A row passed over while it had no archive link keeps its own copy
+    until it expires; that costs space, never an answer.
+    """
+    if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
+        raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
+    if after < 0 or (max_seconds is not None and not (math.isfinite(max_seconds) and max_seconds > 0)):
+        raise ValueError("after must be >= 0 and max_seconds a finite positive number")
+    log = logging.getLogger("treg.idempotency")
+
+    async def bound(db):
+        if db.bind.dialect.name == "postgresql":
+            await db.execute(text("SET LOCAL lock_timeout = '1s'"))
+            await db.execute(text(f"SET LOCAL statement_timeout = '{_PAGE_TIMEOUT_S}s'"))
+
+    started = clock()
+
+    def left() -> float:
+        return math.inf if max_seconds is None else max_seconds - (clock() - started)
+
+    async with make_session() as db:
+        await bound(db)
+        cutoff = (await db.scalar(select(func.current_timestamp()))).replace(tzinfo=None)
+        upper_id = (await db.scalar(select(func.max(IdempotentCall.id)))) or 0
+    settled_before = cutoff - timedelta(seconds=min_age_s)
+    claimed_before = settled_before + timedelta(seconds=IDEMPOTENCY_WINDOW_S)  # as an `expires_at`
+    stale_before = cutoff - timedelta(seconds=IDEMPOTENCY_STALE_PENDING_S)
+    if after > upper_id:  # a cursor from before the table was emptied or restored
+        after = 0
+        if on_progress is not None:
+            await on_progress(0)
+    cursor = resume_after = after
+    decided = True
+    examined = trimmed = freed = batches = 0
+    complete = False
+    stopped = "max_batches"
+    while batches < max_batches:
+        if batches and left() <= 0:
+            stopped = "budget"
+            break
+        out_of_time = False
+        async with make_session() as db:
+            await bound(db)
+            page = (await db.execute(select(
+                IdempotentCall.id, IdempotentCall.org_id, IdempotentCall.call_ref, IdempotentCall.status,
+                IdempotentCall.response_status, IdempotentCall.created_at, IdempotentCall.expires_at,
+                IdempotentCall.archive_content_hash, IdempotentCall.response_body.is_not(None).label("has_body"),
+            ).where(IdempotentCall.id > cursor, IdempotentCall.id <= upper_id)
+              .order_by(IdempotentCall.id).limit(batch_size))).all()
+            if not page:
+                complete, stopped = True, "end"
+                break
+            if all(r.expires_at >= claimed_before for r in page):
+                complete, stopped = True, "young"
+                break
+            undecided = {r.id for r in page
+                         if (r.status == "pending" and r.expires_at >= cutoff and r.created_at >= stale_before)
+                         or (r.status != "pending" and r.created_at >= settled_before)}
+            rows = [r for r in page if r.status == "done" and r.has_body and r.call_ref
+                    and r.archive_content_hash is None and 200 <= (r.response_status or 0) < 300
+                    and r.created_at < settled_before and r.expires_at >= cutoff]
+            examined += len(rows)
+            links = {}
+            if rows:
+                links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
+                         for c in (await db.execute(select(
+                             CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
+                             CallRecord.archive_content_hash,
+                         ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
+                                 CallRecord.archive_content_hash.is_not(None)))).all()}
+            wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows if (r.org_id, r.call_ref) in links}
+            on_file = await archive.bytes_on_file(db, set(wanted.values()))
+            wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
+            if wanted:
+                bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
+                                           .where(IdempotentCall.id.in_(wanted)))).all()
+                same = sorted((b.id, len(b.response_body)) for b in bodies
+                              if b.response_body is not None
+                              and archive.content_hash(b.response_body) == wanted[b.id][1])
+                if same and not dry_run:
+                    # Hold the keys only for the updates below, after the bodies are read and
+                    # hashed, so row retention cannot delete an answer between the check above and
+                    # the trim, and a recorder (which locks the key) waits for the updates only. A
+                    # key someone else holds is left for the next trim.
+                    held = await archive.lock_keys_for_share(db, {wanted[i][0] for i, _ in same})
+                    undecided |= {i for i, _ in same if wanted[i][0] not in held}
+                    same = [(i, size) for i, size in same if wanted[i][0] in held]
+                for n, (row_id, size) in enumerate(same):
+                    if left() <= 0:
+                        undecided |= {i for i, _ in same[n:]}
+                        out_of_time = True
+                        break
+                    if dry_run:
+                        trimmed, freed = trimmed + 1, freed + size
+                        continue
+                    key_hash, body_hash = wanted[row_id]
+                    done = (await db.execute(update(IdempotentCall).where(
+                        IdempotentCall.id == row_id, IdempotentCall.status == "done",
+                        IdempotentCall.response_body.is_not(None), IdempotentCall.archive_content_hash.is_(None),
+                        archive.answer_on_file(key_hash, body_hash),
+                    ).values(response_body=None, archive_key_hash=key_hash, archive_content_hash=body_hash)
+                    .execution_options(synchronize_session=False))).rowcount
+                    trimmed, freed = trimmed + done, freed + (size if done else 0)
+                await db.commit()
+        before = resume_after
+        if decided:
+            first = min(undecided, default=None)
+            for r in page:
+                if first is not None and r.id >= first:
+                    decided = False
+                    break
+                resume_after = r.id
+        if on_progress is not None and resume_after != before:
+            await on_progress(resume_after)
+        if out_of_time:
+            batches += 1  # the page committed what it did before the budget ran out
+            stopped = "budget"
+            break
+        cursor = page[-1].id
+        batches += 1
+        if len(page) < batch_size or cursor >= upper_id:
+            complete, stopped = True, "end"
+            break
+        if batches % 50 == 0:
+            log.info("idempotency trim: batches=%d trimmed=%d freed=%d cursor=%d", batches, trimmed, freed, cursor)
+        await asyncio.sleep(max(0.0, min(pause_s, left())))
+    return IdempotencyTrimResult(cutoff, upper_id, examined, trimmed, freed, batches, complete,
+                                 after, resume_after, stopped)

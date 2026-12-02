@@ -11,13 +11,19 @@ from fastapi.responses import Response, StreamingResponse
 from .. import audit, oauth_providers
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..application import agent_payments
 from ..application import catalog_find as find
 from ..application import feedback as feedback_app
+from ..application import view_context
 from ..config import get_settings
 from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
+from . import view
+from .views import account as account_views
+from .views import catalog as catalog_views
+from .views import toon
 
 
 app = APIRouter()
@@ -33,11 +39,7 @@ def _provider_display(service: str) -> str:
 
 
 def _run_hint(ep: dict) -> str:
-    auth = (
-        "no provider key required" if ep.get("platform_auth") == "anonymous"
-        else "key injected server-side"
-    )
-    return f"{catalog_store.call_template(ep)}   # run it — {auth}"
+    return f"{catalog_store.call_template(ep)}   # run it — {catalog_store.provider_auth_hint(ep)}"
 
 
 def _platform_rows() -> list[dict]:
@@ -167,6 +169,8 @@ async def catalog_platform(slug: str, include_hidden: int = 0,
             service: {"service": service, "display_name": _provider_display(service),
                       **cat.provider_meta.get(service, {}),
                       "auth_kind": getattr(oauth_providers.get(service), "auth_kind", None),
+                      # whether this server serves the provider's keyless rows (its allow-list)
+                      "enabled": get_settings().platform_provider_enabled(service),
                       "metered": bool(getattr(oauth_providers.get(service), "platform_billed", False)
                                       and service in get_settings().oauth_billed_set)}
             for service in sorted({ep["provider"] for ep in eps})
@@ -205,7 +209,13 @@ async def catalog_provider(service: str) -> dict:
                                "providers": len(compared[(plat, cap)]), "description": cat.capabilities.get(cap, "")}
         shelves.setdefault(plat, []).append(view)
     return {
-        "provider": {"service": service, "display_name": display, **cat.provider_meta.get(service, {})},
+        "provider": {"service": service, "display_name": display, **cat.provider_meta.get(service, {}),
+                     # the dashboard's provider page reads a public provider from here: it is not in
+                     # the Connect listing (there is nothing to connect)
+                     **({"auth_kind": "public", "summary": reg.summary or "", "docs_url": reg.docs_url or "",
+                         "enabled": get_settings().platform_provider_enabled(service)}
+                        if (reg := oauth_providers.get(service)) is not None and reg.auth_kind == "public"
+                        else {})},
         "platforms": [
             {"slug": slug, "label": cat.platforms.get(slug, {}).get("label", slug),
              "tools": sorted(tools, key=lambda v: (v["kind"] in catalog_store.HIDDEN_KINDS, v["name"] or v["summary"] or v["id"]))}
@@ -216,8 +226,14 @@ async def catalog_provider(service: str) -> dict:
 
 def _quote_skip(ep: dict, cat) -> str | None:
     """Why the router would not call this child on treg's key, in `route.py`'s words; None if it would."""
+    from ..application.call.resolve import _anonymous_refusal, anonymous_served
     if catalog_store.paused(ep):
         return f"{ep['provider']} is paused on this deployment"
+    if anonymous_served(ep) is not None:  # the keyless tier: free, no key on this deployment needed
+        return None
+    if (ep.get("platform_auth") == "anonymous"  # a public provider's row not served here: its true reason
+            and getattr(oauth_providers.get(ep["provider"]), "auth_kind", "") == "public"):
+        return f"{ep['provider']} {_anonymous_refusal(ep, None)}"
     if not cat.platform_eligible(ep):
         return "not platform-eligible and no own key"
     if not get_settings().platform_key_for(ep["provider"]):
@@ -315,6 +331,13 @@ async def _verdicts_or_empty() -> dict[str, dict]:
         return {}
 
 
+def _wallet(ep: dict) -> dict:
+    """Whether a caller with no treg account can pay for this tool with a wallet, while agent
+    payments are on (docs/context/architecture/agent-payments.md)."""
+    view = agent_payments.wallet_view(ep)
+    return {"wallet": view} if view is not None else {}
+
+
 @app.get("/catalog/search")
 async def catalog_search(request: Request, q: str = "", limit: int = 25,
                          added_within_days: int | None = None, sort: str = "", engine: str = "",
@@ -367,7 +390,8 @@ async def catalog_search(request: Request, q: str = "", limit: int = 25,
         (dict(ep) | {"score": None if led else score, "observed": stats.get(ep["id"])}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": None if led else score, "observed": stats.get(ep["id"])})
+         | {"score": None if led else score, "observed": stats.get(ep["id"])}
+         | _wallet(ep))
         for ep, score in ranked
     ]
     results = catalog_store.group_routed(results, max_children=catalog_store.MAX_ROUTED_CHILDREN)[:limit]
@@ -548,8 +572,8 @@ def _related_capabilities(ep: dict, cat) -> list[dict]:
     `siblings` answers "who else does THIS job"; nothing answered "this is the wrong job, the one
     you want is next door". A caller that lands on `people.enrich` wanting an email gets a 200 with
     a job title and no way to learn `people.email.find` exists — the contract has no `email` field
-    at all, because every provider sells profile data and email lookup as separate products
-    (measured 2026-08-29: 0 of 403 enriched rows carried one). Discovery vocabulary fixes the
+    at all, because every provider sells profile data and email lookup as separate products.
+    Discovery vocabulary fixes the
     caller who SEARCHES; this fixes the caller who arrived by id."""
     cap = ep.get("capability") or ""
     subject = cap.split(".")[0]
@@ -568,25 +592,28 @@ async def _your_values(request: Request, db: AsyncSession, ep: dict) -> dict:
     """The values only this reader may send for a row's `team_label` and `caller_email` fields, so
     a signed-in agent gets its first call right. The route stays open: an anonymous reader, or one
     whose token does not resolve to a team, gets nothing extra. Not cached at the edge."""
-    token = request.headers.get("x-treg-token", "")
-    auth = request.headers.get("authorization", "")
-    if not token and auth.lower().startswith("bearer "):
-        token = auth[7:].strip()
-    cookie = request.cookies.get("treg_session", "")
-    if not token and not cookie:
+    caller = await view.optional_caller(request, db)
+    if caller is None:
         return {}
     from ..application.call.resolve import team_label
-    from ..domain.identity.access import require_member
-    try:
-        caller = await require_member(request, x_treg_token=token, x_treg_org=request.headers.get("x-treg-org", ""),
-                                      treg_session=cookie, db=db)
-    except HTTPException:
-        return {}
     values = {path: team_label(caller.org_id) for path in ep.get("team_label") or ()}
     values |= {path: caller.email for path in ep.get("caller_email") or ()}
     return {"your_values": values,
             "your_values_note": "On treg's key send these exactly: the label is your team's own; "
                                 "an alert email may only be yours."}
+
+
+def _sibling_sort_key(row: dict, cat: catalog_store.Catalog) -> tuple:
+    observed = row.get("observed") or {}
+    latency = observed.get("p50_ms")
+    price = cat.advertised_usd(row.get("cost"))
+    return (
+        row.get("platform_eligible") is False and not (row.get("hub") or row.get("kind") == "hub"),
+        catalog_store.reliability_band(observed),
+        latency if latency is not None else float("inf"),
+        price if price is not None else float("inf"),
+        row["id"],
+    )
 
 
 @app.get("/catalog/endpoints/{endpoint_id}")
@@ -625,7 +652,7 @@ async def catalog_endpoint(
         # Out of search while paused, but a held id is told why instead of "unknown endpoint".
         raise HTTPException(status_code=503, detail=oauth_providers.paused_detail(
             ep["provider"], endpoint_id))
-    view = (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
+    view = (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat, detail=True)
             | catalog_store.endpoint_context(ep, cat))
     if ep.get("team_label") or ep.get("caller_email"):
         personal = await _your_values(request, db, ep)
@@ -636,7 +663,7 @@ async def catalog_endpoint(
         view |= personal
     siblings = [
         catalog_store.sibling_view(other, _provider_display(other["provider"]), cat)
-        for other in sorted(cat.for_capability(ep["capability"]), key=lambda e: e["id"])
+        for other in cat.for_capability(ep["capability"])
         if other["id"] != ep["id"]
     ]
     example = None
@@ -656,7 +683,8 @@ async def catalog_endpoint(
     # And what other teams' agents said after using each of them (`reviews`, where there are any):
     # the other half of the choice, attached here for the same reason as `observed`.
     verdicts = await _verdicts_or_empty()
-    view = _with_reviews(view | {"observed": stats.get(endpoint_id)} | overflow, verdicts)
+    view = _with_reviews(view | {"observed": stats.get(endpoint_id)} | overflow | _wallet(ep),
+                         verdicts)
     siblings = [_with_reviews(s | {"observed": stats.get(s["id"])}, verdicts, quotes=False) for s in siblings]
     # Hub tools treg approved for this job sit beside its providers, with a seeded success rate while they are new. Shown for comparison only: they are
     # never a routed child (AGENTS.md non-negotiable 4).
@@ -664,33 +692,53 @@ async def catalog_endpoint(
     from .hub_gate import reader
     slug, email = await reader(request, db)
     siblings += await hub_app.capability_siblings(db, ep.get("capability") or "", org_slug=slug, email=email)
+    siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
 
     routing = None
     if ep.get("kind") == "routed":
         # The QUOTE (routing plan §3.5): the contract and the ranked children on treg's key, priced
         # at a one-row lookup. Own keys rank first at call time (this route is open, so it cannot
         # know the caller's); nothing is reserved here.
-        from ..domain.catalog.routing.plan import Candidate, cost_at, rank
+        from ..application.call.resolve import anonymous_served
+        from ..application.call.route import const_table_price
+        from ..domain.catalog.routing.contracts import default_prefer
+        from ..domain.catalog.routing.plan import Candidate, cost_at, miss_charge_micro, rank
         contract = cat.contracts.get(ep["capability"])
         kids = [cat.by_id[i] for i in ep.get("routed_children") or [] if i in cat.by_id]
         cands = []
         for k in kids:
             st = stats.get(k["id"]) or {}
             ad = cat.adapters.get(k["id"])
-            cands.append(Candidate(k, ad, ad.accepts[0] if ad and ad.accepts else (), "platform",
-                                   cost_at(cat.cost_view(k.get("cost"), k["provider"]), {}, ad), st.get("hit_rate"),
-                                   st.get("ok_rate"), st.get("p50_ms"), st.get("last_ok_days")))
+            cv = cat.cost_view(k.get("cost"), k["provider"])
+            # Tiered as `route.build_plan` tiers it for a team with no own key: keyless rows first, free.
+            anonymous = anonymous_served(k) is not None
+            variant = ad.accepts[0] if ad and ad.accepts else ()
+            # A price table the adapter's `const` always resolves to one row is quoted at that row,
+            # as `route.build_plan` ranks it; the fallback ceiling would misplace it in the order.
+            fixed = (const_table_price(cat, k, ad, dict(getattr(ad, "test_identity", None) or {}), variant)
+                     if ad is not None and not anonymous else None)
+            price = 0 if anonymous else fixed if fixed is not None else cost_at(cv, {}, ad)
+            cands.append(Candidate(k, ad, variant,
+                                   "anonymous" if anonymous else "platform",
+                                   price, st.get("hit_rate"),
+                                   st.get("ok_rate"), st.get("p50_ms"), st.get("last_ok_days"),
+                                   miss_micro=0 if anonymous else
+                                   miss_charge_micro(cv, {}, ad, price) if price is not None else None))
+        # The contract's own order, as a call with no X-Treg-Route-Prefer gets it.
+        order = ({"prefer": default_prefer(contract, {}), "one_subject": contract.one_subject,
+                  "last": contract.ask_last} if contract else {})
         routing = {
             "contract": {"identity": [list(v) for v in contract.identity], "output": {
                              # `analytics` is treg's own event mapping, not part of the answer.
                              k: {a: b for a, b in (v or {}).items() if a != "analytics"}
                              for k, v in contract.output.items()},
-                         "miss": contract.miss, "derive": contract.derive} if contract else None,
+                         "miss": contract.miss, "derive": contract.derive,
+                         **({"complete": list(contract.complete)} if contract.complete else {})} if contract else None,
             # A child the router would not call on treg's key (`route.py` drops it the same way)
             # stays in the plan for its `accepts`, ranked after the rest and saying why.
-            "plan": [_plan_row(c, cat) for c in rank([c for c in cands if not _quote_skip(c.endpoint, cat)])]
+            "plan": [_plan_row(c, cat) for c in rank([c for c in cands if not _quote_skip(c.endpoint, cat)], **order)]
                     + [_plan_row(c, cat) | {"skipped": _quote_skip(c.endpoint, cat)}
-                       for c in rank([c for c in cands if _quote_skip(c.endpoint, cat)])],
+                       for c in rank([c for c in cands if _quote_skip(c.endpoint, cat)], **order)],
             # The same job from providers whose adapter is not (yet) verified: not chosen by the
             # router, still callable by id — the search page groups them under this row, so the
             # page it points at must name them too.
@@ -701,13 +749,27 @@ async def catalog_endpoint(
                         "X-Treg-Route-Max-Cost": f"USD ceiling for the whole call (default {_route_max_cost(contract):.2f})",
                         "X-Treg-Route-Prefer": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
                         "X-Treg-Route-Exclude": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Strict-Filters": "1 = never call a provider that cannot apply a filter you sent (answers 422, nothing charged); off by default — the answer names what was ignored in X-Treg-Ignored-Filters",
+                        "X-Treg-Route-Strict-Filters": "1 = never call a provider that cannot apply a filter you sent (answers 422, nothing charged), and leave out of output the rows whose own field clearly breaks one (_treg.strict_filtered counts them, raw keeps them; a row naming only a larger place than asked is kept, unchecked). An answer left with no row asks at most 2 more providers, each billed as usual; Max-Cost caps the total; off by default — the answer names what was ignored in X-Treg-Ignored-Filters",
+                        **({"X-Treg-Route-Complete": "1 = keep going until an answer fills every field in "
+                                                     "routing.contract.complete, asking pricier providers if needed; "
+                                                     "the fullest answer wins if none does"}
+                           if contract and contract.complete else {}),
                         **({"X-Treg-Route-Verify": f"true = check a hit with {contract.check.endpoint} in the same call, at its own price, "
                                                    "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
                                                    "{verdict, checked, served_by, cost_micro}; when the check is still "
                                                    "running also pending, call_id and async (task_id + poll) — "
                                                    "cost_micro is then a hold settled later (GET /calls/{{call_id}})"}
                            if contract and contract.check else {}),
+                        **({"X-Treg-Route-Ad-Hashes": f"true = add the hit's {contract.ad_hashes} as SHA-256 hashes ready for "
+                                                      "LinkedIn, Meta and Google audience uploads, at no extra charge; the answer "
+                                                      "is _treg.ad_hashes {hashed, linkedin, meta, google}, or {hashed: false, "
+                                                      "reason} (no_hit, no_email)"}
+                           if contract and contract.ad_hashes else {}),
+                        **({"X-Treg-Route-Domain-Match": "strict (or true) = when you sent a domain, an email hit at another domain does not "
+                                                         "end the call: the waterfall goes on (at most two more such hits), each "
+                                                         "attempt at its own price, inside X-Treg-Route-Max-Cost; the first "
+                                                         "off-domain answer comes back (outcome weak, domain_match false) only when "
+                                                         "nothing on-domain turns up"} if contract and contract.advice_domain_mismatch else {}),
                         **({"X-Treg-Route-Confirm": f"true = a hit counts only once a second provider returns the same {contract.confirm}; "
                                                     "each attempt at its own price, inside X-Treg-Route-Max-Cost; the answer is "
                                                     "_treg.confirmation {field, confirmed, confirmed_by}"} if contract and contract.confirm else {}),
@@ -716,11 +778,13 @@ async def catalog_endpoint(
                                                      "best measured quality first, each at its own price; the answer is "
                                                      "_treg.decision {decided, decided_by, ordered_by}"} if contract and contract.verdict_decisive else {})},
         }
+    overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),
         "provider": {"service": ep["provider"], "display_name": _provider_display(ep["provider"]),
                      **cat.provider_meta.get(ep["provider"], {})},
         "siblings": siblings,
+        "siblings_ranked": True,
         # The observation cache had not read some of these yet: ask again shortly for the numbers.
         **({"observed_pending": True} if _observation_pending(observations, observed_ids) else {}),
         **({"related_capabilities": rel} if (rel := _related_capabilities(ep, cat)) else {}),
@@ -728,11 +792,7 @@ async def catalog_endpoint(
         "call_template": catalog_store.call_template(ep),
         "example_response": example,
         "hints": [_run_hint(ep)]
-                 + ([f"when treg's own {ep['provider']} account is out this may be served through the "
-                     f"overflow relay ({overflow['overflow_via']}) and bill "
-                     f"${overflow['overflow_price_usd']:g} per {overflow['overflow_price_unit']} instead "
-                     f"of the direct price; the answer says so (X-Treg-Served-Via / served_via)"]
-                    if overflow else [])
+                 + ([overflow_hint] if overflow_hint else [])
                  + ([f"treg catalog get {siblings[0]['id']}   # the same job from {siblings[0]['provider']}"]
                     if siblings else []),
     }
@@ -783,11 +843,12 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
     capability = await hub_app.approved_capability(db, row.tool_id)
     cat = catalog_store.load()
     siblings = [catalog_store.sibling_view(o, _provider_display(o["provider"]), cat)
-                for o in sorted(cat.for_capability(capability), key=lambda e: e["id"])] if capability else []
+                for o in cat.for_capability(capability)] if capability else []
     if siblings and observations is not None:
         stats = await _observed_or_empty(observations, [s["id"] for s in siblings])
         siblings = [s | {"observed": stats.get(s["id"])} for s in siblings]
     siblings += await hub_app.capability_siblings(db, capability, exclude=row.tool_id, org_slug=org_slug, email=email)
+    siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
     mine = next(iter(await hub_app.capability_siblings(db, capability, org_slug=org_slug, email=email) if capability else []), None)
     mine = mine if mine and mine["id"] == row.tool_id else None
     return {
@@ -825,3 +886,107 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
         "provider": {"display_name": org.slug if org else "", "kind": "hub maker"},
         "siblings": siblings,
     }
+
+
+def _refusal_text(answer: view.Answer) -> str:
+    return catalog_views.failure_text(
+        catalog_views.refusal(answer.status, answer.object(), answer.body.decode("utf-8", "replace")))
+
+
+async def _held(request: Request) -> set[str]:
+    caller = await view.quietly(view.caller_of(request))
+    if caller is None:
+        return set()
+    return await view.quietly(view_context.connected_providers(caller), set())
+
+
+def _limit(request: Request) -> int | None:
+    try:
+        return int(request.query_params["limit"])
+    except (KeyError, ValueError):
+        return None
+
+
+@view.renders(catalog_platforms)
+async def _platforms_view(answer: view.Answer) -> str:
+    if answer.status != 200:
+        return _refusal_text(answer)
+    return toon.printed(*catalog_views.platforms(answer.object()))
+
+
+@view.renders(catalog_platform)
+async def _platform_view(answer: view.Answer) -> str:
+    if answer.status != 200:
+        return _refusal_text(answer)
+    return toon.printed(*catalog_views.platform(answer.object(), await _held(answer.request)))
+
+
+@view.renders(catalog_search)
+async def _search_view(answer: view.Answer) -> str:
+    if answer.status != 200:
+        return _refusal_text(answer)
+    params, body = answer.request.query_params, answer.object()
+    days = params.get("added_within_days")
+    held = await _held(answer.request) if body.get("results") else set()
+    return toon.printed(*catalog_views.search(body, query=params.get("q", ""), days=None if days is None else int(days),
+                                              sort=params.get("sort") or "best", connected=lambda: held))
+
+
+@view.renders(catalog_endpoint)
+async def _endpoint_view(answer: view.Answer) -> str | view.Rendered:
+    request = answer.request
+    endpoint_id = request.path_params["endpoint_id"]
+    if answer.status == 404:
+        job = await _job_view(request, endpoint_id, _limit(request))
+        return job or catalog_views.failure_text(catalog_views.unknown_endpoint(endpoint_id, answer.object()))
+    if answer.status != 200:
+        return _refusal_text(answer)
+    return await _endpoint_text(request, answer.object(), endpoint_id, _limit(request))
+
+
+async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: int | None) -> str:
+    e = body["endpoint"]
+    if e.get("kind") == "hub":
+        return toon.printed(catalog_views.head(e) | catalog_views.hub(e))
+
+    async def facts(db: AsyncSession, caller) -> tuple[str | None, str | None]:
+        access = None if e.get("kind") == "routed" else \
+            await view.quietly(view_context.endpoint_access(db, caller, endpoint_id))
+        return access, await view.quietly(view_context.pinned_provider(db, caller, e.get("capability")))
+
+    access, pin = await view.quietly(view.with_caller(request, facts)) or (None, None)
+    page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda capability: pin, limit=limit,
+                                              base_url=get_settings().public_url)
+    return toon.printed(page, help_lines, catalog_views.GET_GROUPS)
+
+
+async def _job_view(request: Request, job_id: str, limit: int | None) -> view.Rendered | None:
+    """`catalog get <job>`, the way the CLI resolved a job before the registry rendered it: the
+    job's routed id answers as that endpoint; a job without one lists every provider of it."""
+    status, raw = await view.get(request, f"/catalog/platforms/{job_id.split('.', 1)[0]}", "include_hidden=1")
+    capabilities = (json.loads(raw).get("capabilities") or []) if status == 200 else []
+    cap = next((x for x in capabilities if x.get("id") == job_id), None)
+    if not cap or not cap.get("endpoints"):
+        return None
+    if routed := catalog_views.routed_member(cap):
+        status, raw = await view.get(request, f"/catalog/endpoints/{routed}")
+        if status != 200:
+            return None
+        return view.Rendered(await _endpoint_text(request, json.loads(raw), routed, limit), raw, 200)
+    status, raw = await view.get(request, f"/catalog/endpoints/{cap['endpoints'][0]['id']}")
+    if status != 200:
+        return None
+
+    async def pin(db: AsyncSession, caller) -> str | None:
+        return await view_context.pinned_provider(db, caller, job_id)
+
+    page, help_lines = catalog_views.job(job_id, cap.get("description"), json.loads(raw),
+                                         await view.quietly(view.with_caller(request, pin)))
+    return view.Rendered(toon.printed(page, help_lines), toon.render_json(page, help_lines).encode(), 200)
+
+
+async def tool_request_view(answer: view.Answer) -> str:
+    """`POST /tool-requests`'s view; the route itself lives in the legacy API module."""
+    if answer.status != 200:
+        return account_views.as_json(answer.json())
+    return catalog_views.tool_request((json.loads(answer.sent).get("capability") or "").strip())

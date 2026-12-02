@@ -4,13 +4,15 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, Field, TypeAdapter, model_validator
 
 from .base import CONFIDENCES, COST_SOURCES, COST_UNITS, Date, Model, Money, field
 from .common import CeilingParam, Json, RowBase
-from .paths import AnswerOrRequestPredicate, RequestPath, RequestPredicate, ResponsePath, ResponsePredicate
+from .paths import (AnswerOrRequestPredicate, Predicate, RequestPath, RequestPredicate, ResponsePath,
+                    ResponsePredicate, parse_path, relative)
 
 _PLUGIN = re.compile(r"[a-z][a-z0-9_]*\.[a-z_][a-z0-9_]*")
 
@@ -52,9 +54,11 @@ class PriceDisplay(Model):
 
 
 class Price(Model):
-    """Absent: unpriced, never billable on treg's key."""
+    """Absent: unpriced, never billable on treg's key. `base` is a fixed amount every charged
+    answer bills on top of its units, and the hold carries once."""
 
     value: Money | None = None
+    base: Money | None = None
     table: list[TableRow] | None = Field(default=None, min_length=1)
     rates: dict[str, Money] | None = Field(default=None, min_length=1)
     fallback: Fallback | None = None
@@ -74,6 +78,8 @@ class Price(Model):
             raise ValueError("an unknown price (value: null) needs a note saying why")
         if self.currency == "unit" and not self.unit:
             raise ValueError("currency: unit names its meter in unit")
+        if self.base is not None and self.rates is not None:
+            raise ValueError("price.base needs a unit price; price.rates has none")
         return self
 
 
@@ -97,9 +103,12 @@ class RowsDefault(Model):
 
 
 class Rows(Model):
+    """`max` binds every tier; `platform_max`, when set, is the smaller bound treg's key serves."""
+
     param: RequestPath | None = None
     default: RowsDefault | None = None
     max: int = Field(ge=1)
+    platform_max: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _shape(self) -> Rows:
@@ -107,6 +116,13 @@ class Rows(Model):
             raise ValueError("rows without param is only a frozen legacy hold (default.source: legacy)")
         if self.default is not None and self.default.value > self.max:
             raise ValueError("rows.default.value exceeds rows.max")
+        if self.platform_max is not None:
+            if self.param is None:
+                raise ValueError("rows.platform_max needs a param to bound")
+            if self.platform_max >= self.max:
+                raise ValueError("rows.platform_max must be below rows.max; otherwise write max alone")
+            if self.default is not None and self.default.value > self.platform_max:
+                raise ValueError("rows.default.value exceeds rows.platform_max")
         return self
 
 
@@ -115,17 +131,32 @@ class Entities(Model):
     max: int = Field(default=10_000, ge=1)
 
 
+class ReserveMoney(Model):
+    """A hold the caller names in USD: a request parameter whose value is a spend cap the provider
+    enforces, above 0 and at most `max`."""
+
+    param: RequestPath
+    max: Money
+
+    @model_validator(mode="after")
+    def _shape(self) -> ReserveMoney:
+        if self.max <= 0:
+            raise ValueError("reserve.money.max must be above 0")
+        return self
+
+
 class Reserve(Model):
     """Absent: one unit, the flat price or the matched table row."""
 
     rows: Rows | None = None
     entities: Entities | None = None
     plugin: PluginName | None = None
+    money: ReserveMoney | None = None
     max: Money | None = None
 
     @model_validator(mode="after")
     def _shape(self) -> Reserve:
-        _one_of(self, ("rows", "entities", "plugin"))
+        _one_of(self, ("rows", "entities", "plugin", "money"))
         if (self.plugin is None) != (self.max is None):
             raise ValueError("reserve.plugin needs max beside it, and max belongs only to a plugin")
         return self
@@ -136,10 +167,14 @@ class Count(Model):
 
 
 class Reported(Model):
+    """`missing: 0` settles an answer whose figure is absent at 0; without it, an absent figure
+    falls to the outcome rules and the hold."""
+
     path: ResponsePath | None = None
     header: str | None = Field(default=None, min_length=1)
     unit: str = Field(min_length=1)
     scale: int | float = 1
+    missing: Literal[0] | None = None
 
     @model_validator(mode="after")
     def _shape(self) -> Reported:
@@ -147,13 +182,24 @@ class Reported(Model):
         return self
 
 
+def _meter(text: str) -> str:
+    path = parse_path(text)
+    if path.filter is not None or any(step.every for step in path.steps) or not path.steps:
+        raise ValueError(f"{text!r}: a usage meter is one value under response: names, indexes and "
+                         "[k=v] filters, no * and no filter on the root")
+    return text
+
+
+MeterPath = Annotated[ResponsePath, AfterValidator(_meter)]
+
+
 class UsageTerm(Model):
-    path: ResponsePath
+    path: MeterPath
     rate: Money
 
 
 class Usage(Model):
-    path: ResponsePath | None = None
+    path: MeterPath | None = None
     terms: list[UsageTerm] | None = Field(default=None, min_length=1)
     unit: str = Field(min_length=1)
 
@@ -164,16 +210,25 @@ class Usage(Model):
 
 
 class Settle(Model):
-    """Absent: the hold."""
+    """Absent: the hold. `worst_case`, beside a reported or usage settle, is the most one call can
+    settle at, in the price's currency: the hold is never below it. `hold_within_units`, beside a
+    count or plugin settle, bills the hold when the bill comes within that many units of it and the
+    answer counts at least one unit."""
 
     count: Count | None = None
     reported: Reported | None = None
     usage: Usage | None = None
     plugin: PluginName | None = None
+    worst_case: Money | None = None
+    hold_within_units: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _shape(self) -> Settle:
         _one_of(self, ("count", "reported", "usage", "plugin"))
+        if self.worst_case is not None and self.reported is None and self.usage is None:
+            raise ValueError("settle.worst_case belongs beside settle.reported or settle.usage")
+        if self.hold_within_units is not None and self.count is None and self.plugin is None:
+            raise ValueError("settle.hold_within_units belongs beside settle.count or settle.plugin")
         return self
 
 
@@ -196,13 +251,25 @@ class OutcomeRule(Model):
         return self
 
 
+class PlatformCheck(Model):
+    """A request check treg's key runs before any hold: the plugin reads the request and returns
+    None to serve it, or the reason it is refused."""
+
+    plugin: PluginName
+
+
 ClientErrors = Annotated[list[Annotated[int, Field(ge=400, le=499)]], Field(min_length=1)]
 
 
 class MissRule(Model):
+    """`status` lists the 4xx answers that are a miss (narrowed by `when` or `plugin`); without
+    `status`, `when` or `plugin` judges a 2xx. `ok_when`, beside `status`, judges a 2xx too, for a
+    provider that answers one miss with a 404 and another with an empty 2xx."""
+
     status: ClientErrors | None = None
     when: ResponsePredicate | None = None
     plugin: PluginName | None = None
+    ok_when: ResponsePredicate | None = None
     means: str | None = None
 
     @model_validator(mode="after")
@@ -210,6 +277,8 @@ class MissRule(Model):
         _one_of(self, ("when", "plugin"), at_most=True)
         if not {"status", "when", "plugin"} & self.model_fields_set:
             raise ValueError("a miss rule needs status, when or plugin")
+        if self.ok_when is not None and self.status is None:
+            raise ValueError("ok_when judges a 2xx beside status; without status, use when")
         return self
 
 
@@ -236,6 +305,8 @@ class V2Row(RowBase):
     settle: Settle | None = field(kind="P")
     bill: Bill | None = field(kind="P")
     ceiling_param: CeilingParam | None = field(kind="P")
+    platform_check: PlatformCheck | None = field(kind="A")
+    platform_query: Literal["declared"] | None = field(kind="A")
     async_: dict[str, Json] | None = field(alias="async", kind="P")
 
     @model_validator(mode="after")
@@ -250,22 +321,151 @@ class V2Row(RowBase):
         if self.provenance is not None and (self.provenance.confidence == "unknown") != unknown:
             raise ValueError("provenance.confidence is unknown exactly when price.value is null")
         if self.price is not None and self.price.rates is not None:
-            hooks = [h for h in (self.reserve, self.settle) if h is not None]
-            if not hooks or any(h.plugin is None for h in hooks):
-                raise ValueError("price.rates stands only beside plugins: every reserve or settle "
-                                 "on the row is a plugin, and at least one is present")
+            if self.reserve is None or self.reserve.plugin is None \
+                    or (self.settle is not None and self.settle.plugin is None):
+                raise ValueError("price.rates stands only beside plugins: a reserve.plugin, and a "
+                                 "settle, if any, that is a plugin")
+            if self.bill is not None and isinstance(self.bill.miss, int):
+                raise ValueError("bill.miss in units needs a unit price; price.rates has none")
+            if self.settle is not None and self.settle.hold_within_units is not None:
+                raise ValueError("settle.hold_within_units needs a unit price; price.rates has none")
         return self
 
 
 RESOLVED_KEYS = ("expect", "error", "miss", "not_found", "price", "provenance", "reserve", "settle",
                  "bill", "ceiling_param")
+_PREDICATE = TypeAdapter(Predicate)
 
 
-def resolved(row: V2Row) -> dict:
-    """The v2 keys of a resolved row: every key present, absence as its stated meaning (None for
-    the outcome keys, `price`, `provenance`, `reserve`, `settle` and `ceiling_param`; the default
-    `bill`), and no `cost`, so today's billing code reads the row as unpriced."""
-    return {**{key: getattr(row, key) for key in RESOLVED_KEYS}, "bill": row.bill or Bill(), "cost": None}
+def _plain(value: object) -> object:
+    if value is None:
+        return None
+    if isinstance(value, Model):
+        return value.model_dump(mode="json", by_alias=True, exclude_unset=True)
+    return _PREDICATE.dump_python(value, mode="json", exclude_unset=True)
+
+
+def _number(text: str) -> int | float:
+    value = Decimal(text)
+    return int(value) if value == value.to_integral_value() else float(value)
+
+
+def _legacy_location(path: str, input_schema: dict) -> str:
+    """`query.x` in today's spelling: `pathParams.x` when the endpoint declares it a path parameter."""
+    location, _, rest = path.partition(".")
+    if location != "query":
+        return path
+    named = rest.split(".", 1)[0]
+    return f"pathParams.{rest}" if named in (input_schema.get("pathParams") or {}) else f"queryParams.{rest}"
+
+
+def _row_price(row: dict, input_schema: dict) -> dict:
+    out = {"value": _number(row["value"])}
+    if row.get("times"):
+        out["times"] = _legacy_location(row["times"], input_schema)
+    if row.get("times_min") is not None:
+        out["times_min"] = row["times_min"]
+    return out
+
+
+def floor_rows(price: dict | None, input_schema: dict) -> dict | None:
+    """A price table's rows without their conditions, in today's display shape: what the served
+    floor (`table_min`) is read from, whether or not that shape can show the conditions."""
+    table = (price or {}).get("table")
+    return None if table is None else {"table": [_row_price(row, input_schema) for row in table]}
+
+
+def _table_view(table: list[dict], input_schema: dict) -> list[dict] | None:
+    """A price table in today's display shape (`when` as a map of request fields to values), or
+    None when a row has a condition other than one equality, which today's shape cannot show."""
+    rows = []
+    for row in table:
+        if any(not isinstance(c, dict) or c.get("op") != "equals" for c in row["when"]):
+            return None
+        rows.append({"when": {_legacy_location(c["path"], input_schema): c["value"] for c in row["when"]},
+                     **_row_price(row, input_schema)})
+    return rows
+
+
+def cost_type(price: dict | None, reserve: dict | None, settle: dict | None, bill: dict) -> str | None:
+    """Today's `cost.type` label of a v2 row, for the views that show one: free, per_result (the
+    bill follows a quantity), per_call (a miss is charged) or per_success."""
+    if price is None:
+        return None
+    if price.get("value") is not None and Decimal(price["value"]) == 0:
+        return "free"
+    reported_call = (price.get("unit") == "call" and "plugin" in (reserve or {})
+                     and "reported" in (settle or {}))
+    if not reported_call and (reserve is not None or (settle or {}).keys() & {"count", "plugin"}):
+        return "per_result"
+    if bill.get("miss") == "charged":
+        return "per_call"
+    return "per_success"
+
+
+def _reserve_view(reserve: dict, input_schema: dict) -> dict:
+    if "rows" in reserve:
+        rows = reserve["rows"]
+        view = {"param": _legacy_location(rows["param"], input_schema)} if rows.get("param") else {}
+        return {"rows": {**view, **{k: rows[k] for k in ("default", "max", "platform_max") if k in rows}}}
+    return {"entities": {}} if "entities" in reserve else {}
+
+
+def served_cost(row: dict, input_schema: dict) -> dict | None:
+    """The served cost of a v2 row: its price, provenance, hold and settle forms in today's `cost`
+    shape, so every view and eligibility check that reads `cost` reads a v2 row unchanged. Billing
+    never reads it."""
+    price, provenance = row.get("price"), row.get("provenance") or {}
+    if price is None:
+        return None
+    reserve, settle = row.get("reserve") or {}, row.get("settle") or {}
+    out: dict = {"type": cost_type(price, row.get("reserve"), row.get("settle"), row["bill"])}
+    if price.get("value") is not None:
+        out["value"] = _number(price["value"])
+    if price.get("base") is not None:
+        out["call_fee"] = _number(price["base"])
+    if price.get("rates") is not None:
+        out["fallback"] = {"value": _number(reserve["max"]),
+                           "note": "the most one call is held at; its plugin's quantities are priced by the rates"}
+    if price.get("table") is not None:
+        if (table := _table_view(price["table"], input_schema)) is not None:
+            out["table"] = table
+        out["fallback"] = {"value": _number(price["fallback"]["value"]), "note": price["fallback"]["note"]}
+    for key in ("currency", "per", "unit"):
+        if key in price:
+            out[key] = price[key]
+    if "display" in price:
+        out["display"] = {k: (_number(v) if k == "value" else v) for k, v in price["display"].items()}
+    if view := _reserve_view(reserve, input_schema):
+        out["reserve"] = view
+    if "count" in settle:
+        out["settle"] = {"count": {"path": relative(settle["count"]["path"])}}
+    reported = settle.get("reported") or {}
+    if reported.get("path"):
+        out["reported_charge"] = {"path": relative(reported["path"]), "unit": reported["unit"]}
+    usage = settle.get("usage")
+    if usage is not None:
+        out["settle"] = "usage"
+        out["usage"] = {"unit": usage["unit"], **(
+            {"terms": [{"path": relative(t["path"]), "rate": float(t["rate"])} for t in usage["terms"]]}
+            if "terms" in usage else {"path": relative(usage["path"])})}
+    if settle.get("worst_case") is not None:
+        out["worst_case"] = _number(settle["worst_case"])
+    out.update(provenance)
+    if "note" in price:
+        out["note"] = price["note"]
+    return out
+
+
+def served(row: V2Row, input_schema: dict) -> dict:
+    """The v2 keys of a resolved row as plain JSON values: every key present, absence as its stated
+    meaning (None, or the default `bill`), money as quoted decimal strings, predicates as written;
+    and `cost`, the served cost view's source."""
+    out = {key: _plain(getattr(row, key)) for key in RESOLVED_KEYS}
+    bill = row.bill or Bill()
+    out["bill"] = {"miss": bill.miss, "error": bill.error,
+                   **({"free_when": _plain(bill.free_when)} if bill.free_when is not None else {})}
+    return {**out, "cost": served_cost(out, input_schema)}
 
 
 def is_v2(endpoint: dict) -> bool:

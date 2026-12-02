@@ -4,6 +4,8 @@
 Usage (credential comes ONLY from the environment — never from a file or argv):
     TREG_CATALOG_CRED='<secret>' uv run python scripts/catalog_verify.py <service> [--id <endpoint-id>] [--write]
     TREG_CATALOG_CRED='<secret>' uv run python scripts/catalog_verify.py <service> --extended [--id …]
+A provider whose credential has a second half (Tomba's secret, Forager's path account id) reads
+that half from TREG_CATALOG_CRED_EXTRA.
 
 For each endpoint in src/treg/catalog/<service>.yaml it sends `test_request` to base_url+path with
 the provider's auth shape and required protocol headers (taken from treg.oauth_providers —
@@ -43,7 +45,9 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
 sys.path.insert(0, str(ROOT / "src"))
+from treg.domain.catalog import outcome, schema, store  # noqa: E402
 from treg.domain.catalog.store import EXAMPLE_MAX_BYTES as MAX_BYTES  # noqa: E402
+from treg.infra.upstream import pathsegment  # noqa: E402
 MAX_STR = 500
 MAX_LIST = 2
 
@@ -153,6 +157,15 @@ def main() -> int:
         else:
             headers[prov.token_header or "Authorization"] = (prov.token_format or "Bearer {secret}").format(secret=secret)
         headers.update(dict(prov.required_headers))
+    extra = os.environ.get("TREG_CATALOG_CRED_EXTRA", "")
+    path_values: dict[str, str] = {}
+    if extra and prov.needs_extra_credential and not args.via_treg:
+        if prov.extra_credential_location == "path":
+            path_values[prov.extra_credential_name] = extra
+        elif prov.extra_credential_location == "query":
+            base_query[prov.extra_credential_name] = extra
+        elif prov.extra_credential_location == "header":
+            headers[prov.extra_credential_name] = extra
 
     failures = 0
     today = date.today().isoformat()
@@ -174,7 +187,7 @@ def main() -> int:
             prefix = urlsplit(base).path.rstrip("/")
             if prefix and path.startswith(prefix + "/"):
                 path = path[len(prefix):]
-            url = base + path
+            url = pathsegment.fill(base + path, path_values)
             params = {**base_query, **(treq.get("queryParams") or {})}
             body = treq.get("body")
             form = body if treq.get("bodyType") == "form" else None
@@ -184,7 +197,9 @@ def main() -> int:
                 form = {**base_query, **form}
                 params = {k: v for k, v in params.items() if k not in base_query}
             try:
-                resp = client.request(ep["method"], url, params=params, headers=headers,
+                # httpx replaces a URL's own query whenever params is given, even empty: a row
+                # whose path carries a fixed query keeps it only when params is None.
+                resp = client.request(ep["method"], url, params=params or None, headers=headers,
                                       data=form,
                                       json=body if body is not None and form is None else None)
             except httpx.HTTPError as exc:
@@ -200,7 +215,11 @@ def main() -> int:
             except ValueError:
                 pass
             expect = ep.get("expect")
-            if ok and expect and doc is not None:
+            resolved = store.load().by_id.get(eid) or {}
+            if ok and doc is not None and schema.is_v2(resolved):
+                if (failed := outcome.expect_failure(resolved, doc)) is not None:
+                    ok, detail = False, f"{detail}, {failed}"
+            elif ok and expect and doc is not None:
                 got = dig(doc, expect["json_path"])
                 ok = got == expect.get("equals") or got in (expect.get("misses") or ())
                 detail += f", {expect['json_path']}={got!r}"

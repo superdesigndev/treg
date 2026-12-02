@@ -6,6 +6,7 @@ import json
 import socket
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from treg.application.call import resolve as call_resolve
@@ -18,6 +19,7 @@ from treg.application.replay import __main__ as replay_cli
 from treg.application.replay import differ, engine, fixtures, records
 from treg.config import get_settings
 from treg.domain import money as ledger
+from treg.domain.catalog import store as catalog_store
 
 PER_CALL = {"id": "acme.lookup", "provider": "acme",
             "cost": {"type": "per_call", "value": 0.01, "currency": "USD", "confidence": "documented"}}
@@ -65,6 +67,12 @@ def test_price_call_prices_a_table_from_the_request_body():
     assert (pricing.settlement_basis["reserve_micro"], pricing.settlement_basis["fallback_micro"]) == (2_000, 10_000)
 
 
+def test_price_call_freezes_a_table_without_the_price_it_is_quoted_at():
+    quoted = {**TABLE, "cost": {**TABLE["cost"], "table_default": 0.002}}
+    assert price_call(quoted, QueryValues(()), b'{"maxPages": 2}', set()) == \
+        price_call(TABLE, QueryValues(()), b'{"maxPages": 2}', set())
+
+
 # ---- decide_settle ---------------------------------------------------------------------------
 
 def test_decide_settle_charges_a_served_call_its_basis():
@@ -99,6 +107,19 @@ async def test_platform_settle_hands_a_routed_child_the_decision():
     assert (charged, observed) == (expected.charged_micro, expected.observed_micro)
     assert [(p.billable, p.actual_micro) for p in pending] == [(expected.billable, expected.actual_micro)]
     assert mk.call_id is None
+
+
+def test_replay_charges_email_without_pending_phone_job_and_releases_no_email_stub():
+    endpoint = catalog_store.load().by_id["apollo.people.phone.find"]
+    mk = engine.platform_call(endpoint, QueryValues(()), b"", set(), routed_child=False)
+    for person, expected in (
+        ({"id": "example-person-id", "email": "person@example.com"}, 26_000),
+        ({"id": "unmatched-stub", "match_confidence": "none"}, 0),
+    ):
+        raw = json.dumps({"person": person, "phone_enrichment": {"status": "not_attempted"}}).encode()
+        replayed = engine._settle(mk, 200, raw, httpx.Headers())
+        assert replayed["deferred"] is False
+        assert replayed["actual_micro"] == expected
 
 
 # ---- child_outcome ---------------------------------------------------------------------------
@@ -254,6 +275,38 @@ def test_a_declaration_matches_a_list_valued_field():
                                        "reason": "stricter adapter"}])
     report = differ.compare(base, cand, rule)
     assert report.passed and not report.untested_declarations
+
+
+@pytest.mark.parametrize(("old", "new", "declared", "covered"), [
+    (False, True, {"from": 0}, False),
+    (0, 1, {"from": False}, False),
+    (0, 5, {"from": None}, False),
+    (None, 5, {"from": 0}, False),
+    ("1000", 0, {"from": 1000}, False),
+    (["0"], ["1"], {"from": [0]}, False),
+    (False, True, {"from": False, "to": True}, True),
+    (1000, 0, {"from": 1000.0, "to": 0}, True),
+    (None, 5, {"from": None, "to": 5}, True),
+    ("a", "b", {"from": "a", "to": "b"}, True),
+    (["a"], ["b"], {"from": ["a"], "to": ["b"]}, True),
+])
+def test_a_declared_value_matches_only_a_value_of_its_own_kind(old, new, declared, covered):
+    base = {"r1": _line("r1", settle={"billable": old})}
+    cand = {"r1": _line("r1", settle={"billable": new})}
+    rule = differ.parse_declarations([{"endpoint": "acme.lookup", "field": "settle.billable",
+                                       **declared, "reason": "kind"}])
+    assert differ.compare(base, cand, rule).passed is covered
+
+
+@pytest.mark.parametrize(("state", "where", "covered"), [
+    (False, False, True), (False, 0, False), (0, 0.0, True), (None, 0, False), ("1", 1, False),
+])
+def test_a_where_value_matches_only_a_value_of_its_own_kind(state, where, covered):
+    base = {"r1": _line("r1", settle={"actual_micro": 4000}, outcome={"flag": state})}
+    cand = {"r1": _line("r1", settle={"actual_micro": 0}, outcome={"flag": state})}
+    rule = differ.parse_declarations([{"endpoint": "acme.lookup", "field": "settle.actual_micro",
+                                       "where": {"outcome.flag": where}, "reason": "kind"}])
+    assert differ.compare(base, cand, rule).passed is covered
 
 
 def test_every_declaration_a_change_matches_is_exercised():

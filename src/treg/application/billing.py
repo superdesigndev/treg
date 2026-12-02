@@ -37,9 +37,10 @@ import binascii
 import hashlib
 import json
 import logging
+import math
 import time
 from uuid import uuid4
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,7 +58,7 @@ from ..config import get_settings
 from ..infra import stripe as stripe_adapter
 from ..models import CreditBlock, EnterpriseSSO, EnterpriseSSOIdentity, EnterpriseDirectoryUser, LedgerEntry, Membership, Org, User
 from ..infra.db import session_maker
-from . import enterprise_sso
+from . import affiliate_bonus, affiliates, enterprise_sso
 
 
 
@@ -69,6 +70,9 @@ MICRO_PER_USD = 1_000_000
 # and "$5000" is one keystroke, and a card that big is likelier a mistake or a stolen number than a
 # customer. Raise it deliberately when someone asks.
 TOPUP_MAX_USD = 2_000
+# The monthly cap is the team's own limit on its automatic top-ups, so treg sets no business ceiling on
+# it. This bound only keeps the micro-USD value exact in a float and inside the BIGINT column.
+AUTOTOPUP_MONTHLY_CAP_MAX_USD = 1_000_000_000
 # Tags Checkout sessions in the Stripe dashboard so this flow's conversion can be compared against
 # any other we add later (required suffix is 8 letters — see Stripe's integration_identifier docs).
 INTEGRATION_ID = "tregtopup-qwkmzhrb"
@@ -78,6 +82,7 @@ AUTH_REQUIRED_CODES = {"authentication_required", "invoice_payment_intent_requir
 # Postgres matches the partial topup index (revision 0090) only when the predicate is a constant
 # in the statement; a bound `kind` would let a cached generic plan walk all of a team's rows.
 _TOPUP = literal_column("'topup'")
+_GRANT = literal_column("'grant'")  # likewise the partial grant index (revision 0095)
 
 
 class BillingNotConfigured(Exception):
@@ -130,12 +135,12 @@ def cents_to_micro(amount_cents: int) -> int:
 
 
 def bonus_for_topup(amount_micro: int) -> tuple[int, int]:
-    """The promotional bonus a MANUAL top-up of `amount_micro` earns, as `(bonus_micro, percent)`.
+    """The promotional bonus a top-up of `amount_micro` earns, manual or automatic, as
+    `(bonus_micro, percent)`.
 
     Tiered by size (`topup_bonus_tiers`): the highest tier at or below the amount applies, so $99 gets
     the $50 rate and $250 the $200 rate. Integer micro-USD throughout — `amount * pct // 100`
     truncates the sub-micro remainder, which is at most a millionth of a dollar in treg's favour.
-    Callers decide whether the top-up qualifies at all (automatic refills never do).
     """
     tiers = get_settings().topup_bonus_tiers or {}
     usd = int(amount_micro) // MICRO_PER_USD
@@ -218,6 +223,27 @@ def validate_topup_usd(amount_usd) -> int:
     return value
 
 
+def validate_monthly_cap_usd(amount_usd) -> int:
+    """Validate the auto top-up monthly cap. Returns whole dollars; raises `TopupRejected` on error.
+
+    Accepts 0 (no cap), rejects negative, non-finite or fractional values.
+    """
+    try:
+        value = float(amount_usd)
+    except (TypeError, ValueError) as exc:
+        raise TopupRejected("monthly cap must be a number of US dollars") from exc
+    if not math.isfinite(value):
+        raise TopupRejected("monthly cap must be a finite number")
+    if value < 0:
+        raise TopupRejected("monthly cap cannot be negative")
+    if value != int(value):
+        raise TopupRejected("monthly cap is whole dollars (e.g. 5000, not 5000.50)")
+    value = int(value)
+    if value > AUTOTOPUP_MONTHLY_CAP_MAX_USD:
+        raise TopupRejected(f"the maximum monthly cap is ${AUTOTOPUP_MONTHLY_CAP_MAX_USD:,}")
+    return value
+
+
 def _now() -> datetime:
     # Naive UTC — the models._now convention (TIMESTAMP WITHOUT TIME ZONE; asyncpg rejects tz-aware).
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -254,19 +280,21 @@ async def _sdk(fn, /, **kwargs):
 def autotopup_prefs(org: Org) -> dict:
     """The org's effective auto-top-up numbers in micro-USD. A stored 0 means "we never chose", so it
     resolves to the deployment default — which is what lets the default move for everyone who never
-    set their own, without a data migration."""
+    set their own, without a data migration. The monthly cap has no default: 0 is no cap."""
     s = get_settings()
     return {
         "threshold_micro": int(org.autotopup_threshold_micro or usd_to_micro(s.autotopup_default_threshold_usd)),
         "amount_micro": int(org.autotopup_amount_micro or usd_to_micro(s.autotopup_default_amount_usd)),
-        "monthly_cap_micro": int(org.autotopup_monthly_cap_micro or usd_to_micro(TOPUP_MAX_USD)),
+        "monthly_cap_micro": int(org.autotopup_monthly_cap_micro or 0),
         "per_hour": int(org.autotopup_max_per_hour or s.autotopup_default_per_hour),
     }
 
 
 def autotopup_cap_reached(prefs: dict, month_spend_micro: int) -> bool:
-    """Whether the next automatic charge would pass the monthly cap, so none fires."""
-    return month_spend_micro + prefs["amount_micro"] > prefs["monthly_cap_micro"]
+    """Whether the next automatic charge would pass the team's monthly cap, so none fires. A team
+    that set no cap (0) is never held."""
+    cap = prefs["monthly_cap_micro"]
+    return bool(cap) and month_spend_micro + prefs["amount_micro"] > cap
 
 
 def autotopup_wait_s(org: Org) -> int:
@@ -335,13 +363,15 @@ async def get_or_create_customer(db: AsyncSession, org: Org, *, email: str = "")
         return org.stripe_customer_id
     if not email:
         email = await owner_email(db, org.id)
+    affiliate = await affiliates.stripe_metadata(db, org.id)
+    await db.commit()  # end the read transaction: no connection waits on Stripe
     customer = await _sdk(
         stripe_adapter.CUSTOMER_CREATE,
         name=org.name or org.slug,
         **({"email": email} if email else {}),
         # The org id travels with the customer so a Stripe-side investigation ("who is this charge
-        # for?") resolves without a lookup table.
-        metadata={"treg_org_id": str(org.id), "treg_org_slug": org.slug},
+        # for?") resolves without a lookup table. Dub's Stripe app reads its key from the same map.
+        metadata={"treg_org_id": str(org.id), "treg_org_slug": org.slug, **affiliate},
     )
     org.stripe_customer_id = customer["id"]
     db.add(org)
@@ -350,27 +380,187 @@ async def get_or_create_customer(db: AsyncSession, org: Org, *, email: str = "")
 
 
 async def _set_default_pm(db: AsyncSession, org_id: int, payment_method: str | None, *,
-                          paid: bool = False) -> bool:
-    """Remember which saved card to charge off-session. An opaque `pm_…` reference — no card data
-    ever reaches our database. Returns True when something changed. `paid`: this card just paid."""
+                          paid: bool = False, chosen_at: int | None = None,
+                          tell_stripe: bool = True, portal: bool = False,
+                          replacing: tuple[str | None] | None = None) -> bool:
+    """Record the payer's choice of card to charge off-session. An opaque `pm_…` reference — no
+    card data ever reaches our database. Returns True when the stored card changed.
+
+    `paid`: this card just paid. `chosen_at`: when the payer chose it, on Stripe's clock. A card
+    can be chosen in treg (Checkout, card setup) or in the Customer Portal (`portal`, from
+    `customer.updated`), so an older choice that arrives late never replaces a newer one; on a tie
+    the portal wins. The comparison and the write are one UPDATE, so two deliveries racing cannot
+    both win. `tell_stripe`: the choice also becomes the Stripe customer's default, so the portal
+    shows the card treg charges. The transaction ends before that Stripe call. `replacing`: write
+    only while the stored card is still that one, in the same UPDATE."""
     if not payment_method:
         return False
     org = await db.get(Org, org_id)
     if org is None:
         return False
-    changed = org.stripe_default_pm != payment_method
-    org.stripe_default_pm = payment_method
+    before = org.stripe_default_pm
+    if chosen_at is not None:
+        latest = Org.stripe_default_pm_at
+        newer = (or_(latest.is_(None), latest <= chosen_at) if portal else
+                 or_(latest.is_(None), latest < chosen_at,
+                     and_(latest == chosen_at, Org.stripe_default_pm == payment_method)))
+        if replacing is not None:
+            expected = replacing[0]
+            newer = and_(newer, Org.stripe_default_pm.is_(None) if expected is None
+                         else Org.stripe_default_pm == expected)
+        won = await db.execute(
+            update(Org).where(Org.id == org_id, newer)
+            .values(stripe_default_pm=payment_method, stripe_default_pm_at=chosen_at)
+            .execution_options(synchronize_session=False))
+        if won.rowcount != 1:
+            await db.rollback()
+            return False
+        await db.refresh(org)
+    else:
+        org.stripe_default_pm = payment_method
+    changed = before != payment_method
     # A card arriving is what a consented-but-cardless policy was waiting for, whichever door it came
     # through: the dashboard's top-up modal records consent and then relies on the top-up Checkout to
     # save the card, so the PAYMENT webhook has to arm it, not only the setup one. Checked even when
     # the pm is unchanged (a redelivered webhook after a crash between the two commits). Declines
     # re-arm on a card that just paid or a newly saved one. A manual payment also resolves a 3DS
     # pause; merely saving a card does not. A deliberate off stays off.
-    armed = _arm_if_waiting_for_card(org, card_proven=paid or changed, paid=paid)
-    if changed or armed:
+    _arm_if_waiting_for_card(org, card_proven=paid or changed, paid=paid)
+    customer_id = org.stripe_customer_id
+    db.add(org)
+    await db.commit()
+    if tell_stripe and customer_id:
+        await _make_customer_default(customer_id, payment_method, chosen_at)
+    return changed
+
+
+class CardSyncPending(RuntimeError):
+    """The card is stored but Stripe's default is not; failing the delivery makes Stripe redeliver
+    it, and the redelivery sets the default again unless a newer choice has arrived since."""
+
+
+async def _make_customer_default(customer_id: str, payment_method: str,
+                                 chosen_at: int | None) -> None:
+    """Set the Stripe customer's default card. The metadata names the card and when it was chosen:
+    Stripe reports this write as a `customer.updated` stamped now, and `_on_customer_updated` reads
+    the metadata so treg's own write keeps the time of the choice instead of beating a portal choice
+    made in between."""
+    params: dict = {"invoice_settings": {"default_payment_method": payment_method}}
+    if chosen_at is not None:
+        params["metadata"] = {"treg_card": payment_method, "treg_card_chosen_at": str(chosen_at)}
+    try:
+        await _sdk(stripe_adapter.CUSTOMER_MODIFY, id=customer_id, **params)
+    except stripe_adapter.InvalidRequestError as e:
+        # Stripe refuses this card for good (not attached to the customer); a retry cannot help,
+        # and the charge-time attachment check stops it being charged.
+        log.warning("billing: Stripe refused the saved card as the customer default: %s", e)
+    except Exception as e:
+        raise CardSyncPending("card stored, Stripe customer default not set") from e
+
+
+def _stripe_id(value) -> str | None:
+    return value if isinstance(value, str) else (value or {}).get("id") or None
+
+
+async def _card_attached(customer_id: str, payment_method: str) -> bool:
+    """Whether the stored card is still attached to the org's Stripe customer. A card removed in
+    the portal is detached, and must never be charged even if its webhook is late or lost. Errors
+    other than "no such card" propagate."""
+    try:
+        pm = await _sdk(stripe_adapter.PAYMENT_METHOD_RETRIEVE, id=payment_method)
+    except stripe_adapter.InvalidRequestError as e:
+        if getattr(e, "code", None) == "resource_missing":
+            return False
+        raise
+    return _stripe_id(pm.get("customer")) == customer_id
+
+
+async def _org_for_customer(db: AsyncSession, customer_id: str | None,
+                            metadata: dict | None = None) -> Org | None:
+    """The org a Stripe customer belongs to. The customer's `treg_org_id` metadata, written when
+    treg created it, is a primary-key read; the customer id is the fallback."""
+    if not customer_id:
+        return None
+    try:
+        org_id = int((metadata or {}).get("treg_org_id") or 0)
+    except (TypeError, ValueError):
+        org_id = 0
+    if org_id:
+        org = await db.get(Org, org_id)
+        return org if org is not None and org.stripe_customer_id == customer_id else None
+    return (await db.execute(select(Org).where(Org.stripe_customer_id == customer_id)
+                             .limit(1))).scalars().first()
+
+
+async def _on_customer_updated(db: AsyncSession, customer: dict, previous: dict,
+                               created: int | None) -> dict:
+    """The default card changed: in the Customer Portal, which sends nothing else, or by treg's
+    own write (`_make_customer_default`), which keeps the time of the choice it carries."""
+    if "default_payment_method" not in ((previous or {}).get("invoice_settings") or {}):
+        return {"handled": False, "reason": "default card unchanged"}
+    after = _stripe_id((customer.get("invoice_settings") or {}).get("default_payment_method"))
+    if not after:
+        # Cleared because the card was detached; `payment_method.detached` handles that.
+        return {"handled": False, "reason": "no default card"}
+    meta = customer.get("metadata") or {}
+    org = await _org_for_customer(db, customer.get("id"), meta)
+    if org is None:
+        return {"handled": False, "reason": "not a treg customer"}
+    org_id, customer_id = org.id, org.stripe_customer_id
+    if "metadata" in (previous or {}) and meta.get("treg_card") == after:
+        try:
+            chosen_at = int(meta.get("treg_card_chosen_at") or "")
+        except ValueError:
+            return {"handled": False, "reason": "treg's own write"}
+        changed = await _set_default_pm(db, org_id, after, chosen_at=chosen_at, tell_stripe=False)
+        result = {"handled": True, "changed": changed, "own_write": True}
+    else:
+        # A portal choice is written back with its time, which repairs Stripe's default if treg's
+        # write of an older choice landed after it.
+        changed = await _set_default_pm(db, org_id, after, chosen_at=created, portal=True)
+        result = {"handled": True, "changed": changed}
+    return {**result, "repaired": await _repair_stripe_default(db, org_id, customer_id, after)}
+
+
+async def _repair_stripe_default(db: AsyncSession, org_id: int, customer_id: str,
+                                 reported: str) -> bool:
+    """Stripe reported `reported` as the default, but an older choice that lost to the stored one
+    can still be what Stripe holds: treg's writes to Stripe run after commit and may finish out of
+    order. Write the stored choice back. Its own echo then matches, so this settles."""
+    row = (await db.execute(select(Org.stripe_default_pm, Org.stripe_default_pm_at)
+                            .where(Org.id == org_id))).first()
+    await db.rollback()
+    if row is None or not row[0] or row[0] == reported:
+        return False
+    await _make_customer_default(customer_id, row[0], row[1])
+    return True
+
+
+async def _on_payment_method_detached(db: AsyncSession, pm: dict) -> dict:
+    """A card was removed from the customer. Forget it if it is the one auto top-up charges.
+
+    The detached card no longer names its customer, and Stripe documents `previous_attributes`
+    only for `*.updated` events, so the org is the one storing this card. Rare, so the lookup
+    has no index of its own."""
+    if not pm.get("id"):
+        return {"handled": False, "reason": "no card id"}
+    org = (await db.execute(select(Org).where(Org.stripe_default_pm == pm["id"])
+                            .limit(1))).scalars().first()
+    if org is None:
+        await db.rollback()
+        return {"handled": False, "reason": "not the card auto top-up charges"}
+    await _card_gone(db, org.id, pm["id"])
+    return {"handled": True, "card_removed": True}
+
+
+async def _arm_after_auto_payment(db: AsyncSession, org_id: int, payment_method: str | None) -> None:
+    """An automatic top-up paid. It charged the stored card, so it is no new choice of card; it
+    only proves the stored card works, if that is still the card on file."""
+    org = await db.get(Org, org_id)
+    if (org is not None and payment_method and org.stripe_default_pm == payment_method
+            and _arm_if_waiting_for_card(org, card_proven=True, paid=True)):
         db.add(org)
         await db.commit()
-    return changed
 
 
 def _arm_if_waiting_for_card(org: Org, *, card_proven: bool = False, paid: bool = False,
@@ -451,11 +641,9 @@ async def create_topup_checkout(
     which is what a finance team actually accepts. It is post-purchase — the invoice appears once the
     payment succeeds, not when the session opens — so nothing here changes what the payer sees.
 
-    `billing_address_collection` + `customer_update` are what put a real address on that invoice. The
-    address is asked for on the Checkout page and written back to the Customer, so the NEXT top-up —
-    and every portal-rendered invoice — already has it. Without `customer_update` Stripe collects the
-    address for the payment and then throws it away, which is the failure mode that looks like it
-    works.
+    `billing_address_collection` asks for the address, and `customer_update.address` saves it on the
+    Customer for this and later invoices. Leave `customer_update.name` unset: the Checkout payer can
+    be a cardholder whose personal name differs from the team's billing name on the Customer.
 
     `allow_promotion_codes` shows the "Add promotion code" field. Note what a discount does downstream:
     the webhook credits `amount_total`, i.e. what Stripe actually collected, so 20% off means the payer
@@ -470,6 +658,8 @@ async def create_topup_checkout(
     amount = validate_topup_usd(amount_usd)
     amount_micro = usd_to_micro(amount)
     customer = await get_or_create_customer(db, org, email=email)
+    affiliate = await affiliates.stripe_metadata(db, org.id)
+    await db.commit()  # end the read transaction: no connection waits on Stripe
     base = (return_base or get_settings().public_url).rstrip("/")
     session = await _sdk(
         stripe_adapter.CHECKOUT_SESSION_CREATE,
@@ -505,17 +695,16 @@ async def create_topup_checkout(
                 "metadata": {"treg_org_id": str(org.id), "treg_kind": "topup"},
             },
         },
-        # Billing identity for that invoice (see docstring). "required" asks every payer, not only the
-        # ones whose payment method forces it; `customer_update` is what persists the answer onto the
-        # Customer instead of onto this one payment.
+        # "required" asks every payer for an address; persist only that address. Stripe would copy
+        # the cardholder's Checkout name onto the team's Customer if name were set to "auto".
         billing_address_collection="required",
-        customer_update={"address": "auto", "name": "auto"},
+        customer_update={"address": "auto"},
         # The promotion-code field. Codes themselves are created in the Stripe dashboard, so a campaign
         # needs no deploy here.
         allow_promotion_codes=True,
         # Idempotent per (org, amount, minute): a double-clicked "Add funds" reuses the same session
         # instead of opening a second one the payer might also complete.
-        metadata={"treg_org_id": str(org.id), "treg_kind": "topup", **attribution},
+        metadata={"treg_org_id": str(org.id), "treg_kind": "topup", **attribution, **affiliate},
         integration_identifier=INTEGRATION_ID,
         success_url=f"{base}/app?topup=success#billing",
         cancel_url=f"{base}/app?topup=cancelled#billing",
@@ -623,13 +812,27 @@ async def _load_payment_rows(
     if blocks:
         grants = (await db.execute(
             select(LedgerEntry.amount_micro, LedgerEntry.meta).where(
-                LedgerEntry.org_id == org.id, LedgerEntry.kind == "grant")
+                LedgerEntry.org_id == org.id, LedgerEntry.kind == _GRANT)
         )).all()
         for amt, meta in grants:
             if isinstance(meta, dict) and meta.get("source") == "topup_bonus" and meta.get("payment_intent"):
                 bonus_by_pi[str(meta["payment_intent"])] = bonus_by_pi.get(str(meta["payment_intent"]), 0) + int(amt)
 
     return list(blocks), auto, bonus_by_pi
+
+
+async def _refunded_by_block(db: AsyncSession, block_ids: list[str]) -> dict[str, int]:
+    """The refunded total each top-up's `revoke` entries recorded, which is what the card got back
+    (the credit actually revoked can be less, when some of it was already spent)."""
+    if not block_ids:
+        return {}
+    out: dict[str, int] = {}
+    for block_id, meta in (await db.execute(
+            select(LedgerEntry.block_id, LedgerEntry.meta)
+            .where(LedgerEntry.kind == "revoke", LedgerEntry.block_id.in_(block_ids)))).all():
+        amount = int((meta or {}).get("refunded_micro") or 0)
+        out[block_id] = max(out.get(block_id, 0), amount)
+    return out
 
 
 def _assemble_payments(
@@ -996,6 +1199,14 @@ async def _invoice_metadata_for_known_customer(db: AsyncSession, pi: dict) -> di
     return meta if meta.get("treg_org_id") == str(org_id) else {}
 
 
+async def _topup_metadata(db: AsyncSession, pi: dict) -> dict:
+    """The treg metadata of a PaymentIntent: its own, or its invoice's for an automatic top-up."""
+    meta = pi.get("metadata") or {}
+    if not meta and pi.get("id"):
+        meta = await _invoice_metadata_for_known_customer(db, pi)
+    return meta
+
+
 async def _stop_failed_invoice(invoice_id: str, key: str) -> None:
     """No failed automatic invoice may be retried or dunned by Stripe."""
     if not invoice_id:
@@ -1147,12 +1358,19 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
         customer_id = org.stripe_customer_id
         payment_method = org.stripe_default_pm
         org_name = org.name or org.slug
-        base_key = _idempotency_key(org_id, amount_micro, crossing, payment_method)
         invoice_id = ""
         cents = micro_to_cents(amount_micro)
         # Reads above opened a new transaction after the cooldown commit. Release its connection
         # before the Stripe list/create/finalize/pay sequence; the session can be reused afterward.
         await db.rollback()
+        try:
+            attached = await _card_attached(customer_id, payment_method)
+        except Exception as e:  # noqa: BLE001 — nothing was charged; the cooldown stamp makes it wait
+            log.warning("billing: could not check the card for org %s: %s", org_id, e)
+            return {"ok": False, "reason": "stripe_unavailable"}
+        if not attached:
+            return await _card_gone(db, org_id, payment_method)
+        base_key = _idempotency_key(org_id, amount_micro, crossing, payment_method)
         try:
             invoice, generation = await _attempt_invoice(
                 customer_id, base_key, org_id, created_gte,
@@ -1276,6 +1494,10 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
             select(CreditBlock.id).where(CreditBlock.stripe_payment_intent == pi["id"])
         )).first() is not None
         await ledger.topup(db, org_id, credited, pi["id"], meta={"auto": True, "source": "stripe"})
+        if not already:
+            # Staged with this credit, as `_credit` does: the webhook's later delivery finds the
+            # payment credited and stages nothing. The worker reads the card from Stripe.
+            await affiliate_bonus.queue(db, org_id=org_id, payment_intent=pi["id"], amount_micro=credited)
         org = await db.get(Org, org_id)
         org.autotopup_failures = 0
         # A pause recorded while this attempt was paying is resolved by this payment. Blanking the
@@ -1284,14 +1506,26 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
         org_slug = org.slug
         db.add(org)
         await db.commit()
+        bonus_micro, bonus_pct = 0, 0
+        if not already:
+            try:
+                block_id = (await ledger.block_for_payment(db, pi["id"])).id
+                bonus_micro, bonus_pct = await _grant_topup_bonus(db, org_id, pi["id"], block_id,
+                                                                  credited)
+            except Exception as e:  # noqa: BLE001 - the webhook's delivery of this payment heals it
+                await db.rollback()
+                log.warning("billing: bonus grant failed for org %s on %s: %s", org_id, pi["id"], e)
         if not already and (to or analytics.enabled()):
             balance_after = await ledger.balance_of(db, org_id)
             await db.rollback()  # release the read connection before sending the receipt
             if to:
-                await email_mod.send_topup_receipt(to, org_name, credited, balance_after, auto=True)
+                await email_mod.send_topup_receipt(to, org_name, credited, balance_after, auto=True,
+                                                  bonus_micro=bonus_micro)
             # The only emitter for an inline auto credit: the webhook finds it credited.
             _capture_topup_completed(to, org_id, org_slug, {"amount_micro": credited, "auto": True,
-                                                            "balance_after_micro": balance_after})
+                                                            "balance_after_micro": balance_after,
+                                                            "bonus_micro": bonus_micro,
+                                                            "bonus_pct": bonus_pct})
         return {"ok": True, "payment_intent": pi["id"], "amount_micro": credited}
 
 
@@ -1301,11 +1535,16 @@ async def _card_gone(db: AsyncSession, org_id: int, payment_method: str) -> dict
     Both the card and the switch may have changed while Stripe was answering: a card saved since
     is already the fix, and a deliberate off must stay one that no future card can undo."""
     log.warning("billing: auto top-up card for org %s is no longer usable", org_id)
-    org = await db.get(Org, org_id)
-    if org is None or org.stripe_default_pm != payment_method:
+    # One UPDATE, so a card chosen by a delivery running alongside is never the one cleared.
+    forgot = await db.execute(
+        update(Org).where(Org.id == org_id, Org.stripe_default_pm == payment_method)
+        .values(stripe_default_pm=None, autotopup_failures=0)
+        .execution_options(synchronize_session=False))
+    org = await db.get(Org, org_id) if forgot.rowcount == 1 else None
+    if org is None:
+        await db.rollback()
         return {"ok": False, "reason": "no_card"}
-    org.stripe_default_pm = None
-    org.autotopup_failures = 0
+    await db.refresh(org)
     if org.autotopup_enabled:
         await _disable_autotopup(db, org, "no_card")
     else:
@@ -1427,14 +1666,20 @@ async def handle_webhook_event(db: AsyncSession, event: dict) -> dict:
     obj = ((event.get("data") or {}).get("object") or {})
     if (obj.get("metadata") or {}).get("treg_kind") == "enterprise_sso":
         return await handle_event(db, event)
+    created = event.get("created") if isinstance(event.get("created"), int) else None
+    previous = (event.get("data") or {}).get("previous_attributes") or {}
     if kind == "checkout.session.completed":
-        return await _on_checkout_completed(db, obj)
+        return _settled(await _on_checkout_completed(db, obj, created))
     if kind == "payment_intent.succeeded":
-        return await _on_payment_succeeded(db, obj)
+        return _settled(await _on_payment_succeeded(db, obj, created))
     if kind == "payment_intent.payment_failed":
         return await _on_payment_failed(db, obj)
     if kind == "setup_intent.succeeded":
-        return await _on_setup_succeeded(db, obj)
+        return await _on_setup_succeeded(db, obj, created)
+    if kind == "customer.updated":
+        return await _on_customer_updated(db, obj, previous, created)
+    if kind == "payment_method.detached":
+        return await _on_payment_method_detached(db, obj)
     if kind in ("charge.dispute.created", "charge.refunded"):
         return await _on_payment_reversed(db, obj, kind)
     # Everything else acknowledged and dropped — deliberately, not by omission. `invoice_creation` on
@@ -1442,6 +1687,16 @@ async def handle_webhook_event(db: AsyncSession, event: dict) -> dict:
     # crediting on those too would be a second door onto the same money. The invoice is a document; the
     # PaymentIntent is the payment.
     return {"handled": False, "type": kind}
+
+
+class BonusPending(RuntimeError):
+    """The top-up credited but its bonus did not; failing the delivery makes Stripe redeliver it."""
+
+
+def _settled(result: dict) -> dict:
+    if result.get("bonus_pending"):
+        raise BonusPending("top-up credited, bonus grant pending")
+    return result
 
 
 def _capture_topup_completed(to: str | None, org_id: int, org_slug: str, props: dict) -> None:
@@ -1473,6 +1728,12 @@ async def _credit(db: AsyncSession, org_id: int, amount_micro: int, pi_id: str, 
     )).first() is not None
     block = await ledger.topup(db, org_id, amount_micro, pi_id,
                               meta={"auto": auto, "source": "stripe", **attribution})
+    if not already:
+        # The partner offer's outbox row commits with the credit, so a crash after this commit
+        # cannot lose it (a redelivery is not `fresh` and stages nothing). The affiliate worker
+        # decides it later from Dub; this webhook never waits on Dub.
+        await affiliate_bonus.queue(db, org_id=org_id, payment_intent=pi_id,
+                                    amount_micro=amount_micro, fingerprint=fingerprint)
     block_id = block.id  # captured now: a later rollback (the ad-conversion except below) expires
                         # every object this session is tracking, `block` included, and reading an
                         # expired attribute outside an awaited call raises MissingGreenlet.
@@ -1481,24 +1742,13 @@ async def _credit(db: AsyncSession, org_id: int, amount_micro: int, pi_id: str, 
     # sweep) rolls back to here.
     await db.commit()
     fresh = not already
-    bonus_micro, bonus_pct = 0, 0
-    if fresh and not auto:
-        # The tiered bonus on a MANUAL top-up, as its own promotional block: it burns first and is
-        # never refundable, so it must not inflate the purchased (refundable) block above. `fresh` is
-        # the idempotency guard — a webhook redelivery finds `already` and grants nothing. Swallowed
-        # like the referral qualification below: a failure here must not 500 the handler and make
-        # Stripe retry a payment that has already credited.
-        bonus_micro, bonus_pct = bonus_for_topup(amount_micro)
-        if bonus_micro > 0:
-            try:
-                await ledger.grant(db, org_id, amount_micro=bonus_micro, kind="bonus", once=False,
-                                   meta={"source": "topup_bonus", "payment_intent": pi_id,
-                                         "pct": bonus_pct, "topup_block_id": block_id})
-                await db.commit()
-            except Exception as e:  # noqa: BLE001
-                await db.rollback()
-                bonus_micro, bonus_pct = 0, 0
-                log.warning("billing: bonus grant failed for org %s on %s: %s", org_id, pi_id, e)
+    bonus_micro, bonus_pct, bonus_pending = 0, 0, False
+    try:
+        bonus_micro, bonus_pct = await _grant_topup_bonus(db, org_id, pi_id, block_id, amount_micro)
+    except Exception as e:  # noqa: BLE001 - reported through `bonus_pending`, see handle_webhook_event
+        await db.rollback()
+        bonus_pending = True
+        log.warning("billing: bonus grant failed for org %s on %s: %s", org_id, pi_id, e)
     after = await ledger.balance_of(db, org_id)
     if fresh:
         org = await db.get(Org, org_id)
@@ -1558,10 +1808,71 @@ async def _credit(db: AsyncSession, org_id: int, amount_micro: int, pi_id: str, 
         await db.rollback()
         log.warning("billing: referral sweep failed: %s", e)
     return {"handled": True, "credited": fresh, "block_id": block_id,
-            "amount_micro": amount_micro, "balance_micro": after}
+            "amount_micro": amount_micro, "balance_micro": after, "bonus_pending": bonus_pending}
 
 
-async def _on_checkout_completed(db: AsyncSession, session: dict) -> dict:
+# Stripe retries a live-mode event for up to three days.
+BONUS_HEAL_WINDOW = timedelta(days=3)
+
+
+async def _grant_topup_bonus(db: AsyncSession, org_id: int, pi_id: str, block_id: str,
+                             amount_micro: int) -> tuple[int, int]:
+    """Grant a top-up's bonus unless this payment already has one; commits. Returns what this call
+    granted, net of a refund recorded before it."""
+    bonus_micro, bonus_pct = bonus_for_topup(amount_micro)
+    if bonus_micro <= 0:
+        return 0, 0
+    created_at = await _lock_purchased_block(db, block_id)
+    if _now() - created_at > BONUS_HEAL_WINDOW or pi_id in await _bonused_payments(db, org_id):
+        await db.rollback()
+        return 0, 0
+    bonus = await ledger.grant(db, org_id, amount_micro=bonus_micro, kind="bonus", once=False,
+                               meta={"source": "topup_bonus", "payment_intent": pi_id,
+                                     "pct": bonus_pct, "topup_block_id": block_id})
+    refunded = await _refunded_of(db, block_id)
+    if refunded and bonus is not None:
+        revoked = await ledger.revoke_in_transaction(
+            db, org_id, [ledger.RevokeTarget(bonus.id, bonus_micro * min(refunded, amount_micro)
+                                             // amount_micro)],
+            meta={"payment_intent": pi_id, "refunded_micro": refunded, "source": "bonus_heal"})
+        bonus_micro -= sum(r.revoked_micro for r in revoked)
+    await db.commit()
+    return bonus_micro, bonus_pct
+
+
+async def _lock_purchased_block(db: AsyncSession, block_id: str) -> datetime:
+    """A no-op UPDATE, because SQLite ignores SELECT FOR UPDATE. Returns the block's `created_at`."""
+    return (await db.execute(
+        update(CreditBlock).where(CreditBlock.id == block_id).values(id=CreditBlock.id)
+        .returning(CreditBlock.created_at).execution_options(synchronize_session=False)
+    )).scalar_one()
+
+
+async def _lock_refund_blocks(db: AsyncSession, org_id: int, block_id: str) -> None:
+    await db.execute(
+        select(CreditBlock.id).where(CreditBlock.org_id == org_id,
+                                     or_(CreditBlock.id == block_id, CreditBlock.kind == "bonus"))
+        .order_by(CreditBlock.org_id, CreditBlock.id).with_for_update())
+    await _lock_purchased_block(db, block_id)
+
+
+async def _refunded_of(db: AsyncSession, block_id: str) -> int:
+    metas = (await db.execute(
+        select(LedgerEntry.meta).where(LedgerEntry.kind == "revoke", LedgerEntry.block_id == block_id)
+    )).scalars().all()
+    return max((int((m or {}).get("target_micro") or 0) for m in metas), default=0)
+
+
+async def _bonused_payments(db: AsyncSession, org_id: int) -> set[str]:
+    metas = (await db.execute(
+        select(LedgerEntry.meta).where(LedgerEntry.org_id == org_id, LedgerEntry.kind == "grant")
+    )).scalars().all()
+    return {str(m["payment_intent"]) for m in metas
+            if isinstance(m, dict) and m.get("source") == "topup_bonus" and m.get("payment_intent")}
+
+
+async def _on_checkout_completed(db: AsyncSession, session: dict,
+                                 created: int | None = None) -> dict:
     """A hosted Checkout finished. For `mode=payment` this is the manual top-up landing; for
     `mode=setup` it is a card being saved for auto-top-up."""
     org_id = _org_id_from(session)
@@ -1576,7 +1887,7 @@ async def _on_checkout_completed(db: AsyncSession, session: dict) -> dict:
             except Exception as e:  # noqa: BLE001
                 log.warning("billing: could not retrieve SetupIntent %s: %s", si_id, e)
                 return {"handled": False, "reason": "setup_intent unreadable"}
-            return await _on_setup_succeeded(db, si_obj)
+            return await _on_setup_succeeded(db, si_obj, created)
         return {"handled": False, "reason": "no setup_intent on session"}
     if session.get("payment_status") != "paid":
         return {"handled": False, "reason": f"payment_status={session.get('payment_status')}"}
@@ -1596,17 +1907,15 @@ async def _on_checkout_completed(db: AsyncSession, session: dict) -> dict:
                            attribution=session.get("metadata") or {})
     # The Checkout saved the card (setup_future_usage); remember it so auto-top-up can be armed
     # without asking for a second card entry.
-    await _set_default_pm(db, org_id, pm_id, paid=True)
+    await _set_default_pm(db, org_id, pm_id, paid=True, chosen_at=created)
     return result
 
 
-async def _on_payment_succeeded(db: AsyncSession, pi: dict) -> dict:
+async def _on_payment_succeeded(db: AsyncSession, pi: dict, created: int | None = None) -> dict:
     """A PaymentIntent succeeded. Fires for the manual Checkout purchase AND the off-session
     auto-charge; `treg_kind` on the metadata is what tells our top-ups apart from anything else the
     account does (the landing-page demo charges, for one)."""
-    meta = pi.get("metadata") or {}
-    if not meta and pi.get("id"):
-        meta = await _invoice_metadata_for_known_customer(db, pi)
+    meta = await _topup_metadata(db, pi)
     if meta.get("treg_kind") != "topup":
         return {"handled": False, "reason": "not a treg top-up"}
     org_id = _org_id_from({"metadata": meta})
@@ -1616,21 +1925,19 @@ async def _on_payment_succeeded(db: AsyncSession, pi: dict) -> dict:
     if amount_micro <= 0:
         return {"handled": False, "reason": "zero amount"}
     result = await _credit(db, org_id, amount_micro, pi["id"], auto=meta.get("treg_auto") == "1", attribution=meta)
-    pm = pi.get("payment_method")
-    await _set_default_pm(db, org_id, pm if isinstance(pm, str) else (pm or {}).get("id"), paid=True)
+    pm_id = _stripe_id(pi.get("payment_method"))
+    if meta.get("treg_auto") == "1":
+        await _arm_after_auto_payment(db, org_id, pm_id)
+    else:
+        await _set_default_pm(db, org_id, pm_id, paid=True, chosen_at=created)
     return result
 
 
 async def _on_payment_reversed(db: AsyncSession, charge_or_dispute: dict, kind: str) -> dict:
-    """A funded payment was disputed or refunded. Cancels any referral bonus it earned that has not
-    landed yet — and does NOTHING to the balance itself.
-
-    That split is deliberate and it is the reason the hold window exists. treg has never reversed a
-    top-up automatically: `domain/money` has no path that drives a balance negative, blocks burn
-    promotional-first precisely to keep the disputable pool small, and refund policy is a human
-    decision. What IS safe to automate is not paying a third party a bounty funded by money that
-    just went away. A bonus already granted is logged for a human instead (see
-    `referrals.reject_for_payment`); referral credit burns first, so by then it is usually spent.
+    """A funded payment was disputed or refunded. Both cancel any referral bonus it earned that has
+    not landed yet. A refund also revokes that payment's unspent credit (`revoke_refunded`); a
+    dispute leaves the balance alone, because a won dispute returns the money and the ledger has no
+    entry that would give the credit back.
 
     Both event shapes carry the PaymentIntent: a Charge has `payment_intent`, and a Dispute has it
     directly too (as well as `charge`). We key on it because it is what `CreditBlock` and
@@ -1642,40 +1949,169 @@ async def _on_payment_reversed(db: AsyncSession, charge_or_dispute: dict, kind: 
         return {"handled": False, "reason": "no payment_intent on event"}
     try:
         cancelled = await referrals.reject_for_payment(db, pi_id, kind)
-    except Exception as e:  # noqa: BLE001 — a webhook must not 500 over a bonus
+    except Exception as e:  # noqa: BLE001 - a webhook must not 500 over a bonus
+        await db.rollback()
         log.warning("billing: referral clawback failed for %s: %s", pi_id, e)
-        return {"handled": False, "reason": "clawback failed"}
+        cancelled = 0
     if cancelled:
         log.warning("billing: %s on %s cancelled %s pending referral bonus(es)", kind, pi_id, cancelled)
-    # The top-up bonus is in the same position as an already-granted referral bonus: it burns first,
-    # so by now it is usually spent, and reversing it would need the balance-reducing path the ledger
-    # deliberately does not have. Logged for a human, with the unspent remainder so they can decide.
-    bonus_rows = (await db.execute(
-        select(CreditBlock.id, CreditBlock.org_id, CreditBlock.amount_micro, CreditBlock.remaining_micro)
-        .join(LedgerEntry, LedgerEntry.block_id == CreditBlock.id)
-        .where(CreditBlock.kind == "bonus", LedgerEntry.kind == "grant")
-    )).all()
+    if kind == "charge.refunded":
+        # `amount_refunded` is cumulative over every refund of the charge, which is what makes a
+        # redelivered or out-of-order event harmless.
+        result = await revoke_refunded(db, pi_id, cents_to_micro(charge_or_dispute.get("amount_refunded") or 0),
+                                       source="stripe_webhook")
+        return {**result, "type": kind, "referrals_cancelled": cancelled}
     bonus_flagged = 0
-    for bid, oid, amt, rem in bonus_rows:
-        meta_row = (await db.execute(
-            select(LedgerEntry.meta).where(LedgerEntry.block_id == bid, LedgerEntry.kind == "grant")
-        )).first()
-        meta = (meta_row[0] if meta_row else None) or {}
-        if isinstance(meta, dict) and meta.get("payment_intent") == pi_id:
-            bonus_flagged += 1
-            log.warning("billing: %s on %s — org %s holds top-up bonus block %s (%s micro-USD, %s "
-                        "unspent); not reversed, needs a human", kind, pi_id, oid, bid, amt, rem)
+    block = await ledger.block_for_payment(db, pi_id)
+    for bid, oid, amt, rem in (await _bonus_blocks_for(db, pi_id, block.org_id) if block else []):
+        bonus_flagged += 1
+        log.warning("billing: %s on %s - org %s holds top-up bonus block %s (%s micro-USD, %s "
+                    "unspent); not reversed, needs a human", kind, pi_id, oid, bid, amt, rem)
     return {"handled": True, "type": kind, "referrals_cancelled": cancelled,
             "bonus_blocks_flagged": bonus_flagged}
+
+
+async def _bonus_blocks_for(db: AsyncSession, pi_id: str, org_id: int) -> list[tuple]:
+    """`(block_id, org_id, amount_micro, remaining_micro)` of the top-up bonus a payment earned. The
+    payment is named only in the grant entry's JSON meta, read in Python for SQLite/Postgres parity."""
+    rows = (await db.execute(
+        select(CreditBlock.id, CreditBlock.org_id, CreditBlock.amount_micro,
+               CreditBlock.remaining_micro, LedgerEntry.meta)
+        .join(LedgerEntry, LedgerEntry.block_id == CreditBlock.id)
+        .where(LedgerEntry.org_id == org_id, LedgerEntry.kind == _GRANT, CreditBlock.kind == "bonus"))).all()
+    return [(bid, oid, amt, rem) for bid, oid, amt, rem, meta in rows
+            if isinstance(meta, dict) and meta.get("payment_intent") == pi_id]
+
+
+async def revoke_refunded(db: AsyncSession, pi_id: str, refunded_micro: int, *, source: str) -> dict:
+    """Revoke what a refund of one top-up took back: the payment's own unspent credit and, in
+    proportion, the bonus it earned. Never touches another payment's block. Safe to run again with
+    the same or a larger `refunded_micro`; a later run also takes credit that calls in flight held
+    the first time (`held_micro`, logged for `treg-worker admin revoke-refund`).
+
+    A refund not seen before switches auto top-up off in the same transaction: the revoked balance
+    may sit below the threshold, and the next call would otherwise charge the card just refunded.
+    """
+    block = await ledger.block_for_payment(db, pi_id)
+    if block is None or block.kind != "purchased":
+        return {"handled": False, "reason": "no top-up for this payment"}
+    org_id, block_id, paid = block.org_id, block.id, int(block.amount_micro)
+    refunded = max(0, min(int(refunded_micro), paid))
+    if refunded == 0:
+        return {"handled": True, "revoked_micro": 0, "shortfall_micro": 0, "held_micro": 0}
+    await _lock_refund_blocks(db, org_id, block_id)
+    targets = [ledger.RevokeTarget(block_id, refunded)]
+    targets += [ledger.RevokeTarget(bid, int(amt) * refunded // paid)
+                for bid, _, amt, _ in await _bonus_blocks_for(db, pi_id, org_id)]
+    results = await ledger.revoke_in_transaction(
+        db, org_id, targets, meta={"payment_intent": pi_id, "refunded_micro": refunded, "source": source})
+    new_refund = any(r.refund_rose for r in results)
+    autotopup_stopped = False
+    if new_refund:
+        autotopup_stopped = (await db.execute(
+            update(Org).where(Org.id == org_id, Org.autotopup_enabled.is_(True))
+            .values(autotopup_enabled=False, autotopup_disabled_reason="payment_refunded",
+                    autotopup_recovery_pi=None))).rowcount == 1
+    await db.commit()
+    revoked = sum(r.revoked_micro for r in results)
+    shortfall = sum(r.shortfall_micro for r in results)
+    held = sum(r.held_micro for r in results)
+    if shortfall:
+        log.warning("billing: refund of %s left %s micro-USD unrevoked for org %s (%s held by calls "
+                    "in flight, the rest spent); `treg-worker admin revoke-refund %s` takes the held "
+                    "part once they finish", pi_id, shortfall, org_id, held, pi_id)
+    if new_refund:
+        org = await db.get(Org, org_id)
+        slug, name = (org.slug, org.name or org.slug) if org else ("", "")
+        await db.rollback()  # the owner lookup and email must not hold a connection
+        if autotopup_stopped:
+            try:
+                to = await owner_email(db, org_id)
+                await db.rollback()
+                if to:
+                    await email_mod.send_autotopup_disabled(to, name, "payment_refunded")
+            except Exception as e:  # noqa: BLE001 - auto top-up is already off; the email is a courtesy
+                await db.rollback()
+                log.warning("billing: auto top-up off email failed for org %s: %s", org_id, e)
+        analytics.capture(f"org:{org_id}", "topup_refunded",
+                          {"refunded_micro": refunded, "revoked_micro": revoked,
+                           "shortfall_micro": shortfall, "source": source, "org": slug},
+                          groups={"team": slug} if slug else None)
+    return {"handled": True, "org_id": org_id, "block_id": block_id, "refunded_micro": refunded,
+            "revoked_micro": revoked, "shortfall_micro": shortfall, "held_micro": held,
+            "recorded": any(r.recorded for r in results), "autotopup_stopped": autotopup_stopped}
+
+
+async def revoke_refunded_payment(pi_id: str) -> dict:
+    """The operator's road to `revoke_refunded`: reads the refunded total from Stripe itself, for a
+    missed webhook or a shortfall that can now be taken."""
+    if not configured():
+        raise BillingNotConfigured("Stripe is not configured")
+    payment = await _sdk(stripe_adapter.PAYMENT_INTENT_RETRIEVE, id=pi_id, expand=["latest_charge"])
+    charge = payment.get("latest_charge") or {}
+    if isinstance(charge, str):
+        raise ValueError(f"{pi_id}: latest_charge was not expanded")
+    async with _db.session_maker() as db:
+        return await revoke_refunded(db, pi_id, cents_to_micro(charge.get("amount_refunded") or 0),
+                                     source="operator")
+
+
+async def sync_card_from_stripe(org_id: int, *, apply: bool = False) -> dict:
+    """The operator's road for a team whose newer card choice treg never heard of: a portal change
+    made before treg handled `customer.updated`. Adopts the Stripe customer's default card only
+    when it is still attached, is a different physical card from the stored one, and was created
+    after it. Reads Stripe with no database connection open; `apply=False` reports and writes
+    nothing. The write goes through `_set_default_pm` as a portal choice made now, so it is atomic
+    and re-arms a policy that was waiting for a card."""
+    if not configured():
+        raise BillingNotConfigured("Stripe is not configured")
+    async with _db.session_maker() as db:
+        org = await db.get(Org, org_id)
+        if org is None:
+            return {"org_id": org_id, "action": "none", "reason": "no such team"}
+        customer_id, stored = org.stripe_customer_id, org.stripe_default_pm
+    result: dict = {"org_id": org_id, "stored_card": stored}
+    if not customer_id:
+        return {**result, "action": "none", "reason": "no Stripe customer"}
+    customer = await _sdk(stripe_adapter.CUSTOMER_RETRIEVE, id=customer_id)
+    default = (None if customer.get("deleted") else
+               _stripe_id((customer.get("invoice_settings") or {}).get("default_payment_method")))
+    result["stripe_default"] = default
+    if not default:
+        return {**result, "action": "none", "reason": "no Stripe default card"}
+    if default == stored:
+        return {**result, "action": "none", "reason": "already the stored card"}
+    chosen = await _sdk(stripe_adapter.PAYMENT_METHOD_RETRIEVE, id=default)
+    if _stripe_id(chosen.get("customer")) != customer_id:
+        return {**result, "action": "none", "reason": "Stripe default is not attached"}
+    if stored:
+        try:
+            current = await _sdk(stripe_adapter.PAYMENT_METHOD_RETRIEVE, id=stored)
+        except stripe_adapter.InvalidRequestError as e:
+            if getattr(e, "code", None) != "resource_missing":
+                raise
+            return {**result, "action": "none", "reason": "stored card is gone; check by hand"}
+        fingerprint = (current.get("card") or {}).get("fingerprint")
+        if fingerprint and fingerprint == (chosen.get("card") or {}).get("fingerprint"):
+            return {**result, "action": "none", "reason": "same physical card"}
+        if int(chosen.get("created") or 0) <= int(current.get("created") or 0):
+            return {**result, "action": "none", "reason": "stored card is the newer choice"}
+        result["stored_attached"] = _stripe_id(current.get("customer")) == customer_id
+    if not apply:
+        return {**result, "action": "adopt", "applied": False}
+    async with _db.session_maker() as db:
+        changed = await _set_default_pm(db, org_id, default, chosen_at=int(time.time()),
+                                        tell_stripe=False, portal=True, replacing=(stored,))
+    if not changed:
+        return {**result, "action": "none", "reason": "stored card changed since the check"}
+    return {**result, "action": "adopt", "applied": True, "changed": True}
 
 
 async def _on_payment_failed(db: AsyncSession, pi: dict) -> dict:
     """A top-up PaymentIntent failed. Only the AUTOMATIC ones need bookkeeping: a human who saw a
     decline on the hosted page can just try again, but an unattended charge that keeps failing has to
     stop by itself."""
-    meta = pi.get("metadata") or {}
-    if not meta and pi.get("id"):
-        meta = await _invoice_metadata_for_known_customer(db, pi)
+    meta = await _topup_metadata(db, pi)
     if meta.get("treg_kind") != "topup":
         return {"handled": False, "reason": "not a treg top-up"}
     org_id = _org_id_from({"metadata": meta})
@@ -1709,7 +2145,7 @@ async def _on_payment_failed(db: AsyncSession, pi: dict) -> dict:
     return {"handled": True, **await _record_failure(db, org_id, code)}
 
 
-async def _on_setup_succeeded(db: AsyncSession, si: dict) -> dict:
+async def _on_setup_succeeded(db: AsyncSession, si: dict, created: int | None = None) -> dict:
     """A card was saved (SetupIntent). Store the PaymentMethod id so auto-top-up has something to
     charge, and clear a `no_card`-shaped disable — the reason it was off is now gone."""
     org_id = _org_id_from(si)
@@ -1719,22 +2155,24 @@ async def _on_setup_succeeded(db: AsyncSession, si: dict) -> dict:
     pm_id = pm if isinstance(pm, str) else (pm or {}).get("id")
     # Arming a consented-and-waiting org happens inside `_set_default_pm` (shared with the payment
     # path). A disable for any reason other than `no_card` (a decline, 3DS) stays off there too.
-    changed = await _set_default_pm(db, org_id, pm_id)
+    changed = await _set_default_pm(db, org_id, pm_id, chosen_at=created)
     return {"handled": True, "payment_method_saved": bool(pm_id), "changed": changed}
 
 
-async def billing_state(db: AsyncSession, org: Org) -> dict:
+async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
     """Everything the dashboard/CLI needs to render billing in one round-trip: is Stripe on, is there
     a customer and a card, what the auto-top-up policy is, and how much of the monthly cap the
     automatic charges have used so far."""
     prefs = autotopup_prefs(org)
     s = get_settings()
     spent = await monthly_autotopup_spend(db, org.id) if org.id else 0
+    from .call import allowance as call_allowance  # the call runtime imports this module
+    balance = await call_allowance.spendable(db, org.id, offer) if org.id else 0
     return {
         "org_id": org.id,
         "configured": configured(),
-        "balance_micro": int(org.balance_micro or 0),
-        "balance_usd": ledger.usd(int(org.balance_micro or 0)),
+        "balance_micro": balance,
+        "balance_usd": ledger.usd(balance),
         "customer": bool(org.stripe_customer_id),
         "card_on_file": bool(org.stripe_default_pm),
         # Whether the hosted portal can be opened at all. It hangs off the Stripe customer, which only
@@ -1786,13 +2224,13 @@ async def set_autotopup(
     if amount_usd is not None:
         org.autotopup_amount_micro = usd_to_micro(validate_topup_usd(amount_usd))
     if monthly_cap_usd is not None:
-        # 0 clears a chosen cap back to the default (`autotopup_prefs`).
-        org.autotopup_monthly_cap_micro = (
-            0 if monthly_cap_usd == 0 else usd_to_micro(validate_topup_usd(monthly_cap_usd)))
+        # 0 clears a chosen cap (no monthly limit); validate_monthly_cap_usd accepts 0 and has its
+        # own higher ceiling (AUTOTOPUP_MONTHLY_CAP_MAX_USD).
+        org.autotopup_monthly_cap_micro = usd_to_micro(validate_monthly_cap_usd(monthly_cap_usd))
     if per_hour is not None:
         org.autotopup_max_per_hour = validate_per_hour(per_hour)
     prefs = autotopup_prefs(org)
-    if prefs["monthly_cap_micro"] < prefs["amount_micro"]:
+    if prefs["monthly_cap_micro"] and prefs["monthly_cap_micro"] < prefs["amount_micro"]:
         raise TopupRejected(f"the monthly limit (${ledger.usd(prefs['monthly_cap_micro']):g}) is below one "
                             f"refill (${ledger.usd(prefs['amount_micro']):g}), so auto top-up could never charge")
     if enabled:
@@ -1816,9 +2254,11 @@ async def _journey_org(db: AsyncSession, org_id: int) -> Org:
 
 
 async def get_billing_state(org_id: int) -> dict:
+    from .call import allowance as call_allowance
+    offer = await call_allowance.counter_offer(org_id)  # a store read: before the session
     async with _db.session_maker() as db:
         org = await _journey_org(db, org_id)
-        state = await billing_state(db, org)
+        state = await billing_state(db, org, offer)
         # Merged HERE rather than inside `billing_state`, so billing keeps its one job (Stripe) and
         # does not grow a second reason to know about referrals. This is the screen where a referred
         # team is already deciding how much to add, so it is the only place the minimum actually
@@ -1857,6 +2297,8 @@ async def configure_autotopup(
     amount_usd: float | None, monthly_cap_usd: float | None, return_base: str, email: str,
     setup_url: bool = True, per_hour: int | None = None,
 ) -> dict:
+    from .call import allowance as call_allowance
+    offer = await call_allowance.counter_offer(org_id)  # a store read: before the session
     async with _db.session_maker() as db:
         org = await _journey_org(db, org_id)
         if enabled and not consent and not org.autotopup_consented_at:
@@ -1871,7 +2313,7 @@ async def configure_autotopup(
                 monthly_cap_usd=monthly_cap_usd, per_hour=per_hour)
         except (TopupRejected, ValueError) as e:
             raise BillingJourneyError("rejected", str(e)) from e
-        state = await billing_state(db, org)
+        state = await billing_state(db, org, offer)
         if enabled and setup_url and not org.stripe_default_pm:
             try:
                 state["setup_url"] = (await create_setup_checkout(
@@ -1921,6 +2363,7 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
     blocks: list[CreditBlock] = []
     auto: set[str] = set()
     bonus_by_pi: dict[str, int] = {}
+    refunded: dict[str, int] = {}
     # The database connection closes before any Stripe call. Filtered top-up pages scan in bounded
     # chunks because the auto flag is ledger JSON and must behave identically on SQLite/Postgres.
     async with _db.session_maker() as db:
@@ -1947,6 +2390,7 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
                 if len(blocks) > page_size or len(batch) < 100:
                     break
                 scan_before = (batch[-1].created_at, batch[-1].id)
+            refunded = await _refunded_by_block(db, [b.id for b in blocks[:page_size]])
 
     invoices: list[dict] = []
     invoices_ok = True
@@ -1966,6 +2410,7 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
         item["_position"] = [block.created_at.isoformat(), block.id]
         item["id"] = block.id
         item["status"] = "paid"
+        item["refunded_micro"] = refunded.get(block.id, 0)
     for item in invoices:
         item["kind"] = "subscription"
     combined = topups + invoices
@@ -2000,6 +2445,84 @@ async def open_billing_portal(org_id: int, *, return_base: str) -> dict:
             raise BillingJourneyError("not_configured", str(e)) from e
         except TopupRejected as e:
             raise BillingJourneyError("rejected", str(e)) from e
+
+
+GAP_NOT_CREDITED = "not_credited"
+GAP_CREDITED_DIFFERENTLY = "credited_differently"
+GAP_BONUS_MISSING = "bonus_missing"
+
+
+async def reconcile_topups(*, since: datetime, until: datetime) -> dict:
+    """Check every top-up that succeeded in [since, until) (naive UTC) against the ledger. Read-only."""
+    paid = await _succeeded_payment_intents(since, until)
+    succeeded_at = {pi["id"]: at for pi, at in paid}
+    topups: list[tuple[dict, int, int, bool]] = []
+    async with _db.session_maker() as db:
+        for pi, _ in paid:
+            meta = await _topup_metadata(db, pi)
+            org_id = _org_id_from({"metadata": meta})
+            amount_micro = cents_to_micro(pi.get("amount_received") or 0)
+            if meta.get("treg_kind") == "topup" and org_id is not None and amount_micro > 0:
+                topups.append((pi, org_id, amount_micro, meta.get("treg_auto") == "1"))
+        ids = [pi["id"] for pi, _, _, _ in topups]
+        blocks = {b.stripe_payment_intent: b for b in (await db.execute(
+            select(CreditBlock).where(CreditBlock.stripe_payment_intent.in_(ids))
+        )).scalars()} if ids else {}
+        org_ids = {org_id for _, org_id, _, _ in topups}
+        live = set((await db.execute(select(Org.id).where(Org.id.in_(org_ids)))).scalars()) \
+            if org_ids else set()
+        bonused: set[str] = set()
+        for org_id in live:
+            bonused |= await _bonused_payments(db, org_id)
+    gaps = []
+    for pi, org_id, amount_micro, auto in topups:
+        block = blocks.get(pi["id"])
+        if org_id not in live:
+            continue
+        if block is None:
+            gap = GAP_NOT_CREDITED
+        elif block.org_id != org_id or block.amount_micro != amount_micro:
+            gap = GAP_CREDITED_DIFFERENTLY
+        elif bonus_for_topup(amount_micro)[0] > 0 and pi["id"] not in bonused:
+            gap = GAP_BONUS_MISSING
+        else:
+            continue
+        gaps.append({"gap": gap, "payment_intent": pi["id"], "org_id": org_id, "amount_micro": amount_micro,
+                     "auto": auto, "paid_at": datetime.fromtimestamp(succeeded_at[pi["id"]], timezone.utc).isoformat()})
+    return {"since": since.isoformat(), "until": until.isoformat(), "topups": len(topups), "gaps": gaps}
+
+
+async def _succeeded_payment_intents(since: datetime, until: datetime) -> list[tuple[dict, int]]:
+    """Every PaymentIntent that succeeded in [since, until), with the time it succeeded. Stripe keeps
+    events for 30 days."""
+    window = {"gte": int(since.replace(tzinfo=timezone.utc).timestamp()),
+              "lt": int(until.replace(tzinfo=timezone.utc).timestamp())}
+    found: dict[str, tuple[dict, int]] = {}
+    after: dict = {}
+    while True:
+        page = await _sdk(stripe_adapter.EVENT_LIST, type="payment_intent.succeeded", created=window,
+                          limit=100, **after)
+        data = page.get("data") or []
+        for event in data:
+            pi = (event.get("data") or {}).get("object") or {}
+            if pi.get("id") and pi.get("status") == "succeeded":
+                found.setdefault(pi["id"], (pi, int(event.get("created") or 0)))
+        if not page.get("has_more") or not data:
+            return list(found.values())
+        after = {"starting_after": data[-1]["id"]}
+
+
+def reconcile_alert(report: dict) -> str:
+    """The operator message for a report with gaps."""
+    lines = [f"Stripe top-ups that treg's ledger does not match ({report['since'][:16]} to "
+             f"{report['until'][:16]} UTC):"]
+    for g in report["gaps"]:
+        lines.append(f"- {g['gap']}: org {g['org_id']}, ${g['amount_micro'] / 1_000_000:,.2f}"
+                     f"{' auto' if g['auto'] else ''}, {g['payment_intent']}, paid {g['paid_at'][:16]} UTC")
+    lines.append("not_credited, bonus_missing: resend the payment's Stripe event; a credit by hand pays "
+                 "twice if Stripe still delivers it later. credited_differently: investigate before any "
+                 "credit.")
+    return "\n".join(lines)
 
 
 async def process_webhook(
@@ -2178,6 +2701,8 @@ async def start_checkout(org_id: int, plan: str, *, price_id: str, base: str, em
             api_key=settings.stripe_secret_key, mode="subscription", customer=customer_id,
             idempotency_key=f"enterprise-checkout-{checkout_token}", expires_at=now + 1800,
             line_items=[{"quantity": 1, "price": price_id}],
+            allow_promotion_codes=str(org_id) in {value.strip() for value in
+                settings.enterprise_sso_promo_org_ids.split(",") if value.strip()},
             metadata=metadata, subscription_data={"metadata": metadata},
             success_url=f"{base}/app?sso=success#billing",
             cancel_url=f"{base}/app?sso=cancelled#billing")

@@ -32,7 +32,14 @@ async def local_redis():
     store = kv.RedisStore(url)
     key = f"treg-test:release-retry:{uuid4().hex}"
     try:
-        assert await store.ping()
+        # CI scheduling can exhaust a single PING's budget. Retry only readiness; the operations
+        # under test keep their production deadlines.
+        try:
+            async with asyncio.timeout(5):
+                while not await store.ping():
+                    await asyncio.sleep(0.05)
+        except TimeoutError as exc:
+            raise AssertionError("disposable Redis did not become ready within the setup deadline") from exc
         yield store, key
     finally:
         await store._client.delete(key)
@@ -127,15 +134,16 @@ async def test_unobserved_real_acquire_is_cleaned_without_retry(local_redis, mon
     acquired = asyncio.Event()
     calls = 0
 
-    async def uncertain_reply(*args, **kwargs):
+    async def uncertain_reply(script, *args):
         nonlocal calls
+        if script != kv._ACQUIRE_LEASE_UNLESS_CLAIMED:
+            return await real._client.eval(script, *args)
         calls += 1
-        assert await real._client.set(*args, **kwargs)
+        assert await real._client.eval(script, *args)
         acquired.set()
         await asyncio.Event().wait()
 
     store = _store_with(uncertain_reply)
-    store._client.eval = real._client.eval
     monkeypatch.setattr(kv, "store", lambda: store)
     monkeypatch.setattr(kv, "configured", lambda: True)
     monkeypatch.setattr(kv, "_LEASE_ATTEMPT_TIMEOUT_S", 0.030)
@@ -371,8 +379,7 @@ async def test_one_transient_failure_is_retried_with_same_owner(error_type, phas
 
 
 @pytest.mark.parametrize("error_type", (
-    redis_errors.AuthenticationError, redis_errors.AuthorizationError,
-    redis_errors.NoPermissionError, redis_errors.ResponseError, RuntimeError,
+    redis_errors.AuthenticationError, redis_errors.AuthorizationError, RuntimeError,
 ))
 @pytest.mark.parametrize("phase", ("renew", "release"))
 async def test_permanent_error_does_not_retry(error_type, phase):

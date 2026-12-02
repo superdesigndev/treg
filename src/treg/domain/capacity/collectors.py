@@ -11,6 +11,7 @@ Pure collection: nothing here touches the database or the request path. The work
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 
 import httpx
@@ -35,6 +36,19 @@ async def _orbisearch(c, key):
     if balance is None or balance < 0:
         raise ValueError("OrbiSearch returned no valid credit balance")
     return {"value": balance, "unit": "credits", "note": "prepaid credit balance"}
+
+
+async def _airscale(c, key):
+    # The balance route is a free POST; a library User-Agent is refused by Airscale's firewall.
+    r = await c.post("https://api.airscale.io/v1/credits", json={},
+                     headers={"Authorization": f"Bearer {key}", "User-Agent": TREG_USER_AGENT})
+    r.raise_for_status()
+    d = r.json()
+    body = d.get("response") if isinstance(d, dict) else None
+    balance = _finite(body.get("credits")) if isinstance(body, dict) else None
+    if balance is None or balance < 0:
+        raise ValueError("Airscale returned no valid credit balance")
+    return {"value": balance, "unit": "credits", "note": "plan credit balance"}
 
 
 def _finite(raw):
@@ -85,8 +99,8 @@ async def _tinyfish(c, key):
             "note": note}
 
 
-async def _fishaudio(c, key):
-    workspace_id = get_settings().platform_fishaudio_workspace_id.strip()
+async def _fishaudio(c, key, cred):
+    workspace_id = cred("platform_fishaudio_workspace_id").strip()
     if not workspace_id:
         return {
             "value": None,
@@ -370,6 +384,25 @@ async def _openmart(c, key):
             "note": f"Monthly subscription balance; current period ends {period_end or 'at the account renewal date'}."}
 
 
+async def _fundable(c: httpx.AsyncClient, key: str) -> dict[str, object]:
+    # GET /api/v1/credits is documented as free and consumes no credits.
+    d = await _get(c, "https://www.tryfundable.ai/api/v1/credits",
+                   headers={"Authorization": f"Bearer {key}"})
+    data = d.get("data") if isinstance(d, dict) else None
+    if not isinstance(d, dict) or d.get("success") is not True or not isinstance(data, dict):
+        raise ValueError("Fundable returned no valid credit balance")
+    unlimited = data.get("is_unlimited")
+    if type(unlimited) is not bool:
+        raise ValueError("Fundable returned no valid credit balance")
+    if unlimited:
+        return {"value": None, "unit": "credits", "note": "unlimited API account",
+                "informational": True}
+    balance = _finite(data.get("total_available"))
+    if balance is None or balance < 0:
+        raise ValueError("Fundable returned no valid credit balance")
+    return {"value": balance, "unit": "credits", "note": "API credit balance"}
+
+
 async def _harvestapi(c, key):
     d = await _get(c, "https://api.harvestapi.io/users/my-api-user",
                    headers={"X-API-Key": key})
@@ -411,6 +444,25 @@ async def _sixtyfour(c, key):
     return {"value": remaining, "unit": "credits", "note": "Organization credit balance"}
 
 
+async def _leadocean(c, key):
+    d = await _get(c, "https://api.leadocean.io/v1/usage", headers={"x-api-key": key})
+    pace = (d.get("data") or {}).get("pace") if isinstance(d, dict) else None
+    if not isinstance(pace, dict):
+        raise ValueError("LeadOcean returned no pace counters")
+    remaining = []
+    for group in ("search", "enrich"):
+        windows = pace.get(group)
+        if not isinstance(windows, list) or not windows:
+            raise ValueError(f"LeadOcean returned no {group} counters")
+        for window in windows:
+            used, limit = window.get("used"), window.get("limit")
+            if type(used) is not int or type(limit) is not int or used < 0 or limit < 0:
+                raise ValueError("LeadOcean returned an invalid pace counter")
+            remaining.append(max(0, limit - used))
+    return {"value": min(remaining), "unit": "records", "informational": True,
+            "note": "Smallest remaining search/enrichment window; pools are independent"}
+
+
 async def _blitzapi(c, key):
     d = await _get(c, "https://api.blitz-api.ai/v2/account/key-info",
                    headers={"x-api-key": key})
@@ -422,6 +474,20 @@ async def _blitzapi(c, key):
     return {"value": remaining, "unit": "records",
             "note": f"Monthly allowance resets {reset if isinstance(reset, str) else 'unknown'}; "
                     f"per-endpoint limit {rps if type(rps) is int else 'unknown'} requests/s"}
+
+
+async def _hirebase(c, key):
+    # Free: GET /v2/billing/usage/summary spends nothing and answers 401 for a bad key. The jobs meter
+    # backs the jobs routes only: companies, insights and benchmarks have their own meters. So the count
+    # is always informational; a spent meter locks just its endpoint through the 429 signature.
+    d = await _get(c, "https://api.hirebase.org/v2/billing/usage/summary", headers={"x-api-key": key})
+    meters = d.get("meters") if isinstance(d, dict) else None
+    jobs = next((m for m in meters or [] if isinstance(m, dict) and m.get("event_name") == "m_jobs_api_calls"), None)
+    left = _finite(jobs.get("remaining")) if jobs else None
+    if left is None:
+        raise ValueError("Hirebase returned no jobs meter")
+    return {"value": max(left, 0), "unit": "jobs left this period", "informational": True,
+            "note": f"jobs meter, overage_mode {jobs.get('overage_mode')}; 429 limit_exceeded at the cap when block"}
 
 
 async def _mobiusengine_jobs(c, key):
@@ -519,7 +585,7 @@ async def _getleadsio(c, key):
         return {
             "value": remaining,
             "unit": "credits",
-            "note": ("Promotional database-credit allocation; no published USD replacement price. "
+            "note": ("Plan credits: one credit is one returned record or match. "
                      "The separate Live Leads wallet is not included."),
         }
     windows = {name: w for name in ("daily", "monthly")
@@ -771,10 +837,10 @@ async def _oceanio(c, key):
                     f"{d.get('dailyLimitRateLeft')} daily-rate calls left"}
 
 
-async def _tomba(c, key):
+async def _tomba(c, key, cred):
     # Tomba's meaningful routes need the key AND the secret header; the secret rides its own
     # platform slot (TOMBA.platform_extra_setting) rather than being packed into one value.
-    secret = get_settings().platform_key_tomba_secret or ""
+    secret = cred("platform_key_tomba_secret")
     d = await _get(c, "https://api.tomba.io/v1/me",
                    headers={"X-Tomba-Key": key, "X-Tomba-Secret": secret})
     d = d.get("data", d)
@@ -785,10 +851,10 @@ async def _tomba(c, key):
                     f"plan {((d.get('pricing') or {}).get('name', '?'))}"}
 
 
-async def _hlrlookup(c, key):
+async def _hlrlookup(c, key, cred):
     # Free. Both halves of the pair ride in the JSON body; the secret has its own platform slot
     # (HLRLOOKUP.platform_extra_setting). Credits can be fractional (cache hits cost half a credit).
-    secret = get_settings().platform_key_hlrlookup_secret or ""
+    secret = cred("platform_key_hlrlookup_secret")
     r = await c.post("https://api.hlrlookup.com/apiv2/balance",
                      json={"api_key": key, "api_secret": secret})
     r.raise_for_status()
@@ -801,6 +867,23 @@ async def _hlrlookup(c, key):
     if balance is None or not balance.is_finite():
         raise ValueError("HLR Lookup balance returned an invalid credit count")
     return {"value": float(balance), "unit": "credits", "note": ""}
+
+
+async def _forager(c, key):
+    # Free: GET /api/users/current/ spends nothing, needs no account id in the path and answers 403
+    # for a bad key. The key's one account carries the plan's credit balance.
+    d = await _get(c, "https://api-v2.forager.ai/api/users/current/", headers={"X-API-KEY": key})
+    accounts = d.get("accounts") if isinstance(d, dict) else None
+    sub = (accounts[0] or {}).get("subscription") if isinstance(accounts, list) and accounts else None
+    try:
+        balance = Decimal(str(sub.get("credits_balance"))) if isinstance(sub, dict) else None
+    except (InvalidOperation, ValueError):
+        balance = None
+    if balance is None or not balance.is_finite():
+        raise ValueError("Forager returned no credit balance")
+    tier = (sub.get("subscription_tier") or {}).get("name", "?")
+    return {"value": float(balance), "unit": "credits",
+            "note": f"plan {tier}, subscription {'active' if sub.get('is_active') else 'inactive'}"}
 
 
 async def _predictleads(c, key):
@@ -828,6 +911,52 @@ async def _anymailfinder(c, key):
     if isinstance(credits, bool) or not isinstance(credits, int) or credits < 0:
         raise ValueError("Anymail Finder account returned an invalid credit balance")
     return {"value": credits, "unit": "credits", "note": ""}
+
+
+async def _descovo(c, key):
+    # Free: GET /v1/credits never charges; the plan's monthly credits reset on resetsOn.
+    d = await _get(c, "https://api.descovo.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
+    data = d.get("data") if isinstance(d, dict) else None
+    credits = _finite(data.get("available")) if isinstance(data, dict) else None
+    if credits is None:
+        raise ValueError("Descovo returned no credit balance")
+    return {"value": credits, "unit": "credits", "note": f"resets {data.get('resetsOn') or '?'}"}
+
+
+async def _surfe(c, key):
+    # Free. Mobile, email and search credits are separate pools; the phone finder spends mobile.
+    d = await _get(c, "https://api.surfe.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
+    raw = d.get("totalMobile") if isinstance(d, dict) else None
+    credits = _finite(raw)
+    if credits is None:
+        raise ValueError("Surfe returned no mobile credit balance")
+    return {"value": credits, "unit": "credits", "note": "mobile credits"}
+
+
+async def _upcell(c, key):
+    # Free: POST /v1/enrich/usageStats never charges. creditBalance is a decimal string, and it
+    # moves some time after a call, not with it.
+    r = await c.post("https://app.upcell.io/v1/enrich/usageStats", headers={"Authorization": key},
+                     json={"start_date": "2026-01-01"})
+    r.raise_for_status()
+    d = r.json()
+    raw = d.get("creditBalance") if isinstance(d, dict) else None
+    try:
+        credits = _finite(float(raw)) if isinstance(raw, str) else _finite(raw)
+    except ValueError:
+        credits = None
+    if credits is None:
+        raise ValueError("Upcell returned no credit balance")
+    return {"value": credits, "unit": "credits", "note": ""}
+
+
+async def _millionphones(c, key):
+    # Free: GET /v1/credits never charges and reports what is left to spend now.
+    d = await _get(c, "https://millionphones.com/v1/credits", headers={"x-api-key": key})
+    credits = _finite(d.get("remaining")) if isinstance(d, dict) else None
+    if credits is None:
+        raise ValueError("MillionPhones returned no credit balance")
+    return {"value": credits, "unit": "credits", "note": f"plan {d.get('plan') or '?'}"}
 
 
 async def _enrow(c, key):
@@ -989,6 +1118,32 @@ async def _theirstack(c, key):
     return {"value": max(total - used, 0), "unit": "API credits", "note": "Available API credits"}
 
 
+async def _jobspipe(c, key):
+    # GET /v1/account does not count spend from the one-time free grant; the free export estimate
+    # answers the spendable balance (and 401 for a bad key).
+    r = await c.post("https://api.jobspipe.dev/v1/jobs/export/estimate",
+                     headers={"Authorization": f"Bearer {key}"}, json={"job_id_or": ["treg-balance-probe"]})
+    r.raise_for_status()
+    d = r.json()
+    credits = d.get("balance") if isinstance(d, dict) else None
+    if type(credits) is not int or credits < 0:
+        raise ValueError("JobsPipe returned no valid credit balance")
+    return {"value": credits, "unit": "credits", "note": "spendable credits from the free export estimate"}
+
+
+async def _mapsdata(c, key):
+    # GET /usage is MapsData's free registry probe. `scraping_credits` is the spendable balance and
+    # null means the account has no credit cap; `can_submit` goes false once it reaches zero.
+    d = await _get(c, "https://mapsdata.ai/api/v1/usage", headers={"Authorization": f"Bearer {key}"})
+    credits = d.get("scraping_credits") if isinstance(d, dict) else None
+    if credits is not None and (type(credits) is not int or credits < 0):
+        raise ValueError("MapsData returned no valid credit balance")
+    state = "allowed" if d.get("can_submit") is True else "blocked" if d.get("can_submit") is False else "unknown"
+    cap = "no credit cap" if credits is None else "spendable Scraping Credits"
+    return {"value": credits, "unit": "credits",
+            "note": f"{cap}; plan {d.get('plan_tier') or 'unknown'}; submissions {state}"}
+
+
 async def _enrichlayer(c, key):
     d = await _get(c, "https://enrichlayer.com/api/v2/credit-balance",
                    headers={"Authorization": f"Bearer {key}"})
@@ -1018,10 +1173,10 @@ def _balance(raw, vendor: str, *, signed: bool = False):
     return value
 
 
-async def _openrouter(c, key):
+async def _openrouter(c, key, cred):
     # GET /api/v1/credits is free but takes a management key; the inference key held in the slot
     # gets 401 there, and GET /api/v1/key reports only that key's own spending cap.
-    management = get_settings().platform_openrouter_management_key.strip()
+    management = cred("platform_openrouter_management_key").strip()
     if not management:
         return {"value": None, "unit": "", "no_api": True,
                 "note": "no OpenRouter management credential configured; account credits are in the dashboard"}
@@ -1071,8 +1226,11 @@ async def _piapi(c, key):
 
 BALANCE_ROUTES = {
     "orbisearch": _orbisearch,
+    "airscale": _airscale,
     "dropcontact": _dropcontact,
     "theirstack": _theirstack,
+    "jobspipe": _jobspipe,
+    "mapsdata": _mapsdata,
     "anyapi": _anyapi,
     "cloro": _cloro,
     "openrouter": _openrouter,
@@ -1098,11 +1256,17 @@ BALANCE_ROUTES = {
     "anymailfinder": _anymailfinder,
     "enrow": _enrow,
     "filtrat": _filtrat,
+    "filtrat_finder": _filtrat,
     "leadsforge": _leadsforge,
     "oceanio": _oceanio,
     "predictleads": _predictleads,
     "tomba": _tomba,
     "hlrlookup": _hlrlookup,
+    "forager": _forager,
+    "millionphones": _millionphones,
+    "descovo": _descovo,
+    "upcell": _upcell,
+    "surfe": _surfe,
     "dataforseo": _dataforseo,
     "tikhub": _tikhub,
     "tinyfish": _tinyfish,
@@ -1125,8 +1289,10 @@ BALANCE_ROUTES = {
     "harvestapi": _harvestapi,
     "fetchinio": _fetchinio,
     "sixtyfour": _sixtyfour,
+    "leadocean": _leadocean,
     "blitzapi": _blitzapi,
     "mobiusengine_jobs": _mobiusengine_jobs,
+    "hirebase": _hirebase,
     "prospeo": _prospeo,
     "aiark": _aiark,
     "wiza": _wiza,
@@ -1134,8 +1300,10 @@ BALANCE_ROUTES = {
     "sumble": _sumble,
     "moltsets": _moltsets,
     "openmart": _openmart,
+    "fundable": _fundable,
     "trykitt": _trykitt,
     "contactout": _contactout,
+    "contactout_hashed": _contactout,
     "millionverifier": _millionverifier,
     "bounceban": _bounceban,
     "zerobounce": _zerobounce,
@@ -1154,7 +1322,10 @@ BALANCE_ROUTES = {
 # obtain. Kept explicit so the report names them instead of silently skipping, and so a future probe
 # has a list of what to re-check.
 NO_BALANCE_API = {
+    "corpoapi": "GET /v1/usage returns usage totals; the published docs name no remaining-balance "
+                "field; the prepaid USD balance is visible in the Corpo API dashboard",
     "bravesearch": "no API-key-readable balance or usage endpoint in Brave's Search API; prepaid credits and usage are visible in its dashboard",
+    "localfalcon": "no API-key-readable On-Demand usage or balance endpoint; /v2/account does not change with On-Demand spend, which is billed on the monthly invoice",
     "quickenrich": "no balance endpoint, and no response carries the allowance any more: a free "
                    "Contact Finder miss or hit and a billed employee search all return a meta without "
                    "remaining_credits (or no meta), despite the published docs; the subscription "
@@ -1210,13 +1381,15 @@ NO_BALANCE_API = {
 
 # platform_key_* slots that are the SECOND half of a provider's credential pair, not a provider of
 # their own (see OAuthProvider.platform_extra_setting) — they must not become report rows.
-AUX_SLOTS = {"tomba_secret", "hlrlookup_secret"}
+AUX_SLOTS = {"tomba_secret", "hlrlookup_secret", "forager_account"}
 
 # Vendors that keep answering calls past a zero balance and bill the overage. A reading below
 # `EMPTY_BELOW` from one of them is `_overdrawn`, never exact: exact, it would refuse calls the
 # account still serves. Each needs a balance or quota signature for its eventual refusal
 # (`test_every_overdraft_vendor_has_a_refusal_signature`). Every other collector's negative is exact.
 OVERDRAFT_SERVED = frozenset({"cloro", "firecrawl", "hlrlookup"})
+
+_READS_PAIRED_SETTING = frozenset({"fishaudio", "tomba", "hlrlookup", "openrouter"})
 
 
 def all_platform_providers() -> list[str]:
@@ -1227,36 +1400,91 @@ def all_platform_providers() -> list[str]:
                   and name.removeprefix("platform_key_") not in AUX_SLOTS)
 
 
+def account_key(provider: str, label: str | None) -> str:
+    """How capacity names one of treg's accounts: the provider for the primary, `<provider>#<label>`
+    for a further one (`TREG_PLATFORM_ACCOUNTS`)."""
+    return f"{provider}#{label}" if label else provider
+
+
+def split_account(account: str) -> tuple[str, str | None]:
+    provider, _, label = account.partition("#")
+    return provider, label or None
+
+
+def extra_accounts() -> list[str]:
+    """Every further account, keyed by its provider's Settings slot (`fiber_ai#b`)."""
+    return sorted(account_key(platform_setting_name(provider).removeprefix("platform_key_"), slot.slot)
+                  for provider, slots in get_settings().platform_extra_accounts().items()
+                  for slot in slots)
+
+
+def account_credential(account: str) -> Callable[[str], str]:
+    """`setting -> value` on this account alone: a further account never borrows the primary's half."""
+    provider, label = split_account(account)
+    settings = get_settings()
+    if label is None:
+        return lambda setting: getattr(settings, setting, "") or ""
+    wanted = platform_setting_name(provider)
+    values = next((slot.values for name, slots in settings.platform_extra_accounts().items()
+                   if platform_setting_name(name) == wanted for slot in slots if slot.slot == label), {})
+    return lambda setting: values.get(setting, "")
+
+
+def credential_values(provider: str) -> tuple[str, ...]:
+    """Every value of treg's credential for `provider`, the second half of a pair included."""
+    setting = platform_setting_name(split_account(provider)[0])
+    settings = get_settings()
+    aux = setting + "_secret"
+    pair = settings.platform_credential_values(aux) if aux.removeprefix("platform_key_") in AUX_SLOTS else ()
+    return settings.platform_credential_values(setting) + pair
+
+
+def _failure_note(provider: str, exc: Exception) -> str:
+    # httpx exception text carries the request URL, and several balance routes take the key in the query.
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"{type(exc).__name__}: {exc.response.status_code}"
+    if isinstance(exc, httpx.HTTPError | httpx.InvalidURL):
+        return type(exc).__name__
+    text = f"{type(exc).__name__}: {exc}"
+    for value in credential_values(provider):
+        text = text.replace(value, "***")
+    return text
+
+
 async def provider_balance(provider: str, client: httpx.AsyncClient | None = None) -> dict:
     """Ask one provider what it thinks our account has left. Never raises — a failure is a row.
+    `provider` may name a further account (`apollo#b`): it is read with that account's credentials.
 
     Reads the SETTING, not `platform_key_for`: the tier-4 allow-list is a serving kill switch, and a
     provider we just switched off is exactly one whose final balance we still want to see."""
-    setting = platform_setting_name(provider)
-    key = getattr(get_settings(), setting, "") or ""
+    base, label = split_account(provider)
+    setting = platform_setting_name(base)
+    cred = account_credential(provider)
+    key = cred(setting)
     if not key:
-        return {"provider": provider, "value": None, "unit": "", "no_key": True,
-                "note": f"no TREG_{setting.upper()} in the env"}
-    if provider in NO_BALANCE_API:
+        where = f"account {label} in TREG_PLATFORM_ACCOUNTS" if label else f"TREG_{setting.upper()} in the env"
+        return {"provider": provider, "value": None, "unit": "", "no_key": True, "note": f"no {where}"}
+    if base in NO_BALANCE_API:
         # `no_api` is the machine-readable half of the note: a provider that publishes no meter
         # must not read as a broken key.
         return {"provider": provider, "value": None, "unit": "", "no_api": True,
-                "note": NO_BALANCE_API[provider]}
-    fetch = BALANCE_ROUTES.get(provider)
+                "note": NO_BALANCE_API[base]}
+    fetch = BALANCE_ROUTES.get(base)
     if fetch is None:
         return {"provider": provider, "value": None, "unit": "", "no_api": True,
                 "note": "no fetcher written yet"}
+    args = (key, cred) if base in _READS_PAIRED_SETTING else (key,)
     try:
         if client is None:
             async with httpx.AsyncClient(timeout=30, headers={"User-Agent": TREG_USER_AGENT}) as c:
-                row = await fetch(c, key)
+                row = await fetch(c, *args)
         else:
-            row = await fetch(client, key)
+            row = await fetch(client, *args)
     except Exception as exc:  # noqa: BLE001 — a sweep must report, not crash
         return {"provider": provider, "value": None, "unit": "",
-                "note": f"{type(exc).__name__}: {exc}"}
+                "note": _failure_note(provider, exc)}
     from .policy import EMPTY_BELOW  # policy imports this module
     value = row.get("value")
-    if provider in OVERDRAFT_SERVED and isinstance(value, (int, float)) and value < EMPTY_BELOW:
+    if base in OVERDRAFT_SERVED and isinstance(value, (int, float)) and value < EMPTY_BELOW:
         row = _overdrawn(row)
     return {"provider": provider, **row}

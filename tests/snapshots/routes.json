@@ -361,6 +361,66 @@
     "methods": [
       "POST"
     ],
+    "name": "submit_mark",
+    "path": "/marks"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_marks",
+    "path": "/admin/marks"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "next_comparison",
+    "path": "/comparisons/next"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "submit_comparison",
+    "path": "/comparisons"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "cli_events",
+    "path": "/cli/events"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "cli_latest",
+    "path": "/cli/latest"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "cli_latest_download",
+    "path": "/cli/latest/{platform}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
     "name": "publish_hub_tool",
     "path": "/hub/tools"
   },
@@ -752,6 +812,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "install_ps1",
+    "path": "/install.ps1"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "install_sh_linked",
     "path": "/i/{code}"
   },
@@ -886,6 +955,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "follower_analysis_skill_md",
+    "path": "/skills/follower-analysis/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "doomscroll_skill_md",
+    "path": "/skills/doomscroll/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "jev_memory_skill_md",
     "path": "/skills/jev-memory/SKILL.md"
   },
@@ -897,6 +984,24 @@
     ],
     "name": "rea_growth_skill_md",
     "path": "/skills/rea-growth/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rea_marketing_skill_md",
+    "path": "/skills/rea-marketing/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_ugc_video_skill_md",
+    "path": "/skills/ai-ugc-video/SKILL.md"
   },
   {
     "kind": "APIRoute",
@@ -976,6 +1081,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "claude_plugin_page",
+    "path": "/plugins/claude"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "sheets_page",
     "path": "/sheets"
   },
@@ -994,8 +1108,8 @@
       "GET",
       "HEAD"
     ],
-    "name": "adtrack_js",
-    "path": "/adtrack.js"
+    "name": "click_id_js",
+    "path": "/click-id.js"
   },
   {
     "kind": "APIRoute",
@@ -1075,6 +1189,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "aigc_page",
+    "path": "/aigc"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "aeo_page",
     "path": "/aeo"
   },
@@ -1086,6 +1209,24 @@
     ],
     "name": "rea_growth_page",
     "path": "/rea-growth"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rea_marketing_page",
+    "path": "/rea-marketing"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "social_search_page",
+    "path": "/social"
   },
   {
     "kind": "APIRoute",
@@ -1138,6 +1279,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "jobs_api_page",
+    "path": "/jobs-api"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "local_business_page",
+    "path": "/local-business"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "recruit_page",
     "path": "/recruit"
   },
@@ -1156,6 +1315,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "doomscroll_page",
+    "path": "/doomscroll"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "gtm_engineering_page",
     "path": "/gtm-engineering"
   },
@@ -1167,6 +1335,77 @@
     ],
     "name": "gtm_engineering_md",
     "path": "/gtm-engineering.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_ads_page",
+    "path": "/ai-ads"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_ads_md",
+    "path": "/ai-ads.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_seo_page",
+    "path": "/ai-seo"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "ai_seo_md",
+    "path": "/ai-seo.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "follower_analysis_page",
+    "path": "/follower-analysis"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "follower_board_json",
+    "path": "/follower-analysis/board.json"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "follower_board_entry",
+    "path": "/follower-analysis/board/{handle}.json"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "follower_board_save",
+    "path": "/follower-analysis/board"
   },
   {
     "kind": "APIRoute",
@@ -1227,6 +1466,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "blog_jobspipe_and_treg",
+    "path": "/blog/jobspipe-and-treg"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "blog_work_email_finding_bench",
     "path": "/blog/work-email-finding-bench"
   },
@@ -1247,6 +1495,23 @@
     ],
     "name": "usecase_css",
     "path": "/usecase.css"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "unsubscribe_page",
+    "path": "/email/unsubscribe"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "unsubscribe",
+    "path": "/email/unsubscribe"
   },
   {
     "kind": "APIRoute",
@@ -1412,6 +1677,24 @@
       "GET",
       "HEAD"
     ],
+    "name": "well_known_doomscroll_md",
+    "path": "/.well-known/skills/doomscroll/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "well_known_follower_analysis_md",
+    "path": "/.well-known/skills/follower-analysis/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "connect_demo_page",
     "path": "/connect-demo"
   },
@@ -1532,6 +1815,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "vendor_console_me",
+    "path": "/vendor-console/me"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "list_orgs",
     "path": "/orgs"
   },
@@ -1606,32 +1898,6 @@
     "methods": [
       "POST"
     ],
-    "name": "demo_sandbox_mint",
-    "path": "/demo/sandbox"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "demo_sandbox_live",
-    "path": "/demo/sandbox/live"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "demo_sandbox_skill",
-    "path": "/demo/sandbox/skill"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "POST"
-    ],
     "name": "onboard_seed_tool",
     "path": "/onboard/seed-tool"
   },
@@ -1676,6 +1942,15 @@
     ],
     "name": "list_members",
     "path": "/orgs/{org_id}/members"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "list_admins",
+    "path": "/orgs/{org_id}/admins"
   },
   {
     "kind": "APIRoute",
@@ -1862,6 +2137,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "sso_domains",
+    "path": "/orgs/{org_id}/sso/domains"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "sso_blocked_members",
     "path": "/orgs/{org_id}/sso/blocked"
   },
@@ -1969,6 +2253,14 @@
     "methods": [
       "PATCH"
     ],
+    "name": "set_member_spend_cap",
+    "path": "/orgs/{org_id}/members/{user_id}/spend-cap"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PATCH"
+    ],
     "name": "set_member_access",
     "path": "/orgs/{org_id}/members/{user_id}/access"
   },
@@ -2054,6 +2346,15 @@
     ],
     "name": "agent_connection",
     "path": "/orgs/{org_id}/agents/{user_id}/connection"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "team_first_call",
+    "path": "/orgs/{org_id}/first-call"
   },
   {
     "kind": "APIRoute",
@@ -2671,6 +2972,32 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_referral_user_by_email",
+    "path": "/admin/referrals/users"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_referral_user",
+    "path": "/admin/referrals/users/{user_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PUT"
+    ],
+    "name": "admin_set_referral_affiliate",
+    "path": "/admin/referrals/users/{user_id}/affiliate"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "POST"
     ],
     "name": "admin_set_superadmin",
@@ -2785,15 +3112,6 @@
       "GET",
       "HEAD"
     ],
-    "name": "admin_archive_panel",
-    "path": "/admin/archive/panel"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
     "name": "admin_referrals",
     "path": "/admin/referrals"
   },
@@ -2819,6 +3137,15 @@
     ],
     "name": "call_tool",
     "path": "/call/{rest:path}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "agent_payment_credit",
+    "path": "/agentpay/credit"
   },
   {
     "kind": "APIRoute",
@@ -2865,6 +3192,23 @@
     ],
     "name": "table_account",
     "path": "/table-account"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "task_submission",
+    "path": "/tasks/{call_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "task_look",
+    "path": "/tasks/{call_id}"
   },
   {
     "kind": "APIRoute",
@@ -3324,6 +3668,24 @@
     ],
     "name": "rankings_board",
     "path": "/rankings/data/{board}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "compare_hub",
+    "path": "/compare"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "compare_page",
+    "path": "/compare/{slug}"
   },
   {
     "kind": "APIRoute",

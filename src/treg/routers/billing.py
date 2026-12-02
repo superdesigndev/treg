@@ -4,14 +4,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..application import billing
+from ..application import billing, view_context
+from ..application.call import allowance as call_allowance
 from ..config import get_settings
 from ..domain import money as ledger
 from ..domain.identity.access import Caller, _role_at_least, require_member
 from ..infra.db import get_session
 from ..models import Org
-from .auth_helpers import _is_https
+from . import view
+from .auth_helpers import trusted_public_base
 from .orgs import _require_admin_of
+from .views import account as account_views
 
 
 app = APIRouter()
@@ -49,7 +52,7 @@ async def org_balance(
     detailed = _role_at_least(caller.role, "admin")
     limit = max(1, min(limit, 200))
     offset = max(0, offset)
-    balance = await ledger.balance_of(db, org_id)
+    balance = await call_allowance.spendable(db, org_id)
     # An auto-top-up trigger point besides `reserve`. Fire-and-forget by contract (see billing.maybe_schedule_autotopup): it starts a background task at most, so no
     # Stripe latency lands in this response, and reading a balance can therefore never be slow.
     billing.maybe_schedule_autotopup(caller.org)
@@ -69,13 +72,18 @@ async def org_balance(
              "created_at": b.created_at.isoformat() if b.created_at else None}
             for b in blocks
         ],
+        # Calls in flight on holds of their own. The allowance hold is not one: what it has not
+        # spent is in `balance_micro`.
         "holds": [
             {"call_id": h.id, "endpoint_id": h.endpoint_id, "amount_micro": h.amount_micro,
              "created_at": h.created_at.isoformat() if h.created_at else None}
-            for h in holds
+            for h in holds if not h.allowance
         ],
         "entries": {
             "limit": limit, "offset": offset,
+            # True when `items` is empty because the caller is below admin, so a client never reads a
+            # withheld ledger as "nothing has been spent"
+            "withheld": not detailed,
             "items": [] if not detailed else [
                 {"id": e.id, "kind": e.kind, "amount_micro": e.amount_micro,
                  "amount_usd": ledger.usd(e.amount_micro), "block_id": e.block_id,
@@ -85,6 +93,17 @@ async def org_balance(
             ],
         },
     }
+
+
+@view.renders(org_balance)
+async def _balance_view(answer: view.Answer) -> str:
+    if answer.status >= 400:
+        return account_views.as_json(answer.json())
+    caller = await view.quietly(view.caller_of(answer.request))
+    if caller is None:
+        return account_views.balance(answer.object(), team="", autotopup=None)
+    autotopup = await view.quietly(view_context.autotopup(caller))
+    return account_views.balance(answer.object(), team=caller.org.slug if caller.org else "", autotopup=autotopup)
 
 
 balance_router = app
@@ -122,12 +141,8 @@ def _billing_org(caller: Caller) -> Org:
 
 
 def _return_base(request: Request) -> str:
-    """Where Stripe sends the payer back — the deployment they were actually using, not whatever
-    `public_url` says, so a local or preview server returns to itself."""
-    host = request.headers.get("host", "")
-    if not host:
-        return ""
-    return f"{'https' if _is_https(request) else request.url.scheme}://{host}"
+    """Where Stripe sends the payer back: this deployment, on the alias they were using."""
+    return trusted_public_base(request)
 
 
 @app.get("/billing")

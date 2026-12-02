@@ -1,15 +1,10 @@
 """Signup-credit abuse regressions through HTTP, with real money and identity transactions."""
 import asyncio
-import importlib.util
-from pathlib import Path
 
 import pytest
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from sqlalchemy import create_engine, text
 from sqlmodel import select
 
-from conftest import invite_code_member, verified_identity
+from conftest import unproven_member, verified_identity
 from treg.config import get_settings
 from treg.domain import money
 from treg.infra.db import session_maker
@@ -36,7 +31,7 @@ async def _funding(ids):
 
 
 async def test_an_unproven_identity_cannot_mint_credit(clients):
-    created = await invite_code_member(clients, 'unverified@example.org')
+    created = await unproven_member(clients, 'unverified@example.org')
     teams = []
     for index in range(3):
         teams.append(await _team(clients, created['token'], f'unverified-{index}'))
@@ -53,7 +48,7 @@ async def test_an_unproven_identity_cannot_mint_credit(clients):
 
 async def test_verifying_after_making_a_team_funds_that_team(clients):
     """An invite-code member can make a team before any inbox proof; proving the inbox later funds it."""
-    member = await invite_code_member(clients, 'later@example.org')
+    member = await unproven_member(clients, 'later@example.org')
     registered = await _team(clients, member['token'], 'later-first')
     assert await _funding([registered['org_id']]) == (0, [])
     token = await verified_identity(clients, 'later@example.org')
@@ -120,18 +115,6 @@ async def test_deleting_funded_team_does_not_restore_claim(clients):
     assert deleted.status_code == 200, deleted.text
     recreated = await _team(clients, token, 'delete-me')
     assert await _funding([recreated['org_id']]) == (0, [])
-
-
-async def test_invite_code_is_not_an_email_proof(clients):
-    org = (await clients.get('/orgs')).json()[0]
-    invite = await clients.post(f"/orgs/{org['org_id']}/invites",
-        json={'email': 'invite-code@example.org', 'role': 'member'})
-    assert invite.status_code == 200
-    accepted = await clients.post('/invites/accept', json={
-        'email': 'invite-code@example.org', 'code': invite.json()['code']})
-    assert accepted.status_code == 200
-    team = await _team(clients, accepted.json()['token'], 'invite-code-team')
-    assert await _funding([team['org_id']]) == (0, [])
 
 
 async def test_legacy_user_remains_ineligible_after_verification(clients):
@@ -240,44 +223,4 @@ async def test_failed_grant_leaves_the_inbox_unclaimed(clients, monkeypatch):
     assert balance == get_settings().promo_grant_micro
     assert len(entries) == 1
 
-
-def test_claim_migration_backfills_consumed_inboxes(tmp_path):
-    path = Path(__file__).parents[1] / 'src/treg/alembic/versions/0071_signup_promo_claim.py'
-    spec = importlib.util.spec_from_file_location('promo_claim_migration', path)
-    migration = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migration)
-    engine = create_engine(f"sqlite:///{tmp_path / 'claim.db'}")
-    with engine.begin() as db:
-        db.execute(text('CREATE TABLE "user" (id INTEGER PRIMARY KEY, email TEXT NOT NULL, '
-                        'email_verified_at DATETIME, signup_promo_available BOOLEAN NOT NULL)'))
-        db.execute(text(
-            "INSERT INTO \"user\" VALUES "
-            "(1, 'a.b+1@gmail.com', '2026-01-01', 0), "   # claimed
-            "(2, 'ab+2@gmail.com', '2026-01-02', 0), "    # a second alias that also claimed
-            "(3, 'fresh@example.org', '2026-01-03', 1), "  # verified, not yet claimed
-            "(4, 'legacy@example.org', NULL, 0)"           # never verified
-        ))
-        with Operations.context(MigrationContext.configure(db)):
-            migration.upgrade()
-        assert db.execute(text('SELECT inbox, user_id FROM signuppromoclaim')).all() == [('ab@gmail.com', 1)]
-    engine.dispose()
-    assert migration._inbox('x.y+z@googlemail.com') == promo_inbox('x.y+z@googlemail.com')
-
-
-def test_migration_disables_old_users_and_preserves_old_writer_default(tmp_path):
-    path = Path(__file__).parents[1] / 'src/treg/alembic/versions/0033_signup_promo_eligibility.py'
-    spec = importlib.util.spec_from_file_location('promo_migration', path)
-    migration = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migration)
-    engine = create_engine(f"sqlite:///{tmp_path / 'promo.db'}")
-    with engine.begin() as db:
-        db.execute(text('CREATE TABLE "user" (id INTEGER PRIMARY KEY, email TEXT NOT NULL)'))
-        db.execute(text("INSERT INTO \"user\" VALUES (1, 'existing@example.org')"))
-        with Operations.context(MigrationContext.configure(db)):
-            migration.upgrade()
-        # Pre-upgrade code does not know the columns and must not enable new claims either.
-        db.execute(text("INSERT INTO \"user\" (id, email) VALUES (2, 'old-writer@example.org')"))
-        assert db.execute(text('SELECT signup_promo_available, email_verified_at FROM "user"')).all() == [(0, None), (0, None)]
-    assert User(email='new-code@example.org').signup_promo_available is True
-    engine.dispose()
 

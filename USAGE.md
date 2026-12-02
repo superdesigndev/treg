@@ -51,6 +51,7 @@ present a per-org token directly.
 | `treg login` | _(none)_ | GitHub browser sign-in (register-or-login), stores one identity token |
 | `treg login` | `--email EMAIL` | email one-time-code sign-in (register-or-login); prompts for the code. A server that requires a browser check finishes the sign-in in the browser instead |
 | `treg login` | `--token TOKEN` | agents/CI: use a per-org token directly |
+| `treg login` | `--ref CODE` | binary CLI only. An affiliate partner's code: kept for the first team you create, and spent once you are in a team. Also read from `TREG_REF`, or left by `install.sh --ref CODE` |
 | `treg logout` | — | clear your stored credentials |
 | `treg onboard` | `--path catalog\|setup\|access\|demo` · `--source local\|global\|both` · `--yes` · `--reset` | guided first-run: **catalog** (find a tool and call it with no key), **setup** (share this project's or your global agent skills and keys), **access** (pull your team's shared skills, then a test call) or **demo**; asked when `--path` is omitted. Offered `[Y/n]` after your first login; `--reset` removes demo teams and example teammates |
 
@@ -59,6 +60,13 @@ treg config --base-url https://treg.to
 treg login                                 # GitHub; or:
 treg login --email you@example.com        # emailed 6-digit code (register-or-login)
 ```
+
+## MCP server (agents)
+
+| Command | What it does |
+|---|---|
+| `treg mcp install` | writes the logged-in team's key as an `Authorization` header into every supported agent (Claude Code, Cursor, Codex, opencode, and with the binary CLI GitHub Copilot). Needs a valid login; restart the agent afterward. |
+| `treg mcp install --oauth` | repairs a dead saved key: rewrites those entries to the URL only so each client can authorize itself. Needs no login; restart each agent, then authorize treg in it. |
 
 ## Teams / orgs
 
@@ -70,13 +78,13 @@ only what they created; admin/owner manage anything in the org; admin+ can invit
 
 | Command | Options | What it does |
 |---|---|---|
-| `treg org create` | `"NAME"` | create a new org; you become its owner (new token, auto-active) |
+| `treg org create` | `"NAME"`, `--ref CODE` (optional, binary CLI only) | create a new org; you become its owner (new token, auto-active). `--ref` (default: the code `treg login --ref` kept, then `TREG_REF`) credits an affiliate partner for the new team. A friend's referral code works only as a `?ref=` link, not here |
 | `treg org ls` | — | list your orgs (marks the active one) |
 | `treg org use` | `SLUG` | switch the active org |
 | `treg org rename` | `--name "NAME"`, `--slug SLUG` | (admin+) rename the active org and/or change its slug; existing keys keep working |
 | `treg org invite` | `EMAIL`, `--role member\|admin` | (admin+) create a one-time invite **code** to share |
 | `treg org members` | — | (admin+) list members + roles |
-| `treg org join` | `CODE`, `--email EMAIL` | redeem a code: registers you if new, joins, saves the org token |
+| `treg org join` | `CODE`, `--email EMAIL` (optional) | redeem a code while signed in as the invited email: joins, saves the org token |
 
 ```bash
 # owner side
@@ -85,7 +93,8 @@ treg org invite bob@company.com --role member  # prints e.g. inv_7Kd9x2LmQpR4 �
 
 # Bob's side (no email is sent; he gets the code over Slack/DM)
 treg config --base-url https://treg.to
-treg org join inv_7Kd9x2LmQpR4 --email bob@company.com   # joins + mints HIS own token
+treg login --email bob@company.com        # proves Bob owns the invited email
+treg org join inv_7Kd9x2LmQpR4            # joins + mints HIS own token
 treg tool ls            # sees only Team A's tools
 treg org use team-a     # switch orgs anytime; one token per org, never mixed
 ```
@@ -138,7 +147,7 @@ treg tool add google-ads --base-url https://googleads.googleapis.com \
 | `treg catalog search` | `"what you want to do"`, `--new [DAYS]`, `--sort newest` | find endpoints by capability, with the same search agents get (name a provider, "exa search", to put its tools first); `--new` keeps tools added in the last DAYS days (30 when bare, max 365), `--sort newest` lists newest first; with either, the words are optional |
 | `treg catalog get` | `ENDPOINT_ID` | docs, parameters, **the price**, and how you would be served |
 | `treg call ENDPOINT_ID` | `--query K=V`, `--data STR` or `--data @FILE` | call it |
-| `treg --json call ENDPOINT_ID` | same | for scripts: one JSON line `{"result": <body>, "_treg": {http_status, call_id, charged_micro}}` on stdout, nothing on stderr |
+| `treg --json call ENDPOINT_ID` | same | for scripts: one JSON line `{"result": <body>, "_treg": {http_status, call_id, charged_micro}}` on stdout; parse stdout and the exit status, as stderr may carry a note for a person |
 | `treg call ENDPOINT_ID --await` | `--timeout N` (default 900) | a generation call (video/image): submit, poll the provider, print the final response |
 | `treg host FILE` | `--content-type T`, `--json` | host a reference image/audio/video at a public URL a vendor can fetch (30 MB, 7-day TTL, free); prints the URL for `image_urls` / `audio_urls` |
 | `treg catalog request` | `"what's missing"` | searched, not there? file it — requests steer what gets added next |
@@ -183,22 +192,38 @@ supported generation, prosody, output-format, bitrate, sample-rate, latency, and
 **How a catalogued call is served — the credential ladder, in order:**
 
 1. the team registered its own tool for that provider → that tool, that key;
-2. the team stored a secret for the provider → injected through a virtual tool;
-3. neither → **treg's own key**, metered against the team's prepaid balance.
+2. the team stored a secret for the provider → injected through a virtual tool (never for a keyless
+   public API, which has nothing to connect);
+3. neither, and the endpoint has a verified public route → **no provider key**, free;
+4. otherwise → **treg's own key**, metered against the team's prepaid balance.
 
-Rung 3 only applies where treg has both a key and a published price for that endpoint; anything
+Rung 4 only applies where treg has both a key and a published price for that endpoint; anything
 unpriced is refused rather than served, and you are told to connect your own key. Your own key is
 never billed to the balance.
 
 ## Review a catalog call
 
-`treg review <call_id> <useful|partly|not_useful|not_sure> [--reason "text"]` rates a catalog
-call after you have used the result. Phase 1 invites only direct catalog calls served on treg's
-own platform key; sampled calls print an invitation on stderr. Routed and own-key catalog calls
-can still be reviewed uninvited. `not_sure` is fine when you cannot tell. The optional reason is
+`treg review <call_id> <useful|partly|not_useful|not_sure> [--reason "text"] [--rows ROWS]`
+rates a catalog call after you have used the result. Invitations go to direct catalog calls served
+on treg's own platform key and to routed calls; sampled calls print an invitation on stderr.
+Own-key catalog calls can still be reviewed uninvited. When the result was partly or not useful,
+`--rows 2/email:wrong,5:missing` names the 0-based rows you found wrong (binary CLI). `not_sure` is fine when you cannot tell. The optional reason is
 1-200 characters after trimming. Omit private data and raw payloads. Use `feedback` for anything confusing or wrong, then keep going
 with the task. The receipt contains `review_id` and `status` (`received` or `already_reviewed`).
 If the call record is not written yet, retry shortly with the same call ID.
+
+## Mark a result you checked
+
+`treg mark <call_id> [item...] --basis <bounced|cross_checked|user_said|impression>` records what
+you found wrong, or confirmed right, in a call's result once you know. Each item is
+`[INDEX][/FIELD]:VERDICT` (INDEX the 0-based row, a bare verdict meaning the whole result) with a
+verdict of `correct`, `wrong`, `stale`, `wrong_entity`, `missing`, `irrelevant`, `duplicate` or
+`other`: `treg mark CALL_ID 2/email:wrong --basis bounced --checked 10`.
+`--checked N` says how many rows you looked at, `--evidence ID` names the call that showed it (a
+verify call), `--note` adds a private note and `--replaces MARK_ID` corrects an earlier mark (no
+items withdraws it). Marks are private and never change charges. The receipt contains `mark_id`
+and `status` (`received` or `already_received`). The binary CLI has this command; with the
+Python CLI, POST the same fields to `/marks` (see `/feedback.md`).
 
 ## Feedback
 
@@ -211,7 +236,7 @@ See `treg feedback --help` and your registry's `/feedback.md` for details.
 
 ## Balance & top-up
 
-Only calls on **treg's key** (rung 3 above) cost balance. Everything else — your own keys, your own
+Only calls on **treg's key** (rung 4 above) cost balance. Everything else — your own keys, your own
 tools, vendor CLIs — is free of it.
 
 | Command | Options | What it does |
@@ -235,9 +260,9 @@ If treg's **own** account for a provider is out, a metered call is refused with 
 `resets_at` when known and `alternatives` (other providers for the same capability). Your own key
 for the provider is never affected, and treg does not switch providers on your behalf. treg
 re-checks the provider about once a minute, so a retry after a minute can succeed. A call that
-reaches the provider just as treg's account runs out is relayed as the provider answered, with
-`X-Treg-Capacity: exhausted`; `treg call` then prints a notice that the tool is unavailable on
-treg's side instead of naming the provider's wallet.
+reaches the provider just as treg's account runs out is answered with the same 503
+`provider_capacity_unavailable`, uncharged; the provider's own answer is not relayed. Both carry
+`Retry-After`: the seconds until the reset when treg knows it, else 60.
 
 Where the deployment has the overflow relay on, treg may instead serve the **same endpoint** through a
 treg-owned aggregator account — same request, same response shape, the relay's real price (0% markup),
@@ -247,8 +272,9 @@ then get the 503 above); `treg org overflow` shows the setting. Own keys are nev
 `treg org archive off` takes your team out of treg's archive of answers: no new call of yours is
 answered from a stored answer or recorded into one, so metered calls lose the repeat price (own keys
 stay free as always). `treg org archive` shows the setting; `treg org archive on` opts back in.
-Answers already stored for the team are erased when the team is deleted, or on request; call records
-and async-task completion evidence are kept as before.
+Answers already stored for the team are erased when the team is deleted, or on request. A request
+can include public answers to questions only your team paid for; answers other teams also paid for
+stay. Call records and async-task completion evidence are kept as before.
 
 ### Routed endpoints — let treg choose the provider
 
@@ -268,7 +294,7 @@ returns `{output, raw, _treg: {served_by, tried, charged_micro}}` plus `X-Treg-S
 vendor 4xx is your request's fault and stops. A **miss** tries the next provider too (the waterfall,
 on by default), cheapest first, within `X-Treg-Route-Max-Cost` (default $1 per call); every
 attempt settles at its real price and misses on per-success providers are free. `X-Treg-Route-Waterfall: 0`
-stops at the first miss. `X-Treg-Route-Prefer` / `X-Treg-Route-Exclude` name providers. A filter the serving provider could not apply is named in `X-Treg-Ignored-Filters` (and `_treg.ignored_filters`); `X-Treg-Route-Strict-Filters: 1` refuses such a call with a 422 (unbilled) instead. When you sent a `domain` and the hit has an email, `X-Treg-Domain-Match` / `_treg.domain_match` says whether the mailbox domain matches — a LinkedIn-only provider often returns a former employer; the hit is still billed and the address is not altered. Vendor endpoints are still relayed verbatim; only `treg.*` rows model an API.
+stops at the first miss. `X-Treg-Route-Prefer` / `X-Treg-Route-Exclude` name providers. A filter the serving provider could not apply is named in `X-Treg-Ignored-Filters` (and `_treg.ignored_filters`); `X-Treg-Route-Strict-Filters: 1` refuses such a call with a 422 (unbilled) instead, and on people, job and `site:` searches leaves out of `output` the rows whose own place, company domain, posting date or link clearly breaks a sent filter (`_treg.strict_filtered` counts them, `raw` keeps them, the provider is billed as usual; a row naming only a larger place than asked is kept, unchecked). An answer left with no row asks at most 2 more providers, each billed as usual; `X-Treg-Route-Max-Cost` caps the total. When you sent a `domain` and the hit has an email, `X-Treg-Domain-Match` / `_treg.domain_match` says whether the mailbox domain matches — a LinkedIn-only provider often returns a former employer; the hit is still billed and the address is not altered. Vendor endpoints are still relayed verbatim; only `treg.*` rows model an API.
 
 `X-Treg-Route-Verify: true` on `treg.people.email.find` checks a hit with `treg.people.email.verify`
 in the same call: your own verifier key first, then BounceBan, then the usual order. The check is
@@ -288,6 +314,22 @@ with `X-Treg-Route-Waterfall: 0`, or on a routed tool without a confirm field, t
 refused (422, unbilled). Agreement is not delivery: combine it with `X-Treg-Route-Verify` to also
 check the mailbox.
 
+`X-Treg-Route-Ad-Hashes: true` on `treg.people.email.find` adds the hit's email as the hashes ad
+platforms match customer lists on: `_treg.ad_hashes: {hashed: true, linkedin, meta, google}`, each
+the SHA-256 of the address as that platform normalizes it (lowercase, no spaces; for Google, a
+gmail.com or googlemail.com address also loses its dots and `+tag`). treg computes them, so there
+is no extra charge, and `output` is not altered. A miss says `{hashed: false, reason: no_hit}`. On
+another routed tool the header is refused (422, unbilled).
+
+`X-Treg-Route-Domain-Match: strict` on `treg.people.email.find` keeps looking past a hit at another
+mail domain than the `domain` you sent: that hit is `weak`, and the waterfall goes on, each attempt
+at its own price inside `X-Treg-Route-Max-Cost`, for at most two more off-domain hits. The first
+on-domain hit wins; when none turns up, the first off-domain answer comes back unaltered, with
+`_treg.outcome: weak`, `_treg.domain_match: false` and the advice. A request without a domain is
+not affected. `true`, `1`, `yes` and `on` mean `strict`; `off`, `false`, `0` and `no` mean off; any other value is a 400.
+With `X-Treg-Route-Waterfall: 0`, or on another routed tool, the header is refused (422, unbilled). Off by default: a company's staff may use a mail domain other than its website's,
+and strict mode would look past those addresses too.
+
 `X-Treg-Route-Decisive: true` on `treg.people.email.verify` counts an answer only when it decides:
 `valid` or `invalid`. An `unknown`, `catch_all` or `risky` verdict, or a failed attempt, sends the
 check on to at most two more providers, each at its own price inside `X-Treg-Route-Max-Cost`; those
@@ -298,10 +340,19 @@ when nobody decides, the first answer comes back as it was. Your own `X-Treg-Rou
 kept. With `X-Treg-Route-Waterfall: 0`, or on a routed tool without deciding verdict words, the
 header is refused (422, unbilled).
 
+`X-Treg-Route-Complete: 1` keeps looking past a thin hit: one missing a field the contract lists as
+`complete`, or under half the output when it lists none. `treg catalog get <routed id>` shows both
+bars: `stops_at` is the answer a call ends on without the header, `complete` the fields it waits for
+with it. The fullest answer so far is kept if nothing fuller turns up; adapters that cannot map a
+complete answer are asked last. It only runs with the waterfall on (`X-Treg-Route-Waterfall: 0`
+makes the header a no-op).
+
 On `treg.people.phone.find` the same header checks the line with HLR Lookup's live network lookup
 (`hlrlookup.people.phone.verify`): your own HLR key first, `usa_status` only for `+1` numbers, no
 cache reads. The verdict is `live` / `dead` / `unknown`; a live line is not proof the number is
-this person's (`trestleiq.people.contact.verify` checks a US name). A number not written
+this person's. To check that, call `millionphones.people.contact.verify` with their LinkedIn profile
+(`social_url`) and the `phone_number`, or `trestleiq.people.contact.verify` (`phone`, `name`) for a
+US number. A number not written
 internationally is never sent, because HLR would read its first digits as a country code: reason
 `not_international`, nothing charged.
 
@@ -370,8 +421,8 @@ globally. The tool's `cli` profile (`bin`, `inject`, `deny`, `enabled`) configur
   with a warning). A member may run a tool whose key **they own**; a **shared** (teammate/admin) key
   requires the isolated runner **and** the server's `TREG_RUN_PROOF` (pass it as `--run-proof` at
   setup).
-- `--server` — disabled globally; `POST /run` returns 503 for every caller. `TREG_RUN_ALLOWED_BINS`
-  cannot re-enable server execution.
+- `--server` — disabled globally; `POST /run` returns 503 for every caller. The server holds no
+  CLI execution code.
 
 ```bash
 treg run stripe -- get /v1/balance          # local: CLI runs here, key injected, never held
@@ -381,6 +432,9 @@ treg runs --limit 20
 ```
 
 ## Catching your own calls
+
+The Python CLI only: the binary CLI has no `treg <command>`, `treg with`, `treg shell --proxy` or
+`treg serve`. For an HTTP call your code makes, use `treg call` or the `/call/` URL instead.
 
 `treg run` covers a vendor **CLI**, and `treg call` covers an HTTP call you ask treg to make. Neither
 helps when a program makes its own request to `api.stripe.com` — treg is invisible to it and it has no
@@ -610,11 +664,20 @@ runs.
 ## Anonymous usage analytics
 
 When using treg.to, the CLI sends basic usage through PostHog: command name, success/exit code,
-duration, CLI version and OS, linked to a random local installation ID. It does not send command
-arguments, credentials, request/response content, email or team identifiers. Help and argument
-parsing errors are not tracked. Analytics adds at most 1 second of waiting at command exit;
-slow or offline delivery may be dropped.
+duration, CLI version and OS, linked to a random local installation ID. A call adds the endpoint id
+it named and its HTTP status class. A usage error adds the option names it refused, never their
+values, and, from the binary CLI, a word it refused as a command when that word is only lowercase
+letters and hyphens. It does not send other arguments, credentials, request/response content, email
+or team identifiers. Analytics adds at most 1 second of waiting at command exit; slow or offline
+delivery may be dropped.
 
 Disable it with `export TREG_TELEMETRY=0` (or `DO_NOT_TRACK=1`). Self-hosted registries default to
 no analytics; set `TREG_CLI_POSTHOG_KEY` and optionally `TREG_CLI_POSTHOG_HOST` to use your own
 PostHog project. The random ID is stored in `analytics-id` beside the CLI config file.
+
+The `install.sh` installer reports the same way: each run sends whether it started, installed or
+failed (with a fixed reason), the installer it used (uv, pipx or pip3), the CLI version before and
+after, OS and architecture, under the same installation ID. The binary CLI's installers also send
+whether the download came from the release or its mirror and, when one failed, a fixed error kind
+(curl's exit code, the HTTP status or the network error's name) and how many seconds it took. The
+same two variables turn it off.

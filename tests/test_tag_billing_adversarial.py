@@ -25,7 +25,7 @@ from treg.routers import call as call_routes
 from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.domain.governance import budgets as budget_policy
-from treg.models import CreditBlock, Hold, LedgerEntry, Membership, Org, TagSpend, User
+from treg.models import CreditBlock, Hold, LedgerEntry, Membership, Org, TagBudget, TagSpend, User
 
 
 EP = "tikhub.tiktok.video.comments"
@@ -414,6 +414,47 @@ def test_review_idempotency_separator_and_post_fingerprint_are_unambiguous():
     assert original == call_idem._request_fingerprint("post", "endpoint", b'{"amount":1}', "mode=fast")
     assert original != call_idem._request_fingerprint("POST", "endpoint", b'{"amount":2}', "mode=fast")
     assert original != call_idem._request_fingerprint("POST", "endpoint", b'{"amount":1}', "mode=slow")
+    assert original == call_idem._request_fingerprint("POST", "endpoint", b'{ "amount": 1 }', "mode=fast")
+    keyed = call_idem._request_fingerprint("POST", "endpoint", b'{"a":1,"b":[{"y":2,"x":3}]}')
+    assert keyed == call_idem._request_fingerprint("POST", "endpoint", b'{"b":[{"x":3,"y":2}],"a":1}')
+    assert keyed != call_idem._request_fingerprint("POST", "endpoint", b'{"a":1,"b":[{"x":2,"y":3}]}')
+    assert call_idem._request_fingerprint("POST", "endpoint", b"a=1&b=2") != call_idem._request_fingerprint(
+        "POST", "endpoint", b"b=2&a=1")
+
+
+@pytest.mark.parametrize("one, other", [
+    (b'{"n":1e400}', b'{"n":1e500}'),
+    (b'{"n":0.1}', b'{"n":0.10000000000000001}'),
+    (b'{"n":3.141592653589793238462643383279}', b'{"n":3.141592653589793238462643383280}'),
+    (b'{"a":1,"a":2}', b'{"a":2}'),
+    (b'{"n":NaN}', b'{"n":NaN }'),
+    (b'{"n":Infinity}', b'{"n":1e400}'),
+    (b'{"a":-0}', b'{"a":0}'),
+])
+def test_review_a_parse_that_could_merge_two_requests_keeps_them_apart(one, other):
+    assert call_idem._request_fingerprint("POST", "endpoint", one) != call_idem._request_fingerprint(
+        "POST", "endpoint", other)
+
+
+def test_review_a_large_body_is_compared_byte_for_byte_without_parsing(monkeypatch):
+    import time
+
+    big = b"[" + b",".join([b"0.5"] * (call_idem._CANONICAL_MAX_BYTES // 3)) + b"]"
+    assert len(big) > call_idem._CANONICAL_MAX_BYTES
+    monkeypatch.setattr(call_idem.json, "loads", lambda *a, **k: pytest.fail("parsed a large body"))
+    started = time.perf_counter()
+    assert call_idem._canonical_json(big) is big
+    assert time.perf_counter() - started < 0.05
+    assert call_idem._request_fingerprint("POST", "endpoint", big) == call_idem._raw_request_fingerprint(
+        "POST", "endpoint", big)
+    assert call_idem._request_fingerprint("POST", "endpoint", big) != call_idem._request_fingerprint(
+        "POST", "endpoint", big.replace(b",", b", ", 1))
+
+
+def test_review_a_lone_surrogate_body_is_fingerprinted():
+    body = b'{"b":"\\ud800","a":1}'
+    assert call_idem._request_fingerprint("POST", "endpoint", body) == call_idem._request_fingerprint(
+        "POST", "endpoint", b'{"a":1,"b":"\\ud800"}')
 
 
 async def test_review_primary_call_cap_survives_audit_loss(
@@ -498,3 +539,39 @@ def test_review_local_proxy_keeps_meta_but_replaces_identity():
     assert grouped["x-treg-token"] == ["real-token"]
     assert grouped["x-treg-org"] == ["real-org"]
     assert grouped["x-custom"] == ["kept"]
+
+
+async def test_attack_5_two_first_calls_racing_to_register_a_tag_value_both_get_its_row(
+    clients: AsyncClient, monkeypatch: pytest.MonkeyPatch,
+):
+    org_id = await _org_id(clients)
+    async with session_maker() as winner:
+        first = await budget_policy._tag_budget(winner, org_id, "customer", "raced", create=True)
+        assert first.created
+        await winner.commit()
+        winner_id = first.row.id
+
+    async with session_maker() as loser:
+        real_execute = loser.execute
+        missed = False
+
+        async def miss_once(statement, *args, **kwargs):
+            nonlocal missed
+            result = await real_execute(statement, *args, **kwargs)
+            if not missed:
+                missed = True  # the loser looked before the winner committed
+                return type("Empty", (), {"scalar_one_or_none": lambda self: None})()
+            return result
+
+        monkeypatch.setattr(loser, "execute", miss_once)
+        second = await budget_policy._tag_budget(loser, org_id, "customer", "raced", create=True)
+        assert missed
+        assert not second.created
+        assert second.row.id == winner_id
+        await loser.commit()
+
+    async with session_maker() as db:
+        rows = (await db.execute(select(TagBudget).where(
+            TagBudget.org_id == org_id, TagBudget.dim == "customer",
+            TagBudget.val == "raced"))).scalars().all()
+        assert [row.id for row in rows] == [winner_id]

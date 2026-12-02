@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 from dataclasses import dataclass
@@ -24,10 +25,11 @@ from ..infra.db import session_maker
 from ..infra import money_admission
 from ..infra.money_session import money_session
 from ..infra.upstream.relay import relay
-from ..models import AsyncResourceRecord, AsyncTaskRecord, Hold, Org, Tool
+from ..models import AsyncResourceRecord, AsyncTaskRecord, CallTask, Hold, Org, Tool
 from ..timeutil import utcnow_naive
 from . import call_events as call_event_app
-from .call import keyslots
+from .call import cost as call_cost, keyslots
+from .call.evidence import AnswerMask, platform_answer_mask
 from .call.resolve import _host_of
 from .call.types import ResolutionFailed, UpstreamRequest
 
@@ -56,9 +58,13 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
 
     `submission_charge_micro` is what the provider reported charging for the submission itself
     (DataForSEO bills at task_post and its task_get answers report no cost). An `observed` basis
-    freezes it, so the terminal settle bills what the provider charged rather than the estimate."""
+    freezes it. A usage basis can instead freeze the catalog's charge for data returned with the
+    submission, which settlement adds to the terminal usage meter."""
     now = utcnow_naive()
-    basis = dict(mk.settlement_basis)
+    basis = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms)
+    submission = settlement.non_deferred_charge_micro(basis, json.loads(body))
+    if submission:
+        basis["submission_charge_micro"] = submission
     if ((basis.get("amount") or {}).get("kind") == "observed"
             and isinstance(submission_charge_micro, int)
             and not isinstance(submission_charge_micro, bool) and submission_charge_micro >= 0):
@@ -93,6 +99,37 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
         await db.commit()
     mk.call_id = None
     return int(hold.amount_micro)
+
+
+async def remember_relayed_task(call_id: str, org_id: int, endpoint_id: str, descriptor: dict,
+                                submission: bytes, tags: dict | None) -> None:
+    """Write the `CallTask` for an async answer treg relayed: the task it names, read with the
+    descriptor (none when it names none), and the answer's digest."""
+    try:
+        found = asynctasks.extract_submission(descriptor or {}, json.loads(submission))
+        task_id, poll_url = found.task_id, found.poll_url
+    except (ValueError, asynctasks.ExtractionError):
+        task_id = poll_url = None
+    await _write_call_task(call_id, org_id, endpoint_id, descriptor, task_id, poll_url,
+                           hashlib.sha256(submission).hexdigest(), tags)
+
+
+async def remember_routed_task(call_id: str, org_id: int, endpoint_id: str, descriptor: dict,
+                               task_id: str, poll_url: str | None, tags: dict | None) -> None:
+    """Write the `CallTask` for a routed pending answer: the task its child started, under the
+    parent's call id."""
+    await _write_call_task(call_id, org_id, endpoint_id, descriptor, task_id, poll_url, None, tags)
+
+
+async def _write_call_task(call_id: str, org_id: int, endpoint_id: str, descriptor: dict,
+                           task_id: str | None, poll_url: str | None, digest: str | None,
+                           tags: dict | None) -> None:
+    async with session_maker() as db:
+        db.add(CallTask(call_id=call_id, org_id=org_id, endpoint_id=endpoint_id,
+                        descriptor=_json_value(descriptor or {}), task_id=task_id,
+                        poll_url=poll_url, submission_sha256=digest,
+                        tags=dict(tags) if tags else None, created_at=utcnow_naive()))
+        await db.commit()
 
 
 def _result_id(descriptor: dict, document: object) -> str | None:
@@ -196,14 +233,15 @@ async def observe_owned_poll(call_id: str, status_code: int, body: bytes, *,
 
 
 async def views_for(
-    org_id: int, call_ids: list[str], *, pinned_tags: dict | None = None,
+    org_id: int, call_ids: list[str], *, pinned_tags: dict | None = None, answers: bool = True,
 ) -> dict[str, dict]:
     """The task's own account of each metered async call, keyed by call id, for activity displays.
 
     The audit row froze the reserve as "charged" at submission; this is where the display learns
     what actually happened (settled amount, refund, 24-hour fallback) and what the caller bought.
     Terminal JSON comes from the archive; a settled task whose recording was shed still reports its
-    money truthfully, only without a link.
+    money truthfully, only without a link. With `answers=False` only money and status are read: no
+    terminal answer is loaded or masked, and no link is derived.
     """
     if not call_ids:
         return {}
@@ -216,8 +254,10 @@ async def views_for(
     if not rows:
         return {}
     documents = await archive.load_terminal_responses(
-        [(row.call_id, row.endpoint_id) for row in rows if row.status == asynctasks.SETTLED])
+        [(row.call_id, row.endpoint_id) for row in rows
+         if row.status == asynctasks.SETTLED]) if answers else {}
     views: dict[str, dict] = {}
+    masks: dict[str, AnswerMask] = {}
     for row in rows:
         view = {
             "status": row.status, "task_id": row.task_id,
@@ -230,6 +270,9 @@ async def views_for(
         }
         body = documents.get(row.call_id)
         if body is not None:
+            if row.provider not in masks:
+                masks[row.provider] = platform_answer_mask(row.provider)
+            body = masks[row.provider].answer(body)
             try:
                 found = asynctasks.artifact(row.descriptor, json.loads(body))
             except ValueError:
@@ -276,10 +319,10 @@ async def _claim_due(call_id: str, now) -> int | None:
         return attempt
 
 
-def _poll_target(row: AsyncTaskRecord) -> tuple[str, str, list[tuple[str, str]]]:
+def _poll_target(row: AsyncTaskRecord) -> tuple[str, str, list[tuple[str, str]], bytes]:
     poll = row.descriptor.get("poll") or {}
     if row.poll_url:
-        return "GET", row.poll_url, []
+        return "GET", row.poll_url, [], b""
     endpoint_id = poll.get("endpoint")
     endpoint = catalog_store.load().by_id.get(endpoint_id)
     if not endpoint:
@@ -290,6 +333,9 @@ def _poll_target(row: AsyncTaskRecord) -> tuple[str, str, list[tuple[str, str]]]
     url = provider.base_url.rstrip("/") + "/" + endpoint["path"].lstrip("/")
     query: list[tuple[str, str]] = []
     param = poll.get("param") or {}
+    if param.get("in") == "body":
+        _, document = asynctasks.poll_inputs(param, row.task_id)
+        return str(endpoint.get("method") or "POST"), url, query, json.dumps(document).encode()
     if param:
         # The declared location decides, never a coincidental placeholder; a path value is
         # percent-encoded so a provider-controlled task id cannot add URL syntax.
@@ -301,14 +347,14 @@ def _poll_target(row: AsyncTaskRecord) -> tuple[str, str, list[tuple[str, str]]]
             url = url.replace(marker, quote(value, safe=""))
         else:
             query.append((name, value))
-    return str(endpoint.get("method") or "GET"), url, query
+    return str(endpoint.get("method") or "GET"), url, query, b""
 
 
 async def _poll(row: AsyncTaskRecord, client: httpx.AsyncClient) -> tuple[int, bytes]:
     provider = oauth_providers.get(row.provider)
     if provider is None:
         raise RuntimeError(f"provider {row.provider!r} is not registered")
-    method, url, query = _poll_target(row)
+    method, url, query, body = _poll_target(row)
     # The query travels as `query_items`: the relay composes the upstream URL from those (it
     # forwards a URL's own query string nowhere), so a query-parameter poll (MiniMax v1
     # `?task_id=`) appended to the URL would reach the provider empty.
@@ -319,12 +365,14 @@ async def _poll(row: AsyncTaskRecord, client: httpx.AsyncClient) -> tuple[int, b
                 base_url=provider.base_url, host=_host_of(provider.base_url),
                 bindings=oauth_providers.platform_bindings(provider, account))
 
-    async def empty():
-        if False:
-            yield b""
+    async def payload():
+        if body:
+            yield body
 
-    request = UpstreamRequest(method=method, raw_headers=(), query_items=tuple(query),
-                              body_stream=empty, has_body=False)
+    headers = ((b"content-type", b"application/json"),
+               (b"content-length", str(len(body)).encode())) if body else ()
+    request = UpstreamRequest(method=method, raw_headers=headers, query_items=tuple(query),
+                              body_stream=payload, has_body=bool(body))
     response = await relay(request, url, tool, [], client, force_identity=True)
     try:
         chunks, size = [], 0
@@ -381,7 +429,7 @@ async def _finish(call_id: str, outcome: str, document: object | None, now, *,
                 # Retain fetch ownership, but leave money and the worker's due time untouched.
                 await db.commit()
                 return "awaiting_usage"
-            raw = settlement.settle(row.settlement_basis, evidence)
+            raw = call_cost.settle_terminal(row.settlement_basis, outcome, document)
             if unobserved:
                 row.error = "usage field missing from the terminal response; settled at the reserve"
                 log.error("ASYNC USAGE UNOBSERVED: call %s on %s succeeded but %s carried no usage "
@@ -440,9 +488,19 @@ async def _finish(call_id: str, outcome: str, document: object | None, now, *,
             await db.commit()
             return "backed_off"
         row.completed_at = now
+        # the call package imports this module
+        from .call import allowance as allowance_runtime
+
+        overran = await allowance_runtime.overran(
+            db, row.org_id, row.settled_micro or 0, row.reserved_micro)
         await db.commit()
+        # A settlement past its hold may have used the team's last credit; calls admitted
+        # from the team's allowance counter do not meet the balance gate (money.md).
+        frozen = allowance_runtime.freeze(row.org_id) if overran else None
         if settled is not None:
             settled["micro"] = row.settled_micro
+        if frozen is not None:
+            await asyncio.shield(frozen)
         return row.status
 
 
@@ -477,6 +535,16 @@ def _terminal_event(snapshot: AsyncTaskRecord, result: str, outcome: str, *,
         hit=hit, verdict=verdict_word, served_by=snapshot.endpoint_id,
         cost_charged_micro=charged_micro,
         async_outcome="closed_hold" if result == "closed_hold" else outcome)
+
+
+def _record_terminal(snapshot: AsyncTaskRecord, settled: dict, *,
+                     hit: bool | None = None, verdict: str | None = None) -> None:
+    """Copy what the task closed at onto its submission's call record. `settled` is filled only by
+    the transition out of PENDING, so each task writes it once."""
+    if settled.get("micro") is None and hit is None:
+        return
+    audit.record_async_call_terminal(snapshot.call_id, snapshot.endpoint_id, snapshot.org_id,
+                                     hit=hit, verdict=verdict, charged_micro=settled.get("micro"))
 
 
 async def _answers_allowed(db, org_id: int | None) -> bool:
@@ -543,14 +611,15 @@ async def _finish_terminal(snapshot: AsyncTaskRecord, outcome: str, document: ob
                     hit=terminal_hit if result == expected else None,
                     verdict_word=terminal_verdict if result == expected else None,
                     answers_allowed=answers_allowed, charged_micro=settled.get("micro"))
+    _record_terminal(snapshot, settled,
+                     hit=terminal_hit if result == expected else None,
+                     verdict=terminal_verdict if result == expected else None)
     if result == expected:
-        if terminal_hit is not None:
-            audit.record_async_call_hit(
-                snapshot.call_id, snapshot.endpoint_id, snapshot.org_id, terminal_hit,
-                verdict=terminal_verdict)
         # Only the winning finalizer records evidence; a late poll cannot replace the result
         # whose usage was charged. Archive failure cannot undo the committed money transaction.
         try:
+            if (catalog_store.load().by_id.get(snapshot.endpoint_id) or {}).get("echoes_credential"):
+                body = platform_answer_mask(snapshot.provider).answer(body)
             await archive.store_terminal_response(
                 snapshot.call_id, snapshot.provider, snapshot.endpoint_id, status_code, body)
         except Exception:
@@ -576,14 +645,19 @@ async def _process(call_id: str, client: httpx.AsyncClient, attempt: int, *,
             snapshot.org_id, "release", call_id, "timed_out", None, now, expected_attempt=attempt,
             settled=settled, deadline=deadline)
         _terminal_event(snapshot, result, "timed_out", charged_micro=settled.get("micro"))
+        _record_terminal(snapshot, settled)
         return result
     try:
         async with asyncio.timeout(POLL_TIMEOUT_S):
             status, body = await _poll(snapshot, client)
         if not 200 <= status < 300:
-            # Only a successful poll is evidence. A 404 or 401 body that happens to carry
-            # "status": "succeeded" is an error envelope, not a terminal state; the CLI treats
-            # every non-2xx the same way, and money must not depend on an error page's fields.
+            try:
+                pending_document = json.loads(body)
+            except (ValueError, TypeError):
+                pending_document = None
+            if asynctasks.is_pending_response(snapshot.descriptor, status, pending_document):
+                return await _finish(call_id, "progress", pending_document, utcnow_naive(),
+                                     expected_attempt=attempt)
             log.warning("async poll for call %s returned HTTP %s; backing off", call_id, status)
             return await _finish(call_id, "poll_error", None, utcnow_naive(), expected_attempt=attempt)
         document = json.loads(body)
@@ -612,6 +686,7 @@ async def _process(call_id: str, client: httpx.AsyncClient, attempt: int, *,
                                        None, utcnow_naive(), expected_attempt=attempt,
                                        settled=settled, deadline=deadline)
         _terminal_event(snapshot, result, "account_retired", charged_micro=settled.get("micro"))
+        _record_terminal(snapshot, settled)
         return result
     except money_admission.AdmissionRefused:
         raise

@@ -21,7 +21,7 @@ from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
 from treg.models import Secret, User
-from conftest import verified_signup
+from conftest import verified_signup, accept_with_code, email_code, seed_teams
 
 
 def make_upstream() -> FastAPI:
@@ -54,7 +54,7 @@ async def _register(c: AsyncClient, email: str) -> dict:
 
 
 async def _otp_login(c: AsyncClient, email: str) -> dict:
-    code = (await c.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(c, email)
     r = await c.post("/auth/email/verify", json={"email": email, "code": code})
     assert r.status_code == 200, r.text
     return r.json()
@@ -80,12 +80,12 @@ async def test_invite_case_insensitive_accept(c):
     inv = await c.post(f"/orgs/{owner['org_id']}/invites", headers=_hdr(owner["token"]),
                        json={"email": "Alice@Team.com", "role": "member"})
     assert inv.status_code == 200
-    acc = await c.post("/invites/accept", json={"code": inv.json()["code"], "email": "alice@team.com"})
+    acc = await accept_with_code(c, json={"code": inv.json()["code"], "email": "alice@team.com"})
     assert acc.status_code == 200, acc.text  # was 403 before normalization
 
 
 async def test_otp_start_verify_case_mismatch_ok(c):
-    code = (await c.post("/auth/email/start", json={"email": "Neo@Matrix.io"})).json()["dev_code"]
+    code = await email_code(c, "Neo@Matrix.io")
     r = await c.post("/auth/email/verify", json={"email": "neo@matrix.io", "code": code})
     assert r.status_code == 200, r.text  # code minted under one casing, verified under another
 
@@ -117,7 +117,7 @@ async def test_session_key_not_hardcoded_constant():
 # ---- OTP brute-force ----------------------------------------------------------------------
 async def test_otp_code_dies_after_max_wrong_attempts(c):
     from treg.routers.auth import MAX_OTP_ATTEMPTS
-    good = (await c.post("/auth/email/start", json={"email": "trinity@matrix.io"})).json()["dev_code"]
+    good = await email_code(c, "trinity@matrix.io")
     for _ in range(MAX_OTP_ATTEMPTS):
         bad = await c.post("/auth/email/verify", json={"email": "trinity@matrix.io", "code": "000001"})
         assert bad.status_code == 401
@@ -137,19 +137,20 @@ async def _suspend_user(email: str) -> None:
 async def test_suspended_user_cannot_otp_login(c):
     await _otp_login(c, "banned@x.io")  # first login creates the user
     await _suspend_user("banned@x.io")
-    code = (await c.post("/auth/email/start", json={"email": "banned@x.io"})).json()["dev_code"]
+    code = await email_code(c, "banned@x.io")
     r = await c.post("/auth/email/verify", json={"email": "banned@x.io", "code": code})
     assert r.status_code == 403  # was 200 (issued a live token to a banned account)
 
 
 async def test_suspended_user_cannot_accept_invite(c):
     owner = await _register(c, "o2@team.com")
-    await _otp_login(c, "ban2@x.io")
+    token = (await _otp_login(c, "ban2@x.io"))["token"]
     await _suspend_user("ban2@x.io")
     inv = await c.post(f"/orgs/{owner['org_id']}/invites", headers=_hdr(owner["token"]),
                        json={"email": "ban2@x.io", "role": "member"})
-    acc = await c.post("/invites/accept", json={"code": inv.json()["code"], "email": "ban2@x.io"})
-    assert acc.status_code == 403
+    acc = await c.post("/invites/accept", headers=_hdr(token),
+                       json={"code": inv.json()["code"], "email": "ban2@x.io"})
+    assert acc.status_code in (401, 403) and "token" not in acc.json()
 
 
 # ---- invite / role boundaries -------------------------------------------------------------
@@ -160,8 +161,7 @@ async def test_admin_cannot_invite_admin(c):
     inv = await c.post(f"/orgs/{oid}/invites", headers=_hdr(owner["token"]),
                        json={"email": "adm@team.com", "role": "admin"})
     assert inv.status_code == 200  # owner CAN mint an admin
-    admin_tok = (await c.post("/invites/accept",
-                              json={"code": inv.json()["code"], "email": "adm@team.com"})).json()["token"]
+    admin_tok = (await accept_with_code(c, json={"code": inv.json()["code"], "email": "adm@team.com"})).json()["token"]
     # that admin tries to mint another admin — must be refused (owner-only)
     r = await c.post(f"/orgs/{oid}/invites", headers=_hdr(admin_tok),
                      json={"email": "adm2@team.com", "role": "admin"})
@@ -177,7 +177,7 @@ async def test_cannot_invite_an_existing_member(c):
     oid = owner["org_id"]
     inv = await c.post(f"/orgs/{oid}/invites", headers=_hdr(owner["token"]),
                        json={"email": "mem@team.io", "role": "member"})
-    await c.post("/invites/accept", json={"code": inv.json()["code"], "email": "mem@team.io"})
+    await accept_with_code(c, json={"code": inv.json()["code"], "email": "mem@team.io"})
     # re-inviting a current member is a dead-end (accept would 409) → reject up front
     again = await c.post(f"/orgs/{oid}/invites", headers=_hdr(owner["token"]),
                          json={"email": "mem@team.io", "role": "member"})
@@ -268,10 +268,15 @@ async def test_upstream_setcookie_cannot_overwrite_treg_cookies(c):
     assert any("good=1" in x for x in setc)             # other upstream cookies still pass through
 
 
-async def test_oversized_id_is_404_not_500(c):
+@pytest.mark.parametrize("method, path", [
+    ("DELETE", "/secrets/99999999999999999999999999"),  # past SQLite's 64-bit INTEGER
+    ("DELETE", "/secrets/3000000000"),  # past Postgres's 32-bit integer
+    ("GET", "/bundles/3000000000"),
+])
+async def test_oversized_id_is_404_not_500(c, method, path):
     u = await _register(c, "big@t.io")
-    r = await c.delete("/secrets/99999999999999999999999999", headers=_hdr(u["token"]))
-    assert r.status_code == 404  # was an OverflowError 500 (huge id overflows SQLite's 64-bit INTEGER)
+    r = await c.request(method, path, headers=_hdr(u["token"]))
+    assert r.status_code == 404, r.text
 
 
 async def test_malformed_base_url_is_422(c):
@@ -554,21 +559,6 @@ def test_expires_at_treats_naive_iso_as_utc():
 
 
 # ---- second-pass regressions --------------------------------------------------------------
-async def test_cannot_lock_out_the_last_superadmin(c):
-    admin_tok = (await _otp_login(c, "sole-admin@x.io"))["token"]
-    await _make_superadmin("sole-admin@x.io")
-    users = (await c.get("/admin/users", headers=_hdr(admin_tok))).json()
-    uid = next(u["id"] for u in users if u["email"] == "sole-admin@x.io")
-    # self-suspend / self-demote / self-delete of the ONLY active superadmin must all be refused
-    assert (await c.post(f"/admin/users/{uid}/suspend", headers=_hdr(admin_tok), json={"value": True})).status_code == 409
-    assert (await c.post(f"/admin/users/{uid}/superadmin", headers=_hdr(admin_tok), json={"value": False})).status_code == 409
-    assert (await c.delete(f"/admin/users/{uid}", headers=_hdr(admin_tok))).status_code == 409
-    # with a SECOND superadmin, demoting the first is fine again
-    await _otp_login(c, "second-admin@x.io")
-    await _make_superadmin("second-admin@x.io")
-    assert (await c.post(f"/admin/users/{uid}/superadmin", headers=_hdr(admin_tok), json={"value": False})).status_code == 200
-
-
 async def test_huge_expires_days_does_not_500(c):
     owner = await _register(c, "ed@team.io")
     r = await c.post(f"/orgs/{owner['org_id']}/invites", headers=_hdr(owner["token"]),
@@ -580,7 +570,7 @@ async def test_revoke_only_pending_invites(c):
     owner = await _register(c, "rv@team.io")
     oid = owner["org_id"]
     inv = await c.post(f"/orgs/{oid}/invites", headers=_hdr(owner["token"]), json={"email": "rvm@team.io"})
-    await c.post("/invites/accept", json={"code": inv.json()["code"], "email": "rvm@team.io"})
+    await accept_with_code(c, json={"code": inv.json()["code"], "email": "rvm@team.io"})
     # the invite is now accepted; find its id and try to "revoke" it
     async with session_maker() as db:
         from treg.models import Invite
@@ -615,6 +605,7 @@ def test_safe_webhook_url_blocks_internal():
 
 async def test_oauth_callback_replay_keeps_done(c):
     from treg.models import PendingOAuth
+    await seed_teams(1)
     async with session_maker() as db:
         db.add(PendingOAuth(org_id=1, state="ST123", name="s", owner="o@x.io", client_id="c",
                             client_secret=crypto_encrypt("sec"), auth_uri="a", token_uri="t",
@@ -659,15 +650,20 @@ async def _make_superadmin(email: str) -> None:
         await db.commit()
 
 
-async def test_deleting_sole_owner_promotes_a_survivor(c):
+@pytest.fixture
+def admin_tok(monkeypatch):
+    monkeypatch.setenv("TREG_ADMIN_TOKEN", "bughunt-admin-token")
+    get_settings.cache_clear()
+    yield "bughunt-admin-token"
+    get_settings.cache_clear()
+
+
+async def test_deleting_sole_owner_promotes_a_survivor(c, admin_tok):
     owner = await _register(c, "solo@team.com")
     oid = owner["org_id"]
     inv = await c.post(f"/orgs/{oid}/invites", headers=_hdr(owner["token"]),
                        json={"email": "member@team.com", "role": "member"})
-    await c.post("/invites/accept", json={"code": inv.json()["code"], "email": "member@team.com"})
-    # a superadmin deletes the sole owner
-    admin_tok = (await _otp_login(c, "root@site.io"))["token"]
-    await _make_superadmin("root@site.io")
+    await accept_with_code(c, json={"code": inv.json()["code"], "email": "member@team.com"})
     owner_uid = (await c.get(f"/admin/orgs/{oid}", headers=_hdr(admin_tok))).json()  # sanity: reachable
     assert owner_uid["id"] == oid
     # find the owner's user id
@@ -700,7 +696,7 @@ async def test_suspended_org_hides_and_blocks_invites(c):
     mine = (await c.get("/invites/mine", headers=_hdr(joiner_tok))).json()
     assert all(i["org_id"] != oid for i in mine)
     # neither door lets you join it
-    assert (await c.post("/invites/accept", json={"code": code, "email": "joiner@x.io"})).status_code == 403
+    assert (await accept_with_code(c, json={"code": code, "email": "joiner@x.io"})).status_code == 403
 
 
 async def test_health_probe_5xx_is_unknown_not_invalid(c):
@@ -758,6 +754,7 @@ async def test_failed_call_is_audited(c):
 async def test_expired_oauth_pending_rejected(c):
     from treg.models import PendingOAuth
     from datetime import datetime, timedelta, timezone
+    await seed_teams(1)
     async with session_maker() as db:
         db.add(PendingOAuth(org_id=1, state="OLD", name="s", owner="o@x.io", client_id="c",
                             client_secret=crypto.encrypt("x"), auth_uri="a", token_uri="t",

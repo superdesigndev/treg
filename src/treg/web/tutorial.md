@@ -319,25 +319,24 @@ HOME=~/.treg-personas/tom treg org invite alice@superdesign.dev --role viewer
 
 **Notice:** this time we **keep the code** - Alice uses it directly next.
 
-## Step 13 - Alice joins by code (no login first)
+## Step 13 - Alice signs in, then joins by code
 
-The contrast with Bob: Alice **never runs** `login`. The code itself proves her email, so `join` creates
-her, adds her to Superdesign, and saves her token - all in one command.
+The contrast with Bob: Alice uses the **code** instead of browsing her invites. The code only names the
+invite - Tom holds it too - so Alice still proves her email with `login` first. Then `join` adds her to
+Superdesign and saves her token.
 
 ```bash
-HOME=~/.treg-personas/alice treg org join ZTeW5ss-cXiyvzeMs3em-… --email alice@superdesign.dev
+HOME=~/.treg-personas/alice treg login --email alice@superdesign.dev
+HOME=~/.treg-personas/alice treg org join ZTeW5ss-cXiyvzeMs3em-…
 ```
 ```json
 {
   "org": "superdesign", "org_id": 2, "name": "Superdesign", "role": "viewer",
-  "token": "<alice's superdesign token>",
-  "personal": { "org": "alice-superdesign-dev", "org_id": 4, "role": "owner",
-                "token": "<alice's personal token>" }
+  "token": "<alice's superdesign token>"
 }
 ```
 
-**Notice:** one command created Alice, gave her a personal org, and made her a viewer - Tom never handled
-her token.
+**Notice:** the code picked the invite; Alice's own sign-in proved who she is. Tom never handled her token.
 
 ## Step 14 - The viewer role has teeth
 
@@ -760,87 +759,13 @@ HOME=~/.treg-personas/alice treg org invite eve@superdesign.dev --role member
 
 ---
 
-# Part 8 - Super-admin
+# Part 8 - The dashboard
 
-## Step 29 - Become the platform operator
-
-Super-admin sits *above* orgs - it reads and manages every tenant. Two ways to authorise: the platform
-bearer `TREG_ADMIN_TOKEN`, or a user flagged `is_superadmin`. We use the bearer, read from `.env` so it
-never appears on screen.
-
-```bash
-treg admin login --token "$(grep -E '^TREG_ADMIN_TOKEN=' .env | cut -d= -f2-)"
-```
-```
-admin token saved
-```
-
-**Notice:** gated by `require_superadmin`, separate from org roles: a normal token → 403, no token → 401.
-
-## Step 30 - The whole platform at a glance
-
-One call gives totals across every tenant - the picture no single org owner can see. Plus
-`admin orgs / users / tools / health` for cross-tenant inventory.
-
-```bash
-treg admin stats
-```
-```json
-{
-  "totals": { "users": 3, "orgs": 4, "tools": 2, "secrets": 2, "calls": 1 },
-  "...recent-activity + distributions...": "..."
-}
-```
-
-**Notice:** portal-ready JSON: distributions by injector/host, a credential-health rollup, call volume, and
-growth counts.
-
-## Step 31 - Every org, across all tenants
-
-Cross-tenant visibility: Superdesign with its members + tools, plus everyone's personal orgs.
-
-```bash
-treg admin orgs
-```
-```json
-[
-  { "id": 2, "slug": "superdesign", "name": "Superdesign", "members": 3, "tools": 2 },
-  { "id": 1, "slug": "tom-superdesign-dev", "members": 1, "tools": 0 },
-  { "id": 3, "slug": "bob-superdesign-dev", "members": 1, "tools": 0 },
-  { "id": 4, "slug": "alice-superdesign-dev", "members": 1, "tools": 0 }
-]
-```
-
-**Notice:** the seam a support console or billing portal sits on later - same JSON, just rendered.
-
-## Step 32 - Grant a real user super-admin
-
-The env bearer bootstraps; then you promote named users so they reach `/admin/*` with their own identity
-token - no shared secret to pass around.
-
-```bash
-treg admin grant 1
-```
-```json
-{
-  "user_id": 1,
-  "is_superadmin": true
-}
-```
-
-**Notice:** after the grant, Tom's normal identity token works on `admin` commands - and the dashboard's
-Admin panel lights up for him.
-
----
-
-# Part 9 - The dashboard
-
-## Step 33 - The same registry, in the browser
+## Step 29 - The same registry, in the browser
 
 Open **treg.to** and sign in with the **email code** door (the same one you used in the terminal):
 type your email → click **Email me a sign-in code** → **check your inbox** for the 6-digit code → paste it
-in and **Sign in**. You land on your team org - Tools shows the `echo` tool, Activity shows the call, and
-(since Tom is now super-admin) an **Admin** panel appears.
+in and **Sign in**. You land on your team org - Tools shows the `echo` tool and Activity shows the call.
 
 ```bash
 open https://treg.to/
@@ -849,7 +774,6 @@ open https://treg.to/
 # Sign in with email → land on Superdesign
 #   Tools    → the echo tool (Copy a snippet · Try it live)
 #   Activity → Alice's GET echo · 200
-#   Admin    → cross-tenant stats + orgs (super-admin only)
 ```
 
 **Notice:** the dashboard is read + call today; creating/inviting/registering stays in the CLI (dashboard
@@ -857,9 +781,9 @@ write UI is Phase 2).
 
 ---
 
-# Part 10 - Cleanup
+# Part 9 - Cleanup
 
-## Step 34 - Delete the tool
+## Step 30 - Delete the tool
 
 Bob (its creator, and an admin) removes the tool. The bound secret stays - only the tool goes. A member
 can't delete a teammate's resource.
@@ -875,7 +799,7 @@ HOME=~/.treg-personas/bob treg tool rm 1
 
 **Notice:** delete order matters: remove the tool (or its binding) before the secret it uses.
 
-## Step 35 - Delete the org (full cascade)
+## Step 31 - Delete the org (full cascade)
 
 The finale. Deleting an org is owner-only and **confirm-by-name** - you must type the slug, and it must be
 your active org. The cascade removes all memberships, tools, secrets, bundles, invites, and audit rows.
@@ -890,7 +814,7 @@ HOME=~/.treg-personas/tom treg org delete superdesign
 ```
 
 **Notice:** Bob and Alice keep their personal orgs - they were separate tenants all along. That's the full
-lifecycle: sign in → team → invite (both doors) → roles → tool → proxied call → audit → admin → tear down. 🏁
+lifecycle: sign in → team → invite (both doors) → roles → tool → proxied call → audit → tear down. 🏁
 
 ---
 
@@ -901,7 +825,7 @@ lifecycle: sign in → team → invite (both doors) → roles → tool → proxi
 | **Identity token** | humans on the CLI | `treg login` (GitHub) or `treg login --email` (OTP) | `X-Treg-Token: <identity>` + `X-Treg-Org: <slug>` |
 | **Per-org token** | agents / CI | baked into an org at `org create` / `org join` | `X-Treg-Token: <org-token>` (org is implicit) |
 | **Session cookie** | the dashboard | GitHub or email-code sign-in sets a signed HttpOnly cookie | cookie + `X-Treg-Org: <slug>` |
-| **Admin bearer** | platform operator | `TREG_ADMIN_TOKEN`, or a user flagged `is_superadmin` | `X-Treg-Token: <admin>` on `/admin/*` |
+| **Admin bearer** | the operator's own console | `TREG_ADMIN_TOKEN` | `X-Treg-Token: <admin>` on `/admin/*` |
 
 ## Appendix B - command reference
 
@@ -914,7 +838,7 @@ treg accept <org-slug>                          # accept one addressed to you (n
 treg org create "<Name>"                        # make a team, become owner
 treg org ls | org use <slug>                    # list / switch active org
 treg org invite <email> [--role viewer|member|admin] [--expires-days N]
-treg org join <code> --email you@x.com          # the code door (creates you if new)
+treg org join <code>                           # the code door (sign in as the invited email first)
 treg org members | set-role <user_id> <role>    # roster / change a role (owner)
 treg org invites | revoke <invite_id>           # list / kill pending invites (admin+)
 treg org leave | delete <slug>                  # self-remove / delete (owner, confirm-by-name)
@@ -926,7 +850,6 @@ treg call <tool> <path>  |  call <full-url>     # proxy a call (named or agent-n
 treg calls [--limit N]                          # the audit log
 
 treg skill init --dir D | skill add --dir D | skill ls | skill rm ID
-treg admin login --token T | stats | orgs | users | tools | health | grant/revoke ID | …
 
 Global: --org <slug> runs any single command in that org instead of the active one.
 ```

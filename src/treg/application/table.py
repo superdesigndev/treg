@@ -17,6 +17,7 @@ from typing import Any
 
 from ..domain import table as table_domain
 from ..domain.catalog import store as catalog_store
+from .call import allowance as call_allowance
 from .call.types import CallContext, UpstreamResponse
 
 MAX_TABLE_BYTES = 8 * 1024 * 1024   # the most of one answer /table/ reads (non-negotiable 4's cap)
@@ -125,7 +126,7 @@ def _contract(tool_id: str) -> tuple[list[str], str | None] | None:
         return None
     fields = list(contract.output)
     list_field = next((f for f, spec in contract.output.items()
-                       if (spec or {}).get("type") == "list" and (spec or {}).get("required")), None)
+                       if (spec or {}).get("type") == "array" and (spec or {}).get("required")), None)
     return fields, list_field
 
 
@@ -210,6 +211,11 @@ async def preview(tool_ref: str, *, org_id: int, org_slug: str, email: str) -> d
             for child in cat.by_id[tool_ref].get("routed_children") or []:
                 child_ep = cat.by_id.get(child)
                 sample = table_domain.sample_items(_example_body(child_ep)) if child_ep else []
+                # the preview shows what a live answer carries: the contract's row shape, when
+                # the child's adapter maps its rows into it
+                adapter = cat.adapters.get(child)
+                if sample and adapter is not None and adapter.row_map:
+                    sample = adapter.rows(sample)
                 if sample:
                     break
         body = {"output": {list_field: sample} if list_field else {}, "_treg": {}}
@@ -244,7 +250,13 @@ async def account_teams(db, *, user_id: int, only_org_id: int | None,
     rows = (await db.execute(q.order_by(Membership.id))).all()
     if oauth:
         rows = [(m, org) for m, org in rows if await sso_team_allowed(db, m, oauth_sso_org_id)]
-    return [{"org_id": org.id, "slug": org.slug, "name": org.name, "role": m.role,
-             "balance_micro": int(org.balance_micro or 0)}
-            for m, org in rows if not org.suspended]
+    teams = [{"org_id": org.id, "slug": org.slug, "name": org.name, "role": m.role}
+             for m, org in rows if not org.suspended]
+    # The read ends before the store is asked for the counters: a slow store must not keep the
+    # session's connection.
+    await db.commit()
+    offers = await call_allowance.counter_offers(team["org_id"] for team in teams)
+    for team in teams:
+        team["balance_micro"] = await call_allowance.spendable(db, team["org_id"], offers[team["org_id"]])
+    return teams
 

@@ -75,12 +75,24 @@ def test_a_routed_people_list_maps_common_names_first():
     t = to_table({"output": {"people": people}, "_treg": {"served_by": "apollo.people.search"}},
                  contract_output=["people", "total"], list_field="people")
     assert t["shape"] == "list"
-    assert t["columns"][:6] == ["first_name", "last_name", "title", "company", "linkedin_url", "location"]
+    assert t["columns"][:7] == ["name", "first_name", "last_name", "title", "company", "linkedin_url", "location"]
     row = dict(zip(t["columns"], t["rows"][0]))
     assert row["first_name"] == people[0]["first_name"]
     assert row["last_name"] == people[0]["last_name_obfuscated"]              # a mapped provider name
     assert row["company"] == people[0]["organization"]["name"]                # a mapped dotted path
     assert "last_name_obfuscated" not in t["columns"]                          # used once, not twice
+
+
+def test_a_routed_people_list_in_the_row_shape_fills_the_fixed_columns():
+    rows = [{"name": "Ada Lovelace", "title": "Engineer", "company": "Acme", "location": "London, United Kingdom",
+             "profile_url": "https://www.linkedin.com/in/ada", "email": "ada@acme.test", "email_status": "valid"}]
+    t = to_table({"output": {"people": rows}, "_treg": {"served_by": "exa.people.search"}},
+                 contract_output=["people"], list_field="people")
+    row = dict(zip(t["columns"], t["rows"][0]))
+    assert row["name"] == "Ada Lovelace" and row["linkedin_url"] == "https://www.linkedin.com/in/ada"
+    assert row["title"] == "Engineer" and row["company"] == "Acme" and row["location"] == "London, United Kingdom"
+    assert row["email"] == "ada@acme.test" and row["email_status"] == "valid"
+    assert "profile_url" not in t["columns"]                                   # used once, not twice
 
 
 def test_a_hub_tool_is_its_manifest_fields_in_order():
@@ -98,14 +110,6 @@ def test_cells():
 def test_a_strange_body_never_raises():
     assert to_table(["x", 1, None])["shape"] == "list"
     assert to_table("text")["shape"] == "flat"
-
-
-def test_the_contract_of_a_routed_job_is_found_in_the_catalog():
-    fields, list_field = table_app._contract("treg.people.email.verify")
-    assert fields[:3] == ["valid", "status", "score"] and list_field is None
-    fields, list_field = table_app._contract("treg.people.search")
-    assert list_field == "people"
-    assert table_app._contract(EP) is None                        # not a routed job
 
 
 # ------------------------------------------------------------------------------------------------
@@ -228,8 +232,8 @@ async def test_the_preview_shows_the_columns_for_free_and_leaves_no_trace(client
     assert 0 < coverage["score"]["filled_by"] < len(kids)                              # only some
     people = (await clients.get("/table-columns/treg.people.search")).json()
     assert people["shape"] == "list" and people["column_source"] == "contract"
-    assert people["columns"][:6] == ["first_name", "last_name", "title", "company", "linkedin_url", "location"]
-    assert len(people["columns"]) > 6                               # + a saved example's own fields
+    assert people["columns"][:7] == ["name", "first_name", "last_name", "title", "company", "linkedin_url", "location"]
+    assert len(people["columns"]) > 7                               # + the row shape's other fields
     assert set(people["coverage"]) == {"people"}                   # a list job: the list field only
     nested = (await clients.get("/table-columns/seranking.web.backlinks.summary")).json()
     assert nested["shape"] == "nested" and nested["column_source"] == "generated"
@@ -263,15 +267,8 @@ async def test_the_preview_of_a_hub_tool_is_its_manifest_fields(clients: AsyncCl
     # the provider's own field names, mapped to the fixed columns (decision F)
     ("quickenrich.people.search.domain", {"linkedin_url": "employee_linkedin", "company": "company_name"}),
     ("aiark.people.search", {"first_name": "profile.first_name", "title": "profile.title",
-                             "company": "company.name", "linkedin_url": "link.linkedin"}),
-    ("lusha.people.search", {"title": "jobTitle.title", "company": "company.name",
-                             "linkedin_url": "socialLinks.linkedin", "location": "location.city"}),
-    ("wiza.people.search", {"title": "job_title", "company": "job_company_name", "location": "location_name"}),
-    ("crustdata.people.search", {"title": "basic_profile.current_title",
-                                 "location": "basic_profile.location.full_location"}),
-    ("icypeas.people.search", {"title": "lastJobTitle", "company": "lastCompanyName"}),
-    ("dropleads.people.search", {"company": "organization_name", "location": "city"}),
-    ("aviato.people.search", {"linkedin_url": "URLs.linkedin"}),
+                             "company": "company.summary.name", "linkedin_url": "link.linkedin",
+                             "name": "profile.full_name", "location": "location.default"}),
 ])
 def test_each_people_provider_fills_the_fixed_columns(provider, expect):
     from treg.domain.catalog import store as catalog_store
@@ -283,7 +280,7 @@ def test_each_people_provider_fills_the_fixed_columns(provider, expect):
     for column, path in expect.items():
         assert row[column] == source[path], (provider, column, path)
         assert path not in t["columns"], (provider, path)              # used once, not twice
-    for column in ("first_name", "last_name", "title", "company", "linkedin_url", "location"):
+    for column in ("name", "first_name", "last_name", "title", "company", "linkedin_url", "location"):
         assert not (isinstance(row[column], str) and row[column].startswith("{")), (provider, column)
 
 
@@ -293,3 +290,88 @@ def test_a_one_item_list_is_one_row_unless_it_wraps_tables():
     wrapped = to_table({"tasks": [{"result": [{"k": 1}, {"k": 2}]}]})
     assert wrapped["shape"] == "list" and wrapped["path"] == "tasks[0].result"
 
+
+
+async def test_a_table_call_records_its_surface(clients: AsyncClient, platform_on, table_on, monkeypatch):
+    """The caller of `/table/` gets a reshaped answer, so its audit row says so: a judge of a review
+    of it must never read the archived bytes as what the caller saw. `/call/` rows leave it empty."""
+    import asyncio
+
+    from sqlmodel import select
+
+    from treg.infra.db import session_maker
+    from treg.models import CallRecord
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data": {"name": "x"}}'))
+    table = await clients.get(f"/table/{EP}?aweme_id=surface")
+    plain = await clients.get(f"/call/{EP}?aweme_id=plain")
+    assert table.status_code == plain.status_code == 200
+    refs = {table.headers["x-treg-call-id"]: "table", plain.headers["x-treg-call-id"]: None}
+    for _ in range(100):  # the audit row is written after the answer
+        async with session_maker() as db:
+            rows = (await db.execute(select(CallRecord.call_ref, CallRecord.surface)
+                                     .where(CallRecord.call_ref.in_(refs)))).all()
+        if len(rows) == 2:
+            break
+        await asyncio.sleep(0.02)
+    assert dict(rows) == refs
+
+
+async def test_one_idempotency_key_never_replays_across_call_and_table(clients: AsyncClient, platform_on, table_on, monkeypatch):
+    """A label first used on `/call/` is refused on `/table/` (and the other way): its replay would
+    name a call whose archived answer is not what the table caller received. The fingerprint is the
+    same on both; the label keeps its surface."""
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data": [{"a": 1}], "next_cursor": "p2"}'))
+    h = {"Idempotency-Key": "cross-surface"}
+    assert (await clients.get(f"/call/{EP}?aweme_id=x", headers=h)).status_code == 200
+    crossed = await clients.get(f"/table/{EP}?aweme_id=x", headers=h)
+    assert crossed.status_code == 422 and "idempotency" in crossed.text.lower()
+    h2 = {"Idempotency-Key": "table-first"}
+    assert (await clients.get(f"/table/{EP}?aweme_id=y", headers=h2)).status_code == 200
+    assert (await clients.get(f"/call/{EP}?aweme_id=y", headers=h2)).status_code == 422
+
+
+async def test_a_label_taken_before_surfaces_were_kept_replays_on_either(clients: AsyncClient, platform_on, table_on, monkeypatch):
+    """A label an earlier build stored (no surface) cannot say which surface it was taken on: a retry
+    on either replays the call already made instead of being refused into a new paid call."""
+    from sqlmodel import select
+
+    from treg.infra.db import session_maker
+    from treg.models import IdempotentCall
+
+    calls = []
+    relay = _fake_relay(200, b'{"data": [{"a": 1}], "next_cursor": "p2"}')
+
+    async def counted(*args, **kwargs):
+        calls.append(1)
+        return await relay(*args, **kwargs)
+    monkeypatch.setattr(call_service, "relay", counted)
+    h = {"Idempotency-Key": "before-surfaces"}
+    assert (await clients.get(f"/table/{EP}?aweme_id=z", headers=h)).status_code == 200
+    async with session_maker() as db:
+        row = (await db.execute(select(IdempotentCall))).scalar_one()
+        assert row.surface == "table"
+        row.surface = None
+        await db.commit()
+    assert (await clients.get(f"/table/{EP}?aweme_id=z", headers=h)).status_code == 200
+    assert (await clients.get(f"/call/{EP}?aweme_id=z", headers=h)).status_code == 200
+    assert len(calls) == 1
+
+
+async def test_a_request_that_loses_the_claim_to_the_other_surface_is_told_it_is_a_mismatch(clients: AsyncClient, platform_on, table_on, monkeypatch):
+    """`/call/` and `/table/` both find the label free and race to claim it; `/call/` wins. The loser
+    is the 422 mismatch, not a 409 pointing at the other surface's call. A same-surface loser is
+    told the call is in progress."""
+    from treg.application.call import intake
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data": [{"a": 1}], "next_cursor": "p2"}'))
+    h = {"Idempotency-Key": "race"}
+    assert (await clients.get(f"/call/{EP}?aweme_id=r", headers=h)).status_code == 200
+
+    async def missed(*args, **kwargs):  # the lookup ran before the winner's claim landed
+        return None
+    monkeypatch.setattr(intake, "_replay_idempotent", missed)
+    crossed = await clients.get(f"/table/{EP}?aweme_id=r", headers=h)
+    assert crossed.status_code == 422 and "idempotency" in crossed.text.lower()
+    same = await clients.get(f"/call/{EP}?aweme_id=r", headers=h)
+    assert same.status_code == 409

@@ -291,8 +291,7 @@ async def _agent(env, name="connection-bot"):
     return response.json()
 
 
-@pytest.mark.parametrize("action", ["checkin", "call"])
-@pytest.mark.parametrize("archive_enabled", [True, False])
+@pytest.mark.parametrize(("action", "archive_enabled"), [("checkin", True), ("call", True), ("call", False)])
 async def test_connection_checks_only_the_issued_key(env, action, archive_enabled):
     settings = f"/orgs/{env.org_id}/settings"
     changed = await env.c.patch(settings, headers=_h(env.owner), json={"archive": archive_enabled})
@@ -311,8 +310,7 @@ async def test_connection_checks_only_the_issued_key(env, action, archive_enable
     assert (await env.c.get(settings, headers=_h(env.owner))).json()["archive"] is archive_enabled
 
 
-@pytest.mark.parametrize("route", ["agents", "api-keys"])
-@pytest.mark.parametrize("archive_enabled", [True, False])
+@pytest.mark.parametrize(("route", "archive_enabled"), [("agents", True), ("api-keys", False)])
 async def test_rotation_requires_a_new_key_checkin(env, route, archive_enabled):
     settings = f"/orgs/{env.org_id}/settings"
     assert (await env.c.patch(settings, headers=_h(env.owner), json={"archive": archive_enabled})).status_code == 200
@@ -333,6 +331,25 @@ async def test_rotation_requires_a_new_key_checkin(env, route, archive_enabled):
     assert (await env.c.post("/agents/checkin", headers=_h(new["token"]))).status_code == 200
     assert (await env.c.get(_connection_path(env, new), headers=_h(env.owner))).json() == {"connected": True}
     assert (await env.c.get(settings, headers=_h(env.owner))).json()["archive"] is archive_enabled
+
+
+async def test_first_call_reports_check_in_then_the_first_tool(env):
+    path = f"/orgs/{env.org_id}/first-call"
+    first = await env.c.get(path, headers=_h(env.member))
+    assert first.status_code == 200 and first.json() == {"connected": False, "first_call": None}
+    assert first.headers["cache-control"] == "no-store"
+    assert (await env.c.post("/agents/checkin", headers=_h(env.member))).status_code == 200
+    assert (await env.c.get(path, headers=_h(env.member))).json() == {"connected": True, "first_call": None}
+    assert (await env.c.get("/call/alpha/ok", headers=_h(env.member))).status_code == 200
+    await audit.drain()
+    body = (await env.c.get(path, headers=_h(env.member))).json()
+    assert body["connected"] is True and body["first_call"]["tool"] == "alpha"
+    async with session_maker() as s:
+        other = Org(name="Other", slug="other")
+        s.add(other)
+        await s.commit()
+        other_id = other.id
+    assert (await env.c.get(f"/orgs/{other_id}/first-call", headers=_h(env.member))).status_code == 403
 
 
 async def test_connection_requires_admin_in_the_selected_org(env):

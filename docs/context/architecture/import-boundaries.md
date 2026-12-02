@@ -70,7 +70,14 @@ domain edges. This fragment records only what the contracts and tests cannot say
 - `treg.domain.asynctasks` is a stdlib-only leaf shared with the light CLI (`cli.await_async_task`
   uses its terminal classification) so the CLI awaiter and the settlement worker cannot disagree
   about what "done" means. It is on the lightness list as well as under its contract.
+- `treg.routers.views` is response shape the server renders and the light CLI prints: stdlib and
+  `toon_format` only, so it is on the lightweight contract, and so is `treg.routers` itself, whose
+  `__init__` the CLI imports on the way. The server glue that runs those views is
+  `treg.routers.view`, outside the contract.
 - The R2 SDK (`obstore`) ships only in `[server]`; `infra.object_store.open_r2` loads it lazily.
+- The payment protocol SDK (`mpp` from `pympp`) ships only in `[server]` and may be imported only by
+  `treg.infra.agent_payments.tempo` and `treg.infra.agent_payments.x402`; bootstrap builds the
+  concrete rails ([agent payments](agent-payments.md)).
 
 ## Why some contracts look stricter than needed
 
@@ -79,12 +86,19 @@ domain edges. This fragment records only what the contracts and tests cannot say
 - The catalog contract forbids `treg.oauth_providers` because that module imports
   `domain.connections`, and the indirect-import allowance would otherwise let the catalog reach a
   sibling domain unseen. Provider display names arrive through
-  `bootstrap.configure_provider_labels` instead.
+  `bootstrap.configure_provider_labels` instead, and the pricer a price table is quoted with
+  (the call runtime's, which reads `domain.money`) through `bootstrap.configure_table_price`.
 - `treg.domain.plugins` holds a provider's pure functions that catalog rows name
   ([catalog-schema](catalog-schema.md)). Replay runs them, so its contract forbids every I/O path:
-  models, infra, config and the network, database and storage clients.
+  models, infra, config and the network, database and storage clients. The catalog domain calls
+  them when a row's outcome rule names one (`domain.catalog.outcome`), the one sanctioned edge into
+  this domain.
 - Domain contracts exist only for packages that exist; do not add placeholder domains to make a
   future boundary look active.
+- `treg.archive` has no contract of its own, and the call application imports it. Its refresh
+  worker reaches back into `application.call.evidence` inside `archive._refresh_call`, beside the
+  models and database it already loads there, so a refreshed answer is masked with the call path's
+  own spellings rather than a second copy of them.
 
 ## Guards in tests
 
@@ -95,5 +109,5 @@ self-checks. The allowlist includes the archive body PUT and the post-relay prov
 ownership writes because each must be made by the call that received the provider's successful
 response, outside any DB transaction.
 
-The `test-postgres` CI job runs a database-sensitive subset on Postgres because SQLite's permissive
-adapter hides naive-UTC datetime mistakes that asyncpg rejects.
+The `test-postgres` CI job runs the whole suite on Postgres because SQLite's permissive adapter
+hides naive-UTC datetime mistakes that asyncpg rejects.

@@ -5,7 +5,7 @@
  * from `window.TREG_TUTORIAL` and highlight with `window.tregHL`, so they never drift.
  *
  * Each step: { part, who, title, explain, cmd, out, notice }.
- *   who ∈ tom | bob | alice | sys | ops   (drives the persona chip + colour)
+ *   who ∈ tom | bob | alice | sys   (drives the persona chip + colour)
  * Commands are copy-and-run. We simulate three people on one machine with an
  * isolated HOME per persona; a real user is on their own laptop and drops the HOME= prefix.
  */
@@ -15,7 +15,6 @@
     bob:   { label: "Bob · member→admin", cls: "bob"   },
     alice: { label: "Alice · viewer",     cls: "alice" },
     sys:   { label: "setup",              cls: "sys"   },
-    ops:   { label: "platform operator",  cls: "ops"   },
     you:   { label: "you · member",       cls: "you"   },
     sam:   { label: "Sam · restricted member", cls: "sam" },
   };
@@ -131,11 +130,11 @@
       out: `{\n  "code": "ZTeW5ss-cXiyvzeMs3em-…",\n  "email": "alice@superdesign.dev",\n  "role": "viewer",\n  "org_id": 2,\n  "expires_at": "2026-07-09T…"\n}`,
       notice: "This time we <b>keep the code</b> - Alice uses it directly next." },
 
-    { part: "Part 4 · Alice joins (code door)", who: "alice", title: "Alice joins by code (no login first)",
-      explain: "The contrast with Bob: Alice <b>never runs</b> <code>login</code>. The code itself proves her email, so <code>join</code> creates her, adds her to Superdesign, and saves her token - all in one command.",
-      cmd: `HOME=~/.treg-personas/alice treg org join ZTeW5ss-cXiyvzeMs3em-… --email alice@superdesign.dev`,
-      out: `{\n  "org": "superdesign", "org_id": 2, "name": "Superdesign", "role": "viewer",\n  "token": "<alice's superdesign token>",\n  "personal": { "org": "alice-superdesign-dev", "org_id": 4, "role": "owner",\n                "token": "<alice's personal token>" }\n}`,
-      notice: "One command created Alice, gave her a personal org, and made her a viewer - Tom never handled her token." },
+    { part: "Part 4 · Alice joins (code door)", who: "alice", title: "Alice signs in, then joins by code",
+      explain: "The contrast with Bob: Alice uses the <b>code</b> instead of browsing her invites. The code only names the invite - Tom holds it too - so Alice still proves her email with <code>login</code> first. Then <code>join</code> adds her to Superdesign and saves her token.",
+      cmd: `HOME=~/.treg-personas/alice treg login --email alice@superdesign.dev\nHOME=~/.treg-personas/alice treg org join ZTeW5ss-cXiyvzeMs3em-…`,
+      out: `We sent a 6-digit code to alice@superdesign.dev.\nEnter code: 304917\n✓ Logged in as alice@superdesign.dev.\n{\n  "org": "superdesign", "org_id": 2, "name": "Superdesign", "role": "viewer",\n  "token": "<alice's superdesign token>"\n}`,
+      notice: "The code picked the invite; Alice's own sign-in proved who she is. Tom never handled her token." },
 
     { part: "Part 4 · Alice joins (code door)", who: "alice", title: "The viewer role has teeth",
       explain: "Alice can read and call, but a viewer <b>cannot register</b> anything. Watch her get stopped.",
@@ -257,47 +256,23 @@
       out: `{\n  "detail": "admin role in this org is required"\n}`,
       notice: "Roles, cleanly enforced: <b>owner</b> &gt; <b>admin</b> &gt; <b>member</b> &gt; <b>viewer</b>." },
 
-    { part: "Part 8 · Super-admin", who: "ops", title: "Become the platform operator",
-      explain: "Super-admin sits <i>above</i> orgs - it reads and manages every tenant. Two ways to authorise: the platform bearer <code>TREG_ADMIN_TOKEN</code>, or a user flagged <code>is_superadmin</code>. We use the bearer, read from <code>.env</code> so it never appears on screen.",
-      cmd: `treg admin login --token "$(grep -E '^TREG_ADMIN_TOKEN=' .env | cut -d= -f2-)"`,
-      out: `admin token saved`,
-      notice: "Gated by <code>require_superadmin</code>, separate from org roles: a normal token → 403, no token → 401." },
-
-    { part: "Part 8 · Super-admin", who: "ops", title: "The whole platform at a glance",
-      explain: "One call gives totals across every tenant - the picture no single org owner can see. Plus <code>admin orgs / users / tools / health</code> for cross-tenant inventory.",
-      cmd: `treg admin stats`,
-      out: `{\n  "totals": { "users": 3, "orgs": 4, "tools": 2, "secrets": 2, "calls": 1 },\n  …recent-activity + distributions…\n}`,
-      notice: "Portal-ready JSON: distributions by injector/host, a credential-health rollup, call volume, and growth counts." },
-
-    { part: "Part 8 · Super-admin", who: "ops", title: "Every org, across all tenants",
-      explain: "Cross-tenant visibility: Superdesign with its members + tools, plus everyone's personal orgs.",
-      cmd: `treg admin orgs`,
-      out: `[\n  { "id": 2, "slug": "superdesign", "name": "Superdesign", "members": 3, "tools": 2 },\n  { "id": 1, "slug": "tom-superdesign-dev", "members": 1, "tools": 0 },\n  { "id": 3, "slug": "bob-superdesign-dev", "members": 1, "tools": 0 },\n  { "id": 4, "slug": "alice-superdesign-dev", "members": 1, "tools": 0 }\n]`,
-      notice: "The seam a support console or billing portal sits on later - same JSON, just rendered." },
-
-    { part: "Part 8 · Super-admin", who: "ops", title: "Grant a real user super-admin",
-      explain: "The env bearer bootstraps; then you promote named users so they reach <code>/admin/*</code> with their own identity token - no shared secret to pass around.",
-      cmd: `treg admin grant 1`,
-      out: `{\n  "user_id": 1,\n  "is_superadmin": true\n}`,
-      notice: "After the grant, Tom's normal identity token works on <code>admin</code> commands - and the dashboard's Admin panel lights up for him." },
-
-    { part: "Part 9 · The dashboard", who: "tom", title: "The same registry, in the browser",
-      explain: "Open <b>treg.to</b> and sign in with the <b>email code</b> door (the same one you used in the terminal): type your email → click <b>Email me a sign-in code</b> → <b>check your inbox</b> for the 6-digit code → paste it in and <b>Sign in</b>. You land on your team org - Tools shows the <code>echo</code> tool, Activity shows the call, and (since Tom is now super-admin) an <b>Admin</b> panel appears.",
+    { part: "Part 8 · The dashboard", who: "tom", title: "The same registry, in the browser",
+      explain: "Open <b>treg.to</b> and sign in with the <b>email code</b> door (the same one you used in the terminal): type your email → click <b>Email me a sign-in code</b> → <b>check your inbox</b> for the 6-digit code → paste it in and <b>Sign in</b>. You land on your team org - Tools shows the <code>echo</code> tool and Activity shows the call.",
       cmd: `open https://treg.to/`,
-      out: `# Sign in with email → land on Superdesign\n#   Tools    → the echo tool (Copy a snippet · Try it live)\n#   Activity → Alice's GET echo · 200\n#   Admin    → cross-tenant stats + orgs (super-admin only)`,
-      notice: "The dashboard now does it all in the browser - create teams, invite members, add secrets, register tools & skills, plus the super-admin surface - not just read + call." },
+      out: `# Sign in with email → land on Superdesign\n#   Tools    → the echo tool (Copy a snippet · Try it live)\n#   Activity → Alice's GET echo · 200`,
+      notice: "The dashboard now does it all in the browser - create teams, invite members, add secrets, register tools & skills - not just read + call." },
 
-    { part: "Part 10 · Cleanup", who: "bob", title: "Delete the tool",
+    { part: "Part 9 · Cleanup", who: "bob", title: "Delete the tool",
       explain: "Bob (its creator, and an admin) removes the tool. The bound secret stays - only the tool goes. A member can't delete a teammate's resource.",
       cmd: `HOME=~/.treg-personas/bob treg tool rm 1`,
       out: `{\n  "deleted": 1\n}`,
       notice: "Delete order matters: remove the tool (or its binding) before the secret it uses." },
 
-    { part: "Part 10 · Cleanup", who: "tom", title: "Delete the org (full cascade)",
+    { part: "Part 9 · Cleanup", who: "tom", title: "Delete the org (full cascade)",
       explain: "The finale. Deleting an org is owner-only and <b>confirm-by-name</b> - you must type the slug, and it must be your active org. The cascade removes all memberships, tools, secrets, bundles, invites, and audit rows.",
       cmd: `HOME=~/.treg-personas/tom treg org delete superdesign`,
       out: `{\n  "deleted_org": 2\n}`,
-      notice: "Bob and Alice keep their personal orgs - they were separate tenants all along. That's the full lifecycle: sign in → team → invite (both doors) → roles → tool → proxied call → audit → admin → tear down. 🏁" },
+      notice: "Bob and Alice keep their personal orgs - they were separate tenants all along. That's the full lifecycle: sign in → team → invite (both doors) → roles → tool → proxied call → audit → tear down. 🏁" },
 
     { part: "Further tutorials", who: "sys", title: "Two deep-dive tutorials",
       explain: "Two features have their own step-by-step tutorials - <b>Import &amp; shell</b> and <b>Team access control</b>. Both are cards on the Tutorial page (← Tutorials, top left), and both also exist as plain markdown.",

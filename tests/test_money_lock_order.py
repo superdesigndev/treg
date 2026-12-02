@@ -50,13 +50,17 @@ async def _reserve(org_id: int, call_id: str) -> str:
         )
 
 
-async def _wait_for_blocker(waiter_pid: int, blocker_pid: int) -> None:
-    """Observe an actual server-side wait, rather than assume a sleep caused an interleaving."""
+async def _wait_for_blocker(waiter_pid: int | Callable[[], int], blocker_pid: int) -> None:
+    """Observe an actual server-side wait, rather than assume a sleep caused an interleaving.
+
+    A callable `waiter_pid` is read on every poll: a waiter that commits partway may run its
+    blocked statement on another pooled connection than its first one."""
     async with asyncio.timeout(5):
         async with session_maker() as observer:
             while True:
+                pid = waiter_pid() if callable(waiter_pid) else waiter_pid
                 blockers = (await observer.execute(
-                    text("SELECT pg_blocking_pids(:pid)"), {"pid": waiter_pid}
+                    text("SELECT pg_blocking_pids(:pid)"), {"pid": pid}
                 )).scalar_one()
                 if blocker_pid in blockers:
                     return
@@ -124,7 +128,8 @@ async def _contend_after_statement(
     paused = asyncio.Event()
     resume = asyncio.Event()
     first_pid = 0
-    second_pid: asyncio.Future[int] = asyncio.get_running_loop().create_future()
+    second_started = asyncio.Event()
+    second_pid = 0
     tasks = []
 
     async def pause(driver_connection):
@@ -139,8 +144,10 @@ async def _contend_after_statement(
             conn.connection.dbapi_connection.run_async(pause)
 
     def before_statement(conn, cursor, statement, parameters, context, executemany):
-        if len(tasks) > 1 and asyncio.current_task() is tasks[1] and not second_pid.done():
-            second_pid.set_result(conn.connection.driver_connection.get_server_pid())
+        nonlocal second_pid
+        if len(tasks) > 1 and asyncio.current_task() is tasks[1]:
+            second_pid = conn.connection.driver_connection.get_server_pid()
+            second_started.set()
 
     event.listen(engine.sync_engine, "after_cursor_execute", after_statement)
     event.listen(engine.sync_engine, "before_cursor_execute", before_statement)
@@ -151,7 +158,8 @@ async def _contend_after_statement(
             if while_paused is not None:
                 await while_paused()
             tasks.append(asyncio.create_task(second()))
-            await _wait_for_blocker(await second_pid, first_pid)
+            await second_started.wait()
+            await _wait_for_blocker(lambda: second_pid, first_pid)
             resume.set()
             return await asyncio.gather(*tasks, return_exceptions=True)
     finally:
@@ -656,3 +664,33 @@ async def test_opposite_referral_payouts_credit_both_sides_once(postgres_money, 
             grants = [entry for entry in await ledger.entries_of(db, org_id)
                       if entry.kind == "grant" and entry.meta.get("block_kind") == "referral"]
             assert sorted(entry.amount_micro for entry in grants) == [30, 50]
+
+
+async def test_a_refund_revoke_and_a_settlement_on_the_same_credit_both_complete(postgres_money):
+    """Revoke locks the refunded block and then Org, the order a settlement takes them in. Pause the
+    revoke after its balance update and let a settlement of a hold drawn on the same block wait for
+    it: both must commit, the settlement drawing what the revoke left."""
+    async with session_maker() as db:
+        org = Org(name="refund-race", slug="refund-race")
+        db.add(org)
+        await db.flush()
+        org_id = org.id
+        block = await ledger.topup(db, org_id, 1_000, "pi_race")
+        block_id = block.id
+        await db.commit()
+    held = await _reserve(org_id, "refund-race-hold")  # 100 held, 900 unheld
+
+    async def revoke():
+        async with session_maker() as db:
+            result = await ledger.revoke_in_transaction(
+                db, org_id, [ledger.RevokeTarget(block_id, 1_000)])
+            await db.commit()
+            return result[0].revoked_micro
+
+    async def settle():
+        async with session_maker() as db:
+            return await ledger.settle(db, held, 80)
+
+    results = await _contend_after_statement(postgres_money, revoke, settle, "UPDATE ORG ")
+    assert results == [900, 80], results
+    await _assert_accounting(org_id, balance=20, spent=80)

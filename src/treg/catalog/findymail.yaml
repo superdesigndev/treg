@@ -93,7 +93,6 @@ endpoints:
       checked: '2026-08-20'
       confidence: documented
       note: "1 finder credit on a hit; nothing on a miss"
-    note: "not live-tested to preserve trial credits — the finder allowance on the verification account was 25 credits and was reserved for /search/name and /technologies"
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.search.domain
@@ -111,25 +110,27 @@ endpoints:
     input:
       body:
         domain: {type: string, required: true, note: "the company domain, no protocol or www", example: "stripe.com"}
-        roles: {type: "array[string]", required: true, note: "roles to look for, e.g. ceo, cto, marketing", example: ["ceo"]}
+        roles: {type: array, items: {type: string}, required: true, note: "roles to look for, e.g. ceo, cto, marketing", example: ["ceo"]}
         webhook_url: {type: string, required: false, note: "if set, the result is POSTed here instead of being awaited inline"}
       note: "returns {contacts: [...]}. DEPRECATED in Findymail's own docs in favour of /search/employees, which takes explicit job titles and a result count — prefer that one for new work"
     test_request:
       body: {domain: "stripe.com", roles: ["ceo"]}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: result
-      reserve: {entities: {}}
-      settle: {count: {path: contacts}}
+      note: 1 finder credit per email found; free when none. The hold is one email per request.
+    provenance:
       source: docs
       source_url: https://app.findymail.com/docs/
       checked: '2026-10-28'
       confidence: documented
-      note: "1 finder credit per email found; free when none. The hold is one email per request."
-    note: "not live-tested to preserve trial credits; also marked deprecated upstream, so /search/employees is the route to verify first when credits allow"
+    reserve: {entities: {from: body.domain}}
+    settle: {count: {path: response.contacts}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.contacts, op: empty}}
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.search.employees
@@ -147,7 +148,7 @@ endpoints:
     input:
       body:
         website: {type: string, required: true, note: "the company website or domain", example: "stripe.com"}
-        job_titles: {type: "array[string]", required: true, note: "job titles to match", example: ["Head of Engineering"]}
+        job_titles: {type: array, items: {type: string}, required: true, note: "job titles to match", example: ["Head of Engineering"]}
         count: {type: integer, required: false, note: "how many contacts to return, default 1, max 3 (4 or 5 are reduced to 3) — THIS IS THE PRICE DIAL (1 finder credit per contact returned)", example: 1}
       note: "returns an array of {name, linkedinUrl, companyWebsite, companyName, jobTitle}. Always set an explicit small `count`"
     test_request:
@@ -164,7 +165,6 @@ endpoints:
       checked: '2026-10-28'
       confidence: documented
       note: "1 finder credit per contact found; free when none. `count` caps the spend"
-    note: "not live-tested to preserve trial credits"
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.search.company
@@ -199,7 +199,6 @@ endpoints:
       checked: '2026-08-20'
       confidence: documented
       note: "1 finder credit when a company record is returned; nothing on a miss"
-    note: "not live-tested to preserve trial credits"
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.search.phone
@@ -229,7 +228,6 @@ endpoints:
       checked: '2026-08-20'
       confidence: documented
       note: "TEN finder credits per phone found — the most expensive route here by an order of magnitude. Nothing is charged on a miss."
-    note: "not live-tested: at 10 credits it would have consumed 40% of the verification account's entire finder allowance"
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.search.reverse-email
@@ -247,22 +245,23 @@ endpoints:
     input:
       body:
         email: {type: string, required: true, note: "the email address to resolve", example: "patrick@stripe.com"}
-        with_profile: {type: boolean, required: false, note: "true returns the enriched profile instead of just the profile URL — and DOUBLES the price to 2 credits", example: false}
+        with_profile: {type: boolean, required: false, default: false, note: "true returns the enriched profile instead of just the profile URL — and DOUBLES the price to 2 credits", example: false}
       note: "returns {linkedin_url} by default, or an extended profile object when with_profile is true"
     test_request:
       body: {email: "patrick@stripe.com"}
     cost:
       type: per_success
-      value: 1
+      table:
+        - {when: {body.with_profile: false}, value: 1}
+      fallback: {value: 2, note: "with the full profile"}
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: https://app.findymail.com/docs/
-      checked: '2026-08-20'
+      checked: '2026-11-28'
       confidence: documented
-      note: "1 finder credit for the profile URL, 2 when with_profile=true. Nothing on a miss. The 1-vs-2 split is stated in the API docs, not on the pricing page (which only publishes the flat 1 credit = 1 verified email rate)."
-    note: "not live-tested to preserve trial credits"
+      note: "1 finder credit for the profile URL, 2 with with_profile=true; a miss is free."
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.verify
@@ -308,7 +307,7 @@ endpoints:
     input:
       body:
         domain: {type: string, required: true, note: "company domain, no protocol or www", example: "stripe.com"}
-        technologies: {type: "array[string]", required: false, note: "restrict the answer to these technology names — use /technologies/search (free) to get exact names first", example: ["Salesforce"]}
+        technologies: {type: array, items: {type: string}, required: false, note: "restrict the answer to these technology names — use /technologies/search (free) to get exact names first", example: ["Salesforce"]}
       note: "returns {domain, technologies: [{name, category, subcategory, last_detected_at}]}. The live stripe.com call returned 100+ rows, so filtering with `technologies` is worth it when you only care about a few"
     test_request:
       body: {domain: "stripe.com"}
@@ -365,7 +364,7 @@ endpoints:
         same_country: {type: boolean, required: false, note: "restrict results to the seed's country"}
         same_size: {type: boolean, required: false, note: "restrict results to the seed's headcount band"}
         limit: {type: integer, required: false, note: "max companies to return, default 100, up to 10000 — THIS IS THE PRICE DIAL", example: 10}
-        exclusion_list_ids: {type: "array[integer]", required: false, note: "ids of saved exclusion lists whose domains should be dropped from the results"}
+        exclusion_list_ids: {type: array, items: {type: integer}, required: false, note: "ids of saved exclusion lists whose domains should be dropped from the results"}
       note: "returns {companies: [{domain, name, linkedin_url, company_size, country}], total, credits_used} — `credits_used` reports the actual charge back to you"
     test_request:
       body: {seed: "stripe.com", limit: 10}
@@ -382,7 +381,6 @@ endpoints:
       checked: '2026-10-28'
       confidence: documented
       note: "1 finder credit per 10 companies returned, rounded up; free when none. The response reports `credits_used`."
-    note: "not live-tested to preserve trial credits"
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.search
@@ -414,7 +412,6 @@ endpoints:
       checked: '2026-08-20'
       confidence: unknown
       note: "Findymail documents the cost as varying with `limit` and `config` (enrichment level) and publishes no single rate, so no value is asserted. Budget by reading GET /credits before and after."
-    note: "not live-tested to preserve trial credits — an unknown-cost async job was the wrong thing to point at a 25-credit account"
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.status
@@ -457,7 +454,6 @@ endpoints:
     test_request:
       queryParams: {hash: "abc123", per_page: 10}
     cost: {type: free, value: 0, currency: USD, unit: call}
-    note: "not live-tested: there is no completed job hash to read, because the paid search that produces one was skipped to preserve trial credits"
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.signals
