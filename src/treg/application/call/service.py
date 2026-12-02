@@ -121,6 +121,9 @@ from .types import (
 from ...domain import money as ledger  # noqa: F401 - tests patch the money module through service.ledger
 
 
+_UNREAD = object()
+
+
 class _ApplicationRequest:
     def __init__(self, context: CallContext) -> None:
         self.context = context
@@ -132,6 +135,7 @@ class _ApplicationRequest:
         self.body = context.input.body.read
         self.stream = context.input.body.stream
         self.read_at_most = getattr(context.input.body, "read_at_most", None)
+        self.scan_read: object = _UNREAD
         self.caller = context.input.caller
         self.client_ip = context.input.client_ip
         self.has_body = _has_body(context.input.raw_headers)
@@ -247,12 +251,24 @@ def _replay_endpoint(rest: str, request) -> dict | None:
 
 async def _read_scannable(request: _ApplicationRequest) -> bytes | None:
     """The caller's body when it is within the opt-out scan limit; None when it is longer, read
-    no further than one byte past the limit where the body source allows it."""
-    limit = get_settings().suppression_request_max_bytes
-    if request.read_at_most is not None:
-        return await request.read_at_most(limit)
-    body = await request.body()
-    return body if len(body) <= limit else None
+    no further than one byte past the limit where the body source allows it (not at all when its
+    declared length is over). Read once: an over-limit body is never read again."""
+    if request.scan_read is _UNREAD:
+        limit = get_settings().suppression_request_max_bytes
+        if suppression.declared_too_large(request.headers.get("content-length")):
+            request.scan_read = None
+        elif request.read_at_most is not None:
+            request.scan_read = await request.read_at_most(limit)
+        else:
+            body = await request.body()
+            request.scan_read = body if len(body) <= limit else None
+    return request.scan_read
+
+
+async def _scannable_or_empty(request: _ApplicationRequest) -> bytes:
+    """What resolution may read of a checked call's body: nothing once it is over the limit (the
+    call is refused 413 before anything else)."""
+    return (await _read_scannable(request)) or b""
 
 
 def _origin(url: str) -> str:
@@ -1324,7 +1340,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 method=request.method,
                 query=request.query_params,
                 has_body=request.has_body,
-                read_body=request.body,
+                read_body=((lambda: _scannable_or_empty(request)) if suppression.watches(ep)
+                           else request.body),
                 caller=caller,
                 resolve_call=_resolve_call,
                 request_headers=request.headers,
@@ -1638,7 +1655,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             method=request.method,
             query=request.query_params,
             has_body=request.has_body,
-            read_body=request.body,
+            read_body=(lambda: _scannable_or_empty(request)) if watched else request.body,
         ), request, call_ref)
         request.context.endpoint_id = mk.endpoint_id
 

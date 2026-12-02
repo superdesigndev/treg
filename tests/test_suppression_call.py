@@ -439,6 +439,18 @@ async def test_hub_catalog_step_naming_listed_person_is_refused(clients, monkeyp
     async with session_maker() as s:
         run = (await s.execute(select(HubRun))).scalars().all()[-1]
     assert run.status == "stopped", "a refused person is not the maker's failure"
+    seen_run = await clients.get(f"/hub/runs/{run.run_id}")
+    assert seen_run.status_code == 200, seen_run.text
+    assert seen_run.json()["inputs"] == {}
+    assert "jane" not in seen_run.text.lower() and "acme" not in seen_run.text.lower()
+
+    from treg.application.hub import health as hub_health
+    for _ in range(2):
+        assert (await clients.post(f"/call/{tool_id}", json={"email": EMAIL})).status_code == 451
+    async with session_maker() as s:
+        row = (await s.execute(select(HubTool).where(HubTool.tool_id == tool_id))).scalars().first()
+        health = await hub_health.health_of(s, row.tool_id, row.version, row.check_result)
+    assert health.state == "ok" and health.fails_in_a_row == 0, "three opt-out stops leave the tool healthy"
 
 
 async def test_routed_people_call_and_each_child_attempt_are_checked(clients, monkeypatch, verifiers_on, suppression_on):
@@ -638,14 +650,26 @@ def _chunks(data: bytes, size: int = 65536):
 
 
 async def test_a_chunked_body_is_read_only_to_the_limit(clients, monkeypatch, forager, suppression_on):
-    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", "1048576")
+    from starlette.requests import Request
+    limit, chunk = 1_048_576, 65_536
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", str(limit))
     get_settings.cache_clear()
     await call_suppression.warm()
-    big = json.dumps({"person_id": 7, "pad": "x" * 1_200_000}).encode()
-    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(big),
+    taken = [0]
+    real_stream = Request.stream
+
+    async def counted(self):
+        async for part in real_stream(self):
+            taken[0] += len(part)
+            yield part
+
+    monkeypatch.setattr(Request, "stream", counted)
+    big = json.dumps({"person_id": 7, "pad": "x" * 4_000_000}).encode()
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(big, chunk),
                           headers={"content-type": "application/json"})
     assert r.status_code == 413, r.text
     assert r.json()["detail"] == call_suppression.TOO_LARGE and seen == []
+    assert taken[0] <= limit + chunk, f"read {taken[0]} bytes of {len(big)}: no more than the limit plus one chunk"
     # under the limit, chunked: scanned, then relayed whole from the same cached bytes
     small = json.dumps({"person_id": 7, "email": "someone.else@acme.com"}).encode()
     r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(small, 8),

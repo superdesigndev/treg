@@ -367,7 +367,10 @@ async def run_hub_tool(
             detail = {**stop.detail, "run_id": run_id, "recipe": f"{tool.tool_id}@{tool.version}",
                       "charged_micro": spent, "price_micro": 0, "trace": trace}
             await _record(tool, parent, run_id, "failed" if stop.kind == "hub_step_failed" else "stopped",
-                          counted, spent, ms_total, masked(manifest["inputs"], inputs), trace, error=detail)
+                          counted, spent, ms_total,
+                          # the person refused is not kept, and the maker's team reads this row too
+                          {} if stop.kind in SUPPRESSION_REFUSALS else masked(manifest["inputs"], inputs),
+                          trace, error=detail)
             _audit_parent(parent, tool, stop.status, spent, audit_client)
             raise ResolutionFailed("hub_run_failed", status_code=stop.status, detail=_public_detail(detail))
 
