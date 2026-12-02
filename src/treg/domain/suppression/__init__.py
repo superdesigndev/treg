@@ -99,9 +99,32 @@ def _phones(text: str) -> set[str]:
     return out
 
 
-def identifiers(value: str, field: str = "") -> set[tuple[str, str]]:
-    """Every (kind, normalized identifier) written in one value. A value under a field named for
-    LinkedIn is also read as a bare profile slug."""
+# Field names under which a bare value is a LinkedIn profile slug on a checked endpoint (compared
+# lowercase with `-` and `_` removed, against every segment of the field's key path); a name holding
+# `linkedin` counts too.
+SLUG_WORDS = frozenset({"identifier", "publicidentifier", "profileidentifier", "profile", "profileurl",
+                        "profileurlorurn", "username", "handle", "urn", "slug"})
+
+
+def field_key(name: str) -> str:
+    """A field name or dotted key path as slug fields are compared: lowercase, no `-` or `_`."""
+    return name.lower().replace("-", "").replace("_", "")
+
+
+def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None) -> bool:
+    """Whether a value at this key path is read as a bare LinkedIn slug. `slug_fields` is None off a
+    checked endpoint: only a name holding `linkedin` then counts."""
+    keys = [field_key(p) for p in path]
+    if any("linkedin" in k for k in keys):
+        return True
+    if slug_fields is None:
+        return False
+    return any(k in SLUG_WORDS for k in keys) or ".".join(keys) in slug_fields
+
+
+def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set[tuple[str, str]]:
+    """Every (kind, normalized identifier) written in one value. The value is also read as a bare
+    LinkedIn profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn."""
     if not value:
         return set()
     out: set[tuple[str, str]] = set()
@@ -111,38 +134,65 @@ def identifiers(value: str, field: str = "") -> set[tuple[str, str]]:
     if "linkedin" in value.lower():
         out.update(("linkedin", n) for m in _LINKEDIN.finditer(value)
                    if (n := normalize("linkedin", m.group(1))))
-    if "linkedin" in field.lower() and (n := normalize("linkedin", value)):
+    if slug is None:
+        slug = "linkedin" in field.lower()
+    if slug and (n := normalize("linkedin", value)):
         out.add(("linkedin", n))
     return out
 
 
-def query_path_identifiers(query: list[tuple[str, str]], path: str) -> set[tuple[str, str]]:
-    """Identifiers in each query value (its name is the field) and each unquoted path segment."""
+def _template_slugs(path: str, template: str, slug_fields: frozenset[str]) -> set[tuple[str, str]]:
+    """Slugs in the path segments that the endpoint's path template names as an identity parameter
+    (`/collect/{identifier}`). The template is matched against the tail of the request path."""
+    tpl = [s for s in (template or "").split("/") if s]
+    segs = [s for s in (path or "").split("?", 1)[0].split("/") if s]
+    if not tpl or len(segs) < len(tpl):
+        return set()
+    out: set[tuple[str, str]] = set()
+    for want, got in zip(tpl, segs[-len(tpl):]):
+        if want.startswith("{") and want.endswith("}"):
+            if _slug_field((want[1:-1],), slug_fields) and (n := normalize("linkedin", unquote(got))):
+                out.add(("linkedin", n))
+        elif want != got:
+            return set()
+    return out
+
+
+def query_path_identifiers(query: list[tuple[str, str]], path: str, *,
+                           slug_fields: frozenset[str] | None = None,
+                           template: str = "") -> set[tuple[str, str]]:
+    """Identifiers in each query value (its name is the field) and each unquoted path segment.
+    With `slug_fields` (a checked endpoint), a bare value is a slug under any name in `SLUG_WORDS` or
+    `slug_fields`, and in a path segment the endpoint's `template` names that way."""
     out: set[tuple[str, str]] = set()
     for name, value in query:
-        out |= identifiers(value, name)
+        out |= identifiers(value, slug=_slug_field((name,), slug_fields))
     for segment in (path or "").split("/"):
         if segment:
             out |= identifiers(unquote(segment))
+    if slug_fields is not None:
+        out |= _template_slugs(path, template, slug_fields)
     return out
 
 
 def _json_leaves(root: object):
-    """(field, text) for every string and number in a JSON value; a list inherits its parent's key."""
-    stack: list[tuple[str, object]] = [("", root)]
+    """(key path, text) for every string and number in a JSON value; a list item keeps its parent's
+    path."""
+    stack: list[tuple[tuple[str, ...], object]] = [((), root)]
     while stack:
-        field, value = stack.pop()
+        path, value = stack.pop()
         if isinstance(value, dict):
-            stack.extend((str(k), v) for k, v in value.items())
+            stack.extend(((*path, str(k)), v) for k, v in value.items())
         elif isinstance(value, list):
-            stack.extend((field, v) for v in value)
+            stack.extend((path, v) for v in value)
         elif isinstance(value, str):
-            yield field, value
+            yield path, value
         elif isinstance(value, (int, float)) and not isinstance(value, bool):
-            yield field, str(value)
+            yield path, str(value)
 
 
-def _body_identifiers(body: bytes, content_type: str) -> set[tuple[str, str]]:
+def _body_identifiers(body: bytes, content_type: str,
+                      slug_fields: frozenset[str] | None) -> set[tuple[str, str]]:
     if not body:
         return set()
     text = body.decode("utf-8", errors="replace")
@@ -150,23 +200,27 @@ def _body_identifiers(body: bytes, content_type: str) -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
     if kind == "application/x-www-form-urlencoded":
         for name, value in parse_qsl(text, keep_blank_values=True):
-            out |= identifiers(value, name)
+            out |= identifiers(value, slug=_slug_field((name,), slug_fields))
         return out
     if kind.endswith("json") or text.lstrip()[:1] in ("{", "["):
         try:
             root = json.loads(text)
         except (ValueError, RecursionError):
             return identifiers(text)
-        for field, leaf in _json_leaves(root):
-            out |= identifiers(leaf, field)
+        for path, leaf in _json_leaves(root):
+            out |= identifiers(leaf, slug=_slug_field(path, slug_fields))
         return out
     return identifiers(text)
 
 
-def request_identifiers(query: list[tuple[str, str]], path: str, body: bytes,
-                        content_type: str) -> set[tuple[str, str]]:
-    """Every identifier a caller's request names: query, path and body."""
-    return query_path_identifiers(query, path) | _body_identifiers(body, content_type)
+def request_identifiers(query: list[tuple[str, str]], path: str, body: bytes, content_type: str,
+                        slug_fields: frozenset[str] = frozenset(),
+                        template: str = "") -> set[tuple[str, str]]:
+    """Every identifier a checked endpoint's request names: query, path and body. `slug_fields` are
+    the endpoint's own LinkedIn identity fields (from its routing adapter), as `field_key` keys;
+    `template` is its catalog path."""
+    return (query_path_identifiers(query, path, slug_fields=slug_fields, template=template)
+            | _body_identifiers(body, content_type, slug_fields))
 
 
 def note_names_someone(note: str) -> bool:

@@ -265,6 +265,22 @@ async def _read_scannable(request: _ApplicationRequest) -> bytes | None:
     return request.scan_read
 
 
+async def _check_routed_request(request: _ApplicationRequest, ep: dict) -> None:
+    """Refuse a routed call whose own request names an opted-out person, or cannot be scanned."""
+    too_large = suppression.declared_too_large(request.headers.get("content-length"))
+    is_compressed = request.has_body and suppression.compressed(request.headers.get("content-encoding"))
+    body = b""
+    if request.has_body and not too_large and not is_compressed:
+        read = await _await_before_reserve(_read_scannable(request), request, request.context.call_ref)
+        too_large, body = read is None, read or b""
+    suppression.check_body(body, too_large=too_large, is_compressed=is_compressed)
+    query = request.query_params.multi_items()
+    if suppression.scans_off_loop(query, request.raw_rest, body):
+        await request.db.commit()  # the scan runs in a thread: hold no connection meanwhile
+    await suppression.check_request(ep, query, request.raw_rest, body,
+                                    request.headers.get("content-type", ""))
+
+
 async def _scannable_or_empty(request: _ApplicationRequest) -> bytes:
     """What resolution may read of a checked call's body: nothing once it is over the limit (the
     call is refused 413 before anything else)."""
@@ -1264,6 +1280,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # each through THIS use case again (child contexts, own hold ids), then assembles one
         # answer. The parent owns the idempotency label and the X-Treg-* stamping below.
         try:
+            if suppression.watches(ep):
+                # The caller's own request first: an opted-out person stops the route before any
+                # child is tried. Each child is still checked as its own row.
+                await _check_routed_request(request, ep)
             request.context.quota_pending += ((caller.org_id, ep["id"]),)
             body_bytes = await _await_before_reserve(request.body(), request, call_ref)
             response, charged = await routed.run_routed(

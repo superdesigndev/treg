@@ -476,17 +476,17 @@ async def test_routed_people_call_and_each_child_attempt_are_checked(clients, mo
     assert r.status_code == 451, r.text
     assert r.json()["detail"]["error"] == "opted_out"
     assert seen == [] and await _balance(clients) == before
-    assert checked and all(i and not i.startswith("treg.") for i in checked), checked
-    assert len(checked) == 1, "an opted-out person stops the route: no other provider is asked"
+    assert checked == ["treg.people.email.verify"], "the caller's own request stops the route: no child is tried"
 
-    # an unlisted address: every child that runs is checked as its own row
+    # an unlisted address: the routed request, then every child that runs as its own row
     checked.clear()
     monkeypatch.setattr(call_service, "relay", _relay(
         {"bounceban": [(500, {"error": "down"})], "hunter-verify": [(200, {"data": {"status": "valid"}})],
          "tomba-verify": [(200, {"data": {"email": {"status": "valid"}}})]}, seen))
     r = await clients.post("/call/treg.people.email.verify", json={"email": "other@acme.com"})
-    assert len(checked) == len(seen) >= 1, (checked, seen)
-    assert all(i and not i.startswith("treg.") for i in checked)
+    assert checked[0] == "treg.people.email.verify"
+    assert len(checked[1:]) == len(seen) >= 1, (checked, seen)
+    assert all(i and not i.startswith("treg.") for i in checked[1:])
 
 
 async def test_route_verify_child_with_listed_found_email_is_refused(clients, monkeypatch, verifiers_on, suppression_on):
@@ -551,12 +551,18 @@ async def test_routed_child_with_a_different_label_uses_the_child_row(
             monkeypatch.setitem(ep, "people_data", False)
     await _block("email", EMAIL)
     seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({}, seen))
+    r = await clients.post("/call/treg.people.email.verify", json={"email": EMAIL})
+    assert r.status_code == 451, "the routed row is labelled, so the caller's own request is refused"
+    assert seen == []
+    # unlabel the routed row too: the parent is not checked, and each child decides by its own row
+    monkeypatch.setitem(cat.by_id["treg.people.email.verify"], "people_data", False)
     monkeypatch.setattr(call_service, "relay", _relay(
         {"bounceban": [(200, {"id": "bb-1", "status": "success", "email": EMAIL, "result": "deliverable",
                               "score": 99, "is_accept_all": False, "credits_consumed": 1})]}, seen))
     r = await clients.post("/call/treg.people.email.verify", json={"email": EMAIL})
     assert r.status_code == 200, r.text
-    assert seen == ["bounceban"], "the child row is unlabelled, so the routed row's label does not refuse it"
+    assert seen == ["bounceban"], "the child row is unlabelled, so the child call is not refused"
 
 
 async def test_other_tool_naming_a_listed_person_passes_and_sets_optout_seen(
@@ -715,3 +721,52 @@ async def test_opt_out_stops_do_not_count_as_failed_runs(clients, monkeypatch, v
     assert log["total"] == 1 and log["failed"] == 0 and all(r["ok"] for r in log["runs"])
     sales = (await clients.get(f"/hub/tools/{tool_id}/earnings")).json()
     assert sales["runs"] == 1 and all(d["failed"] == 0 for d in sales["by_day"])
+
+
+# --- a bare LinkedIn slug, read where the endpoint takes a LinkedIn identity ---
+
+SLUG = "jane-doe"
+
+
+@pytest.mark.parametrize("secret, method, url, kw", [
+    ("harvestapi", "GET", f"/call/harvestapi.linkedin.user.profile?publicIdentifier={SLUG}", {}),
+    ("fiber-ai", "POST", "/call/fiber-ai.linkedin.user.profile", {"json": {"identifier": SLUG}}),
+    ("descovo", "POST", "/call/descovo.people.match",
+     {"json": {"profileIdentifier": {"value": SLUG}, "companyDomain": {"value": "acme.com"}}}),
+    ("coresignal", "GET", f"/call/coresignal/employee_multi_source/collect/{SLUG}", {}),
+])
+async def test_a_bare_slug_in_a_linkedin_identity_field_is_refused(
+        clients, monkeypatch, suppression_on, secret, method, url, kw):
+    await clients.post("/secrets", json={"name": secret, "value": "OWN-KEY"})
+    await _block("linkedin", f"https://www.linkedin.com/in/{SLUG}")
+    r, seen = await _send(clients, monkeypatch, method, url, **kw)
+    assert r.status_code == 451, r.text
+    assert r.json()["detail"] == call_suppression.OPTED_OUT
+    assert seen == []
+
+
+async def test_a_routed_linkedin_lookup_is_checked_before_any_provider(
+        clients, monkeypatch, platform_on, suppression_on):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HARVESTAPI", "PLATFORM-HARVESTAPI")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "harvestapi")
+    get_settings.cache_clear()
+    await _block("linkedin", SLUG)
+    before = await _balance(clients)
+    r, seen = await _send(clients, monkeypatch, "POST", "/call/treg.linkedin.user.profile",
+                          json={"linkedin_url": f"https://www.linkedin.com/in/{SLUG}"})
+    assert r.status_code == 451, r.text
+    assert r.json()["detail"]["error"] == "opted_out"
+    assert seen == [] and await _balance(clients) == before
+    r, seen = await _send(clients, monkeypatch, "POST", "/call/treg.linkedin.user.profile",
+                          json={"linkedin_handle": SLUG})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_a_username_on_a_row_that_is_not_checked_is_not_refused(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "justoneapi", "value": "OWN-KEY"})
+    await _block("linkedin", SLUG)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/justoneapi.instagram.user.profile?username={SLUG}")
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1
+

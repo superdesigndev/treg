@@ -182,3 +182,39 @@ def test_request_identifiers_is_bounded_at_the_body_cap():
 def test_deep_json_does_not_raise():
     body = (b'{"linkedin":' * 50_000) + b"1" + (b"}" * 50_000)
     request_identifiers([], "", body, "application/json")
+
+
+@pytest.mark.parametrize("field", ["identifier", "publicIdentifier", "profile", "profile_url",
+                                   "profileUrlOrUrn", "username", "handle", "urn", "slug", "linkedin-id"])
+def test_a_checked_request_reads_a_bare_slug_under_an_identity_name(field):
+    assert ("linkedin", "jane-doe") in request_identifiers([(field, "Jane-Doe")], "", b"", "")
+
+
+def test_a_bare_slug_is_read_by_its_full_json_key_path():
+    body = b'{"profileIdentifier": {"value": "jane-doe"}, "companyDomain": {"value": "acme-co"}}'
+    got = request_identifiers([], "", body, "application/json")
+    assert ("linkedin", "jane-doe") in got and ("linkedin", "acme-co") not in got
+
+
+def test_a_bare_slug_is_read_from_the_adapters_own_field():
+    assert ("linkedin", "jane-doe") not in request_identifiers([("who", "jane-doe")], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [("who", "jane-doe")], "", b"", "", frozenset({"who"}))
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [], "", b'{"data": {"linked_in": "jane-doe"}}', "application/json", frozenset({"data.linkedin"}))
+
+
+def test_a_path_segment_is_a_slug_where_the_template_names_an_identity():
+    tpl = "/employee_multi_source/collect/{identifier}"
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [], "coresignal/employee_multi_source/collect/jane-doe", b"", "", frozenset(), tpl)
+    assert ("linkedin", "jane-doe") not in request_identifiers(
+        [], "coresignal/other/collect/jane-doe", b"", "", frozenset(), tpl)
+    assert ("linkedin", "jane-doe") not in request_identifiers(
+        [], "x/companies/jane-doe", b"", "", frozenset(), "/companies/{company_id}")
+
+
+def test_off_a_checked_endpoint_only_a_linkedin_name_is_a_slug():
+    assert sup.query_path_identifiers([("username", "jane-doe")], "") == set()
+    assert ("linkedin", "jane-doe") in sup.query_path_identifiers([("linkedin", "jane-doe")], "")
+

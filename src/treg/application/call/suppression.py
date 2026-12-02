@@ -82,6 +82,8 @@ class _List:
 
 _list = _List()
 _HOSTS: tuple[object, frozenset[str]] = (None, frozenset())
+_SLUG_FIELDS: tuple[object, dict[str, frozenset[str]]] = (None, {})
+_IDENTITY_FIELDS = ("linkedin_url", "linkedin_handle")  # routing contract fields naming a profile
 
 
 def enabled() -> bool:
@@ -119,8 +121,9 @@ def _too_old() -> bool:
 
 
 def reset() -> None:
-    global _list, _HOSTS
+    global _list, _HOSTS, _SLUG_FIELDS
     _HOSTS = (None, frozenset())
+    _SLUG_FIELDS = (None, {})
     if _list.task is not None and not _list.task.done():
         try:
             _list.task.cancel()
@@ -161,6 +164,24 @@ def scans_off_loop(query: list[tuple[str, str]], path: str, body: bytes) -> bool
     return len(body) + len(path) + sum(len(n) + len(v) for n, v in query) > INLINE_SCAN_MAX
 
 
+def slug_fields(endpoint: dict) -> frozenset[str]:
+    """The request fields this endpoint's routing adapter fills from a LinkedIn identity (its
+    `linkedin_url` / `linkedin_handle` targets, without the `queryParams.` / `body.` / `pathParams.`
+    prefix), as `rules.field_key` keys. Built once per catalog load."""
+    global _SLUG_FIELDS
+    catalog = catalog_store.load()
+    if _SLUG_FIELDS[0] is not catalog:
+        built: dict[str, frozenset[str]] = {}
+        for eid, adapter in (getattr(catalog, "adapters", None) or {}).items():
+            keys = {rules.field_key(target.split(".", 1)[1])
+                    for name, target in adapter.in_map.items()
+                    if name in _IDENTITY_FIELDS and "." in target}
+            if keys:
+                built[eid] = frozenset(keys)
+        _SLUG_FIELDS = (catalog, built)
+    return _SLUG_FIELDS[1].get(str(endpoint.get("id") or ""), frozenset())
+
+
 async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str, body: bytes,
                         content_type: str) -> None:
     """Refuse a call whose request names an opted-out person. Fails closed when the list cannot be
@@ -172,10 +193,12 @@ async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str,
                           retry_after_s=5)
     if not digests:
         return
+    fields, template = slug_fields(endpoint), str(endpoint.get("path") or "")
     if scans_off_loop(query, path, body):
-        found = await asyncio.to_thread(rules.request_identifiers, query, path, body, content_type)
+        found = await asyncio.to_thread(rules.request_identifiers, query, path, body, content_type,
+                                        fields, template)
     else:
-        found = rules.request_identifiers(query, path, body, content_type)
+        found = rules.request_identifiers(query, path, body, content_type, fields, template)
     if any((kind, rules.digest(k, kind, norm)) in digests for kind, norm in found):
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 
