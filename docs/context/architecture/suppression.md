@@ -42,9 +42,10 @@ table, through the staff routes `/admin/suppression*` (add, check, list, remove)
 
 A phone is added only with its country code (`+` or `00`) and is parsed with the `phonenumbers`
 library (`application.suppression.phone_keys`; the `[server]` extra, loaded only there; the request
-check never uses it). It is refused when the library cannot parse it, when it is not a possible
-number for its country, or when its national number is shorter than the seven digits the request
-check reads. It is stored under three digit keys, equal ones once: the country code with the
+check never uses it). Digits of any script are read as ASCII digits first. It is refused when the
+library cannot parse it, when it is not a possible number for its country, when it is possible only
+dialled inside its own area (`+1 555 0123`, which would refuse every `555 0123`), or when its
+national number is shorter than the seven digits the request check reads. It is stored under three digit keys, equal ones once: the country code with the
 national significant number (`33612345678`, the row's `digest`, so an entry is unique by it), the
 national significant number (`612345678`; an Italian landline keeps its leading `0`), and the
 digits of the library's national format, which carry the country's trunk prefix (`0612345678`;

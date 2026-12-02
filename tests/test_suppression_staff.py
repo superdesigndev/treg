@@ -221,6 +221,22 @@ def test_a_phone_the_check_could_not_match_has_no_keys(raw):
         listing.phone_keys(raw)
 
 
+@pytest.mark.parametrize("raw, want", [
+    ("+١ ٤١٥ ٥٥٥ ٠١٢٣", ("14155550123", "4155550123")),
+    ("００３３ ６ １２ ３４ ５６ ７８", ("33612345678", "612345678", "0612345678")),
+])
+def test_a_phone_in_other_digits_has_ascii_keys(raw, want):
+    assert listing.phone_keys(raw) == want
+
+
+async def test_a_local_only_number_is_refused(clients, staff):
+    with pytest.raises(listing.SuppressionError, match="area code"):
+        listing.phone_keys("+1 555 0123")
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "phone", "value": "+1 555 0123"})
+    assert r.status_code == 422, r.text
+    assert "area code" in r.json()["detail"]
+
+
 def test_a_phone_is_keyed_by_phone_keys_only():
     assert listing.keys("phone", "+65 6123 4567") == ("6561234567", "61234567")
     assert listing.keys("email", "Jane@Acme.com") == ("jane@acme.com",)

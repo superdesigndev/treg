@@ -157,13 +157,18 @@ def _run_phones(run: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def ascii_digits(text: str) -> str:
+    """`text` with every decimal digit of another script (`٤`, `４`) written as its ASCII digit."""
+    if text.isascii():
+        return text
+    return _OTHER_DIGITS.sub(lambda m: "".join(str(unicodedata.decimal(c)) for c in m.group()), text)
+
+
 def _phones(text: str) -> set[str]:
     """Every phone number written in `text`, in each form `_run_phones` reads, with digits of any
     script read as ASCII digits. An ISO date or timestamp (`2026-12-03T10:15:00Z`) is not read."""
     out: set[str] = set()
-    if not text.isascii():
-        text = _OTHER_DIGITS.sub(lambda m: "".join(str(unicodedata.decimal(c)) for c in m.group()), text)
-    for m in _PHONE_RUN.finditer(text):
+    for m in _PHONE_RUN.finditer(ascii_digits(text)):
         if m.group("date") is None:
             out.update(_run_phones(m.group(0)))
     return out

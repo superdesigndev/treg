@@ -42,11 +42,12 @@ def phone_keys(raw: str) -> tuple[str, ...]:
     significant number (`33612345678`), the national significant number alone (`612345678`), and
     the digits of the national format, which carry the country's trunk prefix (`0612345678`;
     Russia's `8...`). The request check reads a request without this library, so each spelling a
-    person writes meets one of them. Refused when the number cannot be parsed, is not a possible
-    number, or its national number is shorter than any run the request check reads."""
+    person writes meets one of them. Digits of any script are read as ASCII digits. Refused when the
+    number cannot be parsed, is not a possible number, is possible only when dialled inside its own
+    area (`+1 555 0123`), or its national number is shorter than any run the request check reads."""
     import phonenumbers
 
-    text = (raw or "").strip()
+    text = rules.ascii_digits((raw or "").strip())
     if text.startswith("00"):
         text = "+" + text[2:]
     if not text.startswith("+"):
@@ -56,7 +57,11 @@ def phone_keys(raw: str) -> tuple[str, ...]:
     except phonenumbers.NumberParseException:
         raise SuppressionError("invalid", "not a phone number treg can read") from None
     number.extension = None
-    if not phonenumbers.is_possible_number(number):
+    possible = phonenumbers.is_possible_number_with_reason(number)
+    if possible == phonenumbers.ValidationResult.IS_POSSIBLE_LOCAL_ONLY:
+        raise SuppressionError("invalid", "a number dialled only inside its own area: "
+                               "write the full number with its area code")
+    if possible != phonenumbers.ValidationResult.IS_POSSIBLE:
         raise SuppressionError("invalid", "not a possible phone number for its country code")
     national = phonenumbers.national_significant_number(number)
     if len(national) < rules.PHONE_MIN:
