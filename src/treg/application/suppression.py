@@ -106,7 +106,7 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
     returns the existing entry."""
     note = (note or "").strip()
     if rules.note_names_someone(note):
-        raise SuppressionError("invalid", "the note must say why, not who: no email or phone in it")
+        raise SuppressionError("invalid", "the note must say why, not who: no email, phone or LinkedIn profile in it")
     if len(note) > NOTE_MAX:
         raise SuppressionError("invalid", f"the note is longer than {NOTE_MAX} characters")
     digest, *extra = _digests(kind, value)

@@ -85,7 +85,7 @@ def test_clean_note_is_allowed(note):
     assert not sup.note_names_someone(note)
 
 
-@pytest.mark.parametrize("note", ["from jane@acme.com", "call +1 415 555 0123"])
+@pytest.mark.parametrize("note", ["from jane@acme.com", "call +1 415 555 0123", "see /in/jane-doe"])
 def test_note_with_identifier_is_refused(note):
     assert sup.note_names_someone(note)
 

@@ -391,7 +391,8 @@ _DATE = re.compile(r"(?<!\d)(?<!\d[-/.])(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}
 
 
 def note_names_someone(note: str) -> bool:
-    """A staff note must say why, never who: True when it carries an email or a phone number."""
+    """A staff note must say why, never who: True when it carries an email, a phone number or a
+    LinkedIn profile path."""
     return bool(identifiers(_DATE.sub(" ", note or "")))
 
 

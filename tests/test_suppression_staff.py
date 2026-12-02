@@ -66,6 +66,14 @@ async def test_bad_adds_are_refused(clients, staff, body, status):
     assert r.status_code == status, r.text
 
 
+@pytest.mark.parametrize("note", ["asked by jane@acme.com", "see linkedin.com/in/jane-doe"])
+async def test_a_note_naming_someone_says_which_identifiers(clients, staff, note):
+    r = await clients.post("/admin/suppression", headers=staff,
+                           json={"kind": "email", "value": "jane@acme.com", "note": note})
+    assert r.status_code == 422, r.text
+    assert "email, phone or LinkedIn profile" in r.json()["detail"]
+
+
 async def test_without_a_key_nothing_is_added(clients, staff, monkeypatch):
     monkeypatch.setenv("TREG_SUPPRESSION_KEY", "")
     get_settings.cache_clear()
