@@ -1,0 +1,210 @@
+"""The people opt-out list on the call path: held in memory on each worker, and the checks.
+
+Each worker reloads the digests in the background every `suppression_refresh_s`, so a call never
+reads the database for them and holds no connection for them. A failed reload keeps the last list
+for up to three intervals; a worker that never loaded it, or whose list is older than that, or that
+has the feature on but no key, refuses people endpoints (fail closed). Every other endpoint is
+untouched, and with the switch off nothing here reads or starts anything.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+from urllib.parse import urlsplit
+
+from sqlalchemy import select
+
+from ... import oauth_providers
+from ...config import get_settings
+from ...domain import suppression as rules
+from ...domain.catalog import store as catalog_store
+from ...infra.db import session_maker
+from ...models import PeopleSuppression
+from .resolve import vendor_path_endpoint
+from .types import CallFailure
+
+READ_TIMEOUT_S = 2.0
+INLINE_SCAN_MAX = 64 * 1024  # bytes scanned on the event loop; a larger scan runs in a thread
+_clock = time.monotonic
+log = logging.getLogger("treg.suppression")
+
+OPTED_OUT = {
+    "error": "opted_out",
+    "message": ("This request names a person who has asked not to have their contact details shared "
+                "through treg. treg did not send it to the provider and did not charge you. "
+                "Remove this person from the request and try again."),
+}
+TOO_LARGE = {
+    "error": "suppression_body_too_large",
+    "message": ("This request body is larger than 8 MiB. treg checks requests to people tools before "
+                "sending them and cannot check one this large. Split it into smaller requests."),
+}
+COMPRESSED = {
+    "error": "suppression_body_compressed",
+    "message": "treg cannot check a compressed request body on a people tool. Send it uncompressed.",
+}
+UNAVAILABLE = {
+    "error": "suppression_unavailable",
+    "message": ("treg cannot check people requests right now. Nothing was sent or charged. "
+                "Try again in a minute."),
+}
+
+
+class _List:
+    def __init__(self) -> None:
+        self.digests: frozenset[tuple[str, str]] = frozenset()
+        self.loaded = False
+        self.loaded_at = 0.0
+        self.next_refresh = 0.0
+        self.task: asyncio.Task | None = None
+
+    async def refresh(self) -> None:
+        try:
+            async with asyncio.timeout(READ_TIMEOUT_S), session_maker() as db:
+                rows = (await db.execute(select(PeopleSuppression.kind, PeopleSuppression.digest))).all()
+        except Exception:  # a failed or timed-out read keeps the last list
+            log.warning("suppression list refresh failed", exc_info=True)
+            return
+        self.digests = frozenset((kind, digest) for kind, digest in rows)
+        self.loaded, self.loaded_at = True, _clock()
+
+    def current(self) -> tuple[bool, frozenset[tuple[str, str]]]:
+        """(loaded, digests), at once; a stale list starts one background reload."""
+        if _clock() >= self.next_refresh and (self.task is None or self.task.done()):
+            self.next_refresh = _clock() + get_settings().suppression_refresh_s
+            try:
+                self.task = asyncio.get_running_loop().create_task(self.refresh())
+            except RuntimeError:  # no running loop: keep the list we have
+                pass
+        return self.loaded, self.digests
+
+
+_list = _List()
+_HOSTS: tuple[object, frozenset[str]] = (None, frozenset())
+
+
+def enabled() -> bool:
+    return get_settings().suppression_enabled
+
+
+def key() -> bytes | None:
+    k = get_settings().suppression_key
+    return k.encode() if k else None
+
+
+async def warm() -> None:
+    """Read the list once before a worker serves. A failure is logged; calls then fail closed on
+    people endpoints until a reload lands."""
+    if not enabled():
+        return
+    if key() is None:
+        log.error("TREG_SUPPRESSION_ENABLED without TREG_SUPPRESSION_KEY: people endpoints refuse")
+    _list.next_refresh = _clock() + get_settings().suppression_refresh_s
+    await _list.refresh()
+
+
+async def keep_fresh() -> None:
+    """Reload the list every interval whether or not people calls arrive, so a new row is live
+    within one interval on every worker. Runs for the life of the process."""
+    while True:
+        await asyncio.sleep(get_settings().suppression_refresh_s)
+        _list.next_refresh = _clock() + get_settings().suppression_refresh_s
+        await _list.refresh()
+
+
+def _too_old() -> bool:
+    """A list no reload has replaced for three intervals: new rows may be missing, so fail closed."""
+    return _clock() - _list.loaded_at > 3 * get_settings().suppression_refresh_s + READ_TIMEOUT_S
+
+
+def reset() -> None:
+    global _list, _HOSTS
+    _HOSTS = (None, frozenset())
+    if _list.task is not None and not _list.task.done():
+        try:
+            _list.task.cancel()
+        except RuntimeError:  # its loop already closed (between isolated tests)
+            pass
+    _list = _List()
+
+
+def watches(endpoint: dict | None) -> bool:
+    """Whether calls to this endpoint are checked at all (feature on, endpoint labelled people_data)."""
+    return enabled() and endpoint is not None and rules.applies(endpoint)
+
+
+async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str, body: bytes,
+                        content_type: str) -> None:
+    """Refuse a call whose request names an opted-out person. Fails closed when the list cannot be
+    trusted. A request over `INLINE_SCAN_MAX` is scanned in a thread."""
+    loaded, digests = _list.current()
+    k = key()
+    if k is None or not loaded or _too_old():
+        raise CallFailure("suppression_unavailable", status_code=503, detail=UNAVAILABLE,
+                          retry_after_s=5)
+    if not digests:
+        return
+    size = len(body) + len(path) + sum(len(n) + len(v) for n, v in query)
+    if size <= INLINE_SCAN_MAX:
+        found = rules.request_identifiers(query, path, body, content_type)
+    else:
+        found = await asyncio.to_thread(rules.request_identifiers, query, path, body, content_type)
+    if any((kind, rules.digest(k, kind, norm)) in digests for kind, norm in found):
+        raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
+
+
+def seen_elsewhere(query: list[tuple[str, str]], path: str) -> bool:
+    """Whether the query or path names an opted-out person. False when the switch is off, the key is
+    unset or the list is not loaded or too old; never raises, never reads a body."""
+    try:
+        if not enabled():
+            return False
+        k = key()
+        if k is None or not _list.loaded or _too_old() or not _list.digests:
+            return False
+        return any((kind, rules.digest(k, kind, norm)) in _list.digests
+                   for kind, norm in rules.query_path_identifiers(query, path))
+    except Exception:
+        log.warning("suppression seen_elsewhere failed", exc_info=True)
+        return False
+
+
+def _people_hosts() -> frozenset[str]:
+    """Every host that serves at least one people_data catalog row, built once per catalog load."""
+    global _HOSTS
+    catalog = catalog_store.load()
+    if _HOSTS[0] is not catalog:
+        hosts: set[str] = set()
+        for ep in catalog.by_id.values():
+            if not rules.applies(ep):
+                continue
+            provider = oauth_providers.get(ep.get("provider") or "")
+            base = provider.base_url if provider and provider.base_url else ""
+            host = (str(ep.get("host") or "") or (urlsplit(base).hostname or "")).strip().lower()
+            if host:
+                hosts.add(host)
+        _HOSTS = (catalog, frozenset(hosts))
+    return _HOSTS[1]
+
+
+def endpoint_for_upstream(url: str, method: str, query) -> dict | None:
+    """What a call to a team's own tool or a full URL is checked as: the catalog row on that URL when
+    there is one (its own label decides, so a removal row is never checked); else a bare people_data
+    marker when the host serves any people_data row; else None."""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host not in _people_hosts():
+        return None
+    for name, provider in oauth_providers.REGISTRY.items():
+        base = urlsplit(provider.base_url or "")
+        base_path = base.path.rstrip("/")
+        if (base.hostname or "").lower() != host or not (parts.path + "/").startswith(base_path + "/"):
+            continue
+        try:
+            found = vendor_path_endpoint(f"{name}/{parts.path[len(base_path):].lstrip('/')}", method, query)
+        except CallFailure:
+            found = None
+        if found is not None:
+            return found[0] if rules.applies(found[0]) else None
+    return {"people_data": True}

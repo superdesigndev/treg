@@ -870,6 +870,9 @@ def _lifespan(role: AppRole):
             # serving, so a new worker's first calls do not fall back to the YAML order.
             from .application.call import route_rules as route_rules_app
             await route_rules_app.warm()
+            # The people opt-out list is read once before serving (application/call/suppression.py).
+            from .application.call import suppression as suppression_app
+            await suppression_app.warm()
             # Targeted review invitations read their per-endpoint counts once before serving.
             from .application import review_targets
             await review_targets.warm()
@@ -887,6 +890,8 @@ def _lifespan(role: AppRole):
                 else None
             )
             gauge_task = asyncio.create_task(pool_gauge()) if analytics.enabled() else None
+            suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
+                                if suppression_app.enabled() else None)
             # Idle allowance holds go back to the balance (money.md "Allowance"). Runs wherever
             # background work runs, listed teams or not: a hold outlives its team's listing.
             from .application import allowance_sweep
@@ -953,7 +958,7 @@ def _lifespan(role: AppRole):
                 try:
                     workers = [task for task in (
                         gauge_task, ads_task, affiliate_task, archive_task, prune_task, find_task, rate_task,
-                        allowance_task,
+                        allowance_task, suppression_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()

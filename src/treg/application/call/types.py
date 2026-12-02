@@ -111,6 +111,14 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "org_concurrency_limit": ("caller", "treg_policy"),
     "org_rate_limit": ("caller", "treg_policy"),
     "org_traffic_paused": ("caller", "treg_policy"),
+    # The request names a person on treg's opt-out list (application/call/suppression.py): not
+    # sent to the provider, not charged.
+    "opted_out": ("caller", "treg_policy"),
+    # The opt-out list cannot be trusted on this worker yet: people endpoints refuse, not charged.
+    "suppression_unavailable": ("treg", "treg_capacity"),
+    # A request body on a people endpoint treg cannot check: too large or compressed.
+    "suppression_body_too_large": ("caller", "caller_input"),
+    "suppression_body_compressed": ("caller", "caller_input"),
 }
 
 
