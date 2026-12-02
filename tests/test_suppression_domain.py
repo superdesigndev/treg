@@ -156,6 +156,8 @@ HOSTILE = {
     "email signs": "a@" * (MB // 2),
     "email dots": "a@b." * (MB // 4),
     "long local part": "%" * MB + "@",
+    "long wide local part": "!" * MB + "@",
+    "wide signs": "=a@" * (MB // 3),
     "long domain": "x@" + "a." * (MB // 2),
     "spaced digits": "1 " * (MB // 2),
     "digit run": "1" * MB,
@@ -357,3 +359,10 @@ def test_an_email_in_sql_quotes_is_read_without_the_quote():
     like = "SELECT * FROM person WHERE emails.address LIKE '%jane.doe@acme.com%'"
     assert ("email", "jane.doe@acme.com") in identifiers(like)
     assert ("email", "%jane@acme.com") in identifiers("%jane@acme.com")
+
+
+def test_every_valid_local_part_character_is_read():
+    for addr in ("jane!doe@acme.com", "j#a$n&e*@acme.com", "jane/doe=x?y^z`{a}|b~c@acme.com"):
+        assert ("email", addr) in identifiers(addr), addr
+        assert ("email", addr) in identifiers(f"contact {addr} today"), addr
+    assert ("email", "jane@acme.com") in identifiers("email=jane@acme.com&x=1")

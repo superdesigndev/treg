@@ -19,6 +19,11 @@ KINDS = ("email", "phone", "linkedin")
 # Every pattern is bounded and anchored to the start of a run, so a long run costs linear time.
 _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}"
                     r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
+# Every local-part character RFC 5322 allows unquoted; read as a second match, since `=`, `/`, `?`
+# and `&` also join a query (`email=jane@...`) where the narrow match above is the address.
+_EMAIL_WIDE = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}"
+                         r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
+_WIDE_ONLY = re.compile(r"[!#$&*/=?^`{|}~]")
 # A run of digits and the separators people write between them (spaces, dots, dashes, slashes,
 # brackets, no-break spaces, Unicode dashes); bounded, so a long run is read in pieces.
 _PHONE_RUN = re.compile(r"(?<![\w.])\+?\d[\d\s().\-/  ‐-―]{0,40}")
@@ -134,7 +139,8 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
         return set()
     out: set[tuple[str, str]] = set()
     if "@" in value:
-        for m in _EMAIL.finditer(value):
+        wide = _EMAIL_WIDE.finditer(value) if _WIDE_ONLY.search(value) else ()
+        for m in (*_EMAIL.finditer(value), *wide):
             # `'` and `%` are valid in a local part (`o'brien@`) and are also an SQL string quote
             # and a LIKE wildcard (`'%jane@...%'`).
             for found in {m.group(0), m.group(0).lstrip("'%")}:
