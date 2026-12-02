@@ -139,13 +139,13 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
         return set()
     out: set[tuple[str, str]] = set()
     if "@" in value:
-        wide = _EMAIL_WIDE.finditer(value) if _WIDE_ONLY.search(value) else ()
-        for m in (*_EMAIL.finditer(value), *wide):
-            # `'` and `%` are valid in a local part (`o'brien@`) and are also an SQL string quote
-            # and a LIKE wildcard (`'%jane@...%'`).
-            for found in {m.group(0), m.group(0).lstrip("'%")}:
-                if n := normalize("email", found):
-                    out.add(("email", n))
+        found = set(_EMAIL.findall(value))
+        if _WIDE_ONLY.search(value):
+            found.update(_EMAIL_WIDE.findall(value))
+        # `'` and `%` are valid in a local part (`o'brien@`) and are also an SQL string quote and a
+        # LIKE wildcard (`'%jane@...%'`).
+        found.update([f.lstrip("'%") for f in found if f[0] in "'%"])
+        out.update(("email", n) for f in found if (n := normalize("email", f)))
     out.update(("phone", n) for n in _phones(value))
     if "/in/" in value.lower():
         out.update(("linkedin", n) for m in _LINKEDIN.finditer(value)
