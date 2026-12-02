@@ -38,6 +38,10 @@ Everything else in this file is guidance; these are the contract, and they win o
    out-of-credit answers from the provider on one team's own key for one endpoint, treg answers
    that key's next direct calls to that endpoint itself, before sending, with a typed 402 that
    quotes the provider's last answer, for a fixed short hold that held calls cannot renew.
+   One refusal on every key, off by default (`TREG_SUPPRESSION_ENABLED`): a call to a `people_data`
+   tool whose request names someone on the people opt-out list, or whose body cannot be checked, is
+   refused before it is sent (451, 413, 415, or 503 while the list is not loaded), uncharged
+   ([suppression](docs/context/architecture/suppression.md)).
 2. A hold (the balance `reserve` sets aside for one call) is settled or released exactly once, on
    every path: timeout, cancellation and exceptions included. A call of a team the operator put on
    the allowance (`allowance.listed`: named in `money_allowance_org_ids`, or every team under
@@ -148,6 +152,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    byte save the credential masking above on a marked row; one too large streams untouched and is
    not recorded. `/tasks/{call_id}` polls that task through the same road and reads the answer
    with the descriptor; it never changes what `/call/` returns (docs/context/architecture/tasks.md).
+   The people opt-out check reads a `people_data` call's query, path and body and either refuses
+   the call before any relay or leaves every byte as sent; it never rewrites a request.
 5. Balances change only through money's six entries: grant, topup, reserve, settle, release,
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
@@ -183,7 +189,7 @@ agents then built against a constitution that was wrong.
 |---|---|---|
 | `routers/` | HTTP and MCP translation in, response shape out | business rules, query orchestration, money |
 | `application/` | use-case sequencing, transaction boundaries, compensation, cross-domain composition | empty wrappers around one-domain CRUD |
-| `domain/` | rules explainable and testable alone: `identity`, `governance`, `connections`, `tools`, `catalog`, `capacity`, `money`, `asynctasks`, `feedback`, `hub` (a maker's tool made of tools: the manifest, the reference language, the graph), `showcase` (leaderboard applications, tiers, badges, consent), `images` (picture kinds, sizes and limits), `plugins` (a provider's pure functions a catalog row names, resolved by import) | routers, application, concrete SDKs |
+| `domain/` | rules explainable and testable alone: `identity`, `governance`, `connections`, `tools`, `catalog`, `capacity`, `money`, `asynctasks`, `feedback`, `hub` (a maker's tool made of tools: the manifest, the reference language, the graph), `showcase` (leaderboard applications, tiers, badges, consent), `images` (picture kinds, sizes and limits), `suppression` (the people opt-out list's identifiers, normalizing and digests), `plugins` (a provider's pure functions a catalog row names, resolved by import) | routers, application, concrete SDKs |
 | `infra/` | DB engine and sessions, crypto, upstream relay and SSRF, ratestore, the shared key-value store, email, Stripe | decisions |
 
 - Domains do not import each other, with four sanctioned edges: `governance -> identity`,
