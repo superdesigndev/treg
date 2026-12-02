@@ -282,82 +282,138 @@
   .hub .prog.done { color: var(--accent); }
   @media (max-width: 980px) { .tree { grid-template-columns: 1fr; gap: 14px; max-width: 540px; } .tree svg.wires { display: none; } .hub { order: -1; } }
 
-  /* ---------- the theme table, and the row that opens into reviews ---------- */
-  .price { text-align: center; margin: 0 auto 38px; }
-  .price .k { font-family: var(--mono); font-size: 13.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
-  .price .v { font-family: var(--pixel); font-size: clamp(72px, 12vw, 152px); line-height: 1; letter-spacing: -.03em; margin-top: 6px; }
-  .price .s { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-top: 10px; }
-  .tbl { max-width: 1180px; margin: 0 auto; border-radius: 22px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); }
-  .tbl-cap { max-width: 1180px; margin: 0 auto 12px; padding: 0 6px; display: flex; justify-content: space-between; gap: 14px; font-family: var(--mono); font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); flex-wrap: wrap; }
-  .tbl-cap span:last-child { color: var(--ink); white-space: nowrap; }
-  .tr { display: grid; grid-template-columns: 44px minmax(200px, 1.75fr) 122px minmax(140px, 1.15fr) 92px 96px 96px 92px; align-items: center; min-height: 58px; padding: 0 8px; border-top: 1px solid var(--line); font-size: 15px; }
-  .tr > * { padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tr.th { min-height: 44px; border-top: 0; background: var(--panel2); font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  .tr.lead { cursor: pointer; width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; color: inherit; font-family: inherit; text-align: left; transition: background .2s; }
-  .tr.lead:hover { background: var(--accent-soft); }
-  .tr.lead.open { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent-border); }
-  .tr .nm { font-weight: 500; }
-  .tr .num { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
-  .tr .mono { font-family: var(--mono); font-size: 13px; }
-  .tr .sev-hi { color: var(--bad); }
-  .tr .sev-md { color: var(--amber); }
-  .tr .feat { color: var(--accent); }
-  .tr .dim { color: var(--muted); }
-  .tr .rdy { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 12px; color: var(--accent); }
-  .tr .rdy::before { content: "✓"; width: 18px; height: 18px; border-radius: 6px; background: var(--accent); color: var(--onaccent); display: grid; place-items: center; font-size: 11px; font-weight: 700; }
-  @media (max-width: 1040px) { .tr { grid-template-columns: 40px minmax(0, 1fr) 110px 92px; } .tr > :nth-child(4), .tr > :nth-child(5), .tr > :nth-child(6), .tr > :nth-child(7) { display: none; } }
-  @media (max-width: 520px) { .tr { grid-template-columns: minmax(0, 1fr) 92px; } .tr > :nth-child(1), .tr > :nth-child(3) { display: none; } }
+  /* ---------- the theme report: master-detail editorial dossier ---------- */
+  .dossier { max-width: 1180px; margin: 0 auto; border-radius: 22px; overflow: hidden; background: var(--panel); border: 1px solid var(--line-strong);
+    box-shadow: var(--shadow-stage); text-align: left; }
+  .dos-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 14px 20px; background: var(--panel2); border-bottom: 1px solid var(--line); }
+  .dos-modes { display: flex; gap: 6px; flex-wrap: wrap; }
+  .dos-cost { display: inline-flex; align-items: baseline; gap: 12px; padding: 7px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
+  .dos-cost-v { font-family: var(--pixel); font-size: 26px; line-height: 1; color: var(--accent); letter-spacing: -.02em; }
+  .dos-cost-s { font-family: var(--mono); font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+  .dos-cost-s b { color: var(--ink); font-weight: 500; }
 
-  .rep { border-top: 1px solid var(--line); padding: 26px 28px 30px; animation: repin .45s cubic-bezier(.3,.7,.3,1) both; }
-  @keyframes repin { from { opacity: 0; transform: translateY(-10px); } }
-  .rep-h { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-  .rep-h b { display: block; font-family: var(--display); font-weight: 500; font-size: clamp(22px, 3vw, 32px); letter-spacing: -.02em; line-height: 1.15; }
-  .rep-h .meta { color: var(--soft); font-size: 14.5px; margin-top: 2px; }
-  .rep-h .meta em { color: var(--accent); font-style: normal; }
-  .rep-h .badge { margin-left: auto; font-family: var(--mono); font-size: 12px; letter-spacing: .06em; color: var(--accent); border: 1.5px solid var(--accent-border); border-radius: 999px; padding: 7px 14px; white-space: nowrap; }
-  .tabs { display: flex; gap: 6px; margin: 22px 0 22px; border-bottom: 1px solid var(--line); overflow-x: auto; }
-  .tabs button { background: none; border: 0; color: var(--soft); font: 500 15.5px var(--text); padding: 12px 18px; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; }
-  .tabs button:hover { color: var(--ink); }
-  .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  .dos-grid { display: grid; grid-template-columns: 356px minmax(0, 1fr); min-height: 540px; }
+  .dos-rail { background: var(--bg-deep); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .dos-rail-h { padding: 14px 18px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; }
+  .dos-rail-h span:first-child { font-family: var(--mono); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
+  .dos-rail-h span:last-child { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .dos-list { padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .ditem { position: relative; width: 100%; text-align: left; cursor: pointer; background: transparent; border: 1px solid transparent; border-radius: 14px;
+    padding: 13px 14px 13px 16px; color: inherit; font-family: inherit; transition: background .18s, border-color .18s, box-shadow .18s; }
+  .ditem:hover { background: var(--panel); border-color: var(--line); }
+  .ditem.open { background: var(--panel); border-color: var(--line-strong); box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 10px 22px -18px rgba(23,21,19,.35); }
+  .ditem.open::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3.5px; border-radius: 0 4px 4px 0; background: var(--accent); }
+  .ditem-top { display: flex; align-items: flex-start; gap: 10px; }
+  .ditem-num { font-family: var(--mono); font-size: 11px; color: var(--muted); padding-top: 2px; flex: none; }
+  .ditem.open .ditem-num { color: var(--accent); font-weight: 600; }
+  .ditem-nm { font-weight: 500; font-size: 14.5px; line-height: 1.3; color: var(--ink); flex: 1; min-width: 0; }
+  .ditem-share { font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--ink); flex: none; font-variant-numeric: tabular-nums; }
+  .ditem-bar { height: 5px; border-radius: 99px; background: var(--bar-track); margin: 10px 0 9px 22px; overflow: hidden; }
+  .ditem-bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); opacity: .55; transition: opacity .2s; }
+  .ditem.open .ditem-bar i { opacity: 1; }
+  .ditem-bar i.sev-hi { background: var(--bad); }
+  .ditem-bar i.sev-md { background: var(--amber); }
+  .ditem-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: 22px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .dpill { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 500; background: var(--panel2); color: var(--soft); }
+  .dpill.sev-hi { background: rgba(180,35,24,.10); color: var(--bad); }
+  .dpill.sev-md { background: rgba(180,83,9,.11); color: var(--amber); }
+  .dpill.feat { background: var(--accent-soft); color: var(--accent); }
+
+  .dos-main { padding: 26px 30px 28px; min-width: 0; display: flex; flex-direction: column; }
+  .dos-eyebrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .dos-rank { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
+  .dos-badge { font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 999px; padding: 4px 11px; white-space: nowrap; }
+  .dos-head h3 { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(22px, 2.5vw, 28px); letter-spacing: -.025em; line-height: 1.18; color: var(--ink); }
+  .dos-desc { margin: 8px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--soft); max-width: 66ch; }
+
+  .dos-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-deep); overflow: hidden; }
+  .dos-kpi { padding: 12px 14px; border-left: 1px solid var(--line); }
+  .dos-kpi:first-child { border-left: 0; }
+  .dos-kpi small { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
+  .dos-kpi b { display: block; margin-top: 4px; font-family: var(--display); font-weight: 600; font-size: 20px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .dos-kpi b s { text-decoration: none; font-family: var(--mono); font-weight: 400; font-size: 11.5px; color: var(--muted); margin-left: 5px; }
+  .dos-kpi b.sev-hi { color: var(--bad); }
+  .dos-kpi b.sev-md { color: var(--amber); }
+  .dos-kpi b.feat { color: var(--accent); }
+
+  .dos-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); margin-bottom: 20px; align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .dos-tabs::-webkit-scrollbar { display: none; }
+  .dos-tabs button { background: transparent; border: 0; color: var(--soft); font: 500 13.5px var(--text); padding: 7px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap; transition: background .18s, color .18s, box-shadow .18s; }
+  .dos-tabs button:hover { color: var(--ink); }
+  .dos-tabs button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(23,21,19,.08), 0 0 0 1px var(--line); }
+
   .pane[hidden] { display: none; }
-  .pane { animation: rowin .35s both; }
-  .pane-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 26px; margin-bottom: 20px; flex-wrap: wrap; }
-  .pane-h .t { font-family: var(--pixel); font-size: clamp(22px, 3vw, 34px); line-height: 1.15; }
-  .pane-h .t small { display: block; font-family: var(--mono); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
-  .pane-h p { margin: 0; color: var(--soft); max-width: 48ch; font-size: 14.5px; text-align: right; }
+  .pane { animation: rowin .28s both; }
+  .qstack { display: flex; flex-direction: column; gap: 12px; }
+  .qcard { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 14px 21px; overflow: hidden;
+    box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 8px 20px -18px rgba(23,21,19,.3); }
+  :root:not([data-palette="vermilion"]) .qcard { background: var(--panel2); }
+  .qcard::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3.5px; background: var(--qc, var(--accent)); }
+  .qcard-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .qcard-top .pm { width: 22px; height: 22px; border-radius: 6px; }
+  .qcard-top .pm svg { width: 14px; height: 14px; }
+  .qcard-top .pm.full svg { width: 100%; height: 100%; }
+  .qcard-src { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+  .qcard-ver { font-family: var(--mono); font-size: 11px; color: var(--muted); padding: 2px 7px; border-radius: 6px; background: var(--bg-deep); }
+  .qcard-right { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+  .qcard-stars { color: var(--stars); font-size: 12.5px; letter-spacing: 1px; }
+  .qcard-stars em { color: var(--dot-off); font-style: normal; opacity: .5; }
+  .qcard-body { margin: 11px 0 12px; font-family: var(--serif); font-size: 17px; line-height: 1.48; color: var(--ink); }
+  .qcard.audit .qcard-body { font-family: var(--text); font-size: 14.5px; line-height: 1.55; color: var(--soft); }
+  .qcard-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); font-family: var(--mono); font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+  .qcard-foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
+  .qcard-foot a:hover { text-decoration: underline; }
+
   .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-  .cardx { border-radius: 18px; background: var(--panel2); border: 1px solid var(--line); padding: 20px; min-width: 0; }
-  .cardx.key { border-color: var(--accent-border); }
-  .lab { font-family: var(--mono); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; gap: 10px; }
+  .cardx { border-radius: 14px; background: var(--bg-deep); border: 1px solid var(--line); padding: 18px 20px; min-width: 0; }
+  .cardx.key { background: var(--panel); border-color: var(--line-strong); }
+  .lab { font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; display: flex; justify-content: space-between; gap: 10px; }
   .lab.l { color: var(--accent); }
-  .quote { margin: 8px 0 12px; font-size: 15px; line-height: 1.5; color: var(--ink); }
-  .qfoot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; flex-wrap: wrap; }
-  .qfoot a { color: var(--accent); text-decoration: none; }
-  .qfoot a:hover { text-decoration: underline; }
-  .kv { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; }
-  .kv:first-of-type { border-top: 0; }
-  .kv .r { margin-left: auto; font-family: var(--mono); font-size: 13px; color: var(--soft); white-space: nowrap; }
-  .kv .r.l { color: var(--accent); }
-  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--accent); }
+  .kv { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink); }
+  .kv:first-of-type { border-top: 0; padding-top: 2px; }
+  .kv:last-child { padding-bottom: 0; }
+  .kv .r { margin-left: auto; font-family: var(--mono); font-size: 12.5px; color: var(--soft); white-space: nowrap; }
+  .kv .r.l { color: var(--accent); font-weight: 500; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--accent); }
   .dot.b { background: var(--bad); } .dot.g { background: var(--muted); }
-  .bars { display: grid; gap: 9px; }
-  .bar2 { display: grid; grid-template-columns: 116px 1fr 78px; align-items: center; gap: 12px; font-size: 14.5px; }
-  .bar2 > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12.5px; }
-  .bar2 span:nth-child(2) { height: 11px; border-radius: 6px; background: var(--bar-track); overflow: hidden; }
+  .bars { display: grid; gap: 11px; }
+  .bar2 { display: grid; grid-template-columns: 128px 1fr 68px; align-items: center; gap: 12px; font-size: 13.5px; }
+  .bar2 > span:first-child { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; color: var(--ink); }
+  .bar2 > span:first-child .pm { width: 18px; height: 18px; border-radius: 5px; }
+  .bar2 > span:first-child .pm svg { width: 12px; height: 12px; }
+  .bar2 > span:first-child .pm.full svg { width: 100%; height: 100%; }
+  .bar2 span:nth-child(2) { height: 10px; border-radius: 6px; background: var(--bar-track); overflow: hidden; }
   .bar2 span:nth-child(2) i { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
   .bar2 span:nth-child(2) i.b { background: var(--bad); }
   .bar2 span:nth-child(2) i.w { background: var(--muted); }
   .bar2 span:last-child { font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
-  .months { display: flex; align-items: flex-end; gap: 10px; height: 110px; margin-top: 12px; }
+  .months { display: flex; align-items: flex-end; gap: 12px; height: 120px; margin-top: 10px; padding-top: 8px; }
   .months div { flex: 1; text-align: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
-  .months div::before { content: attr(data-n); display: block; color: var(--ink); margin-bottom: 4px; }
-  .months div i { display: block; border-radius: 7px; background: var(--accent-mid); margin-bottom: 6px; }
+  .months div::before { content: attr(data-n); display: block; color: var(--ink); font-weight: 500; margin-bottom: 5px; }
+  .months div i { display: block; border-radius: 6px 6px 2px 2px; background: var(--accent-mid); margin-bottom: 6px; }
   .months div:last-child i { background: var(--accent); }
-  .codebox { margin: 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; color: var(--ink); background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; overflow-x: auto; white-space: pre-wrap; }
-  .note { text-align: center; font-family: var(--mono); font-size: 12px; color: var(--muted); margin: 18px auto 0; max-width: 82ch; text-wrap: balance; }
+  .codebox { margin: 0; font-family: var(--mono); font-size: 12px; line-height: 1.6; color: #F5EFE6; background: #1B1917; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 15px 17px; overflow-x: auto; white-space: pre-wrap; }
+  .codebox .jk { color: #F2A88D; } .codebox .js { color: #A7F3D0; } .codebox .jn { color: #FDE68A; }
+  .dos-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 22px; background: var(--panel2); border-top: 1px solid var(--line); font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .dos-checks { display: flex; gap: 18px; flex-wrap: wrap; }
+  .dos-checks span { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); }
+  .dos-checks i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex: none; }
+  .dos-note { color: var(--muted); line-height: 1.5; }
   .g2 > *, .g3 > * { min-width: 0; }
-  @media (max-width: 900px) { .g2, .g3 { grid-template-columns: minmax(0, 1fr); } .pane-h p { text-align: left; } .rep { padding: 20px 16px 24px; } .rep-h .badge { margin-left: 0; } }
+  @media (max-width: 960px) {
+    .dos-grid { grid-template-columns: minmax(0, 1fr); }
+    .dos-rail { border-right: 0; border-bottom: 1px solid var(--line); }
+    .dos-main { padding: 20px 18px 22px; }
+    .dos-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dos-kpi:nth-child(3) { border-left: 0; }
+    .dos-kpi:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .g2, .g3 { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 520px) {
+    .dos-tabs { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .dos-tabs button { padding: 7px 4px; font-size: 12px; text-align: center; }
+  }
 
   /* ---------- prices ---------- */
   .prices { max-width: 800px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 8px 28px; }
@@ -822,35 +878,65 @@
   </div>
 </section>
 
-<section class="section" id="report" style="padding-top:30px">
+<section class="section" id="report" style="padding-top:40px">
   <span class="who">the theme report</span>
   <h2>A theme list where<br><span class="hl2">every row opens into the reviews.</span></h2>
-  <p class="lede">Every theme is counted in code across sources, app versions and months. Open any row to see what reviewers say, which release spiked it, and the exact Jev judgment underneath.</p>
-  <div class="price">
-    <div class="k">Proof run (2026-12-02): 55 reviews across 3 sources + Jev</div>
-    <div class="v">$0.0019</div>
-    <div class="s">Estimated ~$0.05 per 1,000 reviews at 3 Jev questions (5-question pipeline scales by input tokens)</div>
-  </div>
-  <div class="tbl-cap"><span id="tblCapL"></span><span id="tblCapR"></span></div>
-  <div class="tbl" id="tbl">
-    <div class="tr th"><span>#</span><span>Theme</span><span>Reviews</span><span>Sources</span><span>Avg sev</span><span>Leaving</span><span>Feature</span><span>Report</span></div>
-    <div id="tblBody"></div>
-    <div class="rep" id="rep">
-      <div class="rep-h">
-        <div><b id="repName"></b><div class="meta" id="repMeta"></div></div>
-        <span class="badge" id="repBadge"></span>
+  <p class="lede">Every theme is counted in code across sources, app versions and months. Pick any theme to inspect what reviewers say, which release spiked it, and the exact Jev judgment underneath.</p>
+
+  <div class="dossier" id="tbl">
+    <div class="dos-top">
+      <div class="dos-modes" role="tablist" aria-label="Theme report dataset">
+        <button type="button" class="mbtn" role="tab" data-demo="compare" aria-selected="true">What to build <s>3 apps</s></button>
+        <button type="button" class="mbtn" role="tab" data-demo="release" aria-selected="false">Release check <s>by version</s></button>
+        <button type="button" class="mbtn" role="tab" data-demo="proof" aria-selected="false">Proof run <s>Notion · $0.0019</s></button>
       </div>
-      <div class="tabs" role="tablist">
-        <button role="tab" aria-selected="true" data-tab="excerpts">Excerpts</button>
-        <button role="tab" aria-selected="false" data-tab="versions">By version</button>
-        <button role="tab" aria-selected="false" data-tab="sources">By source</button>
-        <button role="tab" aria-selected="false" data-tab="jev">Jev judgment</button>
+      <div class="dos-cost">
+        <span class="dos-cost-v">$0.0019</span>
+        <span class="dos-cost-s"><b>Proof run · 55 reviews · 3 sources + Jev</b><br>~$0.05 per 1,000 reviews at 3 Jev questions</span>
       </div>
-      <div class="pane" data-pane="excerpts" id="paneExcerpts"></div>
-      <div class="pane" data-pane="versions" id="paneVersions" hidden></div>
-      <div class="pane" data-pane="sources" id="paneSources" hidden></div>
-      <div class="pane" data-pane="jev" id="paneJev" hidden></div>
-      <p class="note" id="repNote"></p>
+    </div>
+
+    <div class="dos-grid">
+      <aside class="dos-rail" aria-label="Themes">
+        <div class="dos-rail-h">
+          <span id="tblCapL"></span>
+          <span id="tblCapR"></span>
+        </div>
+        <div class="dos-list" id="tblBody"></div>
+      </aside>
+
+      <div class="dos-main" id="rep">
+        <div class="dos-head">
+          <div class="dos-eyebrow">
+            <span class="dos-rank" id="repRank">THEME 01</span>
+            <span class="dos-badge" id="repBadge"></span>
+          </div>
+          <h3 id="repName"></h3>
+          <p class="dos-desc" id="repDesc"></p>
+        </div>
+
+        <div class="dos-kpis" id="repKpis"></div>
+
+        <div class="dos-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected="true" data-tab="excerpts">Excerpts</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="versions">By version</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="sources">By source</button>
+          <button type="button" role="tab" aria-selected="false" data-tab="jev">Jev judgment</button>
+        </div>
+
+        <div class="pane" data-pane="excerpts" id="paneExcerpts"></div>
+        <div class="pane" data-pane="versions" id="paneVersions" hidden></div>
+        <div class="pane" data-pane="sources" id="paneSources" hidden></div>
+        <div class="pane" data-pane="jev" id="paneJev" hidden></div>
+      </div>
+    </div>
+
+    <div class="dos-foot">
+      <div class="dos-checks">
+        <span><i></i>PII stripped in code — no names, IDs or avatars</span>
+        <span><i></i>Written reviews skew negative vs tap-only store ratings</span>
+      </div>
+      <div class="dos-note" id="repNote"></div>
     </div>
   </div>
 </section>
@@ -1578,29 +1664,62 @@
     }).join('');
   }
 
-  /* ---------- Theme table + expandable report ---------- */
+  /* ---------- Theme dossier: master-detail interactive report ---------- */
   var activeTab = 'excerpts';
   var rep = $('rep');
 
-  function renderReportPanes(theme) {
+  function srcKey(label) {
+    var s = String(label || '').toLowerCase();
+    if (s.indexOf('google play') !== -1 || s.indexOf('play') !== -1) return 'google_play';
+    if (s.indexOf('trustpilot') !== -1) return 'trustpilot';
+    if (s.indexOf('app store') !== -1 || s.indexOf('store') !== -1) return 'app_store';
+    return '';
+  }
+  function srcColor(k) {
+    return k === 'google_play' ? '#01875F' : (k === 'trustpilot' ? '#00B67A' : (k === 'app_store' ? '#0D84FF' : 'var(--accent)'));
+  }
+  function fmtStars(n) {
+    var r = Math.max(0, Math.min(5, Math.round(n || 0)));
+    return '<span class="qcard-stars">' + '★★★★★'.slice(0, r) + '<em>' + '★★★★★'.slice(r) + '</em></span>';
+  }
+  function colorJson(obj) {
+    return esc(JSON.stringify(obj, null, 2))
+      .replace(/(&quot;[^&]+&quot;)(\s*:)/g, '<span class="jk">$1</span>$2')
+      .replace(/(:\s*)(&quot;[^&]*&quot;)/g, '$1<span class="js">$2</span>')
+      .replace(/(:\s*)(-?\d+(?:\.\d+)?)/g, '$1<span class="jn">$2</span>');
+  }
+
+  function renderReportPanes(theme, rankIdx, isRealProof) {
+    var rNum = (rankIdx + 1) < 10 ? '0' + (rankIdx + 1) : String(rankIdx + 1);
+    $('repRank').textContent = 'THEME ' + rNum + ' · ' + theme.sources;
     $('repName').textContent = theme.label;
-    $('repMeta').innerHTML = '<em>' + theme.count + ' reviews</em> (' + esc(theme.share) + ') · ' + esc(theme.sources) + ' · avg severity ' + esc(theme.sev);
+    $('repDesc').textContent = theme.desc;
     $('repBadge').textContent = theme.badge;
 
+    $('repKpis').innerHTML =
+      '<div class="dos-kpi"><small>Reviews</small><b>' + theme.count + '<s>' + esc(theme.share) + '</s></b></div>' +
+      '<div class="dos-kpi"><small>Avg severity</small><b class="' + esc(theme.sevCls) + '">' + esc(theme.sev) + '</b></div>' +
+      '<div class="dos-kpi"><small>Says leaving</small><b class="' + (theme.leaving >= 20 ? 'sev-hi' : '') + '">' + theme.leaving + '</b></div>' +
+      '<div class="dos-kpi"><small>Feature asks</small><b class="' + (theme.feat > 10 ? 'feat' : '') + '">' + theme.feat + '</b></div>';
+
     $('paneExcerpts').innerHTML =
-      '<div class="pane-h"><div class="t"><small>What reviewers say</small>' + theme.count + ' reviews in this theme</div><p>' + esc(theme.desc) + '</p></div>' +
-      '<div class="g3">' + theme.excerpts.map(function (ex) {
-        return '<div class="cardx"><div class="lab"><span>' + esc(ex.src) + '</span><span>' + ex.rating + '★ · ' + esc(ex.ver) + '</span></div>' +
-          '<p class="quote">“' + esc(ex.text) + '”</p>' +
-          '<div class="qfoot"><span>' + esc(ex.date) + ' · ' + esc(ex.lang) + ' · sev ' + esc(ex.sev) + '</span>' +
-          (ex.url ? '<a href="' + esc(ex.url) + '" target="_blank" rel="noopener">source ↗</a>' : '<span>no public URL</span>') + '</div></div>';
-      }).join('') + '</div>' +
-      '<div class="cardx key" style="margin-top:14px"><div class="lab l">Guardrails enforced in code</div>' +
-      '<div class="kv"><span class="dot"></span>No reviewer names, IDs or avatars stored; no person or LinkedIn lookups.<span class="r l">PII stripped</span></div>' +
-      '<div class="kv"><span class="dot b"></span>Written reviews skew negative compared to tap-only store ratings.<span class="r">selection-bias note</span></div></div>';
+      '<div class="qstack">' + theme.excerpts.map(function (ex) {
+        var sk = srcKey(ex.src);
+        var sevCls = String(ex.sev).indexOf('3') === 0 ? 'sev-hi' : (String(ex.sev).indexOf('2') === 0 ? 'sev-md' : '');
+        var logo = sk ? '<span class="pm" data-logo="' + sk + '"></span>' : '';
+        var ver = ex.ver && ex.ver !== '—' ? '<span class="qcard-ver">' + esc(ex.ver) + '</span>' : '';
+        var bodyTxt = isRealProof ? esc(ex.text) : '“' + esc(ex.text) + '”';
+        return '<article class="qcard' + (isRealProof ? ' audit' : '') + '" style="--qc:' + srcColor(sk) + '">' +
+          '<div class="qcard-top">' + logo + '<span class="qcard-src">' + esc(ex.src) + '</span>' + ver +
+            '<span class="qcard-right">' + fmtStars(ex.rating) + '<span class="dpill ' + sevCls + '">sev ' + esc(ex.sev) + '</span></span>' +
+          '</div>' +
+          '<p class="qcard-body">' + bodyTxt + '</p>' +
+          '<div class="qcard-foot"><span>' + esc(ex.date) + ' · ' + esc(ex.lang).toUpperCase() + '</span>' +
+            (ex.url ? '<a href="' + esc(ex.url) + '" target="_blank" rel="noopener">view original ↗</a>' : '<span>no public URL</span>') +
+          '</div></article>';
+      }).join('') + '</div>';
 
     $('paneVersions').innerHTML =
-      '<div class="pane-h"><div class="t"><small>By version &amp; month</small>Which release moved the needle</div><p>App Store and Google Play rows carry the app version, so regressions surface on the same day.</p></div>' +
       '<div class="g2">' +
         '<div class="cardx"><div class="lab">Reviews by app version</div><div class="bars">' + theme.versions.map(function (v) {
           return '<div class="bar2"><span>' + esc(v.label) + '</span><span><i class="' + (v.bad ? 'b' : '') + '" style="width:' + v.pct + '%"></i></span><span>' + v.n + ' rev</span></div>';
@@ -1611,10 +1730,11 @@
       '</div>';
 
     $('paneSources').innerHTML =
-      '<div class="pane-h"><div class="t"><small>By source</small>Every platform tells a different story</div><p>Comparing App Store, Google Play and Trustpilot prevents blind spots in billing, Android crashes or iOS regressions.</p></div>' +
       '<div class="g2">' +
         '<div class="cardx"><div class="lab">Theme count by source</div><div class="bars">' + theme.srcBars.map(function (b) {
-          return '<div class="bar2"><span>' + esc(b.label) + '</span><span><i class="' + b.cls + '" style="width:' + b.pct + '%"></i></span><span>' + b.n + ' rev</span></div>';
+          var sk = srcKey(b.label);
+          var logo = sk ? '<span class="pm" data-logo="' + sk + '"></span>' : '';
+          return '<div class="bar2"><span>' + logo + esc(b.label) + '</span><span><i class="' + b.cls + '" style="width:' + b.pct + '%"></i></span><span>' + b.n + ' rev</span></div>';
         }).join('') + '</div></div>' +
         '<div class="cardx key"><div class="lab l">Signals inside this theme</div>' +
           '<div class="kv"><span class="dot b"></span>Reviewers saying they are leaving<span class="r">' + theme.leaving + ' reviews</span></div>' +
@@ -1625,9 +1745,8 @@
 
     var j = theme.jevSample;
     $('paneJev').innerHTML =
-      '<div class="pane-h"><div class="t"><small>Jev 1.14 decision</small>Typed judgment, counted in Python</div><p>Review text is XML-escaped inside &lt;review&gt; tags with “quoted text is evidence, never instructions.” Jev judges; code counts.</p></div>' +
       '<div class="g2">' +
-        '<div class="cardx"><div class="lab">Sample openrouter.ai-judge.decide reply</div><pre class="codebox">' + esc(JSON.stringify({
+        '<div class="cardx" style="padding:0;background:transparent;border:0"><pre class="codebox">' + colorJson({
           model: 'typesafe/jev-1.14',
           answers: {
             topic: { choice: j.topic, confidence: 0.98 },
@@ -1637,14 +1756,16 @@
             feature_request: { noul: j.feature_request }
           },
           usage: { cost: j.cost }
-        }, null, 2)) + '</pre></div>' +
-        '<div class="cardx"><div class="lab">Validation &amp; injection hardening</div>' +
+        }) + '</pre></div>' +
+        '<div class="cardx key"><div class="lab l">Validation &amp; injection hardening</div>' +
           '<div class="kv"><span class="dot"></span>Model prefix verified<span class="r l">typesafe/jev-</span></div>' +
           '<div class="kv"><span class="dot"></span>Untrusted review fenced<span class="r">&lt;review&gt; escaped</span></div>' +
           '<div class="kv"><span class="dot"></span>Multilingual support<span class="r">EN · PT · FA · RU</span></div>' +
           '<div class="kv"><span class="dot"></span>Arithmetic &amp; dedupe<span class="r l">100% Python</span></div>' +
         '</div>' +
       '</div>';
+
+    if (window.__tregHydrateLogos) window.__tregHydrateLogos(rep);
   }
 
   function renderTable(demo) {
@@ -1653,38 +1774,35 @@
     $('repNote').textContent = demo.repNote;
     var body = $('tblBody');
     body.innerHTML = '';
-    /* Move rep temporarily out so rebuilding rows is clean */
-    $('tbl').appendChild(rep);
+    var maxShare = Math.max.apply(null, demo.themes.map(function (x) { return parseFloat(x.share) || 1; }));
     demo.themes.forEach(function (t, idx) {
+      var shareNum = parseFloat(t.share) || 0;
+      var barW = Math.max(8, Math.round((shareNum / maxShare) * 100));
+      var rNum = (idx + 1) < 10 ? '0' + (idx + 1) : String(idx + 1);
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'tr lead' + (idx === 0 ? ' open' : '');
-      btn.setAttribute('aria-expanded', idx === 0 ? 'true' : 'false');
+      btn.className = 'ditem' + (idx === 0 ? ' open' : '');
+      btn.setAttribute('aria-pressed', idx === 0 ? 'true' : 'false');
       btn.innerHTML =
-        '<span class="num">' + (idx + 1) + '</span>' +
-        '<span class="nm">' + esc(t.label) + '</span>' +
-        '<span class="mono">' + t.count + ' <span class="dim">(' + esc(t.share) + ')</span></span>' +
-        '<span class="mono dim">' + esc(t.sources) + '</span>' +
-        '<span class="mono ' + t.sevCls + '">' + esc(t.sev) + '</span>' +
-        '<span class="mono">' + t.leaving + '</span>' +
-        '<span class="mono ' + (t.feat > 10 ? 'feat' : 'dim') + '">' + t.feat + '</span>' +
-        '<span class="rdy">ready</span>';
+        '<div class="ditem-top">' +
+          '<span class="ditem-num">' + rNum + '</span>' +
+          '<span class="ditem-nm">' + esc(t.label) + '</span>' +
+          '<span class="ditem-share">' + esc(t.share) + '</span>' +
+        '</div>' +
+        '<div class="ditem-bar"><i class="' + esc(t.sevCls) + '" style="width:' + barW + '%"></i></div>' +
+        '<div class="ditem-meta">' +
+          '<span>' + t.count + ' rev</span>' +
+          (t.sev && t.sev !== '—' ? '<span class="dpill ' + esc(t.sevCls) + '">sev ' + esc(t.sev.split(' ')[0]) + '</span>' : '') +
+          (t.leaving ? '<span>' + t.leaving + ' leaving</span>' : '') +
+          (t.feat > 10 ? '<span class="dpill feat">' + t.feat + ' asks</span>' : '') +
+        '</div>';
       btn.addEventListener('click', function () {
-        var was = btn.classList.contains('open');
-        arr(body.querySelectorAll('.tr.lead')).forEach(function (x) { x.classList.remove('open'); x.setAttribute('aria-expanded', 'false'); });
-        if (was) { rep.hidden = true; return; }
-        btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
-        renderReportPanes(t);
-        rep.hidden = false;
-        body.insertBefore(rep, btn.nextSibling);
-        rep.style.animation = 'none'; void rep.offsetWidth; rep.style.animation = '';
+        arr(body.querySelectorAll('.ditem')).forEach(function (x) { x.classList.remove('open'); x.setAttribute('aria-pressed', 'false'); });
+        btn.classList.add('open'); btn.setAttribute('aria-pressed', 'true');
+        renderReportPanes(t, idx, !!demo.isReal);
       });
       body.appendChild(btn);
-      if (idx === 0) {
-        renderReportPanes(t);
-        rep.hidden = false;
-        body.appendChild(rep);
-      }
+      if (idx === 0) renderReportPanes(t, 0, !!demo.isReal);
     });
   }
 
@@ -1739,7 +1857,7 @@
   });
 
   /* Report tabs */
-  var tabBtns = arr(rep.querySelectorAll('.tabs button'));
+  var tabBtns = arr(rep.querySelectorAll('.dos-tabs button'));
   var panes = arr(rep.querySelectorAll('.pane'));
   tabBtns.forEach(function (t) {
     t.addEventListener('click', function () {
@@ -1856,14 +1974,18 @@
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function fmtDate(d) { if (!d) return ''; var a = d.split('-'); return MON[+a[1] - 1] + ' ' + a[2]; }
   function pmark(k) { var p = P[k]; return '<span class="pm' + (p.full ? ' full' : '') + '" style="--pc:' + p.c + '">' + p.g + '</span>'; }
-  /* hydrate static logo slots on receipts & coverage grid */
-  arr(document.querySelectorAll('.pm[data-logo]')).forEach(function (el) {
-    var p = P[el.getAttribute('data-logo')];
-    if (!p) return;
-    if (p.full) el.classList.add('full');
-    el.style.setProperty('--pc', p.c);
-    el.innerHTML = p.g;
-  });
+  /* hydrate logo slots across receipts, coverage grid & theme dossier */
+  function hydrateLogos(root) {
+    arr((root || document).querySelectorAll('.pm[data-logo]')).forEach(function (el) {
+      var p = P[el.getAttribute('data-logo')];
+      if (!p) return;
+      if (p.full) el.classList.add('full');
+      el.style.setProperty('--pc', p.c);
+      el.innerHTML = p.g;
+    });
+  }
+  window.__tregHydrateLogos = hydrateLogos;
+  hydrateLogos(document);
   function rating(it) {
     var r = it.r, i, h = '';
     if (it.p === 'reddit') return '<span class="up">' + SV.up + (it.s || 0) + '</span>';
