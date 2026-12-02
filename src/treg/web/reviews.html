@@ -535,17 +535,6 @@
   .pm.full { border-color: transparent; background: transparent; }
   .pm.full svg { width: 100%; height: 100%; }
 
-  /* ---------- hero clippings: real reviews pinned around the headline ---------- */
-  .clips { position: absolute; inset: 0; pointer-events: none; display: none; }
-  @media (min-width: 1360px) { .clips { display: block; } }
-  .clips .clip { position: absolute; width: 244px; pointer-events: auto; animation: clipin .8s cubic-bezier(.2,.8,.2,1) both, bob 9s ease-in-out infinite alternate; }
-  .clips .clip .q { font-size: 15px; }
-  .clips .clip footer { margin-top: 10px; padding-top: 8px; }
-  .clips .clip:nth-child(2n) { animation-duration: .8s, 11s; }
-  .clips .clip:nth-child(3n) { animation-duration: .8s, 13s; }
-  @keyframes clipin { from { opacity: 0; transform: translateY(26px) rotate(var(--rot)) scale(.96); } }
-  @keyframes bob { from { transform: translateY(0) rotate(var(--rot)); } to { transform: translateY(-9px) rotate(calc(var(--rot) * .6)); } }
-
   /* ---------- the clipping card ---------- */
   .clip { --rot: 0deg; position: relative; flex: none; width: 318px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px 6px 14px 14px;
     padding: 16px 16px 14px; transform: rotate(var(--rot)); color: var(--ink); text-align: left;
@@ -652,7 +641,6 @@
     .wall-sec { padding-top: 84px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .clips .clip { animation: none; }
     .marquee { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
     .marquee .track { animation: none; }
     .marquee .track .dup { display: none; }
@@ -671,7 +659,6 @@
 </nav>
 
 <header class="hero">
-  <div class="clips" id="heroClips" aria-hidden="true"></div>
   <div class="kick"><img src="logos/jev.png" alt="Jev"><span class="x">×</span><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#F3F2EA"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#0A0A0B"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#0A0A0B"/></svg><span>Jev × treg · Reviews API · 2.5B+ reviews</span></div>
   <h1 id="heroA"><span class="hw" id="heroLead">2.5B+ Reviews</span><br><span class="hw hl">for <span class="vh">Claude Code, Codex, OpenClaw and Hermes</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/people-search/codex.png" alt="Codex" title="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw" title="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes" title="Hermes"></span></span></h1>
   <p class="sub">One API to <strong>2.5B+ public reviews across 16 platforms</strong> — App Store, Google Play, Trustpilot, Google Maps, Amazon, Tripadvisor, Yelp, Walmart, TikTok Shop and more. Your agent pulls them live, strips names, removes duplicates, and sorts every review with <strong>Jev</strong>. <strong>From $0.00014 a call.</strong></p>
@@ -2013,23 +2000,6 @@
       '<footer><span>' + esc(meta.join(' · ')) + (it.lang !== 'en' ? ' <span class="lg">' + esc(it.lang) + '</span>' : '') + '</span>' + link + '</footer>' +
       '</article>';
   }
-  function byId(id) { for (var i = 0; i < WALL.length; i++) if (WALL[i].id === id) return WALL[i]; return null; }
-
-  /* hero clippings — two each side of the headline, desktop only */
-  var hc = document.getElementById('heroClips');
-  if (hc) {
-    var spots = [
-      ['39e88338c896', -4.5, 'left:max(2.4%, calc(50% - 694px));top:86px', 0],
-      ['rd_19slxkmc6hbl0', 3, 'left:max(4.4%, calc(50% - 664px));top:376px', 78],
-      ['951f806509e9', 3.5, 'right:max(2.6%, calc(50% - 694px));top:92px', 104],
-      ['c3529734b860', -3, 'right:max(4.4%, calc(50% - 668px));top:358px', 84]
-    ];
-    hc.innerHTML = spots.map(function (s, i) {
-      var it = byId(s[0]); if (!it) return '';
-      return clip(it, { rot: s[1], pos: ';' + s[2] + ';animation-delay:' + (0.9 + i * 0.18) + 's,' + (0.9 + i * 0.18) + 's', max: s[3] || 118, nolink: true, notitle: true, noflags: true });
-    }).join('');
-  }
-
   /* wall: three rows, platforms interleaved, each row duplicated for a seamless loop */
   var wall = document.getElementById('wall-rows');
   if (!wall) return;
