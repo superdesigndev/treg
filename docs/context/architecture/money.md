@@ -1324,7 +1324,10 @@ stay in catalog YAML. `table_amount_micro` bounds a `times` multiplier by the fi
 
 For a tier-4 endpoint carrying `async`, a successful submission keeps its hold and writes an
 `AsyncTaskRecord` whose `settlement_basis` freezes the price rule with its request, so settlement
-replays from the row alone. BYOK creates neither hold nor row. A caller poll and the worker share
+replays from the row alone. Every basis keeps the request it was priced on (`request_evidence`:
+`queryParams`, `pathParams`, the parsed JSON body), as the caller sent it and within the inbound
+body cap: a table amount and a v2 row's terms whose pricing reads the request already hold it,
+every other basis in `amount.request`, which no settle reads (`call.cost.persisted`). BYOK creates neither hold nor row. A caller poll and the worker share
 `_finish_terminal`: terminal 2xx evidence settles the task once under its row lock; an unexpired
 success or billed failure without required usage only records result ownership; a failure or a
 state past the window releases. Only the winning finalizer archives terminal evidence, on a row

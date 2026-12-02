@@ -158,7 +158,8 @@ def _async_terminal(ep: dict, mk: MarketplaceCall | None, record: dict, status: 
     recorded = record.get("async") or {}
     descriptor = recorded.get("descriptor") or ep.get("async") or {}
     basis = recorded.get("settlement_basis") or (
-        call_cost.persisted(mk.settlement_basis, mk.cost_terms) if mk else None)
+        call_cost.persisted(mk.settlement_basis, mk.cost_terms, request=mk.request_data)
+        if mk else None)
     document = _json(raw)
     outcome = asynctasks_rules.classify_terminal(descriptor, document)
     settled = None

@@ -61,7 +61,7 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
     freezes it. A usage basis can instead freeze the catalog's charge for data returned with the
     submission, which settlement adds to the terminal usage meter."""
     now = utcnow_naive()
-    basis = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms)
+    basis = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=mk.request_data)
     submission = settlement.non_deferred_charge_micro(basis, json.loads(body))
     if submission:
         basis["submission_charge_micro"] = submission

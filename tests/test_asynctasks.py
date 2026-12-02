@@ -429,6 +429,9 @@ async def test_settle_fork_keeps_hold_and_writes_pending_row(
     assert row is not None and hold is not None
     assert (row.task_id, row.poll_url, row.status) == ("prediction-1", None, "pending")
     assert row.settlement_basis["when"] == "terminal"
+    assert row.settlement_basis["amount"]["request"]["body"] == {"input": {
+        "prompt": "A red kite over a beach.", "num_outputs": 1,
+        "aspect_ratio": "1:1", "output_format": "webp"}}
 
 
 @pytest.mark.parametrize("status", [200, 500])
@@ -1612,6 +1615,41 @@ def test_basis_derivation_and_settlement_table_vs_usage():
     basis = settlement.derive_basis(
         path_table, request=request, input_schema=schema, unit_micro=1_000_000, terminal=True)
     assert basis["reserve_micro"] == 20_000
+
+
+def _basis_kind(basis: dict) -> str:
+    kind = basis["amount"]["kind"]
+    return f"v2:{kind}" if "terms" in basis else f"v1:{kind}"
+
+
+def test_every_async_basis_freezes_the_request_it_was_priced_on_and_settles_as_before():
+    from treg.application.call import cost as call_cost
+    from treg.application.replay import engine, fixtures, records
+    from treg.application.call.resolve import QueryValues
+
+    cat = catalog_store.load()
+    kinds: set[str] = set()
+    for ep in cat.by_id.values():
+        if not ep.get("async") or not fixtures.priced(cat, ep):
+            continue
+        sample = fixtures._request(ep)
+        query = QueryValues(tuple((k, v) for k, v in sample["query_items"]))
+        try:
+            mk = engine.platform_call(ep, query, records.decode(sample["body_b64"]),
+                                      set(sample["path_params"]), routed_child=False)
+        except Exception:  # noqa: BLE001 - a row treg's key refuses never becomes a task
+            continue
+        stored = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=mk.request_data)
+        unfrozen = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=None)
+        held = [h["request"] for h in (stored.get("terms") or {}, stored["amount"]) if "request" in h]
+        assert held == [mk.request_data], ep["id"]
+        kinds.add(_basis_kind(stored))
+        terminal = fixtures._parsed(fixtures._example(ep.get("terminal_example_file")))
+        for outcome in ("success", "billed_failure"):
+            assert (call_cost.settle_terminal(json.loads(json.dumps(stored)), outcome, terminal)
+                    == call_cost.settle_terminal(unfrozen, outcome, terminal)), ep["id"]
+    assert {"v1:table", "v1:usage", "v1:observed", "v1:terminal_presence",
+            "v2:observed", "v2:usage"} <= kinds
 
 
 def test_terminal_classification_coerces_status_values_and_treats_none_as_progress():
