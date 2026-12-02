@@ -156,6 +156,20 @@ async def test_a_trunk_zero_written_after_the_country_code_is_read(listed, liste
     assert await _refused(written)
 
 
+@pytest.mark.parametrize("written", [
+    "2025-12-12 34", "2025/12/12 34", "2025-12-12 (34)", "2025-12-12T34", "2025-12-12 34:00",
+])
+async def test_a_number_that_starts_like_a_date_is_refused(listed, written):
+    await listed("+1 202 512 1234")
+    assert await _refused(written)
+
+
+@pytest.mark.parametrize("written", ["2026-12-03", "2026-12-03 10:15:00", "2026-12-03T10:15:00Z"])
+async def test_a_date_alone_is_not_refused(listed, written):
+    await listed("+1 202 612 0310")
+    assert not await _refused(written)
+
+
 @pytest.mark.parametrize("written", ["+١٤١٥٥٥٥٠١٢٣", "４１５５５５０１２３"])
 async def test_a_phone_in_other_digits_is_refused(listed, written):
     await listed("+1 415 555 0123")

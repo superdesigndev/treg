@@ -513,3 +513,10 @@ def test_values_of_one_field_are_never_read_as_one():
     assert not any(k == "phone" for k, _ in got)
     assert ("email", "doe@acme.com") in got and ("email", "jane@acme.com") not in got
     assert ("linkedin", "jane-doe") not in got and ("linkedin", "doe") in got
+
+
+@pytest.mark.parametrize("text", [
+    "2025-12-12 34", "2025/12/12 34", "2025-12-12 (34)", "2025-12-12T34", "2025-12-12 34:00",
+])
+def test_a_date_followed_by_more_digits_is_read_as_a_phone(text):
+    assert ("phone", "2025121234") in identifiers(text)
