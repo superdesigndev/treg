@@ -21,6 +21,7 @@ sources:
   - src/treg/application/call/evidence.py
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
+  - src/treg/application/call/suppression.py
   - src/treg/application/asynctasks.py
   - src/treg/application/call/keyslots.py
   - src/treg/domain/catalog/reported_charge.py
@@ -153,6 +154,10 @@ On the response, `relay()` drops hop-by-hop headers (keeping `Content-Length` on
 any `Set-Cookie` for treg's own cookie names (fixation), and adds `X-Content-Type-Options: nosniff`
 and `Content-Security-Policy: sandbox` so a browser navigating to `/call/...` never runs upstream
 HTML under treg's origin. Every other upstream header, including repeated `Set-Cookie`, is relayed.
+
+A request that names a listed person on a people endpoint is refused 451 before the relay, and
+before any hold, token refresh or archive serve; the relay itself is unchanged
+([suppression](suppression.md)).
 
 ### Mechanics a refactor must keep
 

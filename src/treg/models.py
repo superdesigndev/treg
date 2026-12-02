@@ -297,6 +297,25 @@ class User(SQLModel, table=True):
     lifecycle_email_off_at: NaiveUTC | None = Field(default=None)
 
 
+class PeopleSuppression(SQLModel, table=True):
+    """A person who asked treg never to return their contact details: one identifier per row, kept
+    only as HMAC digests of its normalized forms (`domain.suppression`), never the address itself. A
+    phone has more than one form: `digest` keys its full international number and `extra_digests`
+    the others. Written only by `application.suppression`; the call runtime reads every digest into
+    memory."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    kind: str                                     # email | phone | linkedin
+    digest: str                                   # hex HMAC-SHA256 of the normalized value
+    extra_digests: str = Field(default="")        # a phone's other keys, space-separated digests
+    note: str = Field(default="")                 # why (staff words); never the identifier
+    source: str = Field(default="staff")          # who added it: staff
+    added_by: str = Field(default="")             # the staff member's email
+    request_received_at: NaiveUTC | None = Field(default=None)
+    created_at: NaiveUTC = Field(default_factory=_now)
+    __table_args__ = (UniqueConstraint("kind", "digest", name="uq_peoplesuppression_kind_digest"),)
+
+
 class SignupPromoClaim(SQLModel, table=True):
     """The signup gift, claimed once per inbox (`promotions.promo_inbox`), not per address.
 

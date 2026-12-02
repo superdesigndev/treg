@@ -321,6 +321,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/alembic/versions/0142_lifecycle_email.py` | architecture/lifecycle-email.md |
 | `src/treg/alembic/versions/0143_org_own_key_fallback_disabled.py` | architecture/proxy-model.md |
 | `src/treg/alembic/versions/0144_trialusage.py` | architecture/money.md |
+| `src/treg/alembic/versions/0145_peoplesuppression.py` | architecture/suppression.md |
 | `src/treg/analytics.py` | architecture/data-model.md, architecture/org-endpoint-quota.md |
 | `src/treg/api.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/super-admin.md, interface/api.md, interface/seo.md |
 | `src/treg/application/__init__.py` | architecture/import-boundaries.md |
@@ -357,13 +358,14 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/call/overflow.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, ops/capacity.md |
 | `src/treg/application/call/reserve.py` | architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/application/call/resolve.py` | architecture/agent-payments.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, interface/api.md |
-| `src/treg/application/call/route.py` | architecture/catalog.md, architecture/import-boundaries.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/route-rules.md |
+| `src/treg/application/call/route.py` | architecture/catalog.md, architecture/import-boundaries.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/route-rules.md, architecture/suppression.md |
 | `src/treg/application/call/route_health.py` | architecture/catalog.md |
 | `src/treg/application/call/route_rules.py` | architecture/route-rules.md |
-| `src/treg/application/call/service.py` | architecture/archive.md, architecture/hub.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, interface/api.md |
+| `src/treg/application/call/service.py` | architecture/archive.md, architecture/hub.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, architecture/suppression.md, interface/api.md |
 | `src/treg/application/call/settle.py` | architecture/ads-conversions.md, architecture/archive.md, architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
+| `src/treg/application/call/suppression.py` | architecture/proxy-model.md, architecture/suppression.md |
 | `src/treg/application/call/trial.py` | architecture/money.md |
-| `src/treg/application/call/types.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, interface/api.md |
+| `src/treg/application/call/types.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, architecture/suppression.md, interface/api.md |
 | `src/treg/application/call_events.py` | architecture/call-events.md, architecture/route-rules.md |
 | `src/treg/application/call_usage.py` | architecture/data-model.md |
 | `src/treg/application/call_usage_rollup.py` | architecture/data-model.md |
@@ -385,9 +387,9 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/home.py` | interface/cli.md |
 | `src/treg/application/house_calls.py` | interface/seo.md |
 | `src/treg/application/hub/__init__.py` | architecture/hub.md |
-| `src/treg/application/hub/health.py` | architecture/hub.md |
+| `src/treg/application/hub/health.py` | architecture/hub.md, architecture/suppression.md |
 | `src/treg/application/hub/limits.py` | architecture/hub.md, architecture/proxy-model.md |
-| `src/treg/application/hub/runner.py` | architecture/hub.md, architecture/money.md |
+| `src/treg/application/hub/runner.py` | architecture/hub.md, architecture/money.md, architecture/suppression.md |
 | `src/treg/application/hub/sandbox.py` | architecture/hub.md |
 | `src/treg/application/images.py` | architecture/showcase.md |
 | `src/treg/application/jev_xboost.py` | interface/seo.md |
@@ -416,6 +418,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/shadow.py` | architecture/shadow.md |
 | `src/treg/application/showcase.py` | architecture/showcase.md |
 | `src/treg/application/signup.py` | architecture/ads-conversions.md, architecture/money.md, architecture/multi-tenancy.md, architecture/policy-extensions.md, interface/api.md |
+| `src/treg/application/suppression.py` | architecture/suppression.md |
 | `src/treg/application/table.py` | architecture/table.md |
 | `src/treg/application/tag_spend_rollup.py` | architecture/money.md |
 | `src/treg/application/tasks.py` | architecture/tasks.md |
@@ -549,6 +552,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/domain/provider_resources.py` | architecture/catalog.md, architecture/data-model.md, architecture/multi-tenancy.md |
 | `src/treg/domain/referrals.py` | architecture/data-model.md, architecture/money.md |
 | `src/treg/domain/showcase/__init__.py` | architecture/showcase.md |
+| `src/treg/domain/suppression/__init__.py` | architecture/import-boundaries.md, architecture/suppression.md |
 | `src/treg/domain/table/__init__.py` | architecture/table.md |
 | `src/treg/domain/tools/__init__.py` | architecture/auth-secrets.md |
 | `src/treg/domain/tools/bindings.py` | architecture/auth-secrets.md |
@@ -640,7 +644,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/routers/auth.py` | architecture/ads-conversions.md, architecture/composition.md, architecture/mcp-oauth.md, architecture/multi-tenancy.md, architecture/table.md, interface/api.md, interface/enrich-arena.md, interface/onboarding.md |
 | `src/treg/routers/auth_helpers.py` | interface/api.md, interface/cli.md |
 | `src/treg/routers/billing.py` | architecture/composition.md, architecture/money.md, interface/api.md |
-| `src/treg/routers/call.py` | architecture/agent-payments.md, architecture/composition.md, architecture/feedback.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-flow-control.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/table.md, interface/api.md |
+| `src/treg/routers/call.py` | architecture/agent-payments.md, architecture/composition.md, architecture/feedback.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-flow-control.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/suppression.md, architecture/table.md, interface/api.md |
 | `src/treg/routers/catalog.py` | architecture/agent-payments.md, architecture/catalog.md, architecture/hub.md, interface/api.md |
 | `src/treg/routers/cli_client.py` | interface/cli-binary.md |
 | `src/treg/routers/compare.py` | interface/seo.md |
@@ -660,6 +664,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/routers/resources.py` | architecture/auth-secrets.md, architecture/composition.md, architecture/multi-tenancy.md, interface/api.md |
 | `src/treg/routers/showcase.py` | architecture/showcase.md |
 | `src/treg/routers/signup_cookies.py` | architecture/affiliates.md, interface/api.md |
+| `src/treg/routers/suppression.py` | architecture/suppression.md |
 | `src/treg/routers/table.py` | architecture/org-traffic.md, architecture/table.md |
 | `src/treg/routers/tasks.py` | architecture/tasks.md |
 | `src/treg/routers/view.py` | interface/api.md |
@@ -950,6 +955,9 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_ssrf_pinned_connection.py` | architecture/proxy-model.md |
 | `tests/test_ssrf_public_addresses.py` | architecture/proxy-model.md |
 | `tests/test_stamped_baseline_indexes_migration.py` | architecture/data-model.md |
+| `tests/test_suppression_call.py` | architecture/suppression.md |
+| `tests/test_suppression_domain.py` | architecture/suppression.md |
+| `tests/test_suppression_staff.py` | architecture/suppression.md |
 | `tests/test_table.py` | architecture/table.md |
 | `tests/test_table_oauth.py` | architecture/table.md |
 | `tests/test_tag_billing.py` | architecture/proxy-model.md |
@@ -989,7 +997,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/feedback.md` | `feedback_contract.py`, `mark.go`, `__init__.py`, `reports.py`, `reviews.py`, `marks.py`, `verdicts.py`, `review_codes.py`, `review_judge.py`, `test_review_judge.py`, `body_view.py`, `review_body_pilot.py`, `test_review_body_pilot.py`, `review_body_audit.py`, `review_answers.py`, `test_review_answers.py`, `0128_review_answer_basis.py`, `test_review_answer_basis_migration.py`, `test_review_body_audit.py`, `comparisons.py`, `compare.py`, `compare_judge.py`, `compare_rubric.py`, `hints.py`, `config.py`, `call.py`, `invite.py`, `review_targets.py`, `kv.py`, `feedback.py`, `feedback.py`, `0025_feedback.py`, `0026_callreview.py`, `0030_feedback_handling.py`, `0137_compareattemptday_spent.py`, `0139_callcomparison_jev.py`, `0105_callmark.py`, `0115_callcomparison.py`, `test_feedback_handling_schema.py`, `feedback.md`, `test_feedback.py`, `test_reviews.py`, `test_marks.py`, `test_endpoint_verdicts.py`, `test_hints.py`, `test_kv.py`, `test_kv_pool.py`, `test_compare.py`, `test_compare_judge.py`, `test_compare_spend_migration.py`, `test_callcomparison_jev_migration.py` |
 | `architecture/find.md` | `catalog_find.py`, `find_recall.py`, `find_index.py`, `embed.py`, `bootstrap.py`, `test_find_index.py`, `test_embed.py`, `0055_find_v2_log.py`, `0056_searchlog_verdict.py`, `find_bench.py`, `find_bench.yaml`, `test_find_bench.py`, `test_find_recall.py`, `test_catalog_find.py`, `test_search_queries.py`, `search_queries.yaml`, `find.js`, `FindAnswer.vue`, `SearchPage.vue`, `CatalogSearch.vue`, `catalog_search.py`, `search_experiment.py`, `interleave.py`, `judge.py`, `0041_searchlog.py`, `search_experiment_report.sql`, `search_agent_bench.py`, `test_search_experiment.py`, `test_catalog_search.py`, `test_search_agent_bench.py`, `test_tool_requests.py` |
 | `architecture/hub.md` | `__init__.py`, `manifest.py`, `refs.py`, `graph.py`, `__init__.py`, `runner.py`, `sandbox.py`, `limits.py`, `health.py`, `hub_sandbox.py`, `hub.py`, `catalog.py`, `web.py`, `hub_gate.py`, `service.py`, `__init__.py`, `mcp.py`, `hub.js`, `HubPage.vue`, `HubRunPage.vue`, `cli.py`, `worker.py`, `models.py`, `index.html`, `skill.md`, `llms.txt`, `0044_hub_tools.py`, `0045_hub_runs.py`, `0046_hubtool_check_result.py`, `0047_hubrun_output.py`, `0048_hubtool_data.py`, `0049_hubtool_listed_public_log.py`, `0050_hub_listing.py`, `run.js`, `run.js`, `run.js`, `test_hub.py`, `test_hub_sandbox.py`, `test_hub_run.py` |
-| `architecture/import-boundaries.md` | `pyproject.toml`, `__init__.py`, `ci.yml`, `__init__.py`, `__init__.py`, `access.py`, `authorize.py`, `idempotency.py`, `overflow.py`, `route.py`, `__init__.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `client_identity.py`, `__init__.py`, `__init__.py`, `access.py`, `budgets.py`, `publicdemo.py`, `teams.py`, `usage.py`, `__init__.py`, `__init__.py`, `authorization.py`, `oauth_flow.py`, `refresh.py`, `__init__.py`, `__init__.py`, `__init__.py`, `__init__.py`, `__init__.py`, `injectors.py`, `relay.py`, `__init__.py`, `limiter.py`, `test_call_architecture.py`, `test_import_lightness.py` |
+| `architecture/import-boundaries.md` | `pyproject.toml`, `__init__.py`, `__init__.py`, `ci.yml`, `__init__.py`, `__init__.py`, `access.py`, `authorize.py`, `idempotency.py`, `overflow.py`, `route.py`, `__init__.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `client_identity.py`, `__init__.py`, `__init__.py`, `access.py`, `budgets.py`, `publicdemo.py`, `teams.py`, `usage.py`, `__init__.py`, `__init__.py`, `authorization.py`, `oauth_flow.py`, `refresh.py`, `__init__.py`, `__init__.py`, `__init__.py`, `__init__.py`, `__init__.py`, `injectors.py`, `relay.py`, `__init__.py`, `limiter.py`, `test_call_architecture.py`, `test_import_lightness.py` |
 | `architecture/instagram-oauth.md` | `catalog_ingest.py`, `access.py`, `resolve.py`, `service.py`, `instagram.yaml`, `instagram.extended.yaml`, `cli.py`, `store.py`, `authorization.py`, `oauth_flow.py`, `oauth_exchange.py`, `mcp.py`, `oauth_providers.py`, `call.py`, `connections.js`, `ProviderPage.vue`, `0010_oauth_authorization_method.py`, `test_instagram_oauth_architecture.py` |
 | `architecture/lifecycle-email.md` | `lifecycle_email.py`, `lifecycle_email.py`, `email.py`, `worker.py`, `models.py`, `0142_lifecycle_email.py`, `test_lifecycle_email.py` |
 | `architecture/local-proxy.md` | `localproxy.py`, `server.js` |
@@ -1002,12 +1010,13 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/org-flow-control.md` | `org_flow_control.py`, `org_concurrency.py`, `structured_logging.py`, `kv.py`, `config.py`, `call.py`, `mcp.py`, `test_org_flow_control.py`, `test_org_flow_control_reader.py`, `test_org_flow_control_redis.py`, `test_org_rate_limit_redis.py`, `test_org_concurrency.py`, `test_org_concurrency_redis.py`, `test_org_flow_control_default.py`, `generate.ts` |
 | `architecture/org-traffic.md` | `org_traffic.py`, `structured_logging.py`, `bootstrap.py`, `call.py`, `table.py`, `mcp.py`, `types.py`, `service.py`, `test_org_traffic.py`, `test_org_concurrency.py` |
 | `architecture/policy-extensions.md` | `policy.py`, `bootstrap.py`, `signup.py`, `admission.py`, `promotions.py`, `test_policy.py` |
-| `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `publicdemo.py`, `usage.py`, `call.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
+| `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `suppression.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `publicdemo.py`, `usage.py`, `call.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
 | `architecture/replay.md` | `__init__.py`, `__main__.py`, `records.py`, `engine.py`, `fixtures.py`, `differ.py`, `test_replay.py`, `catalog_dump.py`, `test_catalog_dump.py` |
 | `architecture/route-rules.md` | `rules.py`, `route_rules.py`, `route.py`, `call_events.py`, `segments.py`, `service.py`, `types.py`, `relay.py`, `kv.py`, `config.py`, `models.py`, `0096_route_rule_version.py`, `test_route_rules.py` |
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
+| `architecture/suppression.md` | `__init__.py`, `suppression.py`, `suppression.py`, `suppression.py`, `0145_peoplesuppression.py`, `service.py`, `route.py`, `types.py`, `runner.py`, `health.py`, `call.py`, `test_suppression_domain.py`, `test_suppression_staff.py`, `test_suppression_call.py` |
 | `architecture/table.md` | `__init__.py`, `table.py`, `table.py`, `call.py`, `call_surface.py`, `config.py`, `mcp_oauth.py`, `auth.py`, `auth.py`, `test_table.py`, `test_table_oauth.py` |
 | `architecture/tasks.md` | `tasks.py`, `tasks.py`, `asynctasks.py`, `0098_call_task.py`, `await.go`, `test_tasks.py`, `test_await_parity.py` |
 | `architecture/workbench-storage.md` | `models.py`, `0077_workbench_table_metadata.py`, `teams.py`, `test_workbench_table_schema.py`, `workbench_store.py`, `test_workbench_store.py`, `test_workbench_store_lifecycle.py` |

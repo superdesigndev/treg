@@ -138,7 +138,8 @@ from .resolve import (QueryValues, _anonymous_offer, _anonymous_refusal, _body_r
                       _marketplace_secret, _parameter_refused, _query_refusal, param_check_refuses,
                       would_refuse)
 from .settle import close_deferred
-from .types import CallContext, CallFailure, GatewayFailed, ResolutionFailed, UpstreamResponse
+from .types import (SUPPRESSION_REFUSALS, CallContext, CallFailure, GatewayFailed, ResolutionFailed,
+                    UpstreamResponse)
 
 log = logging.getLogger("treg.route")
 _endpoint_observation_reader: endpoint_stats.EndpointObservationReader | None = None
@@ -267,7 +268,7 @@ _CANDIDATE_LOCAL_FAILURES = frozenset({"tool_access_denied", "policy_denied", "c
 _QUOTA_REFUSALS = frozenset({"org_endpoint_quota_exceeded"})
 _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "free_credit_excludes_video",
                               "tag_spend_cap_reached", "platform_daily_cap_reached",
-                              "member_spend_cap_reached", "daily_cap_reached"})
+                              "member_spend_cap_reached", "daily_cap_reached"}) | SUPPRESSION_REFUSALS
 # treg's own transient refusals for the whole team (or tag), answered before any hold: every
 # candidate on treg's key meets the same busy money queue or the same unreadable spend ceiling.
 _TEAM_BUSY = frozenset({"money_admission_timeout", "money_statement_timeout", "team_backpressure",
@@ -2264,7 +2265,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
 _CHECK_REASONS = {"route_max_cost": "over_cost_limit", "route_no_candidate": "no_checker",
                   **{k: "spend_limit" for k in _GLOBAL_REFUSALS},
                   **{k: "not_allowed" for k in _CANDIDATE_LOCAL_FAILURES},
-                  "org_endpoint_quota_exceeded": "quota_exceeded", "admission_denied": "not_allowed"}
+                  "org_endpoint_quota_exceeded": "quota_exceeded", "admission_denied": "not_allowed",
+                  **{k: "checker_failed" for k in SUPPRESSION_REFUSALS}, "opted_out": "not_allowed"}
 
 
 def _unchecked(reason: str) -> dict:

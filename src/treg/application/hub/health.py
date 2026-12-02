@@ -1,7 +1,8 @@
 """Health of a hub tool, and the scheduled check.
 
 Health is DERIVED, never stored: a version is `failing` when its last three runs (callers' runs
-and scheduled checks alike) all failed, else `ok`; `unknown` before any run. Nothing to keep in
+and scheduled checks alike) all failed, else `ok`; `unknown` before any run. A run stopped because
+a step named someone on the opt-out list is not the tool's failure and is passed over. Nothing to keep in
 sync, nothing to migrate. A failing tool stays callable; the public page and `catalog_get` say
 the state, and the maker's next passing run or check clears it.
 
@@ -18,12 +19,24 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import HubRun, HubTool, Membership, Org, User
+from ..call.types import SUPPRESSION_REFUSALS
 
 FAILS_IN_A_ROW = 3
+
+
+def counts_as_run():
+    """A SQL filter, true for every run that counts. A run stopped because a step named someone on
+    the opt-out list is not the tool's failure, so health, the run log, reliability and sales leave
+    it out."""
+    stopped = and_(HubRun.status == "stopped",
+                   HubRun.error["error"].as_string().in_(sorted(SUPPRESSION_REFUSALS)))
+    return case((stopped, 0), else_=1) == 1
+
+
 CHECK_EMAIL = "hub-check"
 
 
@@ -38,7 +51,7 @@ class Health:
 async def health_of(db: AsyncSession, tool_id: str, version: int, check_result: dict | None) -> Health:
     rows = (await db.execute(
         select(HubRun.status, HubRun.started_at)
-        .where(HubRun.tool_id == tool_id, HubRun.version == version)
+        .where(HubRun.tool_id == tool_id, HubRun.version == version, counts_as_run())
         .order_by(HubRun.started_at.desc()).limit(FAILS_IN_A_ROW))).all()
     if not rows:
         return Health("unknown", 0, None, check_result)

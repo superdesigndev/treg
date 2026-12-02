@@ -54,6 +54,7 @@ server = [
     "numpy>=2.1",  # find's card vectors: one matrix product per query (application/find_index.py)
     "pillow>=11",  # re-draws uploaded pictures before they are stored (src/treg/infra/imaging.py)
     "pympp[cdp,tempo]>=0.25,<0.26",  # agent payments: MPP and x402, the Coinbase facilitator's key (src/treg/infra/agent_payments/) — server-side only
+    "phonenumbers>=9.0.44",  # keys a phone staff add to the people opt-out list (application/suppression.py)
 ]
 # The LOCAL PROXY (`treg shell` catching the agent's own outgoing calls). It needs to generate a
 # certificate authority on the machine, and `cryptography` is a compiled package — putting it in the
@@ -147,6 +148,7 @@ source_modules = [
 ]
 forbidden_modules = [
     "obstore",
+    "phonenumbers",
     "PIL",
     "aiosqlite",
     "alembic",
@@ -385,6 +387,14 @@ name = "Images domain is a pure stdlib leaf: picture rules, names and limits; de
 type = "forbidden"
 source_modules = ["treg.domain.images"]
 forbidden_modules = ["treg.api", "treg.routers", "treg.application", "treg.bootstrap", "treg.audit", "treg.models", "treg.infra", "treg.config", "treg.domain.identity", "treg.domain.governance", "treg.domain.connections", "treg.domain.tools", "treg.domain.catalog", "treg.domain.capacity", "treg.domain.money", "treg.domain.asynctasks", "treg.domain.hub", "fastapi", "starlette", "sqlmodel", "sqlalchemy", "pydantic", "pydantic_settings", "yaml", "httpx", "PIL", "obstore"]
+allow_indirect_imports = true
+as_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Suppression domain is a pure stdlib leaf: identifiers in, normalized forms and digests out"
+type = "forbidden"
+source_modules = ["treg.domain.suppression"]
+forbidden_modules = ["treg.api", "treg.routers", "treg.application", "treg.bootstrap", "treg.audit", "treg.models", "treg.infra", "treg.config", "treg.domain.identity", "treg.domain.governance", "treg.domain.connections", "treg.domain.tools", "treg.domain.catalog", "treg.domain.capacity", "treg.domain.money", "treg.domain.asynctasks", "treg.domain.hub", "fastapi", "starlette", "sqlmodel", "sqlalchemy", "pydantic", "pydantic_settings", "yaml", "httpx", "phonenumbers"]
 allow_indirect_imports = true
 as_packages = true
 

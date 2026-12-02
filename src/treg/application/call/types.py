@@ -111,7 +111,14 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "org_concurrency_limit": ("caller", "treg_policy"),
     "org_rate_limit": ("caller", "treg_policy"),
     "org_traffic_paused": ("caller", "treg_policy"),
+    "opted_out": ("caller", "treg_policy"),
+    "suppression_unavailable": ("treg", "treg_capacity"),
+    "suppression_body_too_large": ("caller", "caller_input"),
+    "suppression_body_compressed": ("caller", "caller_input"),
 }
+
+SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable",
+                                  "suppression_body_too_large", "suppression_body_compressed"})
 
 
 class CallFailure(Exception):

@@ -284,6 +284,12 @@ class Settings(BaseSettings):
                 raise ValueError("enabled org flow control requires a valid Redis kv_url")
         return self
 
+    # A changed suppression_key stops every stored digest matching (docs/context/architecture/suppression.md).
+    suppression_enabled: bool = False
+    suppression_key: str = ""
+    suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
+
     # Published route rules (docs/context/architecture/route-rules.md); off keeps the YAML order.
     route_rules_enabled: bool = False
     route_rules_refresh_s: float = Field(default=30.0, ge=1, le=300)

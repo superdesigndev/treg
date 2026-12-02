@@ -1,0 +1,268 @@
+"""Staff routes for the people opt-out list: superadmin only, values never echoed, and an add
+reaches the call path."""
+from __future__ import annotations
+
+import pytest
+
+from treg.application import suppression as listing
+from treg.application.call import suppression as call_suppression
+from treg.application.call.types import CallFailure
+from treg.config import get_settings
+from treg.domain import suppression as rules
+
+ADMIN = "staff-token-for-tests"
+KEY = "test-suppression-key"
+
+
+@pytest.fixture
+def staff(monkeypatch):
+    monkeypatch.setenv("TREG_ADMIN_TOKEN", ADMIN)
+    monkeypatch.setenv("TREG_SUPPRESSION_ENABLED", "true")
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", KEY)
+    get_settings.cache_clear()
+    yield {"X-Treg-Token": ADMIN}
+    get_settings.cache_clear()
+
+
+async def test_add_check_list_remove(clients, staff):
+    add = await clients.post("/admin/suppression", headers=staff, json={
+        "kind": "email", "value": "Jane.Doe+news@Acme.com", "note": "email request",
+        "request_received_at": "2026-11-27T09:00:00Z", "actor": "shirley@superdesign.dev"})
+    assert add.status_code == 200, add.text
+    entry = add.json()
+    assert entry["created"] is True and entry["ref"].startswith("SUP-")
+    assert entry["added_by"] == "admin:shirley@superdesign.dev"
+    assert entry["request_received_at"] == "2026-11-27T09:00:00"
+    assert "acme" not in add.text.lower()
+
+    again = await clients.post("/admin/suppression", headers=staff,
+                               json={"kind": "email", "value": "jane.doe@acme.com"})
+    assert again.json()["created"] is False and again.json()["id"] == entry["id"]
+
+    hit = await clients.post("/admin/suppression/check", headers=staff,
+                             json={"kind": "email", "value": "JANE.DOE@acme.com"})
+    assert hit.json()["blocked"] is True and hit.json()["entry"]["ref"] == entry["ref"]
+    miss = await clients.post("/admin/suppression/check", headers=staff,
+                              json={"kind": "email", "value": "john@acme.com"})
+    assert miss.json() == {"blocked": False}
+
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()["items"]
+    assert [i["ref"] for i in listed] == [entry["ref"]]
+    assert "acme" not in str(listed).lower()
+
+    gone = await clients.delete(f"/admin/suppression/{entry['id']}", headers=staff)
+    assert gone.json()["removed"] is True
+    assert (await clients.post("/admin/suppression/check", headers=staff,
+                               json={"kind": "email", "value": "jane.doe@acme.com"})).json() == {"blocked": False}
+
+
+@pytest.mark.parametrize("body, status", [
+    ({"kind": "name", "value": "Jane"}, 422),
+    ({"kind": "phone", "value": "123"}, 422),
+    ({"kind": "email", "value": "jane@acme.com", "note": "asked by jane@acme.com"}, 422),
+])
+async def test_bad_adds_are_refused(clients, staff, body, status):
+    r = await clients.post("/admin/suppression", headers=staff, json=body)
+    assert r.status_code == status, r.text
+
+
+@pytest.mark.parametrize("note", ["asked by jane@acme.com", "see linkedin.com/in/jane-doe"])
+async def test_a_note_naming_someone_says_which_identifiers(clients, staff, note):
+    r = await clients.post("/admin/suppression", headers=staff,
+                           json={"kind": "email", "value": "jane@acme.com", "note": note})
+    assert r.status_code == 422, r.text
+    assert "email, phone or LinkedIn profile" in r.json()["detail"]
+
+
+async def test_without_a_key_nothing_is_added(clients, staff, monkeypatch):
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "")
+    get_settings.cache_clear()
+    r = await clients.post("/admin/suppression", headers=staff,
+                           json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 503
+
+
+async def test_members_cannot_reach_the_list(clients, staff):
+    r = await clients.post("/admin/suppression", json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code in (401, 403)
+    r = await clients.get("/admin/suppression")
+    assert r.status_code in (401, 403)
+
+
+PEOPLE = {"id": "x.find", "people_data": True}
+
+# One international and one local spelling per country.
+PAIRS = [
+    ("+1 415 555 0123", "(415) 555-0123"),
+    ("+44 20 7946 0958", "020 7946 0958"),
+    ("+49 30 12345678", "030 12345678"),
+    ("+91 98765 43210", "098765 43210"),
+    ("+33 6 12 34 56 78", "06 12 34 56 78"),
+    ("+34 612 34 56 78", "612 34 56 78"),
+    ("+31 6 12345678", "06 12345678"),
+    ("+61 412 345 678", "0412 345 678"),
+    ("+971 50 123 4567", "050 123 4567"),
+    ("+65 6123 4567", "6123 4567"),
+    ("+39 06 1234 5678", "06 1234 5678"),
+    ("+7 912 345 67 89", "8 912 345 67 89"),
+]
+
+
+async def _refused(text: str) -> bool:
+    try:
+        await call_suppression.check_request(PEOPLE, [("phone", text)], "", b"", "")
+    except CallFailure as exc:
+        assert exc.status_code == 451
+        return True
+    return False
+
+
+@pytest.fixture
+async def listed(clients, staff):
+    async def add(value: str) -> dict:
+        r = await clients.post("/admin/suppression", headers=staff, json={"kind": "phone", "value": value})
+        assert r.status_code == 200, r.text
+        call_suppression.reset()
+        await call_suppression.warm()
+        return r.json()
+    yield add
+    call_suppression.reset()
+
+
+@pytest.mark.parametrize("international, local", PAIRS)
+async def test_a_phone_added_by_staff_is_refused_in_both_spellings(listed, international, local):
+    await listed(international)
+    assert await _refused(local)
+    assert await _refused(international)
+    assert not await _refused("+1 212 555 0199")
+
+
+@pytest.mark.parametrize("written", [
+    "0033 6 12 34 56 78", "011 33 6 12 34 56 78", "+33 (0)6 12 34 56 78", "+33 6 12 34 56 78 12",
+    "06 12 34 56 78 12",
+])
+async def test_international_prefixes_a_bracketed_zero_and_an_extension_are_read(listed, written):
+    await listed("+33 6 12 34 56 78")
+    assert await _refused(written)
+
+
+@pytest.mark.parametrize("listed_as, written", [
+    ("+33 6 12 34 56 78", "+33 06 12 34 56 78"),
+    ("+44 7911 123456", "+44 07911 123456"),
+    ("+49 151 23456789", "+49 0151 23456789"),
+])
+async def test_a_trunk_zero_written_after_the_country_code_is_read(listed, listed_as, written):
+    await listed(listed_as)
+    assert await _refused(written)
+
+
+@pytest.mark.parametrize("written", [
+    "2025-12-12 34", "2025/12/12 34", "2025-12-12 (34)", "2025-12-12T34", "2025-12-12 34:00",
+])
+async def test_a_number_that_starts_like_a_date_is_refused(listed, written):
+    await listed("+1 202 512 1234")
+    assert await _refused(written)
+
+
+@pytest.mark.parametrize("written", ["2026-12-03", "2026-12-03 10:15:00", "2026-12-03T10:15:00Z"])
+async def test_a_date_alone_is_not_refused(listed, written):
+    await listed("+1 202 612 0310")
+    assert not await _refused(written)
+
+
+@pytest.mark.parametrize("written", ["+١٤١٥٥٥٥٠١٢٣", "４１５５５５０１２３"])
+async def test_a_phone_in_other_digits_is_refused(listed, written):
+    await listed("+1 415 555 0123")
+    assert await _refused(written)
+
+
+async def test_an_add_written_with_00_is_the_same_entry(listed):
+    first = await listed("+33 6 12 34 56 78")
+    again = await listed("0033 612345678")
+    assert again["created"] is False and again["id"] == first["id"]
+
+
+async def test_removing_a_phone_removes_every_key(clients, staff, listed):
+    entry = await listed("+33 6 12 34 56 78")
+    assert await _refused("06 12 34 56 78")
+    await clients.delete(f"/admin/suppression/{entry['id']}", headers=staff)
+    call_suppression.reset()
+    await call_suppression.warm()
+    for written in ("06 12 34 56 78", "+33 6 12 34 56 78", "612345678"):
+        assert not await _refused(written)
+
+
+async def test_staff_check_reads_a_phone_as_it_is_added(clients, staff, listed):
+    await listed("+33 6 12 34 56 78")
+    hit = await clients.post("/admin/suppression/check", headers=staff,
+                             json={"kind": "phone", "value": "0033 6 12 34 56 78"})
+    assert hit.json()["blocked"] is True
+
+
+@pytest.mark.parametrize("value, says", [
+    ("06 12 34 56 78", "country code"),
+    ("+33 abc", "not a phone number"),
+    ("+", "not a phone number"),
+    ("+33 6 12", "not a possible"),
+    ("+1 415 555 0123 4567 89", "not a possible"),
+    ("+290 2 1234", "shorter than 7"),
+    ("+683 4002", "shorter than 7"),
+])
+async def test_a_phone_the_check_could_not_match_is_refused(clients, staff, value, says):
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "phone", "value": value})
+    assert r.status_code == 422, r.text
+    assert says in r.json()["detail"]
+
+
+# The exact keys a listed phone is stored under, before the digest. Changing one stops every stored
+# entry from matching that spelling.
+@pytest.mark.parametrize("raw, want", [
+    ("+1 415 555 0123", ("14155550123", "4155550123")),
+    ("+44 20 7946 0958", ("442079460958", "2079460958", "02079460958")),
+    ("+49 30 12345678", ("493012345678", "3012345678", "03012345678")),
+    ("+91 98765 43210", ("919876543210", "9876543210", "09876543210")),
+    ("+33 6 12 34 56 78", ("33612345678", "612345678", "0612345678")),
+    ("0033 6 12 34 56 78", ("33612345678", "612345678", "0612345678")),
+    ("+33 (0)6 12 34 56 78", ("33612345678", "612345678", "0612345678")),
+    ("+34 612 34 56 78", ("34612345678", "612345678")),
+    ("+31 6 12345678", ("31612345678", "612345678", "0612345678")),
+    ("+61 412 345 678", ("61412345678", "412345678", "0412345678")),
+    ("+971 50 123 4567", ("971501234567", "501234567", "0501234567")),
+    ("+65 6123 4567", ("6561234567", "61234567")),
+    ("+39 06 1234 5678", ("390612345678", "0612345678")),
+    ("+7 912 345 67 89", ("79123456789", "9123456789", "89123456789")),
+    ("+1 415 555 0123 ext. 12", ("14155550123", "4155550123")),
+])
+def test_phone_keys_are_pinned(raw, want):
+    assert listing.phone_keys(raw) == want
+
+
+@pytest.mark.parametrize("raw", ["415 555 0123", "06 12 34 56 78", "+33 6 12", "+", "+33 abc", "+683 4002"])
+def test_a_phone_the_check_could_not_match_has_no_keys(raw):
+    with pytest.raises(listing.SuppressionError):
+        listing.phone_keys(raw)
+
+
+@pytest.mark.parametrize("raw, want", [
+    ("+١ ٤١٥ ٥٥٥ ٠١٢٣", ("14155550123", "4155550123")),
+    ("００３３ ６ １２ ３４ ５６ ７８", ("33612345678", "612345678", "0612345678")),
+])
+def test_a_phone_in_other_digits_has_ascii_keys(raw, want):
+    assert listing.phone_keys(raw) == want
+
+
+async def test_a_local_only_number_is_refused(clients, staff):
+    with pytest.raises(listing.SuppressionError, match="area code"):
+        listing.phone_keys("+1 555 0123")
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "phone", "value": "+1 555 0123"})
+    assert r.status_code == 422, r.text
+    assert "area code" in r.json()["detail"]
+
+
+def test_a_phone_is_keyed_by_phone_keys_only():
+    assert listing.keys("phone", "+65 6123 4567") == ("6561234567", "61234567")
+    assert listing.keys("email", "Jane@Acme.com") == ("jane@acme.com",)
+    with pytest.raises(listing.SuppressionError):
+        listing.keys("email", "nope")
+    with pytest.raises(ValueError):
+        rules.normalize("phone", "+65 6123 4567")
