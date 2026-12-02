@@ -99,19 +99,21 @@ template names that way (`/collect/{identifier}`). Off a checked row, only a `li
 A phone is read with no library, from runs of digits and the separators people write between
 them. Digits of any script (Arabic-Indic `٤١٥`, fullwidth `４１５`) are read as ASCII digits first. An
 ISO date or timestamp (`2026-12-03`, `2026/12/03`, `2026-12-03T10:15:00.123+02:00`, a space in
-place of the `T`) is not read as a phone. A run of 7 to 15 digits (18 after a leading `00` or
+place of the `T`; hours 00-23, minutes and seconds 00-59) is not read as a phone when no more digits
+follow it in the same run; `2025-12-12 34` and `2025-12-12T34` are read as a phone. A run of 7 to 15 digits (18 after a leading `00` or
 `011`) is read as one number in several forms: all its digits as written, without a leading `00`
 or `011`, without a leading `0`, without a `(0)` written after the country code (`+33 (0)6 ...`),
 without its last space-separated group, which may be an extension with no marker
 (`415 555 0123 12`), and, after a `+`, `00` or `011`, without a trunk `0` written after the country
 code with no brackets (`+33 06 ...`). The scan does not know how long the country code is, so it
-drops a `0` found at the first, second or third digit after the prefix. So the international spelling meets the first key, a local spelling
+drops a `0` found at the second, third or fourth digit after the prefix. So the international spelling meets the first key, a local spelling
 with its trunk prefix the third, and one without it, or a phone sent in its own field beside a
 `country_code` field, the second. A run with more digits than one number is read in pieces, as
 written: each space-separated group alone and joined with up to three neighbours. A run holding a
 `/` is read whole and each side of every `/` alone (`0612345678/0698765432`, `415/555-0123`).
-Distinct values under one field are read together in one pass (joined by a separator that ends
-every pattern), so a body of many short values costs one scan, not one per value; each distinct
+The distinct values of the query and path, or of the body, are read together in one pass (joined
+by a separator that ends every pattern; values read as bare LinkedIn slugs in a second pass), so a
+body of many short values costs one scan, not one per value; each distinct
 identifier found is digested once. Only an exact digest match refuses. A whole-number JSON float is read as an integer. A request larger than
 `INLINE_SCAN_MAX` (64 KiB) is scanned in a thread, and the call commits its session first so it
 holds no database connection while the scan runs.
@@ -154,12 +156,17 @@ other run.
   Japan) are not, so a number written after one is not matched.
 - The old Mexican mobile forms (`+52 1 ...`, `01`, `044`) and Argentine ones (`15`, the `9` after
   `+54`) are not matched to the number listed without them.
-- A long row of numbers split only by spaces can lose a number: a run is at most 41 characters,
-  so a number cut by the end of a run is read only in pieces.
+- A long row of numbers split only by spaces can lose a number: a run is about 40 characters at most,
+  so a number cut by the end of a run is read only in part.
 - A field with `linkedin` in its name is split on whitespace as a list of slugs, so each word of
   free text in it is read as a handle and refuses when it equals a listed slug.
 - A numeric value of 7 to 15 digits is read as a phone. It refuses only if it equals a listed
   number.
+- A number written exactly as an ISO date or timestamp (`2026-12-03`, `2026-12-03 10:15:00`) is not
+  read as a phone, even when its digits equal a listed number.
+- The slowest bodies at the 8 MiB limit (millions of distinct phone forms or tagged form emails) take
+  about 2 to 5 s of CPU on a laptop for the scan and digests, more on a slower machine; the timing
+  tests allow 8 s.
 - A team's own tool called by name (`<tool>/<path>`) with an `Idempotency-Key` has its whole body
   read for the label before the check knows its row, so an over-limit body is read in full and then
   refused 413. A same-named own tool shadowing a people catalog id gets that row's size rule on the
