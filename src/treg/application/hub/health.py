@@ -26,20 +26,17 @@ from ...models import HubRun, HubTool, Membership, Org, User
 from ..call.types import SUPPRESSION_REFUSALS
 
 FAILS_IN_A_ROW = 3
-_RECENT_RUNS = 50  # runs read to find the last three that count
-
-
-def opt_out_stop(status: str, error: Any) -> bool:
-    """A run stopped because a step named someone on the opt-out list: not the tool's failure,
-    so health, the run log, reliability and sales leave it out."""
-    return status == "stopped" and isinstance(error, dict) and error.get("error") in SUPPRESSION_REFUSALS
 
 
 def counts_as_run():
-    """`opt_out_stop` as a SQL filter: true for every run that counts."""
+    """A SQL filter, true for every run that counts. A run stopped because a step named someone on
+    the opt-out list is not the tool's failure, so health, the run log, reliability and sales leave
+    it out."""
     stopped = and_(HubRun.status == "stopped",
                    HubRun.error["error"].as_string().in_(sorted(SUPPRESSION_REFUSALS)))
     return case((stopped, 0), else_=1) == 1
+
+
 CHECK_EMAIL = "hub-check"
 
 
@@ -53,17 +50,15 @@ class Health:
 
 async def health_of(db: AsyncSession, tool_id: str, version: int, check_result: dict | None) -> Health:
     rows = (await db.execute(
-        select(HubRun.status, HubRun.started_at, HubRun.error)
+        select(HubRun.status, HubRun.started_at)
         .where(HubRun.tool_id == tool_id, HubRun.version == version, counts_as_run())
-        .order_by(HubRun.started_at.desc()).limit(_RECENT_RUNS))).all()
+        .order_by(HubRun.started_at.desc()).limit(FAILS_IN_A_ROW))).all()
     if not rows:
         return Health("unknown", 0, None, check_result)
     fails = 0
-    for status, _, error in rows:
-        if status == "ok" or fails >= FAILS_IN_A_ROW:
+    for status, _ in rows:
+        if status == "ok":
             break
-        if opt_out_stop(status, error):
-            continue
         fails += 1
     state = "failing" if fails >= FAILS_IN_A_ROW else "ok"
     return Health(state, fails, rows[0][1].isoformat() if rows[0][1] else None, check_result)

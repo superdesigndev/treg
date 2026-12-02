@@ -62,8 +62,6 @@ _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-enc
 _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "tag_spend_cap_reached",
                               "platform_daily_cap_reached", "member_spend_cap_reached",
                               "daily_cap_reached"})
-# A steps recipe also stops, as the step's own refusal, when a step names someone on the opt-out
-# list: the same person is refused on every step, and the run is not the maker's failure.
 _STEPS_STOP = _GLOBAL_REFUSALS | SUPPRESSION_REFUSALS
 
 
@@ -364,13 +362,12 @@ async def run_hub_tool(
         if stop is not None:
             await _close_price(tool, run_id, price_held, payer_org_id=parent.input.caller.org_id,
                                reserved_at=price_reserved_at, success=False, reason=stop.kind)
-            if stop.kind in SUPPRESSION_REFUSALS:   # any step's error may echo the person refused
+            if stop.kind in SUPPRESSION_REFUSALS:
                 trace = [{k: v for k, v in e.items() if k != "error"} for e in trace]
             detail = {**stop.detail, "run_id": run_id, "recipe": f"{tool.tool_id}@{tool.version}",
                       "charged_micro": spent, "price_micro": 0, "trace": trace}
             await _record(tool, parent, run_id, "failed" if stop.kind == "hub_step_failed" else "stopped",
                           counted, spent, ms_total,
-                          # the person refused is not kept, and the maker's team reads this row too
                           {} if stop.kind in SUPPRESSION_REFUSALS else masked(manifest["inputs"], inputs),
                           trace, error=detail)
             _audit_parent(parent, tool, stop.status, spent, audit_client)

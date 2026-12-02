@@ -306,7 +306,7 @@ class PeopleSuppression(SQLModel, table=True):
     kind: str                                     # email | phone | linkedin
     digest: str                                   # hex HMAC-SHA256 of the normalized value
     note: str = Field(default="")                 # why (staff words); never the identifier
-    source: str = Field(default="staff")          # staff | public
+    source: str = Field(default="staff")          # who added it: staff
     added_by: str = Field(default="")             # the staff member's email
     request_received_at: NaiveUTC | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
