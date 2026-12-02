@@ -17,7 +17,7 @@ from treg.application.call.types import CallFailure
 from treg.config import get_settings
 from treg.domain import suppression as rules
 from treg.infra.db import session_maker
-from treg.models import CallRecord, Hold, LedgerEntry, PeopleSuppression
+from treg.models import CallRecord, Hold, HubTool, LedgerEntry, PeopleSuppression
 
 from test_marketplace_call import _balance, _dropleads_response, platform_on  # noqa: F401
 from test_route_verify import _relay, verifiers_on  # noqa: F401
@@ -407,7 +407,8 @@ async def test_switch_off_changes_nothing(clients, monkeypatch, forager, events)
     assert events and all("optout_seen" not in p for p in events)
 
 
-async def test_hub_catalog_step_naming_listed_person_is_refused(clients, monkeypatch, verifiers_on, suppression_on):
+async def _hub_verify_tool(clients, monkeypatch) -> str:
+    """A live steps recipe whose one step is a people lookup (`hunter.people.email.verify`)."""
     from sqlalchemy import update
 
     from treg.models import HubTool
@@ -427,6 +428,11 @@ async def test_hub_catalog_step_naming_listed_person_is_refused(clients, monkeyp
     async with session_maker() as s:
         await s.execute(update(HubTool).where(HubTool.tool_id == tool_id).values(status="live"))
         await s.commit()
+    return tool_id
+
+
+async def test_hub_catalog_step_naming_listed_person_is_refused(clients, monkeypatch, verifiers_on, suppression_on):
+    tool_id = await _hub_verify_tool(clients, monkeypatch)
     await _block("email", EMAIL)
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay({"hunter-verify": [(200, {"data": {}})]}, seen))
@@ -688,3 +694,24 @@ def test_one_size_rule_decides_the_threaded_scan():
     assert call_suppression.scans_off_loop(small, "", b"") is False
     assert call_suppression.scans_off_loop([("q", "x" * (call_suppression.INLINE_SCAN_MAX + 1))], "", b"") is True
     assert call_suppression.scans_off_loop([], "p" * (call_suppression.INLINE_SCAN_MAX + 1), b"") is True
+
+
+async def test_opt_out_stops_do_not_count_as_failed_runs(clients, monkeypatch, verifiers_on, suppression_on):
+    from conftest import funded_user
+    from treg.routers import web as web_routes
+    tool_id = await _hub_verify_tool(clients, monkeypatch)
+    await _block("email", EMAIL)
+    other = {"X-Treg-Token": (await funded_user(clients, "buyer@example.com"))["token"]}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"hunter-verify": [(200, {"data": {"status": "valid"}})]}, seen))
+    assert (await clients.post(f"/call/{tool_id}", json={"email": "someone.else@acme.com"}, headers=other)).status_code == 200
+    for _ in range(3):
+        assert (await clients.post(f"/call/{tool_id}", json={"email": EMAIL}, headers=other)).status_code == 451
+    async with session_maker() as s:
+        row = (await s.execute(select(HubTool).where(HubTool.tool_id == tool_id))).scalars().first()
+        rel = await web_routes._hub_reliability(s, row.tool_id, row.org_id)
+        log = await web_routes._hub_recent_runs(s, row.tool_id, row.org_id)
+    assert rel["runs"] == 1 and rel["ok_pct"] == 100
+    assert log["total"] == 1 and log["failed"] == 0 and all(r["ok"] for r in log["runs"])
+    sales = (await clients.get(f"/hub/tools/{tool_id}/earnings")).json()
+    assert sales["runs"] == 1 and all(d["failed"] == 0 for d in sales["by_day"])

@@ -331,6 +331,7 @@ async def hub_tool_earnings(
     _require_hub(caller)
     from datetime import timedelta
     from sqlalchemy import func
+    from ..application.hub import health as hub_health
     from ..models import HubRun
     from ..timeutil import utcnow_naive
     base, _ = hub_app.split_id(tool_id)
@@ -350,7 +351,7 @@ async def hub_tool_earnings(
         # would inflate the run count of a view that answers "what did this tool sell".
         .where(HubRun.tool_id == base, HubRun.maker_org_id == caller.org_id,
                HubRun.caller_org_id != caller.org_id,
-               HubRun.started_at >= since, HubRun.version > 0)
+               HubRun.started_at >= since, HubRun.version > 0, hub_health.counts_as_run())
         .group_by(day).order_by(day.desc()))).all()
     # avg_price_micro: what one successful run earned on average (earned / ok). With a variable
     # price (a script's ctx.charge lines) this is how the maker sees where the price lands.

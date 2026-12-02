@@ -19,7 +19,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import HubRun, HubTool, Membership, Org, User
@@ -27,6 +27,19 @@ from ..call.types import SUPPRESSION_REFUSALS
 
 FAILS_IN_A_ROW = 3
 _RECENT_RUNS = 50  # runs read to find the last three that count
+
+
+def opt_out_stop(status: str, error: Any) -> bool:
+    """A run stopped because a step named someone on the opt-out list: not the tool's failure,
+    so health, the run log, reliability and sales leave it out."""
+    return status == "stopped" and isinstance(error, dict) and error.get("error") in SUPPRESSION_REFUSALS
+
+
+def counts_as_run():
+    """`opt_out_stop` as a SQL filter: true for every run that counts."""
+    stopped = and_(HubRun.status == "stopped",
+                   HubRun.error["error"].as_string().in_(sorted(SUPPRESSION_REFUSALS)))
+    return case((stopped, 0), else_=1) == 1
 CHECK_EMAIL = "hub-check"
 
 
@@ -49,7 +62,7 @@ async def health_of(db: AsyncSession, tool_id: str, version: int, check_result: 
     for status, _, error in rows:
         if status == "ok" or fails >= FAILS_IN_A_ROW:
             break
-        if status == "stopped" and isinstance(error, dict) and error.get("error") in SUPPRESSION_REFUSALS:
+        if opt_out_stop(status, error):
             continue
         fails += 1
     state = "failing" if fails >= FAILS_IN_A_ROW else "ok"

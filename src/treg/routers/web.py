@@ -2323,11 +2323,12 @@ async def _hub_recent_runs(db: AsyncSession, tool_id: str, maker_org_id: int, *,
     `units` is the one integer read out of the stored output, nothing else leaves it."""
     from datetime import timedelta
     from sqlalchemy import func, select as _select
+    from ..application.hub.health import counts_as_run
     from ..models import HubRun
     now = _utcnow_naive()
     since = now - timedelta(days=30)
     where = (HubRun.tool_id == tool_id, HubRun.caller_org_id != maker_org_id,
-             HubRun.version > 0, HubRun.started_at >= since)
+             HubRun.version > 0, HubRun.started_at >= since, counts_as_run())
     rows = (await db.execute(
         _select(HubRun.started_at, HubRun.status, HubRun.duration_ms, HubRun.steps, HubRun.price_micro, HubRun.output)
         .where(*where).order_by(HubRun.started_at.desc()).limit(last))).all()
@@ -2354,12 +2355,13 @@ async def _hub_reliability(db: AsyncSession, tool_id: str, maker_org_id: int) ->
     """Runs by OTHERS, 30 days: count, success share, median duration. Counts only; never who."""
     from datetime import timedelta
     from sqlalchemy import select as _select
+    from ..application.hub.health import counts_as_run
     from ..models import HubRun
     since = _utcnow_naive() - timedelta(days=30)
     rows = (await db.execute(
         _select(HubRun.status, HubRun.duration_ms)
         .where(HubRun.tool_id == tool_id, HubRun.caller_org_id != maker_org_id,
-               HubRun.version > 0, HubRun.started_at >= since))).all()
+               HubRun.version > 0, HubRun.started_at >= since, counts_as_run()))).all()
     n = len(rows)
     ok = sum(1 for s, _ in rows if s == "ok")
     durs = sorted(d for _, d in rows if d)
