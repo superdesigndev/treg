@@ -361,7 +361,6 @@ adapters:
     const: {queryParams.engine: instagram_profile}
     out: {username: search_parameters.profile_id, full_name: full_name, followers: followers, following: following,
           posts_count: posts_count, is_verified: is_verified, biography: biography}
-    miss: "error != null"
 
   # ---- instagram.hashtag.posts --------------------------------------------------------------
   # tikhub.x.instagram-v1-fetch-hashtag-posts: no adapter — its captured example truncates the
@@ -1017,7 +1016,6 @@ adapters:
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google_autocomplete}
     out: {keywords: suggestions, count: "len(suggestions)"}
-    miss: "suggestions == []"
 
   # ---- google.serp.organic ------------------------------------------------------------------
   dataforseo.google.serp.organic:
@@ -1039,14 +1037,12 @@ adapters:
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language, queryParams.num: limit}
     const: {queryParams.engine: google}
     out: {results: organic_results, count: search_information.total_results}
-    miss: "organic_results == []"
   serpapi.x.google-light:
     accepts: [[q]]
     in:  {q: queryParams.q}
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google_light}
     out: {results: organic_results, count: "len(organic_results)"}
-    miss: "organic_results == []"
   scrapecreators.x.v1-google-search:
     accepts: [[q]]
     in:  {q: queryParams.query}
@@ -1680,7 +1676,6 @@ adapters:
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google_maps, queryParams.type: search}
     out: {places: local_results}
-    miss: "local_results == []"
   apify.google.serp.maps:
     accepts: [[q]]
     in:  {q: body.searchStringsArray}
@@ -1778,7 +1773,6 @@ adapters:
     const: {queryParams.engine: google_trends, queryParams.data_type: TIMESERIES}
     test_identity: {keywords: [coffee]}
     out: {series: interest_over_time.timeline_data}
-    miss: "interest_over_time.timeline_data == []"
   dataforseo.x.serp-google-news-live-advanced:
     accepts: [[q]]
     in:  {q: body.keyword}
@@ -1791,14 +1785,12 @@ adapters:
     in_expr: {queryParams.num: limit, queryParams.hl: language}
     const: {queryParams.tbm: nws}
     out: {results: news_results, count: "len(news_results)"}
-    miss: "coalesce(news_results, []) == []"
   serpapi.x.google-news:
     accepts: [[q]]
     in:  {q: queryParams.q}
     in_expr: {queryParams.gl: "lower(country)", queryParams.hl: language}
     const: {queryParams.engine: google_news}
     out: {results: news_results}
-    miss: "news_results == []"
   serper.google.serp.news:
     accepts: [[q]]
     in: {q: body.q}
@@ -1924,7 +1916,6 @@ adapters:
     in:  {q: queryParams.search_query}
     const: {queryParams.engine: youtube}
     out: {videos: video_results}
-    miss: "video_results == []"
 
   # ---- threads.search.posts (batch 5) ----------------------------------------------------------
   tikhub.x.threads-web-search-top:
@@ -1982,7 +1973,6 @@ adapters:
     in_expr: {queryParams.hl: language, queryParams.gl: "lower(country)"}
     const: {queryParams.engine: google_local}
     out: {results: local_results}
-    miss: "local_results == []"
 
   # ---- companies.jobs.search / companies.jobs -------------------------------------------------
   # A job index answers a title search, or one company's open jobs by name. Only an index that
@@ -2238,7 +2228,6 @@ adapters:
     in:  {asin: queryParams.asin}
     const: {queryParams.engine: amazon_product, queryParams.amazon_domain: amazon.com}
     out: {product: product_results}
-    miss: "product_results == null"
   justoneapi.x.amazon-get-product-detail-v1:
     accepts: [[asin]]
     in:  {asin: queryParams.asin}
@@ -2293,7 +2282,6 @@ adapters:
     in_expr: {queryParams.cc: "upper(country)"}
     const: {queryParams.engine: bing}
     out: {results: organic_results, count: search_information.total_results}
-    miss: "organic_results == []"
   cloro.bing.serp.organic:
     route: false
     accepts: [[q]]
@@ -2425,7 +2413,6 @@ adapters:
     in:  {q: queryParams.k}
     const: {queryParams.engine: amazon, queryParams.amazon_domain: amazon.com}
     out: {products: organic_results, count: search_information.total_results}
-    miss: "organic_results == []"
 
   justoneapi.x.facebook-get-profile-posts-v1:
     accepts: [[profile_id]]
@@ -2456,7 +2443,6 @@ adapters:
     in:  {profile_id: queryParams.profile_id}
     const: {queryParams.engine: facebook_profile}
     out: {name: profile_results.name, id: profile_results.id, url: profile_results.link}
-    miss: "profile_results == null"
 
   justoneapi.x.douyin-hot-search-v1:
     accepts: [[q]]
@@ -2571,7 +2557,6 @@ adapters:
     in: {symbol: queryParams.ticker}
     in_expr: {queryParams.ticker: "upper(symbol)"}
     out: {price: snapshot.price, quote: snapshot}
-    miss: "snapshot.price == null"
   eodhd.real-time:
     accepts: [[symbol]]
     in:  {}
@@ -2813,7 +2798,6 @@ adapters:
     in_expr: {queryParams.vc: "lower(country)"}
     const: {queryParams.engine: yahoo}
     out: {results: organic_results}
-    miss: "organic_results == []"
 
   icypeas.people.identity.resolve:
     accepts: [[email]]
@@ -3911,7 +3895,6 @@ adapters:
     accepts: [[url]]
     in: {url: queryParams.url}
     out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "coalesce(content, '') == ''"
   scrapegraphai.web.extract:
     route: false
     accepts: [[url]]
@@ -4000,7 +3983,6 @@ adapters:
     accepts: [[q]]
     in: {q: queryParams.q}
     out: {results: organic_results, count: "len(organic_results)"}
-    miss: "coalesce(organic_results, []) == []"
   serpstat.google.serp.organic:
     route: false
     accepts: [[q]]
@@ -4077,7 +4059,6 @@ adapters:
     in_expr: {queryParams.num: "at_most(limit, 100)"}
     out: {reviews: reviews, count: "len(reviews)", next_cursor: pagination.next_page_token}
     paging: {cursor: queryParams.next_page_token}
-    miss: "coalesce(reviews, []) == []"
   crawl4ai.meta-ads.library.advertiser:
     accepts: [[page_id], [company_name], [company_domain], [facebook_url]]
     in: {}
@@ -4505,8 +4486,6 @@ adapters:
     in: {q: queryParams.q}
     const: {queryParams.engine: google_ai_mode}
     out: {answer: reconstructed_markdown, sources: references}
-    # an answer may come as text blocks alone; only neither is a miss
-    miss: "coalesce(reconstructed_markdown, text_blocks, null) == null"
 
   # ---- ai-search.chatgpt.scrape (call events only) ----
   crawl4ai.ai-search.chatgpt.scrape:

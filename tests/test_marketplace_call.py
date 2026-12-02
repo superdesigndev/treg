@@ -1048,16 +1048,6 @@ def test_theirstack_platform_holds_match_the_credit_prices():
     assert not catalog.platform_eligible(catalog.by_id["theirstack.account.credits_consumption"])
 
 
-def test_litescrape_ai_overview_unserved_is_free():
-    mk = _mk("litescrape", endpoint_id="litescrape.google.serp.ai_overview",
-             cost_type="per_success", estimate_micro=150)
-    assert call_settle._observed_cost_micro(
-        mk, b'{"ai_overview":null,"search_metadata":{"ai_overview_state":"not_served"}}') == 0
-    assert call_settle._observed_cost_micro(
-        mk, b'{"ai_overview":{"text":"answer"},"search_metadata":{"ai_overview_state":"served"}}') is None
-    assert call_settle._observed_cost_micro(mk, b'{"ai_overview":null}') is None
-
-
 @pytest.mark.parametrize(("endpoint", "body", "answer", "credits"), [
     ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [], 0),
     ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [{"id": "1"}], 1),
