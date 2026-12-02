@@ -133,27 +133,28 @@ endpoints:
     input:
       queryParams:
         query: {type: string, required: true, note: "a DQL query string; the type facet picks the entity, e.g. type:Organization industries:\"Software Companies\" nbEmployees>50", example: "type:Organization industries:\"Software Companies\""}
-        type: {type: string, required: false, note: "'query' (default) returns entities; 'refresh' re-crawls the matches before returning"}
-        size: {type: integer, required: false, note: "entities to return, DEFAULT 50, and -1 means ALL — at 25 credits each, an unset size is a 1,250-credit call. Always set this explicitly", example: 1}
+        type: {type: string, required: false, note: "'query' (default) returns entities; 'refresh' re-crawls the matches before returning. treg's key does not take this parameter"}
+        size: {type: integer, required: false, note: "entities to return, 1 to 10000, DEFAULT 50 — at 25 credits each, an unset size is a 1,250-credit call. Always set this explicitly; treg's key takes up to 100", example: 1}
         from: {type: integer, required: false, note: "offset for paging; from + size must stay under 10,000 on facet queries", example: 0}
         format: {type: string, required: false, note: "json (default) | jsonl | csv | xls | xlsx"}
         jsonmode: {type: string, required: false, note: "'extended' adds provenance, 'id' returns bare DiffbotIds"}
         nonCanonicalFacts: {type: boolean, required: false}
         filter: {type: string, required: false, note: "JsonPath expression selecting which parts of each record to return"}
-      note: "THE QUOTA TRAP ON THIS PROVIDER: `size` defaults to 50, not 1, and -1 returns everything — always pass an explicit small size before you trust a new query. A POST variant of /dql accepts the same fields"
+      note: "THE QUOTA TRAP ON THIS PROVIDER: `size` defaults to 50, not 1 — always pass an explicit small size before you trust a new query. A POST variant of /dql accepts the same fields"
     test_request:
       queryParams: {query: "type:Organization industries:\"Software Companies\"", size: 1}
-    cost:
-      type: per_result
-      value: 25
+    platform_request: {queryParams.type: null}
+    price:
+      table:
+        - {when: [{path: query.query, op: contains, value: facet}], value: '100'}
+      fallback: {value: '25', note: "a query without the facet keyword"}
       currency: credit
       per: 1
       unit: record
-      source: observed
-      source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 25 credits per entity record returned (100 per facet-query result), so `size` is the price. Billed per result, not per query. OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The meter counts ENTITIES RETURNED, not calls, so a lookup answering with one record costs 25 and a multi-record response scales; every observed call returned exactly one.
+      note: 'Diffbot bills each record returned ("Export 1 entity record", 25 credits; "Export 1 facet query record", 100 credits: https://www.diffbot.com/pricing/). The hold is that price times `size`, 50 records when `size` is not sent; the bill is the price per record in the answer. A query holding the word `facet` is priced as a facet query.'
+    provenance: {source: docs, source_url: 'https://www.diffbot.com/pricing/', checked: '2026-12-02', confidence: documented}
+    reserve: {rows: {param: query.size, default: {value: 50, source: docs}, max: 10000, platform_max: 100}}
+    settle: {count: {path: response.data}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.companies.search.json
@@ -171,25 +172,26 @@ endpoints:
     input:
       queryParams:
         query: {type: string, required: true, note: "a DQL query string starting with type:Person, e.g. type:Person employments.employer.name:\"Diffbot\"", example: "type:Person employments.employer.name:\"Diffbot\""}
-        type: {type: string, required: false, note: "'query' (default) | 'refresh'"}
-        size: {type: integer, required: false, note: "entities to return, DEFAULT 50 — at 25 credits each that is a 1,250-credit call if you leave it unset", example: 1}
+        type: {type: string, required: false, note: "'query' (default) | 'refresh'. treg's key does not take this parameter"}
+        size: {type: integer, required: false, note: "entities to return, 1 to 10000, DEFAULT 50 — at 25 credits each that is a 1,250-credit call if you leave it unset; treg's key takes up to 100", example: 1}
         from: {type: integer, required: false, example: 0}
         format: {type: string, required: false, note: "json (default) | jsonl | csv | xls | xlsx"}
         jsonmode: {type: string, required: false, note: "'extended' adds provenance, 'id' returns bare DiffbotIds"}
       note: "same /dql endpoint as company search — the `type:` facet inside the query string is what switches the entity kind"
     test_request:
       queryParams: {query: "type:Person employments.employer.name:\"Diffbot\"", size: 1}
-    cost:
-      type: per_result
-      value: 25
+    platform_request: {queryParams.type: null}
+    price:
+      table:
+        - {when: [{path: query.query, op: contains, value: facet}], value: '100'}
+      fallback: {value: '25', note: "a query without the facet keyword"}
       currency: credit
       per: 1
       unit: record
-      source: observed
-      source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 25 credits per entity record returned (100 per facet-query result); `size` is the price. OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The meter counts ENTITIES RETURNED, not calls, so a lookup answering with one record costs 25 and a multi-record response scales; every observed call returned exactly one.
+      note: 'Diffbot bills each record returned ("Export 1 entity record", 25 credits; "Export 1 facet query record", 100 credits: https://www.diffbot.com/pricing/). The hold is that price times `size`, 50 records when `size` is not sent; the bill is the price per record in the answer. A query holding the word `facet` is priced as a facet query.'
+    provenance: {source: docs, source_url: 'https://www.diffbot.com/pricing/', checked: '2026-12-02', confidence: documented}
+    reserve: {rows: {param: query.size, default: {value: 50, source: docs}, max: 10000, platform_max: 100}}
+    settle: {count: {path: response.data}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.people.search.json
@@ -219,6 +221,7 @@ endpoints:
       queryParams: {name: "treg-verify"}
       bodyType: json
       body: [{"type": "Organization", "url": "diffbot.com"}]
+    platform_blocked: "Diffbot bills each record of the job when it runs (25 credits, 100 with the job-wide refresh, times the job-wide size), after the 202 treg settles on, and the catalog has no row to poll or download the job. Connect your own Diffbot key."
     cost:
       type: per_result
       value: 25
