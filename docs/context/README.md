@@ -23,7 +23,7 @@ covers (frontmatter `sources:`). Regenerate this index with
 | [Feedback - private intake for problems and suggestions](architecture/feedback.md) | shipped | feedback_contract.py, mark.go, __init__.py, reports.py, … |
 | [Find tools for a job - /catalog/find, the agent search experiment, recall by job and one judge request](architecture/find.md) | building | catalog_find.py, find_recall.py, find_index.py, embed.py, … |
 | [The tool hub - tools a maker publishes, made of other tools](architecture/hub.md) | shipped | __init__.py, manifest.py, refs.py, graph.py, … |
-| [Enforced import boundaries](architecture/import-boundaries.md) | shipped | pyproject.toml, __init__.py, ci.yml, __init__.py, … |
+| [Enforced import boundaries](architecture/import-boundaries.md) | shipped | pyproject.toml, __init__.py, __init__.py, ci.yml, … |
 | [Instagram OAuth - direct Login and optional Facebook Page tools](architecture/instagram-oauth.md) | built | catalog_ingest.py, access.py, resolve.py, service.py, … |
 | [Lifecycle email - telling a team owner about their team's state](architecture/lifecycle-email.md) | shipped | lifecycle_email.py, lifecycle_email.py, email.py, worker.py, … |
 | [Local proxy - catch a program's own outgoing calls (`treg <command>`)](architecture/local-proxy.md) | shipped | localproxy.py, server.js |

@@ -4,6 +4,7 @@ status: shipped
 sources:
   - pyproject.toml
   - src/treg/domain/plugins/__init__.py
+  - src/treg/domain/suppression/__init__.py
   - .github/workflows/ci.yml
   - src/treg/application/__init__.py
   - src/treg/application/call/__init__.py
@@ -93,6 +94,11 @@ domain edges. This fragment records only what the contracts and tests cannot say
   models, infra, config and the network, database and storage clients. The catalog domain calls
   them when a row's outcome rule names one (`domain.catalog.outcome`), the one sanctioned edge into
   this domain.
+- `treg.domain.suppression` (the people opt-out rules) is a stdlib-only leaf: it forbids config,
+  models, infra and every sibling domain, the catalog included. The list holds only digests, so
+  the rules that normalize and key an identifier must be testable alone and must not drift between
+  the staff add and the call check: the key, the endpoint's `people_data` row and its LinkedIn
+  identity fields arrive as arguments from `application`, never read here.
 - Domain contracts exist only for packages that exist; do not add placeholder domains to make a
   future boundary look active.
 - `treg.archive` has no contract of its own, and the call application imports it. Its refresh

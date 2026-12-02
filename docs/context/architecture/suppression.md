@@ -25,8 +25,8 @@ related:
 # People opt-out list
 
 A person who asked not to be looked up is refused on the people tools. The switch is
-`TREG_SUPPRESSION_ENABLED`; it is off by default, and off means no change at all. PR A of the work
-checks **what is asked**. It does not check what comes back (see "Not yet").
+`TREG_SUPPRESSION_ENABLED`; it is off by default, and off means no change at all. The check reads
+**what is asked**. It does not check what comes back (see "Not yet").
 
 ## What is stored
 
@@ -91,8 +91,9 @@ A body over `suppression_request_max_bytes` (8 MiB by default) is refused 413
 than that. A call with an `Idempotency-Key` reads its body for the label's fingerprint before the
 target is resolved: when the target is a catalog id, `<provider>/<path>` or a full URL, the check
 knows the row then, and that read is the same bounded read, refused before the label is claimed. A
-compressed body, or one that is not UTF-8 and has no byte order mark (or holds a NUL byte), is
-refused 415 `suppression_body_compressed`. A listed person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
+compressed body is refused 415 `suppression_body_compressed`. So is a body that has no byte order mark
+and is not valid UTF-8, or holds a NUL byte (UTF-16 or UTF-32 sent without a mark): treg cannot
+read its identifiers, so it is never sent. A listed person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
 hold, token refresh, archive serve or provider call: nothing is charged, the provider is not
 called, and the member's daily call slot is given back. A hub run has already taken its price hold
 when a step is refused; the stop releases it, so nothing is charged there either.

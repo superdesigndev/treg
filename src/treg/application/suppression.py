@@ -102,7 +102,8 @@ async def entries(limit: int = 200, before_id: int | None = None) -> dict:
 
 
 async def remove(entry_id: int) -> dict:
-    """Take one entry off the list (a mistaken add); the person is answered again within a minute."""
+    """Take one entry off the list (a mistaken add); the person is answered again within one
+    `suppression_refresh_s` interval."""
     async with admin_session_maker() as db:
         row = await db.get(PeopleSuppression, entry_id)
         if row is None:
