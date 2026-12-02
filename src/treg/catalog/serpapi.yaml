@@ -49,7 +49,7 @@ source:
 limits: "concurrency and hourly throughput scale with plan"
 pricing_url: https://serpapi.com/pricing  # One request = one billed search regardless of result count. No pay-as-you-go; unused searches reset monthly. Throughput capped at ~20% of monthly volume per hour.; free tier: 2
 defaults:
-  provenance: {source: docs, source_url: 'https://serpapi.com/pricing', checked: '2026-12-02', confidence: documented}
+  provenance: {source: docs, source_url: 'https://serpapi.com/pricing', checked: '2026-07-28', confidence: documented}
   bill: {error: charged}
 endpoints:
   - id: serpapi.google.serp.organic
