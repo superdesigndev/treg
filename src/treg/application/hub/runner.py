@@ -37,7 +37,14 @@ from ...infra.db import session_maker
 from ...infra import money_admission
 from ...infra.money_session import money_session
 from ...models import HubRun, HubTool, Org
-from ..call.types import CallContext, CallFailure, CallInput, ResolutionFailed, UpstreamResponse
+from ..call.types import (
+    SUPPRESSION_REFUSALS,
+    CallContext,
+    CallFailure,
+    CallInput,
+    ResolutionFailed,
+    UpstreamResponse,
+)
 from ..call import allowance as call_allowance
 from ..call.reserve import reserve_admission
 from ..call.settle import hold_admission_wait_s
@@ -55,6 +62,9 @@ _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-enc
 _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "tag_spend_cap_reached",
                               "platform_daily_cap_reached", "member_spend_cap_reached",
                               "daily_cap_reached"})
+# A steps recipe also stops, as the step's own refusal, when a step names someone on the opt-out
+# list: the same person is refused on every step, and the run is not the maker's failure.
+_STEPS_STOP = _GLOBAL_REFUSALS | SUPPRESSION_REFUSALS
 
 
 class _Bytes:
@@ -239,7 +249,7 @@ async def run_hub_tool(
                     ms = int((time.monotonic() - t0) * 1000)
                     entry = _entry(step, "failed", exc.status_code, ms, 0, key=None,
                                    error=_short(exc.detail))
-                    if exc.kind in _GLOBAL_REFUSALS:
+                    if exc.kind in _STEPS_STOP:
                         entry["global"] = exc.kind
                     return step, entry, exc
                 raw, truncated = await _read(response)

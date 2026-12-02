@@ -107,6 +107,7 @@ from .settle import (
 )
 from .types import (
     FAILURE_KINDS,
+    SUPPRESSION_REFUSALS,
     AuthorizationFailed,
     CallContext,
     CallFailure,
@@ -130,6 +131,7 @@ class _ApplicationRequest:
         self.query_params = QueryValues(context.input.query_items)
         self.body = context.input.body.read
         self.stream = context.input.body.stream
+        self.read_at_most = getattr(context.input.body, "read_at_most", None)
         self.caller = context.input.caller
         self.client_ip = context.input.client_ip
         self.has_body = _has_body(context.input.raw_headers)
@@ -241,6 +243,21 @@ def _replay_endpoint(rest: str, request) -> dict | None:
     except CallFailure:
         return None
     return found[0] if found is not None else None
+
+
+async def _read_scannable(request: _ApplicationRequest) -> bytes | None:
+    """The caller's body when it is within the opt-out scan limit; None when it is longer, read
+    no further than one byte past the limit where the body source allows it."""
+    limit = get_settings().suppression_request_max_bytes
+    if request.read_at_most is not None:
+        return await request.read_at_most(limit)
+    body = await request.body()
+    return body if len(body) <= limit else None
+
+
+def _origin(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
 
 
 def create_call_context(call_input: CallInput) -> CallContext:
@@ -1068,12 +1085,14 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.replay is not None:
         replayed = intake.replay
         request.context.replay_of = replayed.call_ref or None
-        replay_ep = _replay_endpoint(rest, request)
+        replay_ep = _replay_endpoint(rest, request) if suppression.enabled() else None
         if suppression.watches(replay_ep):
             too_large = suppression.declared_too_large(request.headers.get("content-length"))
             is_compressed = request.has_body and suppression.compressed(request.headers.get("content-encoding"))
-            replay_body = (await request.body() if request.has_body and not too_large and not is_compressed
-                           else b"")
+            replay_body = b""
+            if request.has_body and not too_large and not is_compressed:
+                read = await _read_scannable(request)
+                too_large, replay_body = read is None, read or b""
             suppression.check_body(replay_body, too_large=too_large, is_compressed=is_compressed)
             await suppression.check_request(replay_ep, request.query_params.multi_items(), request.raw_rest,
                                             replay_body, request.headers.get("content-type", ""))
@@ -1410,8 +1429,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if request.has_body and not body_too_large and not body_compressed and (
             (mk is not None and mk.metered) or small_declared_body or watched):
         try:
-            caller_body = await _await_before_reserve(request.body(), request, call_ref)
-            caller_body_read = True
+            if watched:
+                read = await _await_before_reserve(_read_scannable(request), request, call_ref)
+                body_too_large, caller_body, caller_body_read = read is None, read or b"", read is not None
+            else:
+                caller_body = await _await_before_reserve(request.body(), request, call_ref)
+                caller_body_read = True
         except CallFailure:
             raise
         except Exception:  # noqa: BLE001 — a caller that hung up must not become a 500 here
@@ -1463,10 +1486,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                capacity_signal: str | None = None, answered: bool = True,
                defer_analytics: bool = False, async_submission: bool = False,
                answer_body: bytes | None = None, failure: CallFailure | None = None,
-               provider_error: tuple[bytes, tuple] | None = None) -> dict | None:
+               provider_error: tuple[bytes, tuple] | None = None,
+               forget_request: bool = False) -> dict | None:
         """Records the audit row now. The PostHog mirror goes out now too, unless
         `defer_analytics`: then the props come back for the caller to `_capture` once it knows
-        whether overflow turned this attempt into an answer."""
+        whether overflow turned this attempt into an answer. `forget_request` (an opt-out
+        refusal) keeps only the provider's origin as the path, no params hash and no call event."""
         # Audit the attempt too — failures are results worth recording. A marketplace call additionally
         # carries its telemetry (which endpoint, which credential tier, what it cost): still
         # fire-and-forget, because the money itself already landed synchronously in the ledger.
@@ -1494,7 +1519,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 "cost_observed_micro": observed_micro,
                 "cost_charged_micro": charged_micro,
                 "duration_ms": duration_ms, "upstream_ms": upstream_ms, "response_bytes": response_bytes,
-                "params_hash": mk.params_hash,
+                **({} if forget_request else {"params_hash": mk.params_hash}),
                 **({"hit": hit} if hit is not None else {}),
                 **({"verdict": verdict} if verdict is not None else {}),
                 **({"outcome": outcome} if outcome is not None else {}),
@@ -1507,7 +1532,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             telemetry |= {"error_request": error_request, "error_response": error_response}
         audit.record_call(
             org_id=audit_org_id, user_email=audit_email, tool_name=audit_tool,
-            method=request.method, path=upstream_url, status_code=status_code,
+            method=request.method, path=_origin(upstream_url) if forget_request else upstream_url,
+            status_code=status_code,
             client=_client_name(request), refused_by=refused_by, telemetry=telemetry,
             api_key_id=caller.api_key_id, api_key_name=caller.api_key_name,
             api_key_prefix=caller.api_key_prefix, async_submission=async_submission,
@@ -1525,19 +1551,20 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         if mk is not None:
             # The call event (application/call_events.py): fire-and-forget like the row above,
             # its bodies read later in the sink's flusher, never here.
-            call_event_app.emit(
-                "async_submit" if async_submission else "call",
-                org_id=audit_org_id, endpoint_id=mk.endpoint_id, call_ref=call_ref,
-                query_items=request.query_params.multi_items(), request_body=caller_body,
-                answer_status=status_code,
-                answer_body=None if _retention_forbidden() else answer_body,
-                answers_allowed=caller.org.archive_opt_out_at is None and not _retention_forbidden(),
-                client=_client_name(request), provider=mk.provider, credential_tier=mk.tier,
-                status_code=status_code, refused_by=refused_by, hit=hit, verdict=verdict,
-                cached=served_hit, cost_estimated_micro=mk.estimate_micro or None,
-                cost_charged_micro=charged_micro, upstream_ms=upstream_ms,
-                duration_ms=duration_ms, served_by=mk.endpoint_id,
-                archive_key_hash=archive_key_hash, archive_content_hash=archive_content_hash)
+            if not forget_request:
+                call_event_app.emit(
+                    "async_submit" if async_submission else "call",
+                    org_id=audit_org_id, endpoint_id=mk.endpoint_id, call_ref=call_ref,
+                    query_items=request.query_params.multi_items(), request_body=caller_body,
+                    answer_status=status_code,
+                    answer_body=None if _retention_forbidden() else answer_body,
+                    answers_allowed=caller.org.archive_opt_out_at is None and not _retention_forbidden(),
+                    client=_client_name(request), provider=mk.provider, credential_tier=mk.tier,
+                    status_code=status_code, refused_by=refused_by, hit=hit, verdict=verdict,
+                    cached=served_hit, cost_estimated_micro=mk.estimate_micro or None,
+                    cost_charged_micro=charged_micro, upstream_ms=upstream_ms,
+                    duration_ms=duration_ms, served_by=mk.endpoint_id,
+                    archive_key_hash=archive_key_hash, archive_content_hash=archive_content_hash)
             _log_failed_child(org_id=audit_org_id, call_ref=call_ref, mk=mk, status=status_code,
                               reached_provider=request.context.reached_provider and not never_left,
                               refused_by=refused_by, upstream_ms=upstream_ms,
@@ -1618,13 +1645,14 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if watched:
         try:
             suppression.check_body(caller_body, too_large=body_too_large, is_compressed=body_compressed)
-            if len(caller_body) > suppression.INLINE_SCAN_MAX:
+            query = request.query_params.multi_items()
+            if suppression.scans_off_loop(query, request.raw_rest, caller_body):
                 await db.commit()  # the scan runs in a thread: hold no connection meanwhile
-            await suppression.check_request(watched_ep, request.query_params.multi_items(), request.raw_rest,
+            await suppression.check_request(watched_ep, query, request.raw_rest,
                                             caller_body, request.headers.get("content-type", ""))
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
-                   answered=False, error_response=f"treg: {exc.kind}", failure=exc)
+                   answered=False, error_response=f"treg: {exc.kind}", failure=exc, forget_request=True)
             raise
     if mk is not None and mk.metered:
         # Before anything reaches the provider on treg's account: the public-resource check below,
@@ -2572,6 +2600,8 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
     """The routed parent's one call event. The router left what it decided on the context
     (`route_summary`); a refusal before planning leaves none, and the event says only that."""
     summary = request.context.route_summary or {}
+    if failure is not None and failure.kind in SUPPRESSION_REFUSALS:
+        summary = {}  # the identity asked about is not kept
     # What the builder keeps alive: the caller's body (the identity) and the assembled answer
     # (the output), measured by sizes already known, never by walking the objects here.
     try:

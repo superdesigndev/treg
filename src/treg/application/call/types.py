@@ -121,6 +121,10 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "suppression_body_compressed": ("caller", "caller_input"),
 }
 
+# The opt-out list's refusals: their audit keeps nothing that could say who was asked.
+SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable",
+                                  "suppression_body_too_large", "suppression_body_compressed"})
+
 
 class CallFailure(Exception):
     """A call failure translated once by the HTTP adapter.

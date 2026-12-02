@@ -156,6 +156,11 @@ def check_body(body: bytes, *, too_large: bool, is_compressed: bool) -> None:
         raise CallFailure("suppression_body_compressed", status_code=415, detail=COMPRESSED)
 
 
+def scans_off_loop(query: list[tuple[str, str]], path: str, body: bytes) -> bool:
+    """Whether a request is large enough that `check_request` scans it in a thread."""
+    return len(body) + len(path) + sum(len(n) + len(v) for n, v in query) > INLINE_SCAN_MAX
+
+
 async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str, body: bytes,
                         content_type: str) -> None:
     """Refuse a call whose request names an opted-out person. Fails closed when the list cannot be
@@ -167,11 +172,10 @@ async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str,
                           retry_after_s=5)
     if not digests:
         return
-    size = len(body) + len(path) + sum(len(n) + len(v) for n, v in query)
-    if size <= INLINE_SCAN_MAX:
-        found = rules.request_identifiers(query, path, body, content_type)
-    else:
+    if scans_off_loop(query, path, body):
         found = await asyncio.to_thread(rules.request_identifiers, query, path, body, content_type)
+    else:
+        found = rules.request_identifiers(query, path, body, content_type)
     if any((kind, rules.digest(k, kind, norm)) in digests for kind, norm in found):
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 

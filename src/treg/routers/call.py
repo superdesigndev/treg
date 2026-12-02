@@ -38,7 +38,13 @@ from ..application.call.intake import (
     CallMeta,
     _parse_call_meta as parse_call_meta,
 )
-from ..application.call.types import CallerSnapshot, CallFailure, CallInput, UpstreamResponse
+from ..application.call.types import (
+    SUPPRESSION_REFUSALS,
+    CallerSnapshot,
+    CallFailure,
+    CallInput,
+    UpstreamResponse,
+)
 from ..caller_metadata import _client_of
 from ..call_surface import split_call_path
 from ..config import get_settings
@@ -73,6 +79,26 @@ class _HttpRequestBody:
             return await self._request.body()
         except ClientDisconnect as exc:
             raise CallFailure("client_disconnected", status_code=499, detail=_CLIENT_GONE) from exc
+
+    async def read_at_most(self, limit: int) -> bytes | None:
+        """The whole body when it is at most `limit` bytes; None, with the rest left unread, when
+        it is longer."""
+        request = self._request
+        if hasattr(request, "_body"):
+            return request._body if len(request._body) <= limit else None
+        chunks: list[bytes] = []
+        size = 0
+        try:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > limit:
+                    return None
+                chunks.append(chunk)
+        except ClientDisconnect as exc:
+            raise CallFailure("client_disconnected", status_code=499, detail=_CLIENT_GONE) from exc
+        # Starlette's own body cache: the relay reads the same bytes again through `body()`.
+        request._body = b"".join(chunks)
+        return request._body
 
 
 class _LeasedStreamingResponse(StreamingResponse):
@@ -270,9 +296,12 @@ async def _stamp_call_exit(
         if refused_by is None and getattr(failure, "kind", None) in call_reserve.LIMIT_CHECK_UNAVAILABLE:
             refused_by = "capacity"
         refused_by = refused_by or _refusal_kind(status_code)
+        path = request.url.path
+        if getattr(failure, "kind", None) in SUPPRESSION_REFUSALS:
+            path = "/call/" + rest.split("/", 1)[0]
         audit.record_call(
             org_id=org_id, user_email=email, tool_name=rest.split("/", 1)[0] or "—",
-            method=request.method, path=request.url.path, status_code=status_code,
+            method=request.method, path=path, status_code=status_code,
             client=_client_of(request), refused_by=refused_by,
             api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
             telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None)})

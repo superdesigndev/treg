@@ -432,9 +432,13 @@ async def test_hub_catalog_step_naming_listed_person_is_refused(clients, monkeyp
     monkeypatch.setattr(call_service, "relay", _relay({"hunter-verify": [(200, {"data": {}})]}, seen))
     before = await _balance(clients)
     r = await clients.post(f"/call/{tool_id}", json={"email": EMAIL})
-    assert r.status_code == 424, r.text
-    assert r.json()["detail"]["status"] == 451, "the step was refused by the opt-out list"
+    assert r.status_code == 451, r.text
+    assert r.json()["detail"]["error"] == "opted_out" and r.json()["detail"]["step"] == "v"
     assert seen == [] and await _balance(clients) == before
+    from treg.models import HubRun
+    async with session_maker() as s:
+        run = (await s.execute(select(HubRun))).scalars().all()[-1]
+    assert run.status == "stopped", "a refused person is not the maker's failure"
 
 
 async def test_routed_people_call_and_each_child_attempt_are_checked(clients, monkeypatch, verifiers_on, suppression_on):
@@ -582,3 +586,81 @@ async def test_refusal_texts_are_the_approved_ones(clients, monkeypatch, forager
     await _block("email", EMAIL)
     r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7, "email": EMAIL})
     assert r.json()["detail"] == call_suppression.OPTED_OUT
+
+
+async def test_a_refused_request_leaves_no_trace_of_the_person(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "coresignal", "value": "OWN-CORESIGNAL"})
+    await _block("email", EMAIL)
+    emitted = []
+    monkeypatch.setattr(call_service.call_event_app, "emit", lambda *a, **k: emitted.append((a, k)))
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/coresignal.people.enrich?identifier={EMAIL}")
+    assert r.status_code == 451, r.text
+    assert seen == []
+    row = await _row(r)
+    assert row.path.startswith("https://") and "jane" not in row.path and "collect" not in row.path
+    assert row.params_hash is None
+    assert emitted == [], "no call event carries the request"
+
+
+async def test_a_refused_replay_records_only_the_tool(clients, monkeypatch, suppression_on):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CORESIGNAL", "PLATFORM-CORESIGNAL")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "coresignal")
+    get_settings.cache_clear()
+    await call_suppression.warm()
+    key = {"Idempotency-Key": "replay-path"}
+    url = f"/call/coresignal/employee_multi_source/collect/{EMAIL}"
+    first, _ = await _send(clients, monkeypatch, "GET", url, headers=key, answer=b'{"id": 1}')
+    assert first.status_code == 200, first.text
+    await _block("email", EMAIL)
+    again, seen = await _send(clients, monkeypatch, "GET", url, headers=key)
+    assert again.status_code == 451, again.text
+    row = await _row(again)
+    assert row.path == "/call/coresignal"
+
+
+async def test_switch_off_replay_resolves_nothing(clients, monkeypatch, forager):
+    looked = []
+    real = call_service._replay_endpoint
+    monkeypatch.setattr(call_service, "_replay_endpoint", lambda *a: looked.append(1) or real(*a))
+    key = {"Idempotency-Key": "off-replay"}
+    for _ in range(2):
+        r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7},
+                           headers=key, answer=b'{"data": []}')
+        assert r.status_code == 200, r.text
+    assert looked == []
+
+
+def _chunks(data: bytes, size: int = 65536):
+    async def gen():
+        for i in range(0, len(data), size):
+            yield data[i:i + size]
+    return gen()
+
+
+async def test_a_chunked_body_is_read_only_to_the_limit(clients, monkeypatch, forager, suppression_on):
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", "1048576")
+    get_settings.cache_clear()
+    await call_suppression.warm()
+    big = json.dumps({"person_id": 7, "pad": "x" * 1_200_000}).encode()
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(big),
+                          headers={"content-type": "application/json"})
+    assert r.status_code == 413, r.text
+    assert r.json()["detail"] == call_suppression.TOO_LARGE and seen == []
+    # under the limit, chunked: scanned, then relayed whole from the same cached bytes
+    small = json.dumps({"person_id": 7, "email": "someone.else@acme.com"}).encode()
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(small, 8),
+                          headers={"content-type": "application/json"}, answer=b'{"data": []}')
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and json.loads(seen[0][1])["email"] == "someone.else@acme.com"
+    await _block("email", EMAIL)
+    listed = json.dumps({"person_id": 7, "email": EMAIL}).encode()
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(listed, 8),
+                          headers={"content-type": "application/json"})
+    assert r.status_code == 451, r.text
+
+
+def test_one_size_rule_decides_the_threaded_scan():
+    small = [("q", "x")]
+    assert call_suppression.scans_off_loop(small, "", b"") is False
+    assert call_suppression.scans_off_loop([("q", "x" * (call_suppression.INLINE_SCAN_MAX + 1))], "", b"") is True
+    assert call_suppression.scans_off_loop([], "p" * (call_suppression.INLINE_SCAN_MAX + 1), b"") is True
