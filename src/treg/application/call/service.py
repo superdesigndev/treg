@@ -306,7 +306,7 @@ async def _check_suppression(request: _ApplicationRequest, ep: dict, read: _Scan
         query += suppression.query_pairs(parse_qsl(sent.query, keep_blank_values=True), sent.query)
         path = f"{path}/{sent.path}"
     if suppression.scans_off_loop(query, path, read.body):
-        await request.db.commit()  # the scan runs in a thread: hold no connection meanwhile
+        await request.db.commit()
     await suppression.check_request(ep, query, path, read.body, request.headers.get("content-type", ""))
 
 

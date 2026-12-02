@@ -82,7 +82,9 @@ name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `pr
 every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's
 routing adapter fills from `linkedin_url` or `linkedin_handle`, or a path segment the row's path
 template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name counts.
-Only an exact digest match refuses. A whole-number JSON float is read as an integer.
+Only an exact digest match refuses. A whole-number JSON float is read as an integer. A request larger than
+`INLINE_SCAN_MAX` (64 KiB) is scanned in a thread, and the call commits its session first so it
+holds no database connection while the scan runs.
 
 A body over `suppression_request_max_bytes` (8 MiB by default) is refused 413
 `suppression_body_too_large`, and the message names the configured limit. The check reads no more
