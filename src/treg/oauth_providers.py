@@ -1422,6 +1422,31 @@ HUNTER = OAuthProvider(
     probe_path="/account",  # free — consumes no search/verification/enrichment credits
 )
 
+LOCLAY = OAuthProvider(
+    service="loclay",
+    display_name="loclay",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="lc_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://loclay.cc/dashboard/settings",
+    setup_action_label="Get your loclay API key",
+    setup_steps=(
+        "Sign in to loclay with Google; new accounts get 100 free leads.",
+        "Open Settings, create an API key and copy it (it starts with lc_).",
+    ),
+    setup_note="A job reserves its whole lead limit in credits and refunds the leads it does not deliver; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Local-business lead lists from Google Maps by industry and city, with decision-maker names and emails.",
+    base_url="https://loclay.cc/api/v1",
+    docs_url="https://loclay.cc/docs/api",
+    probe_path="/account",  # free; a missing or invalid key gets a 401 here
+)
+
 DANSUGC = OAuthProvider(
     service="dansugc",
     display_name="DansUGC",
@@ -4722,7 +4747,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, LOCLAY, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,

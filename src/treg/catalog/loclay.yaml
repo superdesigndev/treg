@@ -1,0 +1,151 @@
+provider: loclay
+source:
+  docs: https://loclay.cc/docs/api
+  openapi: null
+  curated: 2026-12-02
+pricing_url: https://loclay.cc/#pricing
+proposed_capabilities:
+  # Same ids mapsdata, getleadsio and atly propose for their place pickers.
+  places.categories: "Turn words like 'dog friendly' into the intent categories a place search takes"
+  places.areas: "Find the covered city or neighborhood id for a place name"
+proposed_people_data:
+  places.categories: false
+  places.areas: false
+defaults:
+  provenance: {source: docs, source_url: 'https://loclay.cc/#pricing', checked: '2026-12-02', confidence: documented}
+endpoints:
+  - id: loclay.web.scrape.job.start
+    added: '2026-12-02'
+    capability: web.scrape.job.start
+    platform: web
+    scope: any_account
+    method: POST
+    path: /jobs
+    name: "Start a local-business lead job"
+    resource_ownership:
+      produces:
+        - {kind: job, path: id}
+    summary: "Start a job that finds local businesses of one industry in up to 25 cities from Google Maps and enriches them with decision-maker name, email and phone; returns a job id"
+    input:
+      body:
+        industry: {type: string, required: true, maxLength: 80, note: "a business type from loclay.places.categories, or any free text used as the Maps keyword", example: "dentist"}
+        locations: {type: array, items: {type: string}, required: false, note: "1-25 city ids from loclay.places.areas, all in one country; or send country + cities instead", example: ["US:TX:Austin"]}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 code, with cities, when not sending locations", example: "US"}
+        cities: {type: array, items: {type: object}, required: false, note: "[{city, state?, lat?, lng?}], with country, when not sending locations"}
+        limit: {type: integer, required: false, enum: [100, 300, 500, 700], default: 100, note: "total leads across all cities", example: 100}
+      note: "Answers 201 {id, status: queued} before any work is done: poll loclay.web.scrape.job.status until completed or failed, then read loclay.web.scrape.job.results. An Idempotency-Key header replays the first job instead of starting and charging another. 402 when the account has too few credits for the limit"
+    test_request:
+      body: {industry: "dentist", locations: ["US:TX:Austin"], limit: 100}
+    price: {value: '3.90', currency: USD, per: 1000, unit: record, note: "the whole limit is reserved when the job starts; leads not delivered are refunded when it finishes, so the charge is one credit per lead found"}
+    reserve: {rows: {param: body.limit, default: {value: 100, source: docs}, max: 700}}
+    docs_url: https://loclay.cc/docs/api
+
+  - id: loclay.web.scrape.job.status
+    added: '2026-12-02'
+    kind: utility
+    capability: web.scrape.job.status
+    platform: web
+    scope: any_account
+    method: GET
+    path: /jobs/{id}
+    name: "Check a lead job"
+    resource_ownership:
+      requires: {kind: job, param: id}
+    summary: "Check a lead job's status, leads found so far, credits charged and per-city progress"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the id loclay.web.scrape.job.start returned", example: "V1StGXR8_Z"}
+      note: "status is queued, running, completed or failed; leads are final only once completed. 404 when the id is not one of this key's jobs"
+    test_request:
+      pathParams: {id: "GNMU6K20A2"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://loclay.cc/docs/api
+
+  - id: loclay.web.scrape.job.results
+    added: '2026-12-02'
+    capability: web.scrape.job.results
+    platform: web
+    scope: any_account
+    method: GET
+    path: /jobs/{id}/leads
+    name: "Get a lead job's leads"
+    resource_ownership:
+      requires: {kind: job, param: id}
+    summary: "Get a job's leads: business name, category, address, phone, website, rating, reviews, socials, and the decision maker's name, title, email and phone"
+    people_data: true
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the id loclay.web.scrape.job.start returned", example: "V1StGXR8_Z"}
+      queryParams:
+        minRating: {type: number, required: false, min: 0, max: 5, example: 4}
+        minReviews: {type: integer, required: false, min: 0, example: 10}
+        ownerEmail: {type: string, required: false, enum: ["1"], note: "1 keeps only leads with a decision-maker email"}
+        noWebsite: {type: string, required: false, enum: ["1"], note: "1 keeps only businesses without a website"}
+        q: {type: string, required: false, note: "text match on the business"}
+        sort: {type: string, required: false, enum: [rank, rating, reviews]}
+        page: {type: integer, required: false, min: 1, default: 1}
+        limit: {type: integer, required: false, min: 1, max: 700, default: 100, example: 100}
+    test_request:
+      pathParams: {id: "GNMU6K20A2"}
+      queryParams: {limit: 1}
+    price: {value: '0', currency: USD, unit: call, note: "reading a job's leads is free and repeatable; the leads were charged when the job ran"}
+    miss: {when: {path: response.leads, op: empty}}
+    docs_url: https://loclay.cc/docs/api
+
+  - id: loclay.places.areas
+    added: '2026-12-02'
+    kind: utility
+    capability: places.areas
+    platform: places
+    scope: any_account
+    method: GET
+    path: /locations
+    name: "Search job locations"
+    summary: "Search the cities a lead job can run in, each with the id loclay.web.scrape.job.start takes"
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "city name text", example: "austin"}
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2 code", example: "US"}
+        page: {type: integer, required: false, min: 1, default: 1}
+        limit: {type: integer, required: false, min: 1, max: 500, default: 20, example: 1}
+    test_request:
+      queryParams: {q: "austin", country: "US", limit: 1}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://loclay.cc/docs/api
+    domain: search
+
+  - id: loclay.places.categories
+    added: '2026-12-02'
+    kind: utility
+    capability: places.categories
+    platform: places
+    scope: any_account
+    method: GET
+    path: /business-types
+    name: "Search business types"
+    summary: "Search Google Maps business categories, most common first, to use as a job's industry"
+    input:
+      queryParams:
+        q: {type: string, required: false, example: "dent"}
+        page: {type: integer, required: false, min: 1, default: 1}
+        limit: {type: integer, required: false, min: 1, max: 1000, default: 100, example: 5}
+    test_request:
+      queryParams: {q: "dent", limit: 5}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://loclay.cc/docs/api
+    domain: search
+
+  - id: loclay.account.usage
+    added: '2026-12-02'
+    kind: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /account
+    name: "Check plan and credits"
+    summary: "Get the key's account plan, credits used, limit and remaining, reset date and max cities per job"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://loclay.cc/docs/api
+    domain: account
