@@ -40,6 +40,21 @@ stop matching, which empties the list in practice. Only `application/suppression
 table, through the staff routes `/admin/suppression*` (add, check, list, remove). The pure rules
 (normalize, digest, find identifiers in a request) are in `domain/suppression`.
 
+**The key can never be rotated.** The list holds only digests, so treg cannot rewrite it under a
+new key. Keep the source list (the identifiers and why each was added) in a safe place outside
+treg. If the key is lost or must change, erase the old rows and add every entry again under the new
+key from that source; without it the list cannot be rebuilt.
+
+**The key-check row.** One row of kind `keycheck` holds the digest of a fixed public value
+(`KEYCHECK_VALUE`, under the kind `keycheck`). It names no one; it proves which key wrote the list.
+The first staff add writes it, and `(kind, digest)` uniqueness keeps it to one per key. It is not an
+entry: the staff list hides it and never counts it, a delete by its id answers 404, staff check
+accepts only `email`, `phone` and `linkedin`, and the call path never puts it in the matching set.
+The staff list reports `key_check`: `ok`, `mismatch` (the row was written with another key),
+`missing` (no row yet: a list from before the row existed, or an empty one), or `unconfigured` (no
+key set). While it is `mismatch`, staff add and check refuse 503 `key_mismatch` and nothing is
+written. Changing `KEYCHECK_VALUE` makes every existing list fail its check.
+
 A phone is added only with its country code (`+` or `00`) and is parsed with the `phonenumbers`
 library (`application.suppression.phone_keys`; the `[server]` extra, loaded only there; the request
 check never uses it). Digits of any script are read as ASCII digits first. It is refused when the
@@ -58,7 +73,12 @@ Staff check looks a phone up the way it is added, by its full number.
 Each worker holds the digests in memory and reloads them every `suppression_refresh_s` (60 s). The
 list is checked with no database read on the call path. Fail closed: with the switch on, a people
 tool refuses 503 `suppression_unavailable` when the list is not loaded, when no reload has
-succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_KEY` is unset.
+succeeded for three intervals plus the read timeout, when `TREG_SUPPRESSION_KEY` is unset, or when
+the key-check row does not match the key. Each load compares the row with the key in use; a
+mismatch logs one error per load (never the key) and the list is treated as not loaded, so people
+tools refuse and `optout_seen` is never set until a load matches again. Other tools are untouched.
+A list with entries but no key-check row is trusted and logs a warning on each load; the next staff
+add writes the row.
 
 ## Which calls are checked
 

@@ -3,8 +3,9 @@
 Each worker reloads the digests in the background every `suppression_refresh_s`, so a call never
 reads the database for them and holds no connection for them. A failed reload keeps the last list
 for up to three intervals; a worker that never loaded it, or whose list is older than that, or that
-has the feature on but no key, refuses people endpoints (fail closed). Every other endpoint is
-untouched, and with the switch off nothing here reads or starts anything.
+has the feature on but no key or a key the list's key-check row refuses, refuses people endpoints
+(fail closed). Every other endpoint is untouched, and with the switch off nothing here reads or
+starts anything.
 """
 from __future__ import annotations
 
@@ -51,6 +52,7 @@ class _List:
     def __init__(self) -> None:
         self.digests: frozenset[tuple[str, str]] = frozenset()
         self.loaded = False
+        self.key_ok = True
         self.loaded_at = 0.0
         self.next_refresh = 0.0
         self.task: asyncio.Task | None = None
@@ -63,8 +65,19 @@ class _List:
         except Exception:  # a failed or timed-out read keeps the last list
             log.warning("suppression list refresh failed", exc_info=True)
             return
-        self.digests = frozenset((kind, d) for kind, digest, extra in rows for d in (digest, *extra.split()))
-        self.loaded, self.loaded_at = True, _clock()
+        checks = [digest for kind, digest, _ in rows if kind == rules.KEYCHECK_KIND]
+        people = [row for row in rows if row[0] != rules.KEYCHECK_KIND]
+        k = key()
+        if checks:
+            key_ok = k is not None and all(d == rules.keycheck_digest(k) for d in checks)
+            if not key_ok:
+                log.error("suppression key check failed: TREG_SUPPRESSION_KEY does not match the list")
+        else:
+            key_ok = True
+            if people:
+                log.warning("suppression list has no key check row; the next staff add writes it")
+        self.digests = frozenset((kind, d) for kind, digest, extra in people for d in (digest, *extra.split()))
+        self.key_ok, self.loaded, self.loaded_at = key_ok, True, _clock()
 
     def current(self) -> tuple[bool, frozenset[tuple[str, str]]]:
         """(loaded, digests), at once; a stale list starts one background reload."""
@@ -200,7 +213,7 @@ async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str,
     trusted. A request over `INLINE_SCAN_MAX` is scanned and its identifiers digested in a thread."""
     loaded, digests = _list.current()
     k = key()
-    if k is None or not loaded or _too_old():
+    if k is None or not loaded or not _list.key_ok or _too_old():
         raise CallFailure("suppression_unavailable", status_code=503, detail=UNAVAILABLE,
                           retry_after_s=5)
     if not digests:
@@ -222,7 +235,7 @@ def seen_elsewhere(query: list[tuple[str, str]], path: str) -> bool:
         if not enabled():
             return False
         k = key()
-        if k is None or not _list.loaded or _too_old() or not _list.digests:
+        if k is None or not _list.loaded or not _list.key_ok or _too_old() or not _list.digests:
             return False
         return any((kind, rules.digest(k, kind, norm)) in _list.digests
                    for kind, norm in rules.query_path_identifiers(query, path))

@@ -305,7 +305,7 @@ class PeopleSuppression(SQLModel, table=True):
     memory."""
 
     id: int | None = Field(default=None, primary_key=True)
-    kind: str                                     # email | phone | linkedin
+    kind: str                                     # email | phone | linkedin | keycheck (one row)
     digest: str                                   # hex HMAC-SHA256 of the normalized value
     extra_digests: str = Field(default="")        # a phone's other keys, space-separated digests
     note: str = Field(default="")                 # why (staff words); never the identifier

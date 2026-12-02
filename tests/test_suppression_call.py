@@ -1065,3 +1065,61 @@ async def test_a_large_body_with_an_idempotency_key_on_a_tool_that_is_not_checke
                           headers={"content-type": "application/json", "Idempotency-Key": "wx-big"})
     assert r.status_code == 200, r.text
     assert len(seen) == 1 and seen[0][1] == big
+
+
+# --- the key-check row: a list written with another key is not trusted ---
+
+async def _keycheck(key: str) -> None:
+    async with session_maker() as db:
+        db.add(PeopleSuppression(kind=rules.KEYCHECK_KIND, added_by="treg", note="key check",
+                                 digest=rules.digest(key.encode(), rules.KEYCHECK_KIND, rules.KEYCHECK_VALUE)))
+        await db.commit()
+
+
+async def test_a_matching_key_check_row_lets_the_list_be_read(clients, suppression_on):
+    await _keycheck(KEY)
+    await _block("email", EMAIL)
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [("email", EMAIL)], "", b"", "")
+    assert exc.value.status_code == 451
+    await call_suppression.check_request(PEOPLE, [("email", "other@acme.com")], "", b"", "")
+
+
+async def test_a_key_check_row_from_another_key_fails_closed(
+        clients, monkeypatch, forager, suppression_on, caplog):
+    await _keycheck("the-old-key")
+    with caplog.at_level("ERROR", logger="treg.suppression"):
+        await _block("email", EMAIL)
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert len(errors) == 1 and "key check failed" in errors[0].getMessage()
+    assert KEY not in caplog.text and "the-old-key" not in caplog.text
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [("email", "other@acme.com")], "", b"", "")
+    assert exc.value.status_code == 503 and exc.value.kind == "suppression_unavailable"
+    assert call_suppression.seen_elsewhere([("email", EMAIL)], "") is False
+
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7})
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"]["error"] == "suppression_unavailable" and seen == []
+    await clients.post("/secrets", json={"name": "pdl", "value": "OWN-PDL"})
+    r, seen = await _send(clients, monkeypatch, "GET", "/call/pdl.companies.enrich?website=acme.com")
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1
+
+
+async def test_a_list_without_a_key_check_row_is_read_with_a_warning(clients, suppression_on, caplog):
+    with caplog.at_level("WARNING", logger="treg.suppression"):
+        await _block("email", EMAIL)
+    assert any(r.levelname == "WARNING" and "key check" in r.getMessage() for r in caplog.records)
+    with pytest.raises(CallFailure) as exc:
+        await call_suppression.check_request(PEOPLE, [("email", EMAIL)], "", b"", "")
+    assert exc.value.status_code == 451
+
+
+async def test_the_key_check_row_never_refuses_a_request(clients, suppression_on):
+    await _keycheck(KEY)
+    call_suppression.reset()
+    await call_suppression.warm()
+    check = rules.digest(KEY.encode(), rules.KEYCHECK_KIND, rules.KEYCHECK_VALUE)
+    assert not any(d == check for _, d in call_suppression._list.digests)
+    await call_suppression.check_request(PEOPLE, [("q", rules.KEYCHECK_VALUE), ("q", check)], "", b"", "")

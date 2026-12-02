@@ -89,6 +89,35 @@ def _digests(kind: str, value: str) -> tuple[str, ...]:
     return tuple(rules.digest(k, kind, n) for n in found)
 
 
+async def _key_check(db, key: bytes) -> str:
+    """`ok` when the key-check row was written with `key`, `mismatch` when not, `missing` when the
+    list has none."""
+    found = (await db.execute(select(PeopleSuppression.digest).where(
+        PeopleSuppression.kind == rules.KEYCHECK_KIND))).scalars().all()
+    if not found:
+        return "missing"
+    return "ok" if all(d == rules.keycheck_digest(key) for d in found) else "mismatch"
+
+
+def _refuse_mismatch(state: str) -> None:
+    if state == "mismatch":
+        raise SuppressionError("key_mismatch", "TREG_SUPPRESSION_KEY is not the key this list was written with")
+
+
+async def _ensure_key_check(db, key: bytes) -> None:
+    """Refuse a key the list was not written with; write the key-check row when the list has none."""
+    state = await _key_check(db, key)
+    _refuse_mismatch(state)
+    if state == "missing":
+        db.add(PeopleSuppression(kind=rules.KEYCHECK_KIND, digest=rules.keycheck_digest(key),
+                                 note="key check", added_by="treg"))
+        try:
+            await db.commit()
+        except IntegrityError:  # written by an add at the same moment
+            await db.rollback()
+            _refuse_mismatch(await _key_check(db, key))
+
+
 def reference(entry_id: int) -> str:
     return f"SUP-{entry_id:04d}"
 
@@ -111,6 +140,7 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
         raise SuppressionError("invalid", f"the note is longer than {NOTE_MAX} characters")
     digest, *extra = _digests(kind, value)
     async with admin_session_maker() as db:
+        await _ensure_key_check(db, _key())
         existing = (await db.execute(select(PeopleSuppression).where(
             PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
         if existing is not None:
@@ -134,19 +164,25 @@ async def check(kind: str, value: str) -> dict:
     is added, by its full international number."""
     digest = _digests(kind, value)[0]
     async with admin_session_maker() as db:
+        _refuse_mismatch(await _key_check(db, _key()))
         row = (await db.execute(select(PeopleSuppression).where(
             PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
         return {"blocked": row is not None, **({"entry": _public(row)} if row else {})}
 
 
 async def entries(limit: int = 200, before_id: int | None = None) -> dict:
-    """The newest entries first: why and when, never who."""
+    """The newest entries first: why and when, never who; and whether the key in use is the list's
+    (`key_check`: ok, mismatch, missing, or unconfigured with no key set). The key-check row is not
+    an entry."""
+    key = get_settings().suppression_key
     async with admin_session_maker() as db:
-        q = select(PeopleSuppression).order_by(PeopleSuppression.id.desc()).limit(limit)
+        q = (select(PeopleSuppression).where(PeopleSuppression.kind != rules.KEYCHECK_KIND)
+             .order_by(PeopleSuppression.id.desc()).limit(limit))
         if before_id is not None:
             q = q.where(PeopleSuppression.id < before_id)
         rows = (await db.execute(q)).scalars().all()
-        return {"items": [_public(r) for r in rows]}
+        state = await _key_check(db, key.encode()) if key else "unconfigured"
+        return {"items": [_public(r) for r in rows], "key_check": state}
 
 
 async def remove(entry_id: int) -> dict:
@@ -154,7 +190,7 @@ async def remove(entry_id: int) -> dict:
     within one `suppression_refresh_s` interval."""
     async with admin_session_maker() as db:
         row = await db.get(PeopleSuppression, entry_id)
-        if row is None:
+        if row is None or row.kind == rules.KEYCHECK_KIND:
             raise SuppressionError("not_found", "no such entry")
         out = _public(row)
         await db.delete(row)

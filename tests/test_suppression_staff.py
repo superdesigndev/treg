@@ -266,3 +266,59 @@ def test_a_phone_is_keyed_by_phone_keys_only():
         listing.keys("email", "nope")
     with pytest.raises(ValueError):
         rules.normalize("phone", "+65 6123 4567")
+
+
+# --- the key-check row: proves the list's key, hidden from staff ---
+
+async def _keycheck_rows() -> list:
+    from sqlmodel import select
+
+    from treg.infra.db import session_maker
+    from treg.models import PeopleSuppression
+    async with session_maker() as db:
+        return (await db.execute(select(PeopleSuppression).where(
+            PeopleSuppression.kind == rules.KEYCHECK_KIND))).scalars().all()
+
+
+async def test_the_first_add_writes_one_key_check_row(clients, staff):
+    assert await _keycheck_rows() == []
+    for value in ("jane@acme.com", "john@acme.com"):
+        r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": value})
+        assert r.status_code == 200, r.text
+    rows = await _keycheck_rows()
+    assert len(rows) == 1
+    assert rows[0].digest == rules.digest(KEY.encode(), rules.KEYCHECK_KIND, rules.KEYCHECK_VALUE)
+    assert rows[0].extra_digests == "" and rows[0].added_by == "treg"
+
+
+async def test_the_key_check_row_is_hidden_from_the_list_and_cannot_be_removed(clients, staff):
+    entry = (await clients.post("/admin/suppression", headers=staff,
+                                json={"kind": "email", "value": "jane@acme.com"})).json()
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert [i["ref"] for i in listed["items"]] == [entry["ref"]]
+    assert listed["key_check"] == "ok"
+    check_id = (await _keycheck_rows())[0].id
+    r = await clients.delete(f"/admin/suppression/{check_id}", headers=staff)
+    assert r.status_code == 404, r.text
+    assert len(await _keycheck_rows()) == 1
+    r = await clients.post("/admin/suppression/check", headers=staff,
+                           json={"kind": rules.KEYCHECK_KIND, "value": rules.KEYCHECK_VALUE})
+    assert r.status_code == 422, r.text
+
+
+async def test_a_list_without_a_key_check_row_reports_missing(clients, staff):
+    assert (await clients.get("/admin/suppression", headers=staff)).json()["key_check"] == "missing"
+
+
+async def test_another_key_refuses_add_and_check(clients, staff, monkeypatch):
+    await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "another-key")
+    get_settings.cache_clear()
+    for path, body in (("/admin/suppression", {"kind": "email", "value": "john@acme.com"}),
+                       ("/admin/suppression/check", {"kind": "email", "value": "jane@acme.com"})):
+        r = await clients.post(path, headers=staff, json=body)
+        assert r.status_code == 503, r.text
+        assert "TREG_SUPPRESSION_KEY" in r.json()["detail"]
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["key_check"] == "mismatch" and len(listed["items"]) == 1
+    assert len(await _keycheck_rows()) == 1
