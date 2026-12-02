@@ -149,6 +149,8 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   switched to. treg's own refusals say in their body what to do. A 4xx carrying
   `X-Treg-Review-Pending` names Meta scopes still waiting for app review of treg's app; if the call
   needs one of them, reconnecting will not help.
+  Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` (413 or
+  415 for a body it cannot read) before anything is charged: do not retry it with another provider.
 - A found email or phone number is the provider's best match, not a confirmed one: verify it before
   anyone sends to it. For a phone, `X-Treg-Route-Verify` checks only that the line is live; to check
   the number is this person's, call `millionphones.people.contact.verify` with their LinkedIn
