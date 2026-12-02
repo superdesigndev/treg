@@ -222,9 +222,10 @@ it.
 
 ## The social card
 
-`assets/brand/og-card.html` is the source and `src/treg/web/media/og.png` the render: open the HTML
-at exactly 1200x630 headless and screenshot. Provider favicons are baked in at render time. Every
-brand on it must be a provider in `catalog_store.load()`. It is the default for every page.
+`assets/brand/og-card.html` is the source and `src/treg/web/media/og.png` the default share image.
+Run `uv run --frozen python scripts/og_images.py /` to rebuild it at 1200x630. The renderer fills
+`{ENDPOINTS}` from `catalog_store.headline_counts`, the same count the homepage uses, and bakes in
+the provider favicons. Every brand on the card must be a provider in `catalog_store.load()`.
 
 A page can have its own card. `scripts/og_images.py` renders `src/treg/web/media/og/<path>.jpg`
 (1200x630 JPEG, about 60 KB) from an HTML template in the site's fonts, with the Playwright Chromium
