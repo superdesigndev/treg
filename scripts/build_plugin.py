@@ -114,7 +114,7 @@ OPENCLAW_DIR = ROOT / "plugins" / "openclaw"
 # ClawHub refuses to publish a package version twice, and a fix to the plugin or the Template
 # ships without a CLI release, so the two OpenClaw packages carry their own version. Bump it to
 # republish; the Template pins the plugin at it.
-OPENCLAW_VERSION = "0.33.3"
+OPENCLAW_VERSION = "0.33.4"
 OPENCLAW_TARGET = OPENCLAW_DIR / "skills" / "treg" / "SKILL.md"
 # The OpenClaw SDR Template: `CLAW.md`, `BOOTSTRAP.md` and its workspace are hand-written; its
 # `package.json` and its copy of the lead-signals skill are generated here.

@@ -1,7 +1,6 @@
-treg for OpenClaw: live data and generative models for your agent through treg's hosted MCP
-service. Search the web, SEO and SERP data, people and company enrichment, social profiles, ad
-libraries, scraping, and image, video and voice generation, each paid per call from your treg team's
-balance at the listed price. No provider keys: treg injects the credential on its side.
+treg for OpenClaw: access 4000+ live data & tools across enrichment, social, SEO, ads, scraping,
+image and video generation. 0% markup, pay per call from your treg team's balance. No provider
+keys: treg injects the credential on its side.
 
 MCP service operated by treg (Superdesign Dev Pty Ltd). Wrapper published by treg.
 

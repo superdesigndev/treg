@@ -11,7 +11,7 @@ workspace:
       path: ICP.md
 plugins:
   - ref: "@superdesigndev/treg"
-    version: 0.33.3
+    version: 0.33.4
 skills:
   - path: skills/lead-signals
 automations:
