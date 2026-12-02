@@ -12,6 +12,7 @@ sources:
   - src/treg/domain/catalog/schema/files.py
   - src/treg/domain/catalog/schema/violations.py
   - src/treg/domain/catalog/schema/violations.yaml
+  - src/treg/domain/catalog/schema/people_data_holds.yaml
   - src/treg/domain/catalog/schema/export.py
   - src/treg/domain/catalog/params.py
   - src/treg/domain/catalog/outcome.py

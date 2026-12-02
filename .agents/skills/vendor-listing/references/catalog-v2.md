@@ -50,6 +50,7 @@ opts out.
 | `reserve`, `settle`, `bill`, `miss`, `expect`, `error` | below, when needed |
 | `docs_url` | the endpoint's docs page, or the docs root when there is none |
 | `domain` | optional grouping, one the catalog already uses: `contacts`, `companies`, `search`, `jobs`, `extract`, `account` |
+| `people_data` | `true` when the tool takes or returns a real person's data (email, phone, LinkedIn, profile), `false` when it does not; a row value wins over its capability's. Required on a row that takes an `email`, `phone`, `mobile` or `linkedin` input. Not a price key. A new capability sets `proposed_people_data: {<id>: true}` |
 | `kind` | optional: `account` for an endpoint about the caller's own account, `utility` for a helper (a count, a status check) |
 | `added` | written by `scripts/catalog_added.py`, never by hand |
 

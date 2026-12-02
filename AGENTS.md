@@ -370,7 +370,8 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   goes in the PR body, never into a fragment or a comment. A fragment moves only when a mechanism
   changes; `drift.sh` naming one is a prompt to check it, not an obligation to write. No dated
   per-provider sections in `docs/context/architecture/catalog.md`: a provider's quirk lives on
-  its row, in the most specific note. Write and review every summary and note against
+  its row, in the most specific note. A tool that takes or returns a person's data says
+  `people_data` (on the row, or on its capability). Write and review every summary and note against
   `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test
   that restates a list of declarations is deleted, not extended. Code a data change needs ships in

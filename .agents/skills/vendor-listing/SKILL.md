@@ -106,6 +106,10 @@ providers doing that job.
    finding many (Amazon has `amazon.search.products`, so categories are `amazon.search.categories`).
    Prefer the actions the catalog uses most: `detail` for one item by id, `list` for a fixed list,
    `search` for a query.
+4. Set `people_data: true` on the row (or `proposed_people_data` next to a new capability) for any
+   tool that takes or returns a person's email, phone, LinkedIn or profile, and `false` otherwise
+   where the answer is not obvious. The validator fails a row that takes an email, phone, mobile
+   or LinkedIn input and says neither.
 
 ### 4. Registry entry and logo
 
