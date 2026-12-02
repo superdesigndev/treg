@@ -679,8 +679,6 @@ def _people_data_map(value: object, where: str) -> dict[str, bool]:
 
 
 def _resolve_people_data(ep: dict, by_capability: dict[str, bool]) -> None:
-    """The row's own value, else its capability's, else False; `people_data_set` says whether either
-    decided."""
     decided = ep["people_data"]
     if decided is None:
         decided = by_capability.get(ep["capability"])
