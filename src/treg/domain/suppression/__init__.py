@@ -190,7 +190,7 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
     if slug is None:
         slug = "linkedin" in field.lower()
     if slug:
-        out.update(("linkedin", n) for piece in _SLUG_LIST.split(value)
+        out.update(("linkedin", n) for piece in set(_SLUG_LIST.split(value))
                    if (n := normalize("linkedin", piece)))
     return out
 
