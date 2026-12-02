@@ -3776,6 +3776,7 @@ _RANGED_LIMIT = {
                          {"theirstack": {"data": [{"name": "Stripe", "domain": "stripe.com"}]}}),
     "companies.jobs.search": ("theirstack", {"domain": "stripe.com"},
                               {"theirstack": {"data": [{"job_title": "Engineer", "company_domain": "stripe.com"}]}}),
+    "companies.jobs": ("theirstack", {"ats": "greenhouse", "board": "discord"}, {}),
 }
 
 
@@ -3794,7 +3795,7 @@ async def _post_ranged_limit(clients, monkeypatch, capability, limit):
 
 @pytest.mark.parametrize("capability, limit", [
     *(("people.search", limit) for limit in (5.5, "abc", True, 0, -1, " 5")), ("web.map", 0),
-    ("companies.search", 0), ("companies.jobs.search", -1),
+    ("companies.search", 0), ("companies.jobs.search", -1), ("companies.jobs", 0),
 ])
 async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_hold(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,

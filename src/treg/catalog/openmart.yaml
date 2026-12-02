@@ -45,7 +45,7 @@ endpoints:
     value: '1'
     currency: credit
     unit: credit
-    display: {unit: record, value: '0.3'}
+    display: {unit: result, value: '0.3'}
     note: Openmart support confirmed 3 credits per 10 returned records, rounded up per operation; the effective charge is ceil(0.3 × returned records), and zero records cost zero. Ten live one-result calls each deducted one whole credit. Shared-key calls require an explicit limit from 1 to 25; own-key calls keep the upstream limit. Direct callers should treat match_score 0 as a miss.
   reserve: {plugin: openmart.limit_held, max: '300'}
   settle: {plugin: openmart.records_billed}
@@ -99,7 +99,7 @@ endpoints:
     value: '1'
     currency: credit
     unit: credit
-    display: {unit: record, value: '0.3'}
+    display: {unit: result, value: '0.3'}
     note: Full company records use the same ceil(0.3 × returned records) per-operation charge; omitted IDs are free because the response map contains no value for them. Shared-key calls accept at most 25 IDs; own-key calls keep the upstream limit.
   provenance: &lookup_record_provenance {source: docs, source_url: 'https://www.openmart.com/pricing', checked: '2026-09-17', confidence: documented}
   reserve: &lookup_reserve {plugin: openmart.ids_held, max: '30'}
@@ -155,7 +155,7 @@ endpoints:
     value: '1'
     currency: credit
     unit: credit
-    display: {unit: record, value: '0.3'}
+    display: {unit: result, value: '0.3'}
     note: Openmart support confirmed ceil(0.3 × returned records) per operation; a no-match returns an empty array and costs zero. Shared-key calls require an explicit limit from 1 to 25; own-key calls keep the upstream limit.
   reserve: {plugin: openmart.limit_held, max: '15'}
   settle: {plugin: openmart.records_billed}
@@ -184,7 +184,7 @@ endpoints:
     value: '1'
     currency: credit
     unit: credit
-    display: {unit: record, value: '0.3'}
+    display: {unit: result, value: '0.3'}
     note: Openmart support confirmed ceil(0.3 × returned records) per operation; brand rows are returned in data[], and an empty page costs zero. Shared-key calls require pagination.limit from 1 to 25; own-key calls keep the upstream limit.
   reserve: {plugin: openmart.page_limit_held, max: '8'}
   settle: {plugin: openmart.brands_billed}
