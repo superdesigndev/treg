@@ -14,7 +14,7 @@ from urllib.parse import quote
 from sqlalchemy import select, update
 
 from .. import archive, audit, call_events as event_sink, oauth_providers
-from ..config import TREG_USER_AGENT
+from ..config import TREG_USER_AGENT, get_settings
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain import asynctasks
 from ..domain import money as ledger
@@ -61,7 +61,8 @@ async def defer_submission(mk, body: bytes, org_id: int, *, tags: dict | None = 
     freezes it. A usage basis can instead freeze the catalog's charge for data returned with the
     submission, which settlement adds to the terminal usage meter."""
     now = utcnow_naive()
-    basis = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=mk.request_data)
+    basis = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=mk.request_data,
+                                request_limit=get_settings().archive_max_request_body_bytes)
     submission = settlement.non_deferred_charge_micro(basis, json.loads(body))
     if submission:
         basis["submission_charge_micro"] = submission

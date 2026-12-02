@@ -10,6 +10,7 @@ from datetime import datetime
 
 import httpx
 
+from ...config import get_settings
 from ...domain import asynctasks as asynctasks_rules
 from ...domain import money as ledger
 from ...domain.catalog import results as catalog_results
@@ -158,7 +159,8 @@ def _async_terminal(ep: dict, mk: MarketplaceCall | None, record: dict, status: 
     recorded = record.get("async") or {}
     descriptor = recorded.get("descriptor") or ep.get("async") or {}
     basis = recorded.get("settlement_basis") or (
-        call_cost.persisted(mk.settlement_basis, mk.cost_terms, request=mk.request_data)
+        call_cost.persisted(mk.settlement_basis, mk.cost_terms, request=mk.request_data,
+                            request_limit=get_settings().archive_max_request_body_bytes)
         if mk else None)
     document = _json(raw)
     outcome = asynctasks_rules.classify_terminal(descriptor, document)

@@ -1617,6 +1617,31 @@ def test_basis_derivation_and_settlement_table_vs_usage():
     assert basis["reserve_micro"] == 20_000
 
 
+def test_a_request_no_settlement_reads_is_frozen_with_its_largest_values_elided_past_the_bound():
+    from treg.application.call import cost as call_cost
+
+    prompt = "A red kite over a beach. " * 20
+    body = {"prompt": prompt, "images": ["A" * 10_000] * 3, "input": {"mask": "B" * 5_000, "n": 2}}
+    request = settlement.request_evidence([("seed", "7")], json.dumps(body).encode())
+    usage = {"when": "terminal", "amount": {"kind": "usage", "path": "used", "unit_micro": 1_000}}
+
+    stored = call_cost.persisted(dict(usage), None, request=request, request_limit=2_048)
+
+    kept = stored["amount"]["request"]
+    assert kept["queryParams"] == {"seed": "7"}
+    assert kept["body"] == {
+        "prompt": prompt,
+        "images": {"treg_elided": {"size_bytes": 30_010, "items": 3}},
+        "input": {"mask": {"treg_elided": {"size_bytes": 5_000}}, "n": 2},
+    }
+    assert len(json.dumps(kept, separators=(",", ":"))) <= 2_048
+    assert request["body"] == body
+    small = call_cost.persisted(dict(usage), None, request=request, request_limit=64 * 1024)
+    assert small["amount"]["request"] == request
+    table = {"when": "terminal", "amount": {"kind": "table", "request": request}}
+    assert call_cost.persisted(table, None, request=request, request_limit=2_048) == table
+
+
 def _basis_kind(basis: dict) -> str:
     kind = basis["amount"]["kind"]
     return f"v2:{kind}" if "terms" in basis else f"v1:{kind}"
@@ -1639,8 +1664,10 @@ def test_every_async_basis_freezes_the_request_it_was_priced_on_and_settles_as_b
                                       set(sample["path_params"]), routed_child=False)
         except Exception:  # noqa: BLE001 - a row treg's key refuses never becomes a task
             continue
-        stored = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=mk.request_data)
-        unfrozen = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=None)
+        stored = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=mk.request_data,
+                                     request_limit=64 * 1024)
+        unfrozen = call_cost.persisted(dict(mk.settlement_basis), mk.cost_terms, request=None,
+                                       request_limit=64 * 1024)
         held = [h["request"] for h in (stored.get("terms") or {}, stored["amount"]) if "request" in h]
         assert held == [mk.request_data], ep["id"]
         kinds.add(_basis_kind(stored))
