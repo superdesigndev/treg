@@ -277,8 +277,8 @@ treg's own refusals carry the header `X-Treg-Error: 1` (`whose_error: treg` over
 the status and body are the provider's. The CLI names whose answer it was on stderr. A bare 5xx with
 no JSON `detail` is never treg's.
 
-On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) names the tool to
-call now for automatic fallback. On other successful direct calls it suggests the tool for next time.
+On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) names a routed tool
+for automatic fallback. On other successful direct calls it suggests the tool for next time.
 
 | you see | charged | what to do |
 |---|---|---|

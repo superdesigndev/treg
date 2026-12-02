@@ -223,7 +223,7 @@ async def test_v2_declares_exact_directory_contract():
     assert "authorization_method" in tools["catalog_call_read"].input_schema["properties"]
     assert "authorization_method" in tools["catalog_call_write"].input_schema["properties"]
     for name in ("catalog_call_read", "catalog_call_write"):
-        assert tools[name].output_schema["properties"]["result_state"]["anyOf"][0]["const"] == "empty"
+        assert "result_state" not in tools[name].output_schema["properties"]
     for tool in tools.values():
         assert tool.output_schema and tool.output_schema.get("properties")
         assert not tool.output_schema.get("required")
@@ -969,6 +969,7 @@ async def test_call_result_guidance_matches_on_team_and_directory(
         finally:
             get_settings.cache_clear()
 
+    assert "result_state" not in directory
     for result in (team, directory):
         assert result["status"] == status, result
         assert result["routed_tool"] == route and guidance in result["suggestion"]
@@ -977,11 +978,13 @@ async def test_call_result_guidance_matches_on_team_and_directory(
         if status >= 400:
             assert result["whose_error"] == "provider"
         if kind.endswith("miss"):
-            assert result["result_state"] == "empty"
+            assert "If the user allows other providers" in result["suggestion"]
             assert "no match" in result["hint"] and "cost_usd shows what was billed" in result["hint"]
-        else:
-            assert "result_state" not in result
         if kind == "miss":
             assert ep["miss"]["means"] in result["hint"] and result["cost_usd"] == 0
         if kind == "paid_miss":
             assert result["cost_usd"] > 0 and "free" not in result["hint"]
+    if kind.endswith("miss"):
+        assert team["result_state"] == "empty"
+    else:
+        assert "result_state" not in team

@@ -129,6 +129,7 @@ def test_call_output(fake, tmp_path, go_bin, name, json_flag):
     elif expected.get("X-Treg-Result-State") == "empty":
         assert "the provider returned no match" in py.err
         if expected.get("X-Treg-Routed-Tool"):
+            assert "if other providers are acceptable" in py.err
             assert "treg catalog get " in py.err and "to try other providers automatically" in py.err
     elif expected.get("X-Treg-Routed-Tool") and SCENARIOS[name][0].status >= 400:
         assert "treg catalog get " in py.err and "for automatic fallback" in py.err

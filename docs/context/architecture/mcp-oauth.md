@@ -88,7 +88,9 @@ are present. Routed endpoints show `routing.plan` and `routing.also` for compari
 
 Use the team surface's `call.max_cost_usd` argument or `headers["X-Treg-Route-Max-Cost"]` on
 either surface to cap any call billed from the team's treg balance. If a team-surface caller
-supplies both, the values must match. The V2 tool schemas stay fixed.
+supplies both, the values must match. The V2 tool schemas stay fixed: `TeamCallOut` adds
+`result_state` only on `/mcp/`, while V2 keeps its submitted `CallOut` output schema and carries
+empty-result guidance in `hint` and `suggestion`.
 
 When either surface or shared MCP code changes, review both; tests must compare the shared behavior
 and prove the listed differences. Keep these V2 properties fixed unless a new directory review

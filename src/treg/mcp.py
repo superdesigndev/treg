@@ -646,9 +646,12 @@ class CallOut(TypedDict, total=False):
     routed_tool: str | None
     suggestion: str | None
     upstream_failed: str | None
-    result_state: Literal["empty"] | None
     error: str | None
     detail: str | None
+
+
+class TeamCallOut(CallOut, total=False):
+    result_state: Literal["empty"] | None
 
 
 class ResourcesOut(TypedDict, total=False):
@@ -670,7 +673,7 @@ class CallResultOut(TypedDict, total=False):
     detail: Any
 
 
-class MediaOut(CallOut, total=False):
+class MediaOut(TeamCallOut, total=False):
     """Structured metadata paired with native MCP audio content."""
 
 
@@ -1947,7 +1950,7 @@ async def call(endpoint_id: str, params: dict | list | None = None,
                authorization_method: str | None = None,
                max_cost_usd: StrictFloat | None = None,
                prior: Annotated[Any, Field(description=PRIOR_DESCRIPTION)] = None,
-               ctx: Context = None) -> CallOut:  # type: ignore[assignment]
+               ctx: Context = None) -> TeamCallOut:  # type: ignore[assignment]
     # `prior` takes any value and is parsed here, so a malformed one (a string, a list, a bad
     # field) is dropped rather than failing argument validation for the call it rides on.
     if prior is not None and _shows_prior(ctx.headers if ctx else None):
@@ -2026,7 +2029,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                      max_cost_usd: float | None = None,
                      ctx: Context = None, *, catalog_only: bool,
                      allowed_methods: frozenset[str] | None,
-                     surface: _SurfacePolicy) -> CallOut:
+                     surface: _SurfacePolicy) -> TeamCallOut:
     token = _bearer(ctx) if ctx else ""
     if not token:
         return _need_token()
@@ -2257,7 +2260,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out["hint"] = (f"served through the overflow relay ({served_via.removeprefix('overflow:')}) "
                            f"at its real price because treg's {provider} account is out; cost_usd is "
                            f"what the relay billed, not the catalog's direct price")
-    _call_result_guidance(out, r, ep)
+    _call_result_guidance(out, r, ep, surface)
     # A 2xx whose body fails the provider's own success rule (a DataForSEO task status other than
     # 20000): the body is the provider's own words, but it is not an answer, and it may be billed.
     if upstream_failed := r.headers.get("X-Treg-Upstream-Failed"):
@@ -2286,10 +2289,12 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     return out
 
 
-def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None) -> None:
+def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
+                          surface: _SurfacePolicy) -> None:
     empty = r.headers.get("X-Treg-Result-State") == "empty"
     if empty:
-        out["result_state"] = "empty"
+        if surface is _TEAM_SURFACE:
+            out["result_state"] = "empty"
         if not out.get("hint") and not out.get("replayed"):
             message = ("The provider accepted the request and found no match."
                        if r.status_code >= 400 else "The provider returned no match.")
@@ -2302,8 +2307,9 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
         out["routed_tool"] = routed
         if empty:
             out["suggestion"] = (
-                f"This provider found no match. Check catalog_get(endpoint_id={routed!r}) for its "
-                f"inputs, then call {routed} to try other providers automatically."
+                f"This provider found no match. If the user allows other providers, check "
+                f"catalog_get(endpoint_id={routed!r}) for its inputs, then call {routed} to try "
+                "other providers automatically (billed per answer)."
             )
         elif r.status_code >= 400:
             reason = "rate-limited" if r.status_code == 429 else "unavailable"
@@ -2319,10 +2325,9 @@ def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | Non
 
 def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _SurfacePolicy) -> None:
     if r.status_code >= 400:
+        empty = r.headers.get("X-Treg-Result-State") == "empty"
         # Whose fault it was matters to an agent deciding whether to retry elsewhere.
-        out["whose_error"] = (
-            "treg" if r.headers.get("X-Treg-Error") and out.get("result_state") != "empty" else "provider"
-        )
+        out["whose_error"] = "treg" if r.headers.get("X-Treg-Error") and not empty else "provider"
         review = r.headers.get("X-Treg-Review-Pending-Text")
         if review and surface is not _DIRECTORY_SURFACE:
             out["hint"] = review
@@ -2400,7 +2405,7 @@ async def _call_media_impl(
             metadata["cost_usd"] = round(int(spent) / 1_000_000, 6)
         except ValueError:
             pass
-    _call_result_guidance(metadata, response, catalog_store.load().by_id.get(endpoint_id))
+    _call_result_guidance(metadata, response, catalog_store.load().by_id.get(endpoint_id), surface)
     mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if 200 <= response.status_code < 300 and mime.startswith("audio/"):
         return CallToolResult(

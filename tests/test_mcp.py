@@ -2109,7 +2109,7 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
             return response
 
     @asynccontextmanager
-    async def api(_token):
+    async def api(_token, **_kwargs):
         yield Client()
 
     async def org(_client):
@@ -2124,3 +2124,11 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
     if "X-Treg-Upstream-Failed" in headers:
         assert result["upstream_failed"] == "status=error"
         assert result["cost_usd"] == 0.00125
+
+
+async def test_team_call_tools_expose_result_state_in_output_schema():
+    from treg import mcp
+
+    tools = {t.name: t for t in await mcp.mcp.list_tools()}
+    for name in ("call", "call_media"):
+        assert tools[name].output_schema["properties"]["result_state"]["anyOf"][0]["const"] == "empty"
