@@ -1,0 +1,127 @@
+"""`people_data`: the internal label saying a tool handles a real person's data. A row or its
+capability decides it; the resolved row carries the answer and whether anyone decided; no public
+view serves either key."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from httpx import AsyncClient
+
+from conftest import verified_signup
+from test_mcp_directory import _call_tool, paired_mcp_session
+from treg.domain.catalog import store as cs
+from treg.domain.catalog.schema import CatalogSchemaError
+
+TAXONOMY = ("platforms: {people: People}\n"
+            "capabilities: {people.email.find: Find an email, people.email.verify: Verify an email,"
+            " people.plain: Plain job}\n"
+            "capability_people_data: {people.email.find: true, people.email.verify: false}\n")
+LEGACY = "    cost: {type: free, value: 0, currency: USD, unit: call}\n"
+V2 = "    price: {value: '0', currency: USD, unit: call}\n    provenance: null\n"
+
+
+def _row(name: str, capability: str | None, spelling: str, extra: str = "") -> str:
+    return (f"  - id: demo.{name}\n    platform: people\n"
+            + (f"    capability: {capability}\n" if capability else "")
+            + f"    method: GET\n    path: /{name}\n    summary: Row {name}\n{extra}{spelling}")
+
+
+def _load(tmp_path, *rows: str, file: str = "demo.yaml", header: str = "", taxonomy: str = TAXONOMY):
+    (tmp_path / "capabilities.yaml").write_text(taxonomy)
+    (tmp_path / file).write_text(f"provider: demo\n{header}endpoints:\n" + "".join(rows))
+    return cs.load(directory=tmp_path)
+
+
+@pytest.mark.parametrize("spelling", [LEGACY, V2])
+def test_row_inherits_people_data_from_its_capability(tmp_path, spelling):
+    cat = _load(tmp_path, _row("yes", "people.email.find", spelling), _row("no", "people.email.verify", spelling),
+                _row("silent", "people.plain", spelling))
+    assert (cat.by_id["demo.yes"]["people_data"], cat.by_id["demo.yes"]["people_data_set"]) == (True, True)
+    assert (cat.by_id["demo.no"]["people_data"], cat.by_id["demo.no"]["people_data_set"]) == (False, True)
+    assert (cat.by_id["demo.silent"]["people_data"], cat.by_id["demo.silent"]["people_data_set"]) == (False, False)
+
+
+@pytest.mark.parametrize("spelling", [LEGACY, V2])
+def test_row_value_overrides_capability_both_ways(tmp_path, spelling):
+    cat = _load(tmp_path,
+                _row("off", "people.email.find", spelling, "    people_data: false\n"),
+                _row("on", "people.email.verify", spelling, "    people_data: true\n"))
+    assert (cat.by_id["demo.off"]["people_data"], cat.by_id["demo.off"]["people_data_set"]) == (False, True)
+    assert (cat.by_id["demo.on"]["people_data"], cat.by_id["demo.on"]["people_data_set"]) == (True, True)
+
+
+@pytest.mark.parametrize("spelling", [LEGACY, V2])
+def test_row_without_capability_uses_its_own_value_or_false(tmp_path, spelling):
+    cat = _load(tmp_path, _row("own", None, spelling, "    people_data: true\n"), _row("none", None, spelling),
+                file="demo.extended.yaml")
+    assert (cat.by_id["demo.own"]["people_data"], cat.by_id["demo.own"]["people_data_set"]) == (True, True)
+    assert (cat.by_id["demo.none"]["people_data"], cat.by_id["demo.none"]["people_data_set"]) == (False, False)
+
+
+def test_v2_and_todays_spelling_resolve_people_data_the_same(tmp_path):
+    def resolved(spelling: str) -> list[tuple[bool, bool]]:
+        rows = [_row("a", "people.email.find", spelling), _row("b", "people.email.verify", spelling, "    people_data: true\n"),
+                _row("c", "people.plain", spelling), _row("d", None, spelling, "    people_data: false\n")]
+        cat = _load(tmp_path, *rows)
+        return [(cat.by_id[f"demo.{n}"]["people_data"], cat.by_id[f"demo.{n}"]["people_data_set"]) for n in "abcd"]
+
+    assert resolved(LEGACY) == resolved(V2) == [(True, True), (True, True), (False, False), (False, True)]
+
+
+@pytest.mark.parametrize("spelling", [LEGACY, V2])
+def test_a_provider_default_decides_rows_that_do_not(tmp_path, spelling):
+    cat = _load(tmp_path, _row("inherits", "people.plain", spelling),
+                _row("own", "people.plain", spelling, "    people_data: false\n"),
+                header="defaults:\n  people_data: true\n")
+    assert cat.by_id["demo.inherits"]["people_data"] is True
+    assert cat.by_id["demo.own"]["people_data"] is False
+
+
+def test_a_proposed_capability_carries_its_people_data(tmp_path):
+    header = ("proposed_capabilities: {people.new.job: A new job}\n"
+              "proposed_people_data: {people.new.job: true}\n")
+    cat = _load(tmp_path, _row("new", "people.new.job", V2), header=header)
+    assert (cat.by_id["demo.new"]["people_data"], cat.by_id["demo.new"]["people_data_set"]) == (True, True)
+
+
+def test_a_routed_row_carries_the_keys_too(tmp_path):
+    cat = cs.load()
+    assert all(isinstance(e["people_data"], bool) and isinstance(e["people_data_set"], bool) for e in cat.endpoints)
+
+
+@pytest.mark.parametrize("taxonomy", [TAXONOMY.replace("people.email.verify: false", "people.typo: false"),
+                                      TAXONOMY.replace("people.email.verify: false", "people.email.verify: yes please")])
+def test_a_label_for_no_capability_or_a_non_boolean_fails_the_load(tmp_path, taxonomy):
+    with pytest.raises(ValueError):
+        _load(tmp_path, _row("x", "people.plain", V2), taxonomy=taxonomy)
+
+
+def test_a_non_boolean_row_value_is_refused(tmp_path):
+    with pytest.raises(CatalogSchemaError, match="people_data"):
+        _load(tmp_path, _row("x", "people.plain", V2, "    people_data: maybe\n"))
+
+
+async def test_people_data_is_never_in_a_public_view(clients: AsyncClient, monkeypatch, tmp_path):
+    """Every catalog route and both MCP surfaces pick the fields they serve; neither key may appear."""
+    cat = _load(tmp_path, _row("email", "people.email.find", V2, "    people_data: true\n"),
+                _row("legacy", "people.email.find", LEGACY))
+    monkeypatch.setattr(cs, "load", lambda *a, **k: cat)
+    paths = ["/catalog/platforms", "/catalog/platforms/people", "/catalog/platforms/people?include_hidden=1",
+             "/catalog/providers/demo", "/catalog/search?q=email",
+             "/catalog/endpoints/demo.email", "/catalog/endpoints/demo.legacy"]
+    served = []
+    for path in paths:
+        r = await clients.get(path)
+        assert r.status_code == 200, (path, r.text)
+        served.append(r.text)
+    token = (await verified_signup(clients, json={"email": "people-data@superdesign.dev"})).json()["token"]
+    async with paired_mcp_session() as c:
+        for mount in ("/mcp/", "/mcp/v2/"):
+            for name, args in (("catalog_search", {"query": "find an email"}),
+                               ("catalog_get", {"endpoint_id": "demo.email"})):
+                served.append(json.dumps(await _call_tool(c, name, args, token, path=mount)))
+    assert any("demo.email" in text for text in served[:7])
+    for text in served:
+        assert "people_data" not in text

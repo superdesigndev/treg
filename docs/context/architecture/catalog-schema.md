@@ -220,6 +220,12 @@ in at most one of the provider's two files. Per top-level key: a row's value win
 (`cache`, `expect`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
+`people_data: true | false` says a tool handles a real person's data. It is not a cost key, so
+both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
+which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
+`proposed_people_data:`). Every loaded row carries `people_data` (false when nobody decided) and
+`people_data_set` (whether anyone did). Neither key is served by any public view.
+
 ## A row whose answers quote the credential
 
 `echoes_credential: true` is a provider fact on the endpoint row (`RowBase`, both spellings): the

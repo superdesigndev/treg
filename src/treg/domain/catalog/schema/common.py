@@ -98,6 +98,7 @@ class RowBase(Model):
     platform: str | None = None
     domain: str | None = None
     kind: Literal["data", "action", "account", "utility"] | None = None
+    people_data: bool | None = field(kind="C")
 
     method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] | None = field(kind="P")
     path: str | None = field(kind="P")
