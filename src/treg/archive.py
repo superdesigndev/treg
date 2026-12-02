@@ -147,6 +147,14 @@ def storable(entry: dict[str, Any] | None) -> bool:
     return policy(entry) in _STORABLE
 
 
+def markable(entry: dict[str, Any] | None, endpoint_id: str) -> bool:
+    """Whether a paid call on this endpoint marks the team's question (`ArchiveKeyOrg`): only
+    where a hit can happen, a storable endpoint on the serving allowlist. A mark only ever
+    changes the price of a hit."""
+    return storable(entry) and endpoint_served(
+        endpoint_id, str((entry or {}).get("capability") or ""))
+
+
 # Sharing: whose question is it? (orthogonal to the licence, which says whether bytes are kept)
 
 SHARING_PUBLIC = "public"          # the same answer for everyone: treg's platform key asked
@@ -903,6 +911,7 @@ async def _store(
 
     observation = observation or archive_bodies.StorageReport()
     stored, reason = None, "record_failed"
+    kh, landed = key_hash, False
     try:
         kh = key_hash or cache_key(method, endpoint_id, url, caller_body, headers, scope=scope)
         ch = body_hash or content_hash(body)
@@ -953,7 +962,7 @@ async def _store(
                                 key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
                                 initial_results=initial_results, origin_org_id=origin_org_id, scope=scope,
                                 reported_headers=reported_headers)
-                            stored, reason = plan.storage, plan.reason
+                            stored, reason, landed = plan.storage, plan.reason, True
                             break
                         except (IntegrityError, NoResultFound):
                             if attempt == 3:
@@ -975,6 +984,10 @@ async def _store(
         _log.error("archive recording dropped for %s", endpoint_id, exc_info=True)
     finally:
         observation.finish(storage=stored, reason=reason)
+    if not landed and reason != "cancelled" and kh and origin == "caller":
+        # A caller's answer that never landed still asked the question now: row retention must
+        # not judge the key dormant from timestamps this recording failed to move.
+        _touch(kh, force=True)
 
 
 def _change_json(body: bytes):
@@ -1957,17 +1970,22 @@ async def _object_may_be_gone(s, content_hash: str) -> bool:
 _TOUCH_EVERY_S = 60.0
 _MAX_TOUCHED = 4096
 _touched: dict[str, float] = {}
+_forced_touches: set[str] = set()   # keys with a forced touch in flight
 _clock = time.monotonic
 
 
-def _touch(key_hash: str) -> None:
+def _touch(key_hash: str, *, force: bool = False) -> None:
     """Note that a stored answer was actually wanted (last_requested_at) — fire-and-forget, the
     demand signal the refresh worker (PR 5) will read. A served hit is NOT a recording: it adds
-    no snapshot and no change statistics, because nothing new was observed."""
-    now = _clock()
-    if now - _touched.get(key_hash, float("-inf")) < _TOUCH_EVERY_S:
+    no snapshot and no change statistics, because nothing new was observed. `force` (a failed
+    recording) skips the per-key throttle and the pending cap, but keeps one in flight per key:
+    failures piling up on one key must not take every write slot waiting on its row."""
+    if force and key_hash in _forced_touches:
         return
-    if len(_pending) >= _MAX_PENDING:
+    now = _clock()
+    if not force and now - _touched.get(key_hash, float("-inf")) < _TOUCH_EVERY_S:
+        return
+    if not force and len(_pending) >= _MAX_PENDING:
         return
     _touched.pop(key_hash, None)
     if len(_touched) >= _MAX_TOUCHED:
@@ -1979,6 +1997,9 @@ def _touch(key_hash: str) -> None:
     task = asyncio.create_task(asyncio.wait_for(_touch_write(key_hash), timeout=_STORE_TIMEOUT_S))
     _pending.add(task)
     task.add_done_callback(_pending.discard)
+    if force:
+        _forced_touches.add(key_hash)
+        task.add_done_callback(lambda _: _forced_touches.discard(key_hash))
 
 
 async def _touch_write(key_hash: str) -> None:

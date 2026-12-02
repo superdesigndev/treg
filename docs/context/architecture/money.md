@@ -1975,7 +1975,9 @@ A hit from the archive settles through the same hold as a live call. Per team an
 (`ArchiveKeyOrg`, written inside the settle transaction) a team's first billed call pays full price
 whether the vendor or the archive answered; from its second, a hit settles at
 `archive_hit_repeat_price_percent` of the RAW amount (floor division), then margin. Another team's
-first hit is full price. The settle meta says `cached: true` and `cache_price_percent`. Own-key hits
+first hit is full price. Only an endpoint on the serving allowlist is marked, since no other
+endpoint can hit (and a call whose recording was shed, for row retention); the price reads only
+whether a mark exists. The settle meta says `cached: true` and `cache_price_percent`. Own-key hits
 are never metered. No new entry kind: the hold settles for less and the rest is released.
 Detail in [archive](archive.md#pricing-a-hit).
 
