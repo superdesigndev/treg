@@ -3567,6 +3567,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
+    ("/local-business", "local-business.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
     ("/doomscroll", "doomscroll.html", "0.8"),
@@ -4290,6 +4291,14 @@ async def jobs_api_page(request: Request):
     return _static_page("jobs-api.html", request)
 
 
+@app.get("/local-business", include_in_schema=False)
+async def local_business_page(request: Request):
+    """Landing page for the Jev × treg Local Business API launch: a map of one real run with working
+    filters, the sources asked about one business, and a lead table whose rows open into a report.
+    Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
+    return _static_page("local-business.html", request)
+
+
 @app.get("/recruit", include_in_schema=False)
 async def recruit_page(request: Request):
     """Landing page for the recruiter launch ("OpenSource LinkedIn Recruiter") — the destination the
@@ -4574,6 +4583,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
     ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
+    ("/local-business", "Jev × treg Local Business API", "2026-12-02",
+     "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
     ("/jobs-api", "Jev × treg Jobs API", "2026-11-16",
      "One API to any job data: find and rank open roles, reach the hiring manager, and check real posted pay."),
     ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",
