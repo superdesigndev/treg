@@ -1683,9 +1683,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         try:
             suppression.check_body(caller_body, too_large=body_too_large, is_compressed=body_compressed)
             query = request.query_params.multi_items()
-            if suppression.scans_off_loop(query, request.raw_rest, caller_body):
+            # The caller's path and the upstream path it resolved to: a tool's base URL may hold part
+            # of the row's path, and the row's template matches the tail of what is sent.
+            scan_path = f"{request.raw_rest}/{urlsplit(upstream_url).path}" if upstream_url else request.raw_rest
+            if suppression.scans_off_loop(query, scan_path, caller_body):
                 await db.commit()  # the scan runs in a thread: hold no connection meanwhile
-            await suppression.check_request(watched_ep, query, request.raw_rest,
+            await suppression.check_request(watched_ep, query, scan_path,
                                             caller_body, request.headers.get("content-type", ""))
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),

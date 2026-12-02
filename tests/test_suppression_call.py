@@ -790,3 +790,23 @@ async def test_a_refused_lookup_gives_back_the_members_call_slot(clients, monkey
     r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
                        json={"person_id": 7, "email": "someone.else@acme.com"}, headers=token)
     assert r.status_code == 429
+
+
+async def test_an_own_tool_holding_part_of_the_path_is_checked_on_the_upstream_path(
+        clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "mycoresignal", "https://api.coresignal.com/cdapi/v2/employee_multi_source/collect")
+    await _block("linkedin", SLUG)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/mycoresignal/{SLUG}")
+    assert r.status_code == 451, r.text
+    assert seen == []
+    row = await _row(r)
+    assert SLUG not in row.path
+
+
+async def test_a_catalog_path_parameter_sent_in_the_query_is_checked_on_the_upstream_path(
+        clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "coresignal", "value": "OWN-KEY"})
+    await _block("linkedin", SLUG)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/coresignal.people.enrich?identifier={SLUG}")
+    assert r.status_code == 451, r.text
+    assert seen == []

@@ -61,7 +61,7 @@ succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_K
 
 ## What is read
 
-The query values, the path and the body (JSON walked, a form decoded, otherwise text). Emails,
+The query values, the path (the caller's and the resolved upstream path, so a tool whose base URL holds part of the row's path is still matched) and the body (JSON walked, a form decoded, otherwise text). Emails,
 phones and `linkedin.com/in/` URLs are found in any value. A bare value is read as a LinkedIn slug
 only on a checked row, and only under a LinkedIn identity field: a name with `linkedin` in it, a
 name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
