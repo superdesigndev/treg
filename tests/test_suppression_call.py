@@ -319,6 +319,33 @@ async def test_non_people_endpoint_is_never_checked(clients, monkeypatch, suppre
     assert len(seen) == 1 and checked == []
 
 
+async def test_a_listed_email_deep_in_a_json_body_is_refused(clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    body = {"person_id": 7, "filters": {"any": [{"contact": {"emails": ["x@y.com", "Jane.Doe@acme.com"]}}]}}
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json=body)
+    assert r.status_code == 451, r.text
+    assert r.json()["detail"] == call_suppression.OPTED_OUT
+    assert seen == []
+
+
+async def test_a_tool_that_is_not_checked_works_while_the_list_cannot_load(
+        clients, monkeypatch, forager, suppression_on):
+    async def failing_refresh():
+        return None
+
+    monkeypatch.setattr(call_suppression._list, "refresh", failing_refresh)
+    await call_suppression.warm()
+    assert call_suppression._list.loaded is False
+    await clients.post("/secrets", json={"name": "pdl", "value": "OWN-PDL"})
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/pdl.companies.enrich?website=acme.com&email={EMAIL}")
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7})
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"]["error"] == "suppression_unavailable"
+    assert seen == []
+
+
 async def test_refusal_holds_nothing_and_charges_nothing(clients, monkeypatch, forager, suppression_on):
     await _block("email", EMAIL)
     before = await _balance(clients)
