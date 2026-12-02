@@ -39,6 +39,9 @@ proposed_capabilities:
   account.rate_limits: "Per-route rate limits and current usage"
   account.logs: "Recent API calls with the credits each one cost"
   companies.phone.find: "Find a company's phone number from its domain"
+proposed_people_data:
+  companies.emails.list: true
+  people.email.sources: true
 endpoints:
   - id: tomba.people.email.find
     cache:

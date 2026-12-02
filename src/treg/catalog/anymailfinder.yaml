@@ -13,6 +13,9 @@ proposed_capabilities:
   companies.emails.list: "List every work email found on a company domain"
   companies.emails.count: "Count the emails known for a domain, by department & seniority"
   people.email.report_bad: Report an email that bounced after being returned as valid
+proposed_people_data:
+  companies.emails.list: true
+  people.email.report_bad: true
 endpoints:
   - id: anymailfinder.people.email.find
     domain: contacts

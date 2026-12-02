@@ -781,47 +781,9 @@ def _truthy(value) -> bool:
     return value is True or (isinstance(value, str) and value.strip().lower() in ("1", "true", "yes"))
 
 
-_OPENMART_METERED_ENDPOINTS = frozenset({
-    "openmart.businesses.search",
-    "openmart.businesses.lookup.openmart",
-    "openmart.businesses.lookup.google-place",
-    "openmart.companies.enrich",
-    "openmart.companies.search",
-})
-_OPENMART_LOOKUP_ENDPOINTS = frozenset({
-    "openmart.businesses.lookup.openmart",
-    "openmart.businesses.lookup.google-place",
-})
-_OPENMART_PLATFORM_MAX_RECORDS = 25
-
 _OCTEN_ENDPOINTS = frozenset({
     "octen.web.search", "octen.web.search.broad", "octen.web.search.news", "octen.web.extract",
 })
-
-
-def _openmart_credits(records: int) -> int:
-    """Openmart bills 3 credits per 10 returned records, rounded up per operation."""
-    return 0 if records <= 0 else (3 * records + 9) // 10
-
-
-def _openmart_requested_records(endpoint_id: str, body: bytes) -> int | None:
-    """Read the requested Openmart result ceiling without changing a BYOK request."""
-    if not body:
-        return None
-    try:
-        document = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
-        return None
-    if endpoint_id in _OPENMART_LOOKUP_ENDPOINTS:
-        return len(document) if isinstance(document, list) else None
-    if not isinstance(document, dict):
-        return None
-    if endpoint_id == "openmart.companies.search":
-        pagination = document.get("pagination")
-        value = pagination.get("limit") if isinstance(pagination, dict) else None
-    else:
-        value = document.get("limit")
-    return value if type(value) is int else None
 
 
 def _json_object(body: bytes) -> dict:
@@ -919,14 +881,6 @@ def _marketplace_pricing(
         return enrichlayer.estimate_micro(endpoint_id, cost, query_values, credit)
     if not cost:
         return 0, 0
-    if provider == "openmart" and endpoint_id in _OPENMART_METERED_ENDPOINTS:
-        rate = catalog_store.load().credit_rates.get("openmart")
-        if rate:
-            requested = _openmart_requested_records(endpoint_id, body)
-            bounded = max(1, min(requested or _OPENMART_PLATFORM_MAX_RECORDS,
-                                 _OPENMART_PLATFORM_MAX_RECORDS))
-            credit_micro = _usd_to_micro(rate)
-            return _openmart_credits(bounded) * credit_micro, credit_micro
     if provider == "contactout" and cost.get("contactout"):
         from . import contactout
         request = _json_object(body) if body else dict(query.multi_items())
@@ -1818,12 +1772,15 @@ def _query_value(raw: str, expected: object) -> object:
 
 def _enforce_platform_check(ep: dict, body: bytes, query) -> None:
     """On treg's key, a row's `platform_check` plugin reads the request (a body as a strict JSON
-    object) before any hold; a reason it returns refuses the call. A plugin that raises refuses it
-    too: a check that cannot run never serves the request."""
+    object, or as the strict JSON array a row whose input declares its whole body an array takes)
+    before any hold; a reason it returns refuses the call. A plugin that raises refuses it too: a
+    check that cannot run never serves the request."""
     rule = ep.get("platform_check")
     if not rule:
         return
-    document = _strict_json_object(body, ep["id"]) if body else {}
+    _fields, whole = _body_fields((ep.get("input") or {}).get("body"))
+    strict = _strict_json if params.takes_list(whole) else _strict_json_object
+    document = strict(body, ep["id"]) if body else {}
     items = query.multi_items() if query is not None else []
     request = plugins.Request(method=ep.get("method") or "GET",
                               query=settlement_basis.request_evidence(items, b"")["queryParams"],
@@ -1897,33 +1854,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                 },
             )
 
-    if ep.get("provider") == "theirstack":
-        endpoint_id = ep["id"]
-        if endpoint_id in {"theirstack.jobs.search", "theirstack.companies.search"}:
-            document = _request_body_document(ep, body, headers)
-            limit = document.get("limit")
-            if type(limit) is not int or not 1 <= limit <= _PLATFORM_PAGE_MAX \
-                    or document.get("blur_company_data") is True:
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": endpoint_id,
-                        "parameter": "body.limit",
-                        "message": "TheirStack shared-key search requires an explicit limit from 1 to 100 and ordinary, unblurred results.",
-                    },
-                )
-        elif endpoint_id in {"theirstack.companies.technologies", "theirstack.companies.buying_intents"}:
-            document = _request_body_document(ep, body, headers)
-            identifiers = ("company_name", "company_domain", "company_linkedin_url")
-            if (sum(bool(document.get(name)) for name in identifiers) != 1
-                    or document.get("company_name_or") or document.get("company_id")):
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": endpoint_id,
-                        "parameter": "body",
-                        "message": "TheirStack shared-key lookup requires exactly one singular company identifier.",
-                    },
-                )
-
     if ep.get("id") in {"apollo.people.enrich", "apollo.people.bulk_enrich"} and query is not None:
         # These answer later at the caller's webhook, outside the response settlement reads, and
         # the phone and waterfall reveals draw credits the 1-credit hold never covered.
@@ -1964,26 +1894,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                     "parameter": invalid,
                     "message": "Enrichlayer shared-key calls require a bounded, priced request; "
                                "connect your own key for other options.",
-                },
-            )
-
-    if ep.get("provider") == "openmart" and ep.get("id") in _OPENMART_METERED_ENDPOINTS:
-        requested = _openmart_requested_records(ep["id"], body)
-        parameter = (
-            "body" if ep["id"] in _OPENMART_LOOKUP_ENDPOINTS
-            else "body.pagination.limit" if ep["id"] == "openmart.companies.search"
-            else "body.limit"
-        )
-        if requested is None or not 1 <= requested <= _OPENMART_PLATFORM_MAX_RECORDS:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid",
-                    "endpoint_id": ep["id"],
-                    "parameter": parameter,
-                    "message": (
-                        "Openmart platform calls require an explicit result count from 1 to 25; "
-                        "connect your own key for the upstream limit"
-                    ),
                 },
             )
 
@@ -2474,7 +2384,7 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
                        settlement_basis=call_cost.basis(cat, ep, hold, terminal=bool(ep.get("async"))),
                        request_data=request_data, terms=terms,
                        worst_case_micro=call_cost.worst_case_micro(ep, cat))
-    raw_cost = ep.get("cost") or {}
+    raw_cost = {k: v for k, v in (ep.get("cost") or {}).items() if k != "table_default"}
     cv = cat.cost_view(raw_cost, service) if raw_cost else None
     info_est, info_unit = _marketplace_pricing(service, ep["id"], cv, query, body)
     request_data = settlement_basis.request_evidence(

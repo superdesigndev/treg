@@ -724,7 +724,7 @@ async def test_a_hit_on_a_copy_kept_before_masking_is_masked_and_so_is_its_resul
     clients: AsyncClient, archive_on, echoing, monkeypatch,
 ):
     """A snapshot recorded before the archive masked answers still holds treg's key: the hit,
-    `GET /calls/{id}/result` and the staff archive panel mask it all the same."""
+    `GET /calls/{id}/result` and `GET /admin/archive/body` mask it all the same."""
     _vendor(monkeypatch, _page_with_next_link)
     with monkeypatch.context() as before_masking:
         before_masking.setattr(call_evidence.AnswerMask, "answer", lambda self, body, encoding="": body)

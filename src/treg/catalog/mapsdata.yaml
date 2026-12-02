@@ -34,6 +34,8 @@ proposed_capabilities:
   web.scrape.job.cancel: "Cancel a queued or running scraping job"
   # Proposed by CompanyEnrich (companyenrich.account.jobs.list) with this wording.
   account.jobs.list: "List every background job on your account"
+proposed_people_data:
+  web.scrape.job.validate: false
 
 defaults:
   provenance: {source: docs, source_url: 'https://mapsdata.ai/pricing', checked: '2026-11-17', confidence: documented}

@@ -559,21 +559,6 @@ def test_expires_at_treats_naive_iso_as_utc():
 
 
 # ---- second-pass regressions --------------------------------------------------------------
-async def test_cannot_lock_out_the_last_superadmin(c):
-    admin_tok = (await _otp_login(c, "sole-admin@x.io"))["token"]
-    await _make_superadmin("sole-admin@x.io")
-    users = (await c.get("/admin/users", headers=_hdr(admin_tok))).json()
-    uid = next(u["id"] for u in users if u["email"] == "sole-admin@x.io")
-    # self-suspend / self-demote / self-delete of the ONLY active superadmin must all be refused
-    assert (await c.post(f"/admin/users/{uid}/suspend", headers=_hdr(admin_tok), json={"value": True})).status_code == 409
-    assert (await c.post(f"/admin/users/{uid}/superadmin", headers=_hdr(admin_tok), json={"value": False})).status_code == 409
-    assert (await c.delete(f"/admin/users/{uid}", headers=_hdr(admin_tok))).status_code == 409
-    # with a SECOND superadmin, demoting the first is fine again
-    await _otp_login(c, "second-admin@x.io")
-    await _make_superadmin("second-admin@x.io")
-    assert (await c.post(f"/admin/users/{uid}/superadmin", headers=_hdr(admin_tok), json={"value": False})).status_code == 200
-
-
 async def test_huge_expires_days_does_not_500(c):
     owner = await _register(c, "ed@team.io")
     r = await c.post(f"/orgs/{owner['org_id']}/invites", headers=_hdr(owner["token"]),
@@ -665,15 +650,20 @@ async def _make_superadmin(email: str) -> None:
         await db.commit()
 
 
-async def test_deleting_sole_owner_promotes_a_survivor(c):
+@pytest.fixture
+def admin_tok(monkeypatch):
+    monkeypatch.setenv("TREG_ADMIN_TOKEN", "bughunt-admin-token")
+    get_settings.cache_clear()
+    yield "bughunt-admin-token"
+    get_settings.cache_clear()
+
+
+async def test_deleting_sole_owner_promotes_a_survivor(c, admin_tok):
     owner = await _register(c, "solo@team.com")
     oid = owner["org_id"]
     inv = await c.post(f"/orgs/{oid}/invites", headers=_hdr(owner["token"]),
                        json={"email": "member@team.com", "role": "member"})
     await accept_with_code(c, json={"code": inv.json()["code"], "email": "member@team.com"})
-    # a superadmin deletes the sole owner
-    admin_tok = (await _otp_login(c, "root@site.io"))["token"]
-    await _make_superadmin("root@site.io")
     owner_uid = (await c.get(f"/admin/orgs/{oid}", headers=_hdr(admin_tok))).json()  # sanity: reachable
     assert owner_uid["id"] == oid
     # find the owner's user id

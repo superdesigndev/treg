@@ -419,6 +419,26 @@ async def test_each_team_pays_full_price_once_per_question(clients: AsyncClient,
     assert len(rows) == 4 and sorted(r.calls for r in rows) == [1, 1, 2, 2]
 
 
+async def test_a_paid_call_marks_its_question_only_where_the_archive_serves(
+        clients: AsyncClient, serve, monkeypatch):
+    """A mark only prices a hit, so an endpoint off the serving allowlist is recorded but never
+    marked; once the endpoint serves, the next paid call marks it."""
+    from treg.models import ArchiveKeyOrg
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", "some.other.endpoint")
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200 and int(r.headers["X-Treg-Cost-Micro"]) > 0
+    await archive.drain()
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKey))).scalars().all() != []
+        assert (await s.execute(select(ArchiveKeyOrg))).scalars().all() == []
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", EP)
+    hit = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert hit.headers["X-Treg-Cache"] == "hit"
+    assert hit.headers["X-Treg-Cost-Micro"] == r.headers["X-Treg-Cost-Micro"]   # first mark: full
+    async with session_maker() as s:
+        assert [m.calls for m in (await s.execute(select(ArchiveKeyOrg))).scalars()] == [1]
+
+
 async def test_repeat_price_at_100_percent_bills_like_live(clients: AsyncClient, serve, monkeypatch):
     monkeypatch.setattr(get_settings(), "archive_hit_repeat_price_percent", 100)
     r1 = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
@@ -766,6 +786,33 @@ async def test_a_touch_that_timed_out_is_tried_again_by_the_next_hit(monkeypatch
         archive._touch("slow")
         await asyncio.gather(*list(archive._pending), return_exceptions=True)
         assert attempts == ["write"] * tries and "slow" not in archive._touched
+
+
+async def test_forced_touches_of_one_key_keep_one_in_flight(monkeypatch):
+    """Failed recordings of one key each force a touch; while one waits on the key's row the
+    rest are dropped, so they cannot take every write slot. One that finished lets the next in."""
+    import asyncio
+
+    started: list[str] = []
+    release = asyncio.Event()
+
+    async def blocked(key_hash):
+        started.append(key_hash)
+        await release.wait()
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_forced_touches", set())
+    monkeypatch.setattr(archive, "_touch_write", blocked)
+    for _ in range(3):
+        archive._touch("k", force=True)
+    archive._touch("other", force=True)
+    await asyncio.sleep(0)
+    assert sorted(started) == ["k", "other"]
+    release.set()
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    archive._touch("k", force=True)
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    assert sorted(started) == ["k", "k", "other"]
 
 
 async def test_a_full_set_of_marks_gives_up_one_key_not_all_of_them(monkeypatch):

@@ -93,10 +93,10 @@ Everything else in this file is guidance; these are the contract, and they win o
    are masked with treg's own credentials for the provider off the call path: the archive refresh
    worker stores a refreshed answer masked on every row, terminal task evidence is stored masked
    on a marked row and as received on any other, and `GET /calls/{id}/result`, Activity, the review
-   judge and the staff archive panel mask every row's stored copy when they read it. Error bodies
-   aside, on a row not so marked the call path renders no spelling and searches no answer. A
-   recording on a team's own credential is stored as received, since an answer holding a spelling
-   of it is never recorded.
+   judge and the staff archive read (`GET /admin/archive/body`) mask every row's stored copy when
+   they read it. Error bodies aside, on a row not so marked the call path renders no spelling and
+   searches no answer. A recording on a team's own credential is stored as received, since an
+   answer holding a spelling of it is never recorded.
    One more, on a metered 2xx and only while the deploy switch `TREG_STRIP_REPORTED_CHARGE` is on
    (off by default): the member the row's settlement reads the provider's own charge from
    (`settle.reported.path`, or `cost.reported_charge.path` in today's spelling) is removed after
@@ -370,7 +370,8 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   goes in the PR body, never into a fragment or a comment. A fragment moves only when a mechanism
   changes; `drift.sh` naming one is a prompt to check it, not an obligation to write. No dated
   per-provider sections in `docs/context/architecture/catalog.md`: a provider's quirk lives on
-  its row, in the most specific note. Write and review every summary and note against
+  its row, in the most specific note. A tool that takes or returns a person's data says
+  `people_data` (on the row, or on its capability). Write and review every summary and note against
   `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test
   that restates a list of declarations is deleted, not extended. Code a data change needs ships in

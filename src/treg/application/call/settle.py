@@ -38,7 +38,7 @@ from .idempotency import _release_idempotent_claim
 from . import allowance as allowance_runtime
 from . import cost as call_cost
 from . import keyslots, trial
-from .resolve import MarketplaceCall, _openmart_credits, _usd_to_micro
+from .resolve import MarketplaceCall, _usd_to_micro
 from .types import GatewayFailed, UpstreamResponse
 
 
@@ -92,29 +92,6 @@ def _platform_billable(status_code: int, cost_type: str) -> bool:
 
 
 _PLATFORM_BODY_MAX = 8 * 1024 * 1024  # complete response evidence ceiling; free final downloads stream
-def _openmart_record_count(endpoint_id: str, doc: object) -> int | None:
-    """Count only the response containers verified for Openmart's synchronous data reads."""
-    if endpoint_id in (
-        "openmart.businesses.search",
-        "openmart.companies.enrich",
-    ):
-        if isinstance(doc, list):
-            return sum(item is not None for item in doc)
-        if isinstance(doc, dict) and isinstance(doc.get("data"), list):
-            return sum(item is not None for item in doc["data"])
-        return None
-    if endpoint_id == "openmart.companies.search":
-        if isinstance(doc, dict) and isinstance(doc.get("data"), list):
-            return sum(item is not None for item in doc["data"])
-        return None
-    if endpoint_id in (
-        "openmart.businesses.lookup.openmart",
-        "openmart.businesses.lookup.google-place",
-    ):
-        return sum(item is not None for item in doc.values()) if isinstance(doc, dict) else None
-    return None
-
-
 def _aviato_bulk_hits(rows: list) -> int:
     """Rows of an Aviato bulk enrich answer that Aviato bills. Every lookup answers a row, and a
     failed one is `{"lookupSuccessful": false}` with no record, which is free."""
@@ -369,16 +346,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         doc = json.loads(body)
     except (ValueError, UnicodeDecodeError):
         return 0 if provider == "contactout" else None
-    if provider == "theirstack" and mk.endpoint_id in {
-        "theirstack.jobs.search", "theirstack.companies.search",
-        "theirstack.companies.technologies", "theirstack.companies.buying_intents",
-    }:
-        rows = doc.get("data") if isinstance(doc, dict) else None
-        if not isinstance(rows, list):
-            return None
-        if mk.endpoint_id in {"theirstack.jobs.search", "theirstack.companies.search"}:
-            return _rows_billed_micro(mk, ep, len(rows))
-        return mk.estimate_micro if rows else 0
     if (provider == "valyu" and mk.endpoint_id.endswith(".search")
             and isinstance(doc, dict)
             and ("results" not in doc or doc["results"] == [])
@@ -391,9 +358,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         # Contents returns one object per fetched page as a bare array. The request's URL count
         # bounds the hold; count only pages the provider actually returned.
         return _rows_billed_micro(mk, ep, len(doc) if isinstance(doc, list) else None)
-    if provider == "openmart" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        records = _openmart_record_count(mk.endpoint_id, doc)
-        return None if records is None else _openmart_credits(records) * mk.unit_micro
     if provider == "octen":
         from . import octen
         rates = mk.settlement_basis.get("octen_rates_micro")
@@ -444,10 +408,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         return None
     if not isinstance(doc, dict):
         return 0 if provider == "contactout" else None
-    if mk.endpoint_id == "litescrape.google.serp.ai_overview" and doc.get("ai_overview") is None:
-        metadata = doc.get("search_metadata")
-        if isinstance(metadata, dict) and metadata.get("ai_overview_state") == "not_served":
-            return 0
     reported = (ep.get("cost") or {}).get("reported_charge") if ep else None
     if reported:
         amount = _dig(doc, reported["path"])

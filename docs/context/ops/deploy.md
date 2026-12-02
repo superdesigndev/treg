@@ -347,7 +347,8 @@ meaning is not obvious from the field:
 
 - `public_url` builds OAuth callbacks and public links; self-hosters must set their canonical URL.
 - `secret_key` empty creates an ephemeral key, fit only for local development.
-- `admin_token` is the cross-tenant super-admin bearer; empty disables that path.
+- `admin_token` is the cross-tenant super-admin bearer and the only credential `/admin` accepts;
+  empty closes `/admin`.
 - Empty OAuth client credentials make a provider unconfigured instead of failing mid-consent.
 - `paused_providers` / `paused_provider_messages` pause provider services this deployment cannot
   serve; malformed JSON fails at boot, and removing an id restores the provider with no reconnect
@@ -385,6 +386,10 @@ provider-connect callbacks. Register each alias's `/auth/google/callback` and
 `/auth/github/callback` with the OAuth clients first, and list it in Turnstile's widget hostnames
 (a non-empty `TREG_TURNSTILE_HOSTNAMES` overrides the server-side fallback and must list every
 host). Apply alias configuration before deploying code that consumes it.
+
+**Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
+only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point
+the operator console at it over the private network before setting it. It must differ from `PORT`.
 
 **Client address.** Per-IP limits need an address the client cannot write. Behind Cloudflare set
 `TREG_CLIENT_IP_HEADER=cf-connecting-ip`; otherwise set `TREG_TRUSTED_PROXY_HOPS` to the number of

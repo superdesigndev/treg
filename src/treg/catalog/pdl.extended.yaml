@@ -292,6 +292,7 @@ endpoints:
     example_response: examples/pdl.x.company-clean.json
 
   - id: pdl.x.location-clean
+    people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
@@ -425,6 +426,7 @@ endpoints:
     docs_url: https://docs.peopledatalabs.com/docs/reference-subscriptions-api
 
   - id: pdl.x.person-subjectrequest
+    people_data: false
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'

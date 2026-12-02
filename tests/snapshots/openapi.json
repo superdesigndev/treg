@@ -442,6 +442,17 @@
       },
       "CreditIn": {
         "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
           "amount_usd": {
             "anyOf": [
               {
@@ -2287,16 +2298,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2356,16 +2357,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2428,16 +2419,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2525,16 +2506,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2609,16 +2580,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2732,16 +2693,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2782,16 +2733,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2850,16 +2791,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2915,16 +2846,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -2976,16 +2897,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3042,16 +2953,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -3096,22 +2997,52 @@
         "operationId": "admin_orgs_admin_orgs_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-treg-token",
             "required": false,
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3168,16 +3099,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3225,16 +3146,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3287,16 +3198,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3358,16 +3259,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3433,16 +3324,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3504,16 +3385,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3579,16 +3450,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3640,16 +3501,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3717,16 +3568,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3778,16 +3619,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3843,16 +3674,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3904,16 +3725,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3981,16 +3792,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -4044,16 +3845,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -4095,16 +3886,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -4149,16 +3930,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -4196,22 +3967,52 @@
         "operationId": "admin_users_admin_users_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 320,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-treg-token",
             "required": false,
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -4268,16 +4069,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -4327,16 +4118,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -4398,16 +4179,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }

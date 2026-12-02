@@ -1142,6 +1142,15 @@ def _uc_agent() -> tuple[str, str]:
 _UNIT_WORDS = {"per_success": "found", "per_call": "call", "per_result": "result"}
 
 
+def _unit_usd(cost: dict | None) -> float | None:
+    """A cost view's price of one result: `display_usd` where the row prices one result apart
+    from its reserve unit (`display.value`), else `usd`; None when unpriced or free."""
+    if not cost:
+        return None
+    priced = isinstance((cost.get("display") or {}).get("value"), (int, float)) and cost.get("display_usd") is not None
+    return (cost["display_usd"] if priced else cost.get("usd")) or None
+
+
 def _uc_providers(cat, eps: list[dict], obs: dict) -> list[dict]:
     """One row per provider for this job: cheapest priced endpoint, best-sampled observed stats,
     the union of its accepted inputs, and the platform it serves."""
@@ -1151,8 +1160,7 @@ def _uc_providers(cat, eps: list[dict], obs: dict) -> list[dict]:
     eps = [e for e in eps if e.get("kind") != "routed"]
 
     def usd(e):
-        cv = cat.cost_view(e.get("cost"), e.get("provider"))
-        return cv["usd"] if cv and cv["usd"] else None
+        return _unit_usd(cat.cost_view(e.get("cost"), e.get("provider")))
 
     # Keyed by (provider, platform), not provider alone: one provider often serves several
     # platforms for the same job (ScrapeCreators does Instagram AND YouTube), and collapsing those
@@ -1272,8 +1280,7 @@ async def use_case_job_page(request: Request, job: str,
     provs = _uc_providers(cat, eps, obs)
 
     def usd_of(e):
-        cv = cat.cost_view(e.get("cost"), e.get("provider"))
-        return cv["usd"] if cv and cv["usd"] else None
+        return _unit_usd(cat.cost_view(e.get("cost"), e.get("provider")))
 
     platforms = sorted({p["platform_label"] for p in provs})
     form = "short" if len(provs) == 1 else ("platforms" if len(platforms) > 1 else "compare")
@@ -3567,6 +3574,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
+    ("/local-business", "local-business.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
     ("/doomscroll", "doomscroll.html", "0.8"),
@@ -4225,6 +4233,13 @@ async def rea_marketing_page(request: Request):
     return _static_page("rea-marketing.html", request)
 
 
+@app.get("/social-search", include_in_schema=False)
+async def social_search_redirect(request: Request):
+    """Keep old links and their campaign attribution when moving to /social."""
+    query = request.url.query
+    return RedirectResponse("/social" + (f"?{query}" if query else ""), status_code=301)
+
+
 @app.get("/social", include_in_schema=False)
 async def social_search_page(request: Request):
     """Social media on autopilot: the agent spots viral posts, tracks their creators, decodes the
@@ -4288,6 +4303,14 @@ async def jobs_api_page(request: Request):
     """Landing page for the Jev × treg Jobs API launch ("One API to any job data"). Built from the
     /leads-signals page and served the same way: canonical, in the sitemap, relative asset paths."""
     return _static_page("jobs-api.html", request)
+
+
+@app.get("/local-business", include_in_schema=False)
+async def local_business_page(request: Request):
+    """Landing page for the Jev × treg Local Business API launch: a map of one real run with working
+    filters, the sources asked about one business, and a lead table whose rows open into a report.
+    Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
+    return _static_page("local-business.html", request)
 
 
 @app.get("/recruit", include_in_schema=False)
@@ -4574,6 +4597,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
     ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
+    ("/local-business", "Jev × treg Local Business API", "2026-12-02",
+     "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
     ("/jobs-api", "Jev × treg Jobs API", "2026-11-16",
      "One API to any job data: find and rank open roles, reach the hiring manager, and check real posted pay."),
     ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",

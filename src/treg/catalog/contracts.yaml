@@ -61,7 +61,8 @@ contracts:
     confirm: email
     ad_hashes: email
     # Slow finders that rarely hit, asked after the faster ones so a call another finder answers never waits on them.
-    ask_last: [limadata, anymailfinder, sixtyfour, fiber-ai, descovo]
+    # Airscale's miss takes 8 to 13 s.
+    ask_last: [limadata, anymailfinder, sixtyfour, fiber-ai, descovo, airscale]
 
   people.email.find.personal:
     summary: "Find someone's personal email from their LinkedIn URL or work email — treg picks the provider (own keys first, then cheapest per hit) and names the one that served"
@@ -86,6 +87,8 @@ contracts:
       field: email
       prefer: [bounceban]
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
+    # Airscale's miss takes up to 28 s.
+    ask_last: [airscale]
 
   # ---- batch 1: social lookups (2026-08-28) ---------------------------------------------------
   instagram.user.profile:
@@ -185,7 +188,8 @@ contracts:
             skip_advice: "This number has no country code, so it was not checked: a live lookup would read its first digits as a country code. Add the country code (+ and the digits), or call hlrlookup.people.phone.verify with input_format set to the ISO3 country code (for example USA)."}
     # LeadOcean returned the most wrong-person numbers in a 110-person benchmark; asked first on price, it answers before more accurate providers.
     # Fiber AI and Sixtyfour answer in seconds to tens of seconds and rarely hit here; asked last, they still catch what the others miss.
-    ask_last: [leadocean, fiber-ai, sixtyfour]
+    # Airscale's miss takes 8 to 13 s.
+    ask_last: [leadocean, fiber-ai, sixtyfour, airscale]
 
   people.phone.live:
     summary: "Check whether a phone number is live on its network — a live network lookup, not a format check"
@@ -535,7 +539,7 @@ contracts:
       - {domain: string}
     filters:
       country: {type: string, default: null, note: "ISO country code, where the provider supports it", analytics: value}
-      limit: {type: integer, default: 10, note: "rows to return — THE price dial: most providers bill per row"}
+      limit: {type: integer, default: 10, min: 1, note: "rows to return — THE price dial: most providers bill per row"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
     output:
       companies: {type: array, items: {type: object}, required: true, note: "the provider's own company rows (name, domain, industry, size, location…) — shapes differ per provider; raw is the same body"}
@@ -830,7 +834,7 @@ contracts:
       location: {type: string, default: null, note: "free-text place of the job, finer than country ('Texas', 'New York, NY', 'Berlin'), passed to providers that take one"}
       remote: {type: boolean, default: null, note: "true: remote jobs only. false or absent: no remote filter", analytics: value}
       posted_within_days: {type: integer, min: 1, max: 365, default: null, note: "posted (or first seen) in the last N days. Absent, TheirStack still asks for the last 30 days: it has no open/closed flag", analytics: value}
-      limit: {type: integer, default: 10, note: "rows to return — most providers bill per row; PredictLeads (by domain) bills one flat price for up to 500 rows. On treg.companies.jobs, a board named by ats: Greenhouse, Ashby and Workable answer the whole board whatever limit is, free; Lever and SmartRecruiters answer up to limit, at most 100"}
+      limit: {type: integer, default: 10, min: 1, note: "rows to return — most providers bill per row; PredictLeads (by domain) bills one flat price for up to 500 rows. On treg.companies.jobs, a board named by ats: Greenhouse, Ashby and Workable answer the whole board whatever limit is, free; Lever and SmartRecruiters answer up to limit, at most 100"}
     output:
       jobs: {type: array, items: {type: object}, required: true}
       count: {type: integer}

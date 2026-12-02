@@ -136,6 +136,7 @@ for _k in (
     "META_CLIENT_ID", "META_CLIENT_SECRET",
     "POSTHOG_KEY", "ADS_CONV_REFRESH_TOKEN",
     "INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET",
+    "POSTIZ_CLIENT_ID", "POSTIZ_CLIENT_SECRET",
     # …and the tier-4 platform keys + their allow-list. A developer's .env carries real, FUNDED keys:
     # without this a suite run on their laptop could resolve tier 4 and spend actual money on the
     # in-process upstream's echo. Tests that exercise tier 4 set both halves via monkeypatch.
@@ -736,11 +737,13 @@ async def clients():
 
 
 @pytest.fixture(autouse=True, scope="session")
-def _provider_labels():
-    """The provider display names search matches ("people data labs"), wired as `create_app` wires
-    them, for the tests that search without building an app."""
+def _catalog_seams():
+    """The provider display names search matches ("people data labs") and the price a table is
+    quoted at, wired as `create_app` wires them, for the tests that read the catalog without
+    building an app."""
     from treg import bootstrap
     bootstrap.configure_provider_labels()
+    bootstrap.configure_table_price()
 
 
 @pytest.fixture(autouse=True)

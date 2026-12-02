@@ -398,3 +398,7 @@ proposed_capabilities:
   companies.verify: "Check a company's name, number and status against the official register (KYB)"
   companies.vat.verify: "Check that an EU VAT number is valid, and whose it is"
   companies.registry.coverage: "List which countries' registers a source covers, and what each publishes"
+proposed_people_data:
+  companies.officers: true
+  companies.owners: true
+  companies.ownership.graph: true

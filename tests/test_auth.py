@@ -298,14 +298,11 @@ async def test_browser_session_securely_exchanges_for_the_selected_default(gc):
     assert (await gc.get("/tools", headers={"X-Treg-Token": token})).status_code == 200
 
 
-async def test_session_superadmin_reaches_admin(gc):
+async def test_a_superadmin_users_session_and_token_never_reach_admin(gc):
     uid, _, _ = await _seed(email="root@x.dev", superadmin=True)
     gc.cookies.set("treg_session", sess.make_session(uid))
-    assert (await gc.get("/admin/stats")).status_code == 200
-    # a non-superadmin session is refused
-    uid2, _, _ = await _seed(email="plain@x.dev", superadmin=False)
-    gc.cookies.set("treg_session", sess.make_session(uid2))
-    assert (await gc.get("/admin/stats")).status_code == 403
+    assert (await gc.get("/admin/stats")).status_code == 401
+    assert (await gc.get("/admin/stats", headers={"X-Treg-Token": "tok-root@x.dev"})).status_code == 403
 
 
 async def test_cli_token_without_a_team_mints_a_restricted_bootstrap(clients):

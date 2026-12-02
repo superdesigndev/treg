@@ -119,6 +119,16 @@ async def test_a_provider_with_no_dollar_rate_is_not_labelled_free(clients: Asyn
         assert "own account, free" not in text
 
 
+async def test_a_row_priced_in_bigger_units_shows_its_price_per_result(clients: AsyncClient):
+    """Openmart bills whole credits for 0.3 credit a record, so its rows price one credit and name
+    the record price in `display`; the comparison shows and ranks that record price."""
+    cat = catalog_store.load()
+    view = cat.cost_view(cat.by_id["openmart.companies.enrich"]["cost"], "openmart")
+    assert view["usd"] > view["display_usd"]
+    text = (await clients.get("/use-cases/enrich-a-company.md")).text
+    assert f"| Openmart | ${view['display_usd']:g} per result |" in text
+
+
 # ------------------------------------------------------------------ workflow pages (/workflows)
 
 WORKFLOW = "/workflows/find-and-verify-a-lead-list"

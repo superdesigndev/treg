@@ -521,9 +521,9 @@ The PUT requires a strict boolean `affiliate`, `expected_version`, nonblank boun
 UUID `operation_id`; unknown fields, including caller-supplied actor, are rejected. Stale versions
 or an operation id reused for another payload/principal return 409. A matching retry returns current
 state and the original `event` with `replayed: true`, without applying again. A new no-op operation
-is audited and advances the version. Authentication determines the event principal: a signed-in
-superadmin's email or `env-admin` for the shared credential. The shared credential cannot prove
-which individual approved an operation; the reason is context, not authenticated identity.
+is audited and advances the version. The event principal is `env-admin`, the shared credential,
+which cannot prove which individual approved an operation; the reason is context, not
+authenticated identity.
 
 **`GET /referrals` returns the referred person's full email**, so it is scoped in the query itself
 (`referrer_user_id == caller.id`), never filtered afterwards, and pinned by a test. `privacy.html`

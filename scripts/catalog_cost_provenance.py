@@ -68,8 +68,6 @@ PROVIDERS: dict[str, dict] = {
     "pdl": {"source": "docs", "confidence": "documented",
             "url": "https://www.peopledatalabs.com/pricing",
             "units": {"*": "call", "per_result": "record"}},
-    "serpapi": {"source": "docs", "confidence": "documented",
-                "url": "https://serpapi.com/pricing", "units": {"*": "call"}},
     "thecompaniesapi": {"source": "docs", "confidence": "documented",
                         "url": "https://www.thecompaniesapi.com/pricing",
                         "units": {"*": "call", "per_result": "record"}},

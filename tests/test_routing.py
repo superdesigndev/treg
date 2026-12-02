@@ -3772,6 +3772,11 @@ _RANGED_LIMIT = {
                        "lusha": {"results": [{"firstName": "A", "lastName": "B", "jobTitle": {"title": "CEO"},
                                               "company": {"name": "Acme"}}],
                                  "pagination": {"total": 1}}}),
+    "companies.search": ("theirstack", {"domain": "stripe.com"},
+                         {"theirstack": {"data": [{"name": "Stripe", "domain": "stripe.com"}]}}),
+    "companies.jobs.search": ("theirstack", {"domain": "stripe.com"},
+                              {"theirstack": {"data": [{"job_title": "Engineer", "company_domain": "stripe.com"}]}}),
+    "companies.jobs": ("theirstack", {"ats": "greenhouse", "board": "discord"}, {}),
 }
 
 
@@ -3790,11 +3795,12 @@ async def _post_ranged_limit(clients, monkeypatch, capability, limit):
 
 @pytest.mark.parametrize("capability, limit", [
     *(("people.search", limit) for limit in (5.5, "abc", True, 0, -1, " 5")), ("web.map", 0),
+    ("companies.search", 0), ("companies.jobs.search", -1), ("companies.jobs", 0),
 ])
 async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_hold(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,
 ):
-    """web.map and people.search declare `limit` with min 1: a value that is not a whole number of
+    """web.map, people.search and the company searches declare `limit` with min 1: a value that is not a whole number of
     at least 1, read as a count is read, is refused naming the routed call's own body.limit before
     anything is planned, held or called."""
     r, seen = await _post_ranged_limit(clients, monkeypatch, capability, limit)
@@ -3809,6 +3815,7 @@ async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_h
 
 @pytest.mark.parametrize("capability, limit", [
     *(("people.search", limit) for limit in (10, "0005", 5000, "1" + "0" * 30)), ("web.map", 10),
+    ("companies.search", 10), ("companies.jobs.search", 10),
 ])
 async def test_a_routed_limit_inside_its_declared_range_is_served(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,
@@ -3881,6 +3888,9 @@ def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one()
     # The start fee is in the hit price too: 1,000 + 200 a hit, 200 for each of three misses.
     fee = cand({"type": "per_result", "call_fee": 0.0002})
     assert fee.price_micro == 1_200 and fee.miss_micro == 200 and fee.expected_cost_per_hit == 1_800
+    # A fee in provider credits is converted at the rate of the unit price, never read as USD.
+    credit = cand({"type": "per_result", "currency": "credit", "value": 0.25, "call_fee": 0.25}, limit=10)
+    assert credit.price_micro == 11_000 and credit.miss_micro == 1_000
     # A one-row minimum on an empty page bills one row, not the twenty asked for.
     floor = cand({"type": "per_result", "bills_miss": True, "miss_units": 1}, limit=20)
     assert floor.price_micro == 20_000 and floor.miss_micro == 1_000

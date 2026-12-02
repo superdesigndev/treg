@@ -956,7 +956,7 @@ def test_generic_price_display_metadata(display, valid):
     assert (not errors) == valid
 
 
-def test_price_table_may_disclose_its_validated_maximum_only():
+def test_price_table_may_disclose_its_validated_maximum_or_its_unit_price_only():
     base = {'type':'per_success', 'table':[{'when':{'body.mode':'basic'}, 'value':1}],
             'fallback':{'value':2, 'note':'documented upper bound'}, 'currency':'USD', 'unit':'call',
             'source':'docs', 'source_url':'https://example.com', 'checked':'2026-09-21',
@@ -964,6 +964,9 @@ def test_price_table_may_disclose_its_validated_maximum_only():
     input_schema = {'body': {'mode': {'type':'string', 'required':True, 'enum':['basic']}}}
     errors = []
     validator.check_cost(base | {'display':{'unit':'call', 'maximum':True}}, 'test', errors, [], input_schema)
+    assert not errors
+    errors = []
+    validator.check_cost(base | {'display':{'unit':'page', 'value':1}}, 'test', errors, [], input_schema)
     assert not errors
     errors = []
     validator.check_cost(base | {'display':{'unit':'call'}}, 'test', errors, [], input_schema)
@@ -1103,8 +1106,8 @@ def test_proposed_capability_already_in_the_taxonomy_is_an_error():
 
 def test_one_proposed_id_with_two_descriptions_is_an_error_but_punctuation_is_not():
     errors, _ = _proposal_findings({}, [
-        _provider("tomba", {"people.phone.verify": "Validate & format a phone number"}),
-        _provider("trestleiq", {"people.phone.verify": "Validate and format a phone number"}),
+        _provider("tomba", {"phones.verify": "Validate & format a phone number"}),
+        _provider("trestleiq", {"phones.verify": "Validate and format a phone number"}),
     ])
     assert len(errors) == 1 and "different descriptions" in errors[0]
 

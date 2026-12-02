@@ -46,6 +46,8 @@ proposed_capabilities:
   companies.products.detail: "Get one company product by ID"
   companies.products.feed: "Browse the latest products across all companies"
   companies.launch_posts: "Latest startup-platform launch and hiring posts"
+proposed_people_data:
+  companies.funding: false
 
 endpoints:
   - id: predictleads.companies.enrich

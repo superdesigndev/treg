@@ -452,21 +452,21 @@ async def test_a_write_that_committed_but_reported_failure_is_charged_and_not_gi
 
 async def test_a_charge_the_database_refused_is_written_once_the_database_is_back(
         org_id, store, monkeypatch):
-    write, attempts = runtime._ChargeWriter._write, []
+    write, database_up = runtime._ChargeWriter._write, asyncio.Event()
 
-    async def down_then_up(rows, **kwargs):
-        attempts.append(len(rows))
-        if len(attempts) <= 3:
+    async def down_until_back(rows, **kwargs):
+        if not database_up.is_set():
             raise ConnectionError("database down")
         return await write(rows, **kwargs)
 
-    monkeypatch.setattr(runtime._ChargeWriter, "_write", staticmethod(down_then_up))
+    monkeypatch.setattr(runtime._ChargeWriter, "_write", staticmethod(down_until_back))
     epoch = await runtime.take(org_id, 600)
     await _instantly(monkeypatch)
     assert await _finish(org_id, "call-1", epoch, 600, billable=True, actual_micro=450) == 450
     assert store.counters[org_id]["avail"] == CHUNK - 450
     async with session_maker() as db:
         assert (await db.execute(select(CallCharge))).first() is None
+    database_up.set()
     await runtime._charges._retry_task
     assert (await _fold(org_id)).consumed_micro == 450
 
@@ -3582,7 +3582,7 @@ async def test_a_starved_turn_that_is_over_starts_no_batch_and_no_wait_outlasts_
     async def admit(org_ids, *, max_wait_s, priority=False, **named):
         if not priority:  # the team's own sessions keep its admission from a plain try
             raise runtime.money_admission.AdmissionTimeout("wait_timeout")
-        waits.append(max_wait_s)
+        waits.append((asyncio.get_running_loop().time(), max_wait_s))
         yield
 
     async def a_full_batch_each_time(db, team, **kwargs):
@@ -3592,10 +3592,11 @@ async def test_a_starved_turn_that_is_over_starts_no_batch_and_no_wait_outlasts_
 
     monkeypatch.setattr(allowance_sweep.money_admission, "admit", admit)
     monkeypatch.setattr(allowance, "fold_charges_in_transaction", a_full_batch_each_time)
-    began = time.monotonic()
     await allowance_sweep.fold_queued_once(session_maker)
     assert len(batches) == 2, "the batch begun inside the turn is the last"
-    assert waits[0] <= 0.2 and waits[1] <= 0.2 - (batches[1] - began) + 0.01
+    (first_at, first_s), (second_at, second_s) = waits
+    turn_ends = first_at + first_s
+    assert first_s <= 0.2 and second_at + second_s <= turn_ends + 0.01
 
 
 async def test_a_starved_turn_waiting_for_a_connection_begins_no_transaction_past_its_end(

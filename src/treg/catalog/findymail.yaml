@@ -384,6 +384,7 @@ endpoints:
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.search
+    people_data: true
     added: '2026-08-20'
     domain: companies
     capability: companies.search
@@ -436,6 +437,7 @@ endpoints:
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.data
+    people_data: true
     added: '2026-08-20'
     domain: companies
     capability: companies.search.results
@@ -550,3 +552,5 @@ proposed_capabilities:
   companies.signals: "Buying and intent signals detected for companies"
   account.lists: "List the saved lists in your own account"
   account.contacts: "Read the contacts saved in your own account"
+proposed_people_data:
+  account.contacts: true

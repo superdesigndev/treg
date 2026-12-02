@@ -24,6 +24,7 @@ source:
 # regenerated and edits here (tombstones included) survive.
 endpoints:
   - id: lusha.x.contacts-prospecting-filters
+    people_data: false
     kind: utility
     platform: people
     method: GET
@@ -188,6 +189,7 @@ endpoints:
     docs_url: https://docs.lusha.com/apis/openapi/signals
 
   - id: lusha.x.contact-signal-types
+    people_data: false
     kind: utility
     platform: people
     method: GET

@@ -1225,6 +1225,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "social_search_redirect",
+    "path": "/social-search"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "social_search_page",
     "path": "/social"
   },
@@ -1281,6 +1290,15 @@
     ],
     "name": "jobs_api_page",
     "path": "/jobs-api"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "local_business_page",
+    "path": "/local-business"
   },
   {
     "kind": "APIRoute",
@@ -3096,15 +3114,6 @@
     ],
     "name": "admin_archive_body",
     "path": "/admin/archive/body"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "admin_archive_panel",
-    "path": "/admin/archive/panel"
   },
   {
     "kind": "APIRoute",

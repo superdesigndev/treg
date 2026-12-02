@@ -62,6 +62,13 @@ proposed_capabilities:
   people.email.bulk.start: "Queue a bulk work-email lookup job"
   people.email.bulk.status: "Check a bulk work-email lookup job"
   account.jobs.list: "List every background job on your account"
+proposed_people_data:
+  people.positions.autocomplete: false
+  people.export.start: true
+  people.export.status: true
+  people.export.list: true
+  people.email.bulk.start: true
+  people.email.bulk.status: true
 
 endpoints:
 

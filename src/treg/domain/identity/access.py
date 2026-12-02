@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import re
 from dataclasses import dataclass
 
 from fastapi import Cookie, Depends, Header, HTTPException, Request
@@ -12,7 +13,7 @@ from sqlmodel import select
 
 from ... import crypto
 from ...config import get_settings
-from ...infra.db import get_admin_session, get_session
+from ...infra.db import get_session
 from ...models import ROLE_RANK, ApiKey, EnterpriseSSO, Ephemeral, Membership, Org, User
 from . import api_keys as managed_keys
 from . import session as sess
@@ -423,37 +424,25 @@ async def require_member(
     return Caller(membership=membership, user=user, org=org, api_key=api_key)
 
 
-async def require_superadmin(
-    x_treg_token: str = Header(default=""),
-    treg_session: str = Cookie(default=""),
-    db: AsyncSession = Depends(get_admin_session),
-) -> str:
-    """Cross-tenant gate for /admin/*. Authorized by the env admin token, a token whose user is
-    is_superadmin, OR a session whose user is is_superadmin. Returns a principal (for audit).
+_STAFF_ACTOR = re.compile(r"[^@\s]{1,64}@[^@\s]{1,120}|[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
-    On the admin primary pool, shared with primary handlers. Successful authorization releases
-    its transaction before an opted-in report opens a read session. A gate on `get_session`
-    would put admin traffic back on the API pool through the back door."""
-    admin = get_settings().admin_token
-    if x_treg_token and admin and hmac.compare_digest(x_treg_token, admin):
-        await db.commit()
-        return "env-admin"
-    user: User | None = None
-    if x_treg_token:
-        if (sess.read_identity_claims(x_treg_token) or {}).get("sso_org_id") is not None:
-            raise HTTPException(status_code=403, detail="sign in normally for platform administration")
-        m, _ = await _membership_and_key_by_token(x_treg_token, db)
-        user = await db.get(User, m.user_id) if m else await _user_from_identity_token(x_treg_token, db)
-    else:
-        if (sess.read_session_claims(treg_session) or {}).get("sso_org_id") is not None:
-            raise HTTPException(status_code=403, detail="sign in normally for platform administration")
-        user = await _user_from_session(treg_session, db)
-    if user is not None and user.is_superadmin and not user.suspended:
-        await db.commit()
-        return user.email
-    if not x_treg_token and not treg_session:  # nothing presented → not authenticated
+
+def staff_actor(named: str | None) -> str:
+    """Who acted, as the operator console names them: a person's email or a machine's name."""
+    if named and _STAFF_ACTOR.fullmatch(named):
+        return f"admin:{named}"
+    return "admin"
+
+
+async def require_superadmin(x_treg_token: str = Header(default="")) -> str:
+    """Cross-tenant gate for /admin/*: the env admin token, held by the operator's own console, and
+    nothing else. Returns the principal recorded for audit."""
+    if not x_treg_token:
         raise HTTPException(status_code=401, detail="not authenticated")
-    raise HTTPException(status_code=403, detail="super-admin required")
+    admin = get_settings().admin_token
+    if not (admin and hmac.compare_digest(x_treg_token, admin)):
+        raise HTTPException(status_code=403, detail="super-admin required")
+    return "env-admin"
 
 
 def _role_at_least(role: str, minimum: str) -> bool:

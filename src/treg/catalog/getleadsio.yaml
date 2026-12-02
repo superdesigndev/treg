@@ -16,6 +16,9 @@ proposed_capabilities:
   places.categories: "Turn words like 'dog friendly' into the intent categories a place search takes"
   places.areas: "Find the covered city or neighborhood id for a place name"
   companies.search.filters: "List the accepted values for a company-search filter"
+proposed_people_data:
+  people.organization_contacts: true
+  places.search.count: false
 endpoints:
   - id: getleadsio.people.enrich.from_email
     capability: people.enrich

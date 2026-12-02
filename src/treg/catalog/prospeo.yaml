@@ -12,6 +12,8 @@ limits: 'Starter: enrich routes 5/second, 300/minute, 2,000/day; search routes 1
 pricing_url: https://prospeo.io/pricing
 proposed_capabilities:
   people.search.suggestions: Resolve canonical Prospeo search-filter values
+proposed_people_data:
+  people.search.suggestions: false
 endpoints:
   - id: prospeo.people.email.find
     capability: people.email.find

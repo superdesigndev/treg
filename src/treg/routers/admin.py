@@ -9,7 +9,6 @@ import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy import and_, case, func, or_, text
 from sqlalchemy.orm import defer
@@ -24,7 +23,7 @@ from ..infra.db import get_admin_read_session, get_admin_report_session, get_adm
 from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
-from ..domain.identity.access import require_superadmin
+from ..domain.identity.access import require_superadmin, staff_actor
 from ..domain.governance.teams import (
     cascade_delete_org,
     delete_membership,
@@ -107,16 +106,35 @@ async def admin_stats(_: str = Depends(require_superadmin), db: AsyncSession = D
     }
 
 
-@app.get("/admin/orgs")
-async def admin_orgs(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> list[dict]:
-    orgs = (await db.execute(select(Org))).scalars().all()
+def _page(model, columns, q: str, before: int | None, limit: int):
+    """Newest first, `limit` rows older than `before`. `q` is an id or a case-insensitive part of
+    any of `columns`; the caller pages on with `before` = the last id it received."""
+    stmt = select(model).order_by(model.id.desc()).limit(limit)
+    if before is not None:
+        stmt = stmt.where(model.id < before)
+    if q := q.strip():
+        part = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        match = or_(*(col.ilike(f"%{part}%", escape="\\") for col in columns))
+        stmt = stmt.where(or_(model.id == int(q), match) if q.isdigit() and len(q) <= 18 else match)
+    return stmt
 
-    async def _counts(model) -> dict[int, int]:  # one grouped COUNT instead of one per org
-        rows = await db.execute(select(model.org_id, func.count()).group_by(model.org_id))
+
+@app.get("/admin/orgs")
+async def admin_orgs(
+    q: str = Query("", max_length=200), before: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+) -> list[dict]:
+    orgs = (await db.execute(_page(Org, (Org.name, Org.slug), q, before, limit))).scalars().all()
+    ids = [o.id for o in orgs]
+
+    async def _counts(model) -> dict[int, int]:  # one grouped COUNT for the page, not one per org
+        rows = await db.execute(select(model.org_id, func.count())
+                                .where(model.org_id.in_(ids)).group_by(model.org_id))
         return {oid: n for oid, n in rows.all()}
 
     mems: dict[int, list] = {}
-    for m in (await db.execute(select(Membership))).scalars().all():
+    for m in (await db.execute(select(Membership).where(Membership.org_id.in_(ids)))).scalars().all():
         mems.setdefault(m.org_id, []).append(m)
     tool_n, secret_n, bundle_n = await _counts(Tool), await _counts(Secret), await _counts(Bundle)
     return [
@@ -160,10 +178,16 @@ async def admin_org_detail(
 
 
 @app.get("/admin/users")
-async def admin_users(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> list[dict]:
-    users = (await db.execute(select(User))).scalars().all()
-    mems_by_user: dict[int, list] = {}  # all memberships in one query, grouped
-    for m in (await db.execute(select(Membership))).scalars().all():
+async def admin_users(
+    q: str = Query("", max_length=320), before: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+) -> list[dict]:
+    users = (await db.execute(_page(User, (User.email,), q, before, limit))).scalars().all()
+    mems_by_user: dict[int, list] = {}  # the page's memberships in one query, grouped
+    for m in (await db.execute(
+        select(Membership).where(Membership.user_id.in_([u.id for u in users]))
+    )).scalars().all():
         mems_by_user.setdefault(m.user_id, []).append(m)
     omap = {o.id: o for o in (await db.execute(  # all referenced orgs in one query
         select(Org).where(Org.id.in_({m.org_id for ms in mems_by_user.values() for m in ms}))
@@ -697,18 +721,6 @@ async def admin_archive_body(
             "body bytes are unavailable (policy, size, pruning or storage failure)"}
 
 
-@app.get("/admin/archive/panel", response_class=HTMLResponse, include_in_schema=False)
-async def admin_archive_panel() -> FileResponse:
-    """The archive panel's page SHELL — deliberately unauthenticated, because it contains no data:
-    every number on it arrives via fetch() to /admin/archive*, each of which requires the admin
-    token the page asks the operator to paste (kept in the browser's localStorage)."""
-    from pathlib import Path
-    page = Path(__file__).parent.parent / "web" / "archive-panel.html"
-    if not page.exists():
-        raise HTTPException(status_code=404, detail="archive-panel.html not bundled")
-    return FileResponse(page, headers={"Cache-Control": "no-cache"})
-
-
 @app.get("/admin/referrals")
 async def admin_referrals(
     status: str = "", limit: int = Query(200, ge=1, le=1000),
@@ -779,17 +791,6 @@ async def admin_referral_user(
         raise HTTPException(404, str(exc)) from exc
 
 
-async def _is_last_active_superadmin(db: AsyncSession, target: User) -> bool:
-    """True if `target` is currently the ONLY active (unsuspended) super-admin, so demoting /
-    suspending / deleting them would leave the platform with no reachable admin."""
-    if not (target.is_superadmin and not target.suspended):
-        return False  # not an active super-admin → removing them changes nothing about the floor
-    actives = (
-        await db.execute(select(User).where(User.is_superadmin.is_(True), User.suspended.is_(False)))
-    ).scalars().all()
-    return len(actives) <= 1
-
-
 class BoolIn(BaseModel):
     value: bool = True
 
@@ -833,14 +834,11 @@ async def admin_set_referral_affiliate(
 
 @app.post("/admin/users/{user_id}/superadmin")
 async def admin_set_superadmin(
-    user_id: int, body: BoolIn, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="user not found")
-    # Demoting the last active super-admin locks everyone out of /admin/* (the env token bypasses).
-    if not body.value and principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot demote the last active super-admin")
     user.is_superadmin = body.value
     await db.commit()
     return {"user_id": user_id, "is_superadmin": user.is_superadmin}
@@ -848,13 +846,11 @@ async def admin_set_superadmin(
 
 @app.post("/admin/users/{user_id}/suspend")
 async def admin_suspend_user(
-    user_id: int, body: BoolIn, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="user not found")
-    if body.value and principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot suspend the last active super-admin")
     user.suspended = body.value
     await db.commit()
     return {"user_id": user_id, "suspended": user.suspended}
@@ -867,8 +863,6 @@ async def admin_delete_user(
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="user not found")
-    if principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot delete the last active super-admin")
     mem = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
     affected = {m.org_id for m in mem}
     # Every team this may delete, in one order, before any membership changes: another erasure
@@ -950,6 +944,7 @@ class CreditIn(BaseModel):
     amount_usd: str | int | float
     ref: str
     reason: str
+    actor: str | None = None
 
 
 @app.post("/admin/orgs/{org_id}/credit")
@@ -999,7 +994,8 @@ async def admin_credit_org(
 
     block = await money.grant(
         db, org_id, amount_micro=micro, kind="promotional", once=False,
-        meta={"ref": ref, "reason": reason, "source": "admin_credit_org", "principal": principal},
+        meta={"ref": ref, "reason": reason, "source": "admin_credit_org",
+              "principal": staff_actor(body.actor) if body.actor else principal},
     )
     await db.commit()
 
