@@ -134,6 +134,28 @@ def watches(endpoint: dict | None) -> bool:
     return enabled() and endpoint is not None and rules.applies(endpoint)
 
 
+def declared_too_large(content_length: str | None) -> bool:
+    """Whether a declared `Content-Length` is over the scan limit, so the body is never read."""
+    try:
+        return int(content_length or 0) > get_settings().suppression_request_max_bytes
+    except ValueError:
+        return False
+
+
+def compressed(content_encoding: str | None) -> bool:
+    """A request body sent with a `Content-Encoding` other than identity: treg does not open it."""
+    return (content_encoding or "").strip().lower() not in ("", "identity")
+
+
+def check_body(body: bytes, *, too_large: bool, is_compressed: bool) -> None:
+    """Refuse a request body on a checked endpoint that cannot be scanned: over the size limit
+    (declared or read) or compressed. Runs before the list, so the answer does not depend on it."""
+    if too_large or len(body) > get_settings().suppression_request_max_bytes:
+        raise CallFailure("suppression_body_too_large", status_code=413, detail=TOO_LARGE)
+    if is_compressed:
+        raise CallFailure("suppression_body_compressed", status_code=415, detail=COMPRESSED)
+
+
 async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str, body: bytes,
                         content_type: str) -> None:
     """Refuse a call whose request names an opted-out person. Fails closed when the list cannot be

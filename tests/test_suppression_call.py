@@ -2,15 +2,25 @@
 from __future__ import annotations
 
 import asyncio
+import json
 
+import httpx
 import pytest
+from httpx import AsyncClient
+from sqlmodel import select
 
+import treg.api as A
+from treg import audit
+from treg.application.call import service as call_service
 from treg.application.call import suppression as call_suppression
 from treg.application.call.types import CallFailure
 from treg.config import get_settings
 from treg.domain import suppression as rules
 from treg.infra.db import session_maker
-from treg.models import PeopleSuppression
+from treg.models import CallRecord, Hold, LedgerEntry, PeopleSuppression
+
+from test_marketplace_call import _balance, _dropleads_response, platform_on  # noqa: F401
+from test_route_verify import _relay, verifiers_on  # noqa: F401
 
 KEY = "test-suppression-key"
 EMAIL = "jane.doe@acme.com"
@@ -202,3 +212,373 @@ def test_a_legacy_base_url_of_a_people_provider_is_checked(suppression_on, monke
     assert found is not None and found["id"] == "aviato.linkedin.post.reactions"
     assert call_suppression.endpoint_for_upstream(
         "https://old.aviato.example/other/x", "GET", QueryValues(())) == {"people_data": True}
+
+
+# --- the call path: a people lookup naming an opted-out person is refused before it leaves ---
+
+PHONE = "+1 555 555 0100"
+PHONE_FIND = "forager.people.phone.find"
+
+
+@pytest.fixture
+def forager(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER", "PLATFORM-FORAGER")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FORAGER_ACCOUNT", "1234")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "forager")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture
+def events(monkeypatch):
+    seen: list[dict] = []
+    monkeypatch.setattr(call_service.analytics, "capture",
+                        lambda who, event, props=None, **kw: seen.append(props) if event == "tool_called" else None)
+    return seen
+
+
+async def _send(clients, monkeypatch, method, url, answer=b"{}", **kw):
+    """One call through the real relay against a fake vendor; returns (response, what the vendor saw)."""
+    seen = []
+
+    def upstream(request):
+        seen.append((str(request.url), request.content))
+        return _dropleads_response(200, json.loads(answer))
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        response = await clients.request(method, url, **kw)
+    return response, seen
+
+
+async def _row(response) -> CallRecord:
+    await audit.drain()
+    async with session_maker() as db:
+        return (await db.execute(select(CallRecord).where(
+            CallRecord.call_ref == response.headers["X-Treg-Call-Id"]))).scalar_one()
+
+
+async def _own_tool(clients, name: str, base_url: str) -> None:
+    sid = (await clients.post("/secrets", json={"name": f"{name}-key", "value": "OWN"})).json()["id"]
+    r = await clients.post("/tools", json={"name": name, "base_url": base_url, "secret_id": sid})
+    assert r.status_code in (200, 201), r.text
+
+
+async def test_listed_email_in_query_is_refused_451_and_provider_not_called(
+        clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", "/call/myhunter/email-verifier?email=Jane.Doe@acme.com")
+    assert r.status_code == 451, r.text
+    assert r.json()["detail"] == call_suppression.OPTED_OUT
+    assert seen == []
+
+
+async def test_listed_phone_in_json_body_is_refused(clients, monkeypatch, forager, suppression_on):
+    await _block("phone", PHONE)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                          json={"person_id": 7, "phone": "(555) 555-0100"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_listed_linkedin_in_form_body_is_refused(clients, monkeypatch, forager, suppression_on):
+    await _block("linkedin", "linkedin.com/in/jane-doe")
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                          content=b"person_id=7&linkedin=https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-doe",
+                          headers={"content-type": "application/x-www-form-urlencoded"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_listed_email_in_path_is_refused(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/myhunter/people/{EMAIL}")
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_unlisted_person_goes_through_unchanged(clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    body = {"person_id": 7, "email": "someone.else@acme.com"}
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json=body,
+                          answer=b'{"data": []}')
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and json.loads(seen[0][1])["email"] == body["email"]
+
+
+async def test_non_people_endpoint_is_never_checked(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "pdl", "value": "OWN-PDL"})
+    await _block("email", EMAIL)
+    checked = []
+    monkeypatch.setattr(call_suppression, "check_request", lambda *a, **k: checked.append(a))
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/pdl.companies.enrich?website=acme.com&email={EMAIL}")
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and checked == []
+
+
+async def test_refusal_holds_nothing_and_charges_nothing(clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    before = await _balance(clients)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7, "email": EMAIL})
+    assert r.status_code == 451, r.text
+    assert seen == [] and await _balance(clients) == before
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+        assert [e for e in (await db.execute(select(LedgerEntry))).scalars() if e.kind == "reserve"] == []
+    row = await _row(r)
+    assert row.cost_charged_micro == 0
+
+
+async def test_refusal_keeps_no_error_request(clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7, "email": EMAIL})
+    assert r.status_code == 451
+    row = await _row(r)
+    assert row.refused_by == "opted_out"
+    assert not row.error_request
+    assert row.error_response == "treg: opted_out"
+
+
+async def test_own_key_call_is_refused_too(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "forager", "value": "OWN-FORAGER"})
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7, "email": EMAIL})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_body_over_cap_is_413_unread(clients, monkeypatch, forager, suppression_on):
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", "1048576")
+    get_settings.cache_clear()
+    sizes = []
+    real = call_suppression.check_body
+
+    def watch(body, **kw):
+        sizes.append(len(body))
+        return real(body, **kw)
+
+    monkeypatch.setattr(call_suppression, "check_body", watch)
+    before = await _balance(clients)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                          json={"person_id": 7, "pad": "x" * 1_100_000})
+    assert r.status_code == 413, r.text
+    assert r.json()["detail"] == call_suppression.TOO_LARGE
+    assert sizes == [0], "refused from Content-Length; the body was never read"
+    assert seen == [] and await _balance(clients) == before
+
+
+async def test_compressed_body_is_415(clients, monkeypatch, forager, suppression_on):
+    import gzip
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                          content=gzip.compress(json.dumps({"person_id": 7}).encode()),
+                          headers={"content-type": "application/json", "content-encoding": "gzip"})
+    assert r.status_code == 415, r.text
+    assert r.json()["detail"] == call_suppression.COMPRESSED
+    assert seen == []
+
+
+async def test_idempotent_replay_after_listing_is_refused(clients, monkeypatch, forager, suppression_on):
+    await call_suppression.warm()
+    key = {"Idempotency-Key": "replay-after-opt-out"}
+    body = {"person_id": 7, "email": EMAIL}
+    first, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json=body,
+                              headers=key, answer=b'{"data": []}')
+    assert first.status_code == 200, first.text and len(seen) == 1
+    await _block("email", EMAIL)
+    again, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json=body, headers=key)
+    assert again.status_code == 451, again.text
+    assert seen == []
+
+
+async def test_switch_off_changes_nothing(clients, monkeypatch, forager, events):
+    async with session_maker() as db:
+        db.add(PeopleSuppression(kind="email", digest=rules.digest(KEY.encode(), "email", rules.normalize("email", EMAIL)),
+                                 note="test"))
+        await db.commit()
+    read = []
+    monkeypatch.setattr(call_suppression, "check_body", lambda *a, **k: read.append(1))
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}?email={EMAIL}",
+                          json={"person_id": 7, "email": EMAIL}, answer=b'{"data": []}')
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and read == []
+    assert events and all("optout_seen" not in p for p in events)
+
+
+async def test_hub_catalog_step_naming_listed_person_is_refused(clients, monkeypatch, verifiers_on, suppression_on):
+    from sqlalchemy import update
+
+    from treg.models import HubTool
+    monkeypatch.setenv("TREG_HUB_ENABLED", "1")
+    get_settings.cache_clear()
+    manifest = {
+        "name": "verify-one", "summary": "Checks one address.",
+        "inputs": {"email": {"type": "string", "example": "a@b.com"}},
+        "uses": ["hunter.people.email.verify"],
+        "steps": [{"name": "v", "call": "hunter.people.email.verify", "input": {"email": "$input.email"}}],
+        "output": {"result": "$v.data"}, "price_usd": 0.01,
+    }
+    r = await clients.post("/hub/tools", json={"manifest": manifest, "readme": "x",
+                                               "check": {"inputs": {"email": "a@b.com"}, "fields": ["result"]}})
+    assert r.status_code in (200, 201), r.text
+    tool_id = r.json()["tool_id"]
+    async with session_maker() as s:
+        await s.execute(update(HubTool).where(HubTool.tool_id == tool_id).values(status="live"))
+        await s.commit()
+    await _block("email", EMAIL)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"hunter-verify": [(200, {"data": {}})]}, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{tool_id}", json={"email": EMAIL})
+    assert r.status_code == 424, r.text
+    assert r.json()["detail"]["status"] == 451, "the step was refused by the opt-out list"
+    assert seen == [] and await _balance(clients) == before
+
+
+async def test_routed_people_call_and_each_child_attempt_are_checked(clients, monkeypatch, verifiers_on, suppression_on):
+    await _block("email", EMAIL)
+    checked = []
+    real = call_suppression.check_request
+
+    async def spy(endpoint, *a):
+        checked.append(endpoint.get("id"))
+        return await real(endpoint, *a)
+
+    monkeypatch.setattr(call_suppression, "check_request", spy)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({}, seen))
+    before = await _balance(clients)
+    r = await clients.post("/call/treg.people.email.verify", json={"email": EMAIL})
+    assert r.status_code == 451, r.text
+    assert r.json()["detail"]["error"] == "opted_out"
+    assert seen == [] and await _balance(clients) == before
+    assert checked and all(i and not i.startswith("treg.") for i in checked), checked
+    assert len(checked) == 1, "an opted-out person stops the route: no other provider is asked"
+
+    # an unlisted address: every child that runs is checked as its own row
+    checked.clear()
+    monkeypatch.setattr(call_service, "relay", _relay(
+        {"bounceban": [(500, {"error": "down"})], "hunter-verify": [(200, {"data": {"status": "valid"}})],
+         "tomba-verify": [(200, {"data": {"email": {"status": "valid"}}})]}, seen))
+    r = await clients.post("/call/treg.people.email.verify", json={"email": "other@acme.com"})
+    assert len(checked) == len(seen) >= 1, (checked, seen)
+    assert all(i and not i.startswith("treg.") for i in checked)
+
+
+async def test_route_verify_child_with_listed_found_email_is_refused(clients, monkeypatch, verifiers_on, suppression_on):
+    from test_route_verify import ASK, ON, TOMBA_HIT
+    await _block("email", "patrick@stripe.com")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [TOMBA_HIT], "bounceban": []}, seen))
+    r = await clients.post("/call/treg.people.email.find", json=ASK, headers=ON)
+    assert r.status_code == 200, r.text
+    assert seen == ["tomba"], "the check naming the found address never left"
+    v = r.json()["_treg"]["verification"]
+    assert v["checked"] is False and v["cost_micro"] == 0
+    assert v["reason"] == "not_allowed"
+
+
+async def test_own_tool_to_a_people_vendor_path_is_checked(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    checked = []
+    real = call_suppression.check_request
+
+    async def spy(endpoint, *a):
+        checked.append(endpoint.get("id"))
+        return await real(endpoint, *a)
+
+    monkeypatch.setattr(call_suppression, "check_request", spy)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/myhunter/email-verifier?email={EMAIL}")
+    assert r.status_code == 451, r.text
+    assert checked == ["hunter.people.email.verify"] and seen == []
+
+
+async def test_own_tool_to_a_removal_row_is_not_checked(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "mypdl", "https://api.peopledatalabs.com/v5")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/mypdl/person/subjectrequest?email={EMAIL}")
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1
+
+
+async def test_own_tool_to_an_unknown_path_on_a_people_host_is_checked(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/myhunter/zz-not-a-route?email={EMAIL}")
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_own_tool_to_an_unknown_host_is_not_checked(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "wx", "https://api.wx.com")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/wx/echo?email={EMAIL}")
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1
+
+
+async def test_routed_child_with_a_different_label_uses_the_child_row(
+        clients, monkeypatch, verifiers_on, suppression_on):
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    for ep in cat.by_id.values():
+        if ep.get("capability") == "people.email.verify" and ep.get("kind") != "routed":
+            monkeypatch.setitem(ep, "people_data", False)
+    await _block("email", EMAIL)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay(
+        {"bounceban": [(200, {"id": "bb-1", "status": "success", "email": EMAIL, "result": "deliverable",
+                              "score": 99, "is_accept_all": False, "credits_consumed": 1})]}, seen))
+    r = await clients.post("/call/treg.people.email.verify", json={"email": EMAIL})
+    assert r.status_code == 200, r.text
+    assert seen == ["bounceban"], "the child row is unlabelled, so the routed row's label does not refuse it"
+
+
+async def test_other_tool_naming_a_listed_person_passes_and_sets_optout_seen(
+        clients, monkeypatch, suppression_on, events):
+    await _own_tool(clients, "wx", "https://api.wx.com")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", f"/call/wx/echo?email={EMAIL}")
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1
+    assert [p.get("optout_seen") for p in events] == [True]
+    events.clear()
+    r, _ = await _send(clients, monkeypatch, "GET", "/call/wx/echo?email=someone.else@acme.com")
+    assert r.status_code == 200
+    assert events and all("optout_seen" not in p for p in events)
+
+
+async def test_optout_seen_event_carries_no_identifier(clients, monkeypatch, suppression_on, events):
+    await _own_tool(clients, "wx", "https://api.wx.com")
+    await _block("email", EMAIL)
+    r, _ = await _send(clients, monkeypatch, "GET", f"/call/wx/people/{EMAIL}?email={EMAIL}")
+    assert r.status_code == 200, r.text
+    (props,) = events
+    assert props["optout_seen"] is True
+    text = json.dumps(props, default=str).lower()
+    digest = rules.digest(KEY.encode(), "email", rules.normalize("email", EMAIL))
+    for leak in ("jane", "acme", digest, "people/", "email="):
+        assert leak not in text, leak
+
+
+async def test_refusal_texts_are_the_approved_ones(clients, monkeypatch, forager, suppression_on):
+    from treg.application.call import types as call_types
+    assert call_types.FAILURE_KINDS["opted_out"] == ("caller", "treg_policy")
+    assert call_types.FAILURE_KINDS["suppression_unavailable"] == ("treg", "treg_capacity")
+    assert call_types.FAILURE_KINDS["suppression_body_too_large"] == ("caller", "caller_input")
+    assert call_types.FAILURE_KINDS["suppression_body_compressed"] == ("caller", "caller_input")
+    from treg.application.call import route as call_route
+    assert {"opted_out", "suppression_unavailable", "suppression_body_too_large",
+            "suppression_body_compressed"} <= call_route._GLOBAL_REFUSALS
+    # the list never loaded on this worker: 503 with the approved text
+    call_suppression._list.next_refresh = call_suppression._clock() + 1000
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7})
+    assert r.status_code == 503, r.text
+    assert r.json()["detail"] == call_suppression.UNAVAILABLE
+    assert seen == []
+    await _block("email", EMAIL)
+    r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7, "email": EMAIL})
+    assert r.json()["detail"] == call_suppression.OPTED_OUT

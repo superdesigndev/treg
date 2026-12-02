@@ -45,7 +45,7 @@ from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, trial
+from . import admission, call_errors, keyslots, suppression, trial
 from .authorize import authorize_call, return_daily_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
@@ -232,6 +232,17 @@ def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
         pass
 
 
+def _replay_endpoint(rest: str, request) -> dict | None:
+    """The catalog row a replayed target names, by id or by `<provider>/<path>`; None otherwise."""
+    if (ep := _catalog_endpoint_for(rest)) is not None:
+        return ep
+    try:
+        found = vendor_path_endpoint(rest, request.method, request.query_params)
+    except CallFailure:
+        return None
+    return found[0] if found is not None else None
+
+
 def create_call_context(call_input: CallInput) -> CallContext:
     # The caller's tags, parsed ONCE and read by everything below — the budgets, the ledger, the
     # idempotency scope and the audit row. Before the idempotency block on purpose: a malformed bag
@@ -409,13 +420,17 @@ def _tool_called_props(request: _ApplicationRequest, *, tool_name: str, status_c
                        call_ref: str, own_tool: bool | None, refused_by: str | None,
                        answered: bool = True, duration_ms: int | None = None,
                        cached: bool = False, smoothed: str | None = None,
-                       hit: bool | None = None, response_bytes: int | None = None) -> dict:
+                       hit: bool | None = None, response_bytes: int | None = None,
+                       optout_seen: bool = False) -> dict:
     """The `tool_called` event, minus the provider block. No params, bodies or full URL: per-call
     detail stays in the DB, joined on `call_ref`. The UA is kept because relay forwards it verbatim,
-    so it is what the vendor's edge saw. A call made through either MCP surface also names its host."""
+    so it is what the vendor's edge saw. A call made through either MCP surface also names its host.
+    `optout_seen` flags a call to a tool that is not checked whose query or path names someone on
+    the opt-out list; never who."""
     user_agent = request.headers.get("user-agent", "")
     client = _client_name(request)
-    return {"tool_name": tool_name, "status_code": status_code, "client": client,
+    flags = {"optout_seen": True} if optout_seen else {}
+    return flags | {"tool_name": tool_name, "status_code": status_code, "client": client,
             "method": request.method, "own_tool": own_tool, "duration_ms": duration_ms,
             "call_ref": call_ref, "outcome": _outcome(status_code, refused_by, answered=answered),
             "refused_by": refused_by, "cached": cached, "smoothed": smoothed, "hit": hit,
@@ -514,7 +529,7 @@ def _refusal_kind(status_code: int) -> str | None:
     if status_code >= 500:
         return None
     return {401: "auth", 402: "balance", 403: "policy", 404: "resolution", 410: "retired",
-            429: "cap"}.get(status_code, "request")
+            429: "cap", 451: "opted_out"}.get(status_code, "request")
 
 
 async def _empty_body():
@@ -1053,6 +1068,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.replay is not None:
         replayed = intake.replay
         request.context.replay_of = replayed.call_ref or None
+        replay_ep = _replay_endpoint(rest, request)
+        if suppression.watches(replay_ep):
+            too_large = suppression.declared_too_large(request.headers.get("content-length"))
+            is_compressed = request.has_body and suppression.compressed(request.headers.get("content-encoding"))
+            replay_body = (await request.body() if request.has_body and not too_large and not is_compressed
+                           else b"")
+            suppression.check_body(replay_body, too_large=too_large, is_compressed=is_compressed)
+            await suppression.check_request(replay_ep, request.query_params.multi_items(), request.raw_rest,
+                                            replay_body, request.headers.get("content-type", ""))
         return _bytes_response(
             replayed.body,
             status_code=replayed.status_code,
@@ -1370,7 +1394,21 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except ValueError:
             small_declared_body = False
     caller_body_read = False
-    if request.has_body and ((mk is not None and mk.metered) or small_declared_body):
+    if not suppression.enabled():
+        watched_ep = None
+    elif mk is not None:
+        watched_ep = catalog_store.load().by_id.get(mk.endpoint_id)
+    else:  # a team's own tool or a full URL: checked by the catalog row or host it reaches
+        watched_ep = (suppression.endpoint_for_upstream(upstream_url, request.method, request.query_params)
+                      if upstream_url else None)
+    watched = suppression.watches(watched_ep)
+    optout_seen = (not watched and suppression.enabled()
+                   and suppression.seen_elsewhere(request.query_params.multi_items(), request.raw_rest))
+    body_too_large = watched and suppression.declared_too_large(content_length)
+    body_compressed = (watched and request.has_body
+                       and suppression.compressed(request.headers.get("content-encoding")))
+    if request.has_body and not body_too_large and not body_compressed and (
+            (mk is not None and mk.metered) or small_declared_body or watched):
         try:
             caller_body = await _await_before_reserve(request.body(), request, call_ref)
             caller_body_read = True
@@ -1508,7 +1546,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             request, tool_name=audit_tool, status_code=status_code, call_ref=call_ref,
             own_tool=mk is None, refused_by=refused_by, answered=answered, duration_ms=duration_ms,
             cached=served_hit, smoothed=" ".join(smoothed) or None, hit=hit,
-            response_bytes=response_bytes)
+            response_bytes=response_bytes, optout_seen=optout_seen)
         if failure is not None:
             props["failure_kind"] = failure.log_kind or failure.kind
         if mk is not None:
@@ -1577,6 +1615,17 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         ), request, call_ref)
         request.context.endpoint_id = mk.endpoint_id
 
+    if watched:
+        try:
+            suppression.check_body(caller_body, too_large=body_too_large, is_compressed=body_compressed)
+            if len(caller_body) > suppression.INLINE_SCAN_MAX:
+                await db.commit()  # the scan runs in a thread: hold no connection meanwhile
+            await suppression.check_request(watched_ep, request.query_params.multi_items(), request.raw_rest,
+                                            caller_body, request.headers.get("content-type", ""))
+        except CallFailure as exc:
+            _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
+                   answered=False, error_response=f"treg: {exc.kind}", failure=exc)
+            raise
     if mk is not None and mk.metered:
         # Before anything reaches the provider on treg's account: the public-resource check below,
         # the direct reserve and an overflow-only attempt all spend it.
