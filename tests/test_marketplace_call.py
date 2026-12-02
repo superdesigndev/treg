@@ -875,36 +875,65 @@ def _mk(provider: str, **kw) -> call_resolution.MarketplaceCall:
     return call_resolution.MarketplaceCall(tool=None, upstream="", consumed=set(), provider=provider, **kw)
 
 
-@pytest.mark.parametrize(("endpoint", "body", "expected"), [
-    ("theirstack.jobs.search", b'{"data":[{},{}]}', 40_000),
-    ("theirstack.companies.search", b'{"data":[{}]}', 60_000),
-    ("theirstack.companies.search", b'{"data":[]}', 0),
-    ("theirstack.companies.technologies", b'{"data":[{},{}]}', 60_000),
-    ("theirstack.companies.buying_intents", b'{"data":[]}', 0),
-    ("theirstack.jobs.search", b'{"data":{}}', None),
-])
-def test_theirstack_settles_returned_records_or_one_company_lookup(endpoint, body, expected):
-    mk = _mk("theirstack", endpoint_id=endpoint, cost_type=(
-        "per_result" if endpoint.endswith("search") else "per_success"),
-        unit_micro=20_000, estimate_micro=(200_000 if endpoint.endswith("search") else 60_000))
-    assert call_settle._observed_cost_micro(mk, body) == expected
+@pytest.fixture
+def theirstack_platform_on(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_THEIRSTACK", "PLATFORM-THEIRSTACK")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "theirstack")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
-@pytest.mark.parametrize(("endpoint", "body", "valid"), [
-    ("theirstack.jobs.search", {"limit": 2}, True),
-    ("theirstack.jobs.search", {}, False),
-    ("theirstack.companies.search", {"limit": 101}, False),
-    ("theirstack.jobs.search", {"limit": 1, "blur_company_data": True}, False),
-    ("theirstack.companies.technologies", {"company_domain": "stripe.com"}, True),
-    ("theirstack.companies.buying_intents", {"company_name_or": ["Stripe", "Google"]}, False),
+async def _platform_call(clients, monkeypatch, endpoint, body, answer, status=200):
+    """One call on treg's key with the upstream answering `answer`: (response, balance drawn, the
+    upstream requests seen)."""
+    seen = []
+
+    def upstream(request):
+        seen.append(request.url.path)
+        if answer is None:
+            return httpx.Response(status, stream=httpx.ByteStream(b""))
+        return _dropleads_response(status, answer)
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        before = await _balance(clients)
+        response = await clients.request(
+            catalog_store.load().by_id[endpoint]["method"], f"/call/{endpoint}",
+            content=json.dumps(body), headers={"content-type": "application/json"})
+        return response, before - await _balance(clients), seen
+
+
+@pytest.mark.parametrize(("endpoint", "body", "answer", "charged"), [
+    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": [{}, {}]}, 40_000),
+    ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": [{}]}, 60_000),
+    ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": []}, 0),
+    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": {}}, 40_000),
+    ("theirstack.companies.technologies", {"company_domain": "a.com"}, {"data": [{}, {}]}, 60_000),
+    ("theirstack.companies.buying_intents", {"company_domain": "a.com"}, {"data": []}, 0),
 ])
-def test_theirstack_platform_requests_bound_credits(endpoint, body, valid):
-    ep = {"id": endpoint, "provider": "theirstack"}
-    if valid:
-        call_resolution._enforce_platform_request(ep, json.dumps(body).encode())
-    else:
-        with pytest.raises(call_resolution.ResolutionFailed):
-            call_resolution._enforce_platform_request(ep, json.dumps(body).encode())
+async def test_theirstack_settles_returned_rows_or_one_company_lookup(
+    clients, monkeypatch, theirstack_platform_on, endpoint, body, answer, charged,
+):
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, answer)
+    assert response.status_code == 200, response.text
+    assert drawn == charged and len(seen) == 1
+
+
+@pytest.mark.parametrize(("endpoint", "body"), [
+    ("theirstack.jobs.search", {"posted_at_max_age_days": 30}),
+    ("theirstack.companies.search", {"limit": 101}),
+    ("theirstack.jobs.search", {"limit": 1, "blur_company_data": True}),
+    ("theirstack.companies.buying_intents", {"company_name_or": ["Stripe", "Google"]}),
+    ("theirstack.companies.technologies", {"company_domain": "a.com", "company_name": "A"}),
+])
+async def test_theirstack_platform_requests_bound_credits(
+    clients, monkeypatch, theirstack_platform_on, endpoint, body,
+):
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, {"data": [{}]})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["error"] == "catalog_parameter_invalid"
+    assert drawn == 0 and seen == []
 
 
 def test_a_null_platform_request_body_field_must_be_absent_on_treg_key():
@@ -1029,21 +1058,25 @@ def test_litescrape_ai_overview_unserved_is_free():
     assert call_settle._observed_cost_micro(mk, b'{"ai_overview":null}') is None
 
 
-@pytest.mark.parametrize(("endpoint", "body", "credits"), [
-    ("openmart.businesses.search", b'[]', 0),
-    ("openmart.businesses.search", b'[{"id":"1"}]', 1),
-    ("openmart.businesses.search", b'[{},{},{},{}]', 2),
-    ("openmart.businesses.search", b'{"data":[{},{},{},{},{},{},{},{},{},{}]}', 3),
-    ("openmart.companies.search", b'{"data":[{},{}]}', 1),
-    ("openmart.businesses.lookup.openmart", b'{"a":{},"b":{}}', 1),
-    # undocumented response shapes settle at the estimate
-    ("openmart.businesses.search", b'{"data":{}}', None),
-    ("openmart.businesses.lookup.openmart", b'[]', None),
+@pytest.mark.parametrize(("endpoint", "body", "answer", "credits"), [
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [], 0),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [{"id": "1"}], 1),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [{}, {}, {}, {}], 2),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, {"data": [{}] * 10}, 3),
+    ("openmart.companies.search", {"pagination": {"limit": 5}}, {"data": [{}, {}]}, 1),
+    ("openmart.businesses.lookup.openmart", ["a", "b"], {"a": {}, "b": {}}, 1),
+    # undocumented answer shapes, and an answer without a body, settle at the hold
+    ("openmart.businesses.search", {"query": "coffee", "limit": 4}, {"data": {}}, 2),
+    ("openmart.businesses.lookup.openmart", ["a", "b"], [], 1),
+    ("openmart.companies.enrich", {"website": "a.com", "limit": 25}, None, 8),
 ])
-def test_openmart_settlement_rounds_three_credits_per_ten_records(endpoint, body, credits):
-    mk = _mk("openmart", endpoint_id=endpoint, cost_type="per_result", unit_micro=29_800)
-    expected = None if credits is None else credits * 29_800
-    assert call_settle._observed_cost_micro(mk, body) == expected
+async def test_openmart_settlement_rounds_three_credits_per_ten_records(
+    clients, monkeypatch, openmart_platform_on, endpoint, body, answer, credits,
+):
+    status = 204 if answer is None else 200
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, answer, status)
+    assert response.status_code == status, response.text
+    assert drawn == credits * 29_800 and len(seen) == 1
 
 
 @pytest.mark.parametrize(('items', 'hold'), [
@@ -1117,6 +1150,10 @@ def test_openmart_reservations_use_the_same_whole_credit_rounding(endpoint, body
 @pytest.mark.parametrize(("endpoint", "body"), [
     ("openmart.businesses.search", {"query": "coffee"}),
     ("openmart.businesses.search", {"query": "coffee", "limit": 26}),
+    ("openmart.companies.search", {"pagination": {"limit": 26}}),
+    ("openmart.businesses.lookup.openmart", ["a"] * 26),
+    ("openmart.businesses.lookup.google-place", []),
+    ("openmart.businesses.lookup.google-place", {"ids": ["a"]}),
 ])
 async def test_openmart_platform_calls_require_an_explicit_one_to_25_cap(
     clients, openmart_platform_on, endpoint, body,

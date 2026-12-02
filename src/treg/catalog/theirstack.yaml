@@ -19,6 +19,8 @@ proposed_capabilities:
 proposed_people_data:
   companies.buying_intents: false
   companies.technologies: false
+defaults:
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, means: an error envelope in place of the answer}
 
 endpoints:
   - id: theirstack.jobs.search
@@ -40,14 +42,21 @@ endpoints:
         job_country_code_or: {type: array, items: {type: string}, required: false, example: [US]}
         job_technology_slug_or: {type: array, items: {type: string}, required: false, example: [python]}
         page: {type: integer, required: false, min: 0, example: 0}
-        limit: {type: integer, required: false, min: 1, note: "Default 25 upstream; shared-key calls require 1-100 to bound the hold.", example: 1}
+        limit: {type: integer, required: false, min: 1, note: "Default 25 upstream, at most 500 on paid plans; shared-key calls require 1-100 to bound the hold.", example: 1}
       note: "The upstream accepts many more filters; send them in the raw JSON body. Supply at least one date, job or company filter. More than 50 company identifiers also require a date filter."
     test_request:
       body: {company_domain_or: [stripe.com], posted_at_max_age_days: 30, limit: 1, page: 0}
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.jobs.search.json
-    cost: {type: per_result, value: 1, currency: credit, per: 1, unit: result, source: observed, source_url: 'https://theirstack.com/en/docs/api-reference/jobs/search_jobs_v1', checked: '2026-10-27', confidence: verified, note: "One API credit per returned job; an empty data list is free. The shared-key hold uses the requested limit."}
+    price: {value: '1', currency: credit, unit: result, note: "One API credit per returned job; an empty data list is free. The shared-key hold uses the requested limit."}
+    provenance: {source: observed, source_url: 'https://theirstack.com/en/docs/api-reference/jobs/search_jobs_v1', checked: '2026-10-27', confidence: verified}
+    reserve: &search_rows {rows: {param: body.limit, max: 500, platform_max: 100}}
+    settle: &search_settle {count: {path: response.data}}
+    platform_check: &search_check {plugin: theirstack.unblurred}
+    miss: &no_rows {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
+    # Every answer is billed by its row count; one without a `data` list (a 204, an envelope) bills the hold.
+    bill: &search_bill {miss: charged, error: charged}
     docs_url: https://theirstack.com/en/docs/api-reference/jobs/search_jobs_v1
 
   - id: theirstack.companies.search
@@ -68,14 +77,20 @@ endpoints:
         company_technology_slug_or: {type: array, items: {type: string}, required: false, example: [python]}
         min_employee_count: {type: integer, required: false, example: 100}
         page: {type: integer, required: false, min: 0, example: 0}
-        limit: {type: integer, required: false, min: 1, note: "Default 25 upstream; shared-key calls require 1-100 to bound the hold.", example: 1}
+        limit: {type: integer, required: false, min: 1, note: "Default 25 upstream, at most 500 on paid plans; shared-key calls require 1-100 to bound the hold.", example: 1}
       note: "The upstream accepts many more filters in the raw JSON body. Each returned company costs three API credits."
     test_request:
       body: {company_domain_or: [stripe.com], limit: 1, page: 0}
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.companies.search.json
-    cost: {type: per_result, value: 3, currency: credit, per: 1, unit: result, source: observed, source_url: 'https://theirstack.com/en/docs/api-reference/companies/search_companies_v1', checked: '2026-10-27', confidence: verified, note: "Three API credits per returned company; an empty data list is free. The shared-key hold uses the requested limit."}
+    price: {value: '3', currency: credit, unit: result, note: "Three API credits per returned company; an empty data list is free. The shared-key hold uses the requested limit."}
+    provenance: {source: observed, source_url: 'https://theirstack.com/en/docs/api-reference/companies/search_companies_v1', checked: '2026-10-27', confidence: verified}
+    reserve: *search_rows
+    settle: *search_settle
+    platform_check: *search_check
+    miss: *no_rows
+    bill: *search_bill
     docs_url: https://theirstack.com/en/docs/api-reference/companies/search_companies_v1
 
   - id: theirstack.companies.technologies
@@ -101,7 +116,12 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.companies.technologies.json
-    cost: {type: per_success, value: 3, currency: credit, per: 1, unit: call, source: observed, source_url: 'https://theirstack.com/en/docs/api-reference/companies/technographics_v1', checked: '2026-10-27', confidence: verified, note: "Three API credits for a company lookup with data, independent of technology row count."}
+    price: {value: '3', currency: credit, unit: call, note: "Three API credits for a company lookup with data, independent of technology row count."}
+    provenance: {source: observed, source_url: 'https://theirstack.com/en/docs/api-reference/companies/technographics_v1', checked: '2026-10-27', confidence: verified}
+    platform_check: &lookup_check {plugin: theirstack.one_company}
+    # An empty `data` list is free even beside an error envelope; any other answer bills the lookup.
+    error: null
+    miss: *no_rows
     docs_url: https://theirstack.com/en/docs/api-reference/companies/technographics_v1
 
   - id: theirstack.companies.buying_intents
@@ -127,7 +147,11 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.companies.buying_intents.json
-    cost: {type: per_success, value: 3, currency: credit, per: 1, unit: call, source: observed, source_url: 'https://theirstack.com/en/docs/api-reference/companies/buying_intents_v1', checked: '2026-10-27', confidence: verified, note: "Three API credits for a company lookup with data, independent of intent row count."}
+    price: {value: '3', currency: credit, unit: call, note: "Three API credits for a company lookup with data, independent of intent row count."}
+    provenance: {source: observed, source_url: 'https://theirstack.com/en/docs/api-reference/companies/buying_intents_v1', checked: '2026-10-27', confidence: verified}
+    platform_check: *lookup_check
+    error: null
+    miss: *no_rows
     docs_url: https://theirstack.com/en/docs/api-reference/companies/buying_intents_v1
 
   - id: theirstack.catalog.keywords
@@ -151,7 +175,7 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.catalog.keywords.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/catalog/get_catalog_keywords_v0
 
   - id: theirstack.catalog.keyword_categories
@@ -171,7 +195,7 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.catalog.keyword_categories.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/catalog/list_keyword_categories_v1
 
   - id: theirstack.catalog.keyword_subcategories
@@ -193,7 +217,7 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.catalog.keyword_subcategories.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/catalog/list_keyword_subcategories_v1
 
   - id: theirstack.catalog.industries
@@ -215,7 +239,7 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.catalog.industries.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/catalog/get_catalog_industries_v0
 
   - id: theirstack.catalog.locations
@@ -232,14 +256,14 @@ endpoints:
       queryParams:
         name: {type: string, required: false, example: Paris}
         country_code: {type: string, required: false, example: FR}
-        feature_code: {type: string, required: false}
+        feature_code: {type: [string, array], items: {type: string}, required: false, note: "One GeoNames feature code, or several as repeated values"}
         offset: {type: integer, required: false, example: 0}
         limit: {type: integer, required: false, example: 1}
     test_request: {queryParams: {name: Paris, country_code: FR, limit: 1}}
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.catalog.locations.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/catalog/get_catalog_locations_v0
 
   - id: theirstack.catalog.job_countries
@@ -261,7 +285,7 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.catalog.job_countries.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/catalog/get_catalog_jobs_companies_per_job_country_code_v0
 
   - id: theirstack.catalog.company_countries
@@ -283,7 +307,7 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.catalog.company_countries.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/catalog/get_catalog_companies_per_company_country_code_v0
 
   - id: theirstack.account.balance
@@ -301,7 +325,7 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.account.balance.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/billing/get_billing_credit_balance_v0
 
   - id: theirstack.account.credits_consumption
@@ -324,5 +348,5 @@ endpoints:
     verified: '2026-10-27'
     added: '2026-10-27'
     example_response: examples/theirstack.account.credits_consumption.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://theirstack.com/en/docs/api-reference/credit-consumption/get_teams_credits_consumption_v0

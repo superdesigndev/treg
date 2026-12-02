@@ -1512,7 +1512,6 @@ adapters:
     const: {body.page: 0}
     max: {limit: 100}
     out: {companies: data}
-    miss: "data == []"
   dropleads.companies.search:
     accepts: [[domain], [name], [industry], [technology]]
     in: {domain: body.filters.companyDomains, name: body.filters.companyNames,
@@ -2049,7 +2048,6 @@ adapters:
     const: {body.page: 0}
     max: {limit: 100}
     out: {jobs: data}
-    miss: "data == []"
   crustdata.companies.jobs.search:
     # A name match is the company's whole posting history; newest first puts live roles on page one.
     accepts: [[name]]
