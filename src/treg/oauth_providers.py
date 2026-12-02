@@ -1367,6 +1367,34 @@ AKTA = OAuthProvider(
     probe_path="/v1/company/search/?query=canva.com",
 )
 
+AIRSCALE = OAuthProvider(
+    service="airscale",
+    display_name="Airscale",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Airscale API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    # Airscale's firewall answers 403 (Cloudflare 1010) to library defaults such as Python-urllib.
+    required_headers=(("User-Agent", "treg/1.0 (+https://treg.to)"),),
+    setup_url="https://app.airscale.io/?tab=key",
+    setup_action_label="Get your Airscale API key",
+    setup_steps=(
+        "Sign in to Airscale.",
+        "Open Settings → API keys and copy your workspace API key.",
+    ),
+    setup_note="Checking the credit balance is free; successful work email, personal email, and mobile lookups spend credits.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find work emails, personal emails, and mobile phone numbers.",
+    base_url="https://api.airscale.io/v1",
+    docs_url="https://docs.airscale.io/api-reference/api-overview",
+    probe_path="/credits",
+    probe_method="POST",
+    probe_json={},
+)
+
 HUNTER = OAuthProvider(
     service="hunter",
     display_name="Hunter",
@@ -4694,7 +4722,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,

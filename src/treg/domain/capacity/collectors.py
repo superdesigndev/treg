@@ -38,6 +38,19 @@ async def _orbisearch(c, key):
     return {"value": balance, "unit": "credits", "note": "prepaid credit balance"}
 
 
+async def _airscale(c, key):
+    # The balance route is a free POST; a library User-Agent is refused by Airscale's firewall.
+    r = await c.post("https://api.airscale.io/v1/credits", json={},
+                     headers={"Authorization": f"Bearer {key}", "User-Agent": TREG_USER_AGENT})
+    r.raise_for_status()
+    d = r.json()
+    body = d.get("response") if isinstance(d, dict) else None
+    balance = _finite(body.get("credits")) if isinstance(body, dict) else None
+    if balance is None or balance < 0:
+        raise ValueError("Airscale returned no valid credit balance")
+    return {"value": balance, "unit": "credits", "note": "plan credit balance"}
+
+
 def _finite(raw):
     """A finite JSON number, sign kept; None for anything else (Booleans and strings included)."""
     return raw if type(raw) in (int, float) and math.isfinite(raw) else None
@@ -1197,6 +1210,7 @@ async def _piapi(c, key):
 
 BALANCE_ROUTES = {
     "orbisearch": _orbisearch,
+    "airscale": _airscale,
     "dropcontact": _dropcontact,
     "theirstack": _theirstack,
     "jobspipe": _jobspipe,
