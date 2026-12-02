@@ -3,7 +3,7 @@
 Hosted only, like the page: the leaderboard lists apps on treg.to. Votes are browser actions on the
 session cookie behind the same-origin guard. Makers act as themselves (session or identity token).
 Staff routes live under /admin/ behind `require_superadmin`; the private admin calls them with the
-env admin token and names its signed-in operator in `actor`, which only that token may do.
+env admin token and names its signed-in operator in `actor`.
 """
 import hashlib
 import json
@@ -241,29 +241,29 @@ async def staff_app(app_id: int, principal: str = Depends(_staff)):
 
 @router.post("/admin/showcase/apps/{app_id}/approve", include_in_schema=False)
 async def staff_approve(app_id: int, body: StaffAction, principal: str = Depends(_staff)):
-    return await _run(showcase.approve(app_id, body.expected_version, actor=staff_actor(principal, body.actor)))
+    return await _run(showcase.approve(app_id, body.expected_version, actor=staff_actor(body.actor)))
 
 
 @router.post("/admin/showcase/apps/{app_id}/reject", include_in_schema=False)
 async def staff_reject(app_id: int, body: RejectIn, principal: str = Depends(_staff)):
-    return await _run(showcase.reject(app_id, body.expected_version, body.reason, actor=staff_actor(principal, body.actor)))
+    return await _run(showcase.reject(app_id, body.expected_version, body.reason, actor=staff_actor(body.actor)))
 
 
 @router.post("/admin/showcase/apps/{app_id}/hide", include_in_schema=False)
 async def staff_hide(app_id: int, body: HideIn, principal: str = Depends(_staff)):
-    return await _run(showcase.set_hidden(app_id, body.expected_version, body.hidden, actor=staff_actor(principal, body.actor)))
+    return await _run(showcase.set_hidden(app_id, body.expected_version, body.hidden, actor=staff_actor(body.actor)))
 
 
 @router.patch("/admin/showcase/apps/{app_id}", include_in_schema=False)
 async def staff_edit(app_id: int, body: StaffEditIn, principal: str = Depends(_staff)):
     return await _run(showcase.staff_edit(app_id, body.expected_version, body.fields.model_dump(),
-                                          actor=staff_actor(principal, body.actor)))
+                                          actor=staff_actor(body.actor)))
 
 
 @router.post("/admin/showcase/teams/{org_id}/apps", include_in_schema=False)
 async def staff_create(org_id: int, body: StaffCreateIn, principal: str = Depends(_staff)):
     return await _run(showcase.staff_create(org_id, body.fields.model_dump(), approve_now=body.approve,
-                                            actor=staff_actor(principal, body.actor)))
+                                            actor=staff_actor(body.actor)))
 
 
 @router.get("/admin/showcase/teams/{org_id}", include_in_schema=False)

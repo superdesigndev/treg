@@ -99,10 +99,9 @@ def _load_config() -> dict:
         active = raw.get("active_org")
         tok = (raw.get("orgs", {}).get(active) or {}).get("token")
         return {"base_url": base, "token": tok, "email": raw.get("email"), "active_org": active,
-                "identity": False, "admin_token": raw.get("admin_token")}
+                "identity": False}
     return {"base_url": base, "token": raw.get("token"), "email": raw.get("email"),
-            "active_org": raw.get("active_org"), "identity": raw.get("identity", False),
-            "admin_token": raw.get("admin_token")}
+            "active_org": raw.get("active_org"), "identity": raw.get("identity", False)}
 
 
 def _save_config(cfg: dict) -> None:

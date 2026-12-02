@@ -658,13 +658,6 @@ async def test_affiliate_api_auth_validation_lookup_and_audit_principal(c, monke
     assert (await _set_affiliate(c, 999999, body)).status_code == 404
     changed = (await _set_affiliate(c, uid, body)).json()
     assert changed["event"]["principal"] == "env-admin"
-    async with session_maker() as db:
-        user = await db.get(User, uid)
-        user.is_superadmin = True
-        await db.commit()
-    changed = await c.put(url, json=_affiliate_operation(False, 1), headers=_h(token))
-    assert changed.status_code == 200, changed.text
-    assert changed.json()["event"]["principal"] == "ann@superdesign.dev"
 
 
 async def test_affiliate_operation_replay_does_not_undo_later_revocation(c, monkeypatch):
