@@ -549,7 +549,7 @@ async def test_deny_rules_cover_marketplace_calls(clients: AsyncClient, caplog):
         "diffbot.x.extract-article",
         {"url": "https://news.example/article"},
         ("api.diffbot.com", "/v3/article"),
-        1_196,
+        2_392,
     ),
     (
         "diffbot.companies.enrich",

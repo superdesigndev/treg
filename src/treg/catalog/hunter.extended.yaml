@@ -351,8 +351,11 @@ endpoints:
     value: '1'
     currency: credit
     per: 1
-    unit: call
-    note: 1 SEARCH credit per personal email revealed; 1 credit per domain for generic emails
+    unit: record
+    note: 'Hunter charges "1 credit per personal email, and 1 credit per domain for generic emails", and nothing for a row already revealed this period. One credit per handle is held; the bill is the answer''s `meta.credits_charged`.'
+  provenance: {source: docs, source_url: 'https://hunter.io/api-documentation/v2#multi-domain-search', checked: '2026-12-02', confidence: documented}
+  reserve: {entities: {from: body.handles, max: 100}}
+  settle: {reported: {path: response.meta.credits_charged, unit: credit}}
   docs_url: https://hunter.io/api-documentation/v2#multi-domain-search
   capability: people.enrich
 - id: hunter.x.combined-find

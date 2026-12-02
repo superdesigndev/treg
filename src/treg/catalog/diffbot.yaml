@@ -55,7 +55,7 @@ endpoints:
         customId: {type: string, required: false, note: "your own correlation id, echoed back in the response"}
         size: {type: integer, required: false, note: "candidate entities to return, default 1 — raise it only when the identifier is ambiguous, since you pay 25 credits per record", example: 1}
         threshold: {type: number, required: false, note: "match-confidence floor below which no candidate is returned"}
-        refresh: {type: boolean, required: false, note: "force a live re-crawl instead of the cached KG record — QUADRUPLES the price to 100 credits per record; default false"}
+        refresh: {type: boolean, required: false, note: "force a live re-crawl instead of the cached KG record, at 100 credits per record instead of 25; default false. treg's key does not take it"}
         search: {type: boolean, required: false, note: "widen to a search when no exact entity matches; default false"}
         nonCanonicalFacts: {type: boolean, required: false, note: "include facts Diffbot has not canonicalised"}
         jsonmode: {type: string, required: false, note: "'extended' adds provenance for every fact"}
@@ -63,17 +63,16 @@ endpoints:
       note: "`type` plus at least one identifier; url gives by far the highest match rate. `useCache` appears in older material but is not in the current v3 docs"
     test_request:
       queryParams: {type: "Organization", url: "https://www.diffbot.com", size: 1}
-    cost:
-      type: per_call
-      value: 25
+    platform_request: {queryParams.refresh: null}
+    price:
+      value: '25'
       currency: credit
       per: 1
-      unit: page
-      source: observed
-      source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 25 credits per enhanced record, or 100 credits with refresh=true. `size` multiplies this. On the $299/mo 250k-credit plan that is roughly $0.03 per record. OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The meter counts ENTITIES RETURNED, not calls, so a lookup answering with one record costs 25 and a multi-record response scales; every observed call returned exactly one.
+      unit: record
+      note: 'Diffbot bills each record returned ("Enhance 1 entity record", 25 credits, https://www.diffbot.com/pricing/), and `size` "can cause proportionately more credits to be used" (https://www.diffbot.com/docs/enhance/get). The hold is 25 credits times `size`; the bill is 25 credits per record in the answer.'
+    provenance: {source: docs, source_url: 'https://www.diffbot.com/pricing/', checked: '2026-12-02', confidence: documented}
+    reserve: {rows: {param: query.size, default: {value: 1, source: docs}, max: 100, platform_max: 10}}
+    settle: {count: {path: response.data}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.companies.enrich.json
@@ -101,23 +100,22 @@ endpoints:
         school: {type: string, required: false, note: "a school the person attended, as a further disambiguator"}
         size: {type: integer, required: false, note: "candidate entities to return, default 1 — you pay 25 credits per record", example: 1}
         threshold: {type: number, required: false, note: "match-confidence floor"}
-        refresh: {type: boolean, required: false, note: "force a live re-crawl — QUADRUPLES the price to 100 credits per record; default false"}
+        refresh: {type: boolean, required: false, note: "force a live re-crawl, at 100 credits per record instead of 25; default false. treg's key does not take it"}
         search: {type: boolean, required: false, note: "widen to a search when no exact entity matches; default false"}
         jsonmode: {type: string, required: false, note: "'extended' adds provenance for every fact"}
       note: "same /enhance endpoint as company enrichment — `type` is what switches it between Organization and Person"
     test_request:
       queryParams: {type: "Person", name: "Mike Tung", employer: "Diffbot", size: 1}
-    cost:
-      type: per_call
-      value: 25
+    platform_request: {queryParams.refresh: null}
+    price:
+      value: '25'
       currency: credit
       per: 1
-      unit: page
-      source: observed
-      source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 25 credits per enhanced record, or 100 with refresh=true — same rate as company enrichment. OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The meter counts ENTITIES RETURNED, not calls, so a lookup answering with one record costs 25 and a multi-record response scales; every observed call returned exactly one.
+      unit: record
+      note: 'Diffbot bills each record returned ("Enhance 1 entity record", 25 credits, https://www.diffbot.com/pricing/), and `size` "can cause proportionately more credits to be used" (https://www.diffbot.com/docs/enhance/get). The hold is 25 credits times `size`; the bill is 25 credits per record in the answer.'
+    provenance: {source: docs, source_url: 'https://www.diffbot.com/pricing/', checked: '2026-12-02', confidence: documented}
+    reserve: {rows: {param: query.size, default: {value: 1, source: docs}, max: 100, platform_max: 10}}
+    settle: {count: {path: response.data}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.people.enrich.json
