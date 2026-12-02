@@ -138,6 +138,22 @@ async def test_international_prefixes_a_bracketed_zero_and_an_extension_are_read
     assert await _refused(written)
 
 
+@pytest.mark.parametrize("listed_as, written", [
+    ("+33 6 12 34 56 78", "+33 06 12 34 56 78"),
+    ("+44 7911 123456", "+44 07911 123456"),
+    ("+49 151 23456789", "+49 0151 23456789"),
+])
+async def test_a_trunk_zero_written_after_the_country_code_is_read(listed, listed_as, written):
+    await listed(listed_as)
+    assert await _refused(written)
+
+
+@pytest.mark.parametrize("written", ["+١٤١٥٥٥٥٠١٢٣", "４１５５５５０１２３"])
+async def test_a_phone_in_other_digits_is_refused(listed, written):
+    await listed("+1 415 555 0123")
+    assert await _refused(written)
+
+
 async def test_an_add_written_with_00_is_the_same_entry(listed):
     first = await listed("+33 6 12 34 56 78")
     again = await listed("0033 612345678")

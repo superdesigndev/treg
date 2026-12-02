@@ -173,6 +173,11 @@ HOSTILE = {
     "brackets": "(1" * (MB // 2),
     "separator run": "1" + " " * MB,
     "escapes": "\\u0040" * (MB // 6),
+    "iso dates": "2026-12-03T10:15:00.123+02:00 " * (MB // 30),
+    "almost dates": "2026-12-0" * (MB // 9),
+    "slashes": "0612345678/" * (MB // 11),
+    "trunk zeros": "+33 0" * (MB // 5),
+    "other digits": "٤" * MB,
 }
 
 
@@ -423,3 +428,49 @@ def test_every_valid_local_part_character_is_read():
         assert ("email", addr) in identifiers(addr), addr
         assert ("email", addr) in identifiers(f"contact {addr} today"), addr
     assert ("email", "jane@acme.com") in identifiers("email=jane@acme.com&x=1")
+
+
+@pytest.mark.parametrize("text, key", [
+    ("+33 06 12 34 56 78", "33612345678"),
+    ("+44 07911 123456", "447911123456"),
+    ("+49 0151 23456789", "4915123456789"),
+    ("0033 06 12 34 56 78", "33612345678"),
+    ("+33 06 12 34 56 78 12", "33612345678"),
+])
+def test_a_trunk_zero_after_the_country_code_is_read_without_it(text, key):
+    assert ("phone", key) in identifiers(text)
+
+
+@pytest.mark.parametrize("text, key", [
+    ("+١٤١٥٥٥٥٠١٠٠", "14155550100"),
+    ("４１５５５５０１００", "4155550100"),
+    ("call +۱ ۴۱۵ ۵۵۵ ۰۱۰۰ today", "14155550100"),
+])
+def test_digits_of_any_script_are_read_as_ascii(text, key):
+    phones = {n for k, n in identifiers(text) if k == "phone"}
+    assert key in phones
+    assert all(n.isascii() for n in phones)
+
+
+@pytest.mark.parametrize("text", [
+    "2026-12-03", "2026-12-03 10:15:00", "2026-12-03T10:15:00.123Z", "2026-12-03T10:15:00+02:00",
+    "2026/12/03", "2026-12-03 10:15", '{"since": "2026-12-03T10:15:00Z"}', "from 1999-01-31 to 2026-12-03",
+])
+def test_an_iso_date_or_time_is_not_a_phone(text):
+    assert not any(k == "phone" for k, _ in request_identifiers([("q", text)], "", text.encode(), "text/plain"))
+
+
+@pytest.mark.parametrize("text, key", [
+    ("on 2026-12-03 call 415-555-0123", "4155550123"),
+    ("2026-12-03 415 555 0123", "4155550123"),
+    ("+33-6-12-34-56-78", "33612345678"),
+    ("0612-12-12-12", "0612121212"),
+])
+def test_a_phone_beside_or_shaped_like_a_date_is_still_read(text, key):
+    assert ("phone", key) in identifiers(text)
+
+
+def test_numbers_joined_by_a_slash_are_read_each_alone():
+    phones = {n for k, n in identifiers("0612345678/0698765432") if k == "phone"}
+    assert {"0612345678", "612345678", "0698765432", "698765432"} <= phones
+    assert "4155550123" in {n for k, n in identifiers("415/555-0123") if k == "phone"}

@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import re
+import unicodedata
 from functools import lru_cache
 from urllib.parse import parse_qsl, unquote
 
@@ -23,8 +24,13 @@ _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}"
 _EMAIL_WIDE = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}"
                          r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
 _WIDE_ONLY = re.compile(r"[!#$&*/=?^`{|}~]")
-_PHONE_RUN = re.compile(r"(?<![\w.])\+?\d[\d\s().\-/  ‐-―]{0,40}")
-_DIGITS = re.compile(r"\d+")
+_ISO_DATE = (r"(?:19|20)[0-9]{2}(?P<sep>[-/])(?:0[1-9]|1[0-2])(?P=sep)(?:0[1-9]|[12][0-9]|3[01])"
+             r"(?:[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,9})?)?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?"
+             r"(?![-/.]?[0-9])")
+_PHONE_RUN = re.compile(rf"(?<![\w.])(?:(?P<date>{_ISO_DATE})"
+                        r"|\+?[0-9][0-9\s().\-/\u00a0\u202f\u2010-\u2015]{0,40})")
+_DIGITS = re.compile(r"[0-9]+")
+_OTHER_DIGITS = re.compile(r"(?:(?![0-9])\d)+")
 _LINKEDIN = re.compile(r"(?:linkedin\.com(?:/mwlite)?|(?<![\w./-]))/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
 _SLUG_LIST = re.compile(r"[,;|\s]+")
 _SLUG_END = re.compile(r"[?#]")
@@ -108,15 +114,25 @@ def _add_pieces(out: set[str], groups: list[str]) -> None:
                 out.add(joined)
 
 
+def _intl_prefix(run: str, digits: str) -> int | None:
+    """How many digits come before the country code: 0 after a `+`, 2 or 3 after `00` or `011`;
+    None when the run has no international prefix."""
+    if run[:1] == "+":
+        return 0
+    return next((len(p) for p in _INTL_PREFIXES if digits.startswith(p)), None)
+
+
 @lru_cache(maxsize=4096)
 def _run_phones(run: str) -> tuple[str, ...]:
     """Every number one run may hold: as written, without a `(0)` after its country code
-    (`+33 (0)6 ...`), and without a last group of digits that may be an extension (`415 555 0123 12`).
-    A run too long for one number is read in pieces (`415 555 0123 415 555 0199`)."""
+    (`+33 (0)6 ...`), without a trunk `0` after a country code of 1 to 3 digits (`+33 06 ...`), and
+    without a last group of digits that may be an extension (`415 555 0123 12`). A run too long for
+    one number is read in pieces (`415 555 0123 415 555 0199`), and each side of a `/` alone."""
     out: set[str] = set()
     written = run.split()
     groups = ["".join(_DIGITS.findall(g)) for g in written]
-    if not _add_whole(out, "".join(groups)):
+    whole = "".join(groups)
+    if not _add_whole(out, whole):
         _add_pieces(out, groups)
     if len(groups) > 1:
         _add_whole(out, "".join(groups[:-1]))
@@ -126,16 +142,30 @@ def _run_phones(run: str) -> tuple[str, ...]:
         _add_whole(out, "".join(bare))
         if len(bare) > 1:
             _add_whole(out, "".join(bare[:-1]))
+    elif (prefix := _intl_prefix(run, whole)) is not None:
+        last = len(groups[-1]) if len(groups) > 1 else 0
+        for at in range(prefix + 1, prefix + 4):
+            if whole[at:at + 1] == "0":
+                cut = whole[:at] + whole[at + 1:]
+                _add_whole(out, cut)
+                if last and at < len(whole) - last:
+                    _add_whole(out, cut[:-last])
+    if "/" in run:
+        for side in run.split("/"):
+            if side.strip():
+                out.update(_run_phones(side.strip()))
     return tuple(out)
 
 
 def _phones(text: str) -> set[str]:
-    """Every phone number written in `text`, in each form `_run_phones` reads. A run with more
-    digits than one number holds several (`415 555 0123 415 555 0199`): its space-separated pieces
-    are then read alone and joined with up to three neighbours."""
+    """Every phone number written in `text`, in each form `_run_phones` reads, with digits of any
+    script read as ASCII digits. An ISO date or timestamp (`2026-12-03T10:15:00Z`) is not read."""
     out: set[str] = set()
+    if not text.isascii():
+        text = _OTHER_DIGITS.sub(lambda m: "".join(str(unicodedata.decimal(c)) for c in m.group()), text)
     for m in _PHONE_RUN.finditer(text):
-        out.update(_run_phones(m.group(0)))
+        if m.group("date") is None:
+            out.update(_run_phones(m.group(0)))
     return out
 
 

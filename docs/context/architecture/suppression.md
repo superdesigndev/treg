@@ -96,13 +96,19 @@ every segment of a JSON key path, so `profileIdentifier.value` counts), a field 
 routing adapter fills from `linkedin_url` or `linkedin_handle`, or a path segment the row's path
 template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name counts.
 A phone is read with no library, from runs of digits and the separators people write between
-them. A run of 7 to 15 digits (18 after a leading `00` or `011`) is read as one number in several
-forms: all its digits as written, without a leading `00` or `011`, without a leading `0`, without a
-`(0)` written after the country code (`+33 (0)6 ...`), and without its last space-separated group,
-which may be an extension with no marker (`415 555 0123 12`). So the international spelling meets the first key, a local spelling
+them. Digits of any script (Arabic-Indic `٤١٥`, fullwidth `４１５`) are read as ASCII digits first. An
+ISO date or timestamp (`2026-12-03`, `2026/12/03`, `2026-12-03T10:15:00.123+02:00`, a space in
+place of the `T`) is not read as a phone. A run of 7 to 15 digits (18 after a leading `00` or
+`011`) is read as one number in several forms: all its digits as written, without a leading `00`
+or `011`, without a leading `0`, without a `(0)` written after the country code (`+33 (0)6 ...`),
+without its last space-separated group, which may be an extension with no marker
+(`415 555 0123 12`), and, after a `+`, `00` or `011`, without a trunk `0` written after the country
+code with no brackets (`+33 06 ...`). The scan does not know how long the country code is, so it
+drops a `0` found at the first, second or third digit after the prefix. So the international spelling meets the first key, a local spelling
 with its trunk prefix the third, and one without it, or a phone sent in its own field beside a
 `country_code` field, the second. A run with more digits than one number is read in pieces, as
-written: each space-separated group alone and joined with up to three neighbours.
+written: each space-separated group alone and joined with up to three neighbours. A run holding a
+`/` is read whole and each side of every `/` alone (`0612345678/0698765432`, `415/555-0123`).
 Only an exact digest match refuses. A whole-number JSON float is read as an integer. A request larger than
 `INLINE_SCAN_MAX` (64 KiB) is scanned in a thread, and the call commits its session first so it
 holds no database connection while the scan runs.
@@ -135,7 +141,7 @@ other run.
 - A phone's national keys hold no country, so a listed number also refuses an equal run of digits
   meant for another country (`612345678` in Spain matches a listed `+33 6 12 34 56 78`). Each
   request form is one more chance to match too: a run read without its last group or its leading
-  `0` refuses when that shorter number is listed.
+  `0`, or without a `0` after its country code, refuses when that shorter number is listed.
 - A phone written with letters (`1-800-FLOWERS`) is not read, nor one split over more than four
   groups inside a run that holds several numbers. An extension is read only as the last group of
   the run (`415 555 0123 12`) or after a letter marker (`x12`, `ext. 12`).
