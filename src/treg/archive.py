@@ -911,6 +911,7 @@ async def _store(
 
     observation = observation or archive_bodies.StorageReport()
     stored, reason = None, "record_failed"
+    kh, landed = key_hash, False
     try:
         kh = key_hash or cache_key(method, endpoint_id, url, caller_body, headers, scope=scope)
         ch = body_hash or content_hash(body)
@@ -961,7 +962,7 @@ async def _store(
                                 key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
                                 initial_results=initial_results, origin_org_id=origin_org_id, scope=scope,
                                 reported_headers=reported_headers)
-                            stored, reason = plan.storage, plan.reason
+                            stored, reason, landed = plan.storage, plan.reason, True
                             break
                         except (IntegrityError, NoResultFound):
                             if attempt == 3:
@@ -983,6 +984,10 @@ async def _store(
         _log.error("archive recording dropped for %s", endpoint_id, exc_info=True)
     finally:
         observation.finish(storage=stored, reason=reason)
+    if not landed and reason != "cancelled" and kh and origin == "caller":
+        # A caller's answer that never landed still asked the question now: row retention must
+        # not judge the key dormant from timestamps this recording failed to move.
+        _touch(kh, force=True)
 
 
 def _change_json(body: bytes):
@@ -1968,14 +1973,15 @@ _touched: dict[str, float] = {}
 _clock = time.monotonic
 
 
-def _touch(key_hash: str) -> None:
+def _touch(key_hash: str, *, force: bool = False) -> None:
     """Note that a stored answer was actually wanted (last_requested_at) — fire-and-forget, the
     demand signal the refresh worker (PR 5) will read. A served hit is NOT a recording: it adds
-    no snapshot and no change statistics, because nothing new was observed."""
+    no snapshot and no change statistics, because nothing new was observed. `force` (a failed
+    recording, one per failure) skips the per-key throttle and the pending cap."""
     now = _clock()
-    if now - _touched.get(key_hash, float("-inf")) < _TOUCH_EVERY_S:
+    if not force and now - _touched.get(key_hash, float("-inf")) < _TOUCH_EVERY_S:
         return
-    if len(_pending) >= _MAX_PENDING:
+    if not force and len(_pending) >= _MAX_PENDING:
         return
     _touched.pop(key_hash, None)
     if len(_touched) >= _MAX_TOUCHED:

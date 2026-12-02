@@ -179,6 +179,33 @@ async def test_a_paid_call_whose_recording_was_shed_keeps_its_older_answer_throu
     assert await archive.resolve_result(key_hash, content_hash) is not None
 
 
+async def test_a_paid_call_whose_recording_failed_later_keeps_its_older_answer_through_retention(
+        clients: AsyncClient, serve, retention_on, monkeypatch):
+    """A recording admitted to the queue that then fails leaves no mark off the allowlist; it
+    touches the key instead, so retention still sees the question asked."""
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", "some.other.endpoint")
+    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 200
+    await archive.drain()
+    old = utcnow_naive() - timedelta(days=40)
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalar_one()
+        key.created_at = key.fetched_at = key.last_requested_at = old
+        snap = (await s.execute(select(ArchiveSnapshot))).scalar_one()
+        await s.commit()
+        key_hash, content_hash = key.key_hash, snap.content_hash
+
+    async def fails(**_):
+        raise RuntimeError("database went away")
+    monkeypatch.setattr(archive, "_store_locked", fails)
+    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 200
+    await archive.drain()
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKeyOrg))).scalars().all() == []
+
+    await archive_retention.run()
+    assert await archive.resolve_result(key_hash, content_hash) is not None
+
+
 async def test_off_by_default_and_a_dry_run_counts_without_deleting(clients: AsyncClient, monkeypatch):
     await _key("dormant", age_days=40, bodies=(("a", "r2"), ("b", None)))
     await _mark("dormant")

@@ -592,7 +592,8 @@ A key may go when, at the cutoff (now minus `TREG_ARCHIVE_RETENTION_DAYS`, defau
 created and last fetched before it, nobody asked for it since (`last_requested_at` NULL or older),
 no team paid for it since (`ArchiveKeyOrg.last_call_at`; a paid call leaves a mark where the
 archive serves and where its recording was shed, see "Pricing a hit"; elsewhere the recording
-itself moves `fetched_at`), its recorded policy and its endpoint's
+itself moves `fetched_at`, and a caller's recording that fails after it was queued moves
+`last_requested_at` instead), its recorded policy and its endpoint's
 current policy are not `archive`, its request URL is not `treg://` (async terminal evidence,
 which Activity reads), and no unexpired trimmed `IdempotentCall` replays from it. A snapshot is
 referenced only from inside its key (`body_of` carriers and `result_snapshot_id` are chosen under
