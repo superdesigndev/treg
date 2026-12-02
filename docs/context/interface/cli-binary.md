@@ -113,8 +113,8 @@ of new installs (no working `treg` on the machine) to the binary instead, bucket
 - **Config.** `config.Load` / `Save` read and write `config.json` in the Python layout (atomic
   write, `0600`, empty as `null`, a corrupt file reads as fresh, the legacy multi-org format
   migrates). Fields this version does not know are kept in their order, so a newer writer's
-  additions survive; `channel` and `auto_update` are the binary's own. `ad-link` beside it is the
-  Python CLI's file too.
+  additions survive; `channel` and `auto_update` are the binary's own. `admin_token`, the retired
+  admin command's secret, is removed on save. `ad-link` beside it is the Python CLI's file too.
 - **Affiliate partner code (binary only).** `treg login --ref`, `treg org create --ref`, `TREG_REF`
   and the `ref` file beside the config (left by `install.sh --ref` or `install-bin.sh --ref`) exist
   only in the binary; the frozen Python CLI has none of them. `commands/ref.go` validates the code,
