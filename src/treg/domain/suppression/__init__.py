@@ -35,17 +35,18 @@ _SLUG_LIST = re.compile(r"[,;|\s]+")
 _SLUG_END = re.compile(r"[?#]")
 _SLUG = re.compile(r"^[\w%-]{2,100}$")  # LinkedIn slugs may hold any letter (`jörg-müller`)
 _GMAIL = ("gmail.com", "googlemail.com")  # one mailbox: Gmail serves both
-_PHONE_MIN, _PHONE_MAX, _PHONE_KEY = 7, 15, 10
+PHONE_MIN, _PHONE_MAX = 7, 15  # digits in a run read as a phone
+_INTL_PREFIXES = ("00", "011")  # dialled before a country code instead of `+`
 
 
 def normalize(kind: str, raw: str) -> str | None:
     """The one form an identifier is keyed by, or None when `raw` is not one.
 
     Email: lowercase, no `+tag`, and on Gmail no dots in the local part and `gmail.com` for
-    `googlemail.com` (Gmail ignores the dots and serves both domains). Phone: the last ten digits,
-    so `+1 415 ...`, `(415) ...` and `415.` spellings meet; fewer than seven digits is not a phone.
-    LinkedIn: the `/in/` profile slug (from a URL, or a path with or without its leading `/`) or
-    `@handle`, lowercase, without a query or fragment."""
+    `googlemail.com` (Gmail ignores the dots and serves both domains). LinkedIn: the `/in/` profile
+    slug (from a URL, or a path with or without its leading `/`) or `@handle`, lowercase, without a
+    query or fragment. A phone has several keys, made when staff add it; a request is read for each
+    form a phone may take there (`_run_phones`)."""
     if kind == "email":
         e = (raw or "").strip().lower()
         local, _, domain = e.rpartition("@")
@@ -55,17 +56,14 @@ def normalize(kind: str, raw: str) -> str | None:
         if domain in _GMAIL:
             local, domain = local.replace(".", ""), _GMAIL[0]
         return f"{local}@{domain}" if local else None
-    if kind == "phone":
-        digits = re.sub(r"\D", "", raw or "")
-        if not _PHONE_MIN <= len(digits) <= _PHONE_MAX:
-            return None
-        return digits[-_PHONE_KEY:]
     if kind == "linkedin":
         s = (raw or "").strip()
         m = _LINKEDIN.search(s)
         slug = m.group(1) if m else _SLUG_END.split(s, maxsplit=1)[0]
         slug = unquote(slug).strip().strip("/").lower().removeprefix("in/").removeprefix("@")
         return slug if _SLUG.match(slug) else None
+    if kind == "phone":
+        raise ValueError("a phone has several keys, made when staff add it")
     raise ValueError(f"unknown identifier kind: {kind}")
 
 
@@ -81,30 +79,65 @@ def digest(key: bytes, kind: str, normalized: str) -> str:
     return mac.hexdigest()
 
 
-@lru_cache(maxsize=4096)
-def _run_phones(run: str) -> tuple[str, ...]:
-    digits = "".join(_DIGITS.findall(run))
-    if _PHONE_MIN <= len(digits) <= _PHONE_MAX:
-        return (digits[-_PHONE_KEY:],)
-    if len(digits) < _PHONE_MIN:
-        return ()
-    out: set[str] = set()
-    pieces = ["".join(_DIGITS.findall(p)) for p in run.split()]
-    for i in range(len(pieces)):
+def _add_forms(out: set[str], digits: str) -> None:
+    """Add one digit run as written, without an international prefix (`00`, `011`) and without a
+    trunk `0`, each kept when it is 7 to 15 digits long."""
+    n = len(digits)
+    if PHONE_MIN <= n <= _PHONE_MAX:
+        out.add(digits)
+    if digits[:1] == "0":
+        for cut in (1, *(len(p) for p in _INTL_PREFIXES if digits.startswith(p))):
+            if PHONE_MIN <= n - cut <= _PHONE_MAX:
+                out.add(digits[cut:])
+
+
+def _add_whole(out: set[str], digits: str) -> bool:
+    """Add a run read as one number; False when it holds too many digits for one."""
+    if len(digits) > _PHONE_MAX and not any(
+            digits.startswith(p) and len(digits) - len(p) <= _PHONE_MAX for p in _INTL_PREFIXES):
+        return False
+    _add_forms(out, digits)
+    return True
+
+
+def _add_pieces(out: set[str], groups: list[str]) -> None:
+    """A run with more digits than one number: its space-separated groups read alone and joined
+    with up to three neighbours, as written."""
+    for i in range(len(groups)):
         joined = ""
-        for piece in pieces[i:i + 4]:
-            joined += piece
+        for group in groups[i:i + 4]:
+            joined += group
             if len(joined) > _PHONE_MAX:
                 break
-            if len(joined) >= _PHONE_MIN:
-                out.add(joined[-_PHONE_KEY:])
+            if len(joined) >= PHONE_MIN:
+                out.add(joined)
+
+
+@lru_cache(maxsize=4096)
+def _run_phones(run: str) -> tuple[str, ...]:
+    """Every number one run may hold: as written, without a `(0)` after its country code
+    (`+33 (0)6 ...`), and without a last group of digits that may be an extension (`415 555 0123 12`).
+    A run too long for one number is read in pieces (`415 555 0123 415 555 0199`)."""
+    out: set[str] = set()
+    written = run.split()
+    groups = ["".join(_DIGITS.findall(g)) for g in written]
+    if not _add_whole(out, "".join(groups)):
+        _add_pieces(out, groups)
+    if len(groups) > 1:
+        _add_whole(out, "".join(groups[:-1]))
+    if "(0)" in run:
+        bare = ["".join(_DIGITS.findall(w.replace("(0)", ""))) if "(0)" in w else g
+                for w, g in zip(written, groups)]
+        _add_whole(out, "".join(bare))
+        if len(bare) > 1:
+            _add_whole(out, "".join(bare[:-1]))
     return tuple(out)
 
 
 def _phones(text: str) -> set[str]:
-    """Every phone number written in `text`, normalized. A run with more digits than one number
-    holds several (`415 555 0123 415 555 0199`): its space-separated pieces are then read alone
-    and joined with up to three neighbours."""
+    """Every phone number written in `text`, in each form `_run_phones` reads. A run with more
+    digits than one number holds several (`415 555 0123 415 555 0199`): its space-separated pieces
+    are then read alone and joined with up to three neighbours."""
     out: set[str] = set()
     for m in _PHONE_RUN.finditer(text):
         out.update(_run_phones(m.group(0)))

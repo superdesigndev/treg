@@ -29,20 +29,28 @@ def test_bad_email_is_none(raw):
     assert sup.normalize("email", raw) is None
 
 
-@pytest.mark.parametrize("raw, want", [
-    ("+1 (415) 555-0123", "4155550123"),
-    ("415.555.0123", "4155550123"),
-    ("+44 20 7946 0958", "2079460958"),
-    ("0049 30 1234567", "9301234567"),
-    ("5550123", "5550123"),
+@pytest.mark.parametrize("text, key", [
+    ("06 12 34 56 78", "0612345678"),
+    ("06 12 34 56 78", "612345678"),
+    ("0033 6 12 34 56 78", "33612345678"),
+    ("011 33 6 12 34 56 78", "33612345678"),
+    ("+33 (0)6 12 34 56 78", "33612345678"),
+    ("415 555 0123 12", "4155550123"),
+    ("8 912 345 67 89", "89123456789"),
+    ("00 123 456 789 012 345", "123456789012345"),
 ])
-def test_phone_normalizing_keeps_last_ten_digits(raw, want):
-    assert sup.normalize("phone", raw) == want
+def test_a_phone_run_is_read_in_each_form(text, key):
+    assert ("phone", key) in identifiers(text)
 
 
-@pytest.mark.parametrize("raw", ["123456", "abc", ""])
-def test_short_phone_is_none(raw):
-    assert sup.normalize("phone", raw) is None
+def test_a_separate_country_code_field_needs_no_code():
+    got = request_identifiers([], "", b'{"country_code": "33", "phone": "612345678"}', "application/json")
+    assert ("phone", "612345678") in got
+
+
+@pytest.mark.parametrize("raw", ["123456", "abc", "", "0 12345", "00 1234"])
+def test_short_digit_runs_are_not_phones(raw):
+    assert not any(k == "phone" for k, _ in identifiers(raw))
 
 
 @pytest.mark.parametrize("raw, want", [
@@ -90,7 +98,7 @@ def test_applies_follows_the_catalog_label():
 
 def test_identifiers_finds_each_kind_in_one_value():
     assert ("email", "janedoe@gmail.com") in identifiers("find Jane.Doe+x@Gmail.com please")
-    assert ("phone", "4155550100") in identifiers("call +1 (415) 555-0100")
+    assert ("phone", "14155550100") in identifiers("call +1 (415) 555-0100")
     assert ("linkedin", "jane-doe") in identifiers("https://www.linkedin.com/in/Jane-Doe/")
 
 
@@ -105,7 +113,8 @@ def test_identifiers_reads_a_bare_slug_only_in_a_linkedin_field():
     "415 555 0123", "+1 415 555 0123 +1 415 555 0199", "phone=415/555/0123",
 ])
 def test_phone_spellings_providers_accept_are_read(text):
-    assert ("phone", "4155550123") in identifiers(text)
+    found = {n for k, n in identifiers(text) if k == "phone"}
+    assert found & {"14155550123", "4155550123"}  # the keys of +1 415 555 0123
 
 
 def test_identifiers_ignores_short_digit_runs():
@@ -173,6 +182,18 @@ def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
     started = time.monotonic()
     request_identifiers([], "", text, "text/plain")
     assert time.monotonic() - started < 0.2
+
+
+@pytest.mark.parametrize("text", [
+    "".join(f"0033 (0)6 {i:06d} 12 " for i in range(MB // 22)),
+    "".join(f"011 0{i:07d} 0 " for i in range(MB // 16)),
+    "".join(f"+{i % 1000} (0){i:07d} {i % 97} " for i in range(MB // 20)),
+], ids=["bracketed zero", "prefixes", "extensions"])
+def test_every_phone_form_of_a_hostile_megabyte_is_read_fast(text):
+    """Distinct runs, so none is read from the cache, each with every form `_run_phones` tries."""
+    started = time.monotonic()
+    request_identifiers([], "", text.encode()[:MB], "text/plain")
+    assert time.monotonic() - started < 1.0
 
 
 def test_request_identifiers_is_bounded_at_the_body_cap():

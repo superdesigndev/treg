@@ -11,6 +11,7 @@ from sqlmodel import select
 
 import treg.api as A
 from treg import audit
+from treg.application import suppression as staff_suppression
 from treg.application.call import service as call_service
 from treg.application.call import suppression as call_suppression
 from treg.application.call.types import CallFailure
@@ -39,9 +40,9 @@ def suppression_on(monkeypatch):
 
 
 async def _block(kind: str, value: str) -> None:
+    first, *extra = (rules.digest(KEY.encode(), kind, n) for n in staff_suppression.keys(kind, value))
     async with session_maker() as db:
-        db.add(PeopleSuppression(kind=kind, digest=rules.digest(KEY.encode(), kind, rules.normalize(kind, value)),
-                                 note="test"))
+        db.add(PeopleSuppression(kind=kind, digest=first, extra_digests=" ".join(extra), note="test"))
         await db.commit()
     call_suppression.reset()
     await call_suppression.warm()
@@ -279,6 +280,18 @@ async def test_listed_phone_in_json_body_is_refused(clients, monkeypatch, forage
     await _block("phone", PHONE)
     r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
                           json={"person_id": 7, "phone": "(555) 555-0100"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+@pytest.mark.parametrize("body", [
+    {"person_id": 7, "phone": "06 12 34 56 78"},
+    {"person_id": 7, "country_code": "33", "phone": "612345678"},
+    {"person_id": 7, "phone": "+33 (0)6 12 34 56 78"},
+])
+async def test_a_listed_phone_written_the_local_way_is_refused(clients, monkeypatch, forager, suppression_on, body):
+    await _block("phone", "+33 6 12 34 56 78")
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json=body)
     assert r.status_code == 451, r.text
     assert seen == []
 

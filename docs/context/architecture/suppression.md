@@ -31,13 +31,26 @@ A person who asked not to be looked up is refused on the people tools. The switc
 ## What is stored
 
 One `PeopleSuppression` row per identifier: an email, a phone or a LinkedIn slug. The row holds only
-an HMAC digest of the normalized identifier (an email lowercase without its `+tag`, and on Gmail
-without dots and with `googlemail.com` read as `gmail.com`; a phone's last ten digits; a LinkedIn
-slug lowercase without a leading `@`), keyed by `TREG_SUPPRESSION_KEY`, never the identifier.
+HMAC digests of the normalized identifier (an email lowercase without its `+tag`, and on Gmail
+without dots and with `googlemail.com` read as `gmail.com`; a LinkedIn slug lowercase without a
+leading `@`; a phone's keys, below), keyed by `TREG_SUPPRESSION_KEY`, never the identifier. An
+email or a slug has one digest, in `digest`; `(kind, digest)` is unique.
 The key is used for nothing else and must never change: a changed key makes every stored digest
 stop matching, which empties the list in practice. Only `application/suppression.py` writes the
 table, through the staff routes `/admin/suppression*` (add, check, list, remove). The pure rules
 (normalize, digest, find identifiers in a request) are in `domain/suppression`.
+
+A phone is added only with its country code (`+` or `00`) and is parsed with the `phonenumbers`
+library (`application.suppression.phone_keys`; the `[server]` extra, loaded only there; the request
+check never uses it). It is refused when the library cannot parse it, when it is not a possible
+number for its country, or when its national number is shorter than the seven digits the request
+check reads. It is stored under three digit keys, equal ones once: the country code with the
+national significant number (`33612345678`, the row's `digest`, so an entry is unique by it), the
+national significant number (`612345678`; an Italian landline keeps its leading `0`), and the
+digits of the library's national format, which carry the country's trunk prefix (`0612345678`;
+Russia's `8 912 ...` gives `89123456789`). The last two go in `extra_digests`, space-separated.
+Each worker loads every digest of every row; removing an entry removes all its keys with the row.
+Staff check looks a phone up the way it is added, by its full number.
 
 ## In memory, and failing closed
 
@@ -82,6 +95,14 @@ name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `pr
 every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's
 routing adapter fills from `linkedin_url` or `linkedin_handle`, or a path segment the row's path
 template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name counts.
+A phone is read with no library, from runs of digits and the separators people write between
+them. A run of 7 to 15 digits (18 after a leading `00` or `011`) is read as one number in several
+forms: all its digits as written, without a leading `00` or `011`, without a leading `0`, without a
+`(0)` written after the country code (`+33 (0)6 ...`), and without its last space-separated group,
+which may be an extension with no marker (`415 555 0123 12`). So the international spelling meets the first key, a local spelling
+with its trunk prefix the third, and one without it, or a phone sent in its own field beside a
+`country_code` field, the second. A run with more digits than one number is read in pieces, as
+written: each space-separated group alone and joined with up to three neighbours.
 Only an exact digest match refuses. A whole-number JSON float is read as an integer. A request larger than
 `INLINE_SCAN_MAX` (64 KiB) is scanned in a thread, and the call commits its session first so it
 holds no database connection while the scan runs.
@@ -111,10 +132,13 @@ other run.
 ## Known limits
 
 - Python `re` with bounded patterns and timing tests, not RE2.
-- Phones are keyed by their last 10 digits, not by E.164. A number shorter than 10 digits written
-  with and without its country code gets two keys (`+65 6123 4567` and `61234567`), so only the
-  spelling that was listed matches. A number followed by extension digits (`415 555 0123 12`) is
-  read as a longer number and missed.
+- A phone's national keys hold no country, so a listed number also refuses an equal run of digits
+  meant for another country (`612345678` in Spain matches a listed `+33 6 12 34 56 78`). Each
+  request form is one more chance to match too: a run read without its last group or its leading
+  `0` refuses when that shorter number is listed.
+- A phone written with letters (`1-800-FLOWERS`) is not read, nor one split over more than four
+  groups inside a run that holds several numbers. An extension is read only as the last group of
+  the run (`415 555 0123 12`) or after a letter marker (`x12`, `ext. 12`).
 - An email whose local part holds a `+` is also read from after each `+`, so `bob+jane@acme.com`
   is refused when `jane@acme.com` is listed.
 - A numeric value of 7 to 15 digits is read as a phone. It refuses only if it equals a listed

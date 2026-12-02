@@ -58,11 +58,12 @@ class _List:
     async def refresh(self) -> None:
         try:
             async with asyncio.timeout(READ_TIMEOUT_S), session_maker() as db:
-                rows = (await db.execute(select(PeopleSuppression.kind, PeopleSuppression.digest))).all()
+                rows = (await db.execute(select(PeopleSuppression.kind, PeopleSuppression.digest,
+                                                PeopleSuppression.extra_digests))).all()
         except Exception:  # a failed or timed-out read keeps the last list
             log.warning("suppression list refresh failed", exc_info=True)
             return
-        self.digests = frozenset((kind, digest) for kind, digest in rows)
+        self.digests = frozenset((kind, d) for kind, digest, extra in rows for d in (digest, *extra.split()))
         self.loaded, self.loaded_at = True, _clock()
 
     def current(self) -> tuple[bool, frozenset[tuple[str, str]]]:

@@ -4,9 +4,10 @@ Revision ID: 0145
 Revises: 0144
 Create Date: 2026-12-01
 
-One row per identifier (email, phone or LinkedIn slug), kept only as an HMAC digest of its
-normalized form (docs/context/architecture/suppression.md). The call runtime reads the digests into
-memory; staff add rows through the admin API.
+One row per identifier (email, phone or LinkedIn slug), kept only as HMAC digests of its
+normalized forms (docs/context/architecture/suppression.md); a phone's other forms go in
+`extra_digests`. The call runtime reads every digest into memory; staff add rows through the admin
+API.
 
 Additive: one new empty table, no foreign key, nothing else touched.
 
@@ -30,6 +31,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("kind", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
         sa.Column("digest", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+        sa.Column("extra_digests", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
         sa.Column("note", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
         sa.Column("source", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
         sa.Column("added_by", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
