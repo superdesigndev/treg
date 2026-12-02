@@ -218,3 +218,15 @@ def test_off_a_checked_endpoint_only_a_linkedin_name_is_a_slug():
     assert sup.query_path_identifiers([("username", "jane-doe")], "") == set()
     assert ("linkedin", "jane-doe") in sup.query_path_identifiers([("linkedin", "jane-doe")], "")
 
+
+def test_a_whole_number_float_is_read_as_a_phone():
+    assert ("phone", "4155550100") in request_identifiers([], "", b'{"phone": 4155550100.0}', "application/json")
+
+
+@pytest.mark.parametrize("note", ["asked on 2026-12-02", "received 02/12/2026 14:30", "2026-12-02T09:15:00"])
+def test_a_note_with_a_date_is_allowed(note):
+    assert not sup.note_names_someone(note)
+
+
+def test_a_note_with_a_date_and_a_phone_is_refused():
+    assert sup.note_names_someone("2026-12-02: call 415 555 0123")

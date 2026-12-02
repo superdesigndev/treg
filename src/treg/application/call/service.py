@@ -1690,6 +1690,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
                    answered=False, error_response=f"treg: {exc.kind}", failure=exc, forget_request=True)
+            await return_daily_slot(caller, slot_day)  # nothing was sent: the call did not count
             raise
     if mk is not None and mk.metered:
         # Before anything reaches the provider on treg's account: the public-resource check below,

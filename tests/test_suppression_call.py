@@ -445,6 +445,8 @@ async def test_hub_catalog_step_naming_listed_person_is_refused(clients, monkeyp
     async with session_maker() as s:
         run = (await s.execute(select(HubRun))).scalars().all()[-1]
     assert run.status == "stopped", "a refused person is not the maker's failure"
+    assert run.trace and all("error" not in e for e in run.trace), "a step's error may echo the person"
+    assert all("error" not in e for e in (run.error or {}).get("trace", []))
     seen_run = await clients.get(f"/hub/runs/{run.run_id}")
     assert seen_run.status_code == 200, seen_run.text
     assert seen_run.json()["inputs"] == {}
@@ -770,3 +772,21 @@ async def test_a_username_on_a_row_that_is_not_checked_is_not_refused(clients, m
     assert r.status_code == 200, r.text
     assert len(seen) == 1
 
+
+async def test_a_refused_lookup_gives_back_the_members_call_slot(clients, monkeypatch, forager, suppression_on):
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    r = await clients.post(f"/orgs/{org_id}/agents", json={"name": "rep-optout", "daily_call_cap": 1})
+    assert r.status_code == 200, r.text
+    token = {"X-Treg-Token": r.json()["token"]}
+    await _block("email", EMAIL)
+    for _ in range(3):
+        r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                              json={"person_id": 7, "email": EMAIL}, headers=token)
+        assert r.status_code == 451, r.text
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                          json={"person_id": 7, "email": "someone.else@acme.com"}, headers=token,
+                          answer=b'{"data": []}')
+    assert r.status_code == 200, "the refused calls did not use the one call a day"
+    r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                       json={"person_id": 7, "email": "someone.else@acme.com"}, headers=token)
+    assert r.status_code == 429

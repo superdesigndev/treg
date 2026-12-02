@@ -177,7 +177,7 @@ def query_path_identifiers(query: list[tuple[str, str]], path: str, *,
 
 def _json_leaves(root: object):
     """(key path, text) for every string and number in a JSON value; a list item keeps its parent's
-    path."""
+    path. A whole-number float is read as an int (`4155550100.0` is a phone)."""
     stack: list[tuple[tuple[str, ...], object]] = [((), root)]
     while stack:
         path, value = stack.pop()
@@ -187,6 +187,8 @@ def _json_leaves(root: object):
             stack.extend((path, v) for v in value)
         elif isinstance(value, str):
             yield path, value
+        elif isinstance(value, float) and value.is_integer():
+            yield path, str(int(value))
         elif isinstance(value, (int, float)) and not isinstance(value, bool):
             yield path, str(value)
 
@@ -223,9 +225,14 @@ def request_identifiers(query: list[tuple[str, str]], path: str, body: bytes, co
             | _body_identifiers(body, content_type, slug_fields))
 
 
+# A date or time is not a phone number: `2026-12-02`, `02/12/2026`, `14:30`.
+_DATE = re.compile(r"(?<!\d)(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})"
+                   r"(?:[T ]\d{1,2}:\d{2}(?::\d{2})?)?(?!\d)|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
+
+
 def note_names_someone(note: str) -> bool:
     """A staff note must say why, never who: True when it carries an email or a phone number."""
-    return bool(identifiers(note or ""))
+    return bool(identifiers(_DATE.sub(" ", note or "")))
 
 
 def applies(endpoint: dict) -> bool:
