@@ -284,6 +284,14 @@ class Settings(BaseSettings):
                 raise ValueError("enabled org flow control requires a valid Redis kv_url")
         return self
 
+    # People suppression: a person on the list is never
+    # returned. The key is used for nothing else; enabled without it, people endpoints refuse.
+    suppression_enabled: bool = False
+    suppression_key: str = ""
+    suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    # The largest request body a checked endpoint accepts; a larger one is refused, not scanned.
+    suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
+
     # Published route rules (docs/context/architecture/route-rules.md); off keeps the YAML order.
     route_rules_enabled: bool = False
     route_rules_refresh_s: float = Field(default=30.0, ge=1, le=300)
