@@ -460,7 +460,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/archive', ('GET',), 'admin_archive'),
     ('/admin/archive/keys', ('GET',), 'admin_archive_keys'),
     ('/admin/archive/body', ('GET',), 'admin_archive_body'),
-    ('/admin/archive/panel', ('GET',), 'admin_archive_panel'),
     ('/admin/referrals', ('GET',), 'admin_referrals'),
     ('/admin/referrals/users', ('GET',), 'admin_referral_user_by_email'),
     ('/admin/referrals/users/{user_id}', ('GET',), 'admin_referral_user'),

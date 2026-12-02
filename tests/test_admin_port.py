@@ -26,7 +26,7 @@ async def server(monkeypatch):
     get_settings.cache_clear()
 
 
-@pytest.mark.parametrize("path", ["/admin/stats", "/admin/orgs", "/admin/archive/panel", "/admin",
+@pytest.mark.parametrize("path", ["/admin/stats", "/admin/orgs", "/admin/archive", "/admin",
                                   "/admin/hub/listings", "/admin/showcase/apps"])
 async def test_the_public_port_never_serves_admin_routes_even_with_the_admin_token(server, path):
     public, _ = server

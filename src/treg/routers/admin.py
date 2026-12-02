@@ -9,7 +9,6 @@ import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
-from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy import and_, case, func, or_, text
 from sqlalchemy.orm import defer
@@ -720,18 +719,6 @@ async def admin_archive_body(
             "body_text": text,
             "note": None if body is not None else
             "body bytes are unavailable (policy, size, pruning or storage failure)"}
-
-
-@app.get("/admin/archive/panel", response_class=HTMLResponse, include_in_schema=False)
-async def admin_archive_panel() -> FileResponse:
-    """The archive panel's page SHELL — deliberately unauthenticated, because it contains no data:
-    every number on it arrives via fetch() to /admin/archive*, each of which requires the admin
-    token the page asks the operator to paste (kept in the browser's localStorage)."""
-    from pathlib import Path
-    page = Path(__file__).parent.parent / "web" / "archive-panel.html"
-    if not page.exists():
-        raise HTTPException(status_code=404, detail="archive-panel.html not bundled")
-    return FileResponse(page, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/admin/referrals")
