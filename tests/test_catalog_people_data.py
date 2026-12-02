@@ -250,3 +250,14 @@ def test_routed_row_over_relevant_children_needs_a_capability_decision(kid):
 def test_routed_row_over_unrelated_children_needs_no_decision():
     kid = {"id": "alpha.a", "capability": "x.y", "platform": "x", "input": {"queryParams": {"query": {}}}}
     assert validator.routed_people_data_errors(_fake_catalog(kid, {})) == []
+
+
+def test_a_catalog_that_fails_to_load_reports_the_skipped_routed_check(tmp_path, monkeypatch, capsys):
+    _catalog(tmp_path, monkeypatch, _vrow("a", "people.plain", "    people_data: true\n"))
+
+    def broken(**_):
+        raise ValueError("boom")
+
+    monkeypatch.setattr(validator.store, "load", broken)
+    assert validator.main([]) != 0
+    assert "routed people_data check skipped: boom" in capsys.readouterr().out

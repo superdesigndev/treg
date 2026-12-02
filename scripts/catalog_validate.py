@@ -2079,8 +2079,8 @@ def main(argv: list[str]) -> int:
         errors += violations.audit(uses, docs, hits)
         try:
             errors += routed_people_data_errors(store.load(directory=CATALOG))
-        except (ValueError, schema.CatalogSchemaError):
-            pass
+        except (ValueError, schema.CatalogSchemaError) as exc:
+            errors.append(f"routed people_data check skipped: {exc}")
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)
 
