@@ -1,5 +1,5 @@
-"""Super-admin (cross-tenant) — auth via the env token OR an is_superadmin user; read dashboards;
-Phase-2 mutations (grant, suspend, delete). Suspension is enforced at the org-scoped gate."""
+"""Super-admin (cross-tenant) — auth via the env token only; read dashboards; mutations (flag,
+suspend, delete, credit). Suspension is enforced at the org-scoped gate."""
 
 from __future__ import annotations
 
@@ -75,14 +75,18 @@ async def test_admin_lists_all_orgs_users_tools(c):
     assert any(t["name"] == "echo" for t in (await c.get("/admin/tools", headers=_a())).json())
 
 
-async def test_grant_and_revoke_superadmin(c):
-    u1, *_ = await _seed(c)
+async def test_the_superadmin_flag_is_set_but_never_opens_admin(c):
+    u1, o1, *_ = await _seed(c)
     uid = await _uid(c, "a@x.dev")
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 403          # before
-    assert (await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": True})).status_code == 200
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 200          # now a superadmin user
-    await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": False})
-    assert (await c.get("/admin/orgs", headers=_h(u1["token"]))).status_code == 403          # revoked
+    r = await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": True})
+    assert r.json() == {"user_id": uid, "is_superadmin": True}
+    assert next(u for u in (await c.get("/admin/users", headers=_a())).json() if u["id"] == uid)["is_superadmin"]
+    for token in (u1["token"], o1["token"]):
+        assert (await c.get("/admin/orgs", headers=_h(token))).status_code == 403
+        assert (await c.post(f"/admin/orgs/{o1['org_id']}/credit", headers=_h(token), json={
+            "amount_usd": "5", "ref": "self", "reason": "r"})).status_code == 403
+    r = await c.post(f"/admin/users/{uid}/superadmin", headers=_a(), json={"value": False})
+    assert r.json() == {"user_id": uid, "is_superadmin": False}
 
 
 async def test_suspend_org_locks_members_out(c):
@@ -120,7 +124,7 @@ async def test_delete_user_cascades_empty_orgs(c):
 # ---- admin credit org: the HTTP equivalent of scripts/manual_grant.py ----
 
 async def test_admin_credit_org_happy_path(c):
-    """A superadmin can credit an org, and the money goes through money.grant()."""
+    """The admin token credits an org, and the money goes through money.grant()."""
     u1, o1, *_ = await _seed(c)
     org_id = o1["org_id"]
 
@@ -173,23 +177,6 @@ async def test_admin_credit_org_records_the_operator_the_console_names(c, actor,
         entry = (await db.execute(select(LedgerEntry).where(
             LedgerEntry.org_id == o1["org_id"], LedgerEntry.kind == "grant"))).scalars().all()
     assert [e.meta["principal"] for e in entry if e.meta.get("ref") == f"named-{recorded}"] == [recorded]
-
-
-async def test_admin_credit_org_named_by_a_superadmin_user_stays_that_user(c):
-    """Only the env admin token may name someone else."""
-    u1, o1, *_ = await _seed(c)
-    async with session_maker() as db:
-        from treg.models import User
-        user = (await db.execute(select(User).where(User.email == "a@x.dev"))).scalars().one()
-        user.is_superadmin = True
-        await db.commit()
-    r = await c.post(f"/admin/orgs/{o1['org_id']}/credit", headers=_h(u1["token"]), json={
-        "amount_usd": "5", "ref": "self-named", "reason": "r", "actor": "someone-else"})
-    assert r.status_code == 200, r.text
-    async with session_maker() as db:
-        entry = (await db.execute(select(LedgerEntry).where(
-            LedgerEntry.org_id == o1["org_id"], LedgerEntry.kind == "grant"))).scalars().all()
-    assert [e.meta["principal"] for e in entry if e.meta.get("ref") == "self-named"] == ["a@x.dev"]
 
 
 async def test_admin_credit_org_duplicate_ref_is_409(c):

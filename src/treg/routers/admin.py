@@ -791,17 +791,6 @@ async def admin_referral_user(
         raise HTTPException(404, str(exc)) from exc
 
 
-async def _is_last_active_superadmin(db: AsyncSession, target: User) -> bool:
-    """True if `target` is currently the ONLY active (unsuspended) super-admin, so demoting /
-    suspending / deleting them would leave the platform with no reachable admin."""
-    if not (target.is_superadmin and not target.suspended):
-        return False  # not an active super-admin → removing them changes nothing about the floor
-    actives = (
-        await db.execute(select(User).where(User.is_superadmin.is_(True), User.suspended.is_(False)))
-    ).scalars().all()
-    return len(actives) <= 1
-
-
 class BoolIn(BaseModel):
     value: bool = True
 
@@ -845,14 +834,11 @@ async def admin_set_referral_affiliate(
 
 @app.post("/admin/users/{user_id}/superadmin")
 async def admin_set_superadmin(
-    user_id: int, body: BoolIn, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="user not found")
-    # Demoting the last active super-admin locks everyone out of /admin/* (the env token bypasses).
-    if not body.value and principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot demote the last active super-admin")
     user.is_superadmin = body.value
     await db.commit()
     return {"user_id": user_id, "is_superadmin": user.is_superadmin}
@@ -860,13 +846,11 @@ async def admin_set_superadmin(
 
 @app.post("/admin/users/{user_id}/suspend")
 async def admin_suspend_user(
-    user_id: int, body: BoolIn, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="user not found")
-    if body.value and principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot suspend the last active super-admin")
     user.suspended = body.value
     await db.commit()
     return {"user_id": user_id, "suspended": user.suspended}
@@ -879,8 +863,6 @@ async def admin_delete_user(
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="user not found")
-    if principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot delete the last active super-admin")
     mem = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
     affected = {m.org_id for m in mem}
     # Every team this may delete, in one order, before any membership changes: another erasure
@@ -1013,7 +995,7 @@ async def admin_credit_org(
     block = await money.grant(
         db, org_id, amount_micro=micro, kind="promotional", once=False,
         meta={"ref": ref, "reason": reason, "source": "admin_credit_org",
-              "principal": staff_actor(principal, body.actor) if body.actor else principal},
+              "principal": staff_actor(body.actor) if body.actor else principal},
     )
     await db.commit()
 

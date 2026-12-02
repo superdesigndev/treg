@@ -201,7 +201,6 @@ class RevokedIdentityTokens:
 @dataclass(frozen=True)
 class CurrentIdentity:
     email: str
-    is_superadmin: bool
     onboarded: bool
     github: bool
     org_id: int | None = None
@@ -865,7 +864,6 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
         return CurrentIdentity(
             email=user.email,
             avatar_key=user.avatar_key,
-            is_superadmin=user.is_superadmin,
             onboarded=user.onboarded,
             github=bool(get_settings().github_client_id),
             org_id=org_id,

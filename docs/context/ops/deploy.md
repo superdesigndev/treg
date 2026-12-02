@@ -347,7 +347,8 @@ meaning is not obvious from the field:
 
 - `public_url` builds OAuth callbacks and public links; self-hosters must set their canonical URL.
 - `secret_key` empty creates an ephemeral key, fit only for local development.
-- `admin_token` is the cross-tenant super-admin bearer; empty disables that path.
+- `admin_token` is the cross-tenant super-admin bearer and the only credential `/admin` accepts;
+  empty closes `/admin`.
 - Empty OAuth client credentials make a provider unconfigured instead of failing mid-consent.
 - `paused_providers` / `paused_provider_messages` pause provider services this deployment cannot
   serve; malformed JSON fails at boot, and removing an id restores the provider with no reconnect

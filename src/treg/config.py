@@ -473,9 +473,8 @@ class Settings(BaseSettings):
 
     api_token: str = "dev-token"
 
-    # Cross-tenant super-admin bearer (env TREG_ADMIN_TOKEN). Presenting it authorizes every
-    # /admin/* endpoint regardless of org. Empty = the env key is disabled (only is_superadmin
-    # users can reach /admin). Keep it long + secret; it sees ALL orgs.
+    # Cross-tenant super-admin bearer (env TREG_ADMIN_TOKEN), the only credential /admin/* accepts.
+    # Empty = /admin/* is closed. Keep it long + secret; it sees ALL orgs.
     admin_token: str = ""
 
     # Isolated-runner proof for `treg run --local` (env TREG_RUN_PROOF). A grant that would return a
