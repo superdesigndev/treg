@@ -1,8 +1,8 @@
 {
   "id": "treg",
   "name": "treg",
-  "version": "0.33.2",
-  "description": "Live data and generative models for your agent through treg's hosted MCP service: search, SEO, enrichment, social, ads, scraping, image and video generation, paid per call from your treg team's balance.",
+  "version": "0.33.3",
+  "description": "Access 4000+ live data & tools across enrichment, social, SEO, ads, scraping, image and video generation. 0% markup, Pay per call.",
   "categories": [
     "integrations"
   ],

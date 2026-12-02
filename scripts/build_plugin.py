@@ -114,15 +114,14 @@ OPENCLAW_DIR = ROOT / "plugins" / "openclaw"
 # ClawHub refuses to publish a package version twice, and a fix to the plugin or the Template
 # ships without a CLI release, so the two OpenClaw packages carry their own version. Bump it to
 # republish; the Template pins the plugin at it.
-OPENCLAW_VERSION = "0.33.2"
+OPENCLAW_VERSION = "0.33.3"
 OPENCLAW_TARGET = OPENCLAW_DIR / "skills" / "treg" / "SKILL.md"
 # The OpenClaw SDR Template: `CLAW.md`, `BOOTSTRAP.md` and its workspace are hand-written; its
 # `package.json` and its copy of the lead-signals skill are generated here.
 OPENCLAW_TEMPLATE_DIR = ROOT / "plugins" / "openclaw-sdr"
 OPENCLAW_DESCRIPTION = (
-    "Live data and generative models for your agent through treg's hosted MCP service: search, SEO, "
-    "enrichment, social, ads, scraping, image and video generation, paid per call from your treg "
-    "team's balance.")
+    "Access 4000+ live data & tools across enrichment, social, SEO, ads, scraping, image and video "
+    "generation. 0% markup, Pay per call.")
 OPENCLAW_SETUP = (
     "Sign in to your own treg account from the plugin's page in OpenClaw Control UI (Settings, Plugins, "
     "treg, Sign in) and review treg's consent screen, where you pick the team. Paid tools spend your treg team's balance at the listed price; the "
