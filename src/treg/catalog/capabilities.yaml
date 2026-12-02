@@ -1399,3 +1399,15 @@ capability_people_data:
   linkedin.company.posts: false
   web.extract: false
   web.scrape.job.start: false
+  linkedin.post.comments: true
+  linkedin.post.reactions: true
+  linkedin.post.reposts: true
+  linkedin.user.post.create: false
+  linkedin.image.upload: false
+  linkedin.video.upload: false
+  linkedin.ad.detail: false
+  linkedin.company.profile: false
+  linkedin.job.detail: false
+  linkedin.post.detail: false
+  linkedin.search.jobs: false
+  linkedin.search.posts: false

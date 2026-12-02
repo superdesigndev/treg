@@ -552,3 +552,5 @@ proposed_capabilities:
   companies.signals: "Buying and intent signals detected for companies"
   account.lists: "List the saved lists in your own account"
   account.contacts: "Read the contacts saved in your own account"
+proposed_people_data:
+  account.contacts: true

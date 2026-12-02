@@ -8,6 +8,8 @@ pricing_url: https://sumble.com/pricing
 proposed_capabilities:
   companies.teams.search: Find and enrich teams within organizations
   companies.intelligence_brief: Retrieve an account intelligence brief
+proposed_people_data:
+  companies.teams.search: false
 defaults:
   provenance: {source: docs, source_url: 'https://docs.sumble.com/api/api', checked: '2026-11-25', confidence: documented}
   settle: {reported: {path: response.credits_used, unit: credit, missing: 0}}

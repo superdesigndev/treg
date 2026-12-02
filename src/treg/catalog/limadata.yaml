@@ -20,6 +20,7 @@ proposed_people_data:
   people.employees.search: true
   people.audience.resolve: true
   people.identity.from_email: true
+  linkedin.company.from_domain: false
 endpoints:
   - id: limadata.people.enrich
     capability: people.enrich

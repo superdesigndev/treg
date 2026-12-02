@@ -1233,3 +1233,6 @@ proposed_people_data:
   companies.employees.search: true
   people.email.disposable: true
   people.phone.find.personal: true
+  linkedin.school.profile: false
+  linkedin.job.profile: false
+  linkedin.jobs.search: false

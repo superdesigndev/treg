@@ -13778,6 +13778,7 @@ endpoints:
   example_response: examples/tikhub.x.linkedin-web-get-ad-detail.json
   capability: linkedin.ad.detail
 - id: tikhub.x.linkedin-web-get-comments-replies
+  people_data: true
   added: '2026-07-28'
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
@@ -13804,6 +13805,7 @@ endpoints:
         note: Previous replies token
   untestable: no documented value for required comment_id, previous_replies_token
 - id: tikhub.x.linkedin-web-get-company-affiliated-pages
+  people_data: false
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -13826,6 +13828,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-company-affiliated-pages.json
 - id: tikhub.x.linkedin-web-get-company-associated-member-insights
+  people_data: false
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -13848,6 +13851,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-company-associated-member-insights.json
 - id: tikhub.x.linkedin-web-get-company-job-count
+  people_data: false
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -13870,6 +13874,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-company-job-count.json
 - id: tikhub.x.linkedin-web-get-company-jobs
+  people_data: false
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14023,6 +14028,7 @@ endpoints:
   example_response: examples/tikhub.x.linkedin-web-get-company-profile.json
   capability: linkedin.company.profile
 - id: tikhub.x.linkedin-web-get-group-info
+  people_data: false
   added: '2026-07-28'
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
@@ -14040,6 +14046,7 @@ endpoints:
         note: Group ID
   untestable: no documented value for required group_id
 - id: tikhub.x.linkedin-web-get-group-posts
+  people_data: false
   added: '2026-07-28'
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
@@ -14219,6 +14226,7 @@ endpoints:
   example_response: examples/tikhub.x.linkedin-web-get-post-reposts.json
   capability: linkedin.post.reposts
 - id: tikhub.x.linkedin-web-get-user-about
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14241,6 +14249,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-about.json
 - id: tikhub.x.linkedin-web-get-user-certifications
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14302,6 +14311,7 @@ endpoints:
   example_response: examples/tikhub.x.linkedin-web-get-user-comments.json
   capability: linkedin.user.comments
 - id: tikhub.x.linkedin-web-get-user-contact
+  people_data: true
   added: '2026-07-28'
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
@@ -14320,6 +14330,7 @@ endpoints:
         example: some-public-profile-slug
   untestable: returns a named private individual's personal email and phone — no example may be committed to a public repo (route itself works)
 - id: tikhub.x.linkedin-web-get-user-educations
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14348,6 +14359,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-educations.json
 - id: tikhub.x.linkedin-web-get-user-experience
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14376,6 +14388,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-experience.json
 - id: tikhub.x.linkedin-web-get-user-follower-and-connection
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14398,6 +14411,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-follower-and-connection.json
 - id: tikhub.x.linkedin-web-get-user-honors
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14426,6 +14440,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-honors.json
 - id: tikhub.x.linkedin-web-get-user-images
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14458,6 +14473,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-images.json
 - id: tikhub.x.linkedin-web-get-user-interests-companies
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14486,6 +14502,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-interests-companies.json
 - id: tikhub.x.linkedin-web-get-user-interests-groups
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14612,6 +14629,7 @@ endpoints:
   example_response: examples/tikhub.x.linkedin-web-get-user-profile.json
   capability: linkedin.user.profile
 - id: tikhub.x.linkedin-web-get-user-publications
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14673,6 +14691,7 @@ endpoints:
   example_response: examples/tikhub.x.linkedin-web-get-user-reactions.json
   capability: linkedin.user.reactions
 - id: tikhub.x.linkedin-web-get-user-recommendations
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14711,6 +14730,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-recommendations.json
 - id: tikhub.x.linkedin-web-get-user-skills
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14739,6 +14759,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-skills.json
 - id: tikhub.x.linkedin-web-get-user-videos
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14771,6 +14792,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-get-user-videos.json
 - id: tikhub.x.linkedin-web-get-user-volunteers
+  people_data: true
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -14918,6 +14940,7 @@ endpoints:
   example_response: examples/tikhub.x.linkedin-web-search-jobs.json
   capability: linkedin.search.jobs
 - id: tikhub.x.linkedin-web-search-location
+  people_data: false
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -15066,6 +15089,7 @@ endpoints:
   example_response: examples/tikhub.x.linkedin-web-search-posts.json
   capability: linkedin.search.posts
 - id: tikhub.x.linkedin-web-search-schools
+  people_data: false
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -15094,6 +15118,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-search-schools.json
 - id: tikhub.x.linkedin-web-search-suggestion-industry
+  people_data: false
   status: retired
   status_note: "TikHub removed this route when it collapsed linkedin/web into eight linkedin/web_v2 routes; no equivalent route remains (OpenAPI snapshot fetched 2026-08-17)."
   platform: linkedin
@@ -15116,6 +15141,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.linkedin-web-search-suggestion-industry.json
 - id: tikhub.x.linkedin-web-v2-get-author-articles
+  people_data: true
   added: '2026-07-28'
   status: retired
   status_note: "TikHub removed this linkedin/web_v2 route; it is not among the eight remaining LinkedIn routes and has no equivalent (OpenAPI snapshot fetched 2026-08-17)."
@@ -15372,6 +15398,7 @@ endpoints:
       keyword: data analyst
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
 - id: tikhub.x.linkedin-web-v2-search-jobs-by-url
+  people_data: false
   added: '2026-07-28'
   status: retired
   status_note: "TikHub removed this linkedin/web_v2 route; it is not among the eight remaining LinkedIn routes and has no equivalent (OpenAPI snapshot fetched 2026-08-17)."

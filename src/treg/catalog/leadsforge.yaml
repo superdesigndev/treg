@@ -1026,3 +1026,4 @@ proposed_people_data:
   linkedin.company.followers.job.status: true
   linkedin.company.followers.job.results: true
   linkedin.company.followers.job.list: true
+  linkedin.company.followers.filters: false
