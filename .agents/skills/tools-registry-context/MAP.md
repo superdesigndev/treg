@@ -321,8 +321,9 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/alembic/versions/0142_lifecycle_email.py` | architecture/lifecycle-email.md |
 | `src/treg/alembic/versions/0143_org_own_key_fallback_disabled.py` | architecture/proxy-model.md |
 | `src/treg/alembic/versions/0144_trialusage.py` | architecture/money.md |
+| `src/treg/alembic/versions/0145_peoplesuppression.py` | architecture/suppression.md |
 | `src/treg/analytics.py` | architecture/data-model.md, architecture/org-endpoint-quota.md |
-| `src/treg/api.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/super-admin.md, interface/api.md, interface/seo.md |
+| `src/treg/api.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/super-admin.md, architecture/suppression.md, interface/api.md, interface/seo.md |
 | `src/treg/application/__init__.py` | architecture/import-boundaries.md |
 | `src/treg/application/affiliate_bonus.py` | architecture/affiliates.md |
 | `src/treg/application/affiliates.py` | architecture/affiliates.md |
@@ -354,16 +355,17 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/call/invite.py` | architecture/feedback.md |
 | `src/treg/application/call/keyslots.py` | architecture/proxy-model.md |
 | `src/treg/application/call/octen.py` | architecture/catalog.md, architecture/money.md |
-| `src/treg/application/call/overflow.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, ops/capacity.md |
+| `src/treg/application/call/overflow.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/suppression.md, ops/capacity.md |
 | `src/treg/application/call/reserve.py` | architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
 | `src/treg/application/call/resolve.py` | architecture/agent-payments.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, interface/api.md |
-| `src/treg/application/call/route.py` | architecture/catalog.md, architecture/import-boundaries.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/route-rules.md |
+| `src/treg/application/call/route.py` | architecture/catalog.md, architecture/import-boundaries.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/route-rules.md, architecture/suppression.md |
 | `src/treg/application/call/route_health.py` | architecture/catalog.md |
 | `src/treg/application/call/route_rules.py` | architecture/route-rules.md |
-| `src/treg/application/call/service.py` | architecture/archive.md, architecture/hub.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, interface/api.md |
+| `src/treg/application/call/service.py` | architecture/archive.md, architecture/hub.md, architecture/import-boundaries.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, architecture/suppression.md, interface/api.md |
 | `src/treg/application/call/settle.py` | architecture/ads-conversions.md, architecture/archive.md, architecture/import-boundaries.md, architecture/money.md, architecture/proxy-model.md, interface/api.md |
+| `src/treg/application/call/suppression.py` | architecture/suppression.md |
 | `src/treg/application/call/trial.py` | architecture/money.md |
-| `src/treg/application/call/types.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, interface/api.md |
+| `src/treg/application/call/types.py` | architecture/import-boundaries.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/route-rules.md, architecture/suppression.md, interface/api.md |
 | `src/treg/application/call_events.py` | architecture/call-events.md, architecture/route-rules.md |
 | `src/treg/application/call_usage.py` | architecture/data-model.md |
 | `src/treg/application/call_usage_rollup.py` | architecture/data-model.md |
@@ -407,7 +409,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/replay/engine.py` | architecture/replay.md |
 | `src/treg/application/replay/fixtures.py` | architecture/replay.md |
 | `src/treg/application/replay/records.py` | architecture/replay.md |
-| `src/treg/application/review_answers.py` | architecture/feedback.md |
+| `src/treg/application/review_answers.py` | architecture/feedback.md, architecture/suppression.md |
 | `src/treg/application/review_body_audit.py` | architecture/feedback.md |
 | `src/treg/application/review_body_pilot.py` | architecture/feedback.md |
 | `src/treg/application/review_judge.py` | architecture/feedback.md |
@@ -416,6 +418,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/shadow.py` | architecture/shadow.md |
 | `src/treg/application/showcase.py` | architecture/showcase.md |
 | `src/treg/application/signup.py` | architecture/ads-conversions.md, architecture/money.md, architecture/multi-tenancy.md, architecture/policy-extensions.md, interface/api.md |
+| `src/treg/application/suppression.py` | architecture/suppression.md |
 | `src/treg/application/table.py` | architecture/table.md |
 | `src/treg/application/tag_spend_rollup.py` | architecture/money.md |
 | `src/treg/application/tasks.py` | architecture/tasks.md |
@@ -427,7 +430,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/archive.py` | architecture/archive.md |
 | `src/treg/archive_bodies.py` | architecture/archive.md |
 | `src/treg/audit.py` | architecture/data-model.md, ops/deploy.md |
-| `src/treg/bootstrap.py` | architecture/agent-payments.md, architecture/archive.md, architecture/composition.md, architecture/find.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/policy-extensions.md, interface/enrich-arena.md, interface/follower-analysis.md, interface/web-arena.md |
+| `src/treg/bootstrap.py` | architecture/agent-payments.md, architecture/archive.md, architecture/composition.md, architecture/find.md, architecture/org-endpoint-quota.md, architecture/org-traffic.md, architecture/policy-extensions.md, architecture/suppression.md, interface/enrich-arena.md, interface/follower-analysis.md, interface/web-arena.md |
 | `src/treg/bootstrap_handlers.py` | architecture/composition.md, architecture/data-model.md, interface/api.md |
 | `src/treg/bootstrap_http.py` | architecture/composition.md, architecture/proxy-model.md, architecture/super-admin.md, interface/api.md |
 | `src/treg/call_events.py` | architecture/call-events.md |
@@ -452,7 +455,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/client_ip.py` | architecture/multi-tenancy.md |
 | `src/treg/client_notice.py` | interface/cli.md |
 | `src/treg/compare_pages.py` | interface/seo.md |
-| `src/treg/config.py` | architecture/agent-payments.md, architecture/archive.md, architecture/auth-secrets.md, architecture/feedback.md, architecture/org-endpoint-quota.md, architecture/org-flow-control.md, architecture/route-rules.md, architecture/super-admin.md, architecture/table.md, interface/web-arena.md, ops/deploy.md |
+| `src/treg/config.py` | architecture/agent-payments.md, architecture/archive.md, architecture/auth-secrets.md, architecture/feedback.md, architecture/org-endpoint-quota.md, architecture/org-flow-control.md, architecture/route-rules.md, architecture/super-admin.md, architecture/suppression.md, architecture/table.md, interface/web-arena.md, ops/deploy.md |
 | `src/treg/convert.py` | interface/cli.md |
 | `src/treg/crypto.py` | architecture/auth-secrets.md |
 | `src/treg/domain/__init__.py` | architecture/import-boundaries.md |
@@ -549,6 +552,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/domain/provider_resources.py` | architecture/catalog.md, architecture/data-model.md, architecture/multi-tenancy.md |
 | `src/treg/domain/referrals.py` | architecture/data-model.md, architecture/money.md |
 | `src/treg/domain/showcase/__init__.py` | architecture/showcase.md |
+| `src/treg/domain/suppression/__init__.py` | architecture/suppression.md |
 | `src/treg/domain/table/__init__.py` | architecture/table.md |
 | `src/treg/domain/tools/__init__.py` | architecture/auth-secrets.md |
 | `src/treg/domain/tools/bindings.py` | architecture/auth-secrets.md |
@@ -624,7 +628,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/maintenance.py` | architecture/data-model.md, ops/deploy.md |
 | `src/treg/mcp.py` | architecture/catalog.md, architecture/hub.md, architecture/instagram-oauth.md, architecture/mcp-oauth.md, architecture/org-flow-control.md, architecture/org-traffic.md |
 | `src/treg/mcp_install.py` | interface/skill.md |
-| `src/treg/models.py` | architecture/agent-payments.md, architecture/data-model.md, architecture/hub.md, architecture/lifecycle-email.md, architecture/media.md, architecture/money.md, architecture/multi-tenancy.md, architecture/route-rules.md, architecture/workbench-storage.md, interface/enrich-arena.md, interface/web-arena.md |
+| `src/treg/models.py` | architecture/agent-payments.md, architecture/data-model.md, architecture/hub.md, architecture/lifecycle-email.md, architecture/media.md, architecture/money.md, architecture/multi-tenancy.md, architecture/route-rules.md, architecture/suppression.md, architecture/workbench-storage.md, interface/enrich-arena.md, interface/web-arena.md |
 | `src/treg/oauth.py` | architecture/auth-secrets.md |
 | `src/treg/oauth_providers.py` | architecture/auth-secrets.md, architecture/instagram-oauth.md |
 | `src/treg/page_media.py` | interface/api.md |
@@ -660,6 +664,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/routers/resources.py` | architecture/auth-secrets.md, architecture/composition.md, architecture/multi-tenancy.md, interface/api.md |
 | `src/treg/routers/showcase.py` | architecture/showcase.md |
 | `src/treg/routers/signup_cookies.py` | architecture/affiliates.md, interface/api.md |
+| `src/treg/routers/suppression.py` | architecture/suppression.md |
 | `src/treg/routers/table.py` | architecture/org-traffic.md, architecture/table.md |
 | `src/treg/routers/tasks.py` | architecture/tasks.md |
 | `src/treg/routers/view.py` | interface/api.md |
@@ -950,6 +955,9 @@ Regenerate via `scripts/build-map.py`.
 | `tests/test_ssrf_pinned_connection.py` | architecture/proxy-model.md |
 | `tests/test_ssrf_public_addresses.py` | architecture/proxy-model.md |
 | `tests/test_stamped_baseline_indexes_migration.py` | architecture/data-model.md |
+| `tests/test_suppression_call.py` | architecture/suppression.md |
+| `tests/test_suppression_domain.py` | architecture/suppression.md |
+| `tests/test_suppression_staff.py` | architecture/suppression.md |
 | `tests/test_table.py` | architecture/table.md |
 | `tests/test_table_oauth.py` | architecture/table.md |
 | `tests/test_tag_billing.py` | architecture/proxy-model.md |
@@ -1008,6 +1016,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
+| `architecture/suppression.md` | `__init__.py`, `suppression.py`, `suppression.py`, `suppression.py`, `api.py`, `service.py`, `route.py`, `types.py`, `overflow.py`, `review_answers.py`, `models.py`, `config.py`, `bootstrap.py`, `0145_peoplesuppression.py`, `test_suppression_domain.py`, `test_suppression_call.py`, `test_suppression_staff.py` |
 | `architecture/table.md` | `__init__.py`, `table.py`, `table.py`, `call.py`, `call_surface.py`, `config.py`, `mcp_oauth.py`, `auth.py`, `auth.py`, `test_table.py`, `test_table_oauth.py` |
 | `architecture/tasks.md` | `tasks.py`, `tasks.py`, `asynctasks.py`, `0098_call_task.py`, `await.go`, `test_tasks.py`, `test_await_parity.py` |
 | `architecture/workbench-storage.md` | `models.py`, `0077_workbench_table_metadata.py`, `teams.py`, `test_workbench_table_schema.py`, `workbench_store.py`, `test_workbench_store.py`, `test_workbench_store_lifecycle.py` |

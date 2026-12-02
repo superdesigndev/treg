@@ -9,7 +9,7 @@ import logging
 import time
 import uuid
 from types import SimpleNamespace
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 import httpx
 
@@ -45,7 +45,7 @@ from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, trial
+from . import admission, call_errors, keyslots, suppression, trial
 from .authorize import authorize_call, return_daily_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
@@ -230,6 +230,18 @@ def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
             failure=failure, kind=kind, answered=False)
     except Exception:  # noqa: BLE001 - runs inside execute_call's handler: never replace its failure
         pass
+
+
+def _replay_endpoint(rest: str, request) -> dict | None:
+    """The catalog row a replayed target names, by id or by `<provider>/<path>`; None for a team
+    or hub tool (then its stored answer is checked as one that may name a person)."""
+    if (ep := _catalog_endpoint_for(rest)) is not None:
+        return ep
+    try:
+        found = vendor_path_endpoint(rest, request.method, request.query_params)
+    except CallFailure:
+        return None
+    return found[0] if found is not None else None
 
 
 def create_call_context(call_input: CallInput) -> CallContext:
@@ -514,7 +526,7 @@ def _refusal_kind(status_code: int) -> str | None:
     if status_code >= 500:
         return None
     return {401: "auth", 402: "balance", 403: "policy", 404: "resolution", 410: "retired",
-            429: "cap"}.get(status_code, "request")
+            429: "cap", 451: "opted_out"}.get(status_code, "request")
 
 
 async def _empty_body():
@@ -1053,6 +1065,17 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.replay is not None:
         replayed = intake.replay
         request.context.replay_of = replayed.call_ref or None
+        # A stored answer is checked like a live one: the person may have opted out since.
+        replay_ep = _replay_endpoint(rest, request)
+        if suppression.watches_replay(replay_ep) and 200 <= replayed.status_code < 300:
+            replay_body = await request.body() if request.has_body else b""
+            if len(replay_body) <= get_settings().suppression_request_max_bytes:
+                # A larger body was accepted by a tool that is not checked; its answer still is.
+                await suppression.check_request(
+                    replay_ep or suppression.PEOPLE,
+                    "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()),
+                    unquote(request.raw_query or ""), replay_body, path=rest)
+            await suppression.check_answer(replay_ep or suppression.PEOPLE, replayed.body)
         return _bytes_response(
             replayed.body,
             status_code=replayed.status_code,
@@ -1076,6 +1099,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.lease = asyncio.create_task(_hold_claim_lease(request.state))
 
     drop_params: set[str] = set()
+    upstream_url = ""
     streaming_free_result = False
     # Size of a metered 2xx relayed from disk (`spooled_response`); None when the body was read
     # into memory. A spooled body is settled from its usage evidence and never retained.
@@ -1370,7 +1394,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except ValueError:
             small_declared_body = False
     caller_body_read = False
-    if request.has_body and ((mk is not None and mk.metered) or small_declared_body):
+    if mk is not None:
+        watched_ep = catalog_store.load().by_id.get(mk.endpoint_id)
+    else:  # a team's own tool or a full URL: checked by the provider host it reaches
+        watched_ep = (suppression.endpoint_for_upstream(upstream_url, request.method, request.query_params)
+                      if suppression.enabled() and upstream_url else None)
+    watched = suppression.watches(watched_ep)
+    # A checked endpoint refuses an oversized body from its declared length, before reading it.
+    declared_too_large = watched and suppression.declared_too_large(content_length)
+    if request.has_body and not declared_too_large and (
+            (mk is not None and mk.metered) or small_declared_body or watched):
         try:
             caller_body = await _await_before_reserve(request.body(), request, call_ref)
             caller_body_read = True
@@ -1577,6 +1610,25 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         ), request, call_ref)
         request.context.endpoint_id = mk.endpoint_id
 
+    if watched:
+        # A person on the opt-out list is refused before any hold, token refresh or provider trip,
+        # on every key. The request that named them is not kept as error evidence.
+        try:
+            suppression.check_request_size(watched_ep, caller_body, declared_too_large)
+            if len(caller_body) > suppression.INLINE_SCAN_MAX:
+                await db.commit()  # a large scan runs in a thread: hold no connection meanwhile
+            await suppression.check_request(
+                watched_ep,
+                "\n".join(f"{k}={v}" for k, v in request.query_params.multi_items()),
+                # The raw query too: a literal `+` reads as a space once decoded, and the
+                # provider may read it as `+`.
+                unquote(request.raw_query or ""), caller_body, path=request.raw_rest)
+            if mk is not None and mk.metered:
+                suppression.check_repeat(caller.org_id, mk.params_hash)
+        except CallFailure as exc:
+            _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
+                   answered=False, error_response=f"treg: {exc.kind}", failure=exc)
+            raise
     if mk is not None and mk.metered:
         # Before anything reaches the provider on treg's account: the public-resource check below,
         # the direct reserve and an overflow-only attempt all spend it.
@@ -1849,6 +1901,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             if served is not None:
                 await _admit_org_endpoint(request, mk.endpoint_id)
                 body = served["body"]
+                if watched:
+                    await suppression.check_answer(watched_ep, body)
                 if echoes:
                     answer_masks = answer_mask(tool, secrets, provider=mk.provider)
                     body = answer_masks.answer(body)
@@ -1960,7 +2014,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     relay_module.ON_WRITE.reset(wrote)
                     rate_observe.record(rate_seen, response.status if response is not None else None)
                 upstream_ms = _now_ms() - upstream_started
-            streaming_free_result = (mk is not None and mk.streamable_free_result
+            streaming_free_result = (mk is not None and mk.streamable_free_result and not watched
                                      and request.method == "GET" and 200 <= response.status < 300)
             if (served is None and mk is not None and (mk.metered or mk.free_owned_poll)
                     and not streaming_free_result):
@@ -1994,6 +2048,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         response, body, spooled_bytes = await _read_evidence(mk, retry_response)
                         upstream_ms += _now_ms() - retry_started
                         smoothed.append("retry=1")
+                if watched and 200 <= response.status < 300 and spooled_bytes is None:
+                    # Before anything keeps or uses the answer: a refusal here releases the hold.
+                    try:
+                        await suppression.check_answer(watched_ep, body,
+                                                       _response_header(response, "content-encoding"))
+                    except CallFailure as exc:
+                        if exc.kind == "opted_out" and mk.metered:
+                            suppression.note_paid_refusal(caller.org_id, mk.params_hash)
+                        raise
                 if mk.async_owner_call_id and 200 <= response.status < 300:
                     try:
                         await async_task_app.observe_owned_poll(
@@ -2056,6 +2119,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 response, whole = await _read_whole_if_small(
                     response, get_settings().archive_max_body_bytes)
                 task_answer, task_answer_read = whole, True
+                if watched and whole is not None:
+                    await suppression.check_answer(watched_ep, whole)
                 if (whole is not None and not _echoes_own_credential(tool, secrets, whole)
                         and not _unfinished_submission(mk, whole)):
                     body = whole
@@ -2142,9 +2207,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         _audit(exc.status_code, charged_micro=0 if metered or free_poll else None,
                refused_by="policy" if exc.kind in routed._QUOTA_REFUSALS
                else "capacity" if exc.kind == "share_busy"
+               else "opted_out" if exc.kind == "opted_out"
                else "own_credit" if exc.kind == "own_key_out_of_credit" else None,
                duration_ms=_now_ms() - started, answered=False, failure=exc,
                error_request=(
+                   None if exc.kind == "opted_out" else
                    _ERROR_MASKING_FAILED if _renderings is None else
                    _caller_request_snippet(
                        request.query_params.items,

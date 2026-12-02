@@ -267,7 +267,10 @@ _CANDIDATE_LOCAL_FAILURES = frozenset({"tool_access_denied", "policy_denied", "c
 _QUOTA_REFUSALS = frozenset({"org_endpoint_quota_exceeded"})
 _GLOBAL_REFUSALS = frozenset({"insufficient_balance", "free_credit_excludes_video",
                               "tag_spend_cap_reached", "platform_daily_cap_reached",
-                              "member_spend_cap_reached", "daily_cap_reached"})
+                              "member_spend_cap_reached", "daily_cap_reached",
+                              # the person is on the opt-out list for every provider alike
+                              "opted_out", "suppression_unavailable",
+                              "suppression_body_too_large", "suppression_refusal_limit"})
 # treg's own transient refusals for the whole team (or tag), answered before any hold: every
 # candidate on treg's key meets the same busy money queue or the same unreadable spend ceiling.
 _TEAM_BUSY = frozenset({"money_admission_timeout", "money_statement_timeout", "team_backpressure",

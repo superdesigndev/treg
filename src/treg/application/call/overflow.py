@@ -43,6 +43,8 @@ from ...infra.upstream.aggregators import (AGGREGATOR_SIDE, VENDOR_DRY, VENDOR_R
                                             AggregatorRequest, AggregatorResult, by_name,
                                             with_vendor_verdict)
 from ...timeutil import utcnow_naive
+from ...domain.catalog import store as catalog_store
+from . import suppression
 from .resolve import MarketplaceCall
 from .reserve import _platform_reserve
 from .settle import _platform_settle
@@ -360,6 +362,24 @@ async def _maybe_overflow_attempt(
         await _record_shadow_budget(budget)
         _audit_child(mk, child, caller, call_ref, aggregator, res, charged=0, client=audit_client, note="shadow")
         return OverflowOutcome(False, None, aggregator=aggregator, note="shadow")
+    if 200 <= int(res.upstream_status or 200) < 300:
+        endpoint = catalog_store.load().by_id.get(mk.endpoint_id)
+        try:
+            await suppression.check_answer(endpoint, res.upstream_body)
+        except CallFailure as exc:
+            # Checked like a direct answer: nothing reaches the caller, the child's hold is released.
+            if exc.kind == "opted_out":
+                suppression.note_paid_refusal(caller.org_id, mk.params_hash)
+            spend_adjustment = _overflow_spend_adjustment(budget)
+            await _platform_settle(child, None, reason=f"overflow_{exc.kind}",
+                                   overflow_spend=spend_adjustment)
+            if spend_adjustment is None:
+                await _preserve_unknown_budget(budget)
+            else:
+                budget.finalized = True
+            _audit_child(mk, child, caller, call_ref, aggregator, res, charged=0,
+                         client=audit_client, note=exc.kind)
+            return OverflowOutcome(False, None, aggregator=aggregator, note=exc.kind, failure=exc)
     spend_adjustment = _overflow_spend_adjustment(budget)
     charged, observed = await _platform_settle(
         child, int(res.upstream_status or 200), res.upstream_body,

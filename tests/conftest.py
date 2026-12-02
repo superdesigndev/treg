@@ -768,6 +768,8 @@ def _reset_call_path_caches():
         keyslots._rotation.clear()
         from treg.application import review_targets
         review_targets.reset()
+        from treg.application.call import suppression as call_suppression
+        call_suppression.reset()
         # The shared store's in-process fallback (the review-invitation budget): org ids restart
         # with every reset_db(), so a counter left over would ration the NEXT test's team.
         from treg.infra import kv

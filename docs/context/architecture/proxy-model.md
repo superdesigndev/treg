@@ -51,6 +51,7 @@ sources:
   - tests/test_asynctasks.py
   - tests/test_relay_content_length.py
 related:
+  - architecture/suppression.md
   - architecture/data-model.md
   - architecture/auth-secrets.md
   - architecture/ads-conversions.md
@@ -322,6 +323,10 @@ headers are never relayed, and a routed child inherits it with the rest of its p
 Non-2xx, encoded, streamed free fetches and spooled answers are never rewritten. `GET
 /calls/{id}/result` applies `answer_for_caller` to a metered row's archived bytes.
 `tests/test_reported_charge.py` covers the function and both surfaces.
+
+One refusal sits beside the contract rather than inside it: on an endpoint that can name a person,
+a request or answer naming someone on treg's opt-out list is refused whole with 451 `opted_out`,
+on every key and not charged. The answer is never altered ([suppression](suppression.md)).
 
 ## Connection discipline: a call in flight holds no DB connection
 

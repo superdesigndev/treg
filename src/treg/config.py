@@ -288,6 +288,18 @@ class Settings(BaseSettings):
     route_rules_enabled: bool = False
     route_rules_refresh_s: float = Field(default=30.0, ge=1, le=300)
 
+    # People suppression (docs/context/architecture/suppression.md): a person on the list is never
+    # returned. The key is used for nothing else; enabled without it, people endpoints refuse.
+    suppression_enabled: bool = False
+    suppression_key: str = ""
+    suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    # The largest request body a checked endpoint accepts; a larger one is refused, not scanned.
+    suppression_request_max_bytes: int = Field(default=1_048_576, ge=65_536, le=8_388_608)
+    # An answer refused after treg paid the provider: the same request is refused unsent for this
+    # long, and a team gets this many such refusals an hour before its checked calls on treg's key wait.
+    suppression_repeat_ttl_s: int = Field(default=3600, ge=60, le=86_400)
+    suppression_paid_refusals_per_hour: int = Field(default=30, ge=1, le=10_000)
+
     @model_validator(mode="after")
     def _route_rules_configuration(self):
         if self.route_rules_enabled:

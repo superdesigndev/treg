@@ -40,6 +40,7 @@ sources:
   - src/treg/alembic/versions/0123_idempotentcall_archive_key_hash.py
   - tests/test_archive_retention.py
 related:
+  - architecture/suppression.md
   - architecture/data-model.md
   - architecture/proxy-model.md
   - architecture/catalog.md
@@ -336,6 +337,9 @@ time limit and leave an INVALID index for every later deploy to rebuild. A lock 
 the small build is raised as a plain error, so `maintenance` does not retry a build from zero.
 
 ## Serving
+
+A hit on an endpoint that can name a person is checked against the opt-out list as it is read; one
+naming a suppressed person is refused with 451 and its hold released ([suppression](suppression.md)).
 
 `archive.lookup()` runs at the relay's position: after every access, deny and cap gate and after
 the reserve, replacing only the network trip. The response carries `X-Treg-Cache: hit`,

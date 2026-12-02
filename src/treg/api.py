@@ -31,6 +31,7 @@ from . import archive, crypto, localrun, oauth_providers, ratestore
 from .application import asynctasks as async_task_app
 from .application import catalog_search as search_app
 from .application.call import service as call_service
+from .application.call import suppression as call_suppression
 from .caller_metadata import _client_of
 from .config import get_settings
 from .domain.catalog import store as catalog_store
@@ -61,6 +62,7 @@ from .routers import web_arena as web_arena_routes
 from .routers import rankings as rankings_routes
 from .routers import compare as compare_routes
 from .routers import showcase as showcase_routes
+from .routers import suppression as suppression_routes
 from .routers import images as images_routes
 from .routers import auth as auth_routes
 from .routers import billing as billing_routes
@@ -816,6 +818,9 @@ async def get_call_result(
     if not found["stored"]:
         out["note"] = ("hash-only: the provider's licence or the size cap did not allow keeping "
                        "the bytes")
+    elif (reason := await call_suppression.withheld_stored(row.endpoint_id, found)) is not None:
+        out |= {"request": None, "response": None, "note": reason}
+        return out
     elif (text := (found.get("response") or {}).get("body_text")) is not None:
         out["response"]["body_text"] = call_service.stored_answer_for_caller(
             row.provider, row.endpoint_id, text.encode("utf-8"), request.headers,
@@ -960,6 +965,7 @@ router.routes.extend(activity_routes.app.routes)
 router.routes.extend(arena_routes.router.routes)
 router.routes.extend(web_arena_routes.router.routes)
 router.routes.extend(showcase_routes.router.routes)
+router.routes.extend(suppression_routes.router.routes)
 router.routes.extend(rankings_routes.router.routes)
 router.routes.extend(compare_routes.router.routes)
 router.routes.extend(images_routes.router.routes)
