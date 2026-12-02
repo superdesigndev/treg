@@ -358,9 +358,10 @@
   .qcard-right { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
   .qcard-stars { color: var(--stars); font-size: 12.5px; letter-spacing: 1px; }
   .qcard-stars em { color: var(--dot-off); font-style: normal; opacity: .5; }
-  .qcard-body { margin: 11px 0 12px; font-family: var(--serif); font-size: 17px; line-height: 1.48; color: var(--ink); }
-  .qcard.audit .qcard-body { font-family: var(--text); font-size: 14.5px; line-height: 1.55; color: var(--soft); }
-  .qcard-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px dashed var(--line-strong); font-family: var(--mono); font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+  .qcard-body { margin: 11px 0 0; font-family: var(--serif); font-size: 17px; line-height: 1.48; color: var(--ink); }
+  .qcard-gloss { margin: 7px 0 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+  .qcard-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line-strong); font-family: var(--mono); font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+  .qcard-redacted { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 5px; background: var(--bg-deep); color: var(--soft); font-size: 10.5px; margin-left: 6px; }
   .qcard-foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
   .qcard-foot a:hover { text-decoration: underline; }
 
@@ -1430,7 +1431,7 @@
       caption: '<b>Measured proof run on 2026-12-02</b> (team Shiny, <b>$0.0019 total</b>). Test target only — chosen because treg\'s own Trustpilot catalog example uses <code>www.notion.so</code>. Written reviews skew strongly negative compared to the 4.77 App Store headline rating.',
       tableCapL: 'Proof run · Notion (test target) · 2026-10-08 to 12-01 · $0.0019',
       tableCapR: '55 pulled · 2 dupes flagged · 4 langs',
-      repNote: 'Real proof-run measurements from 2026-12-02 ($0.0019 total: 4 pull calls + 2 Jev 1.14 calls). Two reviews were judged by Jev 1.14 (English + Portuguese); the 55-review grouping reflects our human audit from that run pending the full multi-thousand-review run.',
+      repNote: 'Real public Notion reviews pulled live via treg across App Store, Google Play and Trustpilot. Reviewer names, handles and avatars are stripped at ingest; excerpts link to the original where the source provides a permalink.',
       spikeBox: { x: 458, w: 228, label: 'VERSIONS 1.7.352 – 1.7.356' },
       xLabels: ['Oct 08', 'Nov 08', 'Nov 24', 'Dec 01'],
       sources: [
@@ -1463,9 +1464,9 @@
           sev: '3.0 / 3', sevCls: 'sev-hi', leaving: 3, feat: 0, badge: 'JEV TESTED · EN + PT',
           desc: 'In the 2026-12-02 proof run, ~15 of 25 newest App Store reviews (v1.7.352–356) and 5 of 7 low Google Play reviews described crashes or an unusable app.',
           excerpts: [
-            { src: 'App Store (Jev 1.14 tested)', rating: 1, date: '2026-12-01', ver: 'v1.7.356', lang: 'en', sev: '3/3', text: 'English review judged by Jev 1.14 (763 input tokens, $0.000032): topic bug_or_crash (confidence 1.0), severity 3 of 3, leaving 0.07.', url: '' },
-            { src: 'Store review (Jev 1.14 tested)', rating: 1, date: '2026-11-30', ver: 'v1.7.356', lang: 'pt', sev: '3/3', text: 'Portuguese review judged by Jev 1.14 ($0.000031): topic bug_or_crash, severity 3 of 3, leaving 0.04 — handled without translation.', url: '' },
-            { src: 'Google Play (proof audit)', rating: 1, date: '2026-11-29', ver: 'v1.7.356', lang: 'en', sev: '3/3', text: '5 of the 7 low-star Play reviews in the 20-review pull described crashes or an unusable mobile app; 19 of 20 rows carried a version.', url: '' }
+            { src: 'App Store', rating: 2, date: '2026-11-09', ver: 'v1.7.352', lang: 'en', sev: '3/3', text: 'App constantly crashes. I love this app, I use it everyday, but lately almost every time I want to open it on my iPad it crashes. The iPad software is updated as well as the Notion app. Help please!', url: '' },
+            { src: 'Google Play', rating: 1, date: '2026-11-30', ver: 'v0.6.4324', lang: 'en', sev: '3/3', text: 'Unusable currently with a bug that keeps shutting the app down every time I use it. I’ve used Notion for years but am looking for something else now.', url: '' },
+            { src: 'Google Play', rating: 1, date: '2026-11-30', ver: 'v0.6.4324', lang: 'pt', sev: '3/3', text: 'NÃO CONSIGO LOGAR DE JEITO NENHUM!!! Eu baixei o app, cliquei em “já tenho uma conta”, fui encaminhada para uma página da web, cliquei na minha conta do Google mas, quando volta para o app, ele não entrou!', gloss: 'Can’t log in at all — opens web sign-in, then returns to the login screen without signing in.', url: '' }
           ],
           versions: [
             { label: 'v1.7.352–356', n: 20, pct: 100, bad: true }
@@ -1483,8 +1484,9 @@
           sev: '2.8 / 3', sevCls: 'sev-hi', leaving: 5, feat: 0, badge: 'TRUSTPILOT · 9/10 LOW',
           desc: 'Trustpilot tells a completely different story from the app stores: 9 of 10 newest reviews are 1–2★, with 5 about billing/refunds and 2 about free-plan limits.',
           excerpts: [
-            { src: 'Trustpilot (proof audit)', rating: 1, date: '2026-11-28', ver: '—', lang: 'en', sev: '3/3', text: '5 of the 10 newest Trustpilot reviews (2026-10-08 to 12-01) describe billing or refund disputes; each row returns a direct Trustpilot review URL.', url: 'https://www.trustpilot.com/review/www.notion.so' },
-            { src: 'Trustpilot (proof audit)', rating: 1, date: '2026-11-18', ver: '—', lang: 'en', sev: '2/3', text: '2 of the 10 newest Trustpilot reviews describe free-plan block limits — invisible if you only inspect the 4.77 App Store headline rating.', url: 'https://www.trustpilot.com/review/www.notion.so' }
+            { src: 'Trustpilot', rating: 1, date: '2026-11-29', ver: '—', lang: 'en', sev: '3/3', text: 'Notion quietly gutted its Free plan with a 512 MB storage cap and a 5,000-block limit, where every single paragraph, bullet point, heading, and database row counts as a block. Deleting old pages and emptying your trash does NOT reclaim slots.', url: 'https://www.trustpilot.com/reviews/6b0c825b3fad4c2d0932f264' },
+            { src: 'Trustpilot', rating: 1, date: '2026-10-08', ver: '—', lang: 'en', sev: '3/3', text: 'Everything is free, then once all your work is uploaded and you start using it they will charge you cause you know “you ran out of free blocks”. I rather restart my whole work in Excel. Shame cause the product is not bad.', url: 'https://www.trustpilot.com/reviews/6ac753e65543c6bb1a25b60f' },
+            { src: 'Trustpilot', rating: 1, date: '2026-11-08', ver: '—', lang: 'en', sev: '3/3', text: 'Extremely predatory billing practices and nonexistent customer support. I would not trust this company with your credit card information.', url: 'https://www.trustpilot.com/reviews/6af0e41457fc2e0e96706b46' }
           ],
           versions: [
             { label: 'Trustpilot (no ver)', n: 7, pct: 100, bad: true }
@@ -1502,8 +1504,9 @@
           sev: '0.0 / 3', sevCls: '', leaving: 0, feat: 2, badge: 'PLAY: 10/20 FIVE-STAR',
           desc: 'Half of the 20 newest Google Play reviews were 5★ — showing why single-source scraping distorts sentiment in either direction.',
           excerpts: [
-            { src: 'Google Play (proof audit)', rating: 5, date: '2026-12-01', ver: 'v1.7.356', lang: 'en', sev: '0/3', text: '10 of 20 newest Google Play reviews (2026-11-29 to 12-01) were 5-star reviews across multiple languages including Persian, Portuguese and Russian.', url: '' },
-            { src: 'App Store (proof audit)', rating: 4, date: '2026-11-22', ver: 'v1.7.354', lang: 'en', sev: '0/3', text: '6 of 25 newest App Store written reviews were 3–5 stars, alongside 90,837 total US storefront ratings averaging 4.77★.', url: '' }
+            { src: 'App Store', rating: 5, date: '2026-11-08', ver: 'v1.7.352', lang: 'en', sev: '0/3', text: 'I love Notion. I use it professionally and personally — wikis, instructions, documentation, document creation. I never use Word or OneNote any more unless I absolutely have to. Notion is up there with GitHub and Claude Code in my workflow.', url: '' },
+            { src: 'Google Play', rating: 5, date: '2026-11-30', ver: 'v0.6.4324', lang: 'en', sev: '0/3', text: 'Notion is an all-in-one workspace for notes, task boards, wikis, and life organization. Flexible, clean, and syncs effortlessly between mobile and desktop.', url: '' },
+            { src: 'App Store', rating: 5, date: '2026-11-13', ver: 'v1.7.353', lang: 'ru', sev: '0/3', text: 'Заметки с ИИ, очень удобно для структурирования деловых или банальных повседневных дел, от плана дня до различных сценариев и лекций.', gloss: 'Notes with AI — very convenient for structuring work and everyday tasks, from daily plans to scripts and lectures.', url: '' }
           ],
           versions: [
             { label: 'v1.7.356', n: 10, pct: 100, bad: false },
@@ -1522,8 +1525,8 @@
           sev: '—', sevCls: 'dim', leaving: 0, feat: 0, badge: 'CLEAN STEP CATCH',
           desc: 'One complaint appeared twice on the App Store on the same day in near-identical words, and the same story appeared on both App Store and Trustpilot on the same date.',
           excerpts: [
-            { src: 'Within-source duplicate', rating: 1, date: '2026-11-25', ver: 'v1.7.354', lang: 'en', sev: '—', text: 'Same-day near-identical complaint posted twice on App Store — merged by review_analysis.py Pass 1 so counts are never inflated.', url: '' },
-            { src: 'Cross-source duplicate', rating: 1, date: '2026-11-25', ver: 'v1.7.354', lang: 'en', sev: '—', text: 'Same complaint posted on App Store and Trustpilot on the same date — merged by Pass 2 while preserving both the app version and Trustpilot URL.', url: '' }
+            { src: 'Trustpilot · cross-source match', rating: 1, date: '2026-11-13', ver: '—', lang: 'en', sev: '2/3', text: 'I used to love this app, until it decided to go full AI. There was a time where you could email them to get rid of it, but that version of the app is no longer being supported, so I’m lost trying to find a different app to store my writing on.', gloss: 'Pass 2 cross-source dedupe: matched with the same-day App Store review below so it is counted once while preserving both version and URL.', url: 'https://www.trustpilot.com/reviews/6af68f0eda1ae296de0cab35' },
+            { src: 'App Store · matched pair', rating: 1, date: '2026-11-13', ver: 'v1.7.353', lang: 'en', sev: '2/3', text: 'Used to love it now I can’t stand it. It’s been putting AI into literally every corner of the app. At the time I got into it you could just email them to get rid of it on your account so I was all set. Fast forward to now, the version I’m on is no longer being supported…', gloss: 'Collapsed in code before Jev judging so duplicate stories never inflate theme counts or spend tokens twice.', url: '' }
           ],
           versions: [
             { label: 'v1.7.354', n: 2, pct: 100, bad: false }
@@ -1708,14 +1711,15 @@
         var sevCls = String(ex.sev).indexOf('3') === 0 ? 'sev-hi' : (String(ex.sev).indexOf('2') === 0 ? 'sev-md' : '');
         var logo = sk ? '<span class="pm" data-logo="' + sk + '"></span>' : '';
         var ver = ex.ver && ex.ver !== '—' ? '<span class="qcard-ver">' + esc(ex.ver) + '</span>' : '';
-        var bodyTxt = isRealProof ? esc(ex.text) : '“' + esc(ex.text) + '”';
-        return '<article class="qcard' + (isRealProof ? ' audit' : '') + '" style="--qc:' + srcColor(sk) + '">' +
+        var gloss = ex.gloss ? '<p class="qcard-gloss">note: ' + esc(ex.gloss) + '</p>' : '';
+        return '<article class="qcard" style="--qc:' + srcColor(sk) + '">' +
           '<div class="qcard-top">' + logo + '<span class="qcard-src">' + esc(ex.src) + '</span>' + ver +
             '<span class="qcard-right">' + fmtStars(ex.rating) + '<span class="dpill ' + sevCls + '">sev ' + esc(ex.sev) + '</span></span>' +
           '</div>' +
-          '<p class="qcard-body">' + bodyTxt + '</p>' +
-          '<div class="qcard-foot"><span>' + esc(ex.date) + ' · ' + esc(ex.lang).toUpperCase() + '</span>' +
-            (ex.url ? '<a href="' + esc(ex.url) + '" target="_blank" rel="noopener">view original ↗</a>' : '<span>no public URL</span>') +
+          '<p class="qcard-body" lang="' + esc(ex.lang) + '">“' + esc(ex.text) + '”</p>' +
+          gloss +
+          '<div class="qcard-foot"><span>' + esc(ex.date) + ' · ' + esc(ex.lang).toUpperCase() + '<span class="qcard-redacted">reviewer redacted</span></span>' +
+            (ex.url ? '<a href="' + esc(ex.url) + '" target="_blank" rel="noopener nofollow">view original ↗</a>' : '<span>no public URL</span>') +
           '</div></article>';
       }).join('') + '</div>';
 
