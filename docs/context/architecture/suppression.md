@@ -66,7 +66,9 @@ succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_K
 What is sent: the query values and the path, the caller's and those of the resolved upstream URL (a
 tool's base URL may hold part of the row's path or a query of its own), and the body (JSON walked, a
 form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
-space and as a literal `+` (`jane+work@acme.com`). A repeated JSON key keeps every value. Any value that is
+space and as a literal `+` (`jane+work@acme.com`). Because a `+` before an address may be a space,
+an email whose local part holds a `+` is also read from after each `+` (`find+jane.doe+work@acme.com`
+is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value. Any value that is
 itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
 the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
 its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
@@ -109,6 +111,8 @@ other run.
   with and without its country code gets two keys (`+65 6123 4567` and `61234567`), so only the
   spelling that was listed matches. A number followed by extension digits (`415 555 0123 12`) is
   read as a longer number and missed.
+- An email whose local part holds a `+` is also read from after each `+`, so `bob+jane@acme.com`
+  is refused when `jane@acme.com` is listed.
 - A numeric value of 7 to 15 digits is read as a phone. It refuses only if it equals a listed
   number.
 - A team's own tool called by name (`<tool>/<path>`) with an `Idempotency-Key` has its whole body

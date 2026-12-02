@@ -304,6 +304,22 @@ def test_a_raw_plus_in_a_form_body_is_read_both_ways():
     assert ("email", "x@acme.com") in got
 
 
+@pytest.mark.parametrize("raw", ["q=find+jane.doe+work@acme.com", "q=find+jane.doe@acme.com"])
+def test_a_plus_before_an_email_may_be_a_space_or_a_tag(raw):
+    assert ("email", "jane.doe@acme.com") in sup.query_path_identifiers(sup.raw_query_pairs(raw), "")
+    assert ("email", "jane.doe@acme.com") in request_identifiers(
+        [], "", raw.encode(), "application/x-www-form-urlencoded")
+
+
+def test_the_plus_readings_of_one_email_are_bounded():
+    local = "+".join(["a"] * 32)
+    found = identifiers(f"{local}@acme.com")
+    assert ("email", "a@acme.com") in found and len(found) <= 2
+    started = time.monotonic()
+    identifiers(("+a" * 32 + "@acme.com ") * 20_000)
+    assert time.monotonic() - started < 1.0
+
+
 def test_every_value_of_a_repeated_json_key_is_read():
     body = b'{"email": "jane.doe@acme.com", "email": "x@y.com", "p": {"linkedin": "a-b", "linkedin": "c-d"}}'
     got = request_identifiers([], "", body, "application/json")

@@ -907,6 +907,19 @@ async def test_a_raw_plus_in_a_form_body_is_read_as_a_plus(clients, monkeypatch,
     assert seen == []
 
 
+async def test_a_plus_that_is_a_space_before_a_tagged_email_is_read(clients, monkeypatch, forager, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", "/call/myhunter/search?q=find+jane.doe+work@acme.com")
+    assert r.status_code == 451, r.text
+    assert seen == []
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                          content=b"person_id=7&q=find+jane.doe+work@acme.com",
+                          headers={"content-type": "application/x-www-form-urlencoded"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
 async def test_a_repeated_json_key_is_read_whole(clients, monkeypatch, forager, suppression_on):
     await _block("email", EMAIL)
     body = b'{"person_id": 7, "email": "jane.doe@acme.com", "email": "x@y.com"}'

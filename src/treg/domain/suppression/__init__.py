@@ -142,6 +142,8 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
         found = set(_EMAIL.findall(value))
         if _WIDE_ONLY.search(value):
             found.update(_EMAIL_WIDE.findall(value))
+        # Form encoding writes a space as `+`, so `find+jane.doe+work@` may be `find jane.doe+work@`.
+        found.update([f[i + 1:] for f in found for i, c in enumerate(f.partition("@")[0]) if c == "+"])
         # `'` and `%` are valid in a local part (`o'brien@`) and are also an SQL string quote and a
         # LIKE wildcard (`'%jane@...%'`).
         found.update([f.lstrip("'%") for f in found if f[0] in "'%"])
