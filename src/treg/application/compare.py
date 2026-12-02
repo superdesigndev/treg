@@ -627,6 +627,12 @@ async def _finish(session_factory, org_id: int, call_ref: str, values: dict) -> 
     meanwhile (team deletion and archive erasure remove rows they find, and the next run
     removes any orphan)."""
     async with session_factory() as db:
+        row = (await db.execute(select(CallComparison.id).where(
+            CallComparison.call_ref == call_ref,
+            CallComparison.status == comparisons.PENDING,
+        ).with_for_update())).first()
+        if row is None:
+            return False
         org = (await db.execute(select(Org.archive_opt_out_at).where(
             Org.id == org_id,
         ).with_for_update(read=True))).first()
