@@ -1087,6 +1087,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # archive records or serves; kept on the audit row so `/calls/{id}/result` can find it.
     archive_key_hash: str | None = None
     archive_content_hash: str | None = None
+    recording_shed = False  # the recorder dropped this call's answer before writing it
     smoothed: list[str] = []  # what burst smoothing did (`wait=<ms>`, `retry=1`) - set on the relay path
     mk: MarketplaceCall | None = None
     own_tool_miss: dict | None = None
@@ -2046,6 +2047,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         observation=body_observation,
                         origin_org_id=caller.org_id if own_credential else None,
                         scope=cache_scopes[0], response_headers=response.raw_headers)
+                    recording_shed = body_observation.dropped
             elif (served is None and own_key_archivable and 200 <= response.status < 300
                   and _identity_encoded(response)):
                 # An own-key answer: read whole when it fits the archive's cap (bounded, before
@@ -2241,11 +2243,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     # for a question that CAN be served: `record()` hands back a hash for every
                     # metered 2xx (the phase-0 statistics count actions and forbidden providers
                     # too), and a mark for an answer that can never be a hit is a wasted write on
-                    # the money path: an endpoint off the serving allowlist is never a hit.
+                    # the money path: an endpoint off the serving allowlist is never a hit. A
+                    # recording the recorder shed is marked anyway: the key's timestamps did not
+                    # move, and the mark is then retention's only sign the question was just paid
+                    # for, which keeps an older identical answer this call's result points at.
                     archive_use=((caller.org_id, archive_key_hash)
                                  if archive_key_hash and 200 <= response.status < 300
-                                 and archive.markable(catalog_store.load().by_id.get(mk.endpoint_id),
-                                                      mk.endpoint_id)
+                                 and (recording_shed or archive.markable(
+                                     catalog_store.load().by_id.get(mk.endpoint_id),
+                                     mk.endpoint_id))
                                  else None),
                     cached_hit=served_hit, cached_repeat=served_repeat,
                     cached_headers=served_headers,

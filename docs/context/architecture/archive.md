@@ -222,11 +222,13 @@ archive no longer names the team; `callrecord` still keeps the team's `params_ha
 
 On request (`erase-archive --include-sole-public`), erasure also takes the public keys only this
 team paid for (`teams.sole_public_archive_key_ids`: marked by it and by no other team). A question
-another team also paid for stays. Marks are the only record of who paid for a public answer, and
-only an endpoint on the serving allowlist is marked ("Pricing a hit"), so this phase reaches the
-public answers of served endpoints only, and judges "no other team" by the marks there are: a
-public answer on any other endpoint stays, as every public answer does by default, and a payment
-another team made while its endpoint was off the allowlist is not counted. These keys are found through the team's marks, so this phase
+another team also paid for stays. Marks are the only record of who paid for a public answer, so
+the phase acts on whether a mark exists, never on the endpoint: a public key the team has a mark
+on and no other team does goes, whether or not its endpoint serves today (a mark written while it
+served, or before marks followed the allowlist, still counts). Since a paid call is marked only
+where the archive serves ("Pricing a hit"), a public answer the team paid for without a mark is not
+found and stays, as every public answer does by default, and another team's payment that left no
+mark is not counted, so that answer can go with this team's. These keys are found through the team's marks, so this phase
 runs first, before the private phase deletes the marks. It reads every candidate before anything
 is deleted, a page of marks (`teams.archive_mark_hashes`, by `key_hash` from a cursor) per capped
 statement, so the read fits the cap however many questions the team paid for. An erasure of the
@@ -295,8 +297,13 @@ upsert against the pair's primary key (the key, not any lookup, arbitrates concu
 charge and marks roll back together. Only a question that can be a hit is marked: a storable
 endpoint on the serving allowlist (`archive.markable`). Most recordings are one-off questions on
 endpoints that never serve, and each mark is an insert into two large indexes inside the settle
-transaction. So an endpoint added to the allowlist starts with no marks: each team's first hit on
-a question it paid for before is billed at full price once, then repeats as usual. `lookup` reports
+transaction. One exception: a call whose recording the recorder shed (its queue full) is marked
+wherever it is, because its key's timestamps did not move and the mark is then row retention's
+only sign that the question was just paid for. The price reads whether the team has a mark, not
+how it got one: a mark written before marks followed the allowlist, or while the endpoint served,
+still makes the team's next hit a repeat. A team with no mark on a question pays full price on its
+first hit, so on an endpoint newly added to the allowlist a team's first hit on a question it paid
+for while the endpoint was off is billed at full price once, then repeats as usual. `lookup` reports
 `repeat_for_org`; the settle scales the raw amount (floor division) before the ledger applies the
 margin. `tool_called` carries `cache_price` (`full` | `repeat` | `free`). 100 restores "a hit
 bills like a live call"; 0 makes repeats free.
@@ -583,7 +590,9 @@ snapshots, marks and objects.
 
 A key may go when, at the cutoff (now minus `TREG_ARCHIVE_RETENTION_DAYS`, default 30), it was
 created and last fetched before it, nobody asked for it since (`last_requested_at` NULL or older),
-no team paid for it since (`ArchiveKeyOrg.last_call_at`), its recorded policy and its endpoint's
+no team paid for it since (`ArchiveKeyOrg.last_call_at`; a paid call leaves a mark where the
+archive serves and where its recording was shed, see "Pricing a hit"; elsewhere the recording
+itself moves `fetched_at`), its recorded policy and its endpoint's
 current policy are not `archive`, its request URL is not `treg://` (async terminal evidence,
 which Activity reads), and no unexpired trimmed `IdempotentCall` replays from it. A snapshot is
 referenced only from inside its key (`body_of` carriers and `result_snapshot_id` are chosen under
