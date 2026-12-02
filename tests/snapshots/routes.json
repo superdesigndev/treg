@@ -1225,6 +1225,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "social_search_redirect",
+    "path": "/social-search"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "social_search_page",
     "path": "/social"
   },
