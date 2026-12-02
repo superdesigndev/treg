@@ -1524,14 +1524,22 @@ def _people_input_names(input_schema: object) -> list[str]:
     return names
 
 
-def people_data_errors(ep: dict, decided: bool) -> list[str]:
-    if decided:
+PEOPLE_PLATFORMS = ("people", "linkedin")
+
+
+def _people_data_trigger(row: dict) -> str | None:
+    if names := _people_input_names(row.get("input")):
+        return f"takes {names[0]}"
+    if row.get("platform") in PEOPLE_PLATFORMS:
+        return f"platform {row['platform']}"
+    return None
+
+
+def people_data_errors(row: dict) -> list[str]:
+    """`row` is a loaded catalog row: `people_data_set` and `platform` are the store's resolved values."""
+    if row.get("people_data_set") or (trigger := _people_data_trigger(row)) is None:
         return []
-    for name in _people_input_names(ep.get("input"))[:1]:
-        return [f"{ep.get('id')}: takes {name}; set people_data: true or false on the row or its capability"]
-    if ep.get("platform") == "people":
-        return [f"{ep.get('id')}: platform people; set people_data: true or false on the row or its capability"]
-    return []
+    return [f"{row.get('id')}: {trigger}; set people_data: true or false on the row or its capability"]
 
 
 def routed_people_data_errors(cat) -> list[str]:
@@ -1542,8 +1550,7 @@ def routed_people_data_errors(cat) -> list[str]:
         if row["provider"] != ROUTED_PROVIDER or row["capability"] in cat.capability_people_data:
             continue
         kids = [e for e in cat.for_capability(row["capability"]) if e["provider"] != ROUTED_PROVIDER]
-        if any(_people_input_names(e.get("input")) or e["platform"] == "people" or e.get("people_data_set")
-               for e in kids):
+        if any(_people_data_trigger(e) or e.get("people_data_set") for e in kids):
             errors.append(f"{row['id']}: routed capability {row['capability']} has no capability_people_data decision")
     return errors
 
@@ -1576,6 +1583,9 @@ def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, 
                                 "agree on one (or promote it to capabilities.yaml)")
         if len(users.get(cap, ())) >= 2:
             warnings.append(f"{where}: used by {sorted(users[cap])}; promote it to capabilities.yaml")
+        if cap.split(".")[0] == "people" and any(
+                cap not in (data.get("proposed_people_data") or {}) for name, data in docs if name in by_file):
+            fail(errors, where, "set people_data on it in proposed_people_data")
     same: dict[tuple[str, str], set[str]] = {}
     described = [(cap, desc) for cap, desc in taxonomy.items()]
     described += [(cap, desc) for cap, by_file in proposals.items() if cap not in taxonomy
@@ -1810,12 +1820,11 @@ def main(argv: list[str]) -> int:
                 endpoint_index[endpoint_id] = {**schema.merge(ep, defaults.get(doc.provider)),
                                                "provider": doc.provider}
     check_proposed_capabilities(taxonomy, docs, errors, warnings)
-    people_decided = dict(tax.get("capability_people_data") or {})
-    for _, doc_raw in docs:
-        people_decided.update(doc_raw.get("proposed_people_data") or {})
-        for cap in doc_raw.get("proposed_capabilities") or {}:
-            if str(cap).split(".")[0] == "people" and cap not in (doc_raw.get("proposed_people_data") or {}):
-                fail(errors, f"proposed_capabilities {cap}", "set people_data on it in proposed_people_data")
+    try:
+        loaded = store.load(directory=CATALOG)
+    except (ValueError, schema.CatalogSchemaError) as exc:
+        loaded = None
+        errors.append(f"people_data checks skipped, the catalog does not load: {exc}")
     adapter_rows = ((schema.read_yaml(CATALOG / "adapters.yaml") or {}).get("adapters") or {}
                     if (CATALOG / "adapters.yaml").is_file() else {})
     files = [p for p in all_files if p in parsed]
@@ -1871,9 +1880,8 @@ def main(argv: list[str]) -> int:
                 fail(errors, name, str(exc))
                 continue
             uses.append(violations.Use(str(eid), str(service), ep))
-            for line in people_data_errors(
-                    ep, decided=ep.get("people_data") is not None or ep.get("capability") in people_decided):
-                errors.append(line)
+            if loaded is not None and str(eid) in loaded.by_id:
+                errors += people_data_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
             if not legacy:
@@ -2077,10 +2085,8 @@ def main(argv: list[str]) -> int:
         fail(errors, eid, "in UNDECLARED_RESERVE but not in the catalog")
     if not only:
         errors += violations.audit(uses, docs, hits)
-        try:
-            errors += routed_people_data_errors(store.load(directory=CATALOG))
-        except (ValueError, schema.CatalogSchemaError) as exc:
-            errors.append(f"routed people_data check skipped: {exc}")
+        if loaded is not None:
+            errors += routed_people_data_errors(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)
 

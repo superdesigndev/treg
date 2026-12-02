@@ -495,6 +495,7 @@ def _parse(directory: Path) -> Catalog:
     }
     capabilities = dict(taxonomy.get("capabilities") or {})
     capability_people_data = _people_data_map(taxonomy.get("capability_people_data"), "capability_people_data")
+    proposed_people_data: dict[str, bool] = {}
 
     endpoints: list[dict] = []
     by_id: dict[str, dict] = {}
@@ -529,6 +530,9 @@ def _parse(directory: Path) -> Catalog:
         for cap, decided in _people_data_map(doc.get("proposed_people_data"), "proposed_people_data").items():
             if cap not in (doc.get("proposed_capabilities") or {}):
                 raise ValueError(f"{path.name}: proposed_people_data names no proposed capability: {cap}")
+            if proposed_people_data.setdefault(cap, decided) != decided:
+                raise ValueError(f"{path.name}: proposed_people_data {cap}: {str(decided).lower()} disagrees with "
+                                 "another provider file's proposal")
             capability_people_data.setdefault(cap, decided)
         # Provider-wide facts live once at the top of the file, not on every endpoint; the detail
         # view reunites them with the endpoint. `<service>.extended.yaml` fills only what its core
@@ -609,7 +613,7 @@ def _parse(directory: Path) -> Catalog:
             if not ep["status"]:
                 endpoints.append(ep)
 
-    for ep in by_id.values():  # retired rows too: they stay addressable by id
+    for ep in by_id.values():
         _resolve_people_data(ep, capability_people_data)
     for ep in endpoints:  # a platform seen only in provider files still deserves a label
         platforms.setdefault(ep["platform"], {"label": ep["platform"], "category": "Other"})

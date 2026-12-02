@@ -109,8 +109,7 @@ providers doing that job.
 4. Set `people_data: true` on the row (or `proposed_people_data` next to a new capability) for any
    tool that takes or returns a person's email, phone, LinkedIn or profile. Set `false` explicitly
    when a tool looks like a people tool but is not (a company page, an ad account). The validator
-   fails a row on the `people` platform, or one with an email, phone, mobile, LinkedIn, first or
-   last or full name or profile URL input, that says neither.
+   names the rows that must decide; the rule is in `docs/context/architecture/catalog-schema.md`.
 
 ### 4. Registry entry and logo
 
