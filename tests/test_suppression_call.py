@@ -810,3 +810,21 @@ async def test_a_catalog_path_parameter_sent_in_the_query_is_checked_on_the_upst
     r, seen = await _send(clients, monkeypatch, "GET", f"/call/coresignal.people.enrich?identifier={SLUG}")
     assert r.status_code == 451, r.text
     assert seen == []
+
+
+async def test_an_own_tool_whose_url_carries_the_query_is_checked_on_it(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2/email-verifier?email=jane.doe%40acme.com")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", "/call/myhunter")
+    assert r.status_code == 451, r.text
+    assert seen == []
+    row = await _row(r)
+    assert "jane" not in row.path
+
+
+async def test_an_own_tool_url_query_naming_a_slug_field_is_checked(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myharvest", f"https://api.harvestapi.io/linkedin/profile?publicIdentifier={SLUG}")
+    await _block("linkedin", SLUG)
+    r, seen = await _send(clients, monkeypatch, "GET", "/call/myharvest")
+    assert r.status_code == 451, r.text
+    assert seen == []

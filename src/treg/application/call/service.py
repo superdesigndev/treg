@@ -9,7 +9,7 @@ import logging
 import time
 import uuid
 from types import SimpleNamespace
-from urllib.parse import quote, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 import httpx
 
@@ -1682,10 +1682,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if watched:
         try:
             suppression.check_body(caller_body, too_large=body_too_large, is_compressed=body_compressed)
-            query = request.query_params.multi_items()
-            # The caller's path and the upstream path it resolved to: a tool's base URL may hold part
-            # of the row's path, and the row's template matches the tail of what is sent.
-            scan_path = f"{request.raw_rest}/{urlsplit(upstream_url).path}" if upstream_url else request.raw_rest
+            # What is sent: the caller's query and path, and the resolved upstream URL's own query and
+            # path. A tool's base URL may hold part of the row's path or a query of its own, and the
+            # row's template matches the tail of the path that is sent.
+            sent = urlsplit(upstream_url or "")
+            query = [*request.query_params.multi_items(), *parse_qsl(sent.query, keep_blank_values=True)]
+            scan_path = f"{request.raw_rest}/{sent.path}" if upstream_url else request.raw_rest
             if suppression.scans_off_loop(query, scan_path, caller_body):
                 await db.commit()  # the scan runs in a thread: hold no connection meanwhile
             await suppression.check_request(watched_ep, query, scan_path,

@@ -61,7 +61,7 @@ succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_K
 
 ## What is read
 
-The query values, the path (the caller's and the resolved upstream path, so a tool whose base URL holds part of the row's path is still matched) and the body (JSON walked, a form decoded, otherwise text). Emails,
+What is sent: the query values and the path, the caller's and those of the resolved upstream URL (a tool's base URL may hold part of the row's path or a query of its own), and the body (JSON walked, a form decoded, otherwise text). Emails,
 phones and `linkedin.com/in/` URLs are found in any value. A bare value is read as a LinkedIn slug
 only on a checked row, and only under a LinkedIn identity field: a name with `linkedin` in it, a
 name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
@@ -110,7 +110,8 @@ other run.
   `_treg.verification.reason: not_allowed`.
 - Hashed identifiers (such as an email hash sent to an audience endpoint) are not matched.
 - A LinkedIn member URN (`urn:li:...`) is not read as a slug; only the public profile handle is.
-- Identifiers in request headers and in JSON keys (not values) are not read.
+- Identifiers in request headers and in JSON keys (not values) are not read. What treg adds itself is
+  not read either: the injected credential, the ceiling parameter and the provider's fixed headers.
 - Archive answers, saved results and async results are not checked.
 - An own-tool or full-URL replay is not checked again, and neither is a hub tool's replay.
 - An unknown host is not checked.
