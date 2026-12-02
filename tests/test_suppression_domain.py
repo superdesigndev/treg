@@ -354,3 +354,6 @@ def test_an_email_in_sql_quotes_is_read_without_the_quote():
     assert ("email", "jane.doe@acme.com") in identifiers(sql)
     assert ("email", "o'brien@acme.com") in identifiers("o'brien@acme.com")
     assert ("email", "o'brien@acme.com") in identifiers("x = 'o'brien@acme.com'")
+    like = "SELECT * FROM person WHERE emails.address LIKE '%jane.doe@acme.com%'"
+    assert ("email", "jane.doe@acme.com") in identifiers(like)
+    assert ("email", "%jane@acme.com") in identifiers("%jane@acme.com")

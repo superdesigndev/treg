@@ -135,8 +135,9 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
     out: set[tuple[str, str]] = set()
     if "@" in value:
         for m in _EMAIL.finditer(value):
-            # An apostrophe is valid in a local part (`o'brien@`) and is also a SQL string quote.
-            for found in {m.group(0), m.group(0).lstrip("'")}:
+            # `'` and `%` are valid in a local part (`o'brien@`) and are also an SQL string quote
+            # and a LIKE wildcard (`'%jane@...%'`).
+            for found in {m.group(0), m.group(0).lstrip("'%")}:
                 if n := normalize("email", found):
                     out.add(("email", n))
     out.update(("phone", n) for n in _phones(value))

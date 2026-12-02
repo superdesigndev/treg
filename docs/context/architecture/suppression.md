@@ -129,6 +129,8 @@ other run.
   verification child is refused, but the find's answer is still returned 200 with
   `_treg.verification.reason: not_allowed`.
 - Hashed identifiers (such as an email hash sent to an audience endpoint) are not matched.
+- An email in an SQL or LIKE string is read without its quotes and leading `%`, but a pattern
+  that changes the address itself (`jane.d%@acme.com`, `_ane.doe@acme.com`) is not matched.
 - A LinkedIn member URN (`urn:li:...`) is not read as a slug; only the public profile handle is.
 - Identifiers in request headers and in JSON keys (not values) are not read. What treg adds itself is
   not read either: the injected credential, the ceiling parameter and the provider's fixed headers.
