@@ -109,6 +109,7 @@ class Catalog:
     capabilities: dict[str, str] = field(default_factory=dict)   # id -> description
     # id -> a short title for people, where the description (written for agents too) runs long
     capability_titles: dict[str, str] = field(default_factory=dict)
+    capability_people_data: dict[str, bool] = field(default_factory=dict)
     endpoints: list[dict] = field(default_factory=list)          # normalized endpoint dicts
     # query word -> catalog words that mean the same thing (aliases.yaml) — search-time only
     aliases: dict[str, list[str]] = field(default_factory=dict)
@@ -493,6 +494,8 @@ def _parse(directory: Path) -> Catalog:
         for slug, v in (taxonomy.get("platforms") or {}).items()
     }
     capabilities = dict(taxonomy.get("capabilities") or {})
+    capability_people_data = _people_data_map(taxonomy.get("capability_people_data"), "capability_people_data")
+    proposed_people_data: dict[str, bool] = {}
 
     endpoints: list[dict] = []
     by_id: dict[str, dict] = {}
@@ -524,6 +527,13 @@ def _parse(directory: Path) -> Catalog:
         # already the join key of its endpoints — carry its description so the API can label it.
         for cap, desc in (doc.get("proposed_capabilities") or {}).items():
             capabilities.setdefault(cap, desc)
+        for cap, decided in _people_data_map(doc.get("proposed_people_data"), "proposed_people_data").items():
+            if cap not in (doc.get("proposed_capabilities") or {}):
+                raise ValueError(f"{path.name}: proposed_people_data names no proposed capability: {cap}")
+            if proposed_people_data.setdefault(cap, decided) != decided:
+                raise ValueError(f"{path.name}: proposed_people_data {cap}: {str(decided).lower()} disagrees with "
+                                 "another provider file's proposal")
+            capability_people_data.setdefault(cap, decided)
         # Provider-wide facts live once at the top of the file, not on every endpoint; the detail
         # view reunites them with the endpoint. `<service>.extended.yaml` fills only what its core
         # file left blank, so the curated file stays authoritative.
@@ -594,6 +604,7 @@ def _parse(directory: Path) -> Catalog:
                 ep["cost"] = {**ep["cost"], "table_default": quoted}
             if ep["id"] in by_id:
                 raise schema.CatalogSchemaError(f"{path.name}: duplicate endpoint id {ep['id']}")
+            ep["people_data"] = raw.get("people_data")
             by_id[ep["id"]] = ep
             # Marked endpoints stay addressable by id so a caller holding yesterday's id gets the
             # provider's retirement story and replacement. Browse/search/census all read
@@ -602,6 +613,8 @@ def _parse(directory: Path) -> Catalog:
             if not ep["status"]:
                 endpoints.append(ep)
 
+    for ep in by_id.values():
+        _resolve_people_data(ep, capability_people_data)
     for ep in endpoints:  # a platform seen only in provider files still deserves a label
         platforms.setdefault(ep["platform"], {"label": ep["platform"], "category": "Other"})
     # Routing: contracts + adapters, each adapter verified against its endpoint's fixtures, then one
@@ -640,9 +653,12 @@ def _parse(directory: Path) -> Catalog:
     capability_titles = dict(taxonomy.get("capability_titles") or {})
     if unknown := sorted(set(capability_titles) - set(capabilities)):
         raise ValueError(f"capability_titles name no capability: {', '.join(unknown)}")
+    if unknown := sorted(set(capability_people_data) - set(capabilities)):
+        raise ValueError(f"capability_people_data names no capability: {', '.join(unknown)}")
     cat = Catalog(fx=fx, credit_rates=credit_rates, unit_rates=unit_rates,
                   shared_plans=shared_plans, trial_pools=trial_pools, platforms=platforms,
-                  capabilities=capabilities, capability_titles=capability_titles, endpoints=endpoints, by_id=by_id,
+                  capabilities=capabilities, capability_titles=capability_titles,
+                  capability_people_data=capability_people_data, endpoints=endpoints, by_id=by_id,
                   provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, aliases=aliases,
                   contracts=contracts, adapters=adapters)
     from .routing.synthetic import routed_endpoint
@@ -651,9 +667,27 @@ def _parse(directory: Path) -> Catalog:
             continue
         row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view)
         if row is not None and row["id"] not in by_id:
+            row["people_data"] = None
+            _resolve_people_data(row, capability_people_data)
             by_id[row["id"]] = row
             endpoints.append(row)
     return cat
+
+
+def _people_data_map(value: object, where: str) -> dict[str, bool]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or any(not isinstance(v, bool) for v in value.values()):
+        raise ValueError(f"{where} maps a capability id to true or false")
+    return dict(value)
+
+
+def _resolve_people_data(ep: dict, by_capability: dict[str, bool]) -> None:
+    decided = ep["people_data"]
+    if decided is None:
+        decided = by_capability.get(ep["capability"])
+    ep["people_data_set"] = decided is not None
+    ep["people_data"] = decided is True
 
 
 def _load_routing(directory: Path, by_id: dict[str, dict]):

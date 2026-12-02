@@ -1018,3 +1018,12 @@ proposed_capabilities:
   linkedin.company.followers.job.results: "Fetch an async company-followers job's results"
   linkedin.company.followers.job.list: "List your async company-followers jobs"
   linkedin.company.followers.filters: "List the accepted values for a company-followers filter"
+proposed_people_data:
+  people.enrich.job.status: true
+  people.enrich.job.results: true
+  people.enrich.job.list: true
+  linkedin.company.followers: true
+  linkedin.company.followers.job.status: true
+  linkedin.company.followers.job.results: true
+  linkedin.company.followers.job.list: true
+  linkedin.company.followers.filters: false

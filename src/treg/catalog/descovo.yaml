@@ -14,6 +14,9 @@ proposed_capabilities:
   people.search.natural_language: "Search people or companies from a natural-language sentence"
   companies.search.natural_language: "Search companies from a plain-English description"
   people.identity.from_email: Resolve an email address to social profiles
+proposed_people_data:
+  people.search.natural_language: true
+  people.identity.from_email: true
 
 defaults:
   provenance: {source: observed, source_url: 'https://descovo.com/pricing', checked: '2026-11-23', confidence: verified}

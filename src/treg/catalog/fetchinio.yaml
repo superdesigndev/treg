@@ -9,6 +9,8 @@ limits: >-
 pricing_url: https://fetchin.io/pricing/credits
 proposed_capabilities:
   linkedin.post.engagement: List a post's comments and reactions together
+proposed_people_data:
+  linkedin.post.engagement: true
 
 # Fetchin bills one credit for a successful page and also for a 404; every other failure is free.
 # treg reserves the documented call price but releases rejected responses without provider-reported

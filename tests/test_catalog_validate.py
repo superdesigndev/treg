@@ -1106,8 +1106,8 @@ def test_proposed_capability_already_in_the_taxonomy_is_an_error():
 
 def test_one_proposed_id_with_two_descriptions_is_an_error_but_punctuation_is_not():
     errors, _ = _proposal_findings({}, [
-        _provider("tomba", {"people.phone.verify": "Validate & format a phone number"}),
-        _provider("trestleiq", {"people.phone.verify": "Validate and format a phone number"}),
+        _provider("tomba", {"phones.verify": "Validate & format a phone number"}),
+        _provider("trestleiq", {"phones.verify": "Validate and format a phone number"}),
     ])
     assert len(errors) == 1 and "different descriptions" in errors[0]
 

@@ -198,6 +198,7 @@ endpoints:
     docs_url: https://docs.diffbot.com/docs/tutorial-quickstart-with-knowledge-graph-search
 
   - id: diffbot.companies.bulk_enrich
+    people_data: true
     domain: companies
     capability: companies.enrich
     platform: companies

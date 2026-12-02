@@ -715,6 +715,7 @@ endpoints:
   example_response: examples/anyapi.facebook.marketplace_location_search.json
   observed_time: 1.05
 - id: anyapi.facebook.page_contact
+  people_data: false
   platform: facebook
   domain: page
   method: POST
@@ -1510,6 +1511,7 @@ endpoints:
   observed_time: 23.91
 - id: anyapi.maps.contacts
   platform: google
+  people_data: false
   domain: contacts
   method: POST
   path: /v1/run/maps.contacts
@@ -2039,6 +2041,7 @@ endpoints:
   example_response: examples/anyapi.instagram.profile.json
   observed_time: 2.52
 - id: anyapi.instagram.profile_contact
+  people_data: false
   platform: instagram
   domain: profile
   method: POST
@@ -2474,6 +2477,7 @@ endpoints:
   example_response: examples/anyapi.instagram.user_reposts.json
   observed_time: 5.4
 - id: anyapi.linkedin.ad
+  people_data: false
   platform: linkedin
   domain: ad
   method: POST
@@ -2508,6 +2512,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.ad.json
   observed_time: 2.86
 - id: anyapi.linkedin.ads
+  people_data: false
   platform: linkedin
   domain: ads
   method: POST
@@ -2550,6 +2555,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.ads.json
   observed_time: 9.19
 - id: anyapi.linkedin.ads_search
+  people_data: false
   platform: linkedin
   domain: ads
   method: POST
@@ -2608,6 +2614,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.ads_search.json
   observed_time: 6.47
 - id: anyapi.linkedin.article
+  people_data: false
   platform: linkedin
   domain: article
   method: POST
@@ -2642,6 +2649,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.article.json
   observed_time: 11.16
 - id: anyapi.linkedin.company
+  people_data: false
   platform: linkedin
   domain: company
   method: POST
@@ -2676,6 +2684,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.company.json
   observed_time: 3.38
 - id: anyapi.linkedin.company_posts
+  people_data: false
   platform: linkedin
   domain: company
   method: POST
@@ -2740,6 +2749,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.company_posts.json
   observed_time: 3.3
 - id: anyapi.linkedin.company_posts_thin
+  people_data: false
   platform: linkedin
   domain: company
   method: POST
@@ -2779,6 +2789,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.company_posts_thin.json
   observed_time: 3.6
 - id: anyapi.linkedin.company_thin
+  people_data: false
   platform: linkedin
   domain: company
   method: POST
@@ -2813,6 +2824,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.company_thin.json
   observed_time: 3.81
 - id: anyapi.linkedin.post
+  people_data: false
   platform: linkedin
   domain: post
   method: POST
@@ -2847,6 +2859,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.post.json
   observed_time: 3.32
 - id: anyapi.linkedin.post_comments
+  people_data: true
   platform: linkedin
   domain: post
   method: POST
@@ -2902,6 +2915,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.post_comments.json
   observed_time: 3.64
 - id: anyapi.linkedin.post_reactions
+  people_data: true
   platform: linkedin
   domain: post
   method: POST
@@ -2944,6 +2958,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.post_reactions.json
   observed_time: 3.42
 - id: anyapi.linkedin.post_transcript
+  people_data: false
   platform: linkedin
   domain: post
   method: POST
@@ -2978,6 +2993,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.post_transcript.json
   observed_time: 1.63
 - id: anyapi.linkedin.profile_posts_full
+  people_data: true
   platform: linkedin
   domain: profile
   method: POST
@@ -3062,6 +3078,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.profile_posts_full.json
   observed_time: 4.61
 - id: anyapi.linkedin.profile_posts_thin
+  people_data: true
   platform: linkedin
   domain: profile
   method: POST
@@ -3109,6 +3126,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.profile_posts_thin.json
   observed_time: 6.54
 - id: anyapi.linkedin.search_companies
+  people_data: false
   platform: linkedin
   domain: search
   method: POST
@@ -3156,6 +3174,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.search_companies.json
   observed_time: 1.7
 - id: anyapi.linkedin.search_profiles
+  people_data: true
   platform: linkedin
   domain: search
   method: POST
@@ -3327,6 +3346,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.search_profiles.json
   observed_time: 18.67
 - id: anyapi.linkedin.search_profiles_email
+  people_data: true
   platform: linkedin
   domain: search
   method: POST
@@ -3498,6 +3518,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.search_profiles_email.json
   observed_time: 14.63
 - id: anyapi.linkedin.search_profiles_thin
+  people_data: true
   platform: linkedin
   domain: search
   method: POST
@@ -4465,6 +4486,7 @@ endpoints:
   example_response: examples/anyapi.tiktok.photos.json
   observed_time: 0.98
 - id: anyapi.tiktok.profile_contact
+  people_data: false
   platform: tiktok
   domain: profile
   method: POST
@@ -6105,6 +6127,7 @@ endpoints:
   example_response: examples/anyapi.youtube.channel_community_posts.json
   observed_time: 1.14
 - id: anyapi.youtube.channel_contact
+  people_data: false
   platform: youtube
   domain: channel
   method: POST

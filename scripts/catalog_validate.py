@@ -83,7 +83,7 @@ from treg.application.call.resolve import _ENTITY_UNITS  # noqa: E402
 from treg.domain.asynctasks import json_path  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
-from treg.domain.catalog import params, schema  # noqa: E402
+from treg.domain.catalog import params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
 from treg.domain.catalog.schema.paths import leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import _legacy_location  # noqa: E402
@@ -1507,6 +1507,54 @@ def _description_key(description: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", str(description or "").lower()).split())
 
 
+PEOPLE_INPUT_WORDS = ("email", "phone", "mobile", "linkedin", "firstname", "lastname", "fullname", "profileurl")
+
+
+def _people_input_names(input_schema: object) -> list[str]:
+    if not isinstance(input_schema, dict):
+        return []
+    names: list[str] = []
+    for location in ("queryParams", "pathParams", "body"):
+        specs = input_schema.get(location)
+        if location == "body" and isinstance(specs, dict) and isinstance(specs.get("properties"), dict):
+            specs = specs["properties"]
+        for name in specs if isinstance(specs, dict) else ():
+            if any(w in str(name).lower().replace("-", "").replace("_", "") for w in PEOPLE_INPUT_WORDS):
+                names.append(str(name))
+    return names
+
+
+PEOPLE_PLATFORMS = ("people", "linkedin")
+
+
+def _people_data_trigger(row: dict) -> str | None:
+    if names := _people_input_names(row.get("input")):
+        return f"takes {names[0]}"
+    if row.get("platform") in PEOPLE_PLATFORMS:
+        return f"platform {row['platform']}"
+    return None
+
+
+def people_data_errors(row: dict) -> list[str]:
+    """`row` is a loaded catalog row: `people_data_set` and `platform` are the store's resolved values."""
+    if row.get("people_data_set") or (trigger := _people_data_trigger(row)) is None:
+        return []
+    return [f"{row.get('id')}: {trigger}; set people_data: true or false on the row or its capability"]
+
+
+def routed_people_data_errors(cat) -> list[str]:
+    from treg.domain.catalog.routing.synthetic import ROUTED_PROVIDER
+
+    errors = []
+    for row in cat.endpoints:
+        if row["provider"] != ROUTED_PROVIDER or row["capability"] in cat.capability_people_data:
+            continue
+        kids = [e for e in cat.for_capability(row["capability"]) if e["provider"] != ROUTED_PROVIDER]
+        if any(_people_data_trigger(e) or e.get("people_data_set") for e in kids):
+            errors.append(f"{row['id']}: routed capability {row['capability']} has no capability_people_data decision")
+    return errors
+
+
 def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, dict]],
                                 errors: list[str], warnings: list[str]) -> None:
     """Keep `proposed_capabilities` a staging area, not a second taxonomy.
@@ -1535,6 +1583,9 @@ def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, 
                                 "agree on one (or promote it to capabilities.yaml)")
         if len(users.get(cap, ())) >= 2:
             warnings.append(f"{where}: used by {sorted(users[cap])}; promote it to capabilities.yaml")
+        if cap.split(".")[0] == "people" and any(
+                cap not in (data.get("proposed_people_data") or {}) for name, data in docs if name in by_file):
+            fail(errors, where, "set people_data on it in proposed_people_data")
     same: dict[tuple[str, str], set[str]] = {}
     described = [(cap, desc) for cap, desc in taxonomy.items()]
     described += [(cap, desc) for cap, by_file in proposals.items() if cap not in taxonomy
@@ -1769,6 +1820,11 @@ def main(argv: list[str]) -> int:
                 endpoint_index[endpoint_id] = {**schema.merge(ep, defaults.get(doc.provider)),
                                                "provider": doc.provider}
     check_proposed_capabilities(taxonomy, docs, errors, warnings)
+    try:
+        loaded = store.load(directory=CATALOG)
+    except (ValueError, schema.CatalogSchemaError) as exc:
+        loaded = None
+        errors.append(f"people_data checks skipped, the catalog does not load: {exc}")
     adapter_rows = ((schema.read_yaml(CATALOG / "adapters.yaml") or {}).get("adapters") or {}
                     if (CATALOG / "adapters.yaml").is_file() else {})
     files = [p for p in all_files if p in parsed]
@@ -1824,6 +1880,8 @@ def main(argv: list[str]) -> int:
                 fail(errors, name, str(exc))
                 continue
             uses.append(violations.Use(str(eid), str(service), ep))
+            if loaded is not None and str(eid) in loaded.by_id:
+                errors += people_data_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
             if not legacy:
@@ -2027,6 +2085,8 @@ def main(argv: list[str]) -> int:
         fail(errors, eid, "in UNDECLARED_RESERVE but not in the catalog")
     if not only:
         errors += violations.audit(uses, docs, hits)
+        if loaded is not None:
+            errors += routed_people_data_errors(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)
 

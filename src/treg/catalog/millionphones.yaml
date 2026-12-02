@@ -12,6 +12,8 @@ pricing_url: https://millionphones.com/pricing
 
 proposed_capabilities:
   people.contact.verify: Verify that supplied contact details are consistent and reachable
+proposed_people_data:
+  people.contact.verify: true
 
 defaults:
   provenance: {source: observed, source_url: 'https://millionphones.com/docs', checked: '2026-11-23', confidence: verified}

@@ -15992,6 +15992,7 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/on_page/lighthouse/audits/
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.x.on-page-lighthouse-live-json
+  people_data: false
   verified: '2026-11-16'
   example_response: examples/dataforseo.x.on-page-lighthouse-live-json.json
   added: '2026-07-28'

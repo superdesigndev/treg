@@ -16,6 +16,9 @@ proposed_capabilities:
   companies.search.locations: "Resolve location identifiers for job and company filters"
   companies.search.job_countries: "Count jobs and hiring companies by job country"
   companies.search.company_countries: "Count companies by company country"
+proposed_people_data:
+  companies.buying_intents: false
+  companies.technologies: false
 
 endpoints:
   - id: theirstack.jobs.search
