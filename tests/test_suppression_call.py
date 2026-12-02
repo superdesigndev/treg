@@ -110,6 +110,22 @@ async def test_large_request_is_scanned_off_the_loop(clients, suppression_on, mo
     assert exc.value.status_code == 451 and seen
 
 
+async def test_a_large_request_is_digested_off_the_loop_too(clients, suppression_on, monkeypatch):
+    import threading
+    await _block("email", EMAIL)
+    loop_thread, threads = threading.current_thread(), []
+    real = call_suppression.rules.digest
+
+    def spy(*a):
+        threads.append(threading.current_thread())
+        return real(*a)
+
+    monkeypatch.setattr(call_suppression.rules, "digest", spy)
+    big = b'{"pad": "' + b"x" * (call_suppression.INLINE_SCAN_MAX + 10) + b'", "e": "a@b.co"}'
+    await call_suppression.check_request(PEOPLE, [], "", big, "application/json")
+    assert threads and loop_thread not in threads
+
+
 async def test_seen_elsewhere_reads_query_and_path_only(clients, suppression_on):
     assert call_suppression.seen_elsewhere([("email", EMAIL)], "") is False  # not loaded
     await _block("email", EMAIL)

@@ -197,7 +197,7 @@ def slug_fields(endpoint: dict) -> frozenset[str]:
 async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str, body: bytes,
                         content_type: str) -> None:
     """Refuse a call whose request names an opted-out person. Fails closed when the list cannot be
-    trusted. A request over `INLINE_SCAN_MAX` is scanned in a thread."""
+    trusted. A request over `INLINE_SCAN_MAX` is scanned and its identifiers digested in a thread."""
     loaded, digests = _list.current()
     k = key()
     if k is None or not loaded or _too_old():
@@ -206,12 +206,12 @@ async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str,
     if not digests:
         return
     fields, template = slug_fields(endpoint), str(endpoint.get("path") or "")
-    if scans_off_loop(query, path, body):
-        found = await asyncio.to_thread(rules.request_identifiers, query, path, body, content_type,
-                                        fields, template)
-    else:
+
+    def names_someone() -> bool:
         found = rules.request_identifiers(query, path, body, content_type, fields, template)
-    if any((kind, rules.digest(k, kind, norm)) in digests for kind, norm in found):
+        return any((kind, rules.digest(k, kind, norm)) in digests for kind, norm in found)
+
+    if await asyncio.to_thread(names_someone) if scans_off_loop(query, path, body) else names_someone():
         raise CallFailure("opted_out", status_code=451, detail=OPTED_OUT)
 
 

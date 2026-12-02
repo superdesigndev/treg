@@ -115,7 +115,7 @@ The distinct values of the query and path, or of the body, are read together in 
 by a separator that ends every pattern; values read as bare LinkedIn slugs in a second pass), so a
 body of many short values costs one scan, not one per value; each distinct
 identifier found is digested once. Only an exact digest match refuses. A whole-number JSON float is read as an integer. A request larger than
-`INLINE_SCAN_MAX` (64 KiB) is scanned in a thread, and the call commits its session first so it
+`INLINE_SCAN_MAX` (64 KiB) is scanned, and its identifiers digested, in a thread, and the call commits its session first so it
 holds no database connection while the scan runs.
 
 A body over `suppression_request_max_bytes` (8 MiB by default) is refused 413
