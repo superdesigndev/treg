@@ -2176,6 +2176,8 @@ async def test_svg_stays_text_even_for_codex(clients, monkeypatch, tool):
     ("", 1536 * 1024, False),
     ("claude-code/2.1.0", 100 * 1024, False),
     ("claude-code/2.1.0", 1536 * 1024, False),
+    ("openai-mcp/1.0.0", 80 * 1024, False),
+    ("openai-mcp/1.0.0", 120 * 1024, True),
     ("openai-mcp/1.0.0", 250 * 1024, True),
     ("Claude-User/1.0", 250 * 1024, True),
 ])
@@ -2203,9 +2205,10 @@ async def test_paid_call_text_uses_the_transport_profile(clients, monkeypatch, p
     result = r.json()["result"]
     text = result["content"][0]["text"]
     out = result["structuredContent"]
+    budget = mcp_output.budget_for({"User-Agent": ua})
     jsonschema.validate(out, schema)
     assert json.loads(text) == out
-    assert len(text.encode()) <= mcp_output.budget_for({"User-Agent": ua}).envelope_bytes
+    assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= budget.envelope_bytes
     assert out["endpoint_id"] == EP and out["call_id"] and out["cost_usd"] == EP_MICRO / 1_000_000
     if omitted:
         receipt = out["body"]
@@ -2337,7 +2340,8 @@ async def test_mcp_history_budgets_the_projected_rows_newest_first(clients, monk
     text = result["content"][0]["text"]
     out = result["structuredContent"]
     jsonschema.validate(out, schema)
-    assert json.loads(text) == out and len(text.encode()) <= mcp_output.CHAT_ENVELOPE_BYTES
+    assert json.loads(text) == out
+    assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= mcp_output.CHAT_ENVELOPE_BYTES
     if wide_projection:
         assert 0 < len(out["calls"]) < 50 and "pass a smaller limit" in out["detail"]
     else:
@@ -2350,13 +2354,22 @@ def test_envelope_fallbacks_keep_receipt_and_small_task():
 
     receipt = {"status": 200, "call_id": "call-1", "endpoint_id": "test.run", "cost_usd": 0.01,
                "reserved_usd": 0.02, "task": {"kind": "async"}, "replayed": False,
-               "served_via": "overflow:test", "upstream_failed": "reported", "retry_after": "5"}
+               "served_via": "overflow:test", "upstream_failed": "reported",
+               "result_state": "empty", "retry_after": "5"}
     raw_body = {"data": "x" * mcp_output.CHAT_ENVELOPE_BYTES}
     out = receipt | {"body": raw_body}
     budget = mcp_output.CHAT_SANDBOX_BUDGET
     trimmed = mcp._team_result(out, budget=budget).structured_content
     assert trimmed["body"]["omitted"] and trimmed["body"]["head"].startswith('{"data":"')
     assert {k: trimmed[k] for k in receipt} == receipt and out["body"] == raw_body
+
+    # A body that fits text_bytes alone can still exceed envelope_bytes once both JSON channels
+    # and quote escaping are counted; _team_result must keep the combined wire result in budget.
+    escaped_body = {"quotes": '"' * (40 * 1024)}
+    assert len(mcp._team_json(escaped_body)) <= budget.text_bytes
+    escaped_result = mcp._team_result(receipt | {"body": escaped_body}, budget=budget)
+    assert escaped_result.structured_content["body"]["omitted"] is True
+    assert len(escaped_result.model_dump_json(by_alias=True, exclude_none=True).encode("utf-8")) <= budget.envelope_bytes
 
     large = out | {"detail": "d" * mcp_output.CHAT_ENVELOPE_BYTES}
     fallback = mcp._team_result(large, budget=budget).structured_content

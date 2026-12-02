@@ -1213,7 +1213,7 @@ async def test_hosted_mcp_recovers_an_omitted_live_answer_within_budget(clients,
             result = reply.json()["result"]
             [block] = result["content"]
             encoded = block["text"]
-            assert len(encoded.encode()) <= CHAT_ENVELOPE_BYTES
+            assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= CHAT_ENVELOPE_BYTES
             out = json.loads(encoded)
             assert out == result["structuredContent"]
             assert list(out)[:2] == ["team", "page"]
@@ -1273,8 +1273,9 @@ async def test_hosted_mcp_first_page_truncates_large_saved_request_within_budget
             reply = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
                 "call_id": call_id, "offset": offset,
             }}, token)
-            encoded = reply.json()["result"]["content"][0]["text"]
-            assert len(encoded.encode()) <= CHAT_ENVELOPE_BYTES
+            result = reply.json()["result"]
+            encoded = result["content"][0]["text"]
+            assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= CHAT_ENVELOPE_BYTES
             out = json.loads(encoded)
             if offset == 0:
                 req = out["result"]["request"]

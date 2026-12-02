@@ -25,7 +25,7 @@ def test_hosted_connectors_use_the_chat_sandbox_budget(headers, name):
     budget = mcp_output.budget_for(headers, name)
     assert budget is mcp_output.CHAT_SANDBOX_BUDGET
     assert (budget.text_bytes, budget.envelope_bytes, budget.media_bytes, budget.capture_bytes) == (
-        192 * 1024, 224 * 1024, 720 * 1024, 384 * 1024)
+        96 * 1024, 224 * 1024, 720 * 1024, 192 * 1024)
     assert budget.compact_media_content
 
 
@@ -37,7 +37,7 @@ def test_other_clients_use_the_standard_budget(ua):
     budget = mcp_output.budget_for(httpx.Headers({"User-Agent": ua}))
     assert budget is mcp_output.STANDARD_BUDGET
     assert (budget.text_bytes, budget.envelope_bytes, budget.media_bytes, budget.capture_bytes) == (
-        2 * 1024 * 1024, 2304 * 1024, 3_932_160, 2 * 1024 * 1024)
+        2 * 1024 * 1024, 4608 * 1024, 3_932_160, 2 * 1024 * 1024)
     assert budget.media_bytes * 4 // 3 == 5 * 1024 * 1024
     assert not budget.compact_media_content
 
@@ -84,12 +84,18 @@ async def test_in_process_reader_bounds_decoded_text_before_httpx_collects_it(
 
 
 @pytest.mark.parametrize("raw", [
-    gzip.compress(b"one") + gzip.compress(b"two"),
-    gzip.compress(b"one")[:-1],
-])
+    gzip.compress(b"one", mtime=0) + gzip.compress(b"two", mtime=0),
+    gzip.compress(b"one", mtime=0)[:-1],
+], ids=["concatenated", "truncated"])
 async def test_incomplete_or_concatenated_compressed_text_is_omitted(raw):
+    from treg.mcp import _team_body
+
     result = await _request(Response(raw, media_type="text/plain", headers={"Content-Encoding": "gzip"}))
-    assert result.json()["omitted"]
+    assert result.headers[mcp_output.OMITTED_REASON_HEADER] == "decode_failed"
+    for receipt in (result.json(), _team_body(result)):
+        assert receipt["omitted"]
+        assert "The gzip response could not be decoded inline" in receipt["note"]
+        assert "exceeds the MCP budget" not in receipt["note"]
 
 
 @pytest.mark.parametrize(("method", "status", "content_type", "encoding"), [
@@ -217,7 +223,9 @@ async def test_bounded_call_restricts_accept_encoding_and_reports_unsupported_en
 @pytest.mark.parametrize(("kwargs", "expected"), [
     ({"status": 400}, "error body"),
     ({"status": 400, "encoding": "br"}, "unsupported content-encoding 'br'"),
+    ({"status": 400, "encoding": "gzip", "decode_failed": True}, "The gzip error body could not be decoded inline"),
     ({"encoding": "br", "may_be_archived": True}, "unsupported content-encoding 'br'"),
+    ({"encoding": "gzip", "decode_failed": True, "may_be_archived": True}, "The gzip response could not be decoded inline"),
     ({"textual": False, "has_location": True}, "Use content_location"),
     ({"textual": False}, "download it"),
     ({"spooled": True}, "fields parameter"),
@@ -261,12 +269,16 @@ async def test_nonfinite_json_number_can_still_be_shown_as_text():
 
 
 async def test_hosted_capture_allows_pretty_json_to_fit_after_compaction():
-    from treg.mcp import _team_body
+    from treg.mcp import _team_body, _team_result
     from treg.jsontext import dumps_bytes
 
     budget = mcp_output.CHAT_SANDBOX_BUDGET
-    body = {"data": ["x" * 32] * 5000}
+    body = {"data": ["x" * 32] * 2500}
     raw = dumps_bytes(body, indent=18)
     assert budget.text_bytes < len(raw) < budget.capture_bytes
     response = await _request(Response(raw, media_type="application/json"), budget=budget)
-    assert _team_body(response, budget=budget) == body
+    shown = _team_body(response, budget=budget)
+    assert shown == body
+    packed = _team_result({"status": 200, "body": shown}, budget=budget)
+    assert packed.structured_content["body"] == body
+    assert len(packed.model_dump_json(by_alias=True, exclude_none=True).encode("utf-8")) <= budget.envelope_bytes

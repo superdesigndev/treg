@@ -325,11 +325,12 @@ call in `detail.call_id`. Over MCP it is the `idempotency_key` argument and a re
 ### MCP output limits on `/mcp/`
 
 On the team MCP surface, `call` and `call_media` cap text or compact JSON at 2 MiB in a
-2.25 MiB JSON envelope. ChatGPT and Claude.ai hosted connectors use 192 KiB of text and a
-224 KiB envelope to fit their tool result limits. The envelope includes the call id and
+4.5 MiB combined JSON result (counting both the JSON-escaped text block and
+`structuredContent`). ChatGPT and Claude.ai hosted connectors use 96 KiB of text and a
+224 KiB combined JSON result to fit their tool result limits. The envelope includes the call id and
 charge, and text-only results carry the same compact JSON in their text block and
 `structuredContent`. The capture limits apply before compaction: 2 MiB for standard clients
-and 384 KiB for hosted chat.
+and 192 KiB for hosted chat.
 
 Oversized text returns a receipt with a bounded UTF-8 head and tail when available. It suggests
 `call_result` when the catalog policy, response size and runtime mode permit retention. The actual

@@ -21,17 +21,19 @@ class OutputBudget:
     compact_media_content: bool = False
 
 
-# The archive and task poll bounds anchor the text limit. Allow room for the receipt while
-# keeping both JSON channels within the MCP frame budget and limiting synchronous gzip work.
+# The archive and task poll bounds anchor the text limit. Envelope limits cap the combined
+# CallToolResult JSON across structuredContent and the JSON-escaped text block.
 MAX_TEXT_BYTES = 2 * 1024 * 1024
-STANDARD_ENVELOPE_BYTES = MAX_TEXT_BYTES + 256 * 1024
+STANDARD_ENVELOPE_BYTES = MAX_TEXT_BYTES * 2 + 512 * 1024
 MAX_MEDIA_BYTES = 3_932_160  # exactly 5 MiB in base64 for vision API inputs
 # Hosted chat connectors cap the combined tool result, including both JSON channels.
-CHAT_TEXT_BYTES = 192 * 1024
+CHAT_TEXT_BYTES = 96 * 1024
 CHAT_ENVELOPE_BYTES = 224 * 1024
 CHAT_MEDIA_BYTES = 720 * 1024  # 960 KiB in base64, with room for metadata below 1 MiB
+RESULT_ENVELOPE_OVERHEAD = 128
 PREVIEW_BYTES = 1024
 OMITTED_HEADER = "x-treg-mcp-omitted"
+OMITTED_REASON_HEADER = "x-treg-mcp-omitted-reason"
 NATIVE_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/gif", "image/webp"})
 SUPPORTED_ENCODINGS = frozenset({"", "identity", "gzip", "x-gzip", "deflate"})
 
@@ -58,6 +60,14 @@ def budget_for(headers: Any, client_name: str = "") -> OutputBudget:
     return CHAT_SANDBOX_BUDGET if is_chat_sandbox(headers, client_name) else STANDARD_BUDGET
 
 
+def json_result_bytes(encoded: bytes, *, include_text: bool = True) -> int:
+    """Wire JSON byte size of a CallToolResult across its structured and text channels."""
+    if not include_text:
+        return len(encoded) + RESULT_ENVELOPE_OVERHEAD
+    escaped = jsontext.dumps_bytes(encoded.decode("utf-8"))
+    return len(encoded) + len(escaped) + RESULT_ENVELOPE_OVERHEAD
+
+
 def _textual(mime: str) -> bool:
     return (not mime or mime.startswith("text/") or mime.endswith(("+json", "+xml"))
             or mime in ("application/json", "application/xml", "application/javascript",
@@ -74,15 +84,21 @@ def is_native_media(mime: str) -> bool:
 
 def omitted_note(*, status: int, path: str, textual: bool, has_location: bool,
                  may_be_archived: bool | None = None, spooled: bool = False,
-                 encoding: str = "identity") -> str:
+                 encoding: str = "identity", decode_failed: bool = False) -> str:
     unsupported = encoding not in SUPPORTED_ENCODINGS
     if status >= 400:
         if unsupported:
             return f"The error body used unsupported content-encoding {encoding!r} and is not archived."
+        if decode_failed:
+            return f"The {encoding} error body could not be decoded inline and is not archived."
         return "The error body exceeds the MCP budget and is not archived."
     fetch = "Use content_location to fetch it."
-    reason = (f"The response used unsupported content-encoding {encoding!r} and could not be decoded inline"
-              if unsupported else None)
+    reason = (
+        f"The response used unsupported content-encoding {encoding!r} and could not be decoded inline"
+        if unsupported else
+        f"The {encoding} response could not be decoded inline"
+        if decode_failed else None
+    )
     if not textual:
         lead = reason or "The binary response exceeds the MCP budget"
         return (f"{lead} and is not archived. "
@@ -126,6 +142,7 @@ def omitted_body(
     encoding: str = "identity", location: str = "",
     head: bytes | bytearray = b"", tail: bytes | bytearray = b"",
     may_be_archived: bool | None = None, spooled: bool = False,
+    decode_failed: bool = False,
 ) -> dict:
     receipt = {"omitted": True, "content_type": mime or None, "size_bytes": size}
     if 200 <= status < 300 and 0 < len(location) <= 2048:
@@ -146,13 +163,15 @@ def omitted_body(
     receipt["note"] = omitted_note(
         status=status, path=path, textual=textual, has_location="content_location" in receipt,
         may_be_archived=may_be_archived, spooled=spooled, encoding=encoding,
+        decode_failed=decode_failed,
     )
     return receipt
 
 
-def _decompress(raw: bytes, encoding: str, limit: int) -> bytes | None:
+def _decompress(raw: bytes, encoding: str, limit: int) -> tuple[bytes | None, bool]:
+    """Return `(decoded, decode_failed)`; `(None, False)` means over limit or unsupported."""
     if encoding not in ("gzip", "x-gzip", "deflate"):
-        return None
+        return None, False
     modes = (32 + zlib.MAX_WBITS,)
     if encoding == "deflate":
         modes += (-zlib.MAX_WBITS,)
@@ -162,10 +181,12 @@ def _decompress(raw: bytes, encoding: str, limit: int) -> bytes | None:
             body = decoder.decompress(raw, limit + 1)
         except zlib.error:
             continue
-        if len(body) <= limit and decoder.eof and not decoder.unconsumed_tail and not decoder.unused_data:
-            return body
-        return None
-    return None
+        if len(body) > limit or decoder.unconsumed_tail:
+            return None, False
+        if decoder.eof and not decoder.unused_data:
+            return body, False
+        return None, True
+    return None, True
 
 
 class BoundedCallResponse:
@@ -193,6 +214,7 @@ class BoundedCallResponse:
         textual = True
         native = False
         omitted_header = OMITTED_HEADER.encode("latin-1")
+        omitted_reason_header = OMITTED_REASON_HEADER.encode("latin-1")
         tail_bytes = PREVIEW_BYTES + 3
 
         async def collect(message: Message) -> None:
@@ -200,7 +222,10 @@ class BoundedCallResponse:
             if message["type"] == "http.response.start":
                 start = message.copy()
                 # Only this middleware can label a response as an internal omission receipt.
-                start["headers"] = [(k, v) for k, v in message["headers"] if k.lower() != omitted_header]
+                start["headers"] = [
+                    (k, v) for k, v in message["headers"]
+                    if k.lower() not in (omitted_header, omitted_reason_header)
+                ]
                 headers = Headers(raw=start["headers"])
                 mime = content_mime(headers.get("content-type", ""))
                 encoding = headers.get("content-encoding", "identity").strip().lower()
@@ -239,8 +264,9 @@ class BoundedCallResponse:
             status = start["status"]
             body = bytes(prefix)
             complete = size <= limit
+            decode_failed = False
             if complete and encoding not in ("", "identity"):
-                decoded = _decompress(body, encoding, limit)
+                decoded, decode_failed = _decompress(body, encoding, limit)
                 complete = decoded is not None
                 if decoded is not None:
                     body = decoded
@@ -253,10 +279,12 @@ class BoundedCallResponse:
                 body = jsontext.dumps_bytes(omitted_body(
                     size=size, mime=mime, status=status, path=path, textual=textual,
                     encoding=encoding, location=headers.get("content-location", ""),
-                    head=prefix, tail=tail,
+                    head=prefix, tail=tail, decode_failed=decode_failed,
                 ), separators=(",", ":"))
                 content_type = b"application/json"
                 start["headers"].append((omitted_header, b"1"))
+                if decode_failed:
+                    start["headers"].append((omitted_reason_header, b"decode_failed"))
             else:
                 content_type = headers.get("content-type", "").encode("latin-1")
             start["headers"] = [(k, v) for k, v in start["headers"] if k.lower() not in

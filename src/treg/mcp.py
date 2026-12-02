@@ -2273,6 +2273,7 @@ def _team_body(response: httpx.Response, *, ep: dict | None = None,
             may_be_archived=_may_be_archived(ep, status=status, textual=textual, size=receipt["size_bytes"]),
             spooled=bool(ep and ep.get("spooled_response")),
             encoding=receipt.get("content_encoding", "identity"),
+            decode_failed=response.headers.get(mcp_output.OMITTED_REASON_HEADER) == "decode_failed",
         )
         return receipt
 
@@ -2312,11 +2313,16 @@ def _team_result(out: dict, *, media: ImageContent | AudioContent | None = None,
                  ep: dict | None = None, response: httpx.Response | None = None) -> CallToolResult:
     budget = budget or _caller_budget.get()
     limit = budget.envelope_bytes
+    include_text = media is None or not budget.compact_media_content
+
+    def fits(raw: bytes) -> bool:
+        return mcp_output.json_result_bytes(raw, include_text=include_text) <= limit
+
     encoded = _team_json(out)
-    if len(encoded) > limit:
+    if not fits(encoded):
         out = out.copy()
         for key in ("compare", "suggestion", "routed_tool", "hint"):
-            if len(encoded) <= limit:
+            if fits(encoded):
                 break
             if key in out:
                 del out[key]
@@ -2324,7 +2330,7 @@ def _team_result(out: dict, *, media: ImageContent | AudioContent | None = None,
                     # The inline compare hint names the omitted compare payload.
                     out.pop("hint", None)
                 encoded = _team_json(out)
-    if (len(encoded) > limit and "body" in out
+    if (not fits(encoded) and "body" in out
             and (response is None or response.headers.get(mcp_output.OMITTED_HEADER) != "1")):
         raw = response.content if response is not None and response.is_success else _team_json(out["body"])
         headers = response.headers if response is not None else {}
@@ -2334,23 +2340,24 @@ def _team_result(out: dict, *, media: ImageContent | AudioContent | None = None,
             location=headers.get("content-location", ""),
         )
         encoded = _team_json(out)
-    if len(encoded) > limit and isinstance(out.get("calls"), list):
+    if not fits(encoded) and isinstance(out.get("calls"), list):
         calls = out["calls"] = out["calls"].copy()
         out["detail"] = "Showing the newest calls that fit the MCP budget; pass a smaller limit."
         encoded = _team_json(out)
-        while calls and len(encoded) > limit:
+        while calls and not fits(encoded):
             calls.pop()
             encoded = _team_json(out)
-    if len(encoded) > limit:
+    if not fits(encoded):
         receipt_keys = ("status", "call_id", "endpoint_id", "cost_usd", "reserved_usd", "replayed",
-                        "whose_error", "retry_after", "served_via", "upstream_failed", "error")
+                        "whose_error", "retry_after", "served_via", "upstream_failed", "result_state",
+                        "error")
         receipt = {key: out[key] for key in receipt_keys if key in out and len(str(out[key])) <= 256}
         if "task" in out and len(jsontext.dumps_bytes(out["task"], separators=(",", ":"))) <= 2048:
             receipt["task"] = out["task"]
         out = receipt | {"detail": "Result exceeds the MCP output budget."}
         encoded = _team_json(out)
     content = [media] if media is not None else []
-    if media is None or not budget.compact_media_content:
+    if include_text:
         content.append(TextContent(type="text", text=encoded.decode("utf-8")))
     return CallToolResult(content=content, structuredContent=out, isError=error)
 
@@ -2520,14 +2527,14 @@ def _fit_result_page(out: CallResultOut, call_id: str, limit: int) -> None:
         while lo < hi:
             mid = (lo + hi + 1) // 2
             set_prefix(mid)
-            if len(_team_json(out)) <= limit:
+            if mcp_output.json_result_bytes(_team_json(out)) <= limit:
                 lo = mid
             else:
                 hi = mid - 1
         set_prefix(lo)
         return lo
 
-    if len(_team_json(out)) <= limit:
+    if mcp_output.json_result_bytes(_team_json(out)) <= limit:
         return
     if fit() == 0 and text and result.get("request") not in (None, {"truncated": True}):
         result["request"] = {"truncated": True}
@@ -2561,7 +2568,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                 "detail": body}
     if url is not None:
         out = {"team": slug, "page": _result_page(body, call_id), "result": _response_first(body)}
-        if out["page"] is not None and len(_team_json(out)) > budget.envelope_bytes:
+        if out["page"] is not None and mcp_output.json_result_bytes(_team_json(out)) > budget.envelope_bytes:
             _fit_result_page(out, call_id, budget.envelope_bytes)
         return out
     rows = body if isinstance(body, list) else []
