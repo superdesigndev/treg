@@ -1,0 +1,184 @@
+"""People opt-out rules: normalizing, digests, finding identifiers in a request, which endpoints."""
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from treg.domain import suppression as sup
+from treg.domain.suppression import applies, identifiers, request_identifiers
+
+KEY = b"k" * 32
+
+
+@pytest.mark.parametrize("raw, want", [
+    ("Jane.Doe@Acme.com", "jane.doe@acme.com"),
+    ("  jane@acme.com ", "jane@acme.com"),
+    ("jane+news@acme.com", "jane@acme.com"),
+    ("J.a.n.e+x@Gmail.com", "jane@gmail.com"),
+    ("jane.doe@googlemail.com", "janedoe@googlemail.com"),
+])
+def test_email_normalizing(raw, want):
+    assert sup.normalize("email", raw) == want
+
+
+@pytest.mark.parametrize("raw", ["", "no-at-sign", "@acme.com", "jane@"])
+def test_bad_email_is_none(raw):
+    assert sup.normalize("email", raw) is None
+
+
+@pytest.mark.parametrize("raw, want", [
+    ("+1 (415) 555-0123", "4155550123"),
+    ("415.555.0123", "4155550123"),
+    ("+44 20 7946 0958", "2079460958"),
+    ("0049 30 1234567", "9301234567"),
+    ("5550123", "5550123"),
+])
+def test_phone_normalizing_keeps_last_ten_digits(raw, want):
+    assert sup.normalize("phone", raw) == want
+
+
+@pytest.mark.parametrize("raw", ["123456", "abc", ""])
+def test_short_phone_is_none(raw):
+    assert sup.normalize("phone", raw) is None
+
+
+@pytest.mark.parametrize("raw, want", [
+    ("https://www.linkedin.com/in/Jane-Doe/", "jane-doe"),
+    ("linkedin.com/in/jane-doe?trk=x", "jane-doe"),
+    ("http://uk.linkedin.com/in/jane%2Ddoe", "jane-doe"),
+    ("jane-doe", "jane-doe"),
+])
+def test_linkedin_normalizing(raw, want):
+    assert sup.normalize("linkedin", raw) == want
+
+
+def test_a_linkedin_profile_may_hold_any_letter():
+    assert sup.normalize("linkedin", "linkedin.com/in/j%C3%B6rg-m") == "jörg-m"
+
+
+def test_unknown_kind_raises():
+    with pytest.raises(ValueError):
+        sup.normalize("name", "Jane")
+
+
+def test_digest_is_stable_and_kind_separated():
+    a = sup.digest(KEY, "email", "jane@acme.com")
+    assert a == sup.digest(KEY, "email", "jane@acme.com")
+    assert len(a) == 64
+    assert a != sup.digest(KEY, "linkedin", "jane@acme.com")
+    assert a != sup.digest(b"x" * 32, "email", "jane@acme.com")
+
+
+@pytest.mark.parametrize("note", ["asked 27 Nov", "ref ticket 42"])
+def test_clean_note_is_allowed(note):
+    assert not sup.note_names_someone(note)
+
+
+@pytest.mark.parametrize("note", ["from jane@acme.com", "call +1 415 555 0123"])
+def test_note_with_identifier_is_refused(note):
+    assert sup.note_names_someone(note)
+
+
+def test_applies_follows_the_catalog_label():
+    assert applies({"id": "x", "people_data": True}) is True
+    assert applies({"id": "x", "people_data": False}) is False
+    assert applies({"id": "hub.tool"}) is False
+
+
+def test_identifiers_finds_each_kind_in_one_value():
+    assert ("email", "janedoe@gmail.com") in identifiers("find Jane.Doe+x@Gmail.com please")
+    assert ("phone", "4155550100") in identifiers("call +1 (415) 555-0100")
+    assert ("linkedin", "jane-doe") in identifiers("https://www.linkedin.com/in/Jane-Doe/")
+
+
+def test_identifiers_reads_a_bare_slug_only_in_a_linkedin_field():
+    assert ("linkedin", "jane-doe") in identifiers("jane-doe", field="linkedin_url")
+    assert ("linkedin", "jane-doe") in identifiers("Jane-Doe", field="LinkedIn")
+    assert not any(k == "linkedin" for k, _ in identifiers("jane-doe", field="name"))
+
+
+@pytest.mark.parametrize("text", [
+    "4155550123 4155550199", "+1-415-555-0123x12", "415/555-0123", "415–555–0123",
+    "415 555 0123", "+1 415 555 0123 +1 415 555 0199", "phone=415/555/0123",
+])
+def test_phone_spellings_providers_accept_are_read(text):
+    assert ("phone", "4155550123") in identifiers(text)
+
+
+def test_identifiers_ignores_short_digit_runs():
+    assert not any(k == "phone" for k, _ in identifiers("2026 12"))
+
+
+@pytest.mark.parametrize("prefix", ["email=", "?email=", "x" * 300 + "&email="])
+def test_a_long_address_after_a_field_name_is_read(prefix):
+    address = "long.firstname.lastname.for.notifications.and.integrations.user@acme.com"
+    assert ("email", address) in identifiers(prefix + address)
+
+
+def test_request_identifiers_reads_query_path_json_and_form():
+    got = request_identifiers([("email", "a@x.com")], "people/b%40x.com",
+                              b'{"filters": {"linkedin": ["jane-doe"], "phone": 4155550100}}',
+                              "application/json")
+    assert {("email", "a@x.com"), ("email", "b@x.com"), ("linkedin", "jane-doe"),
+            ("phone", "4155550100")} <= got
+    assert ("email", "c@x.com") in request_identifiers([], "", b"q=c%40x.com",
+                                                       "application/x-www-form-urlencoded")
+    assert ("email", "d@x.com") in request_identifiers([], "", b"{not json d@x.com", "application/json")
+
+
+def test_request_identifiers_reads_escaped_json_and_nested_lists():
+    body = b'{"a": [{"mail": "j\\u0061ne@acme.com"}, ["x", {"linkedin_url": "Jane-Doe"}]]}'
+    got = request_identifiers([], "", body, "application/json; charset=utf-8")
+    assert ("email", "jane@acme.com") in got
+    assert ("linkedin", "jane-doe") in got
+
+
+def test_request_identifiers_reads_a_linkedin_query_name_as_a_slug():
+    assert ("linkedin", "jane-doe") in request_identifiers([("linkedin_url", "jane-doe")], "", b"", "")
+
+
+def test_query_path_identifiers_leaves_the_body_out():
+    got = sup.query_path_identifiers([("e", "a@x.com")], "p/b%40x.com")
+    assert got == {("email", "a@x.com"), ("email", "b@x.com")}
+
+
+def test_request_identifiers_handles_empty_and_undecodable_input():
+    assert request_identifiers([], "", b"", "application/json") == set()
+    assert ("email", "e@x.com") in request_identifiers([], "", b"\xff e@x.com", "")
+
+
+MB = 1 << 20
+HOSTILE = {
+    "profile urls": "linkedin.com/in/" * (MB // 16),
+    "email signs": "a@" * (MB // 2),
+    "email dots": "a@b." * (MB // 4),
+    "long local part": "%" * MB + "@",
+    "long domain": "x@" + "a." * (MB // 2),
+    "spaced digits": "1 " * (MB // 2),
+    "digit run": "1" * MB,
+    "brackets": "(1" * (MB // 2),
+    "separator run": "1" + " " * MB,
+    "escapes": "\\u0040" * (MB // 6),
+}
+
+
+@pytest.mark.parametrize("name", sorted(HOSTILE))
+def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
+    text = HOSTILE[name].encode()[:MB]
+    started = time.monotonic()
+    request_identifiers([], "", text, "text/plain")
+    assert time.monotonic() - started < 0.2
+
+
+def test_request_identifiers_is_bounded_at_the_body_cap():
+    text = " ".join(str(i % 9 + 1) for i in range(0, 9 * MB)).encode()[:8 * MB]
+    started = time.monotonic()
+    request_identifiers([], "", text, "text/plain")
+    elapsed = time.monotonic() - started
+    assert elapsed < 2.0, elapsed
+
+
+def test_deep_json_does_not_raise():
+    body = (b'{"linkedin":' * 50_000) + b"1" + (b"}" * 50_000)
+    request_identifiers([], "", body, "application/json")
