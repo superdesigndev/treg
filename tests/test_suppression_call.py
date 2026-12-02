@@ -365,7 +365,8 @@ async def test_body_over_cap_is_413_unread(clients, monkeypatch, forager, suppre
     r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
                           json={"person_id": 7, "pad": "x" * 1_100_000})
     assert r.status_code == 413, r.text
-    assert r.json()["detail"] == call_suppression.TOO_LARGE
+    assert r.json()["detail"]["error"] == "suppression_body_too_large"
+    assert "larger than 1 MiB" in r.json()["detail"]["message"]
     assert sizes == [0], "refused from Content-Length; the body was never read"
     assert seen == [] and await _balance(clients) == before
 
@@ -376,7 +377,7 @@ async def test_compressed_body_is_415(clients, monkeypatch, forager, suppression
                           content=gzip.compress(json.dumps({"person_id": 7}).encode()),
                           headers={"content-type": "application/json", "content-encoding": "gzip"})
     assert r.status_code == 415, r.text
-    assert r.json()["detail"] == call_suppression.COMPRESSED
+    assert r.json()["detail"]["error"] == "suppression_body_compressed"
     assert seen == []
 
 
@@ -386,7 +387,8 @@ async def test_idempotent_replay_after_listing_is_refused(clients, monkeypatch, 
     body = {"person_id": 7, "email": EMAIL}
     first, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json=body,
                               headers=key, answer=b'{"data": []}')
-    assert first.status_code == 200, first.text and len(seen) == 1
+    assert first.status_code == 200, first.text
+    assert len(seen) == 1
     await _block("email", EMAIL)
     again, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json=body, headers=key)
     assert again.status_code == 451, again.text
@@ -607,11 +609,30 @@ async def test_refusal_texts_are_the_approved_ones(clients, monkeypatch, forager
     call_suppression._list.next_refresh = call_suppression._clock() + 1000
     r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7})
     assert r.status_code == 503, r.text
-    assert r.json()["detail"] == call_suppression.UNAVAILABLE
+    assert r.json()["detail"] == {
+        "error": "suppression_unavailable",
+        "message": "treg cannot check people requests right now. Nothing was sent or charged. "
+                   "Try again in a minute."}
     assert seen == []
     await _block("email", EMAIL)
     r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7, "email": EMAIL})
-    assert r.json()["detail"] == call_suppression.OPTED_OUT
+    assert r.json()["detail"] == {
+        "error": "opted_out",
+        "message": "This request names a person who has asked not to have their contact details shared "
+                   "through treg. treg did not send it to the provider and did not charge you. "
+                   "Remove this person from the request and try again."}
+    r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                       json={"person_id": 7, "pad": "x" * 9_000_000})
+    assert r.json()["detail"] == {
+        "error": "suppression_body_too_large",
+        "message": "This request body is larger than 8 MiB. treg checks requests to people tools before "
+                   "sending them and cannot check one this large. Split it into smaller requests."}
+    r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=b"x",
+                       headers={"content-type": "application/json", "content-encoding": "gzip"})
+    assert r.json()["detail"] == {
+        "error": "suppression_body_compressed",
+        "message": "treg cannot read this request body on a people tool: it is compressed, or it is not "
+                   "UTF-8 text and has no byte order mark. Send it uncompressed as UTF-8."}
 
 
 async def test_a_refused_request_leaves_no_trace_of_the_person(clients, monkeypatch, suppression_on):
@@ -682,7 +703,7 @@ async def test_a_chunked_body_is_read_only_to_the_limit(clients, monkeypatch, fo
     r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(big, chunk),
                           headers={"content-type": "application/json"})
     assert r.status_code == 413, r.text
-    assert r.json()["detail"] == call_suppression.TOO_LARGE and seen == []
+    assert "larger than 1 MiB" in r.json()["detail"]["message"] and seen == []
     assert taken[0] <= limit + chunk, f"read {taken[0]} bytes of {len(big)}: no more than the limit plus one chunk"
     # under the limit, chunked: scanned, then relayed whole from the same cached bytes
     small = json.dumps({"person_id": 7, "email": "someone.else@acme.com"}).encode()
@@ -857,3 +878,102 @@ async def test_a_json_query_parameter_with_an_escaped_email_is_refused(clients, 
     r, seen = await _send(clients, monkeypatch, "GET", "/call/pdl.people.search", params={"query": q})
     assert r.status_code == 451, r.text
     assert seen == []
+
+
+# --- spellings and readings a first scan missed ---
+
+async def test_a_raw_plus_in_the_query_is_read_as_a_plus(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    await _block("email", "jane.doe+work@acme.com")
+    r, seen = await _send(clients, monkeypatch, "GET", "/call/myhunter/email-verifier?email=jane.doe+work@acme.com")
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_a_raw_plus_in_an_own_tool_url_query_is_read_as_a_plus(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2/email-verifier?email=jane.doe+work@acme.com")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "GET", "/call/myhunter")
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_a_repeated_json_key_is_read_whole(clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    body = b'{"person_id": 7, "email": "jane.doe@acme.com", "email": "x@y.com"}'
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=body,
+                          headers={"content-type": "application/json"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
+async def test_a_utf16_body_is_read_by_its_mark_or_refused(clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    body = json.dumps({"person_id": 7, "email": EMAIL})
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=body.encode("utf-16"),
+                          headers={"content-type": "application/json"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=body.encode("utf-16-le"),
+                          headers={"content-type": "application/json"})
+    assert r.status_code == 415, r.text
+    assert r.json()["detail"]["error"] == "suppression_body_compressed"
+    assert seen == []
+
+
+async def test_a_body_that_is_not_utf8_passes_on_a_tool_that_is_not_checked(clients, monkeypatch, suppression_on):
+    await _own_tool(clients, "wx", "https://api.wx.com")
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "POST", "/call/wx/echo", content="é".encode("latin-1") * 10,
+                          headers={"content-type": "text/plain"})
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1
+
+
+async def test_a_chunked_body_with_an_idempotency_key_is_read_only_to_the_limit(
+        clients, monkeypatch, forager, suppression_on):
+    from starlette.requests import Request
+    limit, chunk = 1_048_576, 65_536
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", str(limit))
+    get_settings.cache_clear()
+    await call_suppression.warm()
+    taken = [0]
+    real_stream = Request.stream
+
+    async def counted(self):
+        async for part in real_stream(self):
+            taken[0] += len(part)
+            yield part
+
+    monkeypatch.setattr(Request, "stream", counted)
+    big = json.dumps({"person_id": 7, "pad": "x" * 4_000_000}).encode()
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(big, chunk),
+                          headers={"content-type": "application/json", "Idempotency-Key": "big-one"})
+    assert r.status_code == 413, r.text
+    assert seen == []
+    assert taken[0] <= limit + chunk, f"read {taken[0]} bytes of {len(big)}: no more than the limit plus one chunk"
+    # under the limit: claimed, scanned, relayed, then replayed from the label
+    taken[0] = 0
+    small = json.dumps({"person_id": 7, "email": "someone.else@acme.com"}).encode()
+    key = {"content-type": "application/json", "Idempotency-Key": "small-one"}
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(small, 8),
+                          headers=key, answer=b'{"data": []}')
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and json.loads(seen[0][1])["email"] == "someone.else@acme.com"
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", content=_chunks(small, 8),
+                          headers=key)
+    assert r.status_code == 200 and r.headers["X-Treg-Idempotent-Replay"] == "true"
+    assert seen == []
+
+
+async def test_a_large_body_with_an_idempotency_key_on_a_tool_that_is_not_checked_passes(
+        clients, monkeypatch, suppression_on):
+    monkeypatch.setenv("TREG_SUPPRESSION_REQUEST_MAX_BYTES", "1048576")
+    get_settings.cache_clear()
+    await _own_tool(clients, "wx", "https://api.wx.com")
+    await call_suppression.warm()
+    big = json.dumps({"pad": "x" * 1_200_000}).encode()
+    r, seen = await _send(clients, monkeypatch, "POST", "/call/wx/echo", content=_chunks(big),
+                          headers={"content-type": "application/json", "Idempotency-Key": "wx-big"})
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1 and seen[0][1] == big

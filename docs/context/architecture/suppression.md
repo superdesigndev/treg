@@ -31,7 +31,9 @@ checks **what is asked**. It does not check what comes back (see "Not yet").
 ## What is stored
 
 One `PeopleSuppression` row per identifier: an email, a phone or a LinkedIn slug. The row holds only
-an HMAC digest of the normalized identifier, keyed by `TREG_SUPPRESSION_KEY`, never the identifier.
+an HMAC digest of the normalized identifier (an email lowercase without its `+tag`, and on Gmail
+without dots and with `googlemail.com` read as `gmail.com`; a phone's last ten digits; a LinkedIn
+slug lowercase without a leading `@`), keyed by `TREG_SUPPRESSION_KEY`, never the identifier.
 The key is used for nothing else and must never change: a changed key makes every stored digest
 stop matching, which empties the list in practice. Only `application/suppression.py` writes the
 table, through the staff routes `/admin/suppression*` (add, check, list, remove). The pure rules
@@ -61,12 +63,17 @@ succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_K
 
 ## What is read
 
-What is sent: the query values and the path, the caller's and those of the resolved upstream URL (a tool's base URL may hold part of the row's path or a query of its own), and the body (JSON walked, a form decoded, otherwise text). Any value that is itself JSON (a query
-parameter holding a search query, a JSON string inside a JSON body) is walked the same way, its keys
-added to the field path, up to three levels deep; text that is not JSON has its JSON escapes
-(`\u002e`, `\/`) undone first. Emails,
-phones and `linkedin.com/in/` URLs are found in any value. A bare value is read as a LinkedIn slug
-only on a checked row, and only under a LinkedIn identity field: a name with `linkedin` in it, a
+What is sent: the query values and the path, the caller's and those of the resolved upstream URL (a
+tool's base URL may hold part of the row's path or a query of its own), and the body (JSON walked, a
+form decoded, otherwise text). A query pair whose raw text holds a `+` is read twice, as a space and
+as a literal `+` (`jane+work@acme.com`). A repeated JSON key keeps every value. Any value that is
+itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
+the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
+its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
+UTF-16 or UTF-32), else as UTF-8. Emails, phones and LinkedIn profile paths (`linkedin.com/in/`,
+`linkedin.com/mwlite/in/`, or `/in/<slug>` starting a value or a word) are found in any value. A
+bare value is read as a LinkedIn slug only on a checked row, and only under a LinkedIn identity
+field; there `@handle` and a list split on `,` or `;` are read too. The identity fields are: a name with `linkedin` in it, a
 name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
 `profileUrlOrUrn`, `username`, `handle`, `urn`, `slug`; compared lowercase without `-` and `_`, on
 every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's
@@ -74,10 +81,13 @@ routing adapter fills from `linkedin_url` or `linkedin_handle`, or a path segmen
 template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name counts.
 Only an exact digest match refuses. A whole-number JSON float is read as an integer.
 
-A body over `suppression_request_max_bytes` (8 MiB) is refused 413 `suppression_body_too_large`.
-The check reads no more than that, but a call with an `Idempotency-Key` has already read the whole
-body to claim the label. A compressed body is refused 415 `suppression_body_compressed`. A listed
-person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
+A body over `suppression_request_max_bytes` (8 MiB by default) is refused 413
+`suppression_body_too_large`, and the message names the configured limit. The check reads no more
+than that. A call with an `Idempotency-Key` reads its body for the label's fingerprint before the
+target is resolved: when the target is a catalog id, `<provider>/<path>` or a full URL, the check
+knows the row then, and that read is the same bounded read, refused before the label is claimed. A
+compressed body, or one that is not UTF-8 and has no byte order mark (or holds a NUL byte), is
+refused 415 `suppression_body_compressed`. A listed person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
 hold, token refresh, archive serve or provider call: nothing is charged, the provider is not
 called, and the member's daily call slot is given back. A hub run has already taken its price hold
 when a step is refused; the stop releases it, so nothing is charged there either.
@@ -95,9 +105,16 @@ other run.
 ## Known limits
 
 - Python `re` with bounded patterns and timing tests, not RE2.
-- Phones are keyed by their last 10 digits, not by E.164.
+- Phones are keyed by their last 10 digits, not by E.164. A number shorter than 10 digits written
+  with and without its country code gets two keys (`+65 6123 4567` and `61234567`), so only the
+  spelling that was listed matches. A number followed by extension digits (`415 555 0123 12`) is
+  read as a longer number and missed.
 - A numeric value of 7 to 15 digits is read as a phone. It refuses only if it equals a listed
   number.
+- A team's own tool called by name (`<tool>/<path>`) with an `Idempotency-Key` has its whole body
+  read for the label before the check knows its row, so an over-limit body is read in full and then
+  refused 413. A same-named own tool shadowing a people catalog id gets that row's size rule on the
+  label's read.
 
 ## Not yet
 

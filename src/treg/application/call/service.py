@@ -81,6 +81,7 @@ from .resolve import (
     _catalog_endpoint_for,
     _document_value,
     _managed_values,
+    _normalize_scheme,
     _oauth_billed_provider,
     _request_body_document,
     _resolve_call,
@@ -249,6 +250,15 @@ def _replay_endpoint(rest: str, request) -> dict | None:
     return found[0] if found is not None else None
 
 
+def _intake_endpoint(rest: str, request) -> dict | None:
+    """What a call is checked as, where that is known without the database: a catalog id, a
+    `<provider>/<path>` or a full URL. A team's own tool by name is known only after resolution."""
+    norm = _normalize_scheme(rest)
+    if norm.startswith(("http://", "https://")):
+        return suppression.endpoint_for_upstream(norm, request.method, request.query_params)
+    return _replay_endpoint(rest, request)
+
+
 async def _read_scannable(request: _ApplicationRequest) -> bytes | None:
     """The caller's body when it is within the opt-out scan limit; None when it is longer, read
     no further than one byte past the limit where the body source allows it (not at all when its
@@ -265,20 +275,39 @@ async def _read_scannable(request: _ApplicationRequest) -> bytes | None:
     return request.scan_read
 
 
-async def _check_routed_request(request: _ApplicationRequest, ep: dict) -> None:
-    """Refuse a routed call whose own request names an opted-out person, or cannot be scanned."""
+@dataclasses.dataclass(frozen=True)
+class _ScanRead:
+    body: bytes = b""
+    too_large: bool = False
+    compressed: bool = False
+
+
+async def _scan_read(request: _ApplicationRequest) -> _ScanRead:
+    """A checked call's body, read no further than the opt-out scan limit, and why it cannot be
+    scanned if it cannot."""
     too_large = suppression.declared_too_large(request.headers.get("content-length"))
     is_compressed = request.has_body and suppression.compressed(request.headers.get("content-encoding"))
-    body = b""
-    if request.has_body and not too_large and not is_compressed:
-        read = await _await_before_reserve(_read_scannable(request), request, request.context.call_ref)
-        too_large, body = read is None, read or b""
-    suppression.check_body(body, too_large=too_large, is_compressed=is_compressed)
-    query = request.query_params.multi_items()
-    if suppression.scans_off_loop(query, request.raw_rest, body):
+    if not request.has_body or too_large or is_compressed:
+        return _ScanRead(b"", too_large, is_compressed)
+    read = await _read_scannable(request)
+    return _ScanRead(read or b"", read is None, False)
+
+
+async def _check_suppression(request: _ApplicationRequest, ep: dict, read: _ScanRead,
+                             upstream_url: str = "") -> None:
+    """Refuse a checked call whose request cannot be scanned or names an opted-out person. What is
+    read is what is sent: the caller's query and path and, given `upstream_url`, that URL's own
+    query and path (a tool's base URL may hold part of the row's path or a query of its own)."""
+    suppression.check_body(read.body, too_large=read.too_large, is_compressed=read.compressed)
+    query = suppression.query_pairs(request.query_params.multi_items(), request.raw_query or "")
+    path = request.raw_rest
+    if upstream_url:
+        sent = urlsplit(upstream_url)
+        query += suppression.query_pairs(parse_qsl(sent.query, keep_blank_values=True), sent.query)
+        path = f"{path}/{sent.path}"
+    if suppression.scans_off_loop(query, path, read.body):
         await request.db.commit()  # the scan runs in a thread: hold no connection meanwhile
-    await suppression.check_request(ep, query, request.raw_rest, body,
-                                    request.headers.get("content-type", ""))
+    await suppression.check_request(ep, query, path, read.body, request.headers.get("content-type", ""))
 
 
 async def _scannable_or_empty(request: _ApplicationRequest) -> bytes:
@@ -1096,6 +1125,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     meta = request.context.meta
     call_ref = request.context.call_ref
     db = request.db
+    read_body = request.body
+    if (suppression.enabled() and request.has_body and request.headers.get(IDEMPOTENCY_HEADER)
+            and suppression.watches(_intake_endpoint(rest, request))):
+        async def read_body() -> bytes:
+            read = await _scan_read(request)
+            suppression.check_body(read.body, too_large=read.too_large, is_compressed=read.compressed)
+            return read.body
     try:
         intake = await prepare_call_intake(
             meta=meta,
@@ -1103,7 +1139,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             method=request.method,
             rest=rest,
             raw_query=request.raw_query or "",
-            read_body=request.body,
+            read_body=read_body,
             caller=caller,
             enforce_tag_budgets=_enforce_tag_budgets,
             call_ref=call_ref,
@@ -1119,15 +1155,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.context.replay_of = replayed.call_ref or None
         replay_ep = _replay_endpoint(rest, request) if suppression.enabled() else None
         if suppression.watches(replay_ep):
-            too_large = suppression.declared_too_large(request.headers.get("content-length"))
-            is_compressed = request.has_body and suppression.compressed(request.headers.get("content-encoding"))
-            replay_body = b""
-            if request.has_body and not too_large and not is_compressed:
-                read = await _read_scannable(request)
-                too_large, replay_body = read is None, read or b""
-            suppression.check_body(replay_body, too_large=too_large, is_compressed=is_compressed)
-            await suppression.check_request(replay_ep, request.query_params.multi_items(), request.raw_rest,
-                                            replay_body, request.headers.get("content-type", ""))
+            await _check_suppression(request, replay_ep, await _scan_read(request))
         return _bytes_response(
             replayed.body,
             status_code=replayed.status_code,
@@ -1281,9 +1309,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # answer. The parent owns the idempotency label and the X-Treg-* stamping below.
         try:
             if suppression.watches(ep):
-                # The caller's own request first: an opted-out person stops the route before any
-                # child is tried. Each child is still checked as its own row.
-                await _check_routed_request(request, ep)
+                await _check_suppression(request, ep, await _await_before_reserve(
+                    _scan_read(request), request, call_ref))
             request.context.quota_pending += ((caller.org_id, ep["id"]),)
             body_bytes = await _await_before_reserve(request.body(), request, call_ref)
             response, charged = await routed.run_routed(
@@ -1454,24 +1481,28 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         watched_ep = None
     elif mk is not None:
         watched_ep = catalog_store.load().by_id.get(mk.endpoint_id)
-    else:  # a team's own tool or a full URL: checked by the catalog row or host it reaches
+    else:
         watched_ep = (suppression.endpoint_for_upstream(upstream_url, request.method, request.query_params)
                       if upstream_url else None)
     watched = suppression.watches(watched_ep)
     optout_seen = (not watched and suppression.enabled()
-                   and suppression.seen_elsewhere(request.query_params.multi_items(), request.raw_rest))
-    body_too_large = watched and suppression.declared_too_large(content_length)
-    body_compressed = (watched and request.has_body
-                       and suppression.compressed(request.headers.get("content-encoding")))
-    if request.has_body and not body_too_large and not body_compressed and (
-            (mk is not None and mk.metered) or small_declared_body or watched):
+                   and suppression.seen_elsewhere(
+                       suppression.query_pairs(request.query_params.multi_items(), request.raw_query or ""),
+                       request.raw_rest))
+    scan = _ScanRead()
+    if watched:
         try:
-            if watched:
-                read = await _await_before_reserve(_read_scannable(request), request, call_ref)
-                body_too_large, caller_body, caller_body_read = read is None, read or b"", read is not None
-            else:
-                caller_body = await _await_before_reserve(request.body(), request, call_ref)
-                caller_body_read = True
+            scan = await _await_before_reserve(_scan_read(request), request, call_ref)
+            caller_body = scan.body
+            caller_body_read = request.has_body and not scan.too_large and not scan.compressed
+        except CallFailure:
+            raise
+        except Exception:  # noqa: BLE001 — a caller that hung up must not become a 500 here
+            caller_body = b""
+    elif request.has_body and ((mk is not None and mk.metered) or small_declared_body):
+        try:
+            caller_body = await _await_before_reserve(request.body(), request, call_ref)
+            caller_body_read = True
         except CallFailure:
             raise
         except Exception:  # noqa: BLE001 — a caller that hung up must not become a 500 here
@@ -1681,21 +1712,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 
     if watched:
         try:
-            suppression.check_body(caller_body, too_large=body_too_large, is_compressed=body_compressed)
-            # What is sent: the caller's query and path, and the resolved upstream URL's own query and
-            # path. A tool's base URL may hold part of the row's path or a query of its own, and the
-            # row's template matches the tail of the path that is sent.
-            sent = urlsplit(upstream_url or "")
-            query = [*request.query_params.multi_items(), *parse_qsl(sent.query, keep_blank_values=True)]
-            scan_path = f"{request.raw_rest}/{sent.path}" if upstream_url else request.raw_rest
-            if suppression.scans_off_loop(query, scan_path, caller_body):
-                await db.commit()  # the scan runs in a thread: hold no connection meanwhile
-            await suppression.check_request(watched_ep, query, scan_path,
-                                            caller_body, request.headers.get("content-type", ""))
+            await _check_suppression(request, watched_ep, scan, upstream_url or "")
         except CallFailure as exc:
             _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
                    answered=False, error_response=f"treg: {exc.kind}", failure=exc, forget_request=True)
-            await return_daily_slot(caller, slot_day)  # nothing was sent: the call did not count
+            await return_daily_slot(caller, slot_day)
             raise
     if mk is not None and mk.metered:
         # Before anything reaches the provider on treg's account: the public-resource check below,
@@ -2644,7 +2665,7 @@ def _routed_event(request: _ApplicationRequest, ep: dict, status: int, *,
     (`route_summary`); a refusal before planning leaves none, and the event says only that."""
     summary = request.context.route_summary or {}
     if failure is not None and failure.kind in SUPPRESSION_REFUSALS:
-        summary = {}  # the identity asked about is not kept
+        summary = {}
     # What the builder keeps alive: the caller's body (the identity) and the assembled answer
     # (the output), measured by sizes already known, never by walking the objects here.
     try:

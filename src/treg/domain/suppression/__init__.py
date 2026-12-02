@@ -6,6 +6,7 @@ list never holds an address; `application` keeps the list and asks it.
 """
 from __future__ import annotations
 
+import codecs
 import hashlib
 import hmac
 import json
@@ -22,18 +23,22 @@ _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}"
 # brackets, no-break spaces, Unicode dashes); bounded, so a long run is read in pieces.
 _PHONE_RUN = re.compile(r"(?<![\w.])\+?\d[\d\s().\-/  ‐-―]{0,40}")
 _DIGITS = re.compile(r"\d+")
-_LINKEDIN = re.compile(r"linkedin\.com/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
+# A profile URL, its mobile `/mwlite/` form, or a bare `/in/<slug>` path that starts a value or a
+# word (not one inside another path such as `/v1/in/x`).
+_LINKEDIN = re.compile(r"(?:linkedin\.com(?:/mwlite)?|(?<![\w./-]))/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
+_SLUG_LIST = re.compile(r"[,;]")
 _SLUG = re.compile(r"^[\w%-]{2,100}$")  # LinkedIn slugs may hold any letter (`jörg-müller`)
-_GMAIL = ("gmail.com", "googlemail.com")
+_GMAIL = ("gmail.com", "googlemail.com")  # one mailbox: Gmail serves both
 _PHONE_MIN, _PHONE_MAX, _PHONE_KEY = 7, 15, 10
 
 
 def normalize(kind: str, raw: str) -> str | None:
     """The one form an identifier is keyed by, or None when `raw` is not one.
 
-    Email: lowercase, no `+tag`, and no dots in a Gmail local part (Gmail ignores them). Phone: the
-    last ten digits, so `+1 415 ...`, `(415) ...` and `415.` spellings meet; fewer than seven
-    digits is not a phone. LinkedIn: the `/in/` profile slug, lowercase."""
+    Email: lowercase, no `+tag`, and on Gmail no dots in the local part and `gmail.com` for
+    `googlemail.com` (Gmail ignores the dots and serves both domains). Phone: the last ten digits,
+    so `+1 415 ...`, `(415) ...` and `415.` spellings meet; fewer than seven digits is not a phone.
+    LinkedIn: the `/in/` profile slug or `@handle`, lowercase."""
     if kind == "email":
         e = (raw or "").strip().lower()
         local, _, domain = e.rpartition("@")
@@ -41,7 +46,7 @@ def normalize(kind: str, raw: str) -> str | None:
             return None
         local = local.split("+", 1)[0]
         if domain in _GMAIL:
-            local = local.replace(".", "")
+            local, domain = local.replace(".", ""), _GMAIL[0]
         return f"{local}@{domain}" if local else None
     if kind == "phone":
         digits = re.sub(r"\D", "", raw or "")
@@ -52,7 +57,7 @@ def normalize(kind: str, raw: str) -> str | None:
         s = (raw or "").strip()
         m = _LINKEDIN.search(s)
         slug = m.group(1) if m else s
-        slug = unquote(slug).strip("/").lower()
+        slug = unquote(slug).strip().strip("/").removeprefix("@").lower()
         return slug if _SLUG.match(slug) else None
     raise ValueError(f"unknown identifier kind: {kind}")
 
@@ -131,13 +136,14 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
     if "@" in value:
         out.update(("email", n) for m in _EMAIL.finditer(value) if (n := normalize("email", m.group(0))))
     out.update(("phone", n) for n in _phones(value))
-    if "linkedin" in value.lower():
+    if "/in/" in value.lower():
         out.update(("linkedin", n) for m in _LINKEDIN.finditer(value)
                    if (n := normalize("linkedin", m.group(1))))
     if slug is None:
         slug = "linkedin" in field.lower()
-    if slug and (n := normalize("linkedin", value)):
-        out.add(("linkedin", n))
+    if slug:
+        out.update(("linkedin", n) for piece in _SLUG_LIST.split(value)
+                   if (n := normalize("linkedin", piece)))
     return out
 
 
@@ -154,13 +160,21 @@ def _unescape(text: str) -> str:
     return _ESCAPE.sub(lambda m: chr(int(m.group(1), 16)) if m.group(1) else _SIMPLE_ESCAPES[m.group(2)], text)
 
 
+class _Object(list):
+    """A JSON object as its (key, value) pairs, so a repeated key keeps every value."""
+
+
+def _loads(text: str) -> object:
+    return json.loads(text, object_pairs_hook=_Object)
+
+
 def _value_identifiers(value: str, path: tuple[str, ...], slug_fields: frozenset[str] | None,
                        depth: int = 0) -> set[tuple[str, str]]:
     """Identifiers in one value at a key path. A value that is itself JSON is walked like a body,
     its keys added to the path, up to `_JSON_DEPTH` levels; other text has its JSON escapes undone."""
     if depth < _JSON_DEPTH and value.lstrip()[:1] in ("{", "["):
         try:
-            root = json.loads(value)
+            root = _loads(value)
         except (ValueError, RecursionError):
             pass
         else:
@@ -193,6 +207,17 @@ def _template_slugs(path: str, template: str, slug_fields: frozenset[str]) -> se
     return out
 
 
+def raw_query_pairs(raw_query: str) -> list[tuple[str, str]]:
+    """The query pairs whose raw text holds a `+`, decoded keeping it. Parsing reads a raw `+` as a
+    space (form encoding), but many providers read it as a literal `+`, as in `jane+work@acme.com`."""
+    out: list[tuple[str, str]] = []
+    for pair in (raw_query or "").split("&"):
+        if "+" in pair:
+            name, _, value = pair.partition("=")
+            out.append((unquote(name), unquote(value)))
+    return out
+
+
 def query_path_identifiers(query: list[tuple[str, str]], path: str, *,
                            slug_fields: frozenset[str] | None = None,
                            template: str = "") -> set[tuple[str, str]]:
@@ -211,13 +236,13 @@ def query_path_identifiers(query: list[tuple[str, str]], path: str, *,
 
 
 def _json_leaves(root: object, prefix: tuple[str, ...] = ()):
-    """(key path, text) for every string and number in a JSON value; a list item keeps its parent's
-    path. A whole-number float is read as an int (`4155550100.0` is a phone)."""
+    """(key path, text) for every string and number in a JSON value parsed by `_loads`; a list item
+    keeps its parent's path. A whole-number float is read as an int (`4155550100.0` is a phone)."""
     stack: list[tuple[tuple[str, ...], object]] = [(prefix, root)]
     while stack:
         path, value = stack.pop()
-        if isinstance(value, dict):
-            stack.extend(((*path, str(k)), v) for k, v in value.items())
+        if isinstance(value, _Object):
+            stack.extend(((*path, str(k)), v) for k, v in value)
         elif isinstance(value, list):
             stack.extend((path, v) for v in value)
         elif isinstance(value, str):
@@ -228,11 +253,35 @@ def _json_leaves(root: object, prefix: tuple[str, ...] = ()):
             yield path, str(value)
 
 
+_BOMS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"),
+         (codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
+
+
+def body_text(body: bytes) -> str | None:
+    """A request body as text: by its byte order mark when it has one, else UTF-8. None when it
+    cannot be read that way, or holds a NUL byte (UTF-16 or UTF-32 sent without a mark), so its
+    identifiers would go unseen."""
+    for bom, encoding in _BOMS:
+        if body.startswith(bom):
+            try:
+                return body.decode(encoding)
+            except UnicodeDecodeError:
+                return None
+    if b"\x00" in body:
+        return None
+    try:
+        return body.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
 def _body_identifiers(body: bytes, content_type: str,
                       slug_fields: frozenset[str] | None) -> set[tuple[str, str]]:
     if not body:
         return set()
-    text = body.decode("utf-8", errors="replace")
+    text = body_text(body)
+    if text is None:
+        text = body.decode("utf-8", errors="replace")
     kind = (content_type or "").split(";", 1)[0].strip().lower()
     out: set[tuple[str, str]] = set()
     if kind == "application/x-www-form-urlencoded":
@@ -241,7 +290,7 @@ def _body_identifiers(body: bytes, content_type: str,
         return out
     if kind.endswith("json") or text.lstrip()[:1] in ("{", "["):
         try:
-            root = json.loads(text)
+            root = _loads(text)
         except (ValueError, RecursionError):
             return identifiers(_unescape(text))
         return _walk(root, (), slug_fields, 1)

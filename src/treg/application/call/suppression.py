@@ -35,14 +35,10 @@ OPTED_OUT = {
                 "through treg. treg did not send it to the provider and did not charge you. "
                 "Remove this person from the request and try again."),
 }
-TOO_LARGE = {
-    "error": "suppression_body_too_large",
-    "message": ("This request body is larger than 8 MiB. treg checks requests to people tools before "
-                "sending them and cannot check one this large. Split it into smaller requests."),
-}
 COMPRESSED = {
     "error": "suppression_body_compressed",
-    "message": "treg cannot check a compressed request body on a people tool. Send it uncompressed.",
+    "message": ("treg cannot read this request body on a people tool: it is compressed, or it is not "
+                "UTF-8 text and has no byte order mark. Send it uncompressed as UTF-8."),
 }
 UNAVAILABLE = {
     "error": "suppression_unavailable",
@@ -150,13 +146,28 @@ def compressed(content_encoding: str | None) -> bool:
     return (content_encoding or "").strip().lower() not in ("", "identity")
 
 
+def too_large_detail() -> dict:
+    mib = get_settings().suppression_request_max_bytes / (1 << 20)
+    return {
+        "error": "suppression_body_too_large",
+        "message": (f"This request body is larger than {mib:g} MiB. treg checks requests to people tools "
+                    "before sending them and cannot check one this large. Split it into smaller requests."),
+    }
+
+
 def check_body(body: bytes, *, too_large: bool, is_compressed: bool) -> None:
     """Refuse a request body on a checked endpoint that cannot be scanned: over the size limit
-    (declared or read) or compressed. Runs before the list, so the answer does not depend on it."""
+    (declared or read), compressed, or not text treg can decode. Runs before the list, so the
+    answer does not depend on it."""
     if too_large or len(body) > get_settings().suppression_request_max_bytes:
-        raise CallFailure("suppression_body_too_large", status_code=413, detail=TOO_LARGE)
-    if is_compressed:
+        raise CallFailure("suppression_body_too_large", status_code=413, detail=too_large_detail())
+    if is_compressed or (body and rules.body_text(body) is None):
         raise CallFailure("suppression_body_compressed", status_code=415, detail=COMPRESSED)
+
+
+def query_pairs(parsed: list[tuple[str, str]], raw_query: str) -> list[tuple[str, str]]:
+    """A query's pairs as parsed, plus those whose raw text holds a `+` read keeping it."""
+    return [*parsed, *rules.raw_query_pairs(raw_query)]
 
 
 def scans_off_loop(query: list[tuple[str, str]], path: str, body: bytes) -> bool:

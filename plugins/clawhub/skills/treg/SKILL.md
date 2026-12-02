@@ -180,7 +180,7 @@ elsewhere:** it is almost always your request, and retrying spends money on seve
 one mistake. treg does not switch providers on a direct call; only you know which inputs you hold.
 Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` for a
 listed person: nothing is charged, and another provider will refuse too, so do not retry it. A 413 or
-415 there means treg could not read the body: split it or send it uncompressed, then retry.
+415 there means treg could not read the body: split it, or send it uncompressed as UTF-8, then retry.
 
 **More on searching.**
 

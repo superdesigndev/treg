@@ -18,7 +18,7 @@ KEY = b"k" * 32
     ("  jane@acme.com ", "jane@acme.com"),
     ("jane+news@acme.com", "jane@acme.com"),
     ("J.a.n.e+x@Gmail.com", "jane@gmail.com"),
-    ("jane.doe@googlemail.com", "janedoe@googlemail.com"),
+    ("jane.doe@googlemail.com", "janedoe@gmail.com"),
 ])
 def test_email_normalizing(raw, want):
     assert sup.normalize("email", raw) == want
@@ -281,3 +281,69 @@ def test_nested_json_strings_scan_fast():
     started = time.monotonic()
     request_identifiers([("query", body.decode())], "", body, "application/json")
     assert time.monotonic() - started < 0.5
+
+
+def test_googlemail_and_gmail_key_the_same():
+    assert sup.normalize("email", "Jane.Doe+x@googlemail.com") == sup.normalize("email", "janedoe@gmail.com")
+    assert ("email", "janedoe@gmail.com") in identifiers("write to jane.doe@googlemail.com")
+
+
+def test_a_raw_plus_in_the_query_text_is_kept():
+    assert ("email", "jane.doe@acme.com") in sup.query_path_identifiers(
+        sup.raw_query_pairs("email=jane.doe+work@acme.com&x=1"), "")
+    assert sup.raw_query_pairs("a=b%2Bc&d=e+f") == [("d", "e+f")]
+
+
+def test_every_value_of_a_repeated_json_key_is_read():
+    body = b'{"email": "jane.doe@acme.com", "email": "x@y.com", "p": {"linkedin": "a-b", "linkedin": "c-d"}}'
+    got = request_identifiers([], "", body, "application/json")
+    assert {("email", "jane.doe@acme.com"), ("email", "x@y.com"),
+            ("linkedin", "a-b"), ("linkedin", "c-d")} <= got
+    query = '{"q": {"email": "jane.doe@acme.com", "email": "x@y.com"}}'
+    assert ("email", "jane.doe@acme.com") in request_identifiers([("query", query)], "", b"", "")
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-32", "utf-8-sig"])
+def test_a_body_with_a_byte_order_mark_is_decoded(encoding):
+    body = json.dumps({"email": "jane.doe@acme.com"}).encode(encoding)
+    assert sup.body_text(body) is not None
+    assert ("email", "jane.doe@acme.com") in request_identifiers([], "", body, "application/json")
+
+
+@pytest.mark.parametrize("body", [
+    json.dumps({"email": "jane.doe@acme.com"}).encode("utf-16-le"),
+    b"\xfd\xfejane.doe@acme.com\xff",
+    "café".encode("latin-1"),
+])
+def test_a_body_that_is_not_utf8_and_has_no_mark_cannot_be_read(body):
+    assert sup.body_text(body) is None
+
+
+def test_plain_utf8_bodies_are_read():
+    assert sup.body_text("jörg@acme.com".encode()) == "jörg@acme.com"
+    assert sup.body_text(b"") == ""
+
+
+@pytest.mark.parametrize("value, field", [
+    ("/in/jane-doe/", "q"),
+    ("see /in/jane-doe", "q"),
+    ("https://www.linkedin.com/mwlite/in/jane-doe", "q"),
+    ("@jane-doe", "handle"),
+    ("@Jane-Doe", "linkedin"),
+    ("john-roe, jane-doe", "handle"),
+    ("john-roe;@jane-doe", "username"),
+])
+def test_more_linkedin_spellings_are_read(value, field):
+    assert ("linkedin", "jane-doe") in request_identifiers([(field, value)], "", b"", "")
+
+
+@pytest.mark.parametrize("value", ["/v1/in/jane-doe", "https://example.com/files/in/jane-doe", "a.in/jane-doe"])
+def test_in_inside_another_path_is_not_a_profile(value):
+    assert ("linkedin", "jane-doe") not in request_identifiers([("q", value)], "", b"", "")
+
+
+def test_hostless_profile_paths_scan_fast():
+    for text in ("/in/" * (MB // 4), " /in/" * (MB // 5), "@a," * (MB // 3)):
+        started = time.monotonic()
+        request_identifiers([("handle", text)], "", text.encode(), "text/plain")
+        assert time.monotonic() - started < 0.5
