@@ -150,6 +150,14 @@ other run.
   the run (`415 555 0123 12`) or after a letter marker (`x12`, `ext. 12`).
 - An email whose local part holds a `+` is also read from after each `+`, so `bob+jane@acme.com`
   is refused when `jane@acme.com` is listed.
+- Only `00` and `011` are stripped as dial-out codes; others (`0011` from Australia, `010` from
+  Japan) are not, so a number written after one is not matched.
+- The old Mexican mobile forms (`+52 1 ...`, `01`, `044`) and Argentine ones (`15`, the `9` after
+  `+54`) are not matched to the number listed without them.
+- A long row of numbers split only by spaces can lose a number: a run is at most 41 characters,
+  so a number cut by the end of a run is read only in pieces.
+- A field with `linkedin` in its name is split on whitespace as a list of slugs, so each word of
+  free text in it is read as a handle and refuses when it equals a listed slug.
 - A numeric value of 7 to 15 digits is read as a phone. It refuses only if it equals a listed
   number.
 - A team's own tool called by name (`<tool>/<path>`) with an `Idempotency-Key` has its whole body
