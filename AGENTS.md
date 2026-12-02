@@ -225,7 +225,7 @@ agents then built against a constitution that was wrong.
   `docs/context/architecture/lifecycle-email.md`.
 - **The call runtime is self-contained.** `src/treg/application/call/` depends on no management
   code (routes, login, OAuth consent, Stripe top-up), reads only membership, deny rules,
-  credentials, catalog prices and balances (plus, when a policy extension asks `call_admission`,
+  credentials, catalog prices, balances and the people opt-out list (plus, when a policy extension asks `call_admission`,
   the team's first owner and whether it ever bought credit), and writes only what
   `tests/test_call_architecture.py`
   allowlists (the ledger entries, the allowance counter, its refills and queued call charges,

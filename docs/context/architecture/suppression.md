@@ -41,8 +41,8 @@ table, through the staff routes `/admin/suppression*` (add, check, list, remove)
 
 Each worker holds the digests in memory and reloads them every `suppression_refresh_s` (60 s). The
 list is checked with no database read on the call path. Fail closed: with the switch on, a people
-tool refuses 503 `suppression_unavailable` when the list is not loaded, or when no reload has
-succeeded for three intervals plus the read timeout.
+tool refuses 503 `suppression_unavailable` when the list is not loaded, when no reload has
+succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_KEY` is unset.
 
 ## Which calls are checked
 
@@ -52,25 +52,42 @@ succeeded for three intervals plus the read timeout.
   row's label decides. Removal and data-subject-request rows are labelled `false`, so they are
   never blocked. A path that matches no row on a people vendor host is checked. An unknown host is
   not checked. Legacy base URLs of a vendor count as that vendor.
-- A routed call is checked on each child row. Hub steps and the route-verify child are ordinary
-  calls, so each is checked as itself. An idempotent replay of a catalog tool is checked again.
+- A routed call (`treg.<capability>`) is checked twice: its own request against the routed row's
+  label before any child is tried, then each child on its own row. Hub steps and the route-verify
+  child are ordinary calls, so each is checked as itself. An idempotent replay of a catalog tool is
+  checked again.
 - Other tools are never refused. A listed identifier in their query or path only sets
   `optout_seen: true` on the `tool_called` event (tool id, never the identifier).
 
 ## What is read
 
-The query, the path and the body (JSON walked, a form decoded, otherwise text). A body over
-`suppression_request_max_bytes` (8 MiB) is refused 413 `suppression_body_too_large`, read with a
-bounded read. A compressed body is refused 415 `suppression_body_compressed`. A listed person is
-refused 451 `opted_out`. All four come before any hold, token refresh, archive serve or provider
-call: nothing is charged and the provider is not called. A refused call still takes the member's
-daily call slot.
+The query values, the path and the body (JSON walked, a form decoded, otherwise text). Emails,
+phones and `linkedin.com/in/` URLs are found in any value. A bare value is read as a LinkedIn slug
+only on a checked row, and only under a LinkedIn identity field: a name with `linkedin` in it, a
+name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
+`profileUrlOrUrn`, `username`, `handle`, `urn`, `slug`; compared lowercase without `-` and `_`, on
+every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's
+routing adapter fills from `linkedin_url` or `linkedin_handle`, or a path segment the row's path
+template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name counts.
+Only an exact digest match refuses. A whole-number JSON float is read as an integer.
+
+A body over `suppression_request_max_bytes` (8 MiB) is refused 413 `suppression_body_too_large`.
+The check reads no more than that, but a call with an `Idempotency-Key` has already read the whole
+body to claim the label. A compressed body is refused 415 `suppression_body_compressed`. A listed
+person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
+hold, token refresh, archive serve or provider call: nothing is charged, the provider is not
+called, and the member's daily call slot is given back. A hub run has already taken its price hold
+when a step is refused; the stop releases it, so nothing is charged there either.
 
 ## A refused request leaves no trace of the person
 
-The callrecord path is the provider origin only, with no `params_hash`, no call event and no
-`error_request`. A hub steps run stopped on these kinds keeps no inputs and does not count against
-the maker's tool health, run log, reliability or sales numbers.
+treg's own records of a refused call: the callrecord path is the provider origin only, with no
+`params_hash` and no `error_request`, and a catalog or own-tool refusal emits no call event. A
+refused routed call still emits its one call event, with the identity and output left empty. A hub
+steps run stopped on these kinds keeps no inputs and no step `error` in its trace, and does not
+count against the maker's tool health, run log, reliability or sales numbers. A step marked
+`allow_fail` does not stop the run: the run goes on, can end `ok`, and keeps its inputs like any
+other run.
 
 ## Known limits
 
@@ -81,11 +98,20 @@ the maker's tool health, run log, reliability or sales numbers.
 
 ## Not yet
 
+- **A lookup by name is never refused.** Only an email, a phone or a LinkedIn slug is matched. A
+  find by name and company or domain (the main input of the email and phone finders) goes through
+  for a listed person, and its answer is returned.
 - **The answer is not checked.** In a chain (a hub recipe, a routed find, or an agent calling one
   tool after another) a first answer that lists a person, such as the employees of a company, still
-  reaches the caller; the next lookup of that person is refused. The answer check closes this.
+  reaches the caller; a later lookup is refused only when it names that person's email, phone or
+  LinkedIn slug. The answer check closes this.
+- **Route-verify knows and still answers.** When a find's answer carries a listed email, the
+  verification child is refused, but the find's answer is still returned 200 with
+  `_treg.verification.reason: not_allowed`.
+- Hashed identifiers (such as an email hash sent to an audience endpoint) are not matched.
+- Identifiers in request headers and in JSON keys (not values) are not read.
 - Archive answers, saved results and async results are not checked.
-- An own-tool or full-URL replay is not checked again.
+- An own-tool or full-URL replay is not checked again, and neither is a hub tool's replay.
 - An unknown host is not checked.
 - A hub script gets the 451 as data and its run keeps its inputs. Any caller can learn that a person
   is opted out from a 451 anyway, and a maker sees every run's inputs by design.
