@@ -43,7 +43,7 @@ COMPRESSED = {
 UNAVAILABLE = {
     "error": "suppression_unavailable",
     "message": ("treg cannot check people requests right now. Nothing was sent or charged. "
-                "Try again in a minute."),
+                "Try again in a few seconds."),
 }
 
 

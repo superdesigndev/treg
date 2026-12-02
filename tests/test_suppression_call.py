@@ -649,10 +649,11 @@ async def test_refusal_texts_are_the_approved_ones(clients, monkeypatch, forager
     call_suppression._list.next_refresh = call_suppression._clock() + 1000
     r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7})
     assert r.status_code == 503, r.text
+    assert r.headers["retry-after"] == "5"
     assert r.json()["detail"] == {
         "error": "suppression_unavailable",
         "message": "treg cannot check people requests right now. Nothing was sent or charged. "
-                   "Try again in a minute."}
+                   "Try again in a few seconds."}
     assert seen == []
     await _block("email", EMAIL)
     r, _ = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7, "email": EMAIL})
