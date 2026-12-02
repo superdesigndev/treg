@@ -353,3 +353,42 @@ async def test_catalog_get_survives_failed_capture(clients, monkeypatch, path):
         actual = await _get(client, token, DIRECT_ID, path=path)
     assert actual == expected
     assert calls == [EVENT]
+
+
+@pytest.mark.parametrize("surface,source", [
+    (mcp._TEAM_SURFACE, "mcp"),
+    (mcp._DIRECTORY_SURFACE, "claude-connector"),
+])
+@pytest.mark.parametrize("stage", ["internal_auth", "client_get"])
+async def test_catalog_get_captures_error_when_lookup_raises(clients, monkeypatch, posthog_events, surface, source, stage):
+    account = (await verified_signup(clients, json={"email": f"err-{source}-{stage}@example.test"})).json()
+    audience = mcp_oauth.mcp_resource_url("v1" if surface is mcp._TEAM_SURFACE else "v2")
+    token = mcp_oauth.make_access_token(
+        user_id=account["id"], org_id=account["org_id"], audience=audience, scope="treg:catalog",
+    )
+    ctx = type("Ctx", (), {"headers": {"authorization": f"Bearer {token}"}})()
+
+    if stage == "internal_auth":
+        async def boom(_token):
+            raise RuntimeError("primary pool unavailable")
+
+        monkeypatch.setattr(mcp, "_internal_auth", boom)
+    else:
+        async def boom(_self, *_args, **_kwargs):
+            raise RuntimeError("unhandled asgi error")
+
+        monkeypatch.setattr(httpx.AsyncClient, "get", boom)
+
+    with pytest.raises(RuntimeError):
+        await mcp._catalog_get_impl(CHILD_ID, ctx, surface=surface)
+
+    props = await _props(posthog_events)
+    assert props["source"] == source
+    assert props["auth_kind"] == "oauth"
+    assert props["outcome"] == "error"
+    assert props["status_code"] is None
+    assert props["endpoint_id"] == CHILD_ID
+    assert props["response_bytes"] is None
+    assert type(props["duration_ms"]) is int and props["duration_ms"] >= 0
+    if stage == "client_get":
+        assert props["$groups"] == {"team": account["org"]}

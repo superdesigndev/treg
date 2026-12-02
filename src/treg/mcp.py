@@ -1708,7 +1708,7 @@ def _mcp_catalog_hints(out: dict[str, Any], raw_ep: dict[str, Any], *, surface: 
 
 
 def _capture_catalog_get(
-    out: CatalogGetOut, *, outcome: str, status_code: int | None, started: float,
+    out: CatalogGetOut | None, *, outcome: str, status_code: int | None, started: float,
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None,
 ) -> None:
@@ -1731,7 +1731,7 @@ def _capture_catalog_get(
             capability = raw_ep.get("capability") or None
             provider = raw_ep.get("provider")
             kind = raw_ep.get("kind")
-        elif outcome == "ok":
+        elif outcome == "ok" and out is not None:
             ep = out.get("endpoint") or {}
             if ep.get("kind") == "hub":
                 kind = provider = "hub"
@@ -1745,7 +1745,7 @@ def _capture_catalog_get(
             )
 
         host_name, host_ua = host
-        plan = (out.get("routing") or {}).get("plan") if outcome == "ok" else None
+        plan = (out.get("routing") or {}).get("plan") if outcome == "ok" and out is not None else None
         props = {
             "source": surface.event_source,
             "mcp_client": printable_ascii(host_name, 64) or None,
@@ -1759,10 +1759,13 @@ def _capture_catalog_get(
             "kind": kind,
             "hub_listed": hub_listed,
             "has_routed_alternative": has_routed_alternative,
-            "siblings_count": len(out.get("siblings") or []) if outcome == "ok" else None,
+            "siblings_count": len(out.get("siblings") or []) if outcome == "ok" and out is not None else None,
             "routing_plan_count": len(plan) if isinstance(plan, list) else None,
-            "did_you_mean_count": len(out.get("did_you_mean") or []) if outcome == "unknown" else None,
-            "response_bytes": len(json.dumps(out, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8")),
+            "did_you_mean_count": len(out.get("did_you_mean") or []) if outcome == "unknown" and out is not None else None,
+            "response_bytes": (
+                len(json.dumps(out, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8"))
+                if out is not None else None
+            ),
             "duration_ms": max(0, int((time.monotonic() - started) * 1000)),
         }
         distinct_id = search_experiment.caller_key(token) or "anonymous"
@@ -1800,17 +1803,24 @@ async def _catalog_get_impl(
         }, "paused")
     api_context = (_api(token) if surface is _TEAM_SURFACE
                    else _api(token, client_name=surface.client_name))
-    async with api_context as client:
-        headers = {}
-        if token and raw_ep is not None and (raw_ep.get("team_label") or raw_ep.get("caller_email")):
-            # Name the team, so a person signed in to several teams still gets its own values
-            # (`your_values`): an identity token alone does not say which team is asking.
-            _, slug, problem = await _resolve_org(client)
-            if slug and not problem:
-                headers["X-Treg-Org"] = slug
-        url = _segment_url("/catalog/endpoints", endpoint_id)
-        r = await client.get(url, headers=headers) if url else None
-        team_slug = headers.get("X-Treg-Org") or client.headers.get("X-Treg-Org")
+    try:
+        async with api_context as client:
+            headers = {}
+            if token and raw_ep is not None and (raw_ep.get("team_label") or raw_ep.get("caller_email")):
+                # Name the team, so a person signed in to several teams still gets its own values
+                # (`your_values`): an identity token alone does not say which team is asking.
+                _, slug, problem = await _resolve_org(client)
+                if slug and not problem:
+                    headers["X-Treg-Org"] = slug
+            team_slug = headers.get("X-Treg-Org") or client.headers.get("X-Treg-Org")
+            url = _segment_url("/catalog/endpoints", endpoint_id)
+            r = await client.get(url, headers=headers) if url else None
+    except Exception:
+        _capture_catalog_get(
+            None, outcome="error", status_code=None, started=started, surface=surface,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep,
+        )
+        raise
     if r is None or r.status_code == 404:
         return finish({
             "error": f"unknown endpoint {endpoint_id!r}",
