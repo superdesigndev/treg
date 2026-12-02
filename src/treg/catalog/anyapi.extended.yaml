@@ -1511,6 +1511,7 @@ endpoints:
   observed_time: 23.91
 - id: anyapi.maps.contacts
   platform: google
+  people_data: false
   domain: contacts
   method: POST
   path: /v1/run/maps.contacts

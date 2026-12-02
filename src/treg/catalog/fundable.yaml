@@ -87,6 +87,7 @@ endpoints:
   - id: fundable.deals.investors
     capability: companies.funding_round.investors
     platform: companies
+    people_data: true
     domain: funding
     scope: any_account
     method: GET
