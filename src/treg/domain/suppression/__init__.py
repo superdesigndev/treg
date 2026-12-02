@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import codecs
 import hashlib
+import hmac
 import json
 import re
 import unicodedata
@@ -68,22 +69,15 @@ def normalize(kind: str, raw: str) -> str | None:
 
 
 @lru_cache(maxsize=4)
-def _pads(key: bytes):
-    """HMAC-SHA256's inner and outer hashes with the key pads already fed (RFC 2104): copying two
-    hashes costs about half of copying an `hmac` object, and the call path digests every candidate."""
-    if len(key) > 64:
-        key = hashlib.sha256(key).digest()
-    key = key.ljust(64, b"\0")
-    return (hashlib.sha256(bytes(b ^ 0x36 for b in key)), hashlib.sha256(bytes(b ^ 0x5C for b in key)))
+def _keyed(key: bytes):
+    return hmac.new(key, digestmod=hashlib.sha256)
 
 
 def digest(key: bytes, kind: str, normalized: str) -> str:
     """Hex HMAC-SHA256 of one normalized identifier; the kind is part of the message."""
-    inner, outer = _pads(key)
-    inner, outer = inner.copy(), outer.copy()
-    inner.update(f"{kind}\x1f{normalized}".encode())
-    outer.update(inner.digest())
-    return outer.hexdigest()
+    mac = _keyed(key).copy()
+    mac.update(f"{kind}\x1f{normalized}".encode())
+    return mac.hexdigest()
 
 
 def _add_forms(out: set[str], digits: str) -> None:
