@@ -768,6 +768,15 @@ async def test_a_bare_slug_in_a_linkedin_identity_field_is_refused(
     assert seen == []
 
 
+async def test_a_relative_profile_path_in_a_list_is_refused(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "fiber-ai", "value": "OWN-KEY"})
+    await _block("linkedin", SLUG)
+    r, seen = await _send(clients, monkeypatch, "POST", "/call/fiber-ai.linkedin.user.profile",
+                          json={"identifier": f"john-roe | in/{SLUG}?trk=x"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
 async def test_a_routed_linkedin_lookup_is_checked_before_any_provider(
         clients, monkeypatch, platform_on, suppression_on):
     monkeypatch.setenv("TREG_PLATFORM_KEY_HARVESTAPI", "PLATFORM-HARVESTAPI")

@@ -75,7 +75,8 @@ its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte or
 UTF-16 or UTF-32), else as UTF-8. Emails, phones and LinkedIn profile paths (`linkedin.com/in/`,
 `linkedin.com/mwlite/in/`, or `/in/<slug>` starting a value or a word) are found in any value. A
 bare value is read as a LinkedIn slug only on a checked row, and only under a LinkedIn identity
-field; there `@handle` and a list split on `,` or `;` are read too. The identity fields are: a name with `linkedin` in it, a
+field; there `@handle`, a profile path without its leading `/` (`in/jane-doe`), a slug followed by
+a query or fragment (`jane-doe?trk=x`), and a list split on `,`, `;`, `|` or whitespace are read too. The identity fields are: a name with `linkedin` in it, a
 name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
 `profileUrlOrUrn`, `username`, `handle`, `urn`, `slug`; compared lowercase without `-` and `_`, on
 every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's

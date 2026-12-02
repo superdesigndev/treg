@@ -31,7 +31,8 @@ _DIGITS = re.compile(r"\d+")
 # A profile URL, its mobile `/mwlite/` form, or a bare `/in/<slug>` path that starts a value or a
 # word (not one inside another path such as `/v1/in/x`).
 _LINKEDIN = re.compile(r"(?:linkedin\.com(?:/mwlite)?|(?<![\w./-]))/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
-_SLUG_LIST = re.compile(r"[,;]")
+_SLUG_LIST = re.compile(r"[,;|\s]+")
+_SLUG_END = re.compile(r"[?#]")
 _SLUG = re.compile(r"^[\w%-]{2,100}$")  # LinkedIn slugs may hold any letter (`jörg-müller`)
 _GMAIL = ("gmail.com", "googlemail.com")  # one mailbox: Gmail serves both
 _PHONE_MIN, _PHONE_MAX, _PHONE_KEY = 7, 15, 10
@@ -43,7 +44,8 @@ def normalize(kind: str, raw: str) -> str | None:
     Email: lowercase, no `+tag`, and on Gmail no dots in the local part and `gmail.com` for
     `googlemail.com` (Gmail ignores the dots and serves both domains). Phone: the last ten digits,
     so `+1 415 ...`, `(415) ...` and `415.` spellings meet; fewer than seven digits is not a phone.
-    LinkedIn: the `/in/` profile slug or `@handle`, lowercase."""
+    LinkedIn: the `/in/` profile slug (from a URL, or a path with or without its leading `/`) or
+    `@handle`, lowercase, without a query or fragment."""
     if kind == "email":
         e = (raw or "").strip().lower()
         local, _, domain = e.rpartition("@")
@@ -61,8 +63,8 @@ def normalize(kind: str, raw: str) -> str | None:
     if kind == "linkedin":
         s = (raw or "").strip()
         m = _LINKEDIN.search(s)
-        slug = m.group(1) if m else s
-        slug = unquote(slug).strip().strip("/").removeprefix("@").lower()
+        slug = m.group(1) if m else _SLUG_END.split(s, maxsplit=1)[0]
+        slug = unquote(slug).strip().strip("/").lower().removeprefix("in/").removeprefix("@")
         return slug if _SLUG.match(slug) else None
     raise ValueError(f"unknown identifier kind: {kind}")
 

@@ -368,6 +368,18 @@ def test_in_inside_another_path_is_not_a_profile(value):
     assert ("linkedin", "jane-doe") not in request_identifiers([("q", value)], "", b"", "")
 
 
+@pytest.mark.parametrize("value", ["in/jane-doe", "IN/Jane-Doe/", "jane-doe?trk=x", "jane-doe#about",
+                                   "in/jane-doe?trk=x", "john-roe jane-doe", "john-roe | jane-doe",
+                                   "john-roe\tjane-doe", "john-roe|in/jane-doe"])
+def test_a_slug_field_reads_a_relative_path_a_query_and_any_list(value):
+    assert ("linkedin", "jane-doe") in request_identifiers([("username", value)], "", b"", "")
+
+
+@pytest.mark.parametrize("value", ["/v1/in/jane-doe", "v1/in/jane-doe", "a.in/jane-doe"])
+def test_in_inside_another_path_is_not_a_slug_either(value):
+    assert ("linkedin", "jane-doe") not in request_identifiers([("username", value)], "", b"", "")
+
+
 def test_hostless_profile_paths_scan_fast():
     for text in ("/in/" * (MB // 4), " /in/" * (MB // 5), "@a," * (MB // 3)):
         started = time.monotonic()
