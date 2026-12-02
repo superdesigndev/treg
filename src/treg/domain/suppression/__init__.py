@@ -226,8 +226,8 @@ def request_identifiers(query: list[tuple[str, str]], path: str, body: bytes, co
 
 
 # A date or time is not a phone number: `2026-12-02`, `02/12/2026`, `14:30`.
-_DATE = re.compile(r"(?<!\d)(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})"
-                   r"(?:[T ]\d{1,2}:\d{2}(?::\d{2})?)?(?!\d)|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
+_DATE = re.compile(r"(?<!\d)(?<!\d[-/.])(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})"
+                   r"(?:[T ]\d{1,2}:\d{2}(?::\d{2})?)?(?![-/.]?\d)|(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)")
 
 
 def note_names_someone(note: str) -> bool:

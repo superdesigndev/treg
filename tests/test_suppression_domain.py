@@ -230,3 +230,8 @@ def test_a_note_with_a_date_is_allowed(note):
 
 def test_a_note_with_a_date_and_a_phone_is_refused():
     assert sup.note_names_someone("2026-12-02: call 415 555 0123")
+
+
+@pytest.mark.parametrize("note", ["call 06.12.34.56.78", "+33 6.12.34.56.78", "call 06/12/34/56/78"])
+def test_a_dotted_phone_is_not_taken_for_a_date(note):
+    assert sup.note_names_someone(note)

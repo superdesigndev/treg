@@ -109,6 +109,7 @@ other run.
   verification child is refused, but the find's answer is still returned 200 with
   `_treg.verification.reason: not_allowed`.
 - Hashed identifiers (such as an email hash sent to an audience endpoint) are not matched.
+- A LinkedIn member URN (`urn:li:...`) is not read as a slug; only the public profile handle is.
 - Identifiers in request headers and in JSON keys (not values) are not read.
 - Archive answers, saved results and async results are not checked.
 - An own-tool or full-URL replay is not checked again, and neither is a hub tool's replay.
