@@ -16,7 +16,6 @@ from urllib.parse import parse_qsl, unquote
 
 KINDS = ("email", "phone", "linkedin")
 
-# Every pattern is bounded and anchored to the start of a run, so a long run costs linear time.
 _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}"
                     r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
 # Every local-part character RFC 5322 allows unquoted; read as a second match, since `=`, `/`, `?`
@@ -24,18 +23,14 @@ _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}"
 _EMAIL_WIDE = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}"
                          r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
 _WIDE_ONLY = re.compile(r"[!#$&*/=?^`{|}~]")
-# A run of digits and the separators people write between them (spaces, dots, dashes, slashes,
-# brackets, no-break spaces, Unicode dashes); bounded, so a long run is read in pieces.
 _PHONE_RUN = re.compile(r"(?<![\w.])\+?\d[\d\s().\-/  ‐-―]{0,40}")
 _DIGITS = re.compile(r"\d+")
-# A profile URL, its mobile `/mwlite/` form, or a bare `/in/<slug>` path that starts a value or a
-# word (not one inside another path such as `/v1/in/x`).
 _LINKEDIN = re.compile(r"(?:linkedin\.com(?:/mwlite)?|(?<![\w./-]))/in/([^/?#\s\"'<>\\]+)", re.IGNORECASE)
 _SLUG_LIST = re.compile(r"[,;|\s]+")
 _SLUG_END = re.compile(r"[?#]")
 _SLUG = re.compile(r"^[\w%-]{2,100}$")  # LinkedIn slugs may hold any letter (`jörg-müller`)
 _GMAIL = ("gmail.com", "googlemail.com")  # one mailbox: Gmail serves both
-PHONE_MIN, _PHONE_MAX = 7, 15  # digits in a run read as a phone
+PHONE_MIN, _PHONE_MAX = 7, 15
 _INTL_PREFIXES = ("00", "011")  # dialled before a country code instead of `+`
 
 
@@ -195,7 +190,7 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
     return out
 
 
-_JSON_DEPTH = 3  # a JSON value inside a JSON string inside a query value, and so on, read this deep
+_JSON_DEPTH = 3
 _ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))')
 _SIMPLE_ESCAPES = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 
