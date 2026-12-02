@@ -150,6 +150,7 @@ endpoints:
         type: array
         items: {type: string}
         required: true
+        maxItems: 5
         note: up to 5 comma-separated terms
         example: coffee,milk
       data_type:
@@ -1709,8 +1710,6 @@ endpoints:
         note: pagination cursor for posts
     note: profile fields at top level (biography, followers, posts_count); posts in an array with pagination via serpapi_pagination.next_page_token.
   price: {value: '0.015', currency: USD, per: 1, unit: call}
-  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  bill: {error: free}
   miss: {when: {path: response.error, op: present}}
   test_request:
     queryParams:

@@ -2035,6 +2035,7 @@ endpoints:
         type: array
         items: {type: string}
         required: true
+        maxItems: 50
         example: '4372355869446211302'
         note: One to 50 comma-separated unsigned 64-bit decimal Apple Maps place IDs.
       locale:
@@ -2259,6 +2260,7 @@ endpoints:
         type: array
         items: {type: string}
         required: false
+        maxItems: 5
         example: 5,4
         note: Comma-separated star ratings to include, each from 1 through 5.
       not_recommended:
