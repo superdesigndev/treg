@@ -40,7 +40,8 @@ async def test_showcase_is_linked_and_listed(clients: AsyncClient):
     assert f'href="{PATH}"' in (await clients.get("/")).text
     # the bundled pages unwrap their hosted markers when they serve (the home page keeps its own)
     for page in ("/blog", "/use-cases", "/people-search", "/leads-signals", "/grokbot", "/fable",
-                 "/ugc", "/aeo", "/rea-growth", "/rea-marketing", "/social", "/jev", "/gtm-engineering"):
+                 "/ugc", "/aeo", "/rea-growth", "/rea-marketing", "/rea-seo", "/social", "/jev",
+                 "/gtm-engineering"):
         r = await clients.get(page)
         assert r.status_code == 200 and "hosted-->" not in r.text, page
     assert f"{PATH}<" in (await clients.get("/sitemap.xml")).text

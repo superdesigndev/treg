@@ -31,6 +31,7 @@ treg's own marketplace also offers ready workflow skills as separate plugins. Af
 - `make-ugc`
 - `rea-growth`
 - `rea-marketing`
+- `rea-seo`
 - `recruit`
 - `web-access`
 
