@@ -8,6 +8,8 @@ limits: "Financial Datasets publishes Credits pricing per successful request but
 
 # BYOK and treg's platform key expose the same paths. A team's own key is unmetered by treg.
 # On treg's key, documented Credits rates are settled from the catalog rate card after success.
+defaults:
+  provenance: {source: observed, source_url: 'https://www.financialdatasets.ai/pricing', checked: '2026-09-15', confidence: verified}
 proposed_capabilities:
   stocks.financials.all: "Get standardized company financial statements"
   stocks.financials.income-statements: "Get company income statements"
@@ -56,7 +58,12 @@ endpoints:
         cik: {type: string, required: false, note: "SEC Central Index Key; supply ticker or cik. If availability is uncertain, call financialdatasets.company.facts.ciks first"}
       note: "Supply exactly one of ticker or cik. Use the matching company-facts utility when coverage is uncertain."
     test_request: {queryParams: {ticker: AAPL}}
-    cost: {type: per_success, value: 0.02, currency: USD, per: 1, unit: call, source: observed, source_url: "https://www.financialdatasets.ai/pricing", checked: '2026-09-15', confidence: verified, note: "Observed in the provider transaction ledger: the authenticated batch reconciled to $0.02 for each standard request"}
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.company.facts.json
@@ -90,7 +97,12 @@ endpoints:
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
       note: "Supply ticker or cik unless continuing with cursor."
     test_request: {queryParams: {ticker: AAPL, period: annual, limit: 1}}
-    cost: &standard_cost {type: per_success, value: 0.02, currency: USD, per: 1, unit: call, source: observed, source_url: "https://www.financialdatasets.ai/pricing", checked: '2026-09-15', confidence: verified, note: "Observed in the provider transaction ledger: the authenticated batch reconciled to $0.02 for each standard request"}
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financials.json
@@ -107,7 +119,12 @@ endpoints:
     summary: "Get standardized annual, quarterly or trailing income statements for a US public company"
     input: *financial_input
     test_request: {queryParams: {ticker: AAPL, period: annual, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financials.income-statements.json
@@ -124,7 +141,12 @@ endpoints:
     summary: "Get standardized annual, quarterly or trailing balance sheets for a US public company"
     input: *financial_input
     test_request: {queryParams: {ticker: AAPL, period: annual, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financials.balance-sheets.json
@@ -141,7 +163,12 @@ endpoints:
     summary: "Get standardized annual, quarterly or trailing cash-flow statements for a US public company"
     input: *financial_input
     test_request: {queryParams: {ticker: AAPL, period: annual, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financials.cash-flow-statements.json
@@ -169,7 +196,12 @@ endpoints:
         report_period_lt: {type: string, required: false, note: "report date before YYYY-MM-DD"}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {ticker: AAPL, period: annual, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financials.income-statements.segments.json
@@ -186,7 +218,12 @@ endpoints:
     summary: "Get valuation, profitability, liquidity, growth and per-share metrics across reporting periods"
     input: *financial_input
     test_request: {queryParams: {ticker: AAPL, period: annual, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financial-metrics.json
@@ -206,7 +243,12 @@ endpoints:
         ticker: {type: string, required: false, note: "US stock ticker; supply ticker or cik. If ticker availability is uncertain, call financialdatasets.financial-metrics.snapshot.tickers first", example: AAPL}
         cik: {type: string, required: false, note: "SEC Central Index Key; supply ticker or cik"}
     test_request: {queryParams: {ticker: AAPL}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financial-metrics.snapshot.json
@@ -227,7 +269,12 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 40, note: "default 1"}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {ticker: AAPL, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.earnings.json
@@ -250,7 +297,12 @@ endpoints:
         limit: {type: integer, required: false, min: 1, note: "default 10"}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {ticker: AAPL, filing_type: [10-K], limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.filings.json
@@ -273,7 +325,12 @@ endpoints:
         end_date: {type: string, required: true, note: "YYYY-MM-DD", example: '2026-09-14'}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {ticker: AAPL, interval: day, start_date: '2026-09-01', end_date: '2026-09-14'}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.prices.json
@@ -292,7 +349,14 @@ endpoints:
       queryParams:
         ticker: {type: string, required: true, note: "actively traded US stock ticker. If availability is uncertain, call financialdatasets.prices.snapshot.tickers first", example: AAPL}
     test_request: {queryParams: {ticker: AAPL}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.snapshot.price, op: absent}}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.prices.snapshot.json
@@ -313,7 +377,12 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 10, note: "default 5"}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {ticker: AAPL, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.news.json
@@ -342,7 +411,12 @@ endpoints:
         filing_date_lt: {type: string, required: false, note: "filing date before YYYY-MM-DD"}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {ticker: AAPL, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.insider-trades.json
@@ -369,7 +443,12 @@ endpoints:
         report_period_lt: {type: string, required: false, note: "report date before YYYY-MM-DD"}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {ticker: AAPL, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.institutional-holdings.json
@@ -395,7 +474,12 @@ endpoints:
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
       note: "Supply exactly one of ticker or holding unless continuing with cursor. The response shape depends on the query: ticker returns fund and holdings; holding returns security and funds."
     test_request: {queryParams: {ticker: SPY, limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.index-funds.json
@@ -415,7 +499,12 @@ endpoints:
         filters: {type: array, items: {type: object}, required: true, note: "filter objects: {field, operator, value}. Call financialdatasets.financials.search.screener.filters to discover supported fields, values and operators before constructing an unfamiliar filter", example: [{field: market_cap, operator: gte, value: 100000000000}]}
         limit: {type: integer, required: false, min: 1, note: "default 10"}
     test_request: {body: {filters: [{field: ticker, operator: in, value: [AAPL]}], limit: 1}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financials.search.screener.json
@@ -436,7 +525,12 @@ endpoints:
         start_date: {type: string, required: false, note: "YYYY-MM-DD"}
         end_date: {type: string, required: false, note: "YYYY-MM-DD"}
     test_request: {queryParams: {bank: FED, start_date: '2026-01-01', end_date: '2026-09-15'}}
-    cost: *standard_cost
+    price:
+      value: '0.02'
+      currency: USD
+      per: 1
+      unit: call
+      note: One standard request, at $20 per 1,000 on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.macro.interest-rates.json
@@ -461,7 +555,12 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 50, note: "number of reporting periods, not rows; default 4"}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {ticker: DAL, limit: 1}}
-    cost: &premium_cost {type: per_success, value: 0.16, currency: USD, per: 1, unit: call, source: observed, source_url: "https://www.financialdatasets.ai/pricing", checked: '2026-09-15', confidence: verified, note: "Observed in the provider transaction ledger: the authenticated batch reconciled to $0.16 for each premium request"}
+    price:
+      value: '0.16'
+      currency: USD
+      per: 1
+      unit: call
+      note: A premium dataset request counts as 8 standard requests on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.kpi.metrics.json
@@ -478,7 +577,12 @@ endpoints:
     summary: "Get management guidance for company-specific KPIs for a US stock ticker"
     input: *kpi_input
     test_request: {queryParams: {ticker: DAL, limit: 1}}
-    cost: *premium_cost
+    price:
+      value: '0.16'
+      currency: USD
+      per: 1
+      unit: call
+      note: A premium dataset request counts as 8 standard requests on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.kpi.guidance.json
@@ -495,7 +599,12 @@ endpoints:
     summary: "Get company-reported non-GAAP measures and reconciliations for a US stock ticker"
     input: *kpi_input
     test_request: {queryParams: {ticker: DAL, limit: 1}}
-    cost: *premium_cost
+    price:
+      value: '0.16'
+      currency: USD
+      per: 1
+      unit: call
+      note: A premium dataset request counts as 8 standard requests on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.kpi.non-gaap.json
@@ -523,7 +632,12 @@ endpoints:
         limit: {type: integer, required: false, min: 1, note: "default 10"}
         cursor: {type: string, required: false, note: "opaque cursor from the response next_page_url; when supplied, omit the original filters because the cursor preserves them"}
     test_request: {queryParams: {classification: ipo, limit: 1}}
-    cost: *premium_cost
+    price:
+      value: '0.16'
+      currency: USD
+      per: 1
+      unit: call
+      note: A premium dataset request counts as 8 standard requests on the Credits plan; charged only on success.
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.ipos.json
@@ -545,7 +659,12 @@ endpoints:
     summary: "List US stock tickers accepted by the company-facts dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: &free_cost {type: free, value: 0, currency: USD, unit: call, source: observed, checked: '2026-09-15', confidence: verified, note: "Observed across three anonymous batches with no provider balance change. Free only when the caller does not send an X-API-KEY header; a caller-supplied key can use that key's credits"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.company.facts.tickers.json
@@ -564,7 +683,12 @@ endpoints:
     summary: "List SEC CIKs accepted by the company-facts dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.company.facts.ciks.json
@@ -583,7 +707,12 @@ endpoints:
     summary: "List US stock tickers accepted by the historical-prices dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.prices.tickers.json
@@ -602,7 +731,12 @@ endpoints:
     summary: "List actively traded US stock tickers accepted by the latest-price snapshot dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.prices.snapshot.tickers.json
@@ -621,7 +755,12 @@ endpoints:
     summary: "List US stock tickers accepted by the earnings dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.earnings.tickers.json
@@ -640,7 +779,12 @@ endpoints:
     summary: "List US stock tickers accepted by the SEC-filings dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.filings.tickers.json
@@ -659,7 +803,12 @@ endpoints:
     summary: "List SEC CIKs accepted by the filings dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.filings.ciks.json
@@ -678,7 +827,12 @@ endpoints:
     summary: "List filing-type values accepted by the filings dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.filings.types.json
@@ -697,7 +851,12 @@ endpoints:
     summary: "List US stock tickers accepted by the financial-metrics snapshot dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financial-metrics.snapshot.tickers.json
@@ -716,7 +875,12 @@ endpoints:
     summary: "List supported screener fields, aliases, values and comparison operators"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.financials.search.screener.filters.json
@@ -735,7 +899,12 @@ endpoints:
     summary: "List central-bank codes accepted by the interest-rates dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.macro.interest-rates.banks.json
@@ -754,7 +923,12 @@ endpoints:
     summary: "List US stock tickers accepted by the institutional-holdings dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.institutional-holdings.tickers.json
@@ -775,7 +949,12 @@ endpoints:
       queryParams:
         name: {type: string, required: false, note: "case-insensitive investor-name prefix"}
     test_request: {queryParams: {name: Berkshire}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.institutional-holdings.investors.json
@@ -794,7 +973,12 @@ endpoints:
     summary: "List ETF and index-fund ticker symbols accepted by the index-funds dataset"
     input: {}
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Free when the caller sends no X-API-KEY header; a caller-supplied key can spend that key's credits.
+    provenance: {source: observed, checked: '2026-09-15', confidence: verified}
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/financialdatasets.index-funds.tickers.json
