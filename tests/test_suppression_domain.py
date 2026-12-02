@@ -347,3 +347,10 @@ def test_hostless_profile_paths_scan_fast():
         started = time.monotonic()
         request_identifiers([("handle", text)], "", text.encode(), "text/plain")
         assert time.monotonic() - started < 0.5
+
+
+def test_an_email_in_sql_quotes_is_read_without_the_quote():
+    sql = "SELECT * FROM person WHERE emails.address = 'jane.doe@acme.com'"
+    assert ("email", "jane.doe@acme.com") in identifiers(sql)
+    assert ("email", "o'brien@acme.com") in identifiers("o'brien@acme.com")
+    assert ("email", "o'brien@acme.com") in identifiers("x = 'o'brien@acme.com'")
