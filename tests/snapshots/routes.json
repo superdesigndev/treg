@@ -1288,6 +1288,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "local_business_page",
+    "path": "/local-business"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "recruit_page",
     "path": "/recruit"
   },
