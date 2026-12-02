@@ -279,6 +279,8 @@ platforms; cheapest per platform) or `compare` (one platform, several providers)
 - **Cheapest is claimed per billing unit, never overall**; a page mixing units says they are not
   interchangeable. `{cheapest}` expands to a bare price of one unit (`cheapest_by_unit[units[0]]`),
   so write "from {cheapest}", and never use it on a page whose providers meter in more than one unit.
+  A row that prices one result apart from its reserve unit (`cost.display.value`, as Openmart's
+  whole credit) is priced at that one-result figure (`display_usd`, `_unit_usd`).
 - **Rows key on (provider, platform)**, or a provider serving two platforms drops one.
 - **Price states:** free is read from the cost's own `type`; a row with no USD figure prints "no
   dollar rate published", never "free"; a trial-pool row (`catalog.trial_pools`) states its daily

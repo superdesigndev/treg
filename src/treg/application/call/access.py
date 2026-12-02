@@ -161,11 +161,6 @@ def _platform_access_estimate(endpoint: dict, service: str, cost: dict) -> int:
     query = dict(test_request.get("query") or {})
     if schema.is_v2(endpoint):
         return _marketplace_pricing(service, endpoint["id"], cost, {}, b"")[0]
-    if service == "openmart":
-        estimate, _unit = _marketplace_pricing(
-            service, endpoint["id"], cost, query, body,
-        )
-        return estimate
     # Match the RUN IT example: empty body would fall through to the page-size default (20) and
     # print a 20× hold next to a 1-target/1-limit example.
     return _platform_estimate_micro(cost, query, body)

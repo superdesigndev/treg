@@ -1142,6 +1142,15 @@ def _uc_agent() -> tuple[str, str]:
 _UNIT_WORDS = {"per_success": "found", "per_call": "call", "per_result": "result"}
 
 
+def _unit_usd(cost: dict | None) -> float | None:
+    """A cost view's price of one result: `display_usd` where the row prices one result apart
+    from its reserve unit (`display.value`), else `usd`; None when unpriced or free."""
+    if not cost:
+        return None
+    priced = isinstance((cost.get("display") or {}).get("value"), (int, float)) and cost.get("display_usd") is not None
+    return (cost["display_usd"] if priced else cost.get("usd")) or None
+
+
 def _uc_providers(cat, eps: list[dict], obs: dict) -> list[dict]:
     """One row per provider for this job: cheapest priced endpoint, best-sampled observed stats,
     the union of its accepted inputs, and the platform it serves."""
@@ -1151,8 +1160,7 @@ def _uc_providers(cat, eps: list[dict], obs: dict) -> list[dict]:
     eps = [e for e in eps if e.get("kind") != "routed"]
 
     def usd(e):
-        cv = cat.cost_view(e.get("cost"), e.get("provider"))
-        return cv["usd"] if cv and cv["usd"] else None
+        return _unit_usd(cat.cost_view(e.get("cost"), e.get("provider")))
 
     # Keyed by (provider, platform), not provider alone: one provider often serves several
     # platforms for the same job (ScrapeCreators does Instagram AND YouTube), and collapsing those
@@ -1272,8 +1280,7 @@ async def use_case_job_page(request: Request, job: str,
     provs = _uc_providers(cat, eps, obs)
 
     def usd_of(e):
-        cv = cat.cost_view(e.get("cost"), e.get("provider"))
-        return cv["usd"] if cv and cv["usd"] else None
+        return _unit_usd(cat.cost_view(e.get("cost"), e.get("provider")))
 
     platforms = sorted({p["platform_label"] for p in provs})
     form = "short" if len(provs) == 1 else ("platforms" if len(platforms) > 1 else "compare")
