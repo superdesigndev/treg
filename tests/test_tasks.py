@@ -590,6 +590,37 @@ def test_task_answer_keeps_presigned_url_when_trimming_oversized_fields():
     assert out["warning"].endswith("…") and len(out["warning"]) < 350
 
 
+@pytest.mark.parametrize(("incurred", "raise_describe"), [
+    (0.0, False),
+    (0.0015, False),
+    (0.0015, True),
+])
+async def test_routed_pending_receipt_preserves_incurred_cost_alongside_reserved_usd(incurred, raise_describe):
+    import httpx
+    from treg import mcp
+
+    class FakeClient:
+        async def post(self, path, **_kwargs):
+            assert path == "/tasks/call-routed"
+            if raise_describe:
+                raise RuntimeError("describe unavailable")
+            return httpx.Response(200, json={"state": "pending", "call_id": "call-routed", "retry_after": 5})
+
+    response = httpx.Response(202, json={"_treg": {"outcome": "pending"}}, headers={
+        "X-Treg-Async": '{"task_id":"t-1"}',
+        "X-Treg-Route-Outcome": "pending",
+        "X-Treg-Reserved-Micro": "3000",
+    })
+    out = {"call_id": "call-routed", "cost_usd": incurred}
+    await mcp._add_submission(out, response, FakeClient(), "acme")
+    assert out["reserved_usd"] == 0.003
+    if incurred > 0:
+        assert out["cost_usd"] == incurred
+    else:
+        assert "cost_usd" not in out
+    assert out["task"]["state"] == ("error" if raise_describe else "pending")
+
+
 async def test_team_mcp_history_keeps_fetch_arguments_and_hides_the_cli_command(
     clients, monkeypatch, replicate_platform, descriptor,
 ):

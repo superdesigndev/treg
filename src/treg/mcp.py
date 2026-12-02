@@ -2421,7 +2421,8 @@ async def _add_submission(
         reserved = response.headers.get("X-Treg-Reserved-Micro", "")
         if reserved.isascii() and reserved.isdigit() and len(reserved) < 20:
             out["reserved_usd"] = round(int(reserved) / 1_000_000, 6)
-        out.pop("cost_usd", None)
+        if out.get("cost_usd") == 0:
+            out.pop("cost_usd", None)
     headers = {"X-Treg-Org": slug} if slug else {}
     try:
         described = await client.post(path, content=response.content, headers=headers)
@@ -2442,7 +2443,7 @@ async def _add_submission(
         logging.getLogger(__name__).warning("Could not describe MCP task receipt %s", call_id)
         out.setdefault("task", {"state": "error", "call_id": call_id,
                                 "error": "Task receipt unavailable; check task_status by call_id."})
-        if not replayed:
+        if not replayed and not (routed_pending and out.get("cost_usd")):
             out.pop("cost_usd", None)
 
 
