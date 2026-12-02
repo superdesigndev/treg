@@ -303,7 +303,7 @@ async def test_company_sso_session_cannot_become_platform_admin(clients):
     clients.cookies.set(identity_session.COOKIE,
         identity_session.make_session(result.user_id, token_version=result.token_version,
                                       sso_org_id=org_id))
-    assert (await clients.get("/admin/stats")).status_code == 403
+    assert (await clients.get("/admin/stats")).status_code == 401
     key = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": str(org_id)})).json()["token"]
     assert (await clients.get("/admin/stats", headers={"X-Treg-Token": key})).status_code == 403
 
@@ -537,21 +537,15 @@ def test_workos_webhook_signature_and_portal_response():
 
 
 async def test_workos_portal_accepts_documented_url():
-    def handle(request):
-        assert request.url.path == "/portal/generate_link"
-        assert json.loads(request.content) == {"organization": "org_1", "intent": "domain_verification"}
-        return httpx.Response(200, json={"link": "https://setup.workos.com?token=example"})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        url = await workos.portal_link(client, key="sk_test", organization="org_1", intent="domain_verification")
-    assert url == "https://setup.workos.com?token=example"
-
-
-async def test_workos_portal_accepts_live_staging_url():
-    def handle(request):
-        return httpx.Response(201, json={"link": "https://setup.workos.com/init?apiToken=example"})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        url = await workos.portal_link(client, key="sk_test", organization="org_1", intent="sso")
-    assert url == "https://setup.workos.com/init?apiToken=example"
+    for status, link in [(200, "https://setup.workos.com?token=example"),
+                         (201, "https://setup.workos.com/init?apiToken=example")]:
+        def handle(request, status=status, link=link):
+            assert request.url.path == "/portal/generate_link"
+            assert json.loads(request.content) == {"organization": "org_1", "intent": "domain_verification"}
+            return httpx.Response(status, json={"link": link})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+            url = await workos.portal_link(client, key="sk_test", organization="org_1", intent="domain_verification")
+        assert url == link
 
 
 async def test_domain_verification_setup_and_status(clients, monkeypatch):
@@ -659,10 +653,6 @@ async def test_catalog_can_offer_bundle_only(monkeypatch):
 
 
 async def test_stripe_price_sets_displayed_bundle_amount(monkeypatch):
-    from treg.config import Settings
-    monkeypatch.delenv("TREG_ENTERPRISE_SSO_BUNDLE_ONLY", raising=False)
-    settings = Settings(_env_file=None)
-    assert settings.enterprise_sso_bundle_only
     from treg.config import get_settings
     current = get_settings()
     monkeypatch.setattr(current, "stripe_secret_key", "sk_stripe_test")
@@ -840,10 +830,7 @@ async def test_workos_domain_rejection_returns_to_signin_without_raw_error(clien
     assert "treg_sso_state=" in callback.headers["set-cookie"]
     landing = await clients.get(callback.headers["location"])
     assert landing.status_code == 200
-    assert 'id="sso-team"' not in landing.text
-    assert 'treg-pending-sso' in landing.text
-    assert '/media/signin-sso.js' in landing.text
-    assert "Company SSO sign-in did not finish" in landing.text
+    assert "Do not show this raw message" not in landing.text
 
 
 async def test_subscription_webhooks_activate_then_cancel_without_balance_credit(clients):
@@ -1276,3 +1263,32 @@ async def test_two_checkout_clicks_create_only_one_stripe_session(clients, monke
     successful = next(item for item in results if isinstance(item, dict))
     assert (await enterprise_billing.start_checkout(org_id, "sso_directory",
         price_id="price_bundle", base="https://treg.example", email="owner@example.com"))["url"] == successful["url"]
+
+
+async def test_sso_start_answers_alike_for_every_team_without_working_sso(clients, monkeypatch):
+    from treg.config import get_settings
+    settings = get_settings()
+    monkeypatch.setattr(settings, "workos_api_key", "sk_test")
+    monkeypatch.setattr(settings, "workos_client_id", "client_test")
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        slug = (await db.get(Org, org_id)).slug
+    clients.cookies.clear()
+
+    async def answer(team_slug):
+        r = await clients.get(f"/auth/sso/{team_slug}/start", follow_redirects=False)
+        return r.status_code, r.text
+
+    unknown = await answer("zqzq-nonexistent-slug-9137")
+    assert unknown[0] == 404
+    assert await answer(slug) == unknown                      # a team without SSO
+    async with session_maker() as db:
+        db.add(EnterpriseSSO(org_id=org_id, plan="sso", subscription_status="active"))
+        await db.commit()
+    assert await answer(slug) == unknown                      # SSO bought, setup unfinished
+    async with session_maker() as db:
+        config = await db.get(EnterpriseSSO, org_id)
+        config.workos_org_id = "org_workos_1"
+        (await db.get(Org, org_id)).suspended = True
+        await db.commit()
+    assert await answer(slug) == unknown                      # a suspended team

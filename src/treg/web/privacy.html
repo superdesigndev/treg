@@ -29,7 +29,7 @@
   <div class="eyebrow">Legal</div>
   <h1>Treg Privacy Policy</h1>
   <div class="stamp">
-    <span>Last updated: 18 November 2026</span>
+    <span>Last updated: 1 December 2026</span>
     <span>Effective: 22 July 2026</span>
   </div>
 
@@ -53,7 +53,7 @@
     instance is the controller.</p>
   </div>
   <p>Contact for anything privacy-related:
-  <a href="mailto:jason@treg.to">jason@treg.to</a>.</p>
+  <a href="mailto:privacy@treg.to">privacy@treg.to</a>.</p>
 
   <h2 class="sec" id="s2"><span class="n">02</span>What we collect</h2>
 
@@ -183,7 +183,7 @@
       <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>,
       including the Limited Use requirements.</li>
     <li><b>How to stop.</b> Uninstall the add-on in Google Sheets, and sign out in its panel.</li>
-    <li><b>Contact.</b> <a href="mailto:jason@treg.to">jason@treg.to</a></li>
+    <li><b>Contact.</b> <a href="mailto:dev@treg.to">dev@treg.to</a></li>
   </ul>
   <p>The same commitments apply to every other provider you connect (LinkedIn, Slack, X, or an API
   you register yourself).</p>
@@ -200,11 +200,14 @@
     <tr><td>PostHog</td><td>Usage of the site and dashboard, including your email address once you sign in</td><td>Product analytics</td><td>European Union</td></tr>
     <tr><td>Intercom</td><td>Your email address and support messages</td><td>Support chat</td><td>USA</td></tr>
     <tr><td>Grafana</td><td>Service logs, without credentials</td><td>Monitoring</td><td>USA</td></tr>
-    <tr><td>Vercel AI Gateway</td><td>Requests to language-model features</td><td>Language models</td><td>USA</td></tr>
+    <tr><td>Vercel AI Gateway</td><td>Requests to language-model features, which it passes on to the model provider that answers them (Anthropic or OpenAI)</td><td>Language models</td><td>USA</td></tr>
+    <tr><td>TypeSafe AI</td><td>The text of your catalog searches; the reviews and feedback you write, with part of the answer a review is about</td><td>Ranks search results; classifies reviews and feedback</td><td>USA</td></tr>
+    <tr><td>OpenRouter</td><td>The text of your catalog searches, which it passes on to Voyage AI</td><td>Text embeddings for catalog search</td><td>USA</td></tr>
     <tr><td>WorkOS</td><td>Your sign-in identity, if your company uses single sign-on</td><td>Enterprise sign-in</td><td>USA</td></tr>
     <tr><td>Resend</td><td>Your email address and the message body</td><td>Sends sign-in codes and invitations</td><td>USA</td></tr>
     <tr><td>Google Fonts</td><td>Your IP address, when you load a treg web page</td><td>Serves the site's typefaces</td><td>USA</td></tr>
     <tr><td>Upstream APIs you connect</td><td>Whatever your call sends them</td><td>The call you asked us to make</td><td>Varies by provider</td></tr>
+    <tr><td>Dub</td><td>Only if you arrived through an affiliate's link: the click id, your team's id, your email address, and your team's payments as Stripe reports them</td><td>Runs our affiliate program: credits and pays the affiliate who sent you</td><td>USA</td></tr>
     <tr><td>Google Ads</td><td>A conversion event (signup, first call, or first payment) with your click id if you arrived via a Google Ads click, and a SHA-256 hash of your email address (Enhanced Conversions for Leads); never the address itself</td><td>Measures whether the ad that brought you converted</td><td>USA</td></tr>
   </table></div>
   <p><b>Referrals.</b> If you sign up through someone's referral link, <b>your email address is
@@ -232,12 +235,18 @@
   after a sign-in detour (a few minutes). The second holds a referral code if you arrived through
   someone's invite link, so we can credit them when you create a team (30 days). Neither identifies
   you, and neither is used for advertising.</p>
+  <p><code>treg_dub</code>: HTTP-only with the same flags, set only when you arrive through an
+  affiliate's link. It holds the click id that link added to the address, so the affiliate can be
+  credited when you create a team (90 days). It is not used for advertising.</p>
+  <p><code>treg_partner</code>: HTTP-only with the same flags, set only when a <code>treg login --ref</code>
+  sign-in opens in your browser. It holds the affiliate partner code you typed, so that partner can be
+  credited when you create a team (90 days). It is not used for advertising.</p>
   <p><code>treg_utm</code>: set by our own <code>/sitetrack.js</code> on your first page — if the link
   you arrived by carried campaign tags (<code>utm_*</code>) or a referring site, it remembers that source
   so we can tell which links bring people to treg, retained for <b>90 days</b>. It holds no identifier.</p>
   <p>Our product analytics (PostHog) and support chat (Intercom) set their own cookies. They are not
   used for advertising.</p>
-  <p><code>treg_ad</code>: set by our own <code>/adtrack.js</code>, not a Google script — if you arrive
+  <p><code>treg_ad</code>: set by our own <code>/click-id.js</code>, not a Google script — if you arrive
   from a Google Ads click, it records which ad click led to your visit (the click id and the landing
   page), retained for <b>90 days</b>. It exists to tell us whether an ad turned into a signup, an active
   agent, or a paying team, so we can tell which ads to keep running. It is <b>first-party</b> (set by
@@ -287,7 +296,7 @@
   <ul>
     <li><b>Self-serve:</b> the dashboard lets you delete credentials, tools, skills, and whole teams,
       revoke all your tokens, and stop answers being stored for a team.</li>
-    <li><b>Everything else:</b> email <a href="mailto:jason@treg.to">jason@treg.to</a>.
+    <li><b>Everything else:</b> email <a href="mailto:privacy@treg.to">privacy@treg.to</a>.
       We'll respond within 30 days and won't charge you or treat you differently for asking.</li>
   </ul>
   <p>California residents: we do not sell or share personal information as those terms are defined by
@@ -307,7 +316,7 @@
 
   <h2 class="sec" id="s13"><span class="n">13</span>Contact</h2>
   <p>Privacy questions, requests, or complaints:
-  <a href="mailto:jason@treg.to">jason@treg.to</a>. Security vulnerabilities:
+  <a href="mailto:privacy@treg.to">privacy@treg.to</a>. Security vulnerabilities:
   <a href="https://github.com/superdesigndev/treg/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
 
   <hr/>

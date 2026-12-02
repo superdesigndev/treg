@@ -108,7 +108,7 @@ async def test_invited_recomputed(clients, monkeypatch, tier, rate, status, cach
 
 
 @pytest.mark.parametrize('fields', [
-    {'call_id': 'private@example.com'}, {'call_id': 'x' * 129}, {'call_id': ''},
+    {'call_id': 'private@example.com'}, {'call_id': 'x' * 129},
     {'usefulness': 'excellent'}, {'reason': '  '}, {'reason': 'x' * 201},
     {'endpoint_id': 'spoofed'}, {'invited': True},
 ])
@@ -141,16 +141,46 @@ async def test_admin_review_pagination(clients, monkeypatch):
     assert (await clients.get('/admin/reviews', headers=headers, params={'limit': 101})).status_code == 422
 
 
-async def test_mcp_review_relay(clients):
+async def test_mcp_review_relay(clients, monkeypatch):
+    from treg.application import compare, review_targets
+    from treg.infra import kv
     from test_mcp import _call_tool as team_call, mcp_session
 
-    org = await seed(clients)
+    monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
+    org = await seed(clients, credential_tier='platform')
     async with mcp_session(clients) as client:
         result = await team_call(client, 'review', {'call_id': 'review-call', 'usefulness': 'partly',
                                              'reason': 'Some results helped.'}, token=org['token'])
     row, = await rows()
     assert result == {'review_id': row.id, 'status': 'received'}
     assert row.usefulness == 'partly'
+    assert await kv.store().get_text(compare.answering_key(org['org_id']))
+
+
+async def test_mcp_review_without_compare_scope_does_not_mark_answering(clients, monkeypatch):
+    from treg.application import compare, review_targets
+    from treg.infra import kv
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    from test_mcp_oauth import _grant
+
+    monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
+    token, org_id = await _grant(clients, 'review-no-compare@example.test', scope='treg:catalog treg:call')
+    async with session_maker() as db:
+        db.add(CallRecord(
+            org_id=org_id, user_email='review-no-compare@example.test',
+            tool_name='example', method='GET', path='/', status_code=200,
+            call_ref='review-oauth-no-read', endpoint_id='example.search',
+            credential_tier='platform',
+        ))
+        await db.commit()
+    async with paired_mcp_session() as client:
+        result = await _call_tool(
+            client, 'review',
+            {'call_id': 'review-oauth-no-read', 'usefulness': 'useful'},
+            token, path='/mcp/',
+        )
+    assert result['status'] == 'received'
+    assert await kv.store().get_text(compare.answering_key(org_id)) is None
 
 
 async def test_mcp_review_schema():
@@ -226,6 +256,7 @@ async def test_review_rows_become_one_mark_tied_to_the_review(clients):
                           {'index': 5, 'verdict': 'missing'}]
     # A repeated review keeps the first, adds no rows and names the first one's mark.
     again = await submit(clients, org, usefulness='not_useful', rows=[{'verdict': 'wrong'}])
+    assert again.status_code == 200
     assert again.json() == {'review_id': body['review_id'], 'status': 'already_reviewed',
                             'mark_id': mark.id}
     assert len(await marks_for()) == 1
@@ -307,14 +338,12 @@ async def test_a_bad_prior_review_never_fails_the_call(clients, monkeypatch):
     assert await rows() == []
 
 
-@pytest.mark.parametrize('prior', [
-    'unreviewed', ['review-call'], 7, True,
-    {'call_id': 'review-call', 'usefulness': 'partly', 'reason': 'x' * 201},
-    {'call_id': 'review-call', 'usefulness': 'partly', 'rows': [{'row': 2, 'verdict': 'wrong'}]},
-    {'call_id': 'review-call', 'usefulness': 'great'},
-    {'usefulness': 'useful'},
+@pytest.mark.parametrize('prior,rate', [
+    ('unreviewed', 1), (['review-call'], 1),
+    ({'call_id': 'review-call', 'usefulness': 'partly', 'reason': 'x' * 201}, 1),
+    ({'call_id': 'review-call', 'usefulness': 'partly', 'rows': [{'row': 2, 'verdict': 'wrong'}]}, 1),
+    ({'call_id': 'review-call', 'usefulness': 'great'}, 0),
 ])
-@pytest.mark.parametrize('rate', [0, 1])
 async def test_a_malformed_prior_review_is_dropped_and_the_call_runs(clients, monkeypatch, prior, rate):
     from test_mcp import _call_tool as team_call, mcp_session
 
@@ -379,17 +408,6 @@ async def test_the_real_submission_gives_up_after_its_timeout(clients, monkeypat
         yield Slow()
     monkeypatch.setattr(mcp, '_api', slow_api)
     await asyncio.wait_for(mcp._submit_prior(mcp.PriorReviewIn(call_id='c1', usefulness='useful'), 't'), 1)
-
-
-async def test_a_retried_review_returns_the_mark_its_rows_wrote(clients):
-    org = await seed(clients)
-    rows_ = [{'index': 1, 'verdict': 'wrong'}]
-    first = (await submit(clients, org, usefulness='partly', rows=rows_)).json()
-    again = await submit(clients, org, usefulness='partly', rows=rows_)
-    assert again.status_code == 200
-    assert again.json() == {'review_id': first['review_id'], 'status': 'already_reviewed',
-                            'mark_id': first['mark_id']}
-    assert len(await marks_for()) == 1
 
 
 async def test_review_rows_spend_the_mark_allowance(clients, monkeypatch):

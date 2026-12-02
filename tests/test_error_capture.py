@@ -619,7 +619,7 @@ async def test_the_columns_are_not_exposed_to_the_team_yet(clients: AsyncClient,
 
 # ---- the admin view, and ageing ------------------------------------------------------------------
 async def test_admin_errors_lists_all_failed_tiers_and_filters_them(clients: AsyncClient, platform_on,
-                                                                   monkeypatch):
+                                                                   monkeypatch, no_own_key_fallback):
     monkeypatch.setattr(call_service, "relay", _fake_relay(400, b'{"error":"aweme_id must be numeric"}'))
     await clients.get(f"/call/{EP}?aweme_id=bad")
 

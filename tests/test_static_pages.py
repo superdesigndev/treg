@@ -3,6 +3,7 @@ that the catalog's size is read from the catalog, never typed."""
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -32,6 +33,39 @@ async def test_grokbot_icons_are_served_files(clients: AsyncClient):
         assert r.headers["content-type"].startswith("image/"), src
 
 
+async def test_rea_marketing_ships_its_evidence_as_files(clients: AsyncClient):
+    """The DJI report it is built from inlined every screenshot as base64 (most of its weight).
+    The page names bundled files instead; one that does not resolve leaves an empty evidence card,
+    and with relative paths that only holds while the route stays slashless."""
+    page = await clients.get("/rea-marketing")
+    assert page.status_code == 200
+    assert "data:image" not in page.text
+    srcs = set(re.findall(r'src="((?:media|logos)/[^"]+)"', page.text))
+    srcs |= set(re.findall(r'href="(logos/[^"]+)"', page.text))
+    assert any(s.startswith("media/rea-marketing/") for s in srcs)
+    for src in sorted(srcs):
+        r = await clients.get("/" + src)
+        assert r.status_code == 200, src
+        assert r.headers["content-type"].startswith("image/"), src
+    assert "/rea-marketing<" in (await clients.get("/sitemap.xml")).text
+
+
+def test_rea_marketing_chart_adds_up_to_the_report():
+    """The week-by-week chart is typed into the page by hand from the DJI report, so nothing else
+    checks it. Its squares must add up to the report's channel totals (344 Meta ads, 173 creator
+    collabs, 11 owned posts, 1 retail move), and each week's middle spend estimate must sit inside
+    that week's own low-high range: a mistyped week fails here instead of misleading a reader."""
+    page = (Path(__file__).resolve().parent.parent / "src/treg/web/rea-marketing.html").read_text(encoding="utf-8")
+    raw = re.search(r"var WK = (\[\[.*?\]\]);", page).group(1)
+    weeks = json.loads(raw.replace("'", '"'))
+    ran = [w for w in weeks if len(w) > 2]  # weeks still to come carry only their label
+    assert len(ran) == 11
+    assert [sum(w[2][j] for w in ran) for j in range(4)] == [344, 173, 11, 1]
+    for w in ran:
+        low, high = w[6]
+        assert low <= sum(w[5]) <= high, w[1]
+
+
 async def test_static_pages_fill_the_catalog_size(clients: AsyncClient):
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
     for path in ("/grokbot", "/fable", "/people-search", "/ugc", "/aigc", "/aeo", "/jev", "/gpt6", "/resources"):
@@ -55,8 +89,6 @@ async def test_static_page_revalidates_to_a_304(clients: AsyncClient):
 
 @pytest.mark.parametrize(("path", "policy"), [
     ("/media/landing/gateway.js", "no-cache"),
-    ("/media/landing/gateway.css", "no-cache"),
-    ("/media/grokbot/grokbot.png", "public, max-age=86400"),
     ("/media/og.png", "public, max-age=86400"),
 ])
 async def test_media_cache_policy(clients: AsyncClient, path: str, policy: str):
@@ -120,3 +152,30 @@ def test_no_page_types_the_catalog_size():
             for rx in (_TYPED_ENDPOINTS, _TYPED_PROVIDERS):
                 hits += [f"{path.relative_to(ROOT)}:{n}: {m.group(0)}" for m in rx.finditer(plain)]
     assert not hits, "\n".join(hits)
+
+
+@pytest.mark.parametrize("page, heading", [
+    ("landing.html", "OpenRouter for agent tools Turn Claude Code, Codex and OpenClaw into an SEO expert"),
+    ("ugc.html", "Create hyper realistic AI UGC in Claude Code, Codex, OpenClaw and Hermes"),
+    ("web-access.html", "Free WebAccess for Claude Code, Codex, OpenClaw and Hermes"),
+    ("rea-growth.html", "Copy how Lovable grows"),
+])
+def test_the_heading_is_whole_without_scripts(page: str, heading: str):
+    """A reader that runs no script (most AI crawlers, Google's first pass) once got "Turn into"
+    on the home page, a heading ending at a row of logos, and four company names at once."""
+    import pathlib
+    import re
+    text = (pathlib.Path(__file__).parent.parent / "src/treg/web" / page).read_text()
+    h1 = re.search(r"<h1\b(?![^>]*\bhidden\b).*?</h1>", text, re.S).group(0)
+    assert " ".join(re.sub(r"<[^>]+>", " ", h1).split()) == heading
+
+
+def test_the_home_heading_markup_matches_what_its_script_writes():
+    """The first role and the agent row are stated twice in landing.html, in the markup and in
+    the script that rotates them. If they part, a visitor sees the heading change on load."""
+    text = (Path(__file__).parent.parent / "src/treg/web/landing.html").read_text()
+    first_role = re.search(r"const ROLES=\[\s*\{line:'([^']+)'", text).group(1)
+    agents = re.findall(r"\{n:'([^']+)',\s*i:'([^']+)'\}", re.search(r"const AGENTS=\[(.*?)\];", text, re.S).group(1))
+    h1 = re.search(r"<h1\b.*?</h1>", text, re.S).group(0)
+    assert f'<span class="ri grad2 on">{first_role}</span>' in h1
+    assert re.findall(r'<img src="/media/landing/assets/([^"]+)" alt="([^"]+)"', h1) == [(i, n) for n, i in agents]

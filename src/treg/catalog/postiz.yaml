@@ -1,0 +1,277 @@
+# unverified: every endpoint acts on the connected Postiz workspace, so it needs a treg connection
+# to a Postiz account before it can be called.
+#
+# One Postiz workspace holds many social channels (X, LinkedIn, Instagram, TikTok, YouTube, Reddit,
+# Pinterest, Discord and more). A channel's `id` from postiz.channels.list is what every
+# channel-scoped endpoint and every post item takes. The usual flow: list channels, read a channel's
+# settings (rules, max length, the `settings` schema), upload media, then create the post.
+#
+# DELIBERATELY ABSENT: deleting a channel (it also deletes the channel's posts), the multipart
+# /upload route (postiz.media.upload covers it from a URL), AI video generation and clipping
+# (they spend the workspace's Postiz credits), and the admin-only /users and /debug routes.
+provider: postiz
+source:
+  docs: https://docs.postiz.com/public-api/introduction
+  openapi: https://docs.postiz.com/public-api/openapi.json
+  curated: 2026-12-01
+
+limits: "creating posts: 100 requests an hour on Postiz Cloud; one request can schedule posts to many channels"
+pricing_url: https://postiz.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://postiz.com/pricing', checked: '2026-12-01', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Postiz plan"}
+
+proposed_capabilities:
+  postiz.workspace.detail: "Get the connected workspace and who approved it"
+  postiz.channels.list: "List your connected social channels"
+  postiz.groups.list: "List your customer groups of channels"
+  postiz.channel.settings: "Get a channel's posting rules and settings"
+  postiz.channel.tool.run: "Run a channel helper, like listing Discord channels"
+  postiz.channel.connect: "Create a link to connect a new channel"
+  postiz.channel.insights: "Get a channel's analytics over recent days"
+  postiz.slot.find: "Find a channel's next free posting time"
+  postiz.posts.list: "List your posts in a date range"
+  postiz.post.create: "Schedule or publish a post to your channels"
+  postiz.post.delete: "Delete a post and the rest of its group"
+  postiz.post.insights: "Get a published post's analytics"
+  postiz.media.upload: "Upload an image or video from a URL for your posts"
+  postiz.media.list: "List your media library"
+
+endpoints:
+  - id: postiz.postiz.workspace.detail
+    added: '2026-12-01'
+    capability: postiz.workspace.detail
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /me
+    name: "Your Postiz workspace — name, id, approving user"
+    summary: "Get the Postiz workspace this connection acts on and the user who approved it"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.postiz.com/public-api/integrations/me
+
+  - id: postiz.postiz.channels.list
+    added: '2026-12-01'
+    capability: postiz.channels.list
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /integrations
+    name: "Your Postiz channels — id, platform, disabled state"
+    summary: "List the social channels connected to your Postiz workspace, with id, name, platform identifier, picture and disabled state"
+    input:
+      queryParams:
+        group: {type: string, required: false, note: "a group id from postiz.groups.list; returns only that group's channels"}
+      note: "a channel's `id` is what every channel endpoint and every post item takes; `identifier` (x, linkedin, instagram, ...) is the `settings.__type` of its posts. A disabled channel does not publish"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.postiz.com/public-api/integrations/list
+
+  - id: postiz.postiz.groups.list
+    added: '2026-12-01'
+    capability: postiz.groups.list
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /groups
+    name: "Your Postiz customer groups — id, name"
+    summary: "List the customer groups your channels are organized into, with id and name"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.postiz.com/public-api/integrations/groups
+
+  - id: postiz.postiz.channel.settings
+    added: '2026-12-01'
+    kind: account
+    capability: postiz.channel.settings
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /integration-settings/{id}
+    name: "Postiz channel rules by channel id — max length, settings"
+    summary: "Get a channel's posting rules, maximum post length, the JSON schema of its post `settings`, and the helper tools it offers"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a channel id from postiz.channels.list"}
+      note: "read this before postiz.post.create: `settings` is the schema the post item's `settings` must match, and `tools` lists the methodName values postiz.channel.tool.run accepts"
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.postiz.com/public-api/integrations/settings
+
+  - id: postiz.postiz.channel.tool.run
+    added: '2026-12-01'
+    kind: utility
+    capability: postiz.channel.tool.run
+    platform: postiz
+    scope: own_account
+    method: POST
+    path: /integration-trigger/{id}
+    name: "Run a Postiz channel helper by channel id"
+    summary: "Run a platform helper on a channel, such as listing Discord channels, fetching Reddit flairs or searching Instagram audio, and get its output"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a channel id from postiz.channels.list"}
+      body:
+        methodName: {type: string, required: true, note: "one of the `tools` postiz.channel.settings lists for this channel", example: "audioSearch"}
+        data: {type: object, required: false, note: "the tool's parameters, string values only", example: {q: "summer vibes", type: "music"}}
+    unverified: "the path takes an id from the connected workspace, and tools call the social platform"
+    docs_url: https://docs.postiz.com/public-api/integrations/trigger
+
+  - id: postiz.postiz.channel.connect
+    added: '2026-12-01'
+    kind: action
+    capability: postiz.channel.connect
+    platform: postiz
+    scope: own_account
+    method: POST
+    path: /integrations/connect
+    name: "Postiz link to connect a new social channel"
+    summary: "Create a link to a Postiz page where a person connects a new social channel to your workspace"
+    input:
+      body:
+        integration: {type: string, required: true, note: "the platform identifier: x, linkedin, linkedin-page, facebook, instagram, youtube, tiktok, reddit, pinterest, ...", example: "linkedin"}
+        redirectUrl: {type: string, required: false, note: "an http or https URL the person is sent to once the channel is connected; without it they stay on Postiz", example: "https://example.com/connected"}
+      note: "the link works for one hour. Platforms that connect without a sign-in redirect are refused with a 400. Counts against the workspace's channel limit"
+    unverified: "creates a connect link in the connected workspace"
+    docs_url: https://docs.postiz.com/public-api/integrations/connect-link
+
+  - id: postiz.postiz.slot.find
+    added: '2026-12-01'
+    capability: postiz.slot.find
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /find-slot/{id}
+    name: "Next free Postiz posting time by channel id"
+    summary: "Find the next free time slot in a channel's posting schedule, as a UTC date"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a channel id from postiz.channels.list"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.postiz.com/public-api/integrations/find-slot
+
+  - id: postiz.postiz.posts.list
+    added: '2026-12-01'
+    capability: postiz.posts.list
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your Postiz posts by date range — content, state, URL"
+    summary: "List the posts in your Postiz calendar between two dates, with content, channel, publish date, state and release URL"
+    input:
+      queryParams:
+        startDate: {type: string, required: true, note: "UTC ISO 8601 date-time", example: "2026-12-01T00:00:00.000Z"}
+        endDate: {type: string, required: true, note: "UTC ISO 8601 date-time", example: "2026-12-08T00:00:00.000Z"}
+        customer: {type: string, required: false, note: "a group id from postiz.groups.list"}
+    test_request:
+      queryParams: {startDate: "2026-12-01T00:00:00.000Z", endDate: "2026-12-02T00:00:00.000Z"}
+    docs_url: https://docs.postiz.com/public-api/posts/list
+
+  - id: postiz.postiz.post.create
+    added: '2026-12-01'
+    kind: action
+    capability: postiz.post.create
+    platform: postiz
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule or publish a Postiz post to your channels"
+    summary: "Schedule, publish now or save as a draft one post to one or more of your channels, each with its own text, media and platform settings"
+    input:
+      body:
+        type: {type: string, required: true, enum: [schedule, now, draft], note: "now publishes immediately and ignores `date`; draft saves without scheduling", example: "schedule"}
+        date: {type: string, required: true, note: "UTC ISO 8601 date-time to publish at", example: "2026-12-14T10:00:00.000Z"}
+        shortLink: {type: boolean, required: true, note: "whether to shorten links in the content", example: false}
+        tags: {type: array, required: true, items: {type: object}, note: "[{value, label}] items; send [] for none", example: []}
+        posts:
+          type: array
+          required: false
+          items: {type: object}
+          note: "one item per channel, required unless type is draft: {integration: {id}, value: [{content, image: [{id, path}]}], settings: {__type: <channel identifier>, ...}}. `value` holds the post first, then its comments or thread replies"
+          example: [{integration: {id: "your-channel-id"}, value: [{content: "Hello world!", image: []}], settings: {__type: "bluesky"}}]
+      note: "image ids and paths come from postiz.media.upload; Postiz Cloud refuses media hosted elsewhere. Each channel's `settings` must match the schema from postiz.channel.settings. A post that breaks a channel's rules is refused with a 400 naming the channel"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Postiz plan; counts against the plan's monthly post quota"}
+    docs_url: https://docs.postiz.com/public-api/posts/create
+
+  - id: postiz.postiz.post.delete
+    added: '2026-12-01'
+    kind: action
+    capability: postiz.post.delete
+    platform: postiz
+    scope: own_account
+    method: DELETE
+    path: /posts/{id}
+    name: "Delete a Postiz post by id"
+    summary: "Delete a post from your Postiz calendar, together with the other channels' posts created in the same request"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from postiz.posts.list or postiz.post.create"}
+    unverified: "write action: deletes posts in the connected workspace"
+    docs_url: https://docs.postiz.com/public-api/posts/delete
+
+  - id: postiz.postiz.channel.insights
+    added: '2026-12-01'
+    capability: postiz.channel.insights
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /analytics/{integration}
+    name: "Postiz channel analytics by channel id and days"
+    summary: "Get a channel's analytics over the last days, such as followers, impressions and engagement, per the platform's own metrics"
+    input:
+      pathParams:
+        integration: {type: string, required: true, note: "a channel id from postiz.channels.list"}
+      queryParams:
+        date: {type: string, required: true, note: "days to look back", example: "30"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.postiz.com/public-api/analytics/platform
+
+  - id: postiz.postiz.post.insights
+    added: '2026-12-01'
+    capability: postiz.post.insights
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /analytics/post/{postId}
+    name: "Postiz post analytics by post id — likes, comments, shares"
+    summary: "Get a published post's analytics, such as likes, comments, shares and impressions, per the platform's own metrics"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "a published post's id from postiz.posts.list"}
+      queryParams:
+        date: {type: string, required: true, note: "days to look back", example: "30"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.postiz.com/public-api/analytics/post
+
+  - id: postiz.postiz.media.upload
+    added: '2026-12-01'
+    kind: action
+    capability: postiz.media.upload
+    platform: postiz
+    scope: own_account
+    method: POST
+    path: /upload-from-url
+    name: "Upload media to Postiz by URL"
+    summary: "Copy an image or video from a public URL into your Postiz media library and get the id and path a post's `image` item takes"
+    input:
+      body:
+        url: {type: string, required: true, note: "a public HTTPS URL ending in a media file extension", example: "https://example.com/photo.jpg"}
+        adjust: {type: boolean, required: false, default: false, note: "true also fits the file to the platforms' limits in the background (videos to 1080p H.264 MP4)", example: false}
+    unverified: "write action: stores a file in the connected workspace's media library"
+    docs_url: https://docs.postiz.com/public-api/uploads/upload-from-url
+
+  - id: postiz.postiz.media.list
+    added: '2026-12-01'
+    capability: postiz.media.list
+    platform: postiz
+    scope: own_account
+    method: GET
+    path: /media
+    name: "Your Postiz media library — id, name, path"
+    summary: "List the files in your Postiz media library, newest first, 18 per page, with id, name and path"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        search: {type: string, required: false, note: "case-insensitive filter on the original file name"}
+    test_request:
+      queryParams: {page: 1}
+    docs_url: https://docs.postiz.com/public-api/uploads/list-media

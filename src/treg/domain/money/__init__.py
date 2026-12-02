@@ -54,6 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...config import get_settings
+from ...infra import empty_balance
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
     AsyncTaskRecord,
@@ -64,7 +65,9 @@ from ...models import (
     MemberSpend,
     Org,
     TagSpend,
+    TagSpendDay,
 )
+from . import tag_rollup
 
 # Block consumption order: promotional credit burns first, then the oldest purchased block. Promo is
 # a marketing expense and never refundable, so spending it first keeps the refundable (and disputable)
@@ -182,6 +185,8 @@ async def _add_balance(db: AsyncSession, org_id: int, delta_micro: int, *,
     if spent_delta_micro:
         values.update(_spent_today_values(spent_delta_micro))
     mark_money(db, org_id=org_id)
+    if delta_micro > 0:
+        empty_balance.credited(db, org_id)
     with money_stage(db, "update_balance"):
         await db.execute(update(Org).where(Org.id == org_id).values(**values))
 
@@ -744,7 +749,8 @@ async def _release_claimed(
     amount = hold.amount_micro
     # Same rule as settle: a hold counted today leaves today's counter; an older one never was in it.
     spent_delta = -amount if hold.created_at >= _day_start() else 0
-    await _add_balance(db, hold.org_id, amount, spent_delta_micro=spent_delta)
+    if amount or spent_delta:
+        await _add_balance(db, hold.org_id, amount, spent_delta_micro=spent_delta)
     await _entry(db, org_id=hold.org_id, kind="release", amount_micro=amount, call_id=call_id,
                  endpoint_id=hold.endpoint_id, meta={**(meta or {}), "reason": reason})
     # Nothing was billable, so nothing is attributable: the tag rows go with the hold. Leaving them
@@ -954,12 +960,23 @@ async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, sin
     Counts BILLABLE calls: a team calling on its own key writes no tag row, and a released call has
     its rows deleted. That is the right grain for a reseller's plan limit — say so in the docs.
     """
-    total = (await db.execute(
+    row = (await db.execute(select(
         select(func.count()).select_from(TagSpend).where(
             TagSpend.org_id == org_id, TagSpend.dim == dim, TagSpend.val == val,
-            TagSpend.created_at >= since)
-    )).scalar() or 0
-    return int(total)
+            TagSpend.created_at >= since).scalar_subquery(),
+        select(func.count()).select_from(CallCharge).where(
+            *_queued_tag(org_id, dim, val)).scalar_subquery(),
+    ))).one()
+    return int(row[0] or 0) + int(row[1] or 0)
+
+
+def _queued_tag(org_id: int, dim: str, val: str) -> list:
+    """A tagged allowance call's charge still in the queue: its tag rows are written when it is
+    folded, so until then a cap reads it here. Read in the same statement as the tag rows: a fold
+    committing between two statements moves a charge from the queue into rows the first one
+    already read. Every queued charge counts, whenever it queued: its tag rows are dated by the
+    fold, which is still to come, so they fall in the current day and month."""
+    return [CallCharge.org_id == org_id, CallCharge.meta[("tags", dim)].as_string() == val]
 
 
 async def calls_by_tag(db: AsyncSession, org_id: int, dim: str, since: datetime) -> dict[str, int]:
@@ -993,15 +1010,52 @@ async def tag_spent_since(db: AsyncSession, org_id: int, dim: str, val: str, sin
     The cap read. In-flight holds count at their ESTIMATE, so a burst of concurrent calls is counted
     before any of it settles and the cap errs toward refusing — the correct direction for money.
 
-    One indexed aggregate. That is the whole reason `TagSpend` exists as a table instead of a JSON key:
-    this runs on every proxied call.
+    This runs on every proxied call whose tag has a spend cap, so its cost must not grow with the
+    window. Closed days the rollup holds (`tag_rollup`, the cursor's `[first, next)`) are read from
+    `TagSpendDay`, settled rows only; the rest of the window from `TagSpend` itself: the part before
+    the rolled days, the part from `next` on (today, and any day not rolled up yet), and every open
+    hold's row from the rolled days, found through the team's open holds (an unsettled row lives
+    exactly as long as its hold) rather than by scanning those days. The cursor is read first and
+    on its own: a day it names is complete and never changes after, and `TagSpend` rows are never
+    deleted except by a release (an open hold's row) or the team's deletion, so a run rolling up a
+    day in between leaves that day read from `TagSpend`, counted once either way. The rest is one
+    statement, for `_queued_tag`'s reason.
     """
-    total = (await db.execute(
-        select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
-            TagSpend.org_id == org_id, TagSpend.dim == dim, TagSpend.val == val,
-            TagSpend.created_at >= since)
-    )).scalar() or 0
-    return int(total)
+    key = (TagSpend.org_id == org_id, TagSpend.dim == dim, TagSpend.val == val)
+    rolled = await tag_rollup.rolled_range(db)
+    lo = hi = None
+    if rolled is not None:
+        first, nxt = rolled
+        # Only whole days of the window are taken from the rollup.
+        whole = since if since == since.replace(hour=0, minute=0, second=0, microsecond=0) else (
+            since.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1))
+        lo, hi = max(first, whole), nxt
+    if lo is None or lo >= hi:
+        parts = [select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
+            *key, TagSpend.created_at >= since).scalar_subquery()]
+    else:
+        # Per open hold, correlated on `hold_id`: as a join or `IN`, a generic plan (bound
+        # parameters) scans the rolled days' range of the tag's index instead.
+        held = select(func.sum(TagSpend.amount_micro)).where(
+            TagSpend.hold_id == Hold.id, *key, TagSpend.settled.is_(False),
+            TagSpend.created_at >= lo, TagSpend.created_at < hi).correlate(Hold).scalar_subquery()
+        parts = [
+            select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
+                *key, TagSpend.created_at >= since, TagSpend.created_at < lo).scalar_subquery(),
+            select(func.coalesce(func.sum(TagSpendDay.amount_micro), 0)).where(
+                TagSpendDay.org_id == org_id, TagSpendDay.dim == dim, TagSpendDay.val == val,
+                TagSpendDay.day >= tag_rollup.day_str(lo),
+                TagSpendDay.day < tag_rollup.day_str(hi)).scalar_subquery(),
+            select(func.coalesce(func.sum(held), 0)).where(Hold.org_id == org_id).scalar_subquery(),
+            select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
+                *key, TagSpend.created_at >= hi).scalar_subquery(),
+        ]
+    row = (await db.execute(select(
+        *parts,
+        select(func.coalesce(func.sum(CallCharge.amount_micro), 0)).where(
+            *_queued_tag(org_id, dim, val)).scalar_subquery(),
+    ))).one()
+    return sum(int(part or 0) for part in row)
 
 
 async def tag_invoice_since(db: AsyncSession, org_id: int, dim: str, val: str, since: datetime) -> int:

@@ -96,6 +96,15 @@ tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` rai
   (`DELETE FROM callcharge WHERE EXISTS (SELECT 1 FROM ledgerentry WHERE ledgerentry.call_id =
   callcharge.call_id AND ledgerentry.org_id = callcharge.org_id AND ledgerentry.kind =
   'settle')`).
+- **Rolling back past a revision.** A build cannot downgrade a revision it does not ship, and its
+  `python -m treg upgrade` refuses a newer stamp, so a rollback deploy whose release phase runs
+  `upgrade` fails there until the schema is back at that build's head. Downgrade first, with the
+  newer build (a running instance of it, or a checkout of its commit pointed at the database):
+  `alembic downgrade <older build's head>`. An upgrade that committed some revisions and then
+  failed leaves the old build serving on a newer stamp (`verify_db` warns) with no running
+  instance that has those downgrades; rolling forward resumes at the revision that failed. A
+  revision that only drops a constraint the old code never relied on can stay applied: revert the
+  code with a forward commit that keeps the revision file, never by deleting it.
 - **Revision-only schema.** An autogenerate drift guard requires Alembic head and
   `SQLModel.metadata` to match exactly. `reset_db()` uses `create_all` only to build a missing test
   schema and stamps it at head.
@@ -127,6 +136,20 @@ within `TREG_MIGRATION_LOCK_RETRY_BUDGET_S` (600 s),
 pausing a random time between half and all of `TREG_MIGRATION_LOCK_RETRY_PAUSE_S` (2 s) so short
 transactions drain, and `env.py` commits each revision on its own (`transaction_per_migration`) so a
 retry resumes at the revision that timed out. Any other error fails the deploy at once.
+
+**Dropping a constraint ahead of the deploy.** A revision that drops a constraint and reads
+`pg_constraint` first (0140) takes no lock when the constraint is already gone, so an operator may
+drop it at a quiet moment before the deploy. That avoids the release's `ALTER`, not the check below:
+the preflight reads which tables a revision names, not whether it will lock them, so a session
+holding the table past the threshold still stops the upgrade. Wait for it, or skip the check for
+that revision as described below.
+
+**Writers and deleters of two builds.** Between the drop of `callrecord`'s foreign key and the end
+of a rolling deploy, an old process's audit writer (no team guard) or old team deletion (no audit
+guard, no last pass over `callrecord`) can leave a deleted team's `callrecord` row behind; an old
+deletion beside new folds can also leave its ledger and tag rows. Pause team deletion from the drop
+until every old process has exited, then look for `callrecord` rows of teams that no longer exist
+in the id range written meanwhile.
 
 **Refusing behind a long lock holder.** Retrying helps only against holders that let go soon.
 PostgreSQL never cancels an anti-wraparound autovacuum for a waiting `ALTER`, and an open
@@ -180,17 +203,61 @@ before it times out.
 
 `POOL_SPECS` in `infra/db.py` defines three PostgreSQL pools: `api` (request handlers), `admin`
 (`/admin/*`) and `background` (audit, archive and other background work). Each class can exhaust
-only its own slots. Minor pools deliberately have no overflow, because an unbounded escape hatch
-defeats the bulkhead. A new class of work gets an appropriate pool, not only a module-local
+only its own slots: a pool's cap is `pool_size + max_overflow`, and both are bounded, so overflow
+stays inside the bulkhead. A new class of work gets an appropriate pool, not only a module-local
 semaphore. `tests/test_db_pool_isolation.py` pins the routing.
 
 Every process opens its own pools. Compute the connection peak from pool capacities, process count
 and the maximum overlap during a rolling deploy, and keep it below the database ceiling with
-headroom. `TREG_DB_POOL_OVERRIDES` (`"admin.pool_size=4,background.pool_size=12"`) patches
+headroom. The two halves of a capacity cost differently. A pool opens connections lazily, not
+at startup, and keeps up to `pool_size` of them open after they are returned: once a process has
+used that many at once, it holds them while idle, and old processes still hold theirs during a
+rolling deploy. Overflow connections close when returned, so they cost only while busy, at the
+price of a new connection per burst. Moving capacity from `pool_size` to `max_overflow` lowers
+what stays open after traffic subsides; the full-load peak is still `pool_size + max_overflow`
+per pool. `connection_budget()` reports both, per process and per instance
+(`per_instance`, `retained_per_instance`).
+
+During a rolling deploy both generations hold connections, each with its own specs. Budget the
+overlap as a sum, not a doubling: `old per-process figure x old process count + new per-process
+figure x new process count`, with process count = instances x workers. The first deploy that
+changes `TREG_DB_POOL_OVERRIDES` still runs the old processes on the old specs, so only later
+deploys see the new figure on both sides. Use the capacity for the worst case and the retained
+figure for what an idle overlap keeps open. `TREG_DB_POOL_OVERRIDES` (`"admin.pool_size=4,background.pool_size=12"`) patches
 `POOL_SPECS` at startup; invalid entries are logged and skipped, and zero or negative values must
 never pass through because SQLAlchemy treats some as unlimited. `bootstrap.pool_gauge` emits
 per-pool peak, capacity and headroom: resize from measurements, one pool at a time. A larger pool
 does not repair a slow scan, lock queue or missing index.
+
+A connection the pool closes or terminates has its socket aborted afterwards if it is still open
+(`_abort_socket_after_close`). asyncpg marks a connection closing before its graceful close waits
+on anything, and its abort does nothing once that mark is set, so a close interrupted by a
+cancellation (a request cancelled again while its checkout pre-ping fails) used to leave the
+socket open with nothing owning it: the server kept the session `idle in transaction` after the
+pre-ping's `BEGIN` until the process exited, holding one of the database's connection slots. Such
+a session has no xid and no snapshot (`backend_xid` and `backend_xmin` are null), so it does not
+hold back `CREATE INDEX CONCURRENTLY`; for a build that waits, look for conflicting locks on the
+table or a session with an old `backend_xmin`. `tests/test_db_cancelled_close.py` pins the abort
+against a real server.
+
+`TREG_BACKGROUND_DATABASE_URL` sends the background pool through a transaction-pooling PgBouncer
+in front of the same database. The API and admin pools, the read pool, migrations (`maintenance.py`
+reads `_db_url`) and startup checks keep `TREG_DATABASE_URL`. Only the background pool may go
+there: PgBouncer reports a full server pool only by closing the client connection after
+`query_wait_timeout`, which asyncpg raises as `ConnectionDoesNotExistError`, the same error as a
+dropped connection and far later than `pool_timeout`, so a request pool would wait instead of
+answering the typed 503; and PgBouncer refuses the read pool's `default_transaction_read_only`
+startup parameter. Startup (`verify_background_database`) refuses the URL when it reaches another
+database, role, schema or server, or when asyncpg's prepared statements reach the server under
+their own names: asyncpg prepares every statement, so the pooler must track prepared statements
+(PgBouncer 1.21 or later, `max_prepared_statements` above 0). Behind it the pool's retained
+connections are held by PgBouncer, so `connection_budget()` leaves the pool out: the database sees
+the transactions in flight plus the server connections PgBouncer keeps until its idle timeout,
+which count against the ceiling together with the direct pools. Keep the background cap times
+every process that can run at once, both deploy generations included, below the pooler's server
+pool, so a background checkout never waits there for a server. Nothing survives a transaction
+there: session-level state (session advisory locks, a plain `SET`, `LISTEN`, temporary tables) is
+allowed only where `tests/test_db_pooler.py` lists it.
 
 A request that gets no slot within `pool_timeout` receives `503 {"treg_saturated": true}` with
 `Retry-After: 2` (`bootstrap_handlers._pool_saturated`). The database refusing a new connection
@@ -280,7 +347,8 @@ meaning is not obvious from the field:
 
 - `public_url` builds OAuth callbacks and public links; self-hosters must set their canonical URL.
 - `secret_key` empty creates an ephemeral key, fit only for local development.
-- `admin_token` is the cross-tenant super-admin bearer; empty disables that path.
+- `admin_token` is the cross-tenant super-admin bearer and the only credential `/admin` accepts;
+  empty closes `/admin`.
 - Empty OAuth client credentials make a provider unconfigured instead of failing mid-consent.
 - `paused_providers` / `paused_provider_messages` pause provider services this deployment cannot
   serve; malformed JSON fails at boot, and removing an id restores the provider with no reconnect
@@ -319,6 +387,10 @@ provider-connect callbacks. Register each alias's `/auth/google/callback` and
 (a non-empty `TREG_TURNSTILE_HOSTNAMES` overrides the server-side fallback and must list every
 host). Apply alias configuration before deploying code that consumes it.
 
+**Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
+only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point
+the operator console at it over the private network before setting it. It must differ from `PORT`.
+
 **Client address.** Per-IP limits need an address the client cannot write. Behind Cloudflare set
 `TREG_CLIENT_IP_HEADER=cf-connecting-ip`; otherwise set `TREG_TRUSTED_PROXY_HOPS` to the number of
 proxies appending to `X-Forwarded-For` (0 when clients connect directly). Each process logs
@@ -334,13 +406,24 @@ secret stable: changing it breaks every join across the change.
 **Pairwise comparisons** ([feedback](../architecture/feedback.md), "Pairwise comparisons") run as
 `treg-worker compare collect`, meant for an hourly cron job with the archive and platform-key
 settings of the web service; every run also removes rows a team deletion missed, so that latency is
-one run. Sampling is off unless `TREG_COMPARE_PAIRS` is set and `TREG_COMPARE_MAX_PER_DAY` is above
-0; the call path then marks sampled calls (`TREG_COMPARE_RATE`) in `TREG_KV_URL`'s store, which the
+one run. Sampling is off unless `TREG_COMPARE_CAPABILITIES` lists a capability and
+`TREG_COMPARE_MAX_PER_DAY` and `TREG_COMPARE_DAILY_USD` are above 0; the call path then marks sampled calls (`TREG_COMPARE_RATE`) in `TREG_KV_URL`'s store, which the
 job and the web service must share. `TREG_COMPARE_LOOKBACK_HOURS` is at most 2, the marker's life,
 so the job must run at least that often. Each run makes at most `TREG_COMPARE_MAX_PER_RUN` calls on
-treg's key, sequentially; a day's spend is at most `TREG_COMPARE_MAX_PER_DAY` times the paired
-vendors' price per call only where that price is the request's maximum cost. The calls bypass the
-shared provider limiter: check each pilot vendor's price and capacity before enabling a pair.
+treg's key, sequentially; a day's spend is at most `TREG_COMPARE_DAILY_USD` of B's catalog prices,
+no request above `TREG_COMPARE_MAX_B_MICRO`, only where that price is the request's maximum cost.
+B is chosen per call among the capability's vendors and the calls bypass the shared provider
+limiter: check every vendor of a capability for price and capacity before listing it, and exclude
+any that must not be asked (`TREG_COMPARE_EXCLUDE`).
+Each run prints one JSON line; `skip_reasons` counts, per reason, the candidates that stopped
+before a call (`no_marker`, `a_not_archived`, `b_unavailable`, ...), so a run
+that calls nobody says where its candidates stopped.
+Migration 0137 moves the day's spend onto `compareattemptday.spent_micro` and fills each existing
+day from its stored comparisons; a job of an earlier build adds nothing to it, so no earlier job
+may run once that migration has: pause the cron before the web deploy that runs it and resume it
+on the new build. The fill cannot see what a team deleted earlier that day cost: when the day's
+`attempts` exceed its stored `callcomparison` rows, keep `TREG_COMPARE_MAX_PER_DAY=0` until the
+next UTC day.
 Rollback is `TREG_COMPARE_MAX_PER_DAY=0` with the cron kept: it then calls nobody and only
 removes orphaned rows, which removing the cron would stop.
 
@@ -387,19 +470,56 @@ and money-worker process must use the same store and rollout settings; no migrat
 `TREG_MONEY_ADMISSION_ORG_IDS` selects an opt-in subset (`[]` = all orgs). Wait, lease and retry
 semantics are in [money](../architecture/money.md#optional-admission-before-the-settlement-session).
 
+`TREG_MONEY_EMPTY_MARK_TTL_S` (default `0`, off) is the lifetime in seconds of the balance-empty
+mark: a team refused for its balance is refused again from a mark in the key-value store, before
+the admission lease and the database, until a credit clears the mark or it expires
+([money](../architecture/money.md#the-balance-empty-mark)). It needs no migration and is safe to
+turn off at any time: marks already written expire on their own. Use a few seconds (10 at
+most); the value is also the longest a team can keep being refused after money arrives if a
+clear is lost. Set it on
+every process that moves money (web and workers) with the same `TREG_KV_URL`: a process with it
+off credits a balance without clearing the mark, which then waits out its lifetime.
+
 `TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose untagged free platform calls skip
-the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless"). Removing
-an id restores the hold path for that org's new calls; no migration is needed.
+the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
+`TREG_HOLDLESS_FREE_ALL_ORGS` (default `false`) does the same for every org except those in
+`TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`, which never skip the hold. To put one org back on the hold
+path, add it to `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`; removing it from the list works only while
+the all-orgs switch is off. No migration is needed.
 
 `TREG_MONEY_ALLOWANCE_ORG_IDS` (default `[]`) lists orgs whose eligible metered calls spend from
 a standing allowance instead of one hold per call ([money](../architecture/money.md), "Allowance");
-it needs `TREG_KV_URL` and PostgreSQL, and is ignored on SQLite. `TREG_MONEY_ALLOWANCE_CHUNK_MICRO` is what a refill brings the counter up
+`TREG_MONEY_ALLOWANCE_ALL_ORGS=true` puts every org on it instead, and
+`TREG_MONEY_ALLOWANCE_EXCLUDED_ORG_IDS` (default `[]`) keeps the orgs it lists off either way, so
+one team is taken off without turning the rest back. Every listed org's calls that keep their own
+hold are counted by reason in one `allowance_skips` line per reason a minute per process; the orgs
+in `TREG_MONEY_ALLOWANCE_ORG_IDS` also get `allowance_skipped` lines of their own. The allowance needs `TREG_KV_URL` and PostgreSQL, and is ignored on SQLite. `TREG_MONEY_ALLOWANCE_CHUNK_MICRO` is what a refill brings the counter up
 to, `TREG_MONEY_ALLOWANCE_FRESH_S` how long a refill keeps admitting calls, and
-`TREG_MONEY_ALLOWANCE_LINGER_MS` how long finished calls wait to share one insert. Removing an id
-returns that org's new calls to the hold path at once; no migration is needed. The allowance's
+`TREG_MONEY_ALLOWANCE_LINGER_MS` how long finished calls wait to share one insert.
+`TREG_MONEY_ALLOWANCE_REFILL_WINDOW_S` (default `0`, off) sizes a refill to what the team took
+from its counter over that many seconds instead (at most twice what it took since the last
+refill), never below the chunk; the allowance hold then carries at most
+`TREG_MONEY_ALLOWANCE_REFILL_MAX_MICRO`, at most `TREG_MONEY_ALLOWANCE_REFILL_BALANCE_PERCENT` of
+the team's balance and at most that share of what its daily cap has left, and a call on the
+exact path that the balance alone cannot pay for gets the counter back first when it holds
+enough to make up the difference. A window longer
+than `TREG_MONEY_ALLOWANCE_FRESH_S` buys nothing more. Processes started with it back at `0`
+refill to the chunk again, with nothing else to undo, and processes of different settings can
+run side by side. With the switch off, removing an id
+returns that org's new calls to the hold path at once; no migration is needed. With the switch
+on, removing an id only stops its own skip lines: the org stays on, and counted, until it is excluded. The allowance's
 background loop (`application/allowance_sweep.py`) applies queued charges to the ledger and
-closes idle allowances. It runs in the `all` and `control` roles and is one more consumer of
-the `background` pool, which is one connection larger per process for it; request processes do
+closes idle allowances. It runs in the `all` and `control` roles and is two more consumers of
+the `background` pool, which is two connections larger per process for it: the pass, and the
+lane that folds the stalest starved team beside it. A `TREG_DB_POOL_OVERRIDES` that sets
+`background.pool_size` must leave room for both, or the lane waits for a slot the pool's other
+consumers hold. At most
+`TREG_MONEY_ALLOWANCE_FOLD_SHARDS` processes (default 4) fold at once, each over its own share of
+the teams; raise it when the queue's oldest charge keeps growing and the database has room, or
+set `1` to go back to one process folding every team. The listing it folds by needs revision
+`0126`, so a build from before it cannot be deployed again once `0126` has run (its `upgrade`
+refuses the newer schema): withdraw the shares with `1`, or with a forward release that reverts
+the code and keeps the revision; request processes do
 not fold, so a deployment that turns the allowance on must run at least one process in one of
 those roles. A queued charge is applied as it stands: a fold does not ask the ledger whether
 its call was settled before. What makes that true is the charge writer, which takes back a
@@ -411,14 +531,33 @@ calls after `0114` has run can queue another such row, the revision does not run
 time, and the new build's fold would charge that call twice. Where every process already runs
 a build with the writer's cleanup, no such row can be queued any more and the upgrade needs no
 stop. The
-allowance trusts the store to keep the writes it acknowledged. A store that can go back to an
-earlier state (a restore from an older snapshot, a replica promoted before it caught up) can
-admit the same money twice, with no bound on amount or time while the allowance stays on, and
-what a team's credit cannot cover is the platform's cost. After such an event, empty the
-list, and list a team again only when all of these can be seen:
+allowance trusts the store to keep the writes it acknowledged for as long as the server
+runs. A server that starts again (a restart that dropped its last writes, a restore from a
+snapshot, a promoted replica) is recognised by its `run_id`: every counter built before is
+discarded and rebuilt by the next refill. Nothing needs doing then, on two conditions.
+Every process that serves calls runs a build with this check: an earlier one does not look
+at the run and spends from a counter that went back until a newer process touches it. And
+the store runs the counter's scripts, which call `INFO`: it must permit `INFO` inside a
+script (some managed offerings refuse it there whatever the ACL grants) and allow it to the
+store's user (ACL category `@dangerous`); where it does not, no counter operation answers
+and every call takes the hold path. After a restart a team whose credit was all in its hold
+is refused until the idle close returns it, since no refill can add the chunk a new counter
+is built from. While processes of an earlier build share the store with newer ones, a
+counter an earlier process builds is discarded by the next newer one that touches it: each
+time, a chunk waits in the hold for the idle close. A freeze an earlier process wrote is
+kept.
 
-- every process that serves calls has restarted on the empty list (the list is read per
-  process, so one still running the old value keeps admitting from the counter);
+Not recognised: a server that goes back to older data WITHOUT starting again (a reload in
+place; a server that kept running, took older data from another primary and became primary
+again), and a restart while processes of an earlier build still serve calls. Either can
+admit the same money twice, with no bound on amount or time while the allowance stays on,
+and what a team's credit cannot cover is the platform's cost. After such an event, take every
+team off: `TREG_MONEY_ALLOWANCE_ALL_ORGS=false` and `TREG_MONEY_ALLOWANCE_ORG_IDS=[]` together
+(emptying the list alone leaves every team on while the switch is on). Put a team back, or turn
+the switch on again, only when all of these can be seen:
+
+- every process that serves calls has restarted with every team off (the settings are read
+  per process, so one still running the old value keeps admitting from the counter);
 - calls admitted before that have ended and their charges are written. A process that still
   runs logs when it could not confirm call charges and when they are written; the team having
   no `callcharge` rows shows only that the queue in the database is empty. A process that
@@ -426,10 +565,17 @@ list, and list a team again only when all of these can be seen:
   compare the team's calls with its `settle` entries for the interval;
 - the team has no `hold` row with `allowance` set (the idle sweep closes it once no refill has
   stamped it for the hold lifetime plus its margin);
-- the team's counter in the store has been retired or has expired. With the list empty no
+- the team's counter in the store has been retired or has expired. With every team off no
   call reaches a refill, so nothing else removes it; the sweep retires it after closing the
-  hold, and that write is not retried. A counter still there when the team is listed again is
+  hold, and that write is not retried. A counter still there when the team is back on is
   replaced by the first refill, which does not count what it shows.
+
+When only some teams' counters were affected, list those teams in
+`TREG_MONEY_ALLOWANCE_EXCLUDED_ORG_IDS` instead and remove them from
+`TREG_MONEY_ALLOWANCE_ORG_IDS`, with the same restart of every process that serves calls and the
+same checks for each before taking it out of the exclusion list. An exclusion wins over the
+switch and the list, but a process built before the exclusion list existed reads only
+`TREG_MONEY_ALLOWANCE_ORG_IDS`, and keeps admitting a team still named there.
 
 Raising `TREG_MONEY_ADMISSION_WAIT_S` lengthens no other timeout: Redis command budgets, the
 upstream `call_timeout_s`, hold age (`call_timeout_s + hold_grace_s`), CLI, local-proxy and MCP
@@ -517,6 +663,9 @@ name a version on a channel only once its copy is there.
 through the background pool. `_MAX_PENDING` bounds queued rows, so overload sheds audit instead of
 growing memory. A rejected batch retries row by row; unknown model fields are dropped with an error
 log rather than discarding the record.
+A batch holds each named team's guard shared and leaves out the rows of a team that is gone or
+being deleted ([data-model](../architecture/data-model.md), "Call-path tables have no foreign key
+to `org`").
 
 Archive recording has independent task-count and byte limits (`_MAX_PENDING_BYTES` for database
 writes, `archive_r2_max_pending_bytes` for object-store work). These are admission budgets, not an
@@ -541,16 +690,21 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
   If `usage rollup` stops, reports read the tail after its cursor live and slow down as it grows;
   deleting `callusagecursor` returns reports to the live aggregate, but suspend the schedule first,
   because the next run clears the old rollup and backfills again.
+- **`tagspend rollup`** rolls closed UTC days of settled tag spend into `TagSpendDay`, which the
+  monthly tag spend cap reads instead of the month's tag rows. Run it hourly. Its first run starts at
+  the first day of the current month; `--max-days` caps one run. A run rolls nothing while a client
+  transaction older than the run is still open after `WAIT_S` (`waiting` in its output). Its
+  database role must see every session's transaction start (superuser or `pg_read_all_stats`): a
+  session it cannot see counts as open, so without that it keeps waiting. If it stops
+  or keeps waiting, the cap reads the days after its cursor from `tagspend` and slows down as they
+  grow; it never counts less.
 - **`catalog stats`** also repairs marked endpoint/day buckets within `--max-dirty-buckets`,
   `--max-repair-seconds` and `--bucket-timeout-seconds` (zero pauses repairs, not folding). Web
   readers read only these summaries: missing or stale worker evidence shows reliability as
   unmeasured, and the reader logs `endpoint stats fold unavailable`. A persistently failing bucket
   needs investigation, not unlimited time. Writers older than the summary schema must be retired
-  before a historical correction, or their unmarked changes need another one.
-  `catalog requeue-async-stats --apply` is one-shot (never schedule it); save its output as the
-  manifest for the read-only `catalog repair-status --manifest`, which exits 0 when every in-window
-  target is reconciled, 1 while any is pending or missing, 2 for an invalid manifest. `repair_pending
-  > 0` on active buckets is normal.
+  before a historical correction, or their unmarked changes need another one. `repair_pending > 0`
+  on active buckets is normal.
 - **`rankings refresh`** rebuilds /rankings from `endpointdaystat`, as its own job so a failure only
   leaves rankings a run older.
 - **`capacity sweep`**, **`overflow verify`** (spends real money) and **`overflow sync`**: see
@@ -566,6 +720,21 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
 - **`billing reconcile`** checks the top-ups Stripe collected against the ledger
   ([money](../architecture/money.md), "Reconciliation against Stripe"); run it at least daily with an
   overlapping `--hours`. It exits 1 on a gap and posts to `TREG_OPS_SLACK_WEBHOOK_URL` when set.
+- **`billing autotopup-blocked`** posts the paying teams whose auto top-up is held against their wish
+  ([money](../architecture/money.md), "An operator hears when a team's own settings refuse it"); run
+  it hourly with `TREG_OPS_SLACK_WEBHOOK_URL` set. It reads `callrecord` outside the rollup cursors,
+  but only per team through `(org_id, created_at)`, two hours of each team already below its
+  threshold, so a run reads no more rows than those teams sent. It reads the replica when the
+  read database URL is set, pages the candidates by id, and takes one short transaction per team.
+  With `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` set it also emails each posted team's owner (money.md,
+  same section), from that sender with `TREG_AUTOTOPUP_BLOCKED_EMAIL_REPLY_TO`, through
+  `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY`, a key allowed to send from the sender's domain; its outcome
+  goes to stderr as one JSON line.
+- **`lifecycle free-credit-used-up`** emails the owners of teams that never bought credit and are
+  refused for balance ([lifecycle email](../architecture/lifecycle-email.md)); run it hourly with
+  `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
+  set. A run reads the replica when the read database URL is set and prints one JSON line of counts
+  per step.
 - **`arena insights`** needs the archive object-store settings when R2 reads are on.
 - **`showcase activity`** is needed only where the showcase leaderboard is served.
 - **`media sweep`** deletes unreferenced public pictures (only `img/`, older than a day). Pictures are
@@ -573,8 +742,22 @@ job's credentials. `treg-worker --help` lists them; what follows is what a sched
   `TREG_MEDIA_PUBLIC_BUCKET` are set (SECURITY.md, "Picture storage"); `TREG_MEDIA_BASE_URL` empty
   means treg serves the bucket at `/media-files/`.
 - **`idempotency prune`**: hourly. Deletes expired retry answers for every team and drops a live
-  row's copy of an answer the archive holds (`--skip-trim` keeps copies). Exits nonzero on an
-  incomplete run; run one instance at a time.
+  row's copy of an answer the archive holds (`--skip-trim` keeps copies). On PostgreSQL a second
+  instance answers `busy` and does nothing (a session advisory lock on a connection of its own, so
+  a one-connection API pool is enough); on SQLite there is no such lock and the scheduler must keep
+  to one run at a time. The trim stops after `--trim-max-seconds` (1500 s), also inside a page,
+  and the next run resumes after the last row it decided (`Ephemeral` namespace `idempotency`,
+  saved after every committed page, never by `--dry-run`; `--trim-after` overrides). Exits nonzero
+  only on an incomplete prune; a negative `--trim-after` or a time budget that is not a finite
+  positive number is refused before anything runs.
+- **`archive retain`**: does nothing until `TREG_ARCHIVE_RETENTION_ENABLED=true`; `--dry-run` counts
+  what it would delete either way. Each run stops at `TREG_ARCHIVE_RETENTION_MAX_SECONDS` and the
+  next resumes from its cursor (also after `TREG_ARCHIVE_RETENTION_MAX_KEYS` deletions); a second
+  instance answers `busy` and does nothing (a session advisory lock: connect the worker to
+  PostgreSQL directly, not through a transaction-mode pooler); run one at a time, with the archive object-store settings
+  when R2 writes are on. Objects of deleted rows go in a later run, once
+  `TREG_ARCHIVE_RETENTION_OBJECT_GRACE_S` (900 s) has passed ([archive](../architecture/archive.md),
+  "Row retention").
 - **`admin purge-evidence`** and **`admin purge-ad-clicks`**: daily. Without them expired rows stop
   being shown or read but stay in the database.
 - **`hub check`** runs each live [hub](../architecture/hub.md) tool's `check.json` as its maker

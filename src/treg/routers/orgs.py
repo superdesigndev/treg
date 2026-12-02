@@ -52,6 +52,7 @@ from ..domain.identity.access import (
 )
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity import session as identity_session
+from ..infra import team_guard
 from ..infra.db import get_report_session, get_session
 from ..models import (
     ROLE_RANK,
@@ -73,7 +74,7 @@ from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 from . import view
 from .auth_helpers import require_managed_cli, trusted_public_base
-from .signup_cookies import REFERRAL_COOKIE
+from .signup_cookies import REFERRAL_COOKIE, _client_country, _forget_affiliate, _take_affiliate_click, _take_partner_code
 from .views import account as account_views
 from .views import toon
 
@@ -90,6 +91,9 @@ sys.modules.setdefault("treg.routers.providers", _providers)
 
 class OrgIn(BaseModel):
     name: str
+    # An affiliate partner's code typed at a CLI or agent signup (`treg org create --ref`): a Dub
+    # partner's link key, allowlisted. Never a friend-referral code; that comes only from `?ref=`.
+    ref: str = ""
 
 
 class InviteIn(BaseModel):
@@ -335,6 +339,7 @@ class OrgSettingsIn(BaseModel):
     member_daily_spend_cap_micro: int | None = None
     platform_overflow: bool | None = None  # False = opt out of the overflow relay
     archive: bool | None = None  # False = opt out of the archive (archive.md, "Opting out")
+    own_key_fallback: bool | None = None  # False = never send a failed own-key call on treg's key
     budget_dims: list[str] | None = None
     primary_dim: str | None = None
 
@@ -404,9 +409,6 @@ def _deny_view(r: DenyRule) -> dict:
 
 _SIGNUP_HTTP_ERRORS = {
     "blocked_domain": (403, "this address cannot be used to sign in"),  # same words: leaks no list
-    "sandbox_user": (403, (
-        "the demo sandbox can't create a real team — sign in with GitHub, Google, or email to make one"
-    )),
     "slug_conflict": (409, "could not allocate a unique org slug — retry"),
     "reserved_name": (422, "this team name is reserved: it reads as treg itself, as official, or as a "
                            "catalog provider or platform. Choose another name."),
@@ -446,8 +448,11 @@ async def create_org(
             ad_cookie=request.cookies.get("treg_ad") or "",
             utm_cookie=request.cookies.get("treg_utm") or "",
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
+            affiliate_cookie=_take_affiliate_click(request),
+            ref_code=body.ref or _take_partner_code(request), client_country=_client_country(request),
         )
         response.headers["Cache-Control"] = "no-store"
+        _forget_affiliate(response)
         return result
     except signup_use_cases.SignupError as exc:
         raise _signup_http_error(exc) from exc
@@ -1308,6 +1313,10 @@ async def agent_checkin(
     token landed in the right environment. Audited synchronously (not fire-and-forget) so the
     dashboard's poll sees `connected` flip the moment this returns. Works for any member token —
     for a human it is just a no-op ping."""
+    # `callrecord` has no foreign key to `org` (data-model.md): the guard keeps a team's deletion
+    # from leaving this row behind.
+    if not await team_guard.share_if_there(db, caller.org_id, guard=team_guard.AUDIT_GUARD):
+        raise HTTPException(404, "team not found")
     rec = CallRecord(org_id=caller.org_id, user_email=caller.email, tool_name="—",
                      method="CHECKIN", path="agent connected", status_code=200, kind="checkin",
                      client=_client_of(request),
@@ -1585,6 +1594,7 @@ async def get_org_settings(
             "platform_default_micro": get_settings().platform_daily_cap_micro,  # 0 = none
             "member_daily_spend_cap_micro": org.member_daily_spend_cap_micro,  # None = none
             "platform_overflow": not org.platform_overflow_disabled,
+            "own_key_fallback": not org.own_key_fallback_disabled,
             # The archive opt-out (archive.md, "Opting out"): the moment the team objected, or None.
             "archive": org.archive_opt_out_at is None,
             "archive_opt_out_at": org.archive_opt_out_at.isoformat() if org.archive_opt_out_at else None,
@@ -1616,6 +1626,8 @@ async def set_org_settings(
         await budget_policy.reset_member_spend_caps(db, org_id)
     if "platform_overflow" in sent and body.platform_overflow is not None:
         org.platform_overflow_disabled = not body.platform_overflow
+    if "own_key_fallback" in sent and body.own_key_fallback is not None:
+        org.own_key_fallback_disabled = not body.own_key_fallback
     if "archive" in sent and body.archive is not None:
         if not body.archive and org.archive_opt_out_at is None:
             org.archive_opt_out_at = _utcnow_naive()   # the moment of objection is the record

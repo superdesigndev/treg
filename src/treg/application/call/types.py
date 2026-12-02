@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, Protocol
+from typing import (
+    TYPE_CHECKING, Any, AsyncIterator, Awaitable, Callable, Literal, NamedTuple, Protocol,
+)
 
 if TYPE_CHECKING:
     from ...models import Tool
@@ -47,6 +50,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "trial_allowance_reached": ("caller", "caller_balance_or_cap"),
     "platform_cap_unavailable": ("treg", "treg_capacity"),
     "money_admission_timeout": ("treg", "treg_capacity"),
+    "money_statement_timeout": ("treg", "treg_capacity"),
+    "team_backpressure": ("treg", "treg_capacity"),
     "catalog_price_invalid": ("treg", "treg_error"),
     "platform_daily_cap_reached": ("caller", "caller_balance_or_cap"),
     "tag_budget_unavailable": ("treg", "treg_capacity"),
@@ -89,6 +94,9 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "stream_interrupted": ("upstream", "upstream_error"),
     "response_buffer_limit": ("treg", "treg_error"),
     "refresh_failed": ("org_connection", "caller_provider_account"),
+    # The team's own key drew out-of-credit answers in a row on this endpoint: treg answered the
+    # call itself for a short hold, nothing was sent (infra/own_key_credit.py).
+    "own_key_out_of_credit": ("org_connection", "caller_provider_account"),
     "credential_missing": ("org_connection", "caller_provider_account"),
     # The `log_kind` of a `credential_missing` treg's own key should have served: this deployment
     # has no key or allow-list entry for the provider.
@@ -97,6 +105,9 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "method_mismatch": ("caller", "caller_input"),
     "db_pool": ("treg", "treg_capacity"),
     "unexpected_exception": ("treg", "treg_error"),
+    # The caller closed its connection before treg had read the request body: nothing was sent
+    # upstream and no hold exists yet; the 499 reaches no one.
+    "client_disconnected": ("caller", "caller_disconnected"),
     "org_concurrency_limit": ("caller", "treg_policy"),
     "org_rate_limit": ("caller", "treg_policy"),
     "org_traffic_paused": ("caller", "treg_policy"),
@@ -179,6 +190,22 @@ class EmptyBody:
         return b""
 
 
+class BytesBody:
+    """The body of a call treg makes itself with a small known payload: a POSTed task poll."""
+
+    def __init__(self, data: bytes) -> None:
+        self._data = data
+
+    async def _once(self) -> AsyncIterator[bytes]:
+        yield self._data
+
+    def stream(self) -> AsyncIterator[bytes]:
+        return self._once()
+
+    async def read(self) -> bytes:
+        return self._data
+
+
 @dataclass(frozen=True)
 class UserSnapshot:
     id: int | None
@@ -218,6 +245,8 @@ class OrgSnapshot:
     archive_opt_out_at: Any = None   # set = the team opted out of the archive (archive.md)
     created_at: Any = None
     member_daily_spend_cap_micro: int | None = None
+    own_key_fallback_disabled: bool = False
+    stripe_customer_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -282,6 +311,8 @@ class CallerSnapshot:
                 first_call_at=org.first_call_at,
                 created_at=getattr(org, "created_at", None),
                 member_daily_spend_cap_micro=org.member_daily_spend_cap_micro,
+                own_key_fallback_disabled=bool(getattr(org, "own_key_fallback_disabled", False)),
+                stripe_customer_id=org.stripe_customer_id,
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,
@@ -302,11 +333,15 @@ class CallInput:
     client_ip: str
     # The reviewed /catalog/call surface accepts only a catalog id — team tools never shadow it.
     catalog_only: bool = False
+    # The surface the call came through when it is not `/call/`: "table" (recorded on its audit row).
+    surface: str | None = None
     # Set on every child call of a hub run: a child never resolves to a hub tool (no nested
     # runs, no undisclosed second price).
     child_of: str | None = None
     # Set on every child call of a routed call.
     routed_child: bool = False
+    # Set on the one child an own-key fallback sends: it resolves on treg's key only.
+    own_key_fallback: bool = False
 
 
 class FinalizationState(Enum):
@@ -333,22 +368,51 @@ class CallContext:
     # Set by a routed parent on each child: the child leaves its hold OPEN here instead of settling,
     # and the parent charges or releases every one at the end (route.py `_close_deferred`).
     deferred_settles: list | None = None
+    # Decided once by the routed call at the root and handed to every routed child: the children
+    # may take from the team's allowance (`allowance.routed_listed`, and the root marked when keyed).
+    routed_allowance: bool | None = None
+    # A routed parent handed a child's allowance charge to the charge writer: it stands even if
+    # the request is cancelled, so the idempotency claim stays pending for the stale check.
+    allowance_charged: bool = False
+    # The routed call at the root, on each of its routed descendants.
+    routed_root: Any = None
+    # The keyed routed root's in-flight mark, which every allowance charge under it keeps.
+    allowance_mark: str | None = None
     quota_admissions: set[tuple[int, str]] = field(default_factory=set)
     quota_pending: tuple[tuple[int, str], ...] = ()
     # Scalar snapshots for root request logs; never resolve a target just for telemetry.
     tool_name: str | None = None
     endpoint_id: str | None = None
     replay_of: str | None = None
+    # Which review budget a review invitation took (`invite.invitation`): "main" or "extra".
+    review_budget: str | None = None
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None
     # A routed parent's outcome for its call event (route.py `_summarize`): identity, output,
     # served_by, tried_count, hit, verdict, check_verdict. Never read by money or relay.
     route_summary: dict | None = None
+    # A routed parent's served child (`CallRecord.served_call_ref`): set by the router before it
+    # writes the parent row; a routed `:u` upgrade's own value is read back by its parent.
+    served_call_ref: str | None = None
+    # sha256 of the bytes returned as `raw` with that child (`CallRecord.served_content_hash`).
+    served_content_hash: str | None = None
     # The request left for the provider (the relay's `ON_SEND`, past every local check), or its
     # archived answer was served.
     # A routed parent attributes its order only to children that did (route.py `_note_call`).
     reached_provider: bool = False
+    # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
+    # `reached_provider`, never set while the request waits for a connection or for an archive answer.
+    dispatched: bool = False
+
+
+class TrialPlace(NamedTuple):
+    """A call's place in its team's trial of a provider: which counter, and when it was taken, so
+    a late return cannot reach a counter of a later team given the same id."""
+    org_id: int
+    provider: str
+    day: str
+    taken_at: datetime
 
 
 @dataclass(frozen=True)

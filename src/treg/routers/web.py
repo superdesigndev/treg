@@ -36,7 +36,7 @@ from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platfor
                       _platforms_payload)
 from ..domain.identity.access import _user_from_session
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
-from .signup_cookies import _remember_referral
+from .signup_cookies import _remember_affiliate_click, _remember_referral
 
 
 def _dashboard_index() -> Path:
@@ -190,18 +190,12 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     description, the canonical, the og/twitter card and the JSON-LD, so a new page cannot ship
     without them — that omission is exactly what left the landing page bare for a year.
 
-    It owns `/adtrack.js` for the same reason. That script was on the hand-written marketing HTML
-    (landing, usecase-*, resources, index) and on nothing rendered here, so every page off this
-    shell was invisible to paid attribution: no `treg_ad` cookie means
-    `signup._ad_attribution_from` returns empty, `org.ad_gclid` stays NULL, and `adsconv.queue()`
-    no-ops by design — a paid click could sign up and make its first call and Google would never
-    hear about it. It fails silently, with nothing in the logs. Keep it here, not per page.
-
-    `/sitetrack.js` is deliberately NOT here. It already shipped more widely (it is on
-    `tutorial.html` too), but it can load PostHog with pageview/session-recording config, which
-    contradicts what `web/privacy.html` promises and lists no such processor. Broadening it to the
-    whole server-rendered surface is a product/legal call, not a side effect of fixing ad
-    attribution. `treg_ad` and `/adtrack.js` are already documented in that policy, so this is not.
+    It owns both attribution scripts for the same reason; keep them here, not per page.
+    `/sitetrack.js` boots PostHog and sets the first-touch `treg_utm` cookie, and `/click-id.js` sets
+    `treg_ad`. Without them a visitor who lands here from search is invisible, and because every
+    response sends `Referrer-Policy: no-referrer`, the next page they open records them as
+    direct traffic: the first touch is lost, not delayed. `web/privacy.html` covers both (PostHog
+    as the site's product analytics, `treg_utm` set on the first page, `treg_ad`).
 
     The "Start free" CTA carries `?ref=<page>`: a logged-out visit to bare `/app` is bounced to the
     marketing landing with nothing open, which loses the page the visitor was reading. With `ref`
@@ -232,7 +226,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -293,7 +287,8 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     </nav>
   </div>
 </footer>
-<script src="/adtrack.js"></script>
+<script src="/sitetrack.js"></script>
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 </body>
 </html>""", headers={"Cache-Control": "public, max-age=600"})
@@ -611,7 +606,8 @@ _pub = catalog_store.browsable
 
 
 def _catalog_census() -> tuple[int, int]:
-    """(browse-surface endpoint count, platform count): the two numbers the agent pages state."""
+    """(browse-surface endpoint count, platform count). The agent pages state the platform count;
+    their endpoint count is `catalog_store.headline_counts`, the same one the front door quotes."""
     cat = catalog_store.load()
     browse = [e for e in cat.endpoints if _pub(e)]
     return len(browse), len({e["platform"] for e in browse})
@@ -789,8 +785,9 @@ async def agents_hub():
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     def _blurb(defn: str) -> str:
         # The card answers "which client, and does it install as a plugin or an MCP server" — the
         # definition's opening clause. The counts already live on the meta line.
@@ -855,8 +852,9 @@ async def agent_page(request: Request, agent: str):
     spec = agent_pages.AGENTS[agent]
     cat = catalog_store.load()
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     name = spec["name"]
     title = spec["title"].format(n=n, p=p)
     desc = _serp_desc(spec["description"].format(n=n, p=p))
@@ -1060,7 +1058,7 @@ async def agent_page(request: Request, agent: str):
         'treg.to; <b>free</b> means the job runs on an account you already own and is never metered. Where '
         f'several providers do one job, {_esc_html(name)} sees them side by side and choosing is yours.</p>'
         f'<div class="cards">{"".join(cards)}</div>'
-        f'<p style="margin-top:20px"><a href="/catalog">Browse all {n} endpoints &rarr;</a> &middot; '
+        f'<p style="margin-top:20px"><a href="/catalog">Browse the catalog &rarr;</a> &middot; '
         f'<a href="/use-cases">read the job guides &rarr;</a></p></div></section>'
 
         # The workflows: several jobs from the menu chained into one prompt, each with a receipt from
@@ -1917,7 +1915,8 @@ async def workflow_page(request: Request, slug: str,
             price = f"{money(s['usd'])} per {s['unit']}" if s["usd"] else "no dollar rate published"
             rel = (f"{pct(s['ok_rate'])} over {s['samples']} calls, {ms(s['p50'])} median" if s["samples"]
                    else "a verdict on rows already fetched" if s["decision"] else "not yet measured")
-            md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} (`{s['ep_id']}`, {s['providers']} providers, "
+            tool = f"call it as `{s['ep_id']}`" if s["decision"] else f"`{s['ep_id']}`"
+            md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} ({tool}, {s['providers']} providers, "
                       f"{base}{s['link']}) | {price} | {rel} |")
         md += [""] + [f"- {s['name']}: {s['why']}" for s in steps]
         md += ["", f"At the rates above, {rows_in} rows where every call hits comes to ${worst:,.2f}. The receipt below is what it actually cost, and why it differs.", ""]
@@ -3342,6 +3341,9 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
     return resume
 
 
+_SHARE_LINK_PARAMS = frozenset({"ref", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
+
+
 @app.get("/", include_in_schema=False)
 async def landing(request: Request, treg_session: str = Cookie(default=""),
                   db: AsyncSession = Depends(get_session)):
@@ -3352,13 +3354,15 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     """
     page = _WEB_DIR / "landing.html"
     ref = referrals.normalize_code(request.query_params.get("ref", ""))
-    # An influencer's short link appends utm_* to the ref; those must not push it to the SPA, which
-    # never parks the code.
-    ref_only = all(k == "ref" or k.startswith("utm_") for k in request.query_params.keys())
+    dub_click = bool(request.query_params.get("dub_id"))
+    # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
+    # appends utm_* to the ref, and Dub's partner redirect appends `via` (the partner's link key)
+    # and `dub_id` (the click), plus any ad-click ids the original link carried.
+    ref_only = all(k in _SHARE_LINK_PARAMS or k.startswith("utm_") for k in request.query_params.keys())
     sso_error = request.query_params.get("sso_error", "")
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
-    if page.exists() and (not request.query_params or (ref and ref_only) or sso_result):
+    if page.exists() and (not request.query_params or ((ref or dub_click) and ref_only) or sso_result):
         signed_in = bool(treg_session and await _user_from_session(treg_session, db))
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
@@ -3377,6 +3381,7 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         resp = HTMLResponse(html, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
         if ref:
             _remember_referral(resp, request, ref)
+        _remember_affiliate_click(resp, request)
         return resp
     return await dashboard(request, treg_session, db)
 
@@ -3424,6 +3429,7 @@ async def dashboard(
     if not index.exists():
         raise HTTPException(503, "Dashboard not bundled")
     resp = HTMLResponse(_dashboard_document(index), headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+    _remember_affiliate_click(resp, request)
     if owner is not None:
         resp.set_cookie(sess.COOKIE, sess.make_session(owner.id, token_version=owner.token_version),
                         httponly=True, samesite="lax",
@@ -3561,6 +3567,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
+    ("/local-business", "local-business.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
     ("/doomscroll", "doomscroll.html", "0.8"),
@@ -3572,8 +3579,10 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/aeo", "aeo.html", "0.8"),
     ("/rankings", "rankings.html", "0.8"),
     ("/rea-growth", "rea-growth.html", "0.8"),
+    ("/rea-marketing", "rea-marketing.html", "0.8"),
     ("/social", "social-search.html", "0.8"),
     ("/jev", "jev.html", "0.8"),
+    ("/follower-analysis", "follower-analysis.html", "0.8"),
     ("/terms", "terms.html", "0.2"),
     ("/privacy", "privacy.html", "0.2"),
     # The outcome pages. Listed WITHOUT a trailing slash on purpose: `/use-cases/<slug>/` 307s to
@@ -3656,6 +3665,10 @@ async def sitemap_xml():
             add(f"/workflows/{w}", copy_day, "0.7")
         hub = _WEB_DIR / "gtm-engineering.html"
         add("/gtm-engineering", _iso_day(hub.stat().st_mtime) if hub.exists() else "", "0.8")
+        ads_hub = _WEB_DIR / "ai-ads.html"
+        add("/ai-ads", _iso_day(ads_hub.stat().st_mtime) if ads_hub.exists() else "", "0.8")
+        seo_hub = _WEB_DIR / "ai-seo.html"
+        add("/ai-seo", _iso_day(seo_hub.stat().st_mtime) if seo_hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
@@ -3773,11 +3786,18 @@ def _strip_routed(text: str, hub_on: bool | None = None) -> str:
     `<!--agentpay-->…<!--/agentpay-->` blocks the same way behind agent payments, and the
     `<!--hub-->…<!--/hub-->` blocks behind `hub_enabled`: an agent-facing file must never describe
     what this deployment has not switched on (AGENTS.md: do not document what is not built)."""
+    text = _strip_store_markers(text)
     text = _keep_block(text, "routed", routed_discovery_on())
     text = _keep_block(text, "agentpay", agent_payments.enabled())
     # The hub sections follow the reader: while TREG_HUB_TEAMS limits the hub, only a reader acting
     # for a listed team gets them (`hub_on`, from the route); with no reader, the public answer.
     return _keep_block(text, "hub", hub_on if hub_on is not None else _hub_app_visible(None))
+
+
+def _strip_store_markers(text: str) -> str:
+    """`<!--store:NAME-->…<!--/store:NAME-->` marks a part that a marketplace build of the skill
+    replaces (scripts/build_plugin.py). The served page always keeps the content, never the markers."""
+    return re.sub(r"\n<!--/store:[a-z]+-->", "", re.sub(r"<!--store:[a-z]+-->\n", "", text))
 
 
 def _keep_block(text: str, name: str, keep: bool) -> str:
@@ -3791,7 +3811,7 @@ def _fill_headline(text: str) -> str:
     `{BASE}` comes from settings: the front-door files quote the catalog's size and a typed number
     was always stale (see `catalog_store.headline_counts`)."""
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", str(providers))
+    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", providers)
 
 
 def _strip_hosted(text: str) -> str:
@@ -3902,6 +3922,14 @@ async def recruit_skill_md():
     return _serve_md("skills/recruit/SKILL.md")
 
 
+@app.get("/skills/follower-analysis/SKILL.md", include_in_schema=False)
+async def follower_analysis_skill_md():
+    """The follower-analysis skill: a handle on X, Instagram or TikTok in; the followers who could buy,
+    judged by Jev, and who they are and what they care about, out. The skill behind /follower-analysis.
+    Bundled like recruit."""
+    return _serve_md("skills/follower-analysis/SKILL.md")
+
+
 @app.get("/skills/doomscroll/SKILL.md", include_in_schema=False)
 async def doomscroll_skill_md():
     """The doomscroll skill: a topic and a window in, the posts worth seeing across platforms out,
@@ -3924,6 +3952,15 @@ async def rea_growth_skill_md():
     the plays to copy) as a file an agent can follow. Opt-in like jev-memory: kept out of the
     well-known index, so `treg skill bootstrap` (install.sh) never installs it unasked."""
     return _serve_md("skills/rea-growth/SKILL.md")
+
+
+@app.get("/skills/rea-marketing/SKILL.md", include_in_schema=False)
+async def rea_marketing_skill_md():
+    """The rea-marketing skill: the /rea-marketing flow (a brand's holiday marketing per channel and
+    week, estimated spend and sales, a verdict, the plays to copy) as a file an agent can follow.
+    Opt-in like rea-growth: kept out of the well-known index, so `treg skill bootstrap` (install.sh)
+    never installs it unasked."""
+    return _serve_md("skills/rea-marketing/SKILL.md")
 
 
 @app.get("/skills/ai-ugc-video/SKILL.md", include_in_schema=False)
@@ -3972,7 +4009,7 @@ async def legal_css():
     return FileResponse(f, media_type="text/css", headers={"Cache-Control": "no-cache"})
 
 
-def _static_page(name: str, request: Request) -> Response:
+def _static_page(name: str, request: Request, fill: dict[str, str] | None = None) -> Response:
     """A bundled HTML page with its placeholders filled: `{BASE}` so each page's canonical and
     og:url name the host actually serving it (a hardcoded treg.to would tell a self-hosted
     registry's crawler that the real page lives on someone else's domain), and `{ENDPOINTS}` /
@@ -3985,6 +4022,8 @@ def _static_page(name: str, request: Request) -> Response:
         raise HTTPException(status_code=404, detail=f"{name} not bundled")
     base = get_settings().public_url.rstrip("/")
     html = _strip_hosted(_fill_headline(page.read_text(encoding="utf-8"))).replace("{BASE}", base)
+    for old, new in (fill or {}).items():
+        html = html.replace(old, new)
     etag = '"' + hashlib.sha256(html.encode("utf-8")).hexdigest()[:32] + '"'
     headers = {"Cache-Control": "no-cache", "ETag": etag}
     # An edge that compresses the body weakens the tag (W/"..."), so compare the opaque part.
@@ -4039,19 +4078,24 @@ async def agent_setup_js():
     return FileResponse(f, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/adtrack.js", include_in_schema=False)
-async def adtrack_js():
+@app.get("/click-id.js", include_in_schema=False)
+async def click_id_js():
     """First-party ad-click capture (see the file itself): sets the `treg_ad` cookie that
-    `_ad_attribution_from` reads at signup. No Google script, no third-party request."""
+    `_ad_attribution_from` reads at signup. No Google script, no third-party request.
+
+    The path names what the script reads, not "ad" or "track": EasyList's `/adtrack.` rule, on by
+    default in uBlock Origin, AdBlock Plus, AdGuard and Brave, blocked this script under its old
+    `/adtrack.js` name, so a visitor with a blocker never got `treg_ad` and their ad click was
+    never uploaded."""
     headers = {"Cache-Control": "no-cache"}
     if not adsconv.enabled():
         # The page keeps one static script include, but an unconfigured/self-hosted deployment must
         # not collect an advertising cookie at all. A stale cookie is also ignored at signup below.
         return Response(content="", media_type="application/javascript", headers=headers)
-    f = _WEB_DIR / "adtrack.js"
+    f = _WEB_DIR / "click-id.js"
     if not f.exists():
-        raise HTTPException(status_code=404, detail="adtrack.js not bundled")
-    # no-cache, same reasoning as tutorial.js: served as a bare `<script src="/adtrack.js">` with no
+        raise HTTPException(status_code=404, detail="click-id.js not bundled")
+    # no-cache, same reasoning as tutorial.js: served as a bare `<script src="/click-id.js">` with no
     # version query, so without this header a browser would keep an ad-window-stale copy after a fix.
     return FileResponse(f, media_type="application/javascript", headers=headers)
 
@@ -4080,7 +4124,7 @@ async def captcha_js(request: Request):
 async def gtag_js():
     """Google Ads conversion tracking via gtag.js. Loads the base tag (AW-18392771132) on every
     page; the signup conversion (AW-18392771132/0usqCIeQrO0cELzUrcJE) fires from the dashboard
-    on first team creation for a new user. Like adtrack.js, returns empty for unconfigured or
+    on first team creation for a new user. Like click-id.js, returns empty for unconfigured or
     self-hosted deployments that don't want external Google requests."""
     headers = {"Cache-Control": "no-cache"}
     if not adsconv.enabled():
@@ -4104,8 +4148,8 @@ async def sitetrack_js():
     s = get_settings()
     js = (f.read_text(encoding="utf-8")
           .replace("{POSTHOG_KEY}", s.posthog_key if s.posthog_key else "")
-          .replace("{POSTHOG_HOST}", s.posthog_host.rstrip("/") if s.posthog_key else ""))
-    # no-cache, same reasoning as adtrack.js: a bare `<script src>` with no version query.
+          .replace("{POSTHOG_HOST}", s.posthog_page_host if s.posthog_key else ""))
+    # no-cache, same reasoning as click-id.js: a bare `<script src>` with no version query.
     return Response(content=js, media_type="application/javascript",
                     headers={"Cache-Control": "no-cache"})
 
@@ -4173,6 +4217,15 @@ async def rea_growth_page(request: Request):
     return _static_page("rea-growth.html", request)
 
 
+@app.get("/rea-marketing", include_in_schema=False)
+async def rea_marketing_page(request: Request):
+    """REA for marketing: take apart a brand's seasonal campaign. The agent pulls its ads, creator
+    posts, own social, offers and prices through treg week by week, estimates spend and sales,
+    grades whether it worked and returns plays to copy; DJI's Black Friday is the example. Served
+    like /rea-growth: canonical, in the sitemap, no-cache, relative asset paths."""
+    return _static_page("rea-marketing.html", request)
+
+
 @app.get("/social", include_in_schema=False)
 async def social_search_page(request: Request):
     """Social media on autopilot: the agent spots viral posts, tracks their creators, decodes the
@@ -4238,6 +4291,14 @@ async def jobs_api_page(request: Request):
     return _static_page("jobs-api.html", request)
 
 
+@app.get("/local-business", include_in_schema=False)
+async def local_business_page(request: Request):
+    """Landing page for the Jev × treg Local Business API launch: a map of one real run with working
+    filters, the sources asked about one business, and a lead table whose rows open into a report.
+    Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
+    return _static_page("local-business.html", request)
+
+
 @app.get("/recruit", include_in_schema=False)
 async def recruit_page(request: Request):
     """Landing page for the recruiter launch ("OpenSource LinkedIn Recruiter") — the destination the
@@ -4283,6 +4344,135 @@ async def gtm_engineering_md():
     resp = _serve_md("gtm-engineering.md")
     resp.headers["X-Robots-Tag"] = "noindex"
     return resp
+
+
+@app.get("/ai-ads", include_in_schema=False)
+async def ai_ads_page(request: Request):
+    """The AI ads playbook: eleven steps for a marketer in Claude Code, from competitor ad research
+    to a paused campaign, each a prompt with what came back, what to check and what to do next.
+    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
+    page: its runs and credit describe treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-ads.html", request)
+
+
+@app.get("/ai-ads.md", include_in_schema=False)
+async def ai_ads_md():
+    """The ads playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_ads_page.py` fails if
+    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-ads.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+@app.get("/ai-seo", include_in_schema=False)
+async def ai_seo_page(request: Request):
+    """The AI SEO playbook: twelve steps for a marketer in Claude Code, from a Search Console baseline
+    to a brief, a draft, internal links and mentions, each a prompt with what came back, what to check and what to do next.
+    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
+    page: its runs and credit describe treg.to itself."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    return _static_page("ai-seo.html", request)
+
+
+@app.get("/ai-seo.md", include_in_schema=False)
+async def ai_seo_md():
+    """The SEO playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_seo_page.py` fails if
+    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
+    if not _hosted():
+        raise HTTPException(status_code=404, detail="not found")
+    resp = _serve_md("ai-seo.md")
+    resp.headers["X-Robots-Tag"] = "noindex"
+    return resp
+
+
+@app.get("/follower-analysis", include_in_schema=False)
+async def follower_analysis_page(request: Request, db: AsyncSession = Depends(get_session)):
+    """Follower analysis: a signed-in visitor types an X handle; the page reads a sample of its
+    followers and has Jev sort each one, every step an ordinary `/call/` billed to the visitor's
+    team. Finished scans join a board every visitor sees. Served like /jev: canonical, in the
+    sitemap, no-cache. `?u=<handle>` is the link to one analysed account: the page opens it, and the
+    link preview names the account and its biggest groups."""
+    from ..application import follower_board
+
+    handle = (request.query_params.get("u") or "").lstrip("@")
+    fill = None
+    if re.fullmatch(r"[A-Za-z0-9_]{1,15}", handle):
+        row = next((r for r in await follower_board.board(db) if follower_board.key(r["handle"]) == handle.lower()), None)
+        if row is None:
+            row = next((r for r in _follower_examples() if follower_board.key(r["handle"]) == handle.lower()), None)
+        if row is not None:
+            title, desc = (_html.escape(t, quote=True) for t in follower_board.share_text(row))
+            url = "{BASE}/follower-analysis?u=" + quote(row["handle"])
+            base = get_settings().public_url.rstrip("/")
+            fill = {
+                '<meta property="og:title" content="See who follows you on X | treg"/>': f'<meta property="og:title" content="{title}"/>',
+                '<meta property="og:description" content="100 of your followers, picked at random and sorted one by one into the groups you choose."/>':
+                    f'<meta property="og:description" content="{desc}"/>',
+                f'<meta property="og:url" content="{base}/follower-analysis"/>': f'<meta property="og:url" content="{url.replace("{BASE}", base)}"/>',
+                "<title>Treg × Jev Follower API: Analyse Anyone's Followers</title>": f"<title>{title} | Treg × Jev</title>",
+            }
+    return _static_page("follower-analysis.html", request, fill)
+
+
+_FOLLOWER_SAVE_NS = "follower_board_save"
+
+
+@lru_cache(maxsize=1)
+def _follower_examples() -> list[dict]:
+    """The bundled default list (row summaries), shown before and beside the shared board."""
+    path = _MEDIA_DIR / "follower-analysis" / "examples.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+
+
+@app.get("/follower-analysis/board.json", include_in_schema=False)
+async def follower_board_json(db: AsyncSession = Depends(get_session)):
+    """Every account analysed so far, newest first, as the rows of the page's table."""
+    from ..application import follower_board
+
+    return JSONResponse({"rows": await follower_board.board(db)}, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/follower-analysis/board/{handle}.json", include_in_schema=False)
+async def follower_board_entry(handle: str, db: AsyncSession = Depends(get_session)):
+    """One analysed account in full, for the report under its row."""
+    from ..application import follower_board
+
+    found = await follower_board.entry(db, handle)
+    if found is None:
+        raise HTTPException(status_code=404, detail="not analysed yet")
+    return JSONResponse(follower_board.public(found), headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/follower-analysis/board", include_in_schema=False)
+async def follower_board_save(
+    request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
+):
+    """A signed-in visitor's finished scan joins the board. The scan itself ran on their own team's
+    balance; this only stores the result, so a per-user and a global window bound the writes."""
+    from .. import ratestore
+    from ..application import follower_board
+
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-site request")
+    user = await _user_from_session(treg_session, db) if treg_session else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="sign in to save an analysis")
+    try:
+        result = follower_board.clean(await request.json())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    ok = await ratestore.rate_check(db, _FOLLOWER_SAVE_NS, [(f"u:{user.id}", 30), ("all", 600)], window_s=3600)
+    await db.commit()
+    if not ok:
+        raise HTTPException(status_code=429, detail="too many saves this hour")
+    stored = await follower_board.save(db, result, user.id)
+    await db.commit()
+    return JSONResponse({"kept": bool(stored.get("kept")), "at": stored.get("at")})
 
 
 @app.get("/jev", include_in_schema=False)
@@ -4353,7 +4543,7 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
         db, _JEV_JUDGE_NS, [*ratestore.ip_limit(ip, 5, key=f"ip:{ip}"), ("all", 60)], window_s=3600)
     await db.commit()
     if not ok:
-        raise HTTPException(status_code=429, detail="that is enough for this hour; the daily run continues")
+        raise HTTPException(status_code=429, detail="that is enough for this hour; try again later")
     try:
         judged = await jev_xboost.judge_url(request.app.state.http, url)
     except jev_xboost.XboostError as exc:
@@ -4371,6 +4561,10 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
 # chronological (newest first), not alphabetical.
 _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
     # (slug, title, date, one-line blurb)
+    ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
+     "Twelve steps from a Search Console baseline to a brief, a draft, internal links and mentions: a prompt in each, run in Claude Code."),
+    ("/ai-ads", "The AI Ads Playbook", "2026-11-27",
+     "Eleven steps from competitor ad research to a paused campaign: a prompt in each, run in Claude Code."),
     ("/doomscroll", "Let Your Agent Doomscroll for You", "2026-11-19",
      "Name a topic and a time window; your agent reads six platforms and hands back the posts worth seeing."),
     ("/aigc", "AI Video Generation for Your Agent", "2026-11-11",
@@ -4389,6 +4583,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
     ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
+    ("/local-business", "Jev × treg Local Business API", "2026-12-02",
+     "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
     ("/jobs-api", "Jev × treg Jobs API", "2026-11-16",
      "One API to any job data: find and rank open roles, reach the hiring manager, and check real posted pay."),
     ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",
@@ -4773,7 +4969,8 @@ async def well_known_skills_index():
     for name, path in (("treg", "skill.md"), ("make-ugc", "skills/make-ugc/SKILL.md"),
                        ("lead-signals", "skills/lead-signals/SKILL.md"),
                        ("web-access", "skills/web-access/SKILL.md"), ("recruit", "skills/recruit/SKILL.md"),
-                       ("doomscroll", "skills/doomscroll/SKILL.md")):
+                       ("doomscroll", "skills/doomscroll/SKILL.md"),
+                       ("follower-analysis", "skills/follower-analysis/SKILL.md")):
         fm = _skill_frontmatter(path)
         entry = {"name": fm.get("name", name), "description": fm.get("description", ""), "files": ["SKILL.md"]}
         if summary := (fm.get("metadata") or {}).get("summary"):
@@ -4819,6 +5016,12 @@ async def well_known_recruit_md():
 async def well_known_doomscroll_md():
     """The sixth entry `index.json` promises; the same file as /skills/doomscroll/SKILL.md."""
     return _serve_md("skills/doomscroll/SKILL.md")
+
+
+@app.get("/.well-known/skills/follower-analysis/SKILL.md", include_in_schema=False)
+async def well_known_follower_analysis_md():
+    """The seventh entry `index.json` promises; the same file as /skills/follower-analysis/SKILL.md."""
+    return _serve_md("skills/follower-analysis/SKILL.md")
 
 
 @app.get("/connect-demo", include_in_schema=False)

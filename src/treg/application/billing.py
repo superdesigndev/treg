@@ -58,7 +58,7 @@ from ..config import get_settings
 from ..infra import stripe as stripe_adapter
 from ..models import CreditBlock, EnterpriseSSO, EnterpriseSSOIdentity, EnterpriseDirectoryUser, LedgerEntry, Membership, Org, User
 from ..infra.db import session_maker
-from . import enterprise_sso
+from . import affiliate_bonus, affiliates, enterprise_sso
 
 
 
@@ -226,7 +226,7 @@ def validate_topup_usd(amount_usd) -> int:
 def validate_monthly_cap_usd(amount_usd) -> int:
     """Validate the auto top-up monthly cap. Returns whole dollars; raises `TopupRejected` on error.
 
-    Accepts 0 (resets to default), rejects negative, non-finite or fractional values.
+    Accepts 0 (no cap), rejects negative, non-finite or fractional values.
     """
     try:
         value = float(amount_usd)
@@ -280,19 +280,21 @@ async def _sdk(fn, /, **kwargs):
 def autotopup_prefs(org: Org) -> dict:
     """The org's effective auto-top-up numbers in micro-USD. A stored 0 means "we never chose", so it
     resolves to the deployment default — which is what lets the default move for everyone who never
-    set their own, without a data migration."""
+    set their own, without a data migration. The monthly cap has no default: 0 is no cap."""
     s = get_settings()
     return {
         "threshold_micro": int(org.autotopup_threshold_micro or usd_to_micro(s.autotopup_default_threshold_usd)),
         "amount_micro": int(org.autotopup_amount_micro or usd_to_micro(s.autotopup_default_amount_usd)),
-        "monthly_cap_micro": int(org.autotopup_monthly_cap_micro or usd_to_micro(TOPUP_MAX_USD)),
+        "monthly_cap_micro": int(org.autotopup_monthly_cap_micro or 0),
         "per_hour": int(org.autotopup_max_per_hour or s.autotopup_default_per_hour),
     }
 
 
 def autotopup_cap_reached(prefs: dict, month_spend_micro: int) -> bool:
-    """Whether the next automatic charge would pass the monthly cap, so none fires."""
-    return month_spend_micro + prefs["amount_micro"] > prefs["monthly_cap_micro"]
+    """Whether the next automatic charge would pass the team's monthly cap, so none fires. A team
+    that set no cap (0) is never held."""
+    cap = prefs["monthly_cap_micro"]
+    return bool(cap) and month_spend_micro + prefs["amount_micro"] > cap
 
 
 def autotopup_wait_s(org: Org) -> int:
@@ -361,13 +363,15 @@ async def get_or_create_customer(db: AsyncSession, org: Org, *, email: str = "")
         return org.stripe_customer_id
     if not email:
         email = await owner_email(db, org.id)
+    affiliate = await affiliates.stripe_metadata(db, org.id)
+    await db.commit()  # end the read transaction: no connection waits on Stripe
     customer = await _sdk(
         stripe_adapter.CUSTOMER_CREATE,
         name=org.name or org.slug,
         **({"email": email} if email else {}),
         # The org id travels with the customer so a Stripe-side investigation ("who is this charge
-        # for?") resolves without a lookup table.
-        metadata={"treg_org_id": str(org.id), "treg_org_slug": org.slug},
+        # for?") resolves without a lookup table. Dub's Stripe app reads its key from the same map.
+        metadata={"treg_org_id": str(org.id), "treg_org_slug": org.slug, **affiliate},
     )
     org.stripe_customer_id = customer["id"]
     db.add(org)
@@ -654,6 +658,8 @@ async def create_topup_checkout(
     amount = validate_topup_usd(amount_usd)
     amount_micro = usd_to_micro(amount)
     customer = await get_or_create_customer(db, org, email=email)
+    affiliate = await affiliates.stripe_metadata(db, org.id)
+    await db.commit()  # end the read transaction: no connection waits on Stripe
     base = (return_base or get_settings().public_url).rstrip("/")
     session = await _sdk(
         stripe_adapter.CHECKOUT_SESSION_CREATE,
@@ -698,7 +704,7 @@ async def create_topup_checkout(
         allow_promotion_codes=True,
         # Idempotent per (org, amount, minute): a double-clicked "Add funds" reuses the same session
         # instead of opening a second one the payer might also complete.
-        metadata={"treg_org_id": str(org.id), "treg_kind": "topup", **attribution},
+        metadata={"treg_org_id": str(org.id), "treg_kind": "topup", **attribution, **affiliate},
         integration_identifier=INTEGRATION_ID,
         success_url=f"{base}/app?topup=success#billing",
         cancel_url=f"{base}/app?topup=cancelled#billing",
@@ -1488,6 +1494,10 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
             select(CreditBlock.id).where(CreditBlock.stripe_payment_intent == pi["id"])
         )).first() is not None
         await ledger.topup(db, org_id, credited, pi["id"], meta={"auto": True, "source": "stripe"})
+        if not already:
+            # Staged with this credit, as `_credit` does: the webhook's later delivery finds the
+            # payment credited and stages nothing. The worker reads the card from Stripe.
+            await affiliate_bonus.queue(db, org_id=org_id, payment_intent=pi["id"], amount_micro=credited)
         org = await db.get(Org, org_id)
         org.autotopup_failures = 0
         # A pause recorded while this attempt was paying is resolved by this payment. Blanking the
@@ -1718,6 +1728,12 @@ async def _credit(db: AsyncSession, org_id: int, amount_micro: int, pi_id: str, 
     )).first() is not None
     block = await ledger.topup(db, org_id, amount_micro, pi_id,
                               meta={"auto": auto, "source": "stripe", **attribution})
+    if not already:
+        # The partner offer's outbox row commits with the credit, so a crash after this commit
+        # cannot lose it (a redelivery is not `fresh` and stages nothing). The affiliate worker
+        # decides it later from Dub; this webhook never waits on Dub.
+        await affiliate_bonus.queue(db, org_id=org_id, payment_intent=pi_id,
+                                    amount_micro=amount_micro, fingerprint=fingerprint)
     block_id = block.id  # captured now: a later rollback (the ad-conversion except below) expires
                         # every object this session is tracking, `block` included, and reading an
                         # expired attribute outside an awaited call raises MissingGreenlet.
@@ -2143,18 +2159,20 @@ async def _on_setup_succeeded(db: AsyncSession, si: dict, created: int | None = 
     return {"handled": True, "payment_method_saved": bool(pm_id), "changed": changed}
 
 
-async def billing_state(db: AsyncSession, org: Org) -> dict:
+async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
     """Everything the dashboard/CLI needs to render billing in one round-trip: is Stripe on, is there
     a customer and a card, what the auto-top-up policy is, and how much of the monthly cap the
     automatic charges have used so far."""
     prefs = autotopup_prefs(org)
     s = get_settings()
     spent = await monthly_autotopup_spend(db, org.id) if org.id else 0
+    from .call import allowance as call_allowance  # the call runtime imports this module
+    balance = await call_allowance.spendable(db, org.id, offer) if org.id else 0
     return {
         "org_id": org.id,
         "configured": configured(),
-        "balance_micro": int(org.balance_micro or 0),
-        "balance_usd": ledger.usd(int(org.balance_micro or 0)),
+        "balance_micro": balance,
+        "balance_usd": ledger.usd(balance),
         "customer": bool(org.stripe_customer_id),
         "card_on_file": bool(org.stripe_default_pm),
         # Whether the hosted portal can be opened at all. It hangs off the Stripe customer, which only
@@ -2206,13 +2224,13 @@ async def set_autotopup(
     if amount_usd is not None:
         org.autotopup_amount_micro = usd_to_micro(validate_topup_usd(amount_usd))
     if monthly_cap_usd is not None:
-        # 0 clears a chosen cap back to the default (`autotopup_prefs`); validate_monthly_cap_usd
-        # accepts 0 and has its own higher ceiling (AUTOTOPUP_MONTHLY_CAP_MAX_USD).
+        # 0 clears a chosen cap (no monthly limit); validate_monthly_cap_usd accepts 0 and has its
+        # own higher ceiling (AUTOTOPUP_MONTHLY_CAP_MAX_USD).
         org.autotopup_monthly_cap_micro = usd_to_micro(validate_monthly_cap_usd(monthly_cap_usd))
     if per_hour is not None:
         org.autotopup_max_per_hour = validate_per_hour(per_hour)
     prefs = autotopup_prefs(org)
-    if prefs["monthly_cap_micro"] < prefs["amount_micro"]:
+    if prefs["monthly_cap_micro"] and prefs["monthly_cap_micro"] < prefs["amount_micro"]:
         raise TopupRejected(f"the monthly limit (${ledger.usd(prefs['monthly_cap_micro']):g}) is below one "
                             f"refill (${ledger.usd(prefs['amount_micro']):g}), so auto top-up could never charge")
     if enabled:
@@ -2236,9 +2254,11 @@ async def _journey_org(db: AsyncSession, org_id: int) -> Org:
 
 
 async def get_billing_state(org_id: int) -> dict:
+    from .call import allowance as call_allowance
+    offer = await call_allowance.counter_offer(org_id)  # a store read: before the session
     async with _db.session_maker() as db:
         org = await _journey_org(db, org_id)
-        state = await billing_state(db, org)
+        state = await billing_state(db, org, offer)
         # Merged HERE rather than inside `billing_state`, so billing keeps its one job (Stripe) and
         # does not grow a second reason to know about referrals. This is the screen where a referred
         # team is already deciding how much to add, so it is the only place the minimum actually
@@ -2277,6 +2297,8 @@ async def configure_autotopup(
     amount_usd: float | None, monthly_cap_usd: float | None, return_base: str, email: str,
     setup_url: bool = True, per_hour: int | None = None,
 ) -> dict:
+    from .call import allowance as call_allowance
+    offer = await call_allowance.counter_offer(org_id)  # a store read: before the session
     async with _db.session_maker() as db:
         org = await _journey_org(db, org_id)
         if enabled and not consent and not org.autotopup_consented_at:
@@ -2291,7 +2313,7 @@ async def configure_autotopup(
                 monthly_cap_usd=monthly_cap_usd, per_hour=per_hour)
         except (TopupRejected, ValueError) as e:
             raise BillingJourneyError("rejected", str(e)) from e
-        state = await billing_state(db, org)
+        state = await billing_state(db, org, offer)
         if enabled and setup_url and not org.stripe_default_pm:
             try:
                 state["setup_url"] = (await create_setup_checkout(
