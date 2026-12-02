@@ -1,7 +1,9 @@
 """People opt-out rules: normalizing, digests, finding identifiers in a request, which endpoints."""
 from __future__ import annotations
 
+import json
 import time
+from urllib.parse import quote
 
 import pytest
 
@@ -235,3 +237,47 @@ def test_a_note_with_a_date_and_a_phone_is_refused():
 @pytest.mark.parametrize("note", ["call 06.12.34.56.78", "+33 6.12.34.56.78", "call 06/12/34/56/78"])
 def test_a_dotted_phone_is_not_taken_for_a_date(note):
     assert sup.note_names_someone(note)
+
+
+ESCAPED = '{"term":{"emails.address":"jane\\u002edoe@acme.com"}}'
+
+
+def test_a_json_query_value_is_walked_like_a_body():
+    assert ("email", "jane.doe@acme.com") in request_identifiers([("query", ESCAPED)], "", b"", "")
+    got = request_identifiers([("q", '{"person": {"publicIdentifier": "jane-doe"}}')], "", b"", "")
+    assert ("linkedin", "jane-doe") in got, "the key path inside the value names the field"
+
+
+def test_json_inside_a_json_string_and_a_path_segment_is_walked():
+    body = json.dumps({"query": ESCAPED}).encode()
+    assert ("email", "jane.doe@acme.com") in request_identifiers([], "", body, "application/json")
+    assert ("email", "jane.doe@acme.com") in request_identifiers([], "search/" + quote(ESCAPED), b"", "")
+    form = ("query=" + quote(ESCAPED)).encode()
+    assert ("email", "jane.doe@acme.com") in request_identifiers(
+        [], "", form, "application/x-www-form-urlencoded")
+
+
+def test_escapes_in_text_that_is_not_json_are_undone():
+    assert ("email", "jane.doe@acme.com") in request_identifiers(
+        [("q", 'name:"x" AND email:"jane\\u002edoe\\u0040acme.com"')], "", b"", "")
+    assert ("email", "jane.doe@acme.com") in request_identifiers(
+        [], "", b'{broken "jane\\u002edoe@acme.com"', "application/json")
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [("u", "https:\\/\\/www.linkedin.com\\/in\\/jane-doe")], "", b"", "")
+
+
+def test_json_strings_are_walked_only_a_few_levels_deep():
+    value = "jane.doe@acme.com"
+    for _ in range(10):
+        value = json.dumps({"q": value})
+    request_identifiers([("query", value)], "", b"", "")  # bounded: no error, no blow-up
+    shallow = json.dumps({"q": json.dumps({"q": "jane.doe@acme.com"})})
+    assert ("email", "jane.doe@acme.com") in request_identifiers([("query", shallow)], "", b"", "")
+
+
+def test_nested_json_strings_scan_fast():
+    inner = json.dumps({"q": "a@" * 20_000})
+    body = json.dumps({"a": [json.dumps({"b": [inner] * 4})] * 6}).encode()[:MB]
+    started = time.monotonic()
+    request_identifiers([("query", body.decode())], "", body, "application/json")
+    assert time.monotonic() - started < 0.5

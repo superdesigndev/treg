@@ -61,7 +61,10 @@ succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_K
 
 ## What is read
 
-What is sent: the query values and the path, the caller's and those of the resolved upstream URL (a tool's base URL may hold part of the row's path or a query of its own), and the body (JSON walked, a form decoded, otherwise text). Emails,
+What is sent: the query values and the path, the caller's and those of the resolved upstream URL (a tool's base URL may hold part of the row's path or a query of its own), and the body (JSON walked, a form decoded, otherwise text). Any value that is itself JSON (a query
+parameter holding a search query, a JSON string inside a JSON body) is walked the same way, its keys
+added to the field path, up to three levels deep; text that is not JSON has its JSON escapes
+(`\u002e`, `\/`) undone first. Emails,
 phones and `linkedin.com/in/` URLs are found in any value. A bare value is read as a LinkedIn slug
 only on a checked row, and only under a LinkedIn identity field: a name with `linkedin` in it, a
 name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,

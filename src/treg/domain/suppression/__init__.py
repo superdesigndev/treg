@@ -141,6 +141,41 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
     return out
 
 
+_JSON_DEPTH = 3  # a JSON value inside a JSON string inside a query value, and so on, read this deep
+_ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))')
+_SIMPLE_ESCAPES = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
+
+
+def _unescape(text: str) -> str:
+    """Text with its JSON escapes undone (`\\u002e` -> `.`, `\\/` -> `/`), so an identifier written
+    escaped in text that is not valid JSON is still seen. One linear pass."""
+    if "\\" not in text:
+        return text
+    return _ESCAPE.sub(lambda m: chr(int(m.group(1), 16)) if m.group(1) else _SIMPLE_ESCAPES[m.group(2)], text)
+
+
+def _value_identifiers(value: str, path: tuple[str, ...], slug_fields: frozenset[str] | None,
+                       depth: int = 0) -> set[tuple[str, str]]:
+    """Identifiers in one value at a key path. A value that is itself JSON is walked like a body,
+    its keys added to the path, up to `_JSON_DEPTH` levels; other text has its JSON escapes undone."""
+    if depth < _JSON_DEPTH and value.lstrip()[:1] in ("{", "["):
+        try:
+            root = json.loads(value)
+        except (ValueError, RecursionError):
+            pass
+        else:
+            return _walk(root, path, slug_fields, depth + 1)
+    return identifiers(_unescape(value), slug=_slug_field(path, slug_fields))
+
+
+def _walk(root: object, path: tuple[str, ...], slug_fields: frozenset[str] | None,
+          depth: int) -> set[tuple[str, str]]:
+    out: set[tuple[str, str]] = set()
+    for leaf_path, leaf in _json_leaves(root, path):
+        out |= _value_identifiers(leaf, leaf_path, slug_fields, depth)
+    return out
+
+
 def _template_slugs(path: str, template: str, slug_fields: frozenset[str]) -> set[tuple[str, str]]:
     """Slugs in the path segments that the endpoint's path template names as an identity parameter
     (`/collect/{identifier}`). The template is matched against the tail of the request path."""
@@ -166,19 +201,19 @@ def query_path_identifiers(query: list[tuple[str, str]], path: str, *,
     `slug_fields`, and in a path segment the endpoint's `template` names that way."""
     out: set[tuple[str, str]] = set()
     for name, value in query:
-        out |= identifiers(value, slug=_slug_field((name,), slug_fields))
+        out |= _value_identifiers(value, (name,), slug_fields)
     for segment in (path or "").split("/"):
         if segment:
-            out |= identifiers(unquote(segment))
+            out |= _value_identifiers(unquote(segment), (), slug_fields)
     if slug_fields is not None:
         out |= _template_slugs(path, template, slug_fields)
     return out
 
 
-def _json_leaves(root: object):
+def _json_leaves(root: object, prefix: tuple[str, ...] = ()):
     """(key path, text) for every string and number in a JSON value; a list item keeps its parent's
     path. A whole-number float is read as an int (`4155550100.0` is a phone)."""
-    stack: list[tuple[tuple[str, ...], object]] = [((), root)]
+    stack: list[tuple[tuple[str, ...], object]] = [(prefix, root)]
     while stack:
         path, value = stack.pop()
         if isinstance(value, dict):
@@ -202,17 +237,15 @@ def _body_identifiers(body: bytes, content_type: str,
     out: set[tuple[str, str]] = set()
     if kind == "application/x-www-form-urlencoded":
         for name, value in parse_qsl(text, keep_blank_values=True):
-            out |= identifiers(value, slug=_slug_field((name,), slug_fields))
+            out |= _value_identifiers(value, (name,), slug_fields)
         return out
     if kind.endswith("json") or text.lstrip()[:1] in ("{", "["):
         try:
             root = json.loads(text)
         except (ValueError, RecursionError):
-            return identifiers(text)
-        for path, leaf in _json_leaves(root):
-            out |= identifiers(leaf, slug=_slug_field(path, slug_fields))
-        return out
-    return identifiers(text)
+            return identifiers(_unescape(text))
+        return _walk(root, (), slug_fields, 1)
+    return identifiers(_unescape(text))
 
 
 def request_identifiers(query: list[tuple[str, str]], path: str, body: bytes, content_type: str,

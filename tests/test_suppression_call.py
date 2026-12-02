@@ -848,3 +848,12 @@ async def test_opt_out_stops_do_not_clear_a_failing_tool(clients):
         await s.commit()
         health = await hub_health.health_of(s, "t.fail", 1, None)
     assert health.state == "failing" and health.fails_in_a_row == 3
+
+
+async def test_a_json_query_parameter_with_an_escaped_email_is_refused(clients, monkeypatch, suppression_on):
+    await clients.post("/secrets", json={"name": "pdl", "value": "OWN-PDL"})
+    await _block("email", EMAIL)
+    q = '{"term":{"emails.address":"jane\\u002edoe@acme.com"}}'
+    r, seen = await _send(clients, monkeypatch, "GET", "/call/pdl.people.search", params={"query": q})
+    assert r.status_code == 451, r.text
+    assert seen == []
