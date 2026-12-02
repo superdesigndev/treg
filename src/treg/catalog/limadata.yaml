@@ -15,6 +15,11 @@ proposed_capabilities:
   linkedin.company.from_domain: Find a company's LinkedIn page from its domain
   people.identity.from_email: Resolve an email address to social profiles
   web.research: Search and synthesize web research for a question
+proposed_people_data:
+  people.database.autocomplete: false
+  people.employees.search: true
+  people.audience.resolve: true
+  people.identity.from_email: true
 endpoints:
   - id: limadata.people.enrich
     capability: people.enrich

@@ -15393,6 +15393,7 @@ endpoints:
       url: https://www.linkedin.com/jobs/search?keywords=Software&location=New%20York
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
 - id: tikhub.x.linkedin-web-v2-search-users
+  people_data: true
   added: '2026-07-28'
   status: retired
   status_note: "TikHub removed this linkedin/web_v2 route; it is not among the eight remaining LinkedIn routes and has no equivalent (OpenAPI snapshot fetched 2026-08-17)."
@@ -20669,6 +20670,7 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.x.tiktok-web-generate-fingerprint.json
 - id: tikhub.x.tiktok-web-generate-hashed-id
+  people_data: true
   kind: utility
   platform: tiktok
   method: GET
@@ -21757,6 +21759,7 @@ endpoints:
   example_response: examples/tikhub.x.toutiao-app-get-comments.json
   capability: toutiao.post.comments
 - id: tikhub.x.toutiao-app-get-user-id
+  people_data: false
   platform: toutiao
   method: GET
   path: /api/v1/toutiao/app/get_user_id

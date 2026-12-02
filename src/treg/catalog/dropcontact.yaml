@@ -8,6 +8,8 @@ limits: Up to 250 contacts per request, 15 kB per contact, and 60 requests per s
 proposed_capabilities:
   people.enrich.bulk: Start or inspect a batch of person enrichments
   account.webhook.manage: Read or change the account's default webhook URL
+proposed_people_data:
+  people.enrich.bulk: true
 endpoints:
   - id: dropcontact.people.email.find
     added: '2026-10-27'

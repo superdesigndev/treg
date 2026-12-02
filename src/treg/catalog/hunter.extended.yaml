@@ -203,6 +203,7 @@ endpoints:
   example_response: examples/hunter.x.domain-finder.json
   observed_time: 5.83
 - id: hunter.x.email-count
+  people_data: false
   platform: people
   method: GET
   path: /email-count
@@ -403,6 +404,7 @@ endpoints:
   observed_time: 1.46
   capability: people.enrich
 - id: hunter.x.leads-list
+  people_data: true
   kind: account
   platform: people
   method: GET
@@ -441,6 +443,7 @@ endpoints:
   example_response: examples/hunter.x.leads-list.json
   observed_time: 1.03
 - id: hunter.x.leads-get
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -457,6 +460,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-create
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -514,6 +518,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-update
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -544,6 +549,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-delete
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -560,6 +566,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-lists-list
+  people_data: false
   kind: account
   platform: people
   method: GET
@@ -586,6 +593,7 @@ endpoints:
   example_response: examples/hunter.x.leads-lists-list.json
   observed_time: 0.51
 - id: hunter.x.leads-lists-get
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -602,6 +610,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-lists-create
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -623,6 +632,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-lists-update
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -647,6 +657,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.leads-lists-delete
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -663,6 +674,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
 - id: hunter.x.custom-attributes-list
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -684,6 +696,7 @@ endpoints:
     family below is kept only because Hunter''s help article still documents it; treat all four as
     retired until Hunter republishes a working path.'
 - id: hunter.x.custom-attributes-create
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -702,6 +715,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.custom-attributes-update
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -723,6 +737,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.custom-attributes-delete
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
@@ -739,6 +754,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.campaigns-list
+  people_data: false
   kind: account
   platform: people
   method: GET
@@ -765,6 +781,7 @@ endpoints:
   example_response: examples/hunter.x.campaigns-list.json
   observed_time: 2.46
 - id: hunter.x.campaigns-recipients-list
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -781,6 +798,7 @@ endpoints:
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.campaigns-recipients-add
+  people_data: true
   added: '2026-07-28'
   kind: account
   platform: people
@@ -813,6 +831,7 @@ endpoints:
     note: no search/verification credit charged; consumes the account's sending quota instead
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
 - id: hunter.x.campaigns-recipients-remove
+  people_data: false
   added: '2026-07-28'
   kind: account
   platform: people

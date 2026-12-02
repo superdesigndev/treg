@@ -11,6 +11,9 @@ proposed_capabilities:
   ugc.clip.detail: Get a UGC clip's details & price
   ugc.clips.purchase: License UGC clips and get their download links
   ugc.purchases.list: List the UGC clips you have licensed
+proposed_people_data:
+  ugc.clips.purchase: false
+  ugc.purchases.list: false
 
 endpoints:
   - id: dansugc.ugc.clips.search

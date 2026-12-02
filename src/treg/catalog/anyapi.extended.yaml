@@ -3156,6 +3156,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.search_companies.json
   observed_time: 1.7
 - id: anyapi.linkedin.search_profiles
+  people_data: true
   platform: linkedin
   domain: search
   method: POST
@@ -3327,6 +3328,7 @@ endpoints:
   example_response: examples/anyapi.linkedin.search_profiles.json
   observed_time: 18.67
 - id: anyapi.linkedin.search_profiles_email
+  people_data: true
   platform: linkedin
   domain: search
   method: POST

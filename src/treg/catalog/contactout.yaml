@@ -1330,3 +1330,9 @@ proposed_capabilities:
     profile
   people.email.work.availability: Check work email availability for a LinkedIn profile
   people.phone.availability: Check phone availability for a LinkedIn profile
+proposed_people_data:
+  people.enrich.bulk: true
+  people.job.results: true
+  people.email.personal.availability: true
+  people.email.work.availability: true
+  people.phone.availability: true

@@ -17,6 +17,11 @@ proposed_capabilities:
   companies.intro_paths.check: "Check whether you have a warm path into a company before paying for the full paths"
   people.connection_rank: "Sort the people you name by how strongly you are connected to them"
   companies.connection_rank: "Sort the companies you name by how strongly you are connected to people there"
+proposed_people_data:
+  people.intro_paths: true
+  companies.intro_paths: true
+  companies.intro_paths.check: false
+  people.connection_rank: true
 endpoints:
   - id: village.people.search
     added: '2026-10-20'

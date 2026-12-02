@@ -1359,3 +1359,43 @@ capability_titles:
   video-gen.result.retrieve: "Download a finished video"
   tripadvisor.search.general: "Search places, hotels and restaurants"
   stocks.quote.live: "Current quote for a ticker"
+
+# Whether a capability's tools find or describe a specific person's contact or work identity.
+capability_people_data:
+  people.enrich: true
+  people.search: true
+  people.email.find: true
+  people.email.find.personal: true
+  people.email.verify: true
+  people.job.start: true
+  people.phone.find: true
+  people.phone.verify: true
+  people.phone.live: true
+  people.profile.from_phone: true
+  people.contact.get: true
+  people.audience.email_hash: true
+  people.decision_makers: true
+  people.identity.resolve: true
+  people.lookalike: true
+  people.signals: true
+  linkedin.profile.from_email: true
+  linkedin.user.profile: true
+  linkedin.user.posts: true
+  linkedin.user.comments: true
+  linkedin.user.reactions: true
+  linkedin.search.people: true
+  linkedin.company.people: true
+  people.search.count: false
+  people.search.filters: false
+  people.school.clean: false
+  people.title.enrich: false
+  companies.enrich: false
+  companies.search: false
+  companies.jobs: false
+  companies.jobs.search: false
+  companies.email_pattern: false
+  companies.tech_stack: false
+  linkedin.search.ads: false
+  linkedin.company.posts: false
+  web.extract: false
+  web.scrape.job.start: false

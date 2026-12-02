@@ -206,6 +206,7 @@ endpoints:
   added: '2026-09-10'
   example_response: examples/sumble.documentation.search.json
 - id: sumble.contact_lists.list
+  people_data: false
   added: '2026-09-10'
   platform: people
   scope: own_account
@@ -222,6 +223,7 @@ endpoints:
     BYOK.
   cache: forbidden
 - id: sumble.contact_lists.create
+  people_data: false
   added: '2026-09-10'
   platform: people
   scope: own_account
@@ -244,6 +246,7 @@ endpoints:
     BYOK.
   cache: forbidden
 - id: sumble.contact_lists.add
+  people_data: true
   added: '2026-09-10'
   platform: people
   scope: own_account
@@ -273,6 +276,7 @@ endpoints:
     BYOK.
   cache: forbidden
 - id: sumble.contact_lists.get
+  people_data: true
   added: '2026-09-10'
   platform: people
   scope: own_account

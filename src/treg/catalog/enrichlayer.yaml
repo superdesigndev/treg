@@ -1224,3 +1224,12 @@ proposed_capabilities:
   linkedin.jobs.search: Search job postings using company and role filters.
   people.email.disposable: Check whether an email domain is disposable.
   people.phone.find.personal: Find personal phone numbers for a social profile.
+proposed_people_data:
+  companies.employees.list: true
+  linkedin.profile.picture: true
+  linkedin.company.picture: false
+  people.profile.lookup: true
+  people.role.lookup: true
+  companies.employees.search: true
+  people.email.disposable: true
+  people.phone.find.personal: true

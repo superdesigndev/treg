@@ -384,6 +384,7 @@ endpoints:
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.search
+    people_data: true
     added: '2026-08-20'
     domain: companies
     capability: companies.search
@@ -436,6 +437,7 @@ endpoints:
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.data
+    people_data: true
     added: '2026-08-20'
     domain: companies
     capability: companies.search.results
