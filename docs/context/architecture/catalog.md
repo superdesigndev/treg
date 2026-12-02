@@ -202,8 +202,8 @@ conflict on. It is not `verified` and not `source.curated`.
   date.
 - `carry_verification` carries `added` by id from every catalog file BEFORE its method/path check,
   so a moved route keeps its date and only a never-seen id gets today. For a route that still
-  matches it also carries `cost` (under a freshly generated `cost.note`), `observed_cost`, `expect`, `untestable`, `status` and a reviewer's
-  row `note` (no ingest writes one), and from a
+  matches it also carries `cost` (under a freshly generated `cost.note`), `observed_cost`, `expect`, `untestable`, `status`, a reviewer's
+  row `note` (no ingest writes one) and the row's `people_data` decision, `false` included, and from a
   row in the v2 spelling its `reserve`, `settle`, `bill`, `error`, `miss` and `not_found`, a
   priced row's `price` (a freshly generated `price.note` replaces the carried one only for an
   ingester that opts in, AnyAPI) together with its `provenance` (an absent one stays absent and
