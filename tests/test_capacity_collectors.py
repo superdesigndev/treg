@@ -1215,6 +1215,7 @@ def platform_env(monkeypatch):
     ("firecrawl", {"success": True, "data": {"remainingCredits": -250.5}}, -250.5),
     ("hlrlookup", {"Status": "OK", "Credits": "-3.5"}, -3.5),
     ("firecrawl", {"success": True, "data": {"remainingCredits": 0}}, 0),
+    ("upcell", {"endpointUsage": [], "creditBalance": "0"}, 0.0),
 ])
 async def test_overdraft_vendors_read_negative_without_refusing_calls(platform_env, provider, body, value):
     platform_env(**{f"TREG_PLATFORM_KEY_{provider.upper()}": "test-key"})
@@ -1235,6 +1236,7 @@ def test_every_overdraft_vendor_has_a_refusal_signature():
         "cloro": (403, '{"error": {"code": "INSUFFICIENT_CREDITS"}}'),
         "firecrawl": (402, '{"success": false, "error": "Insufficient credits"}'),
         "hlrlookup": (200, '{"results": [{"error": "INSUFFICIENT_CREDIT"}]}'),
+        "upcell": (429, '{"code": 8, "message": "insufficient credits for data enrichment"}'),
     }
     assert set(refusals) == collectors.OVERDRAFT_SERVED
     for provider, (status, body) in refusals.items():
