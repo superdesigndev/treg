@@ -1370,7 +1370,7 @@ AUX_SLOTS = {"tomba_secret", "hlrlookup_secret", "forager_account"}
 # `EMPTY_BELOW` from one of them is `_overdrawn`, never exact: exact, it would refuse calls the
 # account still serves. Each needs a balance or quota signature for its eventual refusal
 # (`test_every_overdraft_vendor_has_a_refusal_signature`). Every other collector's negative is exact.
-OVERDRAFT_SERVED = frozenset({"cloro", "firecrawl", "hlrlookup"})
+OVERDRAFT_SERVED = frozenset({"cloro", "firecrawl", "hlrlookup", "upcell"})
 
 _READS_PAIRED_SETTING = frozenset({"fishaudio", "tomba", "hlrlookup", "openrouter"})
 

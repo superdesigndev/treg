@@ -63,6 +63,9 @@ _TABLE: list[Signature] = [
     # MillionPhones documents its out-of-credits answer as a 402 carrying billing_url; no other
     # answer carries that field.
     Signature("millionphones", 402, r"billing_url", "balance", tripwire=True),
+    # Upcell: a key it no longer serves is a 429 {"code": 8, "message": "insufficient credits for
+    # data enrichment"}; a found number is billed afterwards, so creditBalance can read 0 while it serves.
+    Signature("upcell", 429, r"insufficient credits for data enrichment", "balance"),
     Signature("leadsforge", 402, r"insufficient_credits", "balance"),
     # MapsData (dashboard API error codes): a scrape submitted with no Scraping Credits left is a 402
     # {"error": {"code": "lead_limit_reached", ...}}; an unpaid renewal pauses submissions with a
