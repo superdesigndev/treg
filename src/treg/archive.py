@@ -1970,6 +1970,7 @@ async def _object_may_be_gone(s, content_hash: str) -> bool:
 _TOUCH_EVERY_S = 60.0
 _MAX_TOUCHED = 4096
 _touched: dict[str, float] = {}
+_forced_touches: set[str] = set()   # keys with a forced touch in flight
 _clock = time.monotonic
 
 
@@ -1977,7 +1978,10 @@ def _touch(key_hash: str, *, force: bool = False) -> None:
     """Note that a stored answer was actually wanted (last_requested_at) — fire-and-forget, the
     demand signal the refresh worker (PR 5) will read. A served hit is NOT a recording: it adds
     no snapshot and no change statistics, because nothing new was observed. `force` (a failed
-    recording, one per failure) skips the per-key throttle and the pending cap."""
+    recording) skips the per-key throttle and the pending cap, but keeps one in flight per key:
+    failures piling up on one key must not take every write slot waiting on its row."""
+    if force and key_hash in _forced_touches:
+        return
     now = _clock()
     if not force and now - _touched.get(key_hash, float("-inf")) < _TOUCH_EVERY_S:
         return
@@ -1993,6 +1997,9 @@ def _touch(key_hash: str, *, force: bool = False) -> None:
     task = asyncio.create_task(asyncio.wait_for(_touch_write(key_hash), timeout=_STORE_TIMEOUT_S))
     _pending.add(task)
     task.add_done_callback(_pending.discard)
+    if force:
+        _forced_touches.add(key_hash)
+        task.add_done_callback(lambda _: _forced_touches.discard(key_hash))
 
 
 async def _touch_write(key_hash: str) -> None:

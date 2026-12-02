@@ -788,6 +788,33 @@ async def test_a_touch_that_timed_out_is_tried_again_by_the_next_hit(monkeypatch
         assert attempts == ["write"] * tries and "slow" not in archive._touched
 
 
+async def test_forced_touches_of_one_key_keep_one_in_flight(monkeypatch):
+    """Failed recordings of one key each force a touch; while one waits on the key's row the
+    rest are dropped, so they cannot take every write slot. One that finished lets the next in."""
+    import asyncio
+
+    started: list[str] = []
+    release = asyncio.Event()
+
+    async def blocked(key_hash):
+        started.append(key_hash)
+        await release.wait()
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_forced_touches", set())
+    monkeypatch.setattr(archive, "_touch_write", blocked)
+    for _ in range(3):
+        archive._touch("k", force=True)
+    archive._touch("other", force=True)
+    await asyncio.sleep(0)
+    assert sorted(started) == ["k", "other"]
+    release.set()
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    archive._touch("k", force=True)
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    assert sorted(started) == ["k", "k", "other"]
+
+
 async def test_a_full_set_of_marks_gives_up_one_key_not_all_of_them(monkeypatch):
     """More keys than marks: the marks of keys still inside their interval are kept, so their
     hits go on writing nothing."""
