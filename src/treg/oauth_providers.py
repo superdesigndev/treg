@@ -805,6 +805,30 @@ LINKEDIN = OAuthProvider(
     identity_ref_format="urn:li:person:{id}",
 )
 
+POSTIZ = OAuthProvider(
+    service="postiz",
+    display_name="Postiz",
+    auth_uri="https://platform.postiz.com/oauth/authorize",
+    token_uri="https://api.postiz.com/oauth/token",
+    # One capability: a Postiz token acts on the whole workspace the user approves, and Postiz
+    # grants the same two scopes to every app, so a narrower choice would not change the token.
+    scopes={"write": ["mcp:read", "mcp:write"]},
+    client_id_setting="postiz_client_id",
+    client_secret_setting="postiz_client_secret",
+    category="Social media",
+    summary=(
+        "Schedule posts to all your social channels and read how they performed."
+    ),
+    base_url="https://api.postiz.com/public/v1",
+    docs_url="https://docs.postiz.com/public-api/introduction",
+    resource_label="workspace",
+    # /me names the workspace the token acts on, and with an OAuth token also the user who approved it.
+    probe_path="/me",
+    identity_path="/me",
+    identity_id_path="organization.id",
+    identity_label_path="organization.name",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -3743,6 +3767,27 @@ UPCELL = OAuthProvider(
 )
 
 
+SURFE = OAuthProvider(
+    service="surfe", display_name="Surfe", auth_kind="key",
+    token_label="API key", token_placeholder="your Surfe API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://app.surfe.com/api-settings",
+    setup_action_label="Get your Surfe API key",
+    setup_steps=("Sign in to Surfe and open API Settings.",
+                 "Create an API key and copy it; each user has one key at a time."),
+    setup_note=(
+        "A mobile number found is charged; a lookup with no number and the credit check are free."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find a person's mobile number from LinkedIn, or their name and company.",
+    base_url="https://api.surfe.com",
+    docs_url="https://developers.surfe.com/",
+    # Free: 200 with the credit balances for a good key; 401 for a bad one.
+    probe_path="/v1/credits",
+)
+
+
 MILLIONPHONES = OAuthProvider(
     service="millionphones", display_name="MillionPhones", auth_kind="key",
     token_label="API key", token_placeholder="mp_live_...",
@@ -4675,7 +4720,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
@@ -4690,7 +4735,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,

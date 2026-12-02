@@ -26,6 +26,7 @@ invisible locally and embarrassing in a store.
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -139,6 +140,17 @@ def test_the_plugin_skill_is_not_stale():
     assert r.returncode == 0, (
         f"plugin SKILL.md is stale — regenerate with `uv run python scripts/build_plugin.py`\n"
         f"{r.stdout}{r.stderr}")
+
+
+def test_a_grown_catalog_does_not_make_the_plugin_stale(monkeypatch):
+    """A listing pull request adds a provider without regenerating every copy of the skill."""
+    spec = importlib.util.spec_from_file_location("build_plugin", ROOT / "scripts" / "build_plugin.py")
+    build_plugin = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build_plugin)
+    monkeypatch.setattr(build_plugin.catalog_store, "headline_counts", lambda _cat: ("98,700+", "6,540+"))
+    monkeypatch.setattr(sys, "argv", ["build_plugin.py", "--check"])
+    assert build_plugin.main() == 0
+    assert "98,700+ tools across 6,540+ providers" in build_plugin.with_catalog_size(build_plugin.render("skills"))
 
 
 @pytest.mark.parametrize("variant", sorted(ALL_SKILLS))
@@ -550,17 +562,18 @@ def test_the_directory_skill_keeps_to_the_directory_policy(phrase):
 # OpenClaw: the plugin (ClawHub bundle-plugin family) and the SDR Template.
 # --------------------------------------------------------------------------------------------
 
-def test_the_openclaw_plugin_signs_in_with_openclaws_own_client_and_ships_no_secret():
+def test_the_openclaw_plugin_registers_itself_and_ships_no_secret():
     """OpenClaw reads `openclaw.plugin.json` and ClawHub detects the bundle family by
-    `.claude-plugin/plugin.json`; both point at the one hosted server, signed in through OpenClaw's
-    published client-id metadata document, so the package holds no token or client secret."""
+    `.claude-plugin/plugin.json`; both point at the one hosted server with no client identity, so
+    OpenClaw registers itself for the Gateway's own callback (ClawHub's shared client document
+    allows only loopback ones) and the package holds no token or client secret."""
     native = json.loads((OPENCLAW_DIR / "openclaw.plugin.json").read_text(encoding="utf-8"))
     bundle = json.loads((OPENCLAW_DIR / ".mcp.json").read_text(encoding="utf-8"))
     assert native["id"] == "treg" and native["skills"] == ["./skills"]
     for server, transport in ((native["mcpServers"]["treg"], ("transport", "streamable-http")),
                               (bundle["mcpServers"]["treg"], ("type", "http"))):
         assert server["url"] == "https://treg.to/mcp/" and server["auth"] == "oauth"
-        assert server["oauth"] == {"clientMetadataUrl": "https://clawhub.ai/oauth/clients/openclaw.json"}
+        assert "oauth" not in server
         assert server[transport[0]] == transport[1]
         assert not {"headers", "env", "token"} & set(server)
     assert (OPENCLAW_DIR / "LICENSE").read_text() == (ROOT / "LICENSE").read_text()

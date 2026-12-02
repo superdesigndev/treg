@@ -168,7 +168,7 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 **Building treg into a product** that bills its own users is allowed and encouraged, with no special
 agreement: tag each call with your customer ids from your backend, cap and invoice per customer from
 treg's ledger. See the integration guide below. For volume or partnership terms, write to
-jason@superdesign.dev; that is optional.
+dev@treg.to; that is optional.
 <!--hub-->
 
 **Publishing a tool made of tools** (the hub): `treg hub init <name>`

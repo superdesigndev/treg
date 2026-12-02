@@ -61,7 +61,8 @@ Three transformations, each for a reason the served file does not have:
    the installer and every other copy keep the parts as written.
 
 Usage:  python3 scripts/build_plugin.py [--check]
-        --check exits 1 if any generated file differs from what is checked in (used by the test).
+        --check exits 1 if any generated file differs from what is checked in, the catalog's size
+        aside (used by the test).
 """
 
 from __future__ import annotations
@@ -113,14 +114,11 @@ OPENCLAW_DIR = ROOT / "plugins" / "openclaw"
 # ClawHub refuses to publish a package version twice, and a fix to the plugin or the Template
 # ships without a CLI release, so the two OpenClaw packages carry their own version. Bump it to
 # republish; the Template pins the plugin at it.
-OPENCLAW_VERSION = "0.33.1"
+OPENCLAW_VERSION = "0.33.2"
 OPENCLAW_TARGET = OPENCLAW_DIR / "skills" / "treg" / "SKILL.md"
 # The OpenClaw SDR Template: `CLAW.md`, `BOOTSTRAP.md` and its workspace are hand-written; its
 # `package.json` and its copy of the lead-signals skill are generated here.
 OPENCLAW_TEMPLATE_DIR = ROOT / "plugins" / "openclaw-sdr"
-# OpenClaw's own client identity, published by ClawHub: treg's authorization server reads it as a
-# client-id metadata document, so no client registration and no secret ship in the package.
-OPENCLAW_CLIENT_METADATA = "https://clawhub.ai/oauth/clients/openclaw.json"
 OPENCLAW_DESCRIPTION = (
     "Live data and generative models for your agent through treg's hosted MCP service: search, SEO, "
     "enrichment, social, ads, scraping, image and video generation, paid per call from your treg "
@@ -540,11 +538,19 @@ def render(variant: str) -> str:
     #    keeps only while agent payments are on. A plugin user signs in, and a static copy could
     #    outlive the switch, so the plugin never carries it; a keyless agent reads /skill.md.
     out = re.sub(r"<!--agentpay-->.*?<!--/agentpay-->\n?", "", out, flags=re.S)
-    # `{ENDPOINTS}` / `{PROVIDERS}`: the server fills these per request from the loaded catalog; a
-    # static plugin copy gets the numbers as of generation, refreshed with every release.
-    endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    out = out.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", str(providers))
     return out.replace("{BASE}", PUBLIC_BASE)
+
+
+def with_catalog_size(template: str) -> str:
+    endpoints, providers = catalog_store.headline_counts(catalog_store.load())
+    return template.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", providers)
+
+
+def any_catalog_size(template: str) -> re.Pattern[str]:
+    pattern = re.escape(template)
+    for placeholder in ("{ENDPOINTS}", "{PROVIDERS}"):
+        pattern = pattern.replace(re.escape(placeholder), r"[\d,]+\+")
+    return re.compile(pattern)
 
 
 # Accepted and ignored: a plugin never ships the hub section (see the comment in the renderer).
@@ -569,11 +575,14 @@ def main() -> int:
         print(f"wrote {rel}  ({len(generated.splitlines())} lines)")
 
     for variant, (target, _, _) in VARIANTS.items():
-        emit(target, render(variant), SOURCE)
+        template = render(variant)
+        if check and target.exists() and any_catalog_size(template).fullmatch(
+                target.read_text(encoding="utf-8")):
+            continue
+        emit(target, with_catalog_size(template), SOURCE)
 
     # The OpenClaw plugin's manifests: one version and one MCP server entry for all of them.
-    server = {"url": f"{PUBLIC_BASE}/mcp/", "description": OPENCLAW_SETUP, "auth": "oauth",
-              "oauth": {"clientMetadataUrl": OPENCLAW_CLIENT_METADATA}}
+    server = {"url": f"{PUBLIC_BASE}/mcp/", "description": OPENCLAW_SETUP, "auth": "oauth"}
     plugin_meta = {"version": OPENCLAW_VERSION, "description": OPENCLAW_DESCRIPTION}
     manifests = {
         "openclaw.plugin.json": {

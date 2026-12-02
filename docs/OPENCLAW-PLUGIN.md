@@ -19,9 +19,13 @@ Run `clawhub package validate` with `--out <elsewhere>`: without it the report l
 
 ## How sign-in works
 
-The plugin's server entry carries `auth: oauth` and OpenClaw's own client identity,
-`https://clawhub.ai/oauth/clients/openclaw.json`. treg's authorization server reads it as a
-client-id metadata document, so the package holds no token and no client secret. The user signs in
+The plugin's server entry carries `auth: oauth` and no client identity, so OpenClaw registers
+itself with treg's authorization server (dynamic client registration) for the Gateway's own callback,
+and the package holds no token and no client secret. It does not name ClawHub's shared client
+document, `https://clawhub.ai/oauth/clients/openclaw.json`: that document lists only the loopback
+callbacks on the default port, so a Gateway reached through Tailscale or on another port is refused
+at sign-in. On treg's consent screen the client shows as "OpenClaw MCP" with the self-registered
+warning and the callback host. The user signs in
 from Control UI: Settings, Plugins, treg, **Sign in**, then picks the team on treg's consent screen.
 `openclaw mcp login|probe|doctor` see only `mcp.servers` entries in the user's config, never a
 plugin's server, so they are not a way to connect this plugin.

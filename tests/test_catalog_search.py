@@ -21,7 +21,7 @@ from treg.models import SearchLog, SearchMiss
 
 JOB = "people.email.find"            # 25 vendors, a routed row
 JOB2 = "people.email.verify"         # 13 vendors, a routed row
-PLAIN = "web.crawl"                  # vendors, no routed row
+PLAIN = "web.answer"                 # vendors, no routed row
 
 
 def _v2(monkeypatch, **over):

@@ -41,6 +41,23 @@ _REDIRECT_PATHS = {"/", "/login", "/terms", "/privacy", "/support", "/contact", 
 _REDIRECT_ALWAYS = {"/auth/github", "/auth/google", "/oauth/authorize"}
 
 
+class _AdminPortMiddleware:
+    """Answer 404 for `/admin` and everything under it unless the connection arrived on
+    `admin_port`. The accepting socket decides, not anything the request says about itself."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] == "http" and (path == "/admin" or path.startswith("/admin/")):
+            admin_port = get_settings().admin_port
+            server = scope.get("server") or (None, None)
+            if admin_port is not None and server[1] != admin_port:
+                return await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
 class _LegacyHostRedirectMiddleware:
     """Redirect marketing pages (301) and auth entries (302) from a legacy host to the canonical
     host. Auth entries get a temporary redirect: their URLs carry one-shot OAuth parameters, and a
@@ -283,6 +300,7 @@ class _BodyDecodeMiddleware:
 
 
 for _middleware in (
+    _AdminPortMiddleware,
     _LegacyHostRedirectMiddleware,
     _SecurityHeadersMiddleware,
     _BodyDecodeMiddleware,

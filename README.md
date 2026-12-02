@@ -413,6 +413,7 @@ Environment variables (prefix `TREG_`, read from `.env`):
 | `TREG_TURNSTILE_SOCIAL`                   | `true`                          | `false` skips the check on a new address's first GitHub/Google sign-in, which then gets signup credit as with no widget; the email door is unchanged |
 | `TREG_TURNSTILE_HOSTNAMES`                | *(empty)*                       | comma-separated hosts a token must be solved on; empty = the `TREG_PUBLIC_URL` host (and its known aliases) |
 | `TREG_ADMIN_TOKEN`                        | *(empty)*                       | cross-tenant **super-admin** bearer; authorizes every `/admin/*` endpoint. Empty disables the env path (only `is_superadmin` users reach `/admin`). Keep it long + secret. |
+| `TREG_ADMIN_PORT`                         | *(empty)*                       | a second port the server listens on; `/admin/*` answers only there (404 on `PORT`). Never publish it; reach it over a private network. Empty = `/admin/*` on `PORT` |
 | `TREG_EMAIL_DEV_MODE`                     | `false`                         | when true, `/auth/email/start` returns the OTP in its response (no mail sender needed) — **dev/local only**, never in prod.                                                |
 | `TREG_KV_URL`                             | *(empty)*                       | shared key-value store (Redis protocol) for counters every worker must agree on, today the per-team review-invitation budget. Empty = an in-process fallback, fine for one worker |
 | `TREG_KV_MAX_CONNECTIONS`                 | `100`                           | connections each process may hold to the key-value store; an operation that finds them all busy waits, then treats the store as unavailable |
@@ -513,7 +514,7 @@ Loopni merge.
 Apache 2.0 with additional terms ([`LICENSE`](LICENSE)): use it freely — including commercially,
 inside your own organization (self-hosting your own registry is encouraged). The restriction: don't
 redistribute the code to third parties as a competing hosted/managed registry service without written
-permission (`jason@superdesign.dev`). **Using the hosted treg.to API** inside your own product —
+permission (`dev@treg.to`). **Using the hosted treg.to API** inside your own product —
 with pass-through billing via `X-Treg-Meta` and `usage/by-tag` — is allowed without permission;
 that's calling our API, not redistributing our software.
 
