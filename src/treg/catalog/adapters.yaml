@@ -2136,6 +2136,11 @@ adapters:
     in:  {q: queryParams.keyword}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
+  # The app search answers the same user rows; its page cursor is not yet proven, so none is mapped.
+  tikhub.x.tiktok-app-v3-fetch-user-search-result:
+    accepts: [[q]]
+    in:  {q: queryParams.keyword}
+    out: {users: data.user_list}
 
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
@@ -3809,6 +3814,14 @@ adapters:
     const: {queryParams.page: "1"}
     out: {posts: elements, count: "len(elements)"}
     miss: "coalesce(elements, []) == []"
+  # HarvestAPI takes the post's feed URL, the form its live request sends; a URL is sent as given.
+  harvestapi.linkedin.post.reactions:
+    accepts: [[post_urn], [post_id]]
+    in_expr: {queryParams.post: "coalesce(choose(starts_with(post_urn, 'http'), post_urn, fmt('https://www.linkedin.com/feed/update/{}/', post_urn)), fmt('https://www.linkedin.com/feed/update/urn:li:activity:{}/', post_id))"}
+    test_identity: {post_id: "7503320303024926720"}
+    const: {queryParams.page: "1"}
+    out: {reactions: elements, count: "len(elements)"}
+    miss: "coalesce(elements, []) == []"
 
   # ---- influencers.club enrich tiers: cache result admission only (`routed: false` contracts) --
   # A hit is a platform block under `result`; an unknown creator is HTTP 400 and never recorded.
@@ -4110,7 +4123,15 @@ adapters:
     accepts: [[company_domain]]
     in: {company_domain: body.company_domain}
     out: {ads: ads, count: "len(ads)", next_cursor: continuation_token}
+    paging: {cursor: body.continuation_token}
     miss: "coalesce(ads, []) == []"
+  # The domain is SerpApi's free-text advertiser search, as the row's live request sends it.
+  serpapi.google.ads.transparency:
+    accepts: [[company_domain]]
+    in: {company_domain: queryParams.text}
+    const: {queryParams.engine: google_ads_transparency_center}
+    out: {ads: ad_creatives, count: "len(ad_creatives)"}
+    miss: "coalesce(ad_creatives, []) == []"
   adyntel.linkedin.search.ads.company:
     accepts: [[company_domain], [linkedin_page_id]]
     in: {company_domain: body.company_domain, linkedin_page_id: body.linkedin_page_id}

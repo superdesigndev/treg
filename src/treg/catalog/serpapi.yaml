@@ -134,10 +134,10 @@ endpoints:
       source_url: https://serpapi.com/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free. An empty result set still counts as 1 search at SerpApi; treg does not charge the caller for an answer with no ads.
     test_request:
-      queryParams: {engine: "google_ads_transparency_center", text: "coffee"}
-    verified: 2026-07-28
+      queryParams: {engine: "google_ads_transparency_center", text: "apple.com", num: 1}
+    verified: 2026-11-29
     added: '2026-07-28'
     example_response: examples/serpapi.google.ads.transparency.json
     docs_url: https://serpapi.com/google-ads-transparency-center-api

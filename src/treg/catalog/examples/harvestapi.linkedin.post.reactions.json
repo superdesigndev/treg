@@ -1,10 +1,10 @@
 {
   "pagination": {
-    "totalElements": 2795,
-    "totalPages": 28,
+    "totalElements": 4164,
+    "totalPages": 84,
     "pageNumber": 1,
     "previousElements": 0,
-    "pageSize": 100
+    "pageSize": 50
   },
   "elements": [
     {
@@ -16,14 +16,40 @@
         "name": "Synthetic example",
         "linkedinUrl": "https://example.com/synthetic-record",
         "position": "Synthetic example",
-        "pictureUrl": "https://example.com/synthetic-record"
+        "pictureUrl": "https://example.com/synthetic-record",
+        "picture": "Synthetic example"
       }
-    }
+    },
+    {
+      "id": "1234567890",
+      "reactionType": "LIKE",
+      "postId": "1234567890",
+      "actor": {
+        "id": "1234567890",
+        "name": "Synthetic example",
+        "linkedinUrl": "https://example.com/synthetic-record",
+        "position": "Synthetic example",
+        "pictureUrl": "https://example.com/synthetic-record",
+        "picture": "Synthetic example"
+      }
+    },
+    "… 42 more item(s) truncated"
   ],
+  "query": {
+    "post": "https://www.linkedin.com/feed/update/urn:li:activity:7503320303024926720/",
+    "page": "1",
+    "sortBy": "REVERSE_CHRONOLOGICAL",
+    "liId": "urn:li:activity:7503320303024926720"
+  },
   "status": 200,
   "retries": 0,
   "payments": [
     "linkedinPostReactions"
   ],
-  "cost": 0.004
+  "originalQuery": {
+    "post": "https://www.linkedin.com/feed/update/urn:li:activity:7503320303024926720/",
+    "page": "1"
+  },
+  "cost": 0.002,
+  "entityId": "1234567890"
 }

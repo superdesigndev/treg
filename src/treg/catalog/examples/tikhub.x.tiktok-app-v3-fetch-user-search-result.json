@@ -1,13 +1,249 @@
 {
   "code": 200,
-  "request_id": "b95e36bc-e33d-416e-b898-5475f24f0acb",
+  "request_id": "redacted-live-request-id",
   "message": "Request successful. This request will incur a charge.",
   "message_zh": "请求成功，本次请求将被计费。",
   "support": "Discord: https://discord.gg/aMEAS8Xsvz",
-  "time": "2026-07-27 23:30:06",
-  "time_stamp": 1785220206,
+  "time": "2026-11-29 06:07:04",
+  "time_stamp": 1795961224,
   "time_zone": "America/Los_Angeles",
-  "docs": "https://api.tikhub.io/#/TikTok-App-V3-API/fetch_user_search_… [116 chars]",
-  "cache_message": "This response is cached and accessible via the URL below for… [215 chars]",
-  "…": "5 more field(s) truncated"
+  "docs": "https://api.tikhub.io/#/TikTok-App-V3-API/fetch_user_search_result_api_v1_tiktok_app_v3_fetch_user_search_result_get",
+  "cache_message": "This response is cached and accessible via the URL below for 24 hours at no extra cost. The cache is for request tracing only — it doesn't affect the API's data freshness and won't be returned through the API again.",
+  "cache_message_zh": "本次响应已缓存，可通过下方 URL 直接查看，有效期 24 小时，访问缓存链接无额外费用。缓存仅用于请求溯源，不影响接口数据的时效性，也不会再次通过接口返回。",
+  "cache_url": "https://example.com/synthetic-record",
+  "router": "/api/v1/tiktok/app/v3/fetch_user_search_result",
+  "params": {
+    "keyword": "cat",
+    "offset": "0",
+    "count": "1"
+  },
+  "data": {
+    "challenge_list": null,
+    "cursor": 1,
+    "feedback_type": "user",
+    "global_doodle_config": {
+      "ab_params": {
+        "user_relation_ship": "1"
+      },
+      "display_filter_bar": 1,
+      "feedback_survey": [
+        {
+          "feedback_type": "user",
+          "long_stress_info": null,
+          "multiple_choices": [
+            {
+              "key": "Dislike",
+              "value": "Dislike"
+            },
+            {
+              "key": "Profile not found",
+              "value": "Profile not found"
+            },
+            "… 3 more item(s) truncated"
+          ],
+          "send_us_multiple_choices": null
+        }
+      ],
+      "hide_results": false,
+      "hit_dolphin": false,
+      "hit_shark": false,
+      "keyword": "cat",
+      "new_source": "switch_tab",
+      "search_channel": "musically_user",
+      "tns_search_result": "Pass"
+    },
+    "has_more": 1,
+    "input_keyword": "cat",
+    "music_list": null,
+    "qc": "",
+    "status_code": 0,
+    "type": 1,
+    "user_list": [
+      {
+        "challenges": null,
+        "effects": null,
+        "items": null,
+        "mix_list": null,
+        "musics": null,
+        "position": null,
+        "uniqid_position": null,
+        "user_info": {
+          "accept_private_policy": false,
+          "account_labels": null,
+          "ad_cover_url": null,
+          "advance_feature_item_order": null,
+          "advanced_feature_info": null,
+          "authority_status": 0,
+          "avatar_168x168": {
+            "data_size": 0,
+            "height": 720,
+            "uri": "Synthetic example",
+            "url_list": [
+              "https://example.com/synthetic-record",
+              "https://example.com/synthetic-record",
+              "… 1 more item(s) truncated"
+            ],
+            "url_prefix": null,
+            "width": 720
+          },
+          "avatar_300x300": {
+            "data_size": 0,
+            "height": 720,
+            "uri": "Synthetic example",
+            "url_list": [
+              "https://example.com/synthetic-record",
+              "https://example.com/synthetic-record",
+              "… 1 more item(s) truncated"
+            ],
+            "url_prefix": null,
+            "width": 720
+          },
+          "avatar_larger": {
+            "data_size": 0,
+            "height": 720,
+            "uri": "Synthetic example",
+            "url_list": [
+              "https://example.com/synthetic-record",
+              "https://example.com/synthetic-record",
+              "… 1 more item(s) truncated"
+            ],
+            "url_prefix": null,
+            "width": 720
+          },
+          "avatar_medium": {
+            "data_size": 0,
+            "height": 720,
+            "uri": "Synthetic example",
+            "url_list": [
+              "https://example.com/synthetic-record",
+              "https://example.com/synthetic-record",
+              "… 1 more item(s) truncated"
+            ],
+            "url_prefix": null,
+            "width": 720
+          },
+          "avatar_thumb": {
+            "data_size": 0,
+            "height": 720,
+            "uri": "Synthetic example",
+            "url_list": [
+              "https://example.com/synthetic-record",
+              "https://example.com/synthetic-record",
+              "… 1 more item(s) truncated"
+            ],
+            "url_prefix": null,
+            "width": 720
+          },
+          "avatar_uri": "Synthetic example",
+          "aweme_count": 602,
+          "block_status": 0,
+          "bold_fields": null,
+          "can_message_follow_status_list": [
+            0,
+            1,
+            "… 2 more item(s) truncated"
+          ],
+          "can_set_geofencing": null,
+          "cha_list": null,
+          "comment_filter_status": 0,
+          "comment_setting": 0,
+          "commerce_user_level": 0,
+          "cover_url": null,
+          "custom_verify": "",
+          "cv_level": "",
+          "download_prompt_ts": 0,
+          "enable_direct_message": true,
+          "enabled_filter_all_comments": false,
+          "enterprise_verify_reason": "",
+          "events": null,
+          "fake_data_info": {},
+          "fb_expire_time": 0,
+          "follow_status": 0,
+          "follower_count": 1000,
+          "follower_status": 0,
+          "followers_detail": null,
+          "following_count": 1,
+          "friends_status": 0,
+          "geofencing": null,
+          "hide_search": false,
+          "homepage_bottom_toast": null,
+          "ins_id": "",
+          "is_ad_fake": false,
+          "is_block": false,
+          "is_discipline_member": false,
+          "is_mute": 0,
+          "is_mute_lives": 0,
+          "is_mute_non_story_post": 0,
+          "is_mute_story": 0,
+          "is_mute_thought": 0,
+          "is_private_account": 0,
+          "is_star": false,
+          "item_list": null,
+          "live_agreement": 0,
+          "live_commerce": false,
+          "live_verify": 0,
+          "mention_status": 1,
+          "mutual_relation_avatars": null,
+          "name_field": "Synthetic example",
+          "need_points": null,
+          "need_recommend": 0,
+          "nickname": "Synthetic example",
+          "original_musician": {
+            "digg_count": 0,
+            "music_count": 0,
+            "music_used_count": 0,
+            "new_release_clip_ids": null
+          },
+          "platform_sync_info": null,
+          "prevent_download": false,
+          "relative_users": null,
+          "reply_with_video_flag": 4,
+          "room_id": 0,
+          "room_id_str": "Synthetic example",
+          "search_highlight": null,
+          "search_user_desc": "Synthetic example",
+          "search_user_name": "Synthetic example",
+          "sec_uid": "Synthetic example",
+          "secret": 0,
+          "shield_comment_notice": 0,
+          "shield_digg_notice": 0,
+          "shield_edit_field_info": null,
+          "shield_follow_notice": 0,
+          "short_id": "Synthetic example",
+          "show_image_bubble": false,
+          "special_account": {
+            "special_account_list": null
+          },
+          "special_lock": 1,
+          "status": 1,
+          "stitch_setting": 0,
+          "story_status": 0,
+          "total_favorited": 1000,
+          "type_label": null,
+          "uid": "Synthetic example",
+          "unique_id": "Synthetic example",
+          "user_canceled": false,
+          "user_mode": 1,
+          "user_now_pack_info": {},
+          "user_period": 0,
+          "user_profile_guide": null,
+          "user_rate": 1,
+          "user_spark_info": {},
+          "user_tags": null,
+          "verification_type": 1,
+          "verify_info": "",
+          "video_icon": {
+            "height": 720,
+            "uri": "",
+            "url_list": [],
+            "url_prefix": null,
+            "width": 720
+          },
+          "white_cover_url": null,
+          "with_commerce_entry": false
+        }
+      }
+    ],
+    "version": "v2"
+  }
 }

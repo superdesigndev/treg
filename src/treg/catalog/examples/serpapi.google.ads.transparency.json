@@ -1,21 +1,43 @@
 {
   "search_metadata": {
-    "id": "6a6898705c018fcae8606142",
+    "id": "redacted",
     "status": "Success",
-    "json_endpoint": "https://serpapi.com/searches/NSGpIyADHSMKdpOUCZBx5A/6a6898705c018fcae8606142.json",
-    "created_at": "2026-07-28 11:54:24 UTC",
-    "processed_at": "2026-07-28 11:54:24 UTC",
-    "google_ads_transparency_center_url": "https://adstransparency.google.com?region=anywhere&domain=coffee",
-    "raw_html_file": "https://serpapi.com/searches/NSGpIyADHSMKdpOUCZBx5A/6a6898705c018fcae8606142.html",
-    "prettify_html_file": "https://serpapi.com/searches/NSGpIyADHSMKdpOUCZBx5A/6a6898705c018fcae8606142.prettify",
-    "total_time_taken": 6.18
+    "json_endpoint": "https://example.com/synthetic-record",
+    "markdown_endpoint": "https://example.com/synthetic-record",
+    "created_at": "2026-11-29 14:07:12 UTC",
+    "processed_at": "2026-11-29 14:07:12 UTC",
+    "google_ads_transparency_center_url": "https://example.com/synthetic-record",
+    "raw_html_file": "https://example.com/synthetic-record",
+    "prettify_html_file": "https://example.com/synthetic-record",
+    "total_time_taken": 0.53
   },
   "search_parameters": {
     "engine": "google_ads_transparency_center",
-    "text": "coffee"
+    "text": "apple.com",
+    "num": "1"
   },
   "search_information": {
-    "results_state": "Fully empty"
+    "total_results": 300000
   },
-  "error": "Google Ads Transparency Center hasn't returned any results for this search."
+  "ad_creatives": [
+    {
+      "advertiser_id": "AR00000000000000000000",
+      "advertiser": "Example Advertiser Ltd",
+      "ad_creative_id": "CR00000000000000000000",
+      "format": "text",
+      "target_domain": "apple.com",
+      "image": "https://example.com/synthetic-record",
+      "width": 348,
+      "height": 160,
+      "total_days_shown": 697,
+      "first_shown": 1700000000,
+      "last_shown": 1700086400,
+      "details_link": "https://example.com/synthetic-record",
+      "serpapi_details_link": "https://example.com/synthetic-record"
+    }
+  ],
+  "serpapi_pagination": {
+    "next_page_token": "redacted",
+    "next": "https://example.com/synthetic-record"
+  }
 }

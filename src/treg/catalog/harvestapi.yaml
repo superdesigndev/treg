@@ -1546,7 +1546,7 @@ endpoints:
   strict_query: true
   test_request:
     queryParams:
-      post: https://www.linkedin.com/posts/williamhgates_ive-been-thinking-a-lot-about-the-idea-of-activity-7503320303024926720-1t50
+      post: https://www.linkedin.com/feed/update/urn:li:activity:7503320303024926720/
       page: 1
   cost:
     type: per_call
@@ -1564,7 +1564,7 @@ endpoints:
       path: cost
       unit: usd
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
-  verified: '2026-09-10'
+  verified: '2026-11-29'
   added: '2026-09-14'
   example_response: examples/harvestapi.linkedin.post.reactions.json
 - id: harvestapi.linkedin.post.comment_replies
