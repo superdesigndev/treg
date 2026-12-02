@@ -54,7 +54,7 @@ class Health:
 async def health_of(db: AsyncSession, tool_id: str, version: int, check_result: dict | None) -> Health:
     rows = (await db.execute(
         select(HubRun.status, HubRun.started_at, HubRun.error)
-        .where(HubRun.tool_id == tool_id, HubRun.version == version)
+        .where(HubRun.tool_id == tool_id, HubRun.version == version, counts_as_run())
         .order_by(HubRun.started_at.desc()).limit(_RECENT_RUNS))).all()
     if not rows:
         return Health("unknown", 0, None, check_result)

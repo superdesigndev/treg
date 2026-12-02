@@ -182,7 +182,8 @@ hard-coded into a script; register it first, then name the tool.
 ## Health and the scheduled check (`application/hub/health.py`)
 
 Health is derived, never stored: `failing` when the last three runs (callers' and checks alike) all
-failed. A failing tool stays callable; a failing check never retires a tool. `treg-worker hub check`
+failed. Opt-out stops are left out in the query, before the last three are taken, so they can
+neither clear a failing tool nor make one; a tool with only such stops is `unknown`. A failing tool stays callable; a failing check never retires a tool. `treg-worker hub check`
 runs each live tool's newest `check.json` as its maker (identity rebuilt from the publisher's
 membership, else an owner's), recorded as a `HubRun` with `caller_email = "hub-check"`.
 

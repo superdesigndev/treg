@@ -458,7 +458,7 @@ async def test_hub_catalog_step_naming_listed_person_is_refused(clients, monkeyp
     async with session_maker() as s:
         row = (await s.execute(select(HubTool).where(HubTool.tool_id == tool_id))).scalars().first()
         health = await hub_health.health_of(s, row.tool_id, row.version, row.check_result)
-    assert health.state == "ok" and health.fails_in_a_row == 0, "three opt-out stops leave the tool healthy"
+    assert health.state == "unknown" and health.fails_in_a_row == 0, "opt-out stops are not runs: none counted yet"
 
 
 async def test_routed_people_call_and_each_child_attempt_are_checked(clients, monkeypatch, verifiers_on, suppression_on):
@@ -828,3 +828,23 @@ async def test_an_own_tool_url_query_naming_a_slug_field_is_checked(clients, mon
     r, seen = await _send(clients, monkeypatch, "GET", "/call/myharvest")
     assert r.status_code == 451, r.text
     assert seen == []
+
+
+async def test_opt_out_stops_do_not_clear_a_failing_tool(clients):
+    from datetime import datetime, timedelta
+
+    from treg.application.hub import health as hub_health
+    from treg.models import HubRun
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    t0 = datetime(2026, 1, 1)
+    async with session_maker() as s:
+        for i in range(3):
+            s.add(HubRun(run_id=f"f{i}", tool_id="t.fail", version=1, caller_org_id=org_id, maker_org_id=org_id,
+                         status="failed", error={"error": "hub_step_failed"}, started_at=t0 + timedelta(seconds=i)))
+        for i in range(50):
+            s.add(HubRun(run_id=f"o{i}", tool_id="t.fail", version=1, caller_org_id=org_id, maker_org_id=org_id,
+                         status="stopped", error={"error": "opted_out"},
+                         started_at=t0 + timedelta(minutes=1, seconds=i)))
+        await s.commit()
+        health = await hub_health.health_of(s, "t.fail", 1, None)
+    assert health.state == "failing" and health.fails_in_a_row == 3
