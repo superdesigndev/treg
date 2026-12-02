@@ -520,3 +520,12 @@ def test_values_of_one_field_are_never_read_as_one():
 ])
 def test_a_date_followed_by_more_digits_is_read_as_a_phone(text):
     assert ("phone", "2025121234") in identifiers(text)
+
+
+@pytest.mark.parametrize("text", [
+    "SELECT * FROM person WHERE emails.address='jane!doe@acme.com'",
+    "q=jane!doe@acme.com", "x={jane!doe@acme.com}", "a|jane!doe@acme.com",
+])
+def test_a_wide_address_after_an_expression_is_read_alone(text):
+    assert ("email", "jane!doe@acme.com") in identifiers(text)
+    assert ("email", "jane=doe@acme.com") in identifiers("jane=doe@acme.com")

@@ -210,6 +210,14 @@ def _after_each_plus(emails: list[str]) -> list[str]:
     return out
 
 
+_JOINERS = "='?&/|{}`"
+
+
+def _last_joiner(match: str) -> int:
+    local = match[:match.rindex("@")]
+    return max(local.rfind(c) for c in _JOINERS)
+
+
 def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set[tuple[str, str]]:
     """Every (kind, normalized identifier) written in one value. The value is also read as a bare
     LinkedIn profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn."""
@@ -219,7 +227,10 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
     if "@" in value:
         found = set(_EMAIL.findall(value))
         if _WIDE_ONLY.search(value):
-            found.update(_EMAIL_WIDE.findall(value))
+            wide = _EMAIL_WIDE.findall(value)
+            found.update(wide)
+            # These characters may also end an expression before the address (`address='jane!doe@`).
+            found.update([m[i + 1:] for m in wide if (i := _last_joiner(m)) >= 0])
         # Form encoding writes a space as `+`, so `find+jane.doe+work@` may be `find jane.doe+work@`.
         found.update(_after_each_plus([f for f in found if "+" in f]))
         # `'` and `%` are valid in a local part (`o'brien@`) and are also an SQL string quote and a
