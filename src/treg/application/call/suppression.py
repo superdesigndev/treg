@@ -21,7 +21,7 @@ from ...domain import suppression as rules
 from ...domain.catalog import store as catalog_store
 from ...infra.db import session_maker
 from ...models import PeopleSuppression
-from .resolve import vendor_path_endpoint
+from .resolve import QueryValues, vendor_path_endpoint
 from .types import CallFailure
 
 READ_TIMEOUT_S = 2.0
@@ -184,27 +184,32 @@ def _people_hosts() -> frozenset[str]:
             host = (str(ep.get("host") or "") or (urlsplit(base).hostname or "")).strip().lower()
             if host:
                 hosts.add(host)
+            if provider:
+                hosts.update(h for old in provider.legacy_base_urls if (h := (urlsplit(old).hostname or "").lower()))
         _HOSTS = (catalog, frozenset(hosts))
     return _HOSTS[1]
 
 
-def endpoint_for_upstream(url: str, method: str, query) -> dict | None:
+def endpoint_for_upstream(url: str, method: str, query: QueryValues) -> dict | None:
     """What a call to a team's own tool or a full URL is checked as: the catalog row on that URL when
     there is one (its own label decides, so a removal row is never checked); else a bare people_data
     marker when the host serves any people_data row; else None."""
+    if not isinstance(query, QueryValues):
+        query = QueryValues(tuple(query or ()))
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
     if host not in _people_hosts():
         return None
     for name, provider in oauth_providers.REGISTRY.items():
-        base = urlsplit(provider.base_url or "")
-        base_path = base.path.rstrip("/")
-        if (base.hostname or "").lower() != host or not (parts.path + "/").startswith(base_path + "/"):
-            continue
-        try:
-            found = vendor_path_endpoint(f"{name}/{parts.path[len(base_path):].lstrip('/')}", method, query)
-        except CallFailure:
-            found = None
-        if found is not None:
-            return found[0] if rules.applies(found[0]) else None
+        for root in (provider.base_url or "", *provider.legacy_base_urls):
+            base = urlsplit(root)
+            base_path = base.path.rstrip("/")
+            if (base.hostname or "").lower() != host or not (parts.path + "/").startswith(base_path + "/"):
+                continue
+            try:
+                found = vendor_path_endpoint(f"{name}/{parts.path[len(base_path):].lstrip('/')}", method, query)
+            except CallFailure:
+                found = None
+            if found is not None:
+                return found[0] if rules.applies(found[0]) else None
     return {"people_data": True}

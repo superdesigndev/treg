@@ -167,3 +167,38 @@ def test_endpoint_for_upstream_uses_the_row_then_the_host(suppression_on):
     unknown_path = f"{prov.base_url.rstrip('/')}/zz-not-a-real-path-zz"
     assert call_suppression.endpoint_for_upstream(unknown_path, "GET", []) == {"people_data": True}
     assert call_suppression.endpoint_for_upstream("https://nothing.example.invalid/x", "GET", []) is None
+
+
+def test_a_templated_people_row_is_matched_with_the_request_query(suppression_on):
+    from treg.application.call.resolve import QueryValues
+    url = "https://data.api.aviato.co/social/post/abc123/reactions"
+    found = call_suppression.endpoint_for_upstream(url, "GET", QueryValues((("x", "1"),)))
+    assert found is not None and found["id"] == "aviato.linkedin.post.reactions"
+    # a plain list of pairs is accepted too, never an AttributeError
+    assert call_suppression.endpoint_for_upstream(url, "GET", [("x", "1")])["id"] == found["id"]
+
+
+def test_a_removal_row_decides_for_itself(suppression_on, monkeypatch):
+    from treg.application.call.resolve import QueryValues
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    row = {"id": "aviato.people.remove", "provider": "aviato", "method": "DELETE", "path": "/gone/{id}",
+           "people_data": False}
+    fake = type("C", (), {"by_id": {**cat.by_id, row["id"]: row}})()
+    monkeypatch.setattr(catalog_store, "load", lambda: fake)
+    assert call_suppression.endpoint_for_upstream(
+        "https://data.api.aviato.co/gone/7", "DELETE", QueryValues(())) is None
+
+
+def test_a_legacy_base_url_of_a_people_provider_is_checked(suppression_on, monkeypatch):
+    from dataclasses import replace
+    from treg import oauth_providers
+    from treg.application.call.resolve import QueryValues
+    apollo = oauth_providers.get("aviato")
+    monkeypatch.setitem(oauth_providers.REGISTRY, "aviato",
+                        replace(apollo, legacy_base_urls=("https://old.aviato.example/api",)))
+    found = call_suppression.endpoint_for_upstream(
+        "https://old.aviato.example/api/social/post/abc/reactions", "GET", QueryValues(()))
+    assert found is not None and found["id"] == "aviato.linkedin.post.reactions"
+    assert call_suppression.endpoint_for_upstream(
+        "https://old.aviato.example/other/x", "GET", QueryValues(())) == {"people_data": True}
