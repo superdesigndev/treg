@@ -110,7 +110,9 @@ with its trunk prefix the third, and one without it, or a phone sent in its own 
 `country_code` field, the second. A run with more digits than one number is read in pieces, as
 written: each space-separated group alone and joined with up to three neighbours. A run holding a
 `/` is read whole and each side of every `/` alone (`0612345678/0698765432`, `415/555-0123`).
-Only an exact digest match refuses. A whole-number JSON float is read as an integer. A request larger than
+Distinct values under one field are read together in one pass (joined by a separator that ends
+every pattern), so a body of many short values costs one scan, not one per value; each distinct
+identifier found is digested once. Only an exact digest match refuses. A whole-number JSON float is read as an integer. A request larger than
 `INLINE_SCAN_MAX` (64 KiB) is scanned in a thread, and the call commits its session first so it
 holds no database connection while the scan runs.
 

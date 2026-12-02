@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import codecs
 import hashlib
-import hmac
 import json
 import re
 import unicodedata
@@ -69,15 +68,22 @@ def normalize(kind: str, raw: str) -> str | None:
 
 
 @lru_cache(maxsize=4)
-def _keyed(key: bytes):
-    return hmac.new(key, digestmod=hashlib.sha256)
+def _pads(key: bytes):
+    """HMAC-SHA256's inner and outer hashes with the key pads already fed (RFC 2104): copying two
+    hashes costs about half of copying an `hmac` object, and the call path digests every candidate."""
+    if len(key) > 64:
+        key = hashlib.sha256(key).digest()
+    key = key.ljust(64, b"\0")
+    return (hashlib.sha256(bytes(b ^ 0x36 for b in key)), hashlib.sha256(bytes(b ^ 0x5C for b in key)))
 
 
 def digest(key: bytes, kind: str, normalized: str) -> str:
     """Hex HMAC-SHA256 of one normalized identifier; the kind is part of the message."""
-    mac = _keyed(key).copy()
-    mac.update(f"{kind}\x1f{normalized}".encode())
-    return mac.hexdigest()
+    inner, outer = _pads(key)
+    inner, outer = inner.copy(), outer.copy()
+    inner.update(f"{kind}\x1f{normalized}".encode())
+    outer.update(inner.digest())
+    return outer.hexdigest()
 
 
 def _add_forms(out: set[str], digits: str) -> None:
@@ -130,7 +136,7 @@ def _run_phones(run: str) -> tuple[str, ...]:
     one number is read in pieces (`415 555 0123 415 555 0199`), and each side of a `/` alone."""
     out: set[str] = set()
     written = run.split()
-    groups = ["".join(_DIGITS.findall(g)) for g in written]
+    groups = [g if g.isdigit() else "".join(_DIGITS.findall(g)) for g in written]
     whole = "".join(groups)
     if not _add_whole(out, whole):
         _add_pieces(out, groups)
@@ -197,6 +203,18 @@ def _slug_field(path: tuple[str, ...], slug_fields: frozenset[str] | None) -> bo
     return any(k in SLUG_WORDS for k in keys) or ".".join(keys) in slug_fields
 
 
+def _after_each_plus(emails: list[str]) -> list[str]:
+    """Each address read from after each `+` in its local part."""
+    out: list[str] = []
+    for e in emails:
+        end = e.find("@")
+        at = e.find("+", 0, end)
+        while at >= 0:
+            out.append(e[at + 1:])
+            at = e.find("+", at + 1, end)
+    return out
+
+
 def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set[tuple[str, str]]:
     """Every (kind, normalized identifier) written in one value. The value is also read as a bare
     LinkedIn profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn."""
@@ -208,7 +226,7 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
         if _WIDE_ONLY.search(value):
             found.update(_EMAIL_WIDE.findall(value))
         # Form encoding writes a space as `+`, so `find+jane.doe+work@` may be `find jane.doe+work@`.
-        found.update([f[i + 1:] for f in found for i, c in enumerate(f.partition("@")[0]) if c == "+"])
+        found.update(_after_each_plus([f for f in found if "+" in f]))
         # `'` and `%` are valid in a local part (`o'brien@`) and are also an SQL string quote and a
         # LIKE wildcard (`'%jane@...%'`).
         found.update([f.lstrip("'%") for f in found if f[0] in "'%"])
@@ -246,25 +264,32 @@ def _loads(text: str) -> object:
     return json.loads(text, object_pairs_hook=_Object)
 
 
-def _value_identifiers(value: str, path: tuple[str, ...], slug_fields: frozenset[str] | None,
-                       depth: int = 0) -> set[tuple[str, str]]:
-    """Identifiers in one value at a key path. A value that is itself JSON is walked like a body,
-    its keys added to the path, up to `_JSON_DEPTH` levels; other text has its JSON escapes undone."""
-    if depth < _JSON_DEPTH and value.lstrip()[:1] in ("{", "["):
-        try:
-            root = _loads(value)
-        except (ValueError, RecursionError):
-            pass
-        else:
-            return _walk(root, path, slug_fields, depth + 1)
-    return identifiers(_unescape(value), slug=_slug_field(path, slug_fields))
+_APART = "\n\x00\n"
 
 
-def _walk(root: object, path: tuple[str, ...], slug_fields: frozenset[str] | None,
-          depth: int) -> set[tuple[str, str]]:
+def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tuple[str, str]]:
+    """Identifiers in (key path, value) pairs. A value that is itself JSON is walked like a body,
+    its keys added to the path, up to `_JSON_DEPTH` levels; other text has its JSON escapes undone.
+    Distinct values are read together, joined by `_APART`, which ends every identifier pattern, once
+    for those read as bare LinkedIn slugs and once for the rest."""
     out: set[tuple[str, str]] = set()
-    for leaf_path, leaf in _json_leaves(root, path):
-        out |= _value_identifiers(leaf, leaf_path, slug_fields, depth)
+    by_path: dict[tuple[str, ...], dict[str, None]] = {}
+    for path, value in values:
+        if depth < _JSON_DEPTH and value.lstrip()[:1] in ("{", "["):
+            try:
+                root = _loads(value)
+            except (ValueError, RecursionError):
+                pass
+            else:
+                out |= _scan(_json_leaves(root, path), slug_fields, depth + 1)
+                continue
+        by_path.setdefault(path, {})[value] = None
+    texts: tuple[list[str], list[str]] = ([], [])
+    for path, seen in by_path.items():
+        texts[_slug_field(path, slug_fields)].extend(seen)
+    for slug, joined in enumerate(texts):
+        if joined:
+            out |= identifiers(_unescape(_APART.join(joined)), slug=bool(slug))
     return out
 
 
@@ -302,12 +327,8 @@ def query_path_identifiers(query: list[tuple[str, str]], path: str, *,
     """Identifiers in each query value (its name is the field) and each unquoted path segment.
     With `slug_fields` (a checked endpoint), a bare value is a slug under any name in `SLUG_WORDS` or
     `slug_fields`, and in a path segment the endpoint's `template` names that way."""
-    out: set[tuple[str, str]] = set()
-    for name, value in query:
-        out |= _value_identifiers(value, (name,), slug_fields)
-    for segment in (path or "").split("/"):
-        if segment:
-            out |= _value_identifiers(unquote(segment), (), slug_fields)
+    out = _scan([*(((name,), value) for name, value in query),
+                 *(((), unquote(segment)) for segment in (path or "").split("/") if segment)], slug_fields)
     if slug_fields is not None:
         out |= _template_slugs(path, template, slug_fields)
     return out
@@ -361,17 +382,15 @@ def _body_identifiers(body: bytes, content_type: str,
     if text is None:
         text = body.decode("utf-8", errors="replace")
     kind = (content_type or "").split(";", 1)[0].strip().lower()
-    out: set[tuple[str, str]] = set()
     if kind == "application/x-www-form-urlencoded":
-        for name, value in [*parse_qsl(text, keep_blank_values=True), *raw_query_pairs(text)]:
-            out |= _value_identifiers(value, (name,), slug_fields)
-        return out
+        return _scan((((name,), value) for name, value in
+                      (*parse_qsl(text, keep_blank_values=True), *raw_query_pairs(text))), slug_fields)
     if kind.endswith("json") or text.lstrip()[:1] in ("{", "["):
         try:
             root = _loads(text)
         except (ValueError, RecursionError):
             return identifiers(_unescape(text))
-        return _walk(root, (), slug_fields, 1)
+        return _scan(_json_leaves(root), slug_fields, 1)
     return identifiers(_unescape(text))
 
 

@@ -209,6 +209,36 @@ def test_request_identifiers_is_bounded_at_the_body_cap():
     assert elapsed < 2.0, elapsed
 
 
+SLOW_AT_THE_CAP = {
+    "tagged form emails": ("&".join(f"e=a+b{n}@d.co" for n in range(8 * MB // 14)),
+                           "application/x-www-form-urlencoded"),
+    "bracketed zero phones": ("".join(f"+33 (0)6 {n:08d} 12 " for n in range(8 * MB // 20)), "text/plain"),
+    "short json strings": (json.dumps({"e": [f"a{n}@d.co" for n in range(8 * MB // 12)]}), "application/json"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(SLOW_AT_THE_CAP))
+def test_the_slowest_bodies_at_the_cap_scan_and_digest_in_time(name):
+    """The scan and one digest per identifier found, as the call path does, on 8 MiB of distinct
+    identifiers. CI runners are two to three times slower than a laptop."""
+    text, content_type = SLOW_AT_THE_CAP[name]
+    sup._run_phones.cache_clear()
+    started = time.monotonic()
+    found = request_identifiers([], "", text.encode()[:8 * MB], content_type)
+    for kind, norm in found:
+        sup.digest(KEY, kind, norm)
+    elapsed = time.monotonic() - started
+    assert elapsed < 8.0, elapsed
+
+
+def test_the_digest_is_hmac_sha256():
+    import hashlib
+    import hmac
+    for key in (KEY, b"k" * 100, b""):
+        want = hmac.new(key, b"phone\x1f33612345678", hashlib.sha256).hexdigest()
+        assert sup.digest(key, "phone", "33612345678") == want
+
+
 def test_deep_json_does_not_raise():
     body = (b'{"linkedin":' * 50_000) + b"1" + (b"}" * 50_000)
     request_identifiers([], "", body, "application/json")
@@ -474,3 +504,12 @@ def test_numbers_joined_by_a_slash_are_read_each_alone():
     phones = {n for k, n in identifiers("0612345678/0698765432") if k == "phone"}
     assert {"0612345678", "612345678", "0698765432", "698765432"} <= phones
     assert "4155550123" in {n for k, n in identifiers("415/555-0123") if k == "phone"}
+
+
+def test_values_of_one_field_are_never_read_as_one():
+    form = "application/x-www-form-urlencoded"
+    got = request_identifiers([("p", "415 555"), ("p", "0123")], "", b"h=jane&h=doe@acme.com&u=jane-&u=doe", form,
+                              frozenset({"u"}))
+    assert not any(k == "phone" for k, _ in got)
+    assert ("email", "doe@acme.com") in got and ("email", "jane@acme.com") not in got
+    assert ("linkedin", "jane-doe") not in got and ("linkedin", "doe") in got
