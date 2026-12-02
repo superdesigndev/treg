@@ -296,6 +296,14 @@ def test_a_raw_plus_in_the_query_text_is_kept():
     assert sup.raw_query_pairs("a=b%2Bc&d=e+f") == [("d", "e+f")]
 
 
+def test_a_raw_plus_in_a_form_body_is_read_both_ways():
+    form = "application/x-www-form-urlencoded"
+    got = request_identifiers([], "", b"email=jane.doe+work@acme.com", form)
+    assert ("email", "jane.doe@acme.com") in got
+    got = request_identifiers([], "", b"q=find+someone+x%40acme.com", form)
+    assert ("email", "x@acme.com") in got
+
+
 def test_every_value_of_a_repeated_json_key_is_read():
     body = b'{"email": "jane.doe@acme.com", "email": "x@y.com", "p": {"linkedin": "a-b", "linkedin": "c-d"}}'
     got = request_identifiers([], "", body, "application/json")

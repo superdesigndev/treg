@@ -219,8 +219,8 @@ def _template_slugs(path: str, template: str, slug_fields: frozenset[str]) -> se
 
 
 def raw_query_pairs(raw_query: str) -> list[tuple[str, str]]:
-    """The query pairs whose raw text holds a `+`, decoded keeping it. Parsing reads a raw `+` as a
-    space (form encoding), but many providers read it as a literal `+`, as in `jane+work@acme.com`."""
+    """The query or form pairs whose raw text holds a `+`, decoded keeping it. Form decoding reads a
+    raw `+` as a space, but many providers read it as a literal `+`, as in `jane+work@acme.com`."""
     out: list[tuple[str, str]] = []
     for pair in (raw_query or "").split("&"):
         if "+" in pair:
@@ -296,7 +296,7 @@ def _body_identifiers(body: bytes, content_type: str,
     kind = (content_type or "").split(";", 1)[0].strip().lower()
     out: set[tuple[str, str]] = set()
     if kind == "application/x-www-form-urlencoded":
-        for name, value in parse_qsl(text, keep_blank_values=True):
+        for name, value in [*parse_qsl(text, keep_blank_values=True), *raw_query_pairs(text)]:
             out |= _value_identifiers(value, (name,), slug_fields)
         return out
     if kind.endswith("json") or text.lstrip()[:1] in ("{", "["):

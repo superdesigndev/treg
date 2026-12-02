@@ -65,8 +65,8 @@ succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_K
 
 What is sent: the query values and the path, the caller's and those of the resolved upstream URL (a
 tool's base URL may hold part of the row's path or a query of its own), and the body (JSON walked, a
-form decoded, otherwise text). A query pair whose raw text holds a `+` is read twice, as a space and
-as a literal `+` (`jane+work@acme.com`). A repeated JSON key keeps every value. Any value that is
+form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
+space and as a literal `+` (`jane+work@acme.com`). A repeated JSON key keeps every value. Any value that is
 itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
 the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
 its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,

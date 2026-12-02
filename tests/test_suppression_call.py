@@ -898,6 +898,15 @@ async def test_a_raw_plus_in_an_own_tool_url_query_is_read_as_a_plus(clients, mo
     assert seen == []
 
 
+async def test_a_raw_plus_in_a_form_body_is_read_as_a_plus(clients, monkeypatch, forager, suppression_on):
+    await _block("email", EMAIL)
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}",
+                          content=b"person_id=7&email=jane.doe+work@acme.com",
+                          headers={"content-type": "application/x-www-form-urlencoded"})
+    assert r.status_code == 451, r.text
+    assert seen == []
+
+
 async def test_a_repeated_json_key_is_read_whole(clients, monkeypatch, forager, suppression_on):
     await _block("email", EMAIL)
     body = b'{"person_id": 7, "email": "jane.doe@acme.com", "email": "x@y.com"}'
