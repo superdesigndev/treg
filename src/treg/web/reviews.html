@@ -71,8 +71,8 @@
   ::selection { background: var(--accent-soft); }
   #wall, #coverage, #research, #report, #pricing, #install { scroll-margin-top: 70px; }
   .pill { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; padding: 10px 20px; border-radius: 999px;
-    border: 1px solid var(--line); background: transparent; color: var(--ink); text-decoration: none; cursor: pointer; font-family: inherit; transition: background .2s, border-color .2s; }
-  .pill:hover { background: var(--accent-soft); border-color: var(--accent-border); }
+    border: 1px solid var(--line-strong); background: transparent; color: var(--ink); text-decoration: none; cursor: pointer; font-family: inherit; transition: background .2s, border-color .2s; }
+  .pill:hover { background: var(--panel2); border-color: var(--ink); }
   .pill.dark { background: var(--accent); color: var(--onaccent); border-color: var(--accent); }
   .pill.dark:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
   a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -98,10 +98,10 @@
   .hero::before { content: ""; position: absolute; inset: 0; pointer-events: none;
     background: radial-gradient(ellipse 58% 62% at 50% 38%, var(--hero-glow) 0%, transparent 72%); }
   .hero > * { position: relative; }
-  .kick { display: inline-flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 13px; color: var(--soft);
-    background: var(--panel); border: 1px solid var(--line); padding: 6px 14px 6px 8px; border-radius: 999px; margin-bottom: 26px; }
-  .kick img, .kick svg { width: 22px; height: 22px; border-radius: 6px; }
-  .kick .x { color: var(--muted); }
+  .kick { display: inline-flex; align-items: center; gap: 9px; font-family: var(--mono); font-size: 12.5px; color: var(--muted);
+    background: transparent; border: 0; padding: 0; margin-bottom: 24px; }
+  .kick img, .kick svg { width: 20px; height: 20px; border-radius: 5px; }
+  .kick .x { color: var(--muted); opacity: .7; }
   .hero h1 { font-family: var(--pixel); font-weight: 400; letter-spacing: -.01em; font-size: clamp(40px, 7vw, 82px); line-height: 1.05; margin: 0 auto 22px; max-width: 21ch; text-wrap: balance; }
   .hero h1 .hl { color: var(--accent); }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -121,23 +121,20 @@
   .cov-tabs { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; margin: 0 auto 24px; }
   .cov-tab { border: 1px solid var(--line); background: var(--panel); color: var(--soft); font: 500 13px var(--text); padding: 7px 14px; border-radius: 999px; cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
   .cov-tab:hover { border-color: var(--line-strong); color: var(--ink); }
-  .cov-tab[aria-selected="true"] { background: var(--accent); color: var(--onaccent); border-color: var(--accent); }
+  .cov-tab[aria-selected="true"] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
   .cov-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .pcard { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: border-color .2s; min-width: 0; }
-  .pcard:hover { border-color: var(--accent-border); }
-  .pcard.core { border-color: var(--accent-mid); background: linear-gradient(180deg, var(--accent-soft) 0%, var(--panel) 55%); }
+  .pcard { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; transition: border-color .2s; min-width: 0; }
+  .pcard:hover { border-color: var(--line-strong); }
   .pcard[hidden] { display: none; }
   .pcard .ptop { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
   .pcard .pname { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 600; font-size: 14.5px; line-height: 1.2; min-width: 0; }
   .pcard .pm { width: 24px; height: 24px; border-radius: 6px; }
   .pcard .pm svg { width: 16px; height: 16px; }
   .pcard .pm.full svg { width: 100%; height: 100%; }
-  .pcard .pbadge { font-family: var(--mono); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
-  .pcard.core .pbadge { border-color: var(--accent-border); color: var(--accent); }
   .pcard .pvol { font-family: var(--pixel); font-size: 26px; line-height: 1.05; color: var(--ink); }
   .pcard .pvol small { display: block; font-family: var(--text); font-size: 12.5px; color: var(--soft); margin-top: 3px; line-height: 1.35; }
   .pcard .pfoot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-family: var(--mono); font-size: 11px; color: var(--muted); min-width: 0; }
-  .pcard .pfoot b { color: var(--accent); font-weight: 500; white-space: nowrap; flex: none; }
+  .pcard .pfoot b { color: var(--ink); font-weight: 500; white-space: nowrap; flex: none; }
   .pcard .pfoot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .cov-cite { margin: 22px auto 0; max-width: 960px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; font-family: var(--mono); font-size: 11.5px; line-height: 1.6; color: var(--muted); }
   .cov-cite b { color: var(--ink); font-weight: 500; }
@@ -150,15 +147,15 @@
     box-shadow: var(--shadow-stage); }
   .modebar { background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .modes { display: flex; gap: 6px; flex-wrap: wrap; }
-  .mbtn { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  .mbtn { display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px; border-radius: 9px; border: 1px solid transparent; background: transparent;
     color: var(--soft); font: 500 13px var(--text); cursor: pointer; transition: background .2s, color .2s, border-color .2s; }
-  .mbtn:hover { background: var(--accent-soft); color: var(--ink); }
-  .mbtn[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+  .mbtn:hover { background: var(--panel2); color: var(--ink); }
+  .mbtn[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
   .mbtn s { text-decoration: none; font-family: var(--mono); font-size: 11px; color: var(--muted); }
-  .mbtn[aria-selected="true"] s { color: var(--accent); opacity: .82; }
+  .mbtn[aria-selected="true"] s { color: var(--panel); opacity: .68; }
   .mode-tag { font-family: var(--mono); font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; }
-  .mode-tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
-  .mode-tag.ex i { background: var(--accent); }
+  .mode-tag i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .mode-tag.ex i { background: var(--muted); }
 
   .strip { background: var(--strip-bg); border-bottom: 1px solid var(--line); color: var(--ink); padding: 14px 20px; display: flex; gap: 12px; align-items: center; font-family: var(--mono); font-size: 14.5px; min-height: 52px; }
   .strip img { width: 24px; height: 24px; border-radius: 7px; flex: none; }
@@ -168,36 +165,35 @@
   @keyframes blink { 50% { opacity: 0; } }
 
   .board { position: relative; display: grid; grid-template-columns: 420px minmax(0, 1fr); }
-  .side { padding: 22px 10px 0 24px; min-width: 0; position: relative; z-index: 2; }
+  .side { padding: 22px 18px 0 24px; min-width: 0; position: relative; z-index: 2; }
   .cnt { font-family: var(--pixel); font-size: 88px; line-height: .95; letter-spacing: -.02em; transition: color .3s; font-variant-numeric: tabular-nums; }
   .cnt.on { color: var(--accent); }
   .cnt-l { font-size: 20px; margin-top: 6px; }
   .cnt-s { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 3px; min-height: 18px; }
-  .rows { margin-top: 16px; display: grid; gap: 8px; -webkit-mask-image: linear-gradient(#000 66%, transparent 100%); mask-image: linear-gradient(#000 66%, transparent 100%); height: 394px; overflow: hidden; }
-  .row { display: flex; align-items: center; gap: 12px; min-height: 70px; padding: 10px 12px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); animation: rowin .35s cubic-bezier(.3,.7,.3,1) both; }
+  .rows { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; -webkit-mask-image: linear-gradient(#000 66%, transparent 100%); mask-image: linear-gradient(#000 66%, transparent 100%); height: 394px; overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 70px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); animation: rowin .35s cubic-bezier(.3,.7,.3,1) both; }
   @keyframes rowin { from { opacity: 0; transform: translateY(10px); } }
-  .row .src-ic { width: 42px; height: 42px; border-radius: 10px; background: var(--tile); border: 1px solid var(--line); display: grid; place-items: center; font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--soft); flex: none; }
-  .row .src-ic.as { color: #60A5FA; border-color: rgba(96,165,250,.35); }
-  .row .src-ic.gp { color: var(--green); border-color: rgba(56,217,169,.35); }
-  .row .src-ic.tp { color: var(--accent); border-color: var(--accent-border); }
+  .row .pm { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+  .row .pm svg { width: 20px; height: 20px; }
+  .row .pm.full svg { width: 100%; height: 100%; }
   .row .n { flex: 1; min-width: 0; }
   .row .n b { display: block; font-weight: 500; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .n span { display: block; font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
   .row .n i { color: var(--stars); font-style: normal; }
   .row .m { flex: none; text-align: right; font-family: var(--mono); font-size: 11px; color: var(--muted); line-height: 1.55; }
-  .row mark { background: var(--accent); color: var(--onaccent); padding: 0 5px; border-radius: 4px; }
+  .row mark { background: var(--ink); color: var(--panel); padding: 1px 6px; border-radius: 4px; }
   .row .sev3 { color: var(--bad); }
 
   .canvasbox { position: relative; min-height: 540px; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--bg-deep); }
   .chipsbar { position: relative; z-index: 3; padding: 18px 18px 10px; display: flex; gap: 8px; flex-wrap: wrap; }
-  .fchip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 13px 0 10px; border-radius: 11px; background: var(--chip-bg); border: 1.5px solid var(--line);
-    color: var(--ink); font: 500 13.5px var(--text); cursor: pointer; transition: border-color .2s, background .2s; }
-  .fchip i { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--chip-box); display: grid; place-items: center; transition: background .15s, border-color .15s; }
-  .fchip i svg { width: 12px; height: 12px; stroke: var(--onaccent); stroke-width: 3; fill: none; opacity: 0; }
+  .fchip { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 10px; border-radius: 10px; background: var(--chip-bg); border: 1px solid var(--line);
+    color: var(--ink); font: 500 13px var(--text); cursor: pointer; transition: border-color .2s, background .2s, box-shadow .2s; }
+  .fchip i { width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid var(--chip-box); display: grid; place-items: center; transition: background .15s, border-color .15s; }
+  .fchip i svg { width: 11px; height: 11px; stroke: var(--panel); stroke-width: 3; fill: none; opacity: 0; }
   .fchip s { text-decoration: none; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
   .fchip:hover { border-color: var(--line-strong); }
-  .fchip[aria-pressed="true"] { border-color: var(--accent); background: var(--chip-on-bg); }
-  .fchip[aria-pressed="true"] i { background: var(--accent); border-color: var(--accent); }
+  .fchip[aria-pressed="true"] { border-color: var(--ink); background: var(--panel); box-shadow: inset 0 0 0 1px var(--ink); }
+  .fchip[aria-pressed="true"] i { background: var(--ink); border-color: var(--ink); }
   .fchip[aria-pressed="true"] i svg { opacity: 1; }
 
   .vizwrap { flex: 1; position: relative; padding: 4px 18px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
@@ -212,8 +208,11 @@
 
   .src-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .src-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
-  .src-card small { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .src-card b { display: block; font-family: var(--display); font-size: 18px; font-weight: 600; margin-top: 3px; }
+  .src-card small { display: flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .src-card small .pm { width: 16px; height: 16px; border-radius: 4px; border: 0; background: transparent; }
+  .src-card small .pm svg { width: 15px; height: 15px; }
+  .src-card small .pm.full svg { width: 16px; height: 16px; }
+  .src-card b { display: block; font-family: var(--display); font-size: 18px; font-weight: 600; margin-top: 4px; }
   .src-card b i { color: var(--stars); font-style: normal; }
   .src-card span { display: block; font-family: var(--mono); font-size: 11px; color: var(--soft); margin-top: 1px; }
 
@@ -236,7 +235,7 @@
   .section h2, .cta-final h2 { font-family: var(--display); font-weight: 500; letter-spacing: -.025em; line-height: 1.12; font-size: clamp(30px, 4.6vw, 46px); text-align: center; margin: 0 0 14px; text-wrap: balance; }
   .section .lede { text-align: center; color: var(--soft); max-width: 60ch; margin: 0 auto 48px; font-size: 17px; text-wrap: balance; }
   .hl2 { color: var(--accent); font-weight: 600; }
-  .who { display: block; text-align: center; font-family: var(--mono); font-size: 13px; color: var(--accent); margin-bottom: 14px; letter-spacing: .06em; text-transform: uppercase; }
+  .who { display: block; text-align: center; font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 12px; letter-spacing: .03em; }
   .fineprint { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 34px; max-width: 74ch; margin-inline: auto; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 1020px; margin: 34px auto 0; }
   .chip { font-family: var(--mono); font-size: 12.5px; padding: 5px 11px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--soft); white-space: nowrap; }
@@ -246,40 +245,40 @@
   .tree { position: relative; max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 310px minmax(0, 1fr); gap: 0 72px; align-items: center; }
   .tree svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
   .wires path { fill: none; stroke: var(--wire-idle); stroke-width: 1.5; transition: stroke .4s; }
-  .wires path.lit { stroke: var(--accent); stroke-width: 2; }
+  .wires path.lit { stroke: var(--line-strong); stroke-width: 1.75; }
   .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; position: relative; z-index: 1; min-width: 0; }
-  .leaf { display: flex; align-items: center; gap: 14px; padding: 13px 16px 13px 13px; border-radius: 18px; background: var(--panel); border: 1.5px solid var(--line); min-height: 78px; transition: border-color .4s; }
-  .leaf.ok { border-color: var(--accent-mid); }
-  .leaf .ic { width: 46px; height: 46px; border-radius: 13px; background: var(--tile); border: 1px solid var(--line); display: grid; place-items: center; font-size: 20px; flex: none; }
+  .leaf { display: flex; align-items: center; gap: 14px; padding: 13px 16px 13px 13px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); min-height: 78px; transition: border-color .3s; }
+  .leaf.ok { border-color: var(--line-strong); }
+  .leaf .ic { width: 44px; height: 44px; border-radius: 11px; background: var(--panel2); border: 1px solid var(--line); display: grid; place-items: center; font-size: 19px; flex: none; color: var(--ink); }
   .leaf .bd { flex: 1; min-width: 0; }
-  .leaf .top { display: flex; justify-content: space-between; gap: 10px; font-family: var(--mono); font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .leaf .top { display: flex; justify-content: space-between; gap: 10px; font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
   .leaf .top span:last-child { letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; }
-  .leaf .val { font-size: 16.5px; font-weight: 500; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
+  .leaf .val { font-size: 16px; font-weight: 500; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
   .leaf .val small { font-weight: 400; font-size: 12.5px; color: var(--soft); margin-left: 4px; }
   .leaf .wait { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
   .leaf .wait::before { content: ""; height: 10px; flex: 1; max-width: 150px; border-radius: 5px; background: linear-gradient(90deg, var(--bar-track), var(--line-strong), var(--bar-track)) 0 0 / 200% 100%; animation: shim 1.1s linear infinite; }
   @keyframes shim { to { background-position: -200% 0; } }
-  .leaf .tick { width: 22px; height: 22px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; flex: none; transform: scale(0); transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
-  .leaf .tick svg { width: 13px; height: 13px; stroke: var(--onaccent); stroke-width: 3; fill: none; }
+  .leaf .tick { width: 20px; height: 20px; border-radius: 6px; background: var(--ink); display: grid; place-items: center; flex: none; transform: scale(0); transition: transform .35s cubic-bezier(.3,1.6,.5,1); }
+  .leaf .tick svg { width: 12px; height: 12px; stroke: var(--panel); stroke-width: 3; fill: none; }
   .leaf.ok .val { display: block; animation: rowin .3s both; }
   .leaf.ok .wait { display: none; }
   .leaf.ok .tick { transform: none; }
-  .hub { position: relative; z-index: 1; border-radius: 22px; overflow: hidden; background: var(--panel); border: 1.5px solid var(--accent-border); box-shadow: 0 24px 60px rgba(0,0,0,.32); }
+  .hub { position: relative; z-index: 1; border-radius: 18px; overflow: hidden; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 1px 0 rgba(23,21,19,.06), 0 24px 56px -34px rgba(23,21,19,.28); }
   .hub-top { padding: 18px 18px 14px; background: var(--panel2); border-bottom: 1px solid var(--line); }
-  .hub-top .tag { display: inline-block; font-family: var(--mono); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-mid); border-radius: 999px; padding: 3px 9px; margin-bottom: 10px; }
+  .hub-top .tag { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .04em; color: var(--muted); margin-bottom: 10px; }
   .hub-bars { display: grid; gap: 7px; margin-top: 8px; }
   .hub-b { display: grid; grid-template-columns: 82px 1fr 48px; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; color: var(--soft); white-space: nowrap; }
-  .hub-b span:nth-child(2) { height: 8px; border-radius: 4px; background: var(--bar-track); overflow: hidden; }
-  .hub-b span:nth-child(2) i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+  .hub-b span:nth-child(2) { height: 7px; border-radius: 4px; background: var(--bar-track); overflow: hidden; }
+  .hub-b span:nth-child(2) i { display: block; height: 100%; border-radius: 4px; background: var(--ink); }
   .hub-b span:nth-child(2) i.bad { background: var(--bad); }
   .hub-b span:last-child { text-align: right; color: var(--ink); }
   .hub .hb { padding: 14px 18px 16px; }
   .hub b { font-family: var(--display); font-weight: 500; font-size: 20px; letter-spacing: -.01em; display: block; }
   .hub .meta { font-size: 12.5px; color: var(--soft); margin-top: 2px; }
-  .hub .bar { height: 5px; border-radius: 3px; background: var(--bar-track); margin-top: 14px; overflow: hidden; }
-  .hub .bar span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .4s; }
-  .hub .prog { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em; color: var(--muted); margin-top: 8px; }
-  .hub .prog.done { color: var(--accent); }
+  .hub .bar { height: 4px; border-radius: 3px; background: var(--bar-track); margin-top: 14px; overflow: hidden; }
+  .hub .bar span { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 3px; transition: width .4s; }
+  .hub .prog { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; letter-spacing: .06em; color: var(--muted); margin-top: 8px; }
+  .hub .prog.done { color: var(--ink); font-weight: 500; }
   @media (max-width: 980px) { .tree { grid-template-columns: 1fr; gap: 14px; max-width: 540px; } .tree svg.wires { display: none; } .hub { order: -1; } }
 
   /* ---------- the theme report: master-detail editorial dossier ---------- */
@@ -295,75 +294,74 @@
   .dos-grid { display: grid; grid-template-columns: 356px minmax(0, 1fr); min-height: 540px; }
   .dos-rail { background: var(--bg-deep); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
   .dos-rail-h { padding: 14px 18px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; }
-  .dos-rail-h span:first-child { font-family: var(--mono); font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
+  .dos-rail-h span:first-child { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); font-weight: 500; }
   .dos-rail-h span:last-child { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
   .dos-list { padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
-  .ditem { position: relative; width: 100%; text-align: left; cursor: pointer; background: transparent; border: 1px solid transparent; border-radius: 14px;
-    padding: 13px 14px 13px 16px; color: inherit; font-family: inherit; transition: background .18s, border-color .18s, box-shadow .18s; }
+  .ditem { position: relative; width: 100%; text-align: left; cursor: pointer; background: transparent; border: 1px solid transparent; border-radius: 12px;
+    padding: 13px 14px; color: inherit; font-family: inherit; transition: background .18s, border-color .18s, box-shadow .18s; }
   .ditem:hover { background: var(--panel); border-color: var(--line); }
-  .ditem.open { background: var(--panel); border-color: var(--line-strong); box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 10px 22px -18px rgba(23,21,19,.35); }
-  .ditem.open::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3.5px; border-radius: 0 4px 4px 0; background: var(--accent); }
+  .ditem.open { background: var(--panel); border-color: var(--ink); box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 10px 22px -18px rgba(23,21,19,.24); }
   .ditem-top { display: flex; align-items: flex-start; gap: 10px; }
   .ditem-num { font-family: var(--mono); font-size: 11px; color: var(--muted); padding-top: 2px; flex: none; }
-  .ditem.open .ditem-num { color: var(--accent); font-weight: 600; }
+  .ditem.open .ditem-num { color: var(--ink); font-weight: 600; }
   .ditem-nm { font-weight: 500; font-size: 14.5px; line-height: 1.3; color: var(--ink); flex: 1; min-width: 0; }
   .ditem-share { font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--ink); flex: none; font-variant-numeric: tabular-nums; }
-  .ditem-bar { height: 5px; border-radius: 99px; background: var(--bar-track); margin: 10px 0 9px 22px; overflow: hidden; }
-  .ditem-bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); opacity: .55; transition: opacity .2s; }
-  .ditem.open .ditem-bar i { opacity: 1; }
-  .ditem-bar i.sev-hi { background: var(--bad); }
-  .ditem-bar i.sev-md { background: var(--amber); }
-  .ditem-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-left: 22px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
-  .dpill { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 500; background: var(--panel2); color: var(--soft); }
-  .dpill.sev-hi { background: rgba(180,35,24,.10); color: var(--bad); }
-  .dpill.sev-md { background: rgba(180,83,9,.11); color: var(--amber); }
-  .dpill.feat { background: var(--accent-soft); color: var(--accent); }
+  .ditem-bar { height: 4px; border-radius: 99px; background: var(--bar-track); margin: 10px 0 8px 22px; overflow: hidden; }
+  .ditem-bar i { display: block; height: 100%; border-radius: 99px; background: var(--ink); opacity: .38; transition: opacity .2s; }
+  .ditem.open .ditem-bar i { opacity: .9; }
+  .ditem-bar i.sev-hi { background: var(--bad); opacity: .65; }
+  .ditem.open .ditem-bar i.sev-hi { opacity: 1; }
+  .ditem-meta { display: flex; flex-wrap: wrap; gap: 4px 0; align-items: center; margin-left: 22px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ditem-meta span + span::before { content: " · "; color: var(--muted); opacity: .6; white-space: pre; }
+  .dmeta-hi { color: var(--bad); font-weight: 500; }
+  .dmeta-md { color: var(--soft); }
+  .dmeta-feat { color: var(--ink); font-weight: 500; }
 
   .dos-main { padding: 26px 30px 28px; min-width: 0; display: flex; flex-direction: column; }
   .dos-eyebrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-  .dos-rank { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 500; }
-  .dos-badge { font-family: var(--mono); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 999px; padding: 4px 11px; white-space: nowrap; }
+  .dos-rank { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+  .dos-badge { font-family: var(--mono); font-size: 11px; letter-spacing: .04em; color: var(--soft); white-space: nowrap; }
   .dos-head h3 { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(22px, 2.5vw, 28px); letter-spacing: -.025em; line-height: 1.18; color: var(--ink); }
   .dos-desc { margin: 8px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--soft); max-width: 66ch; }
 
-  .dos-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px 0; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-deep); overflow: hidden; }
+  .dos-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-deep); overflow: hidden; }
   .dos-kpi { padding: 12px 14px; border-left: 1px solid var(--line); }
   .dos-kpi:first-child { border-left: 0; }
   .dos-kpi small { display: block; font-family: var(--mono); font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); }
   .dos-kpi b { display: block; margin-top: 4px; font-family: var(--display); font-weight: 600; font-size: 20px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
   .dos-kpi b s { text-decoration: none; font-family: var(--mono); font-weight: 400; font-size: 11.5px; color: var(--muted); margin-left: 5px; }
   .dos-kpi b.sev-hi { color: var(--bad); }
-  .dos-kpi b.sev-md { color: var(--amber); }
-  .dos-kpi b.feat { color: var(--accent); }
+  .dos-kpi b.sev-md { color: var(--ink); }
+  .dos-kpi b.feat { color: var(--ink); }
 
-  .dos-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); margin-bottom: 20px; align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .dos-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 11px; background: var(--panel2); border: 1px solid var(--line); margin-bottom: 20px; align-self: flex-start; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .dos-tabs::-webkit-scrollbar { display: none; }
-  .dos-tabs button { background: transparent; border: 0; color: var(--soft); font: 500 13.5px var(--text); padding: 7px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap; transition: background .18s, color .18s, box-shadow .18s; }
+  .dos-tabs button { background: transparent; border: 0; color: var(--soft); font: 500 13.5px var(--text); padding: 7px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; transition: background .18s, color .18s, box-shadow .18s; }
   .dos-tabs button:hover { color: var(--ink); }
   .dos-tabs button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(23,21,19,.08), 0 0 0 1px var(--line); }
 
   .pane[hidden] { display: none; }
   .pane { animation: rowin .28s both; }
   .qstack { display: flex; flex-direction: column; gap: 12px; }
-  .qcard { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 14px 21px; overflow: hidden;
-    box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 8px 20px -18px rgba(23,21,19,.3); }
+  .qcard { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px 14px; overflow: hidden;
+    box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 8px 20px -18px rgba(23,21,19,.24); }
   :root:not([data-palette="vermilion"]) .qcard { background: var(--panel2); }
-  .qcard::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3.5px; background: var(--qc, var(--accent)); }
-  .qcard-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .qcard-top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
   .qcard-top .pm { width: 22px; height: 22px; border-radius: 6px; }
   .qcard-top .pm svg { width: 14px; height: 14px; }
   .qcard-top .pm.full svg { width: 100%; height: 100%; }
   .qcard-src { font-weight: 600; font-size: 13.5px; color: var(--ink); }
-  .qcard-ver { font-family: var(--mono); font-size: 11px; color: var(--muted); padding: 2px 7px; border-radius: 6px; background: var(--bg-deep); }
-  .qcard-right { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+  .qcard-ver { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .qcard-right { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; }
   .qcard-stars { color: var(--stars); font-size: 12.5px; letter-spacing: 1px; }
   .qcard-stars em { color: var(--dot-off); font-style: normal; opacity: .5; }
+  .qcard-sev { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .qcard-sev.sev-hi { color: var(--bad); font-weight: 500; }
   .qcard-body { margin: 11px 0 0; font-family: var(--serif); font-size: 17px; line-height: 1.48; color: var(--ink); }
   .qcard-gloss { margin: 7px 0 0; font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: var(--muted); }
-  .qcard-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line-strong); font-family: var(--mono); font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
-  .qcard-redacted { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 5px; background: var(--bg-deep); color: var(--soft); font-size: 10.5px; margin-left: 6px; }
-  .qcard-foot a { color: var(--accent); text-decoration: none; font-weight: 500; }
-  .qcard-foot a:hover { text-decoration: underline; }
+  .qcard-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+  .qcard-foot a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; font-weight: 500; }
+  .qcard-foot a:hover { color: var(--accent); }
 
   .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -412,8 +410,8 @@
     .g2, .g3 { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 520px) {
-    .dos-tabs { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .dos-tabs button { padding: 7px 4px; font-size: 12px; text-align: center; }
+    .dos-tabs { width: 100%; display: flex; justify-content: space-between; gap: 2px; }
+    .dos-tabs button { flex: 0 1 auto; padding: 7px 8px; font-size: 11.5px; text-align: center; }
   }
 
   /* ---------- prices ---------- */
@@ -425,16 +423,16 @@
   .pr-row .w s { text-decoration: none; font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .pr-row .p { font-family: var(--display); font-weight: 600; font-size: 19px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .pr-row .p small { font-family: var(--text); font-weight: 400; font-size: 13px; color: var(--muted); margin-left: 4px; }
-  .pr-row.sum { border-top: 1px solid var(--accent-border); }
+  .pr-row.sum { border-top: 1.5px solid var(--ink); }
   .pr-row.sum .p { color: var(--accent); font-family: var(--pixel); font-weight: 400; font-size: 26px; }
 
   /* ---------- final CTA, related, footer, sign-in ---------- */
   .cta-final { text-align: center; padding: 120px 24px 50px; }
   .prompt-tabs { display: inline-flex; gap: 6px; margin: 0 auto 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px; }
   .prompt-tabs button { border: 0; background: transparent; color: var(--soft); font: 500 13px var(--text); padding: 6px 14px; border-radius: 999px; cursor: pointer; }
-  .prompt-tabs button[aria-selected="true"] { background: var(--accent); color: var(--onaccent); }
+  .prompt-tabs button[aria-selected="true"] { background: var(--ink); color: var(--panel); }
   .cmd { max-width: 800px; margin: 0 auto 20px; display: flex; align-items: center; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; text-align: left; }
-  .cmd .ps { color: var(--accent); font-family: var(--mono); font-size: 16px; flex: none; }
+  .cmd .ps { color: var(--muted); font-family: var(--mono); font-size: 16px; flex: none; }
   .cmd .cline { color: var(--ink); font-family: var(--mono); font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
   .cmd.wrap { align-items: flex-start; }
   .cmd.wrap .cline { white-space: normal; overflow: visible; line-height: 1.5; }
@@ -444,7 +442,7 @@
   @media (max-width: 640px) { .cmd { padding: 14px 16px; } .cmd .cline { white-space: normal; overflow-wrap: anywhere; font-size: 13px; } }
   .rel { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
   .rel a { display: block; padding: 18px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; color: inherit; transition: border-color .24s; }
-  .rel a:hover { border-color: var(--accent-border); }
+  .rel a:hover { border-color: var(--line-strong); }
   .rel b { display: block; font-size: 15px; font-weight: 500; margin-bottom: 4px; }
   .rel span { font-size: 13px; color: var(--muted); }
   .bigfoot { border-top: 1px solid var(--line); margin-top: 100px; padding: 46px 24px 40px; background: var(--bg-deep); text-align: left; }
@@ -510,19 +508,16 @@
   :root[data-palette="vermilion"] body {
     background-color: var(--bg);
     background-image:
-      radial-gradient(rgba(23,21,19,.075) 1px, transparent 1.3px),
-      linear-gradient(180deg, rgba(255,253,248,.0) 0%, rgba(237,230,216,.55) 100%);
+      radial-gradient(rgba(23,21,19,.045) 1px, transparent 1.3px),
+      linear-gradient(180deg, rgba(255,253,248,.0) 0%, rgba(237,230,216,.48) 100%);
     background-size: 24px 24px, 100% 100%;
     background-attachment: scroll;
   }
-  :root[data-palette="vermilion"] .hero::before { background: radial-gradient(ellipse 46% 56% at 50% 40%, rgba(255,253,248,.95) 0%, rgba(255,253,248,.55) 45%, transparent 75%); }
+  :root[data-palette="vermilion"] .hero::before { background: radial-gradient(ellipse 46% 56% at 50% 40%, rgba(255,253,248,.92) 0%, rgba(255,253,248,.48) 45%, transparent 75%); }
   :root[data-palette="vermilion"] .hl2 { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -.01em; }
   :root[data-palette="vermilion"] .section h2, :root[data-palette="vermilion"] .cta-final h2 { font-weight: 500; letter-spacing: -.035em; }
-  :root[data-palette="vermilion"] .who { display: flex; align-items: center; justify-content: center; gap: 12px; }
-  :root[data-palette="vermilion"] .who::before, :root[data-palette="vermilion"] .who::after { content: ""; width: 34px; height: 1px; background: var(--accent-mid); }
-  :root[data-palette="vermilion"] .stage, :root[data-palette="vermilion"] .tbl, :root[data-palette="vermilion"] .prices { box-shadow: 0 1px 0 rgba(23,21,19,.06), 0 30px 70px -40px rgba(23,21,19,.28); }
-  :root[data-palette="vermilion"] .pcard, :root[data-palette="vermilion"] .scale-tile, :root[data-palette="vermilion"] .leaf { box-shadow: 0 1px 0 rgba(23,21,19,.05), 0 10px 26px -18px rgba(23,21,19,.25); }
-  :root[data-palette="vermilion"] .hub { box-shadow: 0 30px 70px -36px rgba(220,67,24,.35); }
+  :root[data-palette="vermilion"] .stage, :root[data-palette="vermilion"] .tbl, :root[data-palette="vermilion"] .prices { box-shadow: 0 1px 0 rgba(23,21,19,.06), 0 30px 70px -40px rgba(23,21,19,.24); }
+  :root[data-palette="vermilion"] .pcard, :root[data-palette="vermilion"] .leaf { box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 8px 22px -18px rgba(23,21,19,.20); }
   :root[data-palette="vermilion"] .vizsvg .pin { stroke: var(--panel); }
   :root[data-palette="vermilion"] .bigfoot { background: #EFE7D8; }
 
@@ -535,15 +530,11 @@
   .pm.full { border-color: transparent; background: transparent; }
   .pm.full svg { width: 100%; height: 100%; }
 
-  /* ---------- the clipping card ---------- */
-  .clip { --rot: 0deg; position: relative; flex: none; width: 318px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px 6px 14px 14px;
-    padding: 16px 16px 14px; transform: rotate(var(--rot)); color: var(--ink); text-align: left;
-    box-shadow: 0 1px 0 rgba(23,21,19,.05), 0 18px 34px -22px rgba(23,21,19,.38); transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s, opacity .3s, filter .3s; }
-  .clip::before { content: ""; position: absolute; top: -9px; left: 50%; width: 74px; height: 20px; transform: translateX(-50%) rotate(-2deg);
-    background: rgba(220,67,24,.16); border-left: 1px dashed rgba(220,67,24,.25); border-right: 1px dashed rgba(220,67,24,.25); }
-  :root:not([data-palette="vermilion"]) .clip::before { background: var(--accent-soft); }
-  .clip::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--pc); border-radius: 6px 6px 0 0; opacity: .9; }
-  .clip:hover { transform: rotate(0deg) translateY(-6px); box-shadow: 0 1px 0 rgba(23,21,19,.05), 0 30px 50px -26px rgba(23,21,19,.45); z-index: 3; }
+  /* ---------- the review card ---------- */
+  .clip { position: relative; flex: none; width: 320px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 16px 14px; color: var(--ink); text-align: left;
+    box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 12px 26px -20px rgba(23,21,19,.24); transition: transform .25s ease, border-color .25s, box-shadow .25s, opacity .3s, filter .3s; }
+  .clip:hover { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: 0 1px 0 rgba(23,21,19,.05), 0 20px 36px -24px rgba(23,21,19,.32); z-index: 3; }
   .clip header { display: flex; align-items: center; gap: 10px; }
   .clip .pn { flex: 1; min-width: 0; line-height: 1.2; }
   .clip .pn b { display: block; font: 600 13px var(--text); }
@@ -556,21 +547,21 @@
   .rt .sq svg { width: 9px; height: 9px; fill: #fff; }
   .rt .bb { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--pc); }
   .rt .bb.on { background: var(--pc); }
-  .rt .up { font: 500 12px var(--mono); color: var(--pc); display: inline-flex; align-items: center; gap: 4px; }
+  .rt .up { font: 500 12px var(--mono); color: var(--soft); display: inline-flex; align-items: center; gap: 4px; }
   .clip h4 { margin: 12px 0 0; font: 600 14.5px/1.3 var(--text); letter-spacing: -.005em; }
   .clip .q { margin: 8px 0 0; font-family: var(--serif); font-size: 16.5px; line-height: 1.42; letter-spacing: -.003em; color: var(--ink); }
   .clip h4 + .q { margin-top: 4px; }
   .clip .gl { margin: 6px 0 0; font: 400 12px/1.4 var(--mono); color: var(--muted); }
-  .clip footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line-strong);
+  .clip footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line);
     font: 400 11px var(--mono); color: var(--muted); }
-  .clip footer a { color: var(--accent); text-decoration: none; white-space: nowrap; }
-  .clip footer a:hover { text-decoration: underline; }
-  .clip .lg { display: inline-block; padding: 0 5px; border-radius: 4px; background: var(--ink); color: var(--panel); font-weight: 500; text-transform: uppercase; margin-left: 2px; }
-  .stamp { display: inline-flex; align-items: center; gap: 6px; margin-top: 11px; padding: 4px 9px 3px; border: 1.5px solid var(--sc); color: var(--sc); border-radius: 5px;
-    font: 600 10.5px/1.2 var(--mono); letter-spacing: .07em; text-transform: uppercase; transform: rotate(-2.2deg); transform-origin: left center; mix-blend-mode: multiply; opacity: .92; white-space: nowrap; max-width: 100%; }
-  :root:not([data-palette="vermilion"]) .stamp { mix-blend-mode: normal; }
-  .stamp b { font-weight: 600; opacity: .7; }
-  .stamp s { text-decoration: none; padding-left: 6px; border-left: 1px solid currentColor; }
+  .clip footer a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+  .clip footer a:hover { color: var(--accent); }
+  .clip .lg { display: inline-block; padding: 0 4px; border-radius: 3px; background: var(--panel2); color: var(--soft); font-weight: 500; text-transform: uppercase; margin-left: 4px; }
+  .stamp { display: inline-flex; align-items: center; gap: 6px; margin-top: 11px;
+    font: 500 11px/1.3 var(--mono); color: var(--soft); white-space: nowrap; max-width: 100%; }
+  .stamp i { width: 6px; height: 6px; border-radius: 50%; background: var(--sc, var(--muted)); flex: none; }
+  .stamp b { font-weight: 500; color: var(--muted); }
+  .stamp s { text-decoration: none; color: var(--muted); }
 
   /* ---------- the wall ---------- */
   .wall-sec { padding-top: 120px; overflow: hidden; }
@@ -589,12 +580,12 @@
   .wall-pills button:hover { border-color: var(--line-strong); color: var(--ink); }
   .wall-pills button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--panel); box-shadow: inset 0 0 0 1px var(--ink); }
   .wall-pills button.all { padding-left: 13px; }
-  .marquee { position: relative; margin: 0 -24px; padding: 18px 0 22px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); }
-  .marquee .track { display: flex; gap: 22px; width: max-content; align-items: flex-start; padding: 0 11px; animation: slide var(--dur, 90s) linear infinite; }
-  .marquee.rev .track { animation-direction: reverse; }
-  .marquee .track .dup { display: contents; }
+  .marquee { position: relative; margin: 0 -24px; padding: 12px 0 14px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%); }
+  .marquee .track { display: flex; gap: 18px; width: max-content; align-items: flex-start; padding-right: 18px; animation: slide var(--dur, 90s) linear infinite; will-change: transform; }
+  .marquee.rev .track { animation-name: slide-rev; }
   .marquee:hover .track, .marquee.paused .track { animation-play-state: paused; }
-  @keyframes slide { to { transform: translateX(-50%); } }
+  @keyframes slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  @keyframes slide-rev { from { transform: translateX(-50%); } to { transform: translateX(0); } }
   .wall.filtering .clip { opacity: .16; filter: grayscale(1); }
   .wall.filtering .clip.match { opacity: 1; filter: none; }
   .wall-note { text-align: center; font: 400 12px/1.6 var(--mono); color: var(--muted); max-width: 86ch; margin: 18px auto 0; text-wrap: balance; }
@@ -607,24 +598,24 @@
   .rcpt-h p { margin: 8px auto 0; color: var(--soft); max-width: 58ch; font-size: 15.5px; }
   .rcpts { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .rcpt { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px 16px; min-width: 0;
-    box-shadow: 0 1px 0 rgba(23,21,19,.05), 0 14px 30px -24px rgba(23,21,19,.3); }
-  .rcpt::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 0; border-bottom: 2px dotted var(--line-strong); }
+    box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 10px 24px -20px rgba(23,21,19,.22); }
   .rcpt .rh { display: flex; align-items: center; gap: 10px; }
   .rcpt .rh .pn b { display: block; font: 600 14px var(--text); }
   .rcpt .rh .pn i { display: block; font-style: normal; font-size: 12px; color: var(--muted); }
   .rcpt .big { font: 400 clamp(34px, 4vw, 50px)/1 var(--pixel); letter-spacing: -.03em; margin-top: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
   .rcpt .big small { font: 400 13px var(--text); color: var(--soft); letter-spacing: 0; margin-left: 6px; }
-  .rcpt .meter { height: 8px; border-radius: 4px; background: var(--bar-track); margin-top: 12px; overflow: hidden; display: flex; }
-  .rcpt .meter i { display: block; height: 100%; background: var(--pc); }
-  .rcpt .meter i.neg { background: var(--bad); opacity: .75; }
+  .rcpt .meter { height: 7px; border-radius: 4px; background: var(--bar-track); margin-top: 12px; overflow: hidden; display: flex; }
+  .rcpt .meter i { display: block; height: 100%; background: var(--ink); }
+  .rcpt .meter i.neg { background: var(--bad); opacity: .82; }
   .rcpt .split { display: grid; gap: 8px; margin-top: 12px; }
   .rcpt .split div { display: grid; grid-template-columns: 92px 1fr 70px; gap: 10px; align-items: center; font: 400 12px var(--mono); color: var(--soft); }
-  .rcpt .split div span:nth-child(2) { height: 8px; border-radius: 4px; background: var(--bar-track); overflow: hidden; }
-  .rcpt .split div span:nth-child(2) i { display: block; height: 100%; border-radius: 4px; }
+  .rcpt .split div span:nth-child(2) { height: 7px; border-radius: 4px; background: var(--bar-track); overflow: hidden; }
+  .rcpt .split div span:nth-child(2) i { display: block; height: 100%; border-radius: 4px; background: var(--ink); }
+  .rcpt .split div span:nth-child(2) i.neg { background: var(--bad); }
   .rcpt .split div span:last-child { text-align: right; color: var(--ink); }
   .rcpt .cap { font-size: 13px; color: var(--soft); margin-top: 10px; line-height: 1.45; }
   .rcpt .rf { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font: 400 11px var(--mono); color: var(--muted); }
-  .rcpt .rf b { color: var(--accent); font-weight: 500; white-space: nowrap; }
+  .rcpt .rf b { color: var(--ink); font-weight: 500; white-space: nowrap; }
   .rcpt .rf span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
   @media (max-width: 1000px) { .rcpts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wall-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wall-stats div:nth-child(4) { border-left: 0; } .wall-stats div:nth-child(n+4) { border-top: 1px solid var(--line); } }
@@ -643,7 +634,7 @@
   @media (prefers-reduced-motion: reduce) {
     .marquee { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
     .marquee .track { animation: none; }
-    .marquee .track .dup { display: none; }
+    .marquee .track .dup-card { display: none; }
   }
 </style>
 <script src="/captcha.js" defer></script>
@@ -677,7 +668,7 @@
         <button type="button" class="mbtn" role="tab" data-demo="release" aria-selected="false">Release check <s>by version</s></button>
         <button type="button" class="mbtn" role="tab" data-demo="proof" aria-selected="false">Proof run <s>Notion · $0.0019</s></button>
       </div>
-      <span class="mode-tag ex" id="modeTag"><i></i><span id="modeTagTxt">Illustrative 3-app example · swap full run ledger before launch</span></span>
+      <span class="mode-tag ex" id="modeTag"><i></i><span id="modeTagTxt">Illustrative 3-app example</span></span>
     </div>
     <div class="strip"><img src="media/people-search/claude-code.png" alt=""><span class="pr">›</span><span class="typed" id="typed"></span><span class="cur"></span></div>
     <div class="board">
@@ -709,7 +700,7 @@
 </div>
 
 <section class="section wall-sec" id="wall">
-  <span class="who">pulled live through treg · 2 Dec 2026</span>
+  <span class="who">Pulled live through treg · 2 Dec 2026</span>
   <h2>Real reviews from all over the internet.<br><span class="hl2">Every one stamped by Jev.</span></h2>
   <p class="lede">App stores, Trustpilot, Amazon, Yelp, Tripadvisor, Google Maps, Reddit threads and YouTube comments — one key, one agent, no scrapers to babysit. Names and handles never leave the pipeline.</p>
   <div class="wall-stats" aria-label="Live test totals">
@@ -724,58 +715,57 @@
   <p class="wall-note"><b>Every card is a real public review or comment</b> pulled through treg between Apr and Dec 2026. Reviewer names, handles and avatars are dropped at ingest; excerpts are shortened and link to the original where the source provides one. Stamps are live <b>Jev 1.14</b> decisions (topic · severity · leaving / asks) — 33 calls, USD 0.0011. Grey glosses are our translation, not Jev output.</p>
 
   <div class="rcpt-h">
-    <span class="who">the receipts</span>
     <h3>How deep the well goes, <em>fetched live.</em></h3>
     <p>Totals reported by each source on the day we called it — so a single agent run can read the whole history, not a sample.</p>
   </div>
   <div class="rcpts">
-    <div class="rcpt" style="--pc:#1B2838">
+    <div class="rcpt">
       <div class="rh"><span class="pm" data-logo="steam"></span><span class="pn"><b>Steam</b><i>ELDEN RING</i></span></div>
       <div class="big">1,172,708<small>user reviews</small></div>
-      <div class="meter" aria-label="93.1 percent positive"><i style="width:93.1%;background:var(--green)"></i><i class="neg" style="width:6.9%"></i></div>
+      <div class="meter" aria-label="93.1 percent positive"><i style="width:93.1%"></i><i class="neg" style="width:6.9%"></i></div>
       <div class="cap">1,091,969 recommend · 80,739 don't · “Very Positive”, Metacritic 94</div>
       <div class="rf"><span>Steam · live review totals</span><b>$0.00015</b></div>
     </div>
-    <div class="rcpt" style="--pc:#0D84FF">
+    <div class="rcpt">
       <div class="rh"><span class="pm" data-logo="app_store"></span><span class="pn"><b>App Store · US</b><i>Duolingo</i></span></div>
       <div class="big">16,292<small>pages × 25 reviews</small></div>
       <div class="meter"><i style="width:100%"></i></div>
       <div class="cap">≈407,000 written reviews newest-first on one storefront — 204 already on v7.150.0</div>
       <div class="rf"><span>App Store · newest-first pages</span><b>$0.00015 / page</b></div>
     </div>
-    <div class="rcpt" style="--pc:#DC4318">
+    <div class="rcpt">
       <div class="rh"><span class="pm" data-logo="notion"></span><span class="pn"><b>Same product, three sources</b><i>Notion · proof run</i></span></div>
       <div class="split">
-        <div><span>App Store</span><span><i style="width:95.4%;background:#0D84FF"></i></span><span>4.77★</span></div>
-        <div><span>Google Play</span><span><i style="width:50%;background:#01875F"></i></span><span>10/20 5★</span></div>
-        <div><span>Trustpilot</span><span><i style="width:42%;background:var(--bad)"></i></span><span>2.1★</span></div>
+        <div><span>App Store</span><span><i style="width:95.4%"></i></span><span>4.77★</span></div>
+        <div><span>Google Play</span><span><i style="width:50%"></i></span><span>10/20 5★</span></div>
+        <div><span>Trustpilot</span><span><i class="neg" style="width:42%"></i></span><span>2.1★</span></div>
       </div>
       <div class="cap">90,837 App Store ratings vs 449 Trustpilot reviews. Written reviews skew negative — say so.</div>
       <div class="rf"><span>3 sources + 2 Jev calls</span><b>$0.0019</b></div>
     </div>
-    <div class="rcpt" style="--pc:#00B67A">
+    <div class="rcpt">
       <div class="rh"><span class="pm" data-logo="trustpilot"></span><span class="pn"><b>Trustpilot</b><i>Duolingo</i></span></div>
       <div class="big">8,318<small>reviews · TrustScore 1.5</small></div>
       <div class="meter" aria-label="TrustScore 1.5 of 5"><i class="neg" style="width:30%"></i></div>
       <div class="cap">Full text, date and a permalink on every row — 40 newest pulled in two pages</div>
       <div class="rf"><span>Trustpilot · full text + permalinks</span><b>$0.00135 / page</b></div>
     </div>
-    <div class="rcpt" style="--pc:#2F6BFF">
+    <div class="rcpt">
       <div class="rh"><span class="pm" data-logo="apple_maps"></span><span class="pn"><b>Apple Maps</b><i>Dishoom Covent Garden</i></span></div>
       <div class="big">89%<small>from 295 ratings</small></div>
       <div class="split">
-        <div><span>Food &amp; drink</span><span><i style="width:94%;background:#2F6BFF"></i></span><span>94%</span></div>
-        <div><span>Atmosphere</span><span><i style="width:94%;background:#2F6BFF"></i></span><span>94%</span></div>
-        <div><span>Service</span><span><i style="width:93%;background:#2F6BFF"></i></span><span>93%</span></div>
+        <div><span>Food &amp; drink</span><span><i style="width:94%"></i></span><span>94%</span></div>
+        <div><span>Atmosphere</span><span><i style="width:94%"></i></span><span>94%</span></div>
+        <div><span>Service</span><span><i style="width:93%"></i></span><span>93%</span></div>
       </div>
       <div class="rf"><span>Apple Maps · place ratings &amp; topics</span><b>$0.00015</b></div>
     </div>
-    <div class="rcpt" style="--pc:#0D84FF">
+    <div class="rcpt">
       <div class="rh"><span class="pm" data-logo="app_store"></span><span class="pn"><b>App Store · to-do category</b><i>3-app compare</i></span></div>
       <div class="split">
-        <div><span>TickTick</span><span><i style="width:97.2%;background:#0D84FF"></i></span><span>4.86★</span></div>
-        <div><span>Todoist</span><span><i style="width:96%;background:#0D84FF"></i></span><span>4.80★</span></div>
-        <div><span>Any.do</span><span><i style="width:92.4%;background:#0D84FF"></i></span><span>4.62★</span></div>
+        <div><span>TickTick</span><span><i style="width:97.2%"></i></span><span>4.86★</span></div>
+        <div><span>Todoist</span><span><i style="width:96%"></i></span><span>4.80★</span></div>
+        <div><span>Any.do</span><span><i style="width:92.4%"></i></span><span>4.62★</span></div>
       </div>
       <div class="cap">229,178 ratings between them — the gaps live in the written reviews, not the stars</div>
       <div class="rf"><span>App Store · category lookup</span><b>$0.00015</b></div>
@@ -785,7 +775,6 @@
 
 <section class="section" id="coverage">
   <div class="cov-wrap">
-    <span class="who">the catalog</span>
     <h2>Every surface customers talk on.<br><span class="hl2">One key, 16 live platforms.</span></h2>
     <p class="lede">Start with the fast three-source app stack (App Store, Google Play, Trustpilot) or widen to commerce, local places, travel, games and social discussions — every platform below is live on treg today.</p>
     <div class="cov-big">
@@ -800,29 +789,28 @@
       <button type="button" class="cov-tab" role="tab" data-cat="social" aria-selected="false">Games, Media &amp; Social</button>
     </div>
     <div class="cov-grid" id="covGrid">
-      <div class="pcard core" data-cat="apps"><div class="ptop"><span class="pname"><span class="pm" data-logo="app_store"></span>Apple App Store</span><span class="pbadge">Core · tested</span></div><div class="pvol">1.8M+ apps<small>Storefront reviews with app version, date &amp; rating (81k+ measured calls)</small></div><div class="pfoot"><span>25 / page · version + rating</span><b>$0.00015</b></div></div>
-      <div class="pcard core" data-cat="apps"><div class="ptop"><span class="pname"><span class="pm" data-logo="google_play"></span>Google Play</span><span class="pbadge">Core · tested</span></div><div class="pvol">2M+ apps<small>Up to 199 reviews/call with version &amp; likes (35k+ measured calls)</small></div><div class="pfoot"><span>Up to 199 / call · version + likes</span><b>$0.00015</b></div></div>
-      <div class="pcard core" data-cat="apps commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="trustpilot"></span>Trustpilot</span><span class="pbadge">Core · tested</span></div><div class="pvol">400M+<small>Active reviews, TrustScore, total count &amp; direct review URLs</small></div><div class="pfoot"><span>20 / page · TrustScore + URL</span><b>$0.00135</b></div></div>
-      <div class="pcard" data-cat="local"><div class="ptop"><span class="pname"><span class="pm" data-logo="google_maps"></span>Google Maps</span><span class="pbadge">Live</span></div><div class="pvol">1B+ / yr<small>Public place reviews across 200M+ businesses and venues worldwide</small></div><div class="pfoot"><span>200M+ places · ratings + text</span><b>$0.00014</b></div></div>
-      <div class="pcard" data-cat="local"><div class="ptop"><span class="pname"><span class="pm" data-logo="tripadvisor"></span>Tripadvisor</span><span class="pbadge">Live</span></div><div class="pvol">1B+<small>Reviews &amp; opinions across ~8M hotels, restaurants &amp; attractions</small></div><div class="pfoot"><span>Hospitality · ratings + URLs</span><b>$0.00015</b></div></div>
-      <div class="pcard" data-cat="local"><div class="ptop"><span class="pname"><span class="pm" data-logo="yelp"></span>Yelp</span><span class="pbadge">Live</span></div><div class="pvol">300M+<small>Recommended reviews (330M cumulative, FY2025 Form 10-K)</small></div><div class="pfoot"><span>Local venues · star ratings</span><b>$0.00015</b></div></div>
-      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="amazon"></span>Amazon</span><span class="pbadge">Live</span></div><div class="pvol">750M–1B+<small>Global ASIN reviews with verified purchase flags &amp; helpful votes</small></div><div class="pfoot"><span>Global ASINs · verified buyers</span><b>$0.00015</b></div></div>
-      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="walmart"></span>Walmart</span><span class="pbadge">Live</span></div><div class="pvol">US Retail<small>Product reviews fetched directly by Walmart listing URL</small></div><div class="pfoot"><span>US retail · listing reviews</span><b>$0.0015/rec</b></div></div>
-      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="tiktok"></span>TikTok Shop</span><span class="pbadge">Live</span></div><div class="pvol">Social SKU<small>Verified buyer reviews by product ID or listing URL</small></div><div class="pfoot"><span>Social commerce · verified</span><b>$0.001</b></div></div>
-      <div class="pcard" data-cat="local"><div class="ptop"><span class="pname"><span class="pm" data-logo="apple_maps"></span>Apple Maps</span><span class="pbadge">Live</span></div><div class="pvol">Local Places<small>Native Apple Maps place reviews alongside Google Maps &amp; Yelp</small></div><div class="pfoot"><span>Place ratings · topic splits</span><b>$0.00015</b></div></div>
-      <div class="pcard" data-cat="social"><div class="ptop"><span class="pname"><span class="pm" data-logo="steam"></span>Steam</span><span class="pbadge">Live</span></div><div class="pvol">100M+<small>PC game user reviews, recent sentiment &amp; release telemetry</small></div><div class="pfoot"><span>PC games · sentiment + scores</span><b>$0.00015</b></div></div>
-      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="taobao"></span>Taobao &amp; Tmall</span><span class="pbadge">Live</span></div><div class="pvol">APAC SKU<small>Product buyer reviews and item ratings by Taobao/Tmall SKU ID</small></div><div class="pfoot"><span>APAC commerce · buyer ratings</span><b>$0.015</b></div></div>
-      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="xiaohongshu"></span>Xiaohongshu</span><span class="pbadge">Live</span></div><div class="pvol">Social SKU<small>Product review overview and buyer reviews by SKU ID</small></div><div class="pfoot"><span>Social commerce · buyer notes</span><b>$0.001</b></div></div>
-      <div class="pcard" data-cat="social"><div class="ptop"><span class="pname"><span class="pm" data-logo="imdb"></span>IMDb &amp; Douban</span><span class="pbadge">Live</span></div><div class="pvol">Film &amp; Media<small>Audience &amp; critic review summaries plus long-form Douban reviews</small></div><div class="pfoot"><span>Audience &amp; critic reviews</span><b>$0.015</b></div></div>
-      <div class="pcard" data-cat="social"><div class="ptop"><span class="pname"><span class="pm" data-logo="reddit"></span>Reddit Threads</span><span class="pbadge">Live</span></div><div class="pvol">Discussions<small>Unfiltered long-form product complaints &amp; comparisons by thread</small></div><div class="pfoot"><span>Full threads · upvotes + dates</span><b>$0.0009</b></div></div>
-      <div class="pcard" data-cat="social"><div class="ptop"><span class="pname"><span class="pm" data-logo="youtube"></span>YouTube Comments</span><span class="pbadge">Live</span></div><div class="pvol">Video Reviews<small>Viewer reactions under product reviews &amp; launch videos</small></div><div class="pfoot"><span>Video reactions · likes + dates</span><b>$0.0009</b></div></div>
+      <div class="pcard" data-cat="apps"><div class="ptop"><span class="pname"><span class="pm" data-logo="app_store"></span>Apple App Store</span></div><div class="pvol">1.8M+ apps<small>Storefront reviews with app version, date &amp; rating (81k+ measured calls)</small></div><div class="pfoot"><span>25 / page · version + rating</span><b>$0.00015</b></div></div>
+      <div class="pcard" data-cat="apps"><div class="ptop"><span class="pname"><span class="pm" data-logo="google_play"></span>Google Play</span></div><div class="pvol">2M+ apps<small>Up to 199 reviews/call with version &amp; likes (35k+ measured calls)</small></div><div class="pfoot"><span>Up to 199 / call · version + likes</span><b>$0.00015</b></div></div>
+      <div class="pcard" data-cat="apps commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="trustpilot"></span>Trustpilot</span></div><div class="pvol">400M+<small>Active reviews, TrustScore, total count &amp; direct review URLs</small></div><div class="pfoot"><span>20 / page · TrustScore + URL</span><b>$0.00135</b></div></div>
+      <div class="pcard" data-cat="local"><div class="ptop"><span class="pname"><span class="pm" data-logo="google_maps"></span>Google Maps</span></div><div class="pvol">1B+ / yr<small>Public place reviews across 200M+ businesses and venues worldwide</small></div><div class="pfoot"><span>200M+ places · ratings + text</span><b>$0.00014</b></div></div>
+      <div class="pcard" data-cat="local"><div class="ptop"><span class="pname"><span class="pm" data-logo="tripadvisor"></span>Tripadvisor</span></div><div class="pvol">1B+<small>Reviews &amp; opinions across ~8M hotels, restaurants &amp; attractions</small></div><div class="pfoot"><span>Hospitality · ratings + URLs</span><b>$0.00015</b></div></div>
+      <div class="pcard" data-cat="local"><div class="ptop"><span class="pname"><span class="pm" data-logo="yelp"></span>Yelp</span></div><div class="pvol">300M+<small>Recommended reviews (330M cumulative, FY2025 Form 10-K)</small></div><div class="pfoot"><span>Local venues · star ratings</span><b>$0.00015</b></div></div>
+      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="amazon"></span>Amazon</span></div><div class="pvol">750M–1B+<small>Global ASIN reviews with verified purchase flags &amp; helpful votes</small></div><div class="pfoot"><span>Global ASINs · verified buyers</span><b>$0.00015</b></div></div>
+      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="walmart"></span>Walmart</span></div><div class="pvol">US Retail<small>Product reviews fetched directly by Walmart listing URL</small></div><div class="pfoot"><span>US retail · listing reviews</span><b>$0.0015/rec</b></div></div>
+      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="tiktok"></span>TikTok Shop</span></div><div class="pvol">Social SKU<small>Verified buyer reviews by product ID or listing URL</small></div><div class="pfoot"><span>Social commerce · verified</span><b>$0.001</b></div></div>
+      <div class="pcard" data-cat="local"><div class="ptop"><span class="pname"><span class="pm" data-logo="apple_maps"></span>Apple Maps</span></div><div class="pvol">Local Places<small>Native Apple Maps place reviews alongside Google Maps &amp; Yelp</small></div><div class="pfoot"><span>Place ratings · topic splits</span><b>$0.00015</b></div></div>
+      <div class="pcard" data-cat="social"><div class="ptop"><span class="pname"><span class="pm" data-logo="steam"></span>Steam</span></div><div class="pvol">100M+<small>PC game user reviews, recent sentiment &amp; release telemetry</small></div><div class="pfoot"><span>PC games · sentiment + scores</span><b>$0.00015</b></div></div>
+      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="taobao"></span>Taobao &amp; Tmall</span></div><div class="pvol">APAC SKU<small>Product buyer reviews and item ratings by Taobao/Tmall SKU ID</small></div><div class="pfoot"><span>APAC commerce · buyer ratings</span><b>$0.015</b></div></div>
+      <div class="pcard" data-cat="commerce"><div class="ptop"><span class="pname"><span class="pm" data-logo="xiaohongshu"></span>Xiaohongshu</span></div><div class="pvol">Social SKU<small>Product review overview and buyer reviews by SKU ID</small></div><div class="pfoot"><span>Social commerce · buyer notes</span><b>$0.001</b></div></div>
+      <div class="pcard" data-cat="social"><div class="ptop"><span class="pname"><span class="pm" data-logo="imdb"></span>IMDb &amp; Douban</span></div><div class="pvol">Film &amp; Media<small>Audience &amp; critic review summaries plus long-form Douban reviews</small></div><div class="pfoot"><span>Audience &amp; critic reviews</span><b>$0.015</b></div></div>
+      <div class="pcard" data-cat="social"><div class="ptop"><span class="pname"><span class="pm" data-logo="reddit"></span>Reddit Threads</span></div><div class="pvol">Discussions<small>Unfiltered long-form product complaints &amp; comparisons by thread</small></div><div class="pfoot"><span>Full threads · upvotes + dates</span><b>$0.0009</b></div></div>
+      <div class="pcard" data-cat="social"><div class="ptop"><span class="pname"><span class="pm" data-logo="youtube"></span>YouTube Comments</span></div><div class="pvol">Video Reviews<small>Viewer reactions under product reviews &amp; launch videos</small></div><div class="pfoot"><span>Video reactions · likes + dates</span><b>$0.0009</b></div></div>
     </div>
     <p class="cov-cite"><b>Where 2.5B+ / 2,700M+ comes from:</b> Published public platform totals across sources live on treg — Tripadvisor (1B+ reviews &amp; opinions, Tripadvisor pressroom), Google Maps (1B+ reviews published annually across 200M+ places, Google), Trustpilot (400M+ active reviews, 2025 corporate report) and Yelp (300M+ recommended / 330.2M cumulative, FY2025 Form 10-K) alone exceed 2.7B, before counting Amazon, Apple App Store, Google Play, Walmart, TikTok Shop, Apple Maps, Steam, Taobao/Tmall, Xiaohongshu, IMDb, Douban, Reddit and YouTube. Every call fetches fresh public reviews on demand; treg strips reviewer names and does not warehouse personal data.</p>
   </div>
 </section>
 
 <section class="section" id="research" style="padding-top:30px">
-  <span class="who">one pipeline</span>
   <h2>Every source asked at once.<br><span class="hl2">One typed verdict per review.</span></h2>
   <p class="lede">The App Store rating can sit at 4.77 while Trustpilot sits at 2.1 and a single release spikes crashes. Your agent pulls all three sources, drops names and duplicates, and hands each review to Jev 1.14 — counted in code, never by eye.</p>
   <div class="tree" id="tree">
@@ -859,7 +847,6 @@
 </section>
 
 <section class="section" id="report" style="padding-top:40px">
-  <span class="who">the theme report</span>
   <h2>A theme list where<br><span class="hl2">every row opens into the reviews.</span></h2>
   <p class="lede">Every theme is counted in code across sources, app versions and months. Pick any theme to inspect what reviewers say, which release spiked it, and the exact Jev judgment underneath.</p>
 
@@ -1126,14 +1113,14 @@
   var DEMOS = {
     compare: {
       isReal: false,
-      tag: 'Illustrative 3-app example · swap full run ledger before launch',
+      tag: 'Illustrative 3-app example',
       prompt: 'read the last 90 days of reviews for Slate, Folio and Pebble and list feature requests nobody has shipped',
       unitLabel: 'unique reviews across 3 apps',
       baseSub: '19 duplicates removed (12 within-source, 7 cross-source) · names stripped',
       caption: '<b>Illustrative 3-app category example</b> (Slate, Folio, Pebble — made-up names, like Local Business\'s example report). Written reviews skew negative compared to star-only store ratings. Tick a filter or switch mode above.',
       tableCapL: 'Note-taking category compare · Slate, Folio & Pebble · 90 days (illustrative)',
       tableCapR: '5 shared themes · 19 dupes removed',
-      repNote: 'Illustrative example report for the "What to build" job. Swap in the full three-product proof run ledger before publishing. No reviewer names, IDs or avatars are ever kept.',
+      repNote: 'Illustrative example report for the "What to build" job. No reviewer names, IDs or avatars are ever kept.',
       spikeBox: null,
       xLabels: ['Sep 2026', 'Oct 2026', 'Nov 2026', 'Dec 2026'],
       sources: [
@@ -1430,12 +1417,12 @@
         ]
       }),
       samples: [
-        { src: 'as', app: 'Notion', stars: 1, ver: '1.7.356', date: 'Dec 01', lang: 'en', sev3: true, leave: false, feat: false, title: 'Jev 1.14 tested (EN): bug_or_crash · conf 1.0 · sev 3/3', meta: '$0.000032 · 763 tok' },
-        { src: 'gp', app: 'Notion', stars: 1, ver: '1.7.356', date: 'Nov 30', lang: 'pt', sev3: true, leave: false, feat: false, title: 'Jev 1.14 tested (PT): bug_or_crash · sev 3/3 · leaving 0.04', meta: '$0.000031 · multiling' },
-        { src: 'tp', app: 'Notion', stars: 1, ver: '—', date: 'Nov 28', lang: 'en', sev3: true, leave: true, feat: false, title: '5 of 10 Trustpilot reviews describe billing & refunds', meta: 'TrustScore 2.1 · URL' },
-        { src: 'as', app: 'Notion', stars: 1, ver: '1.7.354', date: 'Nov 25', lang: 'en', sev3: true, leave: false, feat: false, title: 'Cross-source duplicate spotted: same story on AS & Trustpilot', meta: 'dedupe required' },
-        { src: 'gp', app: 'Notion', stars: 5, ver: '1.7.356', date: 'Nov 29', lang: 'fa', sev3: false, leave: false, feat: false, title: '10 of 20 Play reviews are 5★; includes Persian & Russian', meta: '4 languages seen' },
-        { src: 'tp', app: 'Notion', stars: 1, ver: '—', date: 'Nov 14', lang: 'en', sev3: false, leave: true, feat: false, title: '2 of 10 Trustpilot reviews mention free-plan limits', meta: '9 of 10 are 1–2★' }
+        { src: 'as', app: 'Notion', stars: 2, ver: '1.7.352', date: 'Nov 09', lang: 'en', sev3: true, leave: false, feat: false, title: 'App constantly crashes almost every time I open it on iPad', meta: 'sev 3/3 · bug' },
+        { src: 'gp', app: 'Notion', stars: 1, ver: '0.6.4324', date: 'Nov 30', lang: 'en', sev3: true, leave: true, feat: false, title: 'Unusable currently with a bug that keeps shutting the app down', meta: 'sev 3/3 · leaving' },
+        { src: 'gp', app: 'Notion', stars: 1, ver: '0.6.4324', date: 'Nov 30', lang: 'pt', sev3: true, leave: false, feat: false, title: 'NÃO CONSIGO LOGAR DE JEITO NENHUM — volta para a tela inicial', meta: 'sev 3/3 · pt' },
+        { src: 'tp', app: 'Notion', stars: 1, ver: '—', date: 'Nov 29', lang: 'en', sev3: true, leave: true, feat: false, title: 'Quietly gutted the Free plan with a 5,000-block cap', meta: 'billing · leaving' },
+        { src: 'as', app: 'Notion', stars: 5, ver: '1.7.352', date: 'Nov 08', lang: 'en', sev3: false, leave: false, feat: false, title: 'I use it professionally and personally — wikis and docs', meta: 'praise · 5★' },
+        { src: 'tp', app: 'Notion', stars: 1, ver: '—', date: 'Nov 13', lang: 'en', sev3: false, leave: true, feat: false, title: 'Cross-posted on App Store & Trustpilot — collapsed in code', meta: 'dedupe catch' }
       ],
       themes: [
         {
@@ -1633,17 +1620,18 @@
       return true;
     });
     if (!list.length) list = demo.samples.slice(0, 3);
-    var labels = { as: 'AS', gp: 'GP', tp: 'TP' };
+    var logoMap = { as: 'app_store', gp: 'google_play', tp: 'trustpilot' };
     rowsEl.innerHTML = list.slice(0, 5).map(function (s, idx) {
       var badge = s.sev3 ? '<span class="sev3">sev 3/3</span>' : esc(s.meta);
       if (F.feat && s.feat) badge = '<mark>feature ask</mark>';
       else if (F.leave && s.leave) badge = '<mark>leaving</mark>';
       else if (F.sev3 && s.sev3) badge = '<mark>sev 3/3</mark>';
       return '<div class="row" style="animation-delay:' + idx * 40 + 'ms">' +
-        '<span class="src-ic ' + s.src + '">' + labels[s.src] + '</span>' +
-        '<div class="n"><b>' + esc(s.title) + '</b><span>' + s.stars + ' <i>★</i> · ' + esc(s.app) + ' · v' + esc(s.ver) + ' · ' + esc(s.date) + ' · ' + esc(s.lang) + '</span></div>' +
+        '<span class="pm" data-logo="' + (logoMap[s.src] || 'app_store') + '"></span>' +
+        '<div class="n"><b>' + esc(s.title) + '</b><span>' + s.stars + ' <i>★</i> · ' + esc(s.app) + (s.ver && s.ver !== '—' ? ' · v' + esc(s.ver) : '') + ' · ' + esc(s.date) + ' · ' + esc(s.lang) + '</span></div>' +
         '<div class="m">' + badge + '</div></div>';
     }).join('');
+    if (window.__tregHydrateLogos) window.__tregHydrateLogos(rowsEl);
   }
 
   /* ---------- Theme dossier: master-detail interactive report ---------- */
@@ -1656,9 +1644,6 @@
     if (s.indexOf('trustpilot') !== -1) return 'trustpilot';
     if (s.indexOf('app store') !== -1 || s.indexOf('store') !== -1) return 'app_store';
     return '';
-  }
-  function srcColor(k) {
-    return k === 'google_play' ? '#01875F' : (k === 'trustpilot' ? '#00B67A' : (k === 'app_store' ? '#0D84FF' : 'var(--accent)'));
   }
   function fmtStars(n) {
     var r = Math.max(0, Math.min(5, Math.round(n || 0)));
@@ -1687,17 +1672,17 @@
     $('paneExcerpts').innerHTML =
       '<div class="qstack">' + theme.excerpts.map(function (ex) {
         var sk = srcKey(ex.src);
-        var sevCls = String(ex.sev).indexOf('3') === 0 ? 'sev-hi' : (String(ex.sev).indexOf('2') === 0 ? 'sev-md' : '');
+        var sevCls = String(ex.sev).indexOf('3') === 0 ? 'sev-hi' : '';
         var logo = sk ? '<span class="pm" data-logo="' + sk + '"></span>' : '';
-        var ver = ex.ver && ex.ver !== '—' ? '<span class="qcard-ver">' + esc(ex.ver) + '</span>' : '';
+        var ver = ex.ver && ex.ver !== '—' ? '<span class="qcard-ver">· ' + esc(ex.ver) + '</span>' : '';
         var gloss = ex.gloss ? '<p class="qcard-gloss">note: ' + esc(ex.gloss) + '</p>' : '';
-        return '<article class="qcard" style="--qc:' + srcColor(sk) + '">' +
+        return '<article class="qcard">' +
           '<div class="qcard-top">' + logo + '<span class="qcard-src">' + esc(ex.src) + '</span>' + ver +
-            '<span class="qcard-right">' + fmtStars(ex.rating) + '<span class="dpill ' + sevCls + '">sev ' + esc(ex.sev) + '</span></span>' +
+            '<span class="qcard-right">' + fmtStars(ex.rating) + '<span class="qcard-sev ' + sevCls + '">sev ' + esc(ex.sev) + '</span></span>' +
           '</div>' +
           '<p class="qcard-body" lang="' + esc(ex.lang) + '">“' + esc(ex.text) + '”</p>' +
           gloss +
-          '<div class="qcard-foot"><span>' + esc(ex.date) + ' · ' + esc(ex.lang).toUpperCase() + '<span class="qcard-redacted">reviewer redacted</span></span>' +
+          '<div class="qcard-foot"><span>' + esc(ex.date) + ' · ' + esc(ex.lang).toUpperCase() + ' · reviewer redacted</span>' +
             (ex.url ? '<a href="' + esc(ex.url) + '" target="_blank" rel="noopener nofollow">view original ↗</a>' : '<span>no public URL</span>') +
           '</div></article>';
       }).join('') + '</div>';
@@ -1775,9 +1760,9 @@
         '<div class="ditem-bar"><i class="' + esc(t.sevCls) + '" style="width:' + barW + '%"></i></div>' +
         '<div class="ditem-meta">' +
           '<span>' + t.count + ' rev</span>' +
-          (t.sev && t.sev !== '—' ? '<span class="dpill ' + esc(t.sevCls) + '">sev ' + esc(t.sev.split(' ')[0]) + '</span>' : '') +
+          (t.sev && t.sev !== '—' ? '<span class="' + (t.sevCls === 'sev-hi' ? 'dmeta-hi' : (t.sevCls === 'sev-md' ? 'dmeta-md' : '')) + '">sev ' + esc(t.sev.split(' ')[0]) + '</span>' : '') +
           (t.leaving ? '<span>' + t.leaving + ' leaving</span>' : '') +
-          (t.feat > 10 ? '<span class="dpill feat">' + t.feat + ' asks</span>' : '') +
+          (t.feat > 10 ? '<span class="dmeta-feat">' + t.feat + ' asks</span>' : '') +
         '</div>';
       btn.addEventListener('click', function () {
         arr(body.querySelectorAll('.ditem')).forEach(function (x) { x.classList.remove('open'); x.setAttribute('aria-pressed', 'false'); });
@@ -1805,8 +1790,11 @@
     $('modeTagTxt').textContent = demo.tag;
     $('stageCap').innerHTML = demo.caption;
     srcStrip.innerHTML = demo.sources.map(function (s) {
-      return '<div class="src-card"><small><span>' + esc(s.name) + '</span><span>v1</span></small><b>' + esc(s.headline) + '</b><span>' + esc(s.written) + '</span></div>';
+      var sk = srcKey(s.name);
+      var logo = sk ? '<span class="pm" data-logo="' + sk + '"></span>' : '';
+      return '<div class="src-card"><small>' + logo + '<span>' + esc(s.name) + '</span></small><b>' + esc(s.headline) + '</b><span>' + esc(s.written) + '</span></div>';
     }).join('');
+    if (window.__tregHydrateLogos) window.__tregHydrateLogos(srcStrip);
     typePrompt(demo.prompt);
     buildViz(demo);
     renderStage();
@@ -1948,16 +1936,16 @@
   var TOPIC = {
     bug_or_crash:        ['crash / bug', 'var(--bad)'],
     billing_or_pricing:  ['pricing', 'var(--amber)'],
-    missing_feature:     ['feature ask', 'var(--accent)'],
-    ux_or_workflow:      ['ux friction', '#4F46E5'],
-    performance_or_sync: ['sync / speed', '#0369A1'],
-    support_or_account:  ['support', '#7C3AED'],
+    missing_feature:     ['feature ask', 'var(--ink)'],
+    ux_or_workflow:      ['ux friction', 'var(--muted)'],
+    performance_or_sync: ['sync / speed', 'var(--muted)'],
+    support_or_account:  ['support', 'var(--muted)'],
     praise_or_general:   ['praise', 'var(--green)']
   };
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function fmtDate(d) { if (!d) return ''; var a = d.split('-'); return MON[+a[1] - 1] + ' ' + a[2]; }
   function pmark(k) { var p = P[k]; return '<span class="pm' + (p.full ? ' full' : '') + '" style="--pc:' + p.c + '">' + p.g + '</span>'; }
-  /* hydrate logo slots across receipts, coverage grid & theme dossier */
+  /* hydrate logo slots across stage, receipts, coverage grid & theme dossier */
   function hydrateLogos(root) {
     arr((root || document).querySelectorAll('.pm[data-logo]')).forEach(function (el) {
       var p = P[el.getAttribute('data-logo')];
@@ -1991,16 +1979,16 @@
     else if (j[2] >= 0.5) flags += ' · leaving';
     else if (j[3] >= 0.5 && j[0] !== 'missing_feature') flags += ' · asks';
     var link = o.nolink ? '' : (it.u ? '<a href="' + esc(it.u) + '" target="_blank" rel="noopener nofollow">source ↗</a>' : '<span>no public URL</span>');
-    return '<article class="clip" data-p="' + it.p + '" style="--pc:' + p.c + ';--rot:' + (o.rot || 0) + 'deg' + (o.pos || '') + '">' +
+    return '<article class="clip' + (o.dup ? ' dup-card' : '') + '" data-p="' + it.p + '"' + (o.dup ? ' aria-hidden="true"' : '') + ' style="--pc:' + p.c + '">' +
       '<header>' + pmark(it.p) + '<span class="pn"><b>' + p.n + '</b><i>' + esc(it.prod) + '</i></span><span class="rt">' + rating(it) + '</span></header>' +
       (it.h && !o.notitle ? '<h4>' + esc(it.h) + '</h4>' : '') +
       '<p class="q" lang="' + esc(it.lang) + '">“' + esc(text) + '”</p>' +
       (it.gl ? '<p class="gl">gloss: ' + esc(it.gl) + '</p>' : '') +
-      '<span class="stamp" style="--sc:' + tp[1] + '"><b>Jev</b> ' + tp[0] + flags + ' <s>sev ' + j[1].toFixed(1) + '</s></span>' +
+      '<span class="stamp" style="--sc:' + tp[1] + '"><i></i><b>Jev</b> · ' + tp[0] + flags + ' <s>· sev ' + j[1].toFixed(1) + '</s></span>' +
       '<footer><span>' + esc(meta.join(' · ')) + (it.lang !== 'en' ? ' <span class="lg">' + esc(it.lang) + '</span>' : '') + '</span>' + link + '</footer>' +
       '</article>';
   }
-  /* wall: three rows, platforms interleaved, each row duplicated for a seamless loop */
+  /* wall: three rows, platforms interleaved, each row duplicated flat for a seamless loop */
   var wall = document.getElementById('wall-rows');
   if (!wall) return;
   var groups = {};
@@ -2009,13 +1997,12 @@
   while (more) { more = false; for (k = 0; k < keys.length; k++) { var g = groups[keys[k]]; if (g.length) { order.push(g.shift()); more = true; } } }
   var rows = [[], [], []];
   order.forEach(function (it, i) { rows[i % 3].push(it); });
-  var rots = [-1.6, 1.2, -0.6, 1.8, -1.1, 0.7, -2, 1.4];
   wall.innerHTML = rows.map(function (row, ri) {
-    var cards = row.map(function (it, i) { return clip(it, { rot: rots[(i + ri * 3) % rots.length] }); }).join('');
-    var dup = row.map(function (it, i) { return clip(it, { rot: rots[(i + ri * 3) % rots.length] }); }).join('');
-    return '<div class="marquee' + (ri === 1 ? ' rev' : '') + '" style="--dur:' + (row.length * 7.5 + ri * 9) + 's"><div class="track">' + cards + '<div class="dup" aria-hidden="true">' + dup + '</div></div></div>';
+    var cards = row.map(function (it) { return clip(it); }).join('');
+    var dup = row.map(function (it) { return clip(it, { dup: true }); }).join('');
+    return '<div class="marquee' + (ri === 1 ? ' rev' : '') + '" style="--dur:' + (row.length * 7.5 + ri * 9) + 's"><div class="track">' + cards + dup + '</div></div>';
   }).join('');
-  arr(wall.querySelectorAll('.dup a')).forEach(function (a) { a.setAttribute('tabindex', '-1'); });
+  arr(wall.querySelectorAll('.dup-card a')).forEach(function (a) { a.setAttribute('tabindex', '-1'); });
 
   /* platform filter pills */
   var pills = document.getElementById('wallPills');
