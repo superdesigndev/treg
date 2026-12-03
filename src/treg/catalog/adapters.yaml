@@ -726,7 +726,7 @@ adapters:
     in: {email: queryParams.email}
     out: {valid: "result == 'deliverable'", status: result, score: score}
     # A status=verifying submission is waited for (the endpoint's `async` block) and judged on
-    # its finished answer, so this rule sees only finished answers: one without a verdict is a miss.
+    # its finished answer, so the row's `miss` key sees only finished answers: one without a verdict is a miss.
     # BounceBan reports a catch-all domain as a flag next to `risky`.
     verdict: "choose(is_accept_all == true, choose(result == 'risky', 'catch_all', result), result)"
     verdicts: {deliverable: valid, undeliverable: invalid}
