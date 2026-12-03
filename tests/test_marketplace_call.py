@@ -29,7 +29,7 @@ from treg.infra import org_traffic
 from treg.domain import money as ledger
 from treg.domain.money import allowance as money_allowance
 from treg.domain.catalog import store as catalog_store
-from treg.application.call import contactout, octen
+from treg.application.call import octen
 from treg.application.call import resolve as call_resolution
 from treg.application.call import settle as call_settle
 from treg.application.call import service as call_service
@@ -801,7 +801,7 @@ async def test_malformed_marketplace_call_still_leaves_an_audit_row(clients: Asy
 @pytest.mark.parametrize(("body", "expected"), [
     # a task array (`[{..., "limit": 3}]`): the first task's limit
     ([{"url": "https://x.co/", "limit": 3}], 3),
-    # companyenrich `pageSize`, exa `numResults`, icypeas/lusha `pagination.size`: a 2-row page must
+    # companyenrich `pageSize`, exa `numResults`, a nested `pagination.size`: a 2-row page must
     # not reserve (and settle at) the 20-row default ($0.196 charged live for 2 rows at $0.0098 each)
     ({"pageSize": 2, "technologies": ["stripe"]}, 2),
     ({"query": "x", "numResults": 3}, 3),
@@ -1245,50 +1245,6 @@ def test_settles_from_the_response_credit_header(call, headers, expected):
     provider, fields, body = call
     mk = _mk(provider, **fields)
     assert call_settle._observed_cost_micro(mk, body, httpx.Headers(headers)) == expected
-
-
-def test_aviato_conditional_prices_follow_live_balance_deltas():
-    cat = A.catalog_store.load()
-
-    def price(endpoint_id, query=None, body=None):
-        ep = cat.by_id[endpoint_id]
-        cv = cat.cost_view(ep["cost"], "aviato")
-        return call_resolution._marketplace_pricing(
-            "aviato", endpoint_id, cv, query or {}, json.dumps(body or {}).encode())
-
-    assert price("aviato.companies.enrich", {"preview": "true"}) == (0, 0)
-    assert price("aviato.companies.enrich", {"rescrape": "true"}) == (200_000, 150_000)
-    assert price("aviato.people.enrich", {"email": "a@example.com", "rescrape": "true"}) == (100_000, 80_000)
-    assert price("aviato.companies.enrich.bulk", body={
-        "lookups": [{"website": "a.com"}, {"website": "b.com"}], "rescrape": True,
-    }) == (400_000, 150_000)
-    assert price("aviato.people.enrich.bulk", body={
-        "lookups": [{"email": "a@example.com"}, {"email": "b@example.com"}], "rescrape": True,
-    }) == (200_000, 70_000)
-    assert price("aviato.people.search.simple", {"perPage": "3", "enrich": "false"}) == (2_500, 0)
-    assert price("aviato.people.search.simple", {"perPage": "3", "enrich": "true"}) == (32_500, 0)
-    assert price("aviato.people.search.simple", {"perPage": "5", "enrich": "true"}) == (52_500, 0)
-
-
-@pytest.mark.parametrize(("endpoint", "unit_micro", "body", "expected"), [
-    # bulk enrich settles from the rows whose lookup succeeded; a failed row is free
-    ("aviato.companies.enrich.bulk", 150_000,
-     b'{"companies": [{"lookupSuccessful": true, "company": {"id": "1"}},'
-     b' {"lookupSuccessful": false}, null]}', 150_000),
-    ("aviato.people.enrich.bulk", 70_000,
-     b'[{"lookupSuccessful": true, "person": {"id": "1"}}, {"lookupSuccessful": false}, null]',
-     70_000),
-    ("aviato.people.enrich.bulk", 50_000, b'[{"lookupSuccessful": false}, {"lookupSuccessful": false}]', 0),
-    # simple search releases its unbilled enrich rider
-    ("aviato.people.search.simple", 0,
-     b'{"items": [{"id":"1"},{"id":"2"},{"id":"3"},{"id":"4"},{"id":"5"}]}', 2_500),
-    # single enrich releases documented but live-unbilled riders
-    ("aviato.companies.enrich", 150_000, b'{"id":"company"}', 150_000),
-    ("aviato.people.enrich", 80_000, b'{"id":"person"}', 80_000),
-])
-def test_aviato_settles_from_counts_and_releases_unbilled_riders(endpoint, unit_micro, body, expected):
-    mk = _mk("aviato", endpoint_id=endpoint, unit_micro=unit_micro)
-    assert call_settle._observed_cost_micro(mk, body) == expected
 
 
 def test_observed_cost_counts_resources_for_billed_oauth_reads():
@@ -2845,150 +2801,6 @@ def test_platform_request_pins_query_values_by_type(items, valid):
 
 # ---- ContactOut ----
 
-def _contactout_cost(eid):
-    return catalog_store.load().cost_view(
-        catalog_store.load().by_id["contactout." + eid]["cost"], "contactout"
-    )
-
-
-@pytest.mark.parametrize(
-    "work,personal,phone,expected",
-    [
-        (False, False, False, 0),
-        (True, False, False, 150000),
-        (False, True, False, 250000),
-        (True, False, True, 400000),
-        (False, True, True, 500000),
-        (True, True, True, 650000),
-    ],
-)
-def test_contactout_contact_hits_are_per_type_per_profile(work, personal, phone, expected):
-    c = _contactout_cost("people.linkedin.enrich")
-    doc = {
-        "status_code": 200,
-        "profile": {
-            "work_email": ["a@example.test", "b@example.test"] if work else [],
-            "personal_email": ["c@example.test"] if personal else [],
-            "phone": ["123", "456"] if phone else [],
-            "email": ["duplicate-combined@example.test"],
-            "contact_availability": {"phone": True},
-        },
-    }
-    assert contactout.observed(c, {"queryParams": {}}, doc) == expected
-    assert contactout.estimate(c, {}) == 650000
-
-
-@pytest.mark.parametrize("status,billed", [
-    ("valid", True), ("invalid", True), ("accept_all", True),
-    ("unknown", False), ("disposable", False), (None, False),
-])
-def test_contactout_verify_bills_only_the_verdicts_contactout_bills(status, billed):
-    eid = "contactout.people.email.verify"
-    cost = catalog_store.load().cost_view(catalog_store.load().by_id[eid]["cost"], "contactout")
-    query = call_resolution.QueryValues((("email", "a@example.test"),))
-    hold, _unit = call_resolution._marketplace_pricing("contactout", eid, cost, query, b"")
-    assert hold == 10_000
-    mk = _mk("contactout", endpoint_id=eid, cost_type="per_success", unit_micro=hold,
-             estimate_micro=hold, request_data={"queryParams": {"email": "a@example.test"}})
-    body = json.dumps({"status_code": 200, "data": {"status": status}}).encode()
-    observed = call_settle._observed_cost_micro(mk, body)
-    assert (hold if observed is None else observed) == (hold if billed else 0)
-
-
-def test_contactout_search_counts_returned_profiles_and_contacts_not_availability_or_total():
-    c = _contactout_cost("people.search.reveal")
-    doc = {
-        "status_code": 200,
-        "metadata": {"total_results": 10000},
-        "profiles": {
-            "one": {
-                "contact_info": {
-                    "work_emails": ["a@example.test", "b@example.test"],
-                    "phones": ["1"],
-                }
-            },
-            "two": {"contact_availability": {"personal_email": True}},
-            "three": {"contact_info": {"personal_emails": ["c@example.test"]}},
-        },
-    }
-    assert contactout.observed(c, {"body": {"reveal_info": True}}, doc) == 710000
-    assert contactout.observed(c, {"body": {"reveal_info": False}}, doc) == 60000
-    assert contactout.estimate(c, {"page_size": 3, "reveal_info": True}) == 2010000
-    assert contactout.estimate(c, {"reveal_info": False}) == 500000
-    assert (
-        contactout.observed(c, {"body": {}}, {"status_code": 200, "profiles": []}) == 0
-    )
-
-
-def test_contactout_person_and_email_echo_and_search_surcharge():
-    doc = {
-        "status_code": 200,
-        "profile": {
-            "email": "input@example.test",
-            "workEmail": "work@example.test",
-            "phone": "123",
-        },
-    }
-    c = _contactout_cost("people.enrich")
-    request = {
-        "email": "input@example.test",
-        "include": ["work_email", "personal_email", "phone"],
-    }
-    assert contactout.observed(c, {"body": request}, doc) == 420000
-    assert contactout.observed(c, {"body": {}}, doc) == 20000
-    assert (
-        contactout.observed(
-            _contactout_cost("people.email.enrich"),
-            {"queryParams": {"email": "input@example.test", "include": "work_email"}},
-            doc,
-        )
-        == 400000
-    )
-
-
-@pytest.mark.parametrize(
-    "rows",
-    [
-        [],
-        [{"name": "A"}, None, {}],
-        {"example.test": {"name": "A"}, "missing.test": None},
-    ],
-)
-def test_contactout_company_counts(rows):
-    expected = 0 if rows == [] else 20000
-    assert (
-        contactout.observed(
-            _contactout_cost("companies.enrich"), {}, {"status_code": 200, "companies": rows}
-        )
-        == expected
-    )
-
-
-@pytest.mark.parametrize(
-    "eid,params,amount",
-    [
-        ("people.contact.work", {"email_type": "work"}, 150000),
-        (
-            "people.contact.work",
-            {"email_type": "work", "include_phone": "true"},
-            400000,
-        ),
-        (
-            "people.contact.personal",
-            {"email_type": "personal", "include_phone": "true"},
-            500000,
-        ),
-        ("people.contact.phone", {"email_type": "none", "include_phone": True}, 250000),
-        ("people.enrich", {"include": ["phone"]}, 270000),
-        ("companies.enrich", {"domains": ["a.test", "b.test"]}, 40000),
-        ("people.linkedin.from-email", {}, 60000),
-        ("people.email.verify", {}, 0),
-    ],
-)
-def test_contactout_holds(eid, params, amount):
-    assert contactout.estimate(_contactout_cost(eid), params) == amount
-
-
 async def _contactout_balance(client):
     org = (await client.get("/orgs")).json()[0]["org_id"]
     return (await client.get(f"/orgs/{org}/balance")).json()
@@ -3058,51 +2870,6 @@ async def test_contactout_platform_settles_once_and_own_key_wins(
     entries = after["entries"]["items"]
     closing = [e for e in entries if e["kind"] in ("settle", "release")]
     assert len(closing) == (0 if own else 1)
-
-
-def test_contactout_combined_email_array_is_not_billed_twice():
-    doc = {
-        "status_code": 200,
-        "profile": {
-            "work_email": ["work@example.test"],
-            "personal_email": [],
-            "email": ["work@example.test"],
-        },
-    }
-    c = _contactout_cost("people.enrich")
-    assert (
-        contactout.observed(
-            c, {"body": {"include": ["work_email", "personal_email"]}}, doc
-        )
-        == 170000
-    )
-
-
-@pytest.mark.parametrize("body", [b"", b"not json", b"[]", b"{}", b'{"status_code":200}', b'{"status_code":200,"profile":"unexpected"}'])
-def test_contactout_contact_reveals_require_recognizable_hit_evidence(body):
-    from types import SimpleNamespace
-    from treg.application.call.settle import _observed_cost_micro
-    mk = SimpleNamespace(provider="contactout", endpoint_id="contactout.people.contact.work",
-                         cost_type="per_success", unit_micro=0, billed_oauth=False, request_data={},
-                         cost_terms=None)
-    assert _observed_cost_micro(mk, body) == 0
-
-
-@pytest.mark.parametrize("profile_only,doc,charge", [
-    *[(True, doc, charge) for doc, charge in [
-        ({"status_code": 200, "profile": {"full_name": "Synthetic Example"}}, 20000),
-        ({"status_code": 200, "profile": {}}, 0),
-        ({"status_code": 200, "profile": []}, 0),
-        ({"status_code": 403, "profile": {"full_name": "Synthetic Example"}}, 0),
-    ]],
-    *[(spelling, {"status_code": 200, "profile": {"full_name": "Synthetic Example"}}, 20000)
-      for spelling in ("true", "1")],
-])
-def test_contactout_profile_only_found_and_miss_billing(profile_only, doc, charge):
-    cost = _contactout_cost("people.linkedin.enrich")
-    request = {"profile_only": profile_only}
-    assert contactout.estimate(cost, request) == 20000
-    assert contactout.observed(cost, {"queryParams": request}, doc) == charge
 
 
 def test_email_path_keeps_at_sign_but_cannot_inject_path_or_query():
@@ -3207,19 +2974,6 @@ def _usd_to_micro_for_test(usd) -> int:
 
 
 @pytest.mark.parametrize(("endpoint_id", "query", "req", "body", "rows"), [
-    # Icypeas bulk: only FOUND rows bill, at the row's credits (10 per reverse-email hit).
-    ("icypeas.people.identity.resolve.bulk", None, {"data": [["a@x.io"], ["b@x.io"], ["c@x.io"]]},
-     b'{"data":[{"status":"FOUND"},{"status":"NOT_FOUND"},{"status":"FOUND"}]}', 2),
-    ("icypeas.profile.url.bulk", None, {"data": [["a"], ["b"]]}, b'{"data":[{"status":"NOT_FOUND"}]}', 0),
-    # Icypeas lead-database search: 0.02 credit per lead returned, never the requested page.
-    ("icypeas.people.search", None, {"query": {}, "pagination": {"size": 5}},
-     b'{"success":true,"leads":[],"total":0}', 0),
-    ("icypeas.people.search", None, {"query": {}, "pagination": {"size": 5}},
-     b'{"success":true,"leads":[{},{}],"total":2}', 2),
-    ("icypeas.people.search", None, {"query": {}, "pagination": {"size": 5}},
-     b'{"validationErrors":[{"field":"query"}],"success":false}', 0),
-    ("icypeas.companies.search", None, {"query": {}, "pagination": {"size": 5}},
-     b'{"success":true,"leads":[{}],"total":1}', 1),
     # TheCompaniesAPI search: one credit per company returned.
     ("thecompaniesapi.companies.search", {"size": "10"}, None, b'{"companies":[]}', 0),
     ("thecompaniesapi.companies.search", {"size": "10"}, None, b'{"companies":[{},{}]}', 2),
@@ -3263,15 +3017,6 @@ def test_thecompaniesapi_simplified_is_free_only_where_declared():
     assert call_settle._observed_cost_micro(other, b'{"pattern":"{first}"}') != 0
 
 
-def test_icypeas_profile_url_miss_settles_at_zero():
-    """No adapter reads these bodies, so the endpoint's `expect` rule is what makes a miss free."""
-    for endpoint in ("icypeas.people.profile.url", "icypeas.companies.profile.url"):
-        mk = _mk("icypeas", endpoint_id=endpoint, cost_type="per_success", unit_micro=3_800)
-        assert call_settle._observed_cost_micro(mk, b'{"success":true,"result":null,"status":"NOT_FOUND"}') == 0
-        assert call_settle._observed_cost_micro(
-            mk, b'{"success":true,"result":"https://www.linkedin.com/in/x","status":"FOUND"}') is None
-
-
 def test_every_catalog_row_prices_an_empty_request():
     """Pricing runs on every tier before the credential is chosen, so a row whose fx rate is
     `usd: null` (own-key only) must price at an informational zero, never raise. A
@@ -3287,41 +3032,6 @@ def test_platform_eligible_row_with_a_null_rate_still_raises(monkeypatch):
     monkeypatch.setattr(type(cat), "platform_eligible", lambda self, endpoint: True)
     with pytest.raises(ValueError):
         call_resolution.price_call(ep, call_resolution.QueryValues(()), b"", set())
-
-
-@pytest.mark.parametrize("task,rows,credits", [
-    ("email-verification", 3, 0.3), ("email-search", 3, 3), ("domain-search", 1, 1)])
-def test_icypeas_bulk_search_holds_its_rows_and_bills_the_finished_files_counts(task, rows, credits):
-    """The start answer has no rows, so the hold is every row at its task's rate, and the finished
-    file's counts settle it: found rows for a search, tested rows for a verification."""
-    from treg.domain.money import settlement
-    body = {"name": "x", "task": task, "data": [["a@example.com"]] * rows}
-    ep = catalog_store.load().by_id["icypeas.bulk.search"]
-    pricing = call_resolution.price_call(ep, call_resolution.QueryValues(()), json.dumps(body).encode(), set())
-    credit = _usd_to_micro_for_test(catalog_store.load().credit_rates["icypeas"])
-    assert pricing.estimate_micro == round(credits * credit)
-    assert pricing.settlement_basis["when"] == "terminal"
-    finished = {"files": [{"task": task, "total": rows, "found": 1, "done": rows, "finished": True}]}
-    billed = 0.1 * rows if task == "email-verification" else 1
-    assert settlement.settle(pricing.settlement_basis, {"terminal": finished}) == round(billed * credit)
-
-
-def test_icypeas_single_email_search_bills_one_credit_not_a_page():
-    body = {"firstname": "A", "lastname": "B", "domainOrCompany": "example.com"}
-    mk, estimate, credit = _priced("icypeas.people.email.find", None, body, request_data={"body": body})
-    assert estimate == credit
-    assert call_settle._observed_cost_micro(
-        mk, b'{"success":true,"item":{"_id":"x","status":"NONE"}}') is None
-
-
-def test_icypeas_company_scrape_bills_the_company_rate():
-    body = {"type": "company", "data": ["https://www.linkedin.com/company/a", "https://www.linkedin.com/company/b"]}
-    mk, estimate, per_row = _priced("icypeas.scrape.bulk", None, body, request_data={"body": body})
-    found = b'{"data":[{"status":"FOUND"},{"status":"FOUND"}]}'
-    assert call_settle._observed_cost_micro(mk, found) == 2 * mk.unit_micro // 2  # 0.5 credit each
-    mk, _, _ = _priced("icypeas.scrape.bulk", None, {**body, "type": "profile"},
-                       request_data={"body": {**body, "type": "profile"}})
-    assert call_settle._observed_cost_micro(mk, found) == 3 * mk.unit_micro  # 1.5 credits each
 
 
 _ERROR_IN_2XX = [

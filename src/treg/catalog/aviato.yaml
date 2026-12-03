@@ -57,23 +57,19 @@ endpoints:
     added: '2026-08-25'
     example_response: examples/aviato.companies.enrich.json
     miss:
-      status: 404
+      status: [404]
+      ok_when: {path: response.name, op: absent}
       means: "Company not found or required fields unavailable; no credit charged."
-    cost:
-      type: per_success
-      value: 15
+    price:
+      rates: {lookup: '15', rescrape: '5'}
       currency: credit
-      per: 1
       unit: call
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
-      settle: modifiers
-      modifiers:
-        preview: {location: query, when: truthy, set_credits: 0}
-        rescrape: {location: query, when: truthy, add_credits: 5, reserve_only: true}
+      display: {unit: call, value: '15'}
       note: "15 credits per successful enrichment; preview=true and a require-driven miss are free. Two live rescrape=true probes on different companies each charged 15 credits, not the documented 20. Treg holds the documented 20-credit maximum and settles the observed 15-credit charge."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    reserve: {plugin: aviato.company_held, max: '20'}
+    settle: {plugin: aviato.company_billed}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.data.aviato.co/api-reference/company/enrich
 
   - id: aviato.companies.enrich.bulk
@@ -98,20 +94,15 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.enrich.bulk.json
-    cost:
-      type: per_success
-      value: 15
+    price:
+      rates: {lookup: '15', rescrape: '5'}
       currency: credit
-      per: 1
-      unit: record
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
-      settle: modifiers
-      modifiers:
-        rescrape: {location: body, when: truthy, add_credits: 5, reserve_only: true}
+      unit: call
+      display: {unit: record, value: '15'}
       note: "15 credits per successfully enriched company. Live one-row and mixed two-row rescrape=true probes charged 15 credits per successful row, not the documented 20. Treg holds 20 per input and settles 15 per successful row. A failed lookup is free."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    reserve: {plugin: aviato.companies_held, max: '2000'}
+    settle: {plugin: aviato.companies_billed}
     docs_url: https://docs.data.aviato.co/api-reference/company/bulk-enrich
 
   - id: aviato.companies.search
@@ -134,17 +125,20 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.search.json
-    cost:
-      type: per_success
-      value: 0.25
+    price:
+      value: '0.25'
       currency: credit
       per: 1
       unit: call
+      note: 0.25 credits per successful search call; the result limit changes the response size, not this fixed route price.
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "0.25 credits per successful search call; the result limit changes the response size, not this fixed route price."
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.items, op: absent}]}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/company/search
 
   - id: aviato.companies.employees
@@ -170,17 +164,17 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.employees.json
-    cost:
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       per: 1
       unit: call
+      note: '0.5 credits per successful call. Current route limit: 20 requests/minute and 1,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "0.5 credits per successful call. Current route limit: 20 requests/minute and 1,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-employees
 
   - id: aviato.companies.founders
@@ -205,17 +199,17 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.founders.json
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per successful call. Current route limit: 150 requests/5 seconds and 20,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "1 credit per successful call. Current route limit: 150 requests/5 seconds and 20,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-founders
 
   - id: aviato.companies.funding_rounds
@@ -240,17 +234,17 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.funding_rounds.json
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per successful call. Current route limit: 150 requests/5 seconds and 20,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "1 credit per successful call. Current route limit: 150 requests/5 seconds and 20,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-funding-rounds
 
   - id: aviato.companies.acquisitions
@@ -275,17 +269,17 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.acquisitions.json
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      note: '2 credits per successful call. Current route limit: 120 requests/minute and 5,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "2 credits per successful call. Current route limit: 120 requests/minute and 5,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-acquisitions
 
   - id: aviato.companies.investments
@@ -312,16 +306,13 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.investments.json
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "1 credit per successful call, confirmed from a 1-credit live balance delta on 2026-08-25. The authenticated rate card names this operation /company/investments/funds. Current route limit: 120 requests/minute and 5,000/hour."
+      note: '1 credit per successful call, confirmed from a 1-credit live balance delta on 2026-08-25. The authenticated rate card names this operation /company/investments/funds. Current route limit: 120 requests/minute and 5,000/hour.'
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-investments
 
   - id: aviato.companies.outbound_investments
@@ -348,24 +339,25 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.outbound_investments.json
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per successful call. Current route limit: 120 requests/minute and 5,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-25'
       confidence: documented
-      note: "1 credit per successful call. Current route limit: 120 requests/minute and 5,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-outbound-investments
 
   - id: aviato.people.enrich
     domain: contacts
     capability: people.enrich
     miss:
-      status: 404
+      status: [404]
+      ok_when: {path: response.fullName, op: absent}
       means: "no person matched the identifier — an expected outcome and free (per_success); do not retry the same identifier"
     platform: people
     scope: any_account
@@ -391,22 +383,16 @@ endpoints:
     verified: '2026-08-24'
     added: '2026-08-25'
     example_response: examples/aviato.people.enrich.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      rates: {lookup: '5', email: '3', rescrape: '2'}
       currency: credit
-      per: 1
       unit: call
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
-      settle: modifiers
-      modifiers:
-        preview: {location: query, when: truthy, set_credits: 0}
-        email: {location: query, when: present, add_credits: 3}
-        rescrape: {location: query, when: truthy, add_credits: 2, reserve_only: true}
+      display: {unit: call, value: '5'}
       note: "5 credits for profile-based enrichment; an email lookup costs 8 credits; preview=true and a require-driven miss are free. Live profile and email rescrape probes stayed at 5 and 8 credits. Treg holds the documented 2-credit rescrape rider and releases it during settlement."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    reserve: {plugin: aviato.person_held, max: '10'}
+    settle: {plugin: aviato.person_billed}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.data.aviato.co/api-reference/person/enrich
 
   - id: aviato.people.enrich.bulk
@@ -432,22 +418,15 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.enrich.bulk.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      rates: {lookup: '5', email: '3', rescrape: '2'}
       currency: credit
-      per: 1
-      unit: record
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
-      settle: modifiers
-      modifiers:
-        preview: {location: body, when: truthy, set_credits: 0}
-        email: {location: lookups, when: present, add_credits: 3, reserve_only: true}
-        rescrape: {location: body, when: truthy, add_credits: 2}
+      unit: call
+      display: {unit: record, value: '5'}
       note: "5 credits per successfully enriched person; rescrape=true adds 2 per successful row and preview=true is free. Live email-only bulk probes charged 5 credits per success, not the documented 8, while rescrape probes charged 7. Treg holds the documented email rider and releases it during settlement. Failed rows are free."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    reserve: {plugin: aviato.people_held, max: '1000'}
+    settle: {plugin: aviato.people_billed}
     docs_url: https://docs.data.aviato.co/api-reference/person/bulk-enrich
 
   - id: aviato.people.contact.get
@@ -478,17 +457,18 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.contact.get.json
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
+      note: '8 credits per successful hit, confirmed by a live two-email response and an 8-credit balance delta. A miss is free. Current route limit: 100 requests/5 seconds and 72,000/hour.'
+    provenance:
       source: observed
       source_url: https://data.aviato.co/
       checked: '2026-08-25'
       confidence: verified
-      note: "8 credits per successful hit, confirmed by a live two-email response and an 8-credit balance delta. A miss is free. Current route limit: 100 requests/5 seconds and 72,000/hour."
+    miss: {when: {any: [{path: response.emails, op: absent}, {path: response.emails, op: empty}]}}
     docs_url: https://docs.data.aviato.co/api-reference/person/pull-contact-info
 
   - id: aviato.people.email.find
@@ -519,16 +499,16 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.email.find.json
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "8 credits per successful call, confirmed from an 8-credit live balance delta on 2026-08-25. This route returns email values; /person/email-hash is a different privacy-safe hash operation. No numeric route limit is published."
+      note: 8 credits per successful call, confirmed from an 8-credit live balance delta on 2026-08-25. This route returns email values; /person/email-hash is a different privacy-safe hash operation. No numeric route limit is published.
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.emails, op: absent}]}
+    miss: {when: [{path: response.emails, op: present}, {path: response.emails, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/get-email
 
   - id: aviato.people.email.find.personal
@@ -554,16 +534,14 @@ endpoints:
     added: '2026-10-17'
     example_response: examples/aviato.people.email.find.personal.json
     untestable: "A real answer is a person's private address; the example is a structural fixture with reserved fake contact data."
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-10-17'
-      confidence: verified
-      note: "8 credits on a hit, as for a work email; a personal miss answered 200 with no emails and was not charged."
+      note: 8 credits on a hit, as for a work email; a personal miss answered 200 with no emails and was not charged.
+    provenance: {source: observed, checked: '2026-10-17', confidence: verified}
+    miss: {when: {any: [{path: response.emails, op: absent}, {path: response.emails, op: empty}]}}
     docs_url: https://docs.data.aviato.co/api-reference/person/get-email
 
   - id: aviato.people.audience.email-hash
@@ -588,6 +566,7 @@ endpoints:
         signalNfxID: {type: string, required: false}
         polyworkID: {type: string, required: false}
         email: {type: string, required: false}
+      queryArrayEncoding: comma
       note: "supply one person identifier. Returns hashedEmails: one list of hashes per requested platform, each already normalized and hashed the way that platform's audience upload wants it (SHA-256 lowercase hex; adroll MD5, stackadapt SHA-1, uid2 base64). The emails themselves are never returned. One charge per lookup that returns at least one hash, however many platforms; a lookup with no hashes is free."
     test_request:
       queryParams: {linkedinURL: "https://www.linkedin.com/in/satyanadella", platforms: "linkedin,meta,google"}
@@ -631,7 +610,8 @@ endpoints:
     domain: contacts
     capability: people.phone.find
     miss:
-      status: 404
+      status: [404]
+      ok_when: [{path: response.phones, op: present}, {path: response.phones, op: empty}]
       means: "no person matched the identifier — an expected outcome and free (per_success); do not retry the same identifier"
     platform: people
     scope: any_account
@@ -657,17 +637,15 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.phone.find.json
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
       note: "8 credits per successful hit, confirmed by a live two-phone response and an 8-credit balance delta. Three live misses each cost 0. Current route limit: 100 requests/5 seconds and 72,000/hour."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.phones, op: absent}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/get-phone
 
   - id: aviato.people.search
@@ -690,17 +668,20 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.search.json
-    cost:
-      type: per_success
-      value: 0.25
+    price:
+      value: '0.25'
       currency: credit
       per: 1
       unit: call
+      note: '0.25 credits per successful DSL search call. Current route limit: 600 requests/minute and 36,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "0.25 credits per successful DSL search call. Current route limit: 600 requests/minute and 36,000/hour."
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.items, op: absent}]}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/search
 
   - id: aviato.people.search.simple
@@ -729,19 +710,16 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.search.simple.json
-    cost:
-      type: per_success
-      value: 0.25
+    price:
+      value: '0.25'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      settle: base
-      modifiers:
-        enrich: {location: query, when: truthy, add_credits_per_result: 1}
-      note: "0.25 credits per successful search call. Aviato documents enrich=true at +1 credit/result, so treg keeps that rider in the reserve. Live 5-row and 3-row enrich=true probes on 2026-08-25 returned unenriched id-only rows and each charged only the 0.25-credit base; treg therefore settles at the base and releases the rider. No numeric route limit is published."
+      note: "0.25 credits per search call, found or not. Aviato documents enrich=true at +1 credit/result, but live 5-row and 3-row enrich=true probes on 2026-08-25 returned unenriched id-only rows and each charged only the 0.25-credit base, so treg holds and settles the base. No numeric route limit is published."
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
+    bill: {miss: 1, error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.items, op: absent}]}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/simple-search
 
   - id: aviato.linkedin.company.posts
@@ -767,17 +745,20 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.company.posts.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: '5 credits per successful call. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-25'
       confidence: documented
-      note: "5 credits per successful call. Current route limit: 60 requests/minute and 1,000/hour."
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.results, op: absent}]}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-company-posts
 
   - id: aviato.linkedin.user.posts
@@ -803,17 +784,20 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.user.posts.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: '5 credits per successful call. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-25'
       confidence: documented
-      note: "5 credits per successful call. Current route limit: 60 requests/minute and 1,000/hour."
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.results, op: absent}]}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-person-posts
 
   - id: aviato.linkedin.post.reactions
@@ -840,16 +824,16 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.post.reactions.json
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "2 credits confirmed by a live balance change from 935.75 to 933.75 on 2026-08-25. The public post returned 1 of 104 reactors; identity values are replaced with placeholders in the example. Current route limit: 60 requests/minute and 1,000/hour."
+      note: '2 credits confirmed by a live balance change from 935.75 to 933.75 on 2026-08-25. The public post returned 1 of 104 reactors; identity values are replaced with placeholders in the example. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.results, op: absent}]}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-post-reactions
 
   - id: aviato.linkedin.post.reposts
@@ -876,16 +860,13 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.post.reposts.json
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "2 credits confirmed by a live balance change from 933.75 to 931.75 on 2026-08-25. A later response returned 1 of 9 reshares; identity and content values are replaced with placeholders in the example. Aviato calls these reshares; the shared capability calls the same job reposts. Current route limit: 60 requests/minute and 1,000/hour."
+      note: '2 credits confirmed by a live balance change from 933.75 to 931.75 on 2026-08-25. A later response returned 1 of 9 reshares; identity and content values are replaced with placeholders in the example. Aviato calls these reshares; the shared capability calls the same job reposts. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-post-reshares
 
   - id: aviato.linkedin.post.comments
@@ -913,14 +894,14 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.post.comments.json
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "2 credits confirmed by a live balance change from 931.75 to 929.75 on 2026-08-25. A later response returned 1 of 7 comments; identity and content values are replaced with placeholders in the example. Current route limit: 60 requests/minute and 1,000/hour."
+      note: '2 credits confirmed by a live balance change from 931.75 to 929.75 on 2026-08-25. A later response returned 1 of 7 comments; identity and content values are replaced with placeholders in the example. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.results, op: absent}]}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-post-comments

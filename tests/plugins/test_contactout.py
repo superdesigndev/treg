@@ -74,3 +74,170 @@ def test_contacts_found_counts_profiles_per_asked_type():
 
 def test_contacts_found_reads_nothing_without_a_result_object():
     assert contactout.contacts_found(_req({"profiles": ["p"]}), _answer({"status": "QUEUED", "job_id": "j"})) is None
+
+
+def _get(**query) -> Request:
+    return Request(method="GET", query=query, body={})
+
+
+def _post(body: object) -> Request:
+    return Request(method="POST", query={}, body=body)
+
+
+def _status(doc: object, status: int = 200) -> Answer:
+    return Answer(status=status, headers={}, raw=b"", body=doc)
+
+
+@pytest.mark.parametrize(("work", "personal", "phone", "found"), [
+    (False, False, False, {}),
+    (True, False, False, {"work_email": 1}),
+    (False, True, False, {"personal_email": 1}),
+    (True, False, True, {"work_email": 1, "phone": 1}),
+    (True, True, True, {"work_email": 1, "personal_email": 1, "phone": 1}),
+])
+def test_linkedin_found_bills_each_contact_type_once_per_profile(work, personal, phone, found):
+    doc = {"status_code": 200, "profile": {
+        "work_email": ["a@example.test", "b@example.test"] if work else [],
+        "personal_email": ["c@example.test"] if personal else [],
+        "phone": ["123", "456"] if phone else [],
+        "email": ["duplicate-combined@example.test"], "contact_availability": {"phone": True}}}
+    assert contactout.linkedin_found(_get(), _status(doc)) == found
+    assert contactout.linkedin_held(_get()) == {"work_email": 1, "personal_email": 1, "phone": 1}
+
+
+@pytest.mark.parametrize(("profile_only", "doc", "found"), [
+    (True, {"status_code": 200, "profile": {"full_name": "Synthetic Example"}}, {"search": 1}),
+    (True, {"status_code": 200, "profile": {}}, {}),
+    (True, {"status_code": 200, "profile": []}, {}),
+    (True, {"status_code": 403, "profile": {"full_name": "Synthetic Example"}}, {}),
+    ("true", {"status_code": 200, "profile": {"full_name": "Synthetic Example"}}, {"search": 1}),
+    ("1", {"status_code": 200, "profile": {"full_name": "Synthetic Example"}}, {"search": 1}),
+])
+def test_linkedin_profile_only_bills_the_profile_alone(profile_only, doc, found):
+    assert contactout.linkedin_held(_get(profile_only=profile_only)) == {"search": 1}
+    assert contactout.linkedin_found(_get(profile_only=profile_only), _status(doc)) == found
+
+
+def test_search_counts_returned_profiles_and_contacts_not_availability_or_total():
+    doc = {"status_code": 200, "metadata": {"total_results": 10000}, "profiles": {
+        "one": {"contact_info": {"work_emails": ["a@example.test", "b@example.test"], "phones": ["1"]}},
+        "two": {"contact_availability": {"personal_email": True}},
+        "three": {"contact_info": {"personal_emails": ["c@example.test"]}}}}
+    assert contactout.search_found(_post({"reveal_info": True}), _status(doc)) == {
+        "search": 3, "work_email": 1, "personal_email": 1, "phone": 1}
+    assert contactout.search_found(_post({"reveal_info": False}), _status(doc)) == {"search": 3}
+    assert contactout.search_found(_post({}), _status({"status_code": 200, "profiles": []})) == {"search": 0}
+    assert contactout.search_held(_post({"page_size": 3, "reveal_info": True})) == {
+        "search": 3, "work_email": 3, "personal_email": 3, "phone": 3}
+    assert contactout.search_held(_post({"reveal_info": False})) == {"search": 25}
+    assert contactout.search_held(_post({"page_size": "3"})) == {"search": 25}
+
+
+def test_decision_makers_hold_a_whole_page():
+    assert contactout.decision_held(_get(reveal_info="true")) == {
+        "search": 25, "work_email": 25, "personal_email": 25, "phone": 25}
+    assert contactout.decision_held(_get(reveal_info="false")) == {"search": 25}
+    doc = {"status_code": 200, "profiles": [{"contact_info": {"phone": "1"}}, {}, "x"]}
+    assert contactout.decision_found(_get(reveal_info="true"), _status(doc)) == {"search": 1, "phone": 1}
+
+
+def test_person_and_email_enrichment_skip_the_echoed_address():
+    doc = {"status_code": 200, "profile": {"email": "input@example.test", "workEmail": "work@example.test",
+                                           "phone": "123"}}
+    asked = {"email": "input@example.test", "include": ["work_email", "personal_email", "phone"]}
+    assert contactout.person_found(_post(asked), _status(doc)) == {"search": 1, "work_email": 1, "phone": 1}
+    assert contactout.person_found(_post({}), _status(doc)) == {"search": 1}
+    assert contactout.email_found(_get(email="input@example.test", include="work_email"), _status(doc)) == {
+        "work_email": 1, "phone": 1}
+    combined = {"status_code": 200, "profile": {"work_email": ["w@example.test"], "personal_email": [],
+                                                "email": ["w@example.test"]}}
+    assert contactout.person_found(_post({"include": ["work_email", "personal_email"]}), _status(combined)) == {
+        "search": 1, "work_email": 1}
+
+
+@pytest.mark.parametrize(("body", "held"), [
+    ({"include": ["phone"]}, {"search": 1, "phone": 1}),
+    ({"include": "work_email,phone"}, {"search": 1, "work_email": 1, "phone": 1}),
+    ({"include": 5}, {"search": 1, "work_email": 1, "personal_email": 1, "phone": 1}),
+    ({}, {"search": 1}),
+])
+def test_person_held_reads_include(body, held):
+    assert contactout.person_held(_post(body)) == held
+
+
+def test_email_held_always_holds_personal_and_phone():
+    assert contactout.email_held(_get(email="a@example.test")) == {"personal_email": 1, "phone": 1}
+    assert contactout.email_held(_get(include="work_email")) == {"work_email": 1, "personal_email": 1, "phone": 1}
+
+
+@pytest.mark.parametrize(("query", "held"), [
+    ({"email_type": "work"}, {"work_email": 1}),
+    ({"email_type": "work", "include_phone": "true"}, {"work_email": 1, "phone": 1}),
+    ({"email_type": "personal", "include_phone": "true"}, {"personal_email": 1, "phone": 1}),
+    ({"email_type": "none", "include_phone": True}, {"phone": 1}),
+    ({}, {"work_email": 1, "personal_email": 1}),
+    ({"email_type": ["work", "personal"]}, {"personal_email": 1}),
+])
+def test_contact_held_holds_each_selected_type(query, held):
+    assert contactout.contact_held(_get(**query)) == held
+
+
+@pytest.mark.parametrize("body", [None, "not json", [], {}, {"status_code": 200},
+                                  {"status_code": 200, "profile": "unexpected"}])
+def test_contact_found_needs_recognizable_hit_evidence(body):
+    assert contactout.contact_found(_get(email_type="work"), _status(body)) == {}
+
+
+def test_a_single_lookup_204_is_free_but_a_page_reads_its_body():
+    doc = {"status_code": 200, "profile": {"work_email": ["w@x"]}, "companies": [{"name": "a"}]}
+    assert contactout.contact_found(_get(email_type="work"), _status(doc, 204)) == {}
+    assert contactout.companies_found(_post({}), _status(doc, 204)) == {"search": 1}
+
+
+@pytest.mark.parametrize(("rows", "found"), [
+    ([], {"search": 0}), ([{"name": "A"}, None, {}], {"search": 1}),
+    ({"example.test": {"name": "A"}, "missing.test": None}, {"search": 1}), (None, {}), ("x", {}),
+])
+def test_companies_count_returned_companies(rows, found):
+    answer = _status({"status_code": 200, "companies": rows})
+    assert contactout.domains_found(_post({}), answer) == found
+    assert contactout.companies_found(_post({}), answer) == found
+
+
+@pytest.mark.parametrize(("domains", "held"), [
+    (["a.test", "b.test"], 2), ([], 1), ("a.test", 30), ([f"d{i}" for i in range(31)], 30)])
+def test_domains_held_holds_each_domain_up_to_thirty(domains, held):
+    assert contactout.domains_held(_post({"domains": domains})) == {"search": held}
+    assert contactout.companies_held(_post({"domains": domains})) == {"search": 25}
+
+
+def test_a_hold_reads_the_query_when_there_is_no_body():
+    assert contactout.search_held(Request(method="POST", query={"reveal_info": ["false", "true"]}, body={})) == {
+        "search": 25, "work_email": 25, "personal_email": 25, "phone": 25}
+    assert contactout.search_held(Request(method="POST", query={"reveal_info": "true"}, body=[1])) == {"search": 25}
+
+
+@pytest.mark.parametrize(("body", "refused"), [
+    ({"page_size": 3}, False), ({"page_size": 25}, False), ({}, True), ({"page_size": 26}, True),
+    ({"page_size": "3"}, True), ({"page_size": True}, True)])
+def test_page_size_given_on_the_revealing_search(body, refused):
+    reason = contactout.page_size_given(_post(body))
+    assert (reason is not None) == refused
+    if refused:
+        assert reason["parameter"] == "page_size"
+
+
+@pytest.mark.parametrize(("doc", "none", "unnamed"), [
+    ({"companies": {"a.test": {"name": "A"}}}, False, False),
+    ({"companies": [{"name": "A"}]}, False, False),
+    ({"companies": []}, False, True),
+    ({"companies": {}}, False, True),
+    ({"companies": [{"domain": "a"}]}, False, True),
+    ({"companies": None}, True, True),
+    ({"companies": "x"}, True, True),
+    ({}, True, True),
+    ([], True, True),
+])
+def test_company_misses(doc, none, unnamed):
+    assert contactout.no_companies(None, _status(doc)) is none
+    assert contactout.no_company_name(None, _status(doc)) is unnamed

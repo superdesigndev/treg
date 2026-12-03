@@ -8,9 +8,9 @@ source:
   openapi: null
   curated: '2026-09-08'
 pricing_url: https://api.contactout.com/
-expect:
-  json_path: status_code
-  equals: 200
+defaults:
+  expect: {path: response.status_code, op: equals, value: 200}
+  provenance: {source: docs, source_url: 'https://api.contactout.com/', checked: '2026-09-08', confidence: documented}
 endpoints:
 - id: contactout.people.count
   added: '2026-09-08'
@@ -117,16 +117,13 @@ endpoints:
     body:
       company:
       - ContactOut
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
-    note: Use the documented filters. recently_changed_jobs cannot combine with years_in_current_role.
-      match_experience cannot combine with current_titles_only or company_filter.
-      See docs for accepted industry, seniority and size values. Free; paid ContactOut
-      account required.
+    note: "Use the documented filters. recently_changed_jobs cannot combine with years_in_current_role. match_experience cannot combine with current_titles_only or company_filter. See docs for accepted industry, seniority and size values. Free; paid ContactOut account required."
+  provenance: null
   docs_url: https://api.contactout.com/
 - id: contactout.people.personal_email.available
   added: '2026-09-08'
@@ -147,13 +144,13 @@ endpoints:
           are not supported.
         example: https://www.linkedin.com/in/YOUR-PROFILE
     note: Availability only; no contact reveal. Free; paid ContactOut account required.
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
-    note: Availability only; no contact reveal. Free; paid ContactOut account required.
+    note: "Availability only; no contact reveal. Free; paid ContactOut account required."
+  provenance: null
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request or stored example under the catalog PII rule.
@@ -171,13 +168,13 @@ endpoints:
     queryParams:
       profile: *id001
     note: Availability only; no contact reveal. Free; paid ContactOut account required.
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
-    note: Availability only; no contact reveal. Free; paid ContactOut account required.
+    note: "Availability only; no contact reveal. Free; paid ContactOut account required."
+  provenance: null
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request or stored example under the catalog PII rule.
@@ -195,13 +192,13 @@ endpoints:
     queryParams:
       profile: *id001
     note: Availability only; no contact reveal. Free; paid ContactOut account required.
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
-    note: Availability only; no contact reveal. Free; paid ContactOut account required.
+    note: "Availability only; no contact reveal. Free; paid ContactOut account required."
+  provenance: null
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request or stored example under the catalog PII rule.
@@ -225,17 +222,14 @@ endpoints:
   test_request:
     queryParams:
       email: support@contactout.com
-  cost:
-    type: per_success
-    value: 0.01
+  price:
+    value: '0.01'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-11-24'
-    note: ContactOut bills one verifier credit per valid, invalid or accept_all
-      verdict, single or batch. Unknown, disposable and no verdict are not charged.
+    note: "ContactOut bills one verifier credit per valid, invalid or accept_all verdict, single or batch. Unknown, disposable and no verdict are not charged."
+  provenance: {source: docs, source_url: 'https://api.contactout.com/', checked: '2026-11-24', confidence: inferred}
+  miss: {when: {any: [{path: response.data.status, op: absent}, {path: response.data.status, op: in, value: [unknown, disposable]}]}}
   verified: 2026-09-09
   added: '2026-09-08'
   example_response: examples/contactout.people.email.verify.json
@@ -310,34 +304,21 @@ endpoints:
       See docs for accepted industry, seniority and size values. reveal_info=true
       can return both email types and phones. For work-only contacts, search without
       reveal then use the work-email contact tool.
-  cost:
-    type: per_result
-    value: 0.02
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: result
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Use the documented filters. recently_changed_jobs
-      cannot combine with years_in_current_role. match_experience cannot combine with
-      current_titles_only or company_filter. See docs for accepted industry, seniority
-      and size values. reveal_info=true can return both email types and phones. For
-      work-only contacts, search without reveal then use the work-email contact tool.
-    contactout:
-      job: search
-      rates_micro: &id033
-        work_email: 150000
-        personal_email: 250000
-        phone: 250000
-        search: 20000
+    display: {unit: result, value: '0.02'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Use the documented filters. recently_changed_jobs cannot combine with years_in_current_role. match_experience cannot combine with current_titles_only or company_filter. See docs for accepted industry, seniority and size values. reveal_info=true can return both email types and phones. For work-only contacts, search without reveal then use the work-email contact tool."
+  reserve: {plugin: contactout.search_held, max: '16.75'}
+  settle: {plugin: contactout.search_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {body.reveal_info: false}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.search.json
 - id: contactout.people.decision-makers
   added: '2026-09-08'
   domain: contacts
@@ -368,29 +349,21 @@ endpoints:
       25 profiles. The platform hold is up to $0.50; this route has no page_size
       control. Reveal may return both email types and phones; use no-reveal then
       work-email contact for work-only enrichment.
-  cost:
-    type: per_result
-    value: 0.02
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: result
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Supply at least one of linkedin_url,
-      domain or name. Pages contain up to 25 profiles. The platform hold is up to $0.50; this route has no page_size
-      control. Reveal may return both email
-      types and phones; use no-reveal then work-email contact for work-only enrichment.
-    contactout:
-      job: decision
-      rates_micro: *id033
+    display: {unit: result, value: '0.02'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Supply at least one of linkedin_url, domain or name. Pages contain up to 25 profiles. The platform hold is up to $0.50; this route has no page_size control. Reveal may return both email types and phones; use no-reveal then work-email contact for work-only enrichment."
+  reserve: {plugin: contactout.decision_held, max: '16.75'}
+  settle: {plugin: contactout.decision_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {queryParams.reveal_info: false}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.decision-makers.json
 - id: contactout.people.search.reveal
   added: '2026-09-08'
   domain: contacts
@@ -463,30 +436,22 @@ endpoints:
       See docs for accepted industry, seniority and size values. reveal_info=true
       can return both email types and phones. For work-only contacts, search without
       reveal then use the work-email contact tool.
-  cost:
-    type: per_result
-    value: 0.67
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: result
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Use the documented filters. recently_changed_jobs
-      cannot combine with years_in_current_role. match_experience cannot combine with
-      current_titles_only or company_filter. See docs for accepted industry, seniority
-      and size values. reveal_info=true can return both email types and phones. For
-      work-only contacts, search without reveal then use the work-email contact tool.
-    contactout:
-      job: search
-      rates_micro: *id033
+    display: {unit: result, value: '0.67'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Use the documented filters. recently_changed_jobs cannot combine with years_in_current_role. match_experience cannot combine with current_titles_only or company_filter. See docs for accepted industry, seniority and size values. reveal_info=true can return both email types and phones. For work-only contacts, search without reveal then use the work-email contact tool."
+  reserve: {plugin: contactout.search_held, max: '16.75'}
+  settle: {plugin: contactout.search_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {body.reveal_info: true}
+  platform_check: {plugin: contactout.page_size_given}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.search.reveal.json
 - id: contactout.people.decision-makers.reveal
   added: '2026-09-08'
   domain: contacts
@@ -517,29 +482,21 @@ endpoints:
       25 profiles. The platform hold is up to $16.75; this route has no page_size
       control. Reveal may return both email types and phones; use no-reveal then
       work-email contact for work-only enrichment.
-  cost:
-    type: per_result
-    value: 0.67
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: result
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Supply at least one of linkedin_url,
-      domain or name. Pages contain up to 25 profiles. The platform hold is up to $16.75; this route has no page_size
-      control. Reveal may return both email
-      types and phones; use no-reveal then work-email contact for work-only enrichment.
-    contactout:
-      job: decision
-      rates_micro: *id033
+    display: {unit: result, value: '0.67'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Supply at least one of linkedin_url, domain or name. Pages contain up to 25 profiles. The platform hold is up to $16.75; this route has no page_size control. Reveal may return both email types and phones; use no-reveal then work-email contact for work-only enrichment."
+  reserve: {plugin: contactout.decision_held, max: '16.75'}
+  settle: {plugin: contactout.decision_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {queryParams.reveal_info: true}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.decision-makers.reveal.json
 - id: contactout.companies.search
   domain: companies
   capability: companies.search
@@ -588,24 +545,16 @@ endpoints:
     body:
       domain:
       - contactout.com
-  cost:
-    type: per_result
-    value: 0.02
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: result
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. $0.02 per company returned, not total_results.
-      Default page contains 25 companies.
-    contactout:
-      job: company_search
-      rates_micro: *id033
+    display: {unit: result, value: '0.02'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. $0.02 per company returned, not total_results. Default page contains 25 companies."
+  reserve: {plugin: contactout.companies_held, max: '0.5'}
+  settle: {plugin: contactout.companies_found}
+  bill: {miss: charged, error: charged}
+  miss: {plugin: contactout.no_companies}
   verified: 2026-09-09
   added: '2026-09-08'
   example_response: examples/contactout.companies.search.json
@@ -632,24 +581,16 @@ endpoints:
     body:
       domains:
       - contactout.com
-  cost:
-    type: per_result
-    value: 0.02
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: result
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. $0.02 per company found. Unmatched domains
-      cost nothing.
-    contactout:
-      job: domains
-      rates_micro: *id033
+    display: {unit: result, value: '0.02'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. $0.02 per company found. Unmatched domains cost nothing."
+  reserve: {plugin: contactout.domains_held, max: '0.6'}
+  settle: {plugin: contactout.domains_found}
+  bill: {miss: charged, error: charged}
+  miss: {plugin: contactout.no_company_name}
   verified: 2026-09-09
   added: '2026-09-08'
   example_response: examples/contactout.companies.enrich.json
@@ -668,24 +609,13 @@ endpoints:
     queryParams:
       email: *id034
     note: $0.06 per served call; rejected upstream requests are unbilled.
-  cost:
-    type: per_call
-    value: 0.06
+  price:
+    value: '0.06'
     currency: USD
     per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. $0.06 per served call; rejected upstream
-      requests are unbilled.
-    contactout:
-      job: reverse
-      rates_micro: *id033
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. $0.06 per served call; rejected upstream requests are unbilled."
+  bill: {miss: charged}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request or stored example under the catalog PII rule.
@@ -712,32 +642,24 @@ endpoints:
         default: false
     note: Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never
       charged per phone/address in the returned array.
-  cost:
-    type: per_success
-    value: 0.15
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Set email_type explicitly as shown.
-      Phone adds $0.25 only on a hit; never charged per phone/address in the returned
-      array.
-    contactout:
-      job: contact
-      rates_micro: *id033
+    display: {unit: call, value: '0.15'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never charged per phone/address in the returned array."
+  reserve: {plugin: contactout.contact_held, max: '0.65'}
+  settle: {plugin: contactout.contact_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {queryParams.email_type: work}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
     hand-sanitized structural routing fixture with reserved fake contact data.
   miss:
-    status: 404
-    when: "status_code == 404"
+    status: [404]
+    when: {path: response.status_code, op: equals, value: 404}
+    ok_when: {any: [{path: response.profile.work_email, op: absent}, {path: response.profile.work_email, op: empty}]}
     means: "no ContactOut profile for this LinkedIn URL — a normal outcome (and free), not an API failure"
   example_response: examples/contactout.people.contact.work.json
 - id: contactout.people.contact.personal
@@ -763,32 +685,24 @@ endpoints:
         default: false
     note: Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never
       charged per phone/address in the returned array.
-  cost:
-    type: per_success
-    value: 0.25
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Set email_type explicitly as shown.
-      Phone adds $0.25 only on a hit; never charged per phone/address in the returned
-      array.
-    contactout:
-      job: contact
-      rates_micro: *id033
+    display: {unit: call, value: '0.25'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never charged per phone/address in the returned array."
+  reserve: {plugin: contactout.contact_held, max: '0.65'}
+  settle: {plugin: contactout.contact_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {queryParams.email_type: personal}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
     hand-sanitized structural routing fixture with reserved fake contact data.
   miss:
-    status: 404
-    when: "status_code == 404"
+    status: [404]
+    when: {path: response.status_code, op: equals, value: 404}
+    ok_when: {any: [{path: response.profile.personal_email, op: absent}, {path: response.profile.personal_email, op: empty}]}
     means: "no ContactOut profile for this LinkedIn URL — a normal outcome (and free), not an API failure"
   example_response: examples/contactout.people.contact.personal.json
 - id: contactout.people.contact.phone
@@ -816,32 +730,24 @@ endpoints:
         - true
     note: Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never
       charged per phone/address in the returned array.
-  cost:
-    type: per_success
-    value: 0.25
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Set email_type explicitly as shown.
-      Phone adds $0.25 only on a hit; never charged per phone/address in the returned
-      array.
-    contactout:
-      job: contact
-      rates_micro: *id033
+    display: {unit: call, value: '0.25'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never charged per phone/address in the returned array."
+  reserve: {plugin: contactout.contact_held, max: '0.65'}
+  settle: {plugin: contactout.contact_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {queryParams.email_type: none, queryParams.include_phone: true}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
     hand-sanitized structural routing fixture with reserved fake contact data.
   miss:
-    status: 404
-    when: "status_code == 404"
+    status: [404]
+    when: {path: response.status_code, op: equals, value: 404}
+    ok_when: {any: [{path: response.profile.phone, op: absent}, {path: response.profile.phone, op: empty}]}
     means: "no ContactOut profile for this LinkedIn URL — a normal outcome (and free), not an API failure"
   example_response: examples/contactout.people.contact.phone.json
 - id: contactout.people.linkedin.enrich
@@ -864,30 +770,20 @@ endpoints:
       both email types and phones. Use the dedicated work-email contact tool to avoid
       personal-email reveal. Profile-only results cost $0.02 when a profile is found.
       Contact misses cost $0 at treg, though ContactOut still consumes a search credit.
-  cost:
-    type: per_success
-    value: 0.65
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. This route does not document email_type
-      or include selectors. It may return both email types and phones. Use the dedicated
-      work-email contact tool to avoid personal-email reveal. Profile-only results cost
-      $0.02 when a profile is found. Contact misses cost $0 at treg, though ContactOut
-      still consumes a search credit.
-    contactout:
-      job: linkedin
-      rates_micro: *id033
+    display: {unit: call, value: '0.65'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. This route does not document email_type or include selectors. It may return both email types and phones. Use the dedicated work-email contact tool to avoid personal-email reveal. Profile-only results cost $0.02 when a profile is found. Contact misses cost $0 at treg, though ContactOut still consumes a search credit."
+  reserve: {plugin: contactout.linkedin_held, max: '0.65'}
+  settle: {plugin: contactout.linkedin_found}
+  bill: {miss: charged, error: charged}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.linkedin.enrich.json
 - id: contactout.people.enrich
   added: '2026-09-08'
   domain: contacts
@@ -933,28 +829,20 @@ endpoints:
           profile only.'
     note: Provide linkedin_url, email or phone, OR name plus company/location/education.
       $0.02 if a profile is found, plus requested contacts on hit.
-  cost:
-    type: per_success
-    value: 0.02
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Provide linkedin_url, email or phone,
-      OR name plus company/location/education. $0.02 if a profile is found, plus requested
-      contacts on hit.
-    contactout:
-      job: person
-      rates_micro: *id033
+    display: {unit: call, value: '0.02'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Provide linkedin_url, email or phone, OR name plus company/location/education. $0.02 if a profile is found, plus requested contacts on hit."
+  reserve: {plugin: contactout.person_held, max: '0.67'}
+  settle: {plugin: contactout.person_found}
+  bill: {miss: charged, error: charged}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.enrich.json
 - id: contactout.people.enrich.work_email
   added: '2026-09-08'
   domain: contacts
@@ -989,28 +877,21 @@ endpoints:
           with phone.
     note: Provide linkedin_url, email or phone, OR name plus company/location/education.
       $0.02 if a profile is found, plus requested contacts on hit.
-  cost:
-    type: per_success
-    value: 0.17
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Provide linkedin_url, email or phone,
-      OR name plus company/location/education. $0.02 if a profile is found, plus requested
-      contacts on hit.
-    contactout:
-      job: person
-      rates_micro: *id033
+    display: {unit: call, value: '0.17'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Provide linkedin_url, email or phone, OR name plus company/location/education. $0.02 if a profile is found, plus requested contacts on hit."
+  reserve: {plugin: contactout.person_held, max: '0.67'}
+  settle: {plugin: contactout.person_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {body.include: [work_email]}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.enrich.json
 - id: contactout.people.enrich.personal_email
   added: '2026-09-08'
   domain: contacts
@@ -1045,28 +926,21 @@ endpoints:
           to combine with phone.
     note: Provide linkedin_url, email or phone, OR name plus company/location/education.
       $0.02 if a profile is found, plus requested contacts on hit.
-  cost:
-    type: per_success
-    value: 0.27
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. Provide linkedin_url, email or phone,
-      OR name plus company/location/education. $0.02 if a profile is found, plus requested
-      contacts on hit.
-    contactout:
-      job: person
-      rates_micro: *id033
+    display: {unit: call, value: '0.27'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Provide linkedin_url, email or phone, OR name plus company/location/education. $0.02 if a profile is found, plus requested contacts on hit."
+  reserve: {plugin: contactout.person_held, max: '0.67'}
+  settle: {plugin: contactout.person_found}
+  bill: {miss: charged, error: charged}
+  platform_request: {body.include: [personal_email]}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.enrich.json
 - id: contactout.people.email.enrich
   added: '2026-09-08'
   domain: contacts
@@ -1087,28 +961,20 @@ endpoints:
         note: Only documented include value; optional work email lookup.
     note: May return personal email and phone; only work_email is a documented include
       selector. Returned input email is not a new contact reveal.
-  cost:
-    type: per_success
-    value: 0.65
+  price:
+    rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
-    per: 1
     unit: call
-    source: docs
-    source_url: https://api.contactout.com/
-    checked: '2026-09-08'
-    confidence: documented
-    note: Starter commercial rates supplied by the account owner. Work email $0.15,
-      personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned
-      profile/company. Multiple addresses of one type consume one credit per profile.
-      No contact hit means no contact charge. May return personal email and phone;
-      only work_email is a documented include selector. Returned input email is not
-      a new contact reveal.
-    contactout:
-      job: email
-      rates_micro: *id033
+    display: {unit: call, value: '0.65'}
+    note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. May return personal email and phone; only work_email is a documented include selector. Returned input email is not a new contact reveal."
+  reserve: {plugin: contactout.email_held, max: '0.65'}
+  settle: {plugin: contactout.email_found}
+  bill: {miss: charged, error: charged}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
-    verification request or stored example under the catalog PII rule.
+    verification request is stored under the catalog PII rule. The example is a
+    hand-sanitized structural fixture with reserved fake contact data.
+  example_response: examples/contactout.people.email.enrich.json
 - id: contactout.people.email.verify.batch
   added: '2026-11-27'
   domain: contacts
@@ -1182,6 +1048,7 @@ endpoints:
       answers 404.
   untestable: Requires a job id created by the same account.
   price: {value: '0', currency: USD, unit: call, note: "Free."}
+  provenance: null
   expect: {path: response.data.status, op: present}
   docs_url: https://api.contactout.com/
 - id: contactout.people.audience.email-hash
@@ -1321,6 +1188,7 @@ endpoints:
       once data.status is DONE. An unknown job answers 404.
   untestable: Requires a job id created by the same account.
   price: {value: '0', currency: USD, unit: call, note: "Free."}
+  provenance: null
   expect: {path: response.data.status, op: present}
   docs_url: https://api.contactout.com/
 proposed_capabilities:

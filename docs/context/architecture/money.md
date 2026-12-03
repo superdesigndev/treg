@@ -1862,7 +1862,7 @@ Two pure functions hold the arithmetic: `resolve.price_call` (estimate, units, f
 Settlement prefers response evidence through `_observed_cost_micro` and falls back to the estimate
 only when evidence is unavailable; **the estimate is never a substitute for an available
 response-derived charge.** Generic evidence is declared on the catalog row (`reported_charge`, charge
-headers, `settle: usage | count | quantity | modifiers | base | terminal_presence`, an `expect` rule,
+headers, `settle: usage | count | quantity | modifiers | terminal_presence`, an `expect` rule,
 a declared `miss`; [catalog](catalog.md#request--and-response-derived-billing-declarations)).
 Provider-specific readers in `settle.py` and `resolve.py` (row counts, result presence, credit fields
 in the body) exist only where the generic declarations cannot express the provider's bill; each such

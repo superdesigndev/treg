@@ -1,0 +1,24 @@
+{
+  "status_code": 200,
+  "profile": {
+    "url": "https://www.linkedin.com/in/routing-fixture",
+    "li_vanity": "routing-fixture",
+    "full_name": "Routing Fixture",
+    "title": "Software Engineer",
+    "headline": "Software Engineer at Example",
+    "company": {
+      "name": "Example",
+      "domain": "example.invalid"
+    },
+    "location": "San Francisco, California, United States",
+    "work_email": [
+      "routing-fixture@example.invalid"
+    ],
+    "personal_email": [
+      "routing-fixture.personal@example.invalid"
+    ],
+    "phone": [
+      "+1 555 010 0100"
+    ]
+  }
+}

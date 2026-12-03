@@ -17,7 +17,6 @@ endpoint_keys:
   team_label: {provider: crawl4ai}
   token_type: {provider: instagram}
 cost_keys:
-  contactout: {provider: contactout}
   enrichlayer: {provider: enrichlayer}
   octen_rates: {provider: octen}
   quantity: {provider: crawl4ai}
