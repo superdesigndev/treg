@@ -1,0 +1,57 @@
+provider: tareno
+source:
+  docs: https://tareno.co/docs/api
+  openapi: null
+  curated: 2026-12-03
+pricing_url: https://tareno.co/pricing
+defaults:
+  price: {value: '0', currency: USD, unit: call, note: "Included in the connected account's paid Automation API allowance; not a free standalone service."}
+  provenance: {source: docs, source_url: 'https://tareno.co/pricing', checked: '2026-12-03', confidence: documented}
+proposed_capabilities:
+  tareno.account.detail: "Read your Tareno identity and API allowance"
+  tareno.channels.list: "List your connected social channels"
+  tareno.posts.list: "List your published social posts"
+proposed_people_data:
+  tareno.account.detail: true
+  tareno.channels.list: true
+  tareno.posts.list: true
+endpoints:
+  - id: tareno.tareno.account.detail
+    added: '2026-12-03'
+    capability: tareno.account.detail
+    platform: tareno
+    scope: own_account
+    kind: account
+    method: GET
+    path: /me
+    name: "Your Tareno account and API allowance"
+    summary: "Read the connected Tareno account's identity, effective plan, scopes and monthly API allowance"
+    test_request: {queryParams: {}}
+    docs_url: https://tareno.co/docs/api
+  - id: tareno.tareno.channels.list
+    added: '2026-12-03'
+    capability: tareno.channels.list
+    platform: tareno
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "Your Tareno social channels"
+    summary: "List your connected social channels with account ids, platforms, usernames and account types"
+    test_request: {queryParams: {}}
+    docs_url: https://tareno.co/docs/api
+  - id: tareno.tareno.posts.list
+    added: '2026-12-03'
+    capability: tareno.posts.list
+    platform: tareno
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your published Tareno posts"
+    summary: "List your published posts with captions, platform, account ids and publication timestamps"
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
+        accountId: {type: string, required: false, note: "UUID from the connected accounts response", example: "00000000-0000-4000-8000-000000000001"}
+        platform: {type: string, required: false, example: instagram}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://tareno.co/docs/api
