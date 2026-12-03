@@ -448,7 +448,10 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
 - `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, then
   `trim_archived_answers` drops `response_body` from a live `done` 2xx row whose call's archive answer
-  `archive.bytes_on_file` confirms and whose own sha256 (of the unpacked answer) matches; after hashing it holds those keys `FOR SHARE SKIP
+  `archive.bytes_on_file` confirms and whose own sha256 (of the unpacked answer) matches, and whose
+  stored copy is at least `TRIM_MIN_STORED_BYTES` long (a shorter one stays in the heap row, so
+  clearing it would rewrite the row and its index entries to free almost nothing; such a row is
+  decided and kept); after hashing it holds those keys `FOR SHARE SKIP
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The row keeps `archive_key_hash` /
   `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` after its session
   closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.

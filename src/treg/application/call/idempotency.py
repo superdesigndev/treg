@@ -34,6 +34,8 @@ if TYPE_CHECKING:
 
 IDEMPOTENCY_WINDOW_S = 24 * 3600   # retries happen in seconds; a day is generous and easy to reason about
 IDEMPOTENCY_HEADER = "idempotency-key"
+# A stored copy shorter than this stays in its row; see `trim_archived_answers`.
+TRIM_MIN_STORED_BYTES = 2048
 # Past this an answer is compressed off the event loop.
 _PACK_INLINE_MAX_BYTES = 64 * 1024
 IDEMPOTENCY_SWEEP_BATCH = 100  # expired labels one claim reclaims; the rest go with later calls
@@ -794,6 +796,7 @@ class IdempotencyTrimResult:
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
+                                min_stored_bytes: int | None = None,
                                 make_session=session_maker, clock=time.monotonic) -> IdempotencyTrimResult:
     """Drop a live retry row's own copy of an answer the archive holds byte for byte.
 
@@ -801,6 +804,10 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     names an archive answer, that answer still carries its bytes (`archive.bytes_on_file`), and the
     sha256 of the row's own bytes equals it. Only then is `response_body` cleared and the archive
     entry named; a replay reads it from there (`_archived_answer`), and a 410 answers if it is gone.
+
+    `min_stored_bytes` (default `TRIM_MIN_STORED_BYTES`): a row whose stored copy is shorter is
+    decided and kept. Postgres keeps a value that short in the row itself, so clearing it frees
+    little, while the update rewrites the row and its index entries.
 
     `min_age_s`: the archive records a moment after the call and can shed a recording under load,
     so a row is looked at only once it is ten minutes old. Paged like `prune_expired_idempotency`:
@@ -824,6 +831,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     if after < 0 or (max_seconds is not None and not (math.isfinite(max_seconds) and max_seconds > 0)):
         raise ValueError("after must be >= 0 and max_seconds a finite positive number")
     log = logging.getLogger("treg.idempotency")
+    floor = max(1, TRIM_MIN_STORED_BYTES if min_stored_bytes is None else min_stored_bytes)
 
     async def bound(db):
         if db.bind.dialect.name == "postgresql":
@@ -861,7 +869,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             page = (await db.execute(select(
                 IdempotentCall.id, IdempotentCall.org_id, IdempotentCall.call_ref, IdempotentCall.status,
                 IdempotentCall.response_status, IdempotentCall.created_at, IdempotentCall.expires_at,
-                IdempotentCall.archive_content_hash, IdempotentCall.response_body.is_not(None).label("has_body"),
+                IdempotentCall.archive_content_hash, func.length(IdempotentCall.response_body).label("stored"),
             ).where(IdempotentCall.id > cursor, IdempotentCall.id <= upper_id)
               .order_by(IdempotentCall.id).limit(batch_size))).all()
             if not page:
@@ -873,7 +881,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             undecided = {r.id for r in page
                          if (r.status == "pending" and r.expires_at >= cutoff and r.created_at >= stale_before)
                          or (r.status != "pending" and r.created_at >= settled_before)}
-            rows = [r for r in page if r.status == "done" and r.has_body and r.call_ref
+            rows = [r for r in page if r.status == "done" and (r.stored or 0) >= floor and r.call_ref
                     and r.archive_content_hash is None and 200 <= (r.response_status or 0) < 300
                     and r.created_at < settled_before and r.expires_at >= cutoff]
             examined += len(rows)
