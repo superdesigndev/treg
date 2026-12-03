@@ -1906,15 +1906,15 @@ def _query_value(raw: str, expected: object) -> object:
 
 def _enforce_platform_check(ep: dict, body: bytes, query) -> None:
     """On treg's key, a row's `platform_check` plugin reads the request (a body as a strict JSON
-    object, or as the strict JSON array a row whose input declares its whole body an array takes)
-    before any hold; a reason it returns refuses the call. A plugin that raises refuses it too: a
-    check that cannot run never serves the request."""
+    object, or as the strict JSON array a row whose input declares its whole body an array takes,
+    and None when the request has no body) before any hold; a reason it returns refuses the call. A
+    plugin that raises refuses it too: a check that cannot run never serves the request."""
     rule = ep.get("platform_check")
     if not rule:
         return
     _fields, whole = _body_fields((ep.get("input") or {}).get("body"))
     strict = _strict_json if params.takes_list(whole) else _strict_json_object
-    document = strict(body, ep["id"]) if body else {}
+    document = strict(body, ep["id"]) if body else None
     items = query.multi_items() if query is not None else []
     request = plugins.Request(method=ep.get("method") or "GET",
                               query=settlement_basis.request_evidence(items, b"")["queryParams"],
