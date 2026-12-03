@@ -610,7 +610,7 @@ class CallRecord(SQLModel, table=True):
     # No foreign key (revision 0140): data-model.md, "Call-path tables have no foreign key to `org`".
     org_id: int | None = Field(default=None)
     user_email: str = Field(index=True)
-    tool_name: str = Field(index=True)
+    tool_name: str
     method: str
     path: str
     status_code: int
