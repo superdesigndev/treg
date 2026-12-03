@@ -301,6 +301,8 @@ async def oauth_callback(
         return await _end_user_connected(outcome)
     if outcome.kind == "done":
         return _auth_page("Connected", "You can close this tab.")
+    if outcome.kind == "choice_unfinished":
+        return _auth_page("Not connected yet", "You have not chosen an account. Start the connect again.", ok=False, status=400)
     if outcome.kind == "already_failed":
         return _auth_page("Connect failed", "This authorization already failed. Start the connect again.", ok=False, status=400)
     if outcome.kind == "expired":

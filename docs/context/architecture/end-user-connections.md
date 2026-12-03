@@ -72,7 +72,9 @@ to the return URL. Listing the choices leaves `setup_required` in place; only a 
 A reconnect re-derives the chosen Page's token; when the new grant no longer reaches it, the picker
 opens again. A pick token belongs to the consent that made it: it carries a mark of that grant, and
 once a newer consent replaced the grant the older picker has expired. A binding that fails (the provider is
-down) gives the token back, so the end user retries without a new consent. One connection holds one Page; a second Page needs its own end user id.
+down) gives the token back, so the end user retries without a new consent. A callback opened again
+before the choice answers `failed` (`choice_unfinished`) and never reopens the picker: whoever holds the
+link holds its state. One connection holds one Page; a second Page needs its own end user id.
 Google sites, GA4 properties, ad accounts and YouTube channels are never asked for: those calls name
 the resource themselves, and the agent lists them as the end user.
 

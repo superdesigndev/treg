@@ -11,7 +11,7 @@ READ = re.compile(r"(?:\bselect|\.get|\baliased)\(\s*(?:[\w.]+,\s*)*Secret\b")
 ALLOWED = {
     "domain/connections/team_secrets.py": 2,         # the helper itself
     "application/end_users.py": 2,                   # the end users' own pages
-    "application/connect.py": 6,                     # an end user's own connect and Page choice
+    "application/connect.py": 7,                     # an end user's own connect and Page choice
     "application/call/resolve.py": 1,                # the connection of the end user a call names
     "application/call/service.py": 1,                # bound secrets, checked against that end user
     "application/credential_reencrypt.py": 1,        # re-encryption covers every row

@@ -360,6 +360,19 @@ def _outcome(kind: str, pending: PendingOAuth | None) -> OAuthCallbackOutcome:
     ), for_end_user=True)
 
 
+async def _replayed(pending: PendingOAuth, db: AsyncSession) -> OAuthCallbackOutcome:
+    """The result of a callback opened again. An account choice still open is not a connection, and
+    the picker is never reopened from here: the state is in the link, which others may hold."""
+    if pending.status != "done":
+        return _outcome("already_failed", pending)
+    provider = oauth_providers.get(pending.provider) if pending.end_user_id is not None else None
+    row = await db.get(Secret, pending.secret_id) if provider and pending.secret_id else None
+    if row is not None and needs_end_user_pick(
+            provider.profile_for_authorization(pending.authorization_method), row):
+        return _outcome("choice_unfinished", pending)
+    return _outcome("done", pending)
+
+
 async def team_name(org_id: int) -> str:
     """What an end user's page calls the team. A team never named is called by its owner's email,
     which an end user must not see."""
@@ -602,7 +615,7 @@ async def complete_oauth_connection(
         if pending.status != "pending":
             # A browser re-load re-hits this URL with a now-spent code; re-exchanging would fail and
             # flip a successful connect's status to "error". Return the terminal result without redoing it.
-            return _outcome("done" if pending.status == "done" else "already_failed", pending)
+            return await _replayed(pending, db)
         if _as_naive(pending.created_at) < _utcnow_naive() - timedelta(minutes=health.OAUTH_PENDING_TTL_MIN):
             pending.status, pending.detail = "error", "expired"  # an old state must not stay redeemable
             await db.commit()
@@ -651,7 +664,7 @@ async def complete_oauth_connection(
         if pending is None:
             return OAuthCallbackOutcome("invalid")
         if pending.status != "pending":
-            return _outcome("done" if pending.status == "done" else "already_failed", pending)
+            return await _replayed(pending, db)
         try:
             # A consent either REPLACES one named connection or ADDS another. `replaces_secret_id` says
             # which, decided back at /oauth/start where the user's intent was known.

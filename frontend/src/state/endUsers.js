@@ -38,16 +38,18 @@ async toggleEndUser(id){ const eu=this.endUsers;
 // Two clicks, as every other delete on the dashboard: the first arms, the second removes.
 async removeEndUser(id){ const eu=this.endUsers;
       if(eu.confirm!==id){ eu.confirm=id; return; } eu.confirm=null; eu.err='';
-      try{ await this.api('/end-users/'+enc(id),{method:'DELETE'});
+      const team=this._endUsersTeam;
+      try{ await this.api('/end-users/'+enc(id),{method:'DELETE'}); if(team!==this._endUsersTeam) return;
         eu.list=eu.list.filter(e=>e.end_user!==id); eu.total=Math.max(0, eu.total-1);
         const { [id]:_, ...rest }=eu.open; eu.open=rest; }
-      catch(e){ eu.err='Remove failed: '+(e.detail||e.status); } },
+      catch(e){ if(team===this._endUsersTeam) eu.err='Remove failed: '+(e.detail||e.status); } },
 async removeEndUserConnection(id, provider){ const eu=this.endUsers, key=id+'/'+provider;
       if(eu.confirm!==key){ eu.confirm=key; return; } eu.confirm=null; eu.err='';
-      try{ await this.api('/end-users/'+enc(id)+'/connections/'+enc(provider),{method:'DELETE'});
+      const team=this._endUsersTeam;
+      try{ await this.api('/end-users/'+enc(id)+'/connections/'+enc(provider),{method:'DELETE'}); if(team!==this._endUsersTeam) return;
         eu.open={...eu.open, [id]:(eu.open[id]||[]).filter(c=>c.provider!==provider)};
         eu.list=eu.list.map(e=>e.end_user===id ? {...e, providers:e.providers.filter(p=>p!==provider)} : e); }
-      catch(e){ eu.err='Remove failed: '+(e.detail||e.status); } },
+      catch(e){ if(team===this._endUsersTeam) eu.err='Remove failed: '+(e.detail||e.status); } },
 endUserStatus(c){
       if(c.needs_reconnect || c.expiry_state==='expired') return 'Needs reconnect';
       if(c.status==='invalid') return 'Not working';

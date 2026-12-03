@@ -97,3 +97,23 @@ test('switching teams clears the previous team\'s customers and drops its late a
 test('a connection waiting for its account choice is not shown as connected', () => {
   expect(endUsers.endUserStatus({ status: 'setup_required', needs_reconnect: false, expiry_state: 'fresh' })).toBe('Needs setup')
 })
+
+test('a removal answered after a team switch leaves the new team\'s customers alone', async () => {
+  let answer = (_: unknown) => {}
+  const mine = { end_user: 'cust_42', providers: ['instagram'] }
+  const vm: any = {
+    authed: true, view: 'connections',
+    endUsers: { list: [mine], total: 1, open: {}, confirm: null, q: '', provider: '', err: '' },
+    api: () => new Promise(r => { answer = r }),
+    ...endUsers,
+  }
+  for (const remove of [() => vm.removeEndUser('cust_42'), () => vm.removeEndUserConnection('cust_42', 'instagram')]) {
+    await remove()           // the first click arms
+    const removing = remove()
+    vm.resetEndUsers()
+    Object.assign(vm.endUsers, { list: [mine], total: 1 })
+    answer({})
+    await removing
+    expect(vm.endUsers).toMatchObject({ list: [mine], total: 1, open: {} })
+  }
+})

@@ -708,6 +708,9 @@ async def test_an_end_user_picks_their_facebook_page_before_the_connection_works
 
     waiting = (await clients.get("/end-users?attention=true")).json()["end_users"]
     assert [e["end_user"] for e in waiting] == ["cust_fb"]  # closed the tab here? the team sees it
+    replay = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert "treg_connect=failed" in replay.headers["location"]
+    assert "reason=choice_unfinished" in replay.headers["location"]
 
     page = await clients.get(pick_url)
     assert page.status_code == 200 and "Choose your Page" in page.text and "PAGE-DIRECT" in page.text
@@ -733,6 +736,8 @@ async def test_an_end_user_picks_their_facebook_page_before_the_connection_works
     assert r.status_code == 200, r.text
     assert r.json()["data"][0]["id"] == "PAGE-DIRECT_POST-1"
 
+    replay = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert "treg_connect=connected" in replay.headers["location"]
     again = await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})
     assert again.status_code == 404  # the token is single use
     assert (await clients.get("/oauth/pick?t=made-up")).status_code == 404
