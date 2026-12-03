@@ -26,7 +26,7 @@ from ..domain import arena, arena_insights as rules
 from .. import archive, archive_bodies
 from ..domain import asynctasks
 from ..domain.catalog import store
-from ..infra.db import session_maker
+from ..infra.db import commit_loss_tolerant, session_maker
 from ..models import ArenaInsightState, ArenaObservation, ArchiveKey, ArchiveSnapshot, CallRecord
 from ..timeutil import utcnow_naive as now
 
@@ -244,7 +244,7 @@ async def collect_batch(session_factory=session_maker):
         state = (await db.execute(select(ArenaInsightState).where(ArenaInsightState.id == version).with_for_update())).scalar_one()
         if state.updated_at:
             if (current - state.updated_at).total_seconds() < REFRESH_SECONDS:
-                await db.commit()
+                await commit_loss_tolerant(db)
                 return False
             # Freeze a fresh cutoff for this cycle, while keeping the prior public payload.
             state.scan_until = current - timedelta(seconds=60)
@@ -252,7 +252,7 @@ async def collect_batch(session_factory=session_maker):
             state.resume_cursor = state.cursor
         until = state.scan_until
         cursor = state.cursor
-        await db.commit()
+        await commit_loss_tolerant(db)
 
     async with session_factory() as db:
         window = (CallRecord.created_at >= until - timedelta(days=WINDOW_DAYS), CallRecord.created_at < until)
@@ -324,7 +324,7 @@ async def collect_batch(session_factory=session_maker):
             state.resume_cursor = state.cursor
             state.scan_until = current - timedelta(seconds=60)
         db.add(state)
-        await db.commit()
+        await commit_loss_tolerant(db)
     return backlog
 
 
@@ -423,7 +423,7 @@ async def prune(session_factory=session_maker) -> None:
                 .values(cursor=0, resume_cursor=0, updated_at=None, scan_until=now() - timedelta(seconds=60)))
             if state and state.payload.get("status") == "ready":
                 await db.execute(delete(ArenaInsightState).where(ArenaInsightState.id.in_(stale)))
-        await db.commit()
+        await commit_loss_tolerant(db)
 
 
 async def drain(session_factory=session_maker, *, max_seconds: float = 110.0) -> dict:

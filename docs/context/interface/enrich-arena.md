@@ -266,6 +266,9 @@ collects, and a cycle whose rewind finds no recent row hands that to the next on
 - It reclassifies with current rules and upserts anonymous `ArenaObservation` facts. It never calls
   vendors or trusts `CallRecord.hit`. Missing exact content stays unresolved; a newer different
   answer never substitutes. Invalid compressed bodies stay unresolved per record.
+- Its commits do not wait for the WAL flush ([data-model](../architecture/data-model.md),
+  "Commits that do not wait for the WAL"): facts and cursor commit together, so a primary crash
+  takes back both and the next pass collects them again.
 - The values CTE needs SQLAlchemy 2.0.42+ (the server dependency floor).
 - The version is a hash of `domain.arena_insights.RULES_VERSION` and `domain.arena.VERSION`: bump one
   when classification changes and the collector rebuilds. Catalog changes apply at aggregation time,
