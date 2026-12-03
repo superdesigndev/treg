@@ -373,7 +373,7 @@ async def list_tools(
                 Secret.authorization_method,
                 Secret.kind,
                 Secret.granted_scopes,
-                Secret.resource_ref,
+                Secret.resource_ref != "",
                 Secret.expires_at,
                 Secret.refreshable,
             ).where(
@@ -386,13 +386,13 @@ async def list_tools(
                 "authorization_method": method,
                 "secret_kind": kind,
                 "granted_scopes": granted_scopes.split() if granted_scopes else [],
-                "has_resource_ref": bool(resource_ref),
+                "has_resource_ref": bool(has_resource_ref),
                 "expired": connection_refresh.expiry_state(
-                    expires_at, kind == "oauth" and bool(refreshable),
+                    expires_at, kind == "oauth" and refreshable is not False,
                 ) == "expired",
             }
             for (
-                sid, provider, method, kind, granted_scopes, resource_ref, expires_at, refreshable,
+                sid, provider, method, kind, granted_scopes, has_resource_ref, expires_at, refreshable,
             ) in secrets
         }
     return [_tool_view(t, metadata) for t in tools]
@@ -492,11 +492,11 @@ def _tool_view(t: Tool, metadata: dict[int, dict[str, object]] | None = None) ->
         "bundle_id": t.bundle_id,
     }
     if metadata:
-        for binding in t.bindings or []:
-            sid = binding.get("secret_id")
-            if isinstance(sid, int) and sid in metadata:
-                view.update(metadata[sid])
-                break
+        bound_ids = dict.fromkeys(sid for b in t.bindings or [] if isinstance(sid := b.get("secret_id"), int))
+        grants = [{"secret_id": sid, **metadata[sid]} for sid in bound_ids if sid in metadata]
+        if grants:
+            view.update(metadata[grants[0]["secret_id"]])
+            view["provider_grants"] = grants
     return view
 
 

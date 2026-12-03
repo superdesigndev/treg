@@ -158,11 +158,17 @@ the team surface only; V2 drops them, keeping its submitted output schema.
 `Context`; the anonymous HTTP route is not part of that experiment. On the team surface only,
 non-empty search results are checked against the caller's ACL-filtered `GET /tools` view (gated on
 `treg:read` for MCP OAuth tokens, coalesced per credential with a 750 ms fail-open timeout, 30 s
-success TTL, and non-extending 10 s failure TTL): rows whose resolved connection passes preflight
-readiness (not expired, plus required scopes and selected resource for explicit authorization
-methods) set `own_key: true`, `no_key_needed: true`, and `usd_per_call: 0.0` unless the winning
-connection is an opted-in metered registry OAuth provider. V2 (`directory_mcp`) keeps the shared
-`SearchOut` schema untouched.
+success TTL, and non-extending 10 s failure TTL). Explicit authorization ranks all visible
+provider bindings by scope fit, method, connection name, and secret id, then checks the winning
+grant's expiry and required resource. URL lookup uses case-sensitive, path-boundary matching and
+resolves ties before attributing a tool to a provider on a shared host. A visible grant can cover an
+approved catalog-only host when Connect provisions no tool on that host. Paused providers and
+unresolved ties leave rows unmarked.
+
+An eligible row sets `own_key: true` and `no_key_needed: true`. Direct rows use
+`usd_per_call: 0.0` unless a bound registry OAuth grant is metered. A routed row retains its
+price and is eligible when any active child can use the team's key. V2 (`directory_mcp`) keeps
+the shared `SearchOut` schema.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command

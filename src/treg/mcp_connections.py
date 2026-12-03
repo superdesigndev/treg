@@ -3,40 +3,43 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import hmac
 import secrets
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from urllib.parse import urlsplit
 
 import httpx
 
-from . import oauth_providers
+from . import crypto, oauth_providers
 from .domain.connections.authorization import method_spec, required_scopes, select_endpoint_methods
 
 MAX_ENTRIES = 2048
 INLINE_READ_TIMEOUT_S = 0.75
 SUMMARY_TTL_S = 30.0
 FAILURE_TTL_S = 10.0
-_CACHE_KEY_SECRET = secrets.token_bytes(32)
+_CACHE_KEY_SALT = secrets.token_hex(16)
+
+
+@dataclass(frozen=True)
+class ProviderGrant:
+    secret_id: int
+    provider: str
+    authorization_method: str
+    secret_kind: str
+    granted_scopes: frozenset[str] = frozenset()
+    has_resource_ref: bool = False
+    expired: bool = False
 
 
 @dataclass(frozen=True)
 class ConnectedTool:
     name: str
-    normalized_base_url: str
+    base_url: str
     host: str
-    provider: str | None
-    authorization_method: str | None
-    secret_kind: str | None
-    granted_scopes: frozenset[str] = frozenset()
-    has_resource_ref: bool = False
-    expired: bool = False
-    secret_id: int = 0
+    grants: tuple[ProviderGrant, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -48,16 +51,18 @@ class TeamConnections:
 
 
 def _normalize_url(raw: str) -> tuple[str, str]:
+    if not raw.startswith(("http://", "https://")) or "?" in raw or "#" in raw:
+        return "", ""
+    if any(c.isspace() or ord(c) < 32 for c in raw):
+        return "", ""
     try:
         parsed = urlsplit(raw)
         host = parsed.hostname
     except ValueError:
         return "", ""
-    if parsed.scheme not in ("http", "https") or not host:
+    if not host or parsed.username is not None or "\\" in parsed.netloc:
         return "", ""
-    netloc = parsed.netloc.rsplit("@", 1)[-1].lower()
-    normalized = parsed._replace(scheme=parsed.scheme.lower(), netloc=netloc, query="", fragment="").geturl().rstrip("/")
-    return normalized, host.lower()
+    return raw.rstrip("/"), host
 
 
 def _tool_rows(body: object) -> list[dict] | None:
@@ -66,15 +71,51 @@ def _tool_rows(body: object) -> list[dict] | None:
     return body if isinstance(body, list) and all(isinstance(row, dict) for row in body) else None
 
 
+def _provider_tool_roots(provider: oauth_providers.OAuthProvider) -> tuple[str, ...]:
+    return (
+        provider.base_url,
+        *provider.legacy_base_urls,
+        *(extra["base_url"] for extra in provider.extra_tools),
+        *(dict(method.overrides).get("base_url") or "" for method in provider.authorization_methods),
+    )
+
+
 @lru_cache(maxsize=1)
 def _providers_by_host() -> dict[str, set[str]]:
     by_host: dict[str, set[str]] = {}
     for service, provider in oauth_providers.REGISTRY.items():
-        roots = (provider.base_url, *provider.legacy_base_urls, *(t.base_url for t in provider.catalog_targets))
+        roots = (*_provider_tool_roots(provider), *(t.base_url for t in provider.catalog_targets))
         for url in roots:
             if host := _normalize_url(url)[1]:
                 by_host.setdefault(host, set()).add(service)
     return by_host
+
+
+def _provider_grants(rows: object) -> tuple[ProviderGrant, ...]:
+    if not isinstance(rows, list):
+        return ()
+    grants: list[ProviderGrant] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        sid = row.get("secret_id")
+        provider = row.get("provider")
+        if not isinstance(sid, int) or not isinstance(provider, str) or not provider:
+            continue
+        method = row.get("authorization_method")
+        secret_kind = row.get("secret_kind")
+        raw_scopes = row.get("granted_scopes")
+        grants.append(ProviderGrant(
+            secret_id=sid,
+            provider=provider,
+            authorization_method=method if isinstance(method, str) else "",
+            secret_kind=secret_kind if isinstance(secret_kind, str) else "",
+            granted_scopes=(frozenset(s for s in raw_scopes if isinstance(s, str))
+                            if isinstance(raw_scopes, list) else frozenset()),
+            has_resource_ref=row.get("has_resource_ref") is True,
+            expired=row.get("expired") is True,
+        ))
+    return tuple(grants)
 
 
 def _summarize(rows: list[dict]) -> tuple[ConnectedTool, ...]:
@@ -84,34 +125,8 @@ def _summarize(rows: list[dict]) -> tuple[ConnectedTool, ...]:
         if not isinstance(name, str) or not name:
             continue
         base_url = row.get("base_url")
-        normalized, host = _normalize_url(base_url) if isinstance(base_url, str) else ("", "")
-        provider = row.get("provider")
-        provider = provider if isinstance(provider, str) and provider else None
-        method = row.get("authorization_method")
-        secret_kind = row.get("secret_kind")
-        raw_scopes = row.get("granted_scopes")
-        granted_scopes = (
-            frozenset(s for s in raw_scopes if isinstance(s, str))
-            if isinstance(raw_scopes, list) else frozenset()
-        )
-        bindings = row.get("bindings")
-        secret_id = next(
-            (b["secret_id"] for b in bindings
-             if isinstance(b, dict) and isinstance(b.get("secret_id"), int)),
-            0,
-        ) if isinstance(bindings, list) else 0
-        tools.append(ConnectedTool(
-            name=name,
-            normalized_base_url=normalized,
-            host=host,
-            provider=provider,
-            authorization_method=method if isinstance(method, str) else None,
-            secret_kind=secret_kind if isinstance(secret_kind, str) and secret_kind else None,
-            granted_scopes=granted_scopes,
-            has_resource_ref=row.get("has_resource_ref") is True,
-            expired=row.get("expired") is True,
-            secret_id=secret_id,
-        ))
+        base, host = _normalize_url(base_url) if isinstance(base_url, str) else ("", "")
+        tools.append(ConnectedTool(name, base, host, _provider_grants(row.get("provider_grants"))))
     return tuple(tools)
 
 
@@ -121,7 +136,7 @@ def cache_key(token: str, oauth_claims: dict | None) -> str:
         material = f"oauth\x00{c['org']}\x00{c['sub']}\x00{c['tv']}\x00{c.get('sso_org_id')}"
     else:
         material = f"bearer\x00{token}"
-    return hmac.new(_CACHE_KEY_SECRET, material.encode(), hashlib.sha256).hexdigest()
+    return crypto.hash_token(f"{_CACHE_KEY_SALT}\x00{material}")
 
 
 class ConnectionCache:
@@ -192,76 +207,101 @@ async def read_connections(
         return TeamConnections(org_id, slug, fail="tools_unavailable")
 
 
-def endpoint_team_tool(ep: dict, connections: TeamConnections) -> ConnectedTool | None:
-    service = ep.get("provider")
-    provider = oauth_providers.get(service)
-    if provider is None or not provider.base_url or provider.auth_kind == "public" or ep.get("status"):
-        return None
-    if methods := select_endpoint_methods(ep, ""):
-        candidates: list[tuple[bool, int, bool, int, ConnectedTool]] = []
-        for tool in connections.tools:
-            if tool.provider != service:
+def _explicit_team_tool(
+    ep: dict, provider: oauth_providers.OAuthProvider, methods: tuple[str, ...], tools: tuple[ConnectedTool, ...],
+) -> ConnectedTool | None:
+    candidates: list[tuple[bool, int, bool, int, ConnectedTool, ProviderGrant]] = []
+    for tool in tools:
+        for grant in tool.grants:
+            if grant.provider != provider.service:
                 continue
-            method = provider.authorization_method_name((tool.authorization_method or "").strip().lower())
+            method = provider.authorization_method_name(grant.authorization_method)
             if method not in methods:
                 continue
             spec = method_spec(provider, method)
             required = required_scopes(ep, spec)
-            scope_gap = any(scope not in tool.granted_scopes for scope in required)
+            scope_gap = any(scope not in grant.granted_scopes for scope in required)
             priority = methods.index(method)
-            exact = tool.name == (spec.connection_name if spec else service)
-            candidates.append((scope_gap, priority, not exact, -tool.secret_id, tool))
-        if not candidates:
-            return None
-        candidates.sort(key=lambda item: item[:4])
-        scope_gap, _, _, _, chosen = candidates[0]
-        if chosen.expired or scope_gap or (ep.get("required_resource") and not chosen.has_resource_ref):
-            return None
-        return chosen
+            exact = tool.name == (spec.connection_name if spec else provider.service)
+            candidates.append((scope_gap, priority, not exact, -grant.secret_id, tool, grant))
+    if not candidates:
+        return None
+    scope_gap, _, _, _, tool, grant = min(candidates, key=lambda item: item[:4])
+    if grant.expired or scope_gap or (ep.get("required_resource") and not grant.has_resource_ref):
+        return None
+    return tool
 
-    if host := ep.get("host"):
-        raw_roots = tuple(target.base_url for target in provider.catalog_targets if target.host == host)
-    else:
-        raw_roots = (provider.base_url, *provider.legacy_base_urls)
-    roots = tuple(norm for url in raw_roots if (norm := _normalize_url(url)[0]))
-    ep_path = (ep.get("path") or "").split("?", 1)[0].strip().lstrip("/")
+
+def endpoint_team_tool(ep: dict, connections: TeamConnections) -> ConnectedTool | None:
+    service = ep.get("provider")
+    if oauth_providers.is_paused(service):
+        return None
+    provider = oauth_providers.get(service)
+    if provider is None or not provider.base_url or ep.get("status"):
+        return None
+    profile = provider
+    catalog_host = str(ep.get("host") or "").strip().lower() if provider.catalog_targets else ""
+    if catalog_host:
+        try:
+            profile = provider.profile_for_catalog_host(catalog_host)
+        except ValueError:
+            return None
+    if methods := select_endpoint_methods(ep, ""):
+        return _explicit_team_tool(ep, provider, methods, connections.tools)
+
+    path = (ep.get("path") or "/").lstrip("/")
+    upstream = f"{profile.base_url.rstrip('/')}/{path}"
     by_host = _providers_by_host()
-    for root in roots:
-        target = f"{root}/{ep_path}".rstrip("/") if ep_path else root
-        matches: list[ConnectedTool] = []
-        for tool in connections.tools:
-            base = tool.normalized_base_url
-            if not base or not (target == base or target.startswith(base + "/")):
-                continue
-            if len(by_host.get(tool.host, ())) > 1:
-                if tool.provider:
-                    if tool.provider != service:
-                        continue
-                elif not (tool.name == service or tool.name.startswith(service + "-")):
-                    continue
-            matches.append(tool)
-        if matches:
-            longest = max(len(t.normalized_base_url) for t in matches)
-            top = [t for t in matches if len(t.normalized_base_url) == longest]
-            if len(top) == 1:
-                chosen = top[0]
-            else:
-                # Mirror resolve_call: equal-length URL ties prefer the unique provider-backed tool.
-                provider_owned = [t for t in top if t.provider]
-                if len(provider_owned) != 1:
+    for target in profile.tool_lookup_urls(upstream):
+        matches = [
+            t for t in connections.tools
+            if t.base_url and (target == t.base_url or target.startswith(t.base_url + "/"))
+        ]
+        if not matches:
+            continue
+        longest = max(len(t.base_url) for t in matches)
+        top = [t for t in matches if len(t.base_url) == longest]
+        if len(top) > 1:
+            provider_owned = [t for t in top if t.grants]
+            if len(provider_owned) != 1:
+                return None
+            top = provider_owned
+        chosen = top[0]
+        siblings = by_host.get(chosen.host, ())
+        if len(siblings) > 1:
+            if chosen.grants:
+                if not any(g.provider == service for g in chosen.grants):
                     return None
-                chosen = provider_owned[0]
-            return None if chosen.expired else chosen
+            else:
+                named_service = max(
+                    (s for s in siblings if chosen.name == s or chosen.name.startswith(s + "-")),
+                    key=len, default=service,
+                )
+                if named_service != service:
+                    return None
+        return None if any(g.expired for g in chosen.grants) else chosen
 
-    for tool in connections.tools:
-        if tool.provider == service:
-            return None if tool.expired else tool
-    return None
+    if provider.auth_kind == "public" or not catalog_host:
+        return None
+    if any(_normalize_url(url)[1] == catalog_host for url in _provider_tool_roots(provider)):
+        return None
+    latest = max(
+        ((g, t) for t in connections.tools for g in t.grants if g.provider == service),
+        key=lambda pair: pair[0].secret_id, default=None,
+    )
+    if latest is None:
+        return None
+    grant, tool = latest
+    if grant.expired:
+        return None
+    return replace(tool, grants=(grant,))
 
 
 def is_oauth_billed(tool: ConnectedTool, billed_providers: frozenset[str]) -> bool:
-    """Mirror resolve._oauth_billed_provider: only registry OAuth connects opted into billing are metered."""
-    if tool.secret_kind != "oauth" or not tool.provider or tool.provider not in billed_providers:
-        return False
-    provider = oauth_providers.get(tool.provider)
-    return provider is not None and provider.platform_billed
+    for grant in tool.grants:
+        if grant.secret_kind != "oauth" or grant.provider not in billed_providers:
+            continue
+        provider = oauth_providers.get(grant.provider)
+        if provider is not None and provider.platform_billed:
+            return True
+    return False

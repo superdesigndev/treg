@@ -1158,8 +1158,9 @@ def _mark_connected_rows(
             row["usd_per_call"] = 0.0
         marked = True
     if marked:
-        out["hint"] = (f"{out.get('hint') or ''} Rows marked own_key use your team's connected "
-                       "account or key automatically.").strip()
+        note = "Rows marked own_key use your team's connected account or key automatically."
+        existing = (out.get("hint") or "").rstrip(". ")
+        out["hint"] = f"{existing}. {note}" if existing else note
 
 
 @mcp.tool(

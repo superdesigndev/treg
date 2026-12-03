@@ -217,10 +217,12 @@ one indexed row.
 - `POST /tools/{name}/grant`: returning a secret the caller does not own requires `X-Treg-Run-Proof`
   matching `TREG_RUN_PROOF`, held only by the isolated runner; a refusal writes a `DENY` audit row.
   See [local-run](../architecture/local-run.md).
-- `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports
-  `server_runnable: false`. `GET /tools` also includes non-secret `provider`, `authorization_method`,
-  `secret_kind`, `granted_scopes`, `has_resource_ref`, and `expired` when a tool binds a
-  registry-connected secret.
+- `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports `server_runnable: false`.
+- For each tool with a registry connection, `GET /tools` lists each bound provider secret once in
+  `provider_grants` with `secret_id`, `provider`, `authorization_method`, `secret_kind`,
+  `granted_scopes`, `has_resource_ref`, and `expired`. The first provider binding also supplies
+  the top-level connection fields. The listing uses metadata only. For legacy OAuth rows with
+  unknown refreshability, expiry is left unconfirmed to avoid opening the credential.
 
 ## Connections and OAuth
 
