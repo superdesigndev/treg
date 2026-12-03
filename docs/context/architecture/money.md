@@ -1818,8 +1818,9 @@ calls). The fold:
   being prepared;
 - looks the keys up (`call_ref IN (...)`, a random read per ref over `callrecord`) on the read
   session, the replica when one is configured (with none, the batch's own session), once the
-  replica has replayed the primary's WAL to its flushed position when the batch was read (waiting
-  up to ten seconds). Short of it the run stops before folding the batch (`replica_behind` in its
+  replica has replayed the primary's WAL to its insert position, read after the batch's ledger
+  entries (waiting up to ten seconds): audit rows commit with `synchronous_commit = off`, so the
+  primary shows a row before its WAL is flushed. Short of it the run stops before folding the batch (`replica_behind` in its
   output) and the recount pauses the same way, keeping its place. An idle primary moves no WAL,
   so a caught-up replica always passes.
 

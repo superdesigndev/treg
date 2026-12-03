@@ -28,7 +28,7 @@ the lag. A recount that differs from the fold is logged as a warning.
 
 The key lookups (`call_ref IN (...)` over `callrecord`, a random read per ref) go to the read
 session, the replica when one is configured. Each one first waits, at most `MAX_REPLAY_WAIT`,
-for the replica to replay the primary's WAL up to where it was flushed when the batch's ledger
+for the replica to replay the primary's WAL up to its insert position when the batch's ledger
 entries were read, so it sees every audit row the primary had then: the fold's view on the
 primary. A replica still short of it stops the run before anything is folded (`replica_behind`),
 and the next run retries. An idle primary moves no WAL, so a caught-up replica always passes.
@@ -97,16 +97,18 @@ class ReplicaBehind(Exception):
     """The read session has not replayed the primary's WAL to the batch within `MAX_REPLAY_WAIT`."""
 
 
-async def _primary_lsn(db: AsyncSession) -> str | None:
-    """The primary's flushed WAL position, read on `db`; None on SQLite or a database in recovery."""
+async def _primary_lsn(db: AsyncSession) -> int | None:
+    """The primary's WAL insert position, read on `db` after the batch's ledger entries; None on
+    SQLite or a database in recovery. The insert position, not the flushed one: audit rows commit
+    with `synchronous_commit = off`, so the primary shows a row before its WAL is flushed. Read as
+    a native `pg_lsn` (asyncpg's codec for it is an integer) and bound back the same way."""
     if db.get_bind().dialect.name != "postgresql":
         return None
     return (await db.execute(text(
-        "SELECT CASE WHEN pg_is_in_recovery() THEN NULL"
-        " ELSE pg_current_wal_flush_lsn()::text END"))).scalar()
+        "SELECT CASE WHEN pg_is_in_recovery() THEN NULL ELSE pg_current_wal_insert_lsn() END"))).scalar()
 
 
-async def _replayed(db: AsyncSession, lsn: str) -> bool:
+async def _replayed(db: AsyncSession, lsn: int) -> bool:
     """Whether `db` holds everything up to the primary's `lsn`: true on a primary, and on a replica
     once its replay has passed `lsn` (false while it has replayed nothing)."""
     return bool((await db.execute(text(
@@ -114,7 +116,7 @@ async def _replayed(db: AsyncSession, lsn: str) -> bool:
         {"lsn": lsn})).scalar())
 
 
-async def _wait_replayed(db: AsyncSession, lsn: str | None) -> None:
+async def _wait_replayed(db: AsyncSession, lsn: int | None) -> None:
     if lsn is None:
         return
     deadline = time.monotonic() + MAX_REPLAY_WAIT
@@ -134,7 +136,7 @@ async def _reading(reader):
         yield db
 
 
-async def _keys_of(reader, refs: set[tuple[int, str]], primary_lsn: str | None) -> dict[tuple[int, str], int]:
+async def _keys_of(reader, refs: set[tuple[int, str]], primary_lsn: int | None) -> dict[tuple[int, str], int]:
     """`(org_id, call_ref) -> api_key_id` for exactly these refs and their parents, in small
     `call_ref IN (...)` lookups on the read session. Several audit rows can share a ref; the first
     one keys it. Raises `ReplicaBehind` before reading when that session has not replayed the
@@ -155,7 +157,7 @@ async def _keys_of(reader, refs: set[tuple[int, str]], primary_lsn: str | None) 
     return found
 
 
-async def _fold_into(reader, rows, buckets: dict[Bucket, list[int]], primary_lsn: str | None = None) -> None:
+async def _fold_into(reader, rows, buckets: dict[Bucket, list[int]], primary_lsn: int | None = None) -> None:
     """Add settle rows `(org_id, call_id, endpoint_id, amount_micro, created_at)` to `buckets`."""
     charged = [row for row in rows if row[3]]   # a zero settle moved no money and is no charge
     keys = await _keys_of(reader, {(int(org_id), call_id or "") for org_id, call_id, *_ in charged}, primary_lsn)

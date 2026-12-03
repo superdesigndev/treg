@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta
 
+import pytest
 from sqlalchemy import func, select
 
 from treg import crypto
@@ -292,7 +293,7 @@ async def test_a_replica_short_of_the_batch_stops_the_fold_and_resumes_once_repl
     replayed, asked = False, []
 
     async def primary_lsn(db):
-        return "0/16B3748"
+        return 0x16B3748
 
     async def replica_replayed(db, lsn):
         asked.append(lsn)
@@ -307,7 +308,7 @@ async def test_a_replica_short_of_the_batch_stops_the_fold_and_resumes_once_repl
     monkeypatch.setattr(rollup, "MAX_REPLAY_WAIT", 0.0)
     stopped = await rollup.refresh(session_maker, now=NOW, read_session_factory=replica)
     assert stopped["replica_behind"] and not stopped["caught_up"] and stopped["rows"] == 0
-    assert asked == ["0/16B3748"] and await _rows(org_id) == {}
+    assert asked == [0x16B3748] and await _rows(org_id) == {}
 
     replayed = True
     resumed = await rollup.refresh(session_maker, now=NOW, read_session_factory=replica)
@@ -338,3 +339,27 @@ async def test_with_no_replica_a_batch_reads_its_keys_on_its_own_session(clients
     result = await rollup.refresh(one_pool, now=NOW, read_session_factory=one_pool)
     assert result["caught_up"] and most == 1
     assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
+
+
+async def test_the_replay_check_runs_its_sql_on_postgres(clients):
+    """No mocks: the WAL position is read as a native pg_lsn and bound back the same way, and a
+    run reading its keys through a separate session keys the charge. A caught-up reader (here the
+    primary itself) passes at once."""
+    from contextlib import asynccontextmanager
+
+    async with session_maker() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("requires PostgreSQL (TREG_TEST_DB_URL)")
+        lsn = await rollup._primary_lsn(db)
+        assert isinstance(lsn, int) and await rollup._replayed(db, lsn)
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 19, day), _entry(org_id, "c1", -123, day))
+
+    @asynccontextmanager
+    async def reader():
+        async with session_maker() as db:
+            yield db
+    result = await rollup.refresh(session_maker, now=NOW, read_session_factory=reader)
+    assert result["caught_up"] and not result["replica_behind"]
+    assert await _rows(org_id) == {("2026-10-05", 19, "exa.search"): (123, 1)}
