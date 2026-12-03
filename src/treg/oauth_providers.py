@@ -829,6 +829,30 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+BULKPUBLISH = OAuthProvider(
+    service="bulkpublish",
+    display_name="BulkPublish",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="bp_…",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://app.bulkpublish.com/developer",
+    setup_action_label="Get your BulkPublish API key",
+    setup_steps=(
+        "Sign in to BulkPublish and open Settings, then API Keys.",
+        "Create a Full access key (a Read-only key cannot create or publish posts) and copy it.",
+    ),
+    setup_note="API calls are included in your BulkPublish plan; the daily request allowance depends on the plan.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Schedule and publish posts to your own channels on 15 social networks, and read their analytics.",
+    base_url="https://app.bulkpublish.com/api",
+    docs_url="https://app.bulkpublish.com/docs",
+    probe_path="/channels",  # free; an invalid key gets a 401 UNAUTHORIZED here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4729,7 +4753,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, BULKPUBLISH,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
