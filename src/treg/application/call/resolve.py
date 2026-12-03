@@ -410,8 +410,10 @@ class MarketplaceCall:
     # A platform-key utility poll was authorized against this org-owned submission. The buffered
     # response may teach the same row its provider result/file id before the background worker runs.
     async_owner_call_id: str | None = None
-    # Reserved with no hold (`holdless_eligible` and an untagged caller): settle has nothing to close.
+    # Reserved with no hold (`holdless_eligible`, no tag that needs one): settle has nothing to close.
     holdless: bool = False
+    # (call_ref, caller tags) of a tagged holdless call: a billable settle writes its $0 tag rows.
+    holdless_tags: tuple[str, dict[str, str]] | None = None
     # (org_id, provider, UTC day) of the trial place this call took (`trial.take_place`), until
     # `trial.finish_place` keeps or returns it.
     trial_place: TrialPlace | None = None

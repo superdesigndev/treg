@@ -949,6 +949,16 @@ async def members_spent_since(db: AsyncSession, org_id: int, since: datetime) ->
     return {int(member): int(total) for member, total in rows}
 
 
+def record_free_tag_calls_in_transaction(db: AsyncSession, org_id: int, call_id: str,
+                                         tags: dict[str, str]) -> None:
+    """A free call served without a hold: its tag rows, $0 and settled, so the per-tag call
+    counts still see it. No balance moves and no row is locked; the caller commits."""
+    now = _now()
+    for dim, val in tags.items():
+        db.add(TagSpend(org_id=org_id, dim=dim, val=val, hold_id=call_id, amount_micro=0,
+                        settled=True, created_at=now))
+
+
 async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, since: datetime) -> int:
     """How many billable calls one tag has made since `since`.
 

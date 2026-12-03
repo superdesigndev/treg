@@ -1005,6 +1005,18 @@ def _decide_legacy(mk: MarketplaceCall, status_code: int | None, body: bytes, he
     return billable, reason, observed, actual
 
 
+async def _record_free_tag_calls(org_id: int, call_ref: str, tags: dict[str, str]) -> None:
+    """A tagged holdless call's $0 tag rows, on their own short session outside money admission.
+    Never raises: a lost row costs one call in a per-tag count, not money."""
+    try:
+        async with session_maker() as db:
+            ledger.record_free_tag_calls_in_transaction(db, org_id, call_ref, tags)
+            await db.commit()
+    except Exception:
+        logging.getLogger("treg.ledger").exception(
+            "holdless_tag_rows_lost org_id=%s call_ref=%s", org_id, call_ref)
+
+
 async def _platform_settle(
     mk: MarketplaceCall, status_code: int | None, body: bytes = b"", *, headers=None,
     reason: str = "", finalized: Callable[[], None] | None = None,
@@ -1038,6 +1050,9 @@ async def _platform_settle(
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",
                 mk.endpoint_id, decision.charged_micro)
+        tagged, mk.holdless_tags = mk.holdless_tags, None
+        if tagged is not None and decision.billable:
+            await _record_free_tag_calls(mk.payer_org_id, *tagged)
         if finalized is not None:
             finalized()
         return 0, decision.observed_micro

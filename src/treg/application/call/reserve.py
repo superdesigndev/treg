@@ -330,17 +330,29 @@ def _purchased_only(endpoint_id: str) -> bool:
 
 
 def _holdless_listed(org_id: int) -> bool:
-    """The team's untagged free calls may take no hold (`holdless_free_*`)."""
+    """The team's free calls may take no hold (`holdless_free_*`)."""
     settings = get_settings()
     if org_id in settings.holdless_free_excluded_org_ids:
         return False
     return settings.holdless_free_all_orgs or org_id in settings.holdless_free_org_ids
 
 
-async def _holdless_reserve(mk: MarketplaceCall, caller: Caller) -> None:
+def _holdless_tags(caller: Caller, meta: CallMeta, call_ref: str | None) -> bool:
+    """The call's tags let it go without a hold: none, or none a tag budget limits and no pin.
+    A limited tag counts its calls from the tag rows a hold writes; a pinned token's reads find
+    its calls by the tags on their entries. A tagged call needs its reference, which its tag rows
+    are written under at settle."""
+    if not meta.tags:
+        return True
+    return bool(call_ref) and not meta.tag_limited and not caller.membership.pinned_tags
+
+
+async def _holdless_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta,
+                            call_ref: str | None) -> None:
     """Admit a $0 call without a hold: the daily-cap and member-limit reads, no balance row, no
     money admission. A member already past their limit is refused, as on the hold path."""
     mk.holdless = True  # before any await: a cancel during the cap read has no hold to release
+    mk.holdless_tags = (call_ref, dict(meta.tags)) if meta.tags and call_ref else None
     mk.payer_org_id = caller.org_id
     mk.reserved_micro = 0
     mk.reserved_at = time.monotonic()
@@ -640,10 +652,11 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     endpoint match. The already-parsed object travels, never a bare dict — re-deriving the primary
     dimension here would be a second place that could disagree about who pays.
 
-    `allow_holdless` admits a `holdless_eligible` call from an untagged caller of a team
-    `_holdless_listed`, unless it holds an Idempotency-Key claim (`mark_in_flight`), without a hold: a $0 reserve and its release only queued on the org's
-    balance row. A tagged call keeps its hold,
-    because the tag rows written with it count toward `calls_per_day`.
+    `allow_holdless` admits a `holdless_eligible` call of a team `_holdless_listed`, unless it
+    holds an Idempotency-Key claim (`mark_in_flight`), without a hold: a $0 reserve and its
+    release only queued on the org's balance row. A tagged call goes without one only when
+    `_holdless_tags` allows it (its $0 tag rows are then written at settle); otherwise it keeps
+    its hold, because the tag rows written with it count toward `calls_per_day`.
 
     `allow_allowance` lets an eligible call (`_allowance_skip` is None) of a team on the allowance
     (`allowance_runtime.listed`) reserve from the team's allowance counter instead: no hold, no
@@ -657,11 +670,11 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     The hold is the estimate, or the row's declared worst case when that is higher: a settle that
     reads the provider's figure may exceed the estimate, and calls in flight together all passed
     the balance gate already, so only a hold that covers the worst case bounds them."""
-    if (allow_holdless and not mark_in_flight and mk.holdless_eligible and not meta.tags
-            and _holdless_listed(caller.org_id)):
-        await _holdless_reserve(mk, caller)
+    if (allow_holdless and not mark_in_flight and mk.holdless_eligible
+            and _holdless_tags(caller, meta, call_ref) and _holdless_listed(caller.org_id)):
+        await _holdless_reserve(mk, caller, meta, call_ref)
         return
-    mk.holdless = False
+    mk.holdless, mk.holdless_tags = False, None
     held = max(mk.estimate_micro, mk.worst_case_micro)
     charged = ledger.with_margin(held)
     mk.payer_org_id = caller.org_id
