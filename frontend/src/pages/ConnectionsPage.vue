@@ -3,12 +3,13 @@ import { useDashboard } from '../state/context'
 import ProviderLogo from '../components/ProviderLogo.vue'
 import ConnectionCard from '../components/ConnectionCard.vue'
 import FilterBox from '../components/FilterBox.vue'
+import ConnectionsHeader from '../components/ConnectionsHeader.vue'
 
 // Every account and key the team holds, then every provider one can be added for. The catalog says
 // what an agent can call; this page says whose credential it calls with. A provider key saved as a
 // secret named for the provider is listed here too, since the credential ladder treats it the same.
 export default {
-  components: { ProviderLogo, ConnectionCard, FilterBox },
+  components: { ProviderLogo, ConnectionCard, FilterBox, ConnectionsHeader },
   setup: useDashboard,
   watch: {
     // The one place a "Bring your own key" jump scrolls: when it lands, and again if the provider list
@@ -28,10 +29,7 @@ export default {
 
 <template>
 <div class="pl cn">
-  <header class="pl-hero">
-    <h1>Connections</h1>
-    <p class="pl-lede">Your own accounts and keys. Calls with them are never metered.</p>
-  </header>
+  <ConnectionsHeader current="connections">Your own accounts and keys. Calls with them are never metered.</ConnectionsHeader>
 
   <div v-if="connErr || secretErr" class="banner cn-banner"><span>{{connErr || secretErr}}</span><button class="btn sm ico" @click="connErr=''; secretErr=''" aria-label="Dismiss">✕</button></div>
 
