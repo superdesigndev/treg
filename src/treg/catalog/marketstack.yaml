@@ -98,7 +98,9 @@ endpoints:
         limit: {type: integer, required: false, note: "default 100, max 1000"}
         offset: {type: integer, required: false}
     test_request: {queryParams: {search: "apple", limit: "3"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://marketstack.com/product", checked: "2026-11-30", confidence: documented}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    provenance: {source: docs, source_url: "https://marketstack.com/product", checked: '2026-11-30', confidence: documented}
+    bill: {miss: charged, error: charged}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/marketstack.tickers.json
@@ -118,7 +120,9 @@ endpoints:
         limit: {type: integer, required: false}
         offset: {type: integer, required: false}
     test_request: {queryParams: {limit: "3"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, source_url: "https://marketstack.com/product", checked: "2026-11-30", confidence: documented}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    provenance: {source: docs, source_url: "https://marketstack.com/product", checked: '2026-11-30', confidence: documented}
+    bill: {miss: charged, error: charged}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/marketstack.exchanges.json

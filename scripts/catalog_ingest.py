@@ -1333,6 +1333,7 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
     if not token:
         raise SystemExit("replicate ingest requires REPLICATE_API_TOKEN")
     headers = {"Authorization": f"Bearer {token}"}
+    ingested = "2026-09-01"
     collections: dict[tuple[str, str], tuple[dict, set[str]]] = {}
     urls = []
     for slug in ("text-to-image", "text-to-video", "image-to-video"):
@@ -1353,9 +1354,9 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
         if ("POST", path) in skip:
             continue
         platform = "video-gen" if groups & {"text-to-video", "image-to-video"} else "image-gen"
+        docs_url = str(model.get("url") or f"https://replicate.com/{owner}/{name}")
         ep = {
             "id": slug_id("replicate", f"{owner}/{name}"),
-            "tier": "extended",
             "platform": platform,
             "domain": "models",
             "method": "POST",
@@ -1363,30 +1364,17 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
             "name": f"{owner}/{name}"[:60],
             "summary": clean(str(model.get("description") or f"Run the official {owner}/{name} model."))[:400],
             "input": {"body": {"input": _replicate_schema(model)}, "bodyType": "json"},
-            "cost": {"type": "per_success", "value": None, "confidence": "unknown",
-                     "note": "Replicate does not expose this model's price in the collection API; the generated row is BYOK-only."},
-            "docs_url": str(model.get("url") or f"https://replicate.com/{owner}/{name}"),
+            "price": {"value": None,
+                      "note": "Replicate does not expose this model's price in the collection API; the generated row is BYOK-only."},
+            "provenance": {"source": "docs", "source_url": docs_url, "checked": ingested, "confidence": "unknown"},
+            "docs_url": docs_url,
         }
         endpoints.append(ep)
-    async_default = {
-        "id_from": "id",
-        "poll": {"url_from": "urls.get", "url_hosts": ["api.replicate.com"]},
-        "status": {"path": "status", "success": ["succeeded"],
-                   "failure": ["failed", "canceled"]},
-        "result": {"path": "output"},
-        "interval": 2,
-    }
-    out = write_extended("replicate", {"spec_urls": urls, "ingested": "2026-09-01"}, endpoints, [
+    out = write_extended("replicate", {"spec_urls": urls, "ingested": ingested}, endpoints, [
         "Generated from Replicate's maintained text-to-image, text-to-video, and image-to-video collections.",
         "Only official models are included. Input fields come from latest_version.openapi_schema.",
         "Generated rows intentionally carry no price; an unpriced row is BYOK-only.",
     ], carry_capability=False)
-    generated = yaml.safe_load(out.read_text())
-    doc = {"provider": generated["provider"], "source": generated["source"],
-           "async": async_default, "endpoints": generated["endpoints"]}
-    header, _, _ = out.read_text().partition("provider:")
-    out.write_text(header + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=4096))
-    one_vocabulary(out)
     return out, {"models": len(endpoints)}
 
 

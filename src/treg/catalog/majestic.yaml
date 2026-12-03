@@ -31,8 +31,8 @@ source:
 #       - Retrieval Units  — 1 per ROW actually returned.
 #     So a list command costs a flat analysis fee PLUS a per-row retrieval fee, and `Count` is the
 #     dial on the second half only — a filtered call that returns nothing still burns the flat fee.
-#     None of these convert to a published $ price (they come with a paid plan), so `cost.value` is
-#     null throughout and the unit arithmetic lives in `cost.note`.
+#     Each row is priced in the meter it draws on (`price.currency: unit`, fx.yaml's
+#     unit_rates_usd), and the unit arithmetic lives in `price.note`.
 
 pricing_url: https://majestic.com/plans-pricing
 endpoints:
@@ -55,17 +55,15 @@ endpoints:
         AddAllTopics: {type: integer, required: false, note: "1 adds the full TrustCategories column"}
         EnableResourceUnitFailover: {type: integer, required: false, note: "1 lets the call fall back to Analysis + Retrieval units when Index Item Units run out; default 0"}
       note: "the item0/item1/…/itemN convention is unique to this command — `items` is the COUNT of those params, not a target. Returns Trust Flow, Citation Flow, ACRank, ExtBackLinks, RefDomains, RefDomainsEDU/GOV, LastCrawlDate, Title and Language per item."
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: unit
       per: 1
       unit: index_item_unit
-      source: docs
-      source_url: https://majestic.com/plans-pricing
-      checked: '2026-07-28'
-      confidence: documented
       note: 1 INDEX ITEM UNIT per item queried — this is the only command that spends the Index Item allowance, and it is a separate meter from Analysis/Retrieval Units. Batching 100 targets into one call costs the same 100 units as 100 single-target calls, but saves 99 round trips.
+    provenance: {source: docs, source_url: 'https://majestic.com/plans-pricing', checked: '2026-07-28', confidence: documented}
+    reserve: {rows: {param: query.items, max: 100}}
+    bill: {miss: charged, error: charged}
     docs_url: https://developer-support.majestic.com/api/commands/get-index-item-info.shtml
 
   - id: majestic.web.backlinks.summary
@@ -89,17 +87,15 @@ endpoints:
         RefDomainsEDU, RefDomainsGOV, IndexedURLs and CrawledURLs, which is the aggregate profile.
         This entry exists so the capability resolves for cross-provider comparison; prefer
         majestic.web.url.metrics when you only want Trust Flow / Citation Flow.
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: unit
       per: 1
       unit: index_item_unit
-      source: docs
-      source_url: https://majestic.com/plans-pricing
-      checked: '2026-07-28'
-      confidence: documented
       note: 1 Index Item Unit per item queried — identical charge to majestic.web.url.metrics, because it is the same command. Calling both entries for one target costs 2 units; call it once and read both sets of columns.
+    provenance: {source: docs, source_url: 'https://majestic.com/plans-pricing', checked: '2026-07-28', confidence: documented}
+    reserve: {rows: {param: query.items, max: 100}}
+    bill: {miss: charged, error: charged}
     docs_url: https://developer-support.majestic.com/api/commands/get-index-item-info.shtml
 
   - id: majestic.web.backlinks.list
@@ -129,17 +125,18 @@ endpoints:
         SortBy1: {type: string, required: false, note: "requires ConsumeResourcesForAdditionalProcessing=1"}
         SortDir1: {type: string, required: false}
       note: "returns the `BackLinks` DataTable: SourceURL, AnchorText, SourceCitationFlow, SourceTrustFlow, TargetCitationFlow, TargetTrustFlow, FirstIndexedDate, LastSeenDate, LinkType, FlagDeleted, FlagNoFollow."
-    cost:
-      type: per_call
-      value: 5000
+    price:
+      value: '5000'
       currency: unit
       per: 1
       unit: analysis_unit
+      note: 'THE EXPENSIVE ONE: a flat 5,000 ANALYSIS UNITS per call — charged even if the call returns zero rows — PLUS 1 RETRIEVAL UNIT per row returned. Setting ConsumeResourcesForAdditionalProcessing=1 (needed for sorting/filtering) pushes the analysis charge higher still. Keep `Count` small and never call it speculatively.'
+    provenance:
       source: docs
       source_url: https://majestic.com/plans-pricing
       checked: '2026-07-28'
       confidence: inferred
-      note: 'THE EXPENSIVE ONE: a flat 5,000 ANALYSIS UNITS per call — charged even if the call returns zero rows — PLUS 1 RETRIEVAL UNIT per row returned. Setting ConsumeResourcesForAdditionalProcessing=1 (needed for sorting/filtering) pushes the analysis charge higher still. Keep `Count` small and never call it speculatively.'
+    bill: {miss: charged, error: charged}
     docs_url: https://developer-support.majestic.com/api/commands/get-back-link-data.shtml
 
   - id: majestic.web.linking_domains.list
@@ -163,17 +160,18 @@ endpoints:
         OrderDir1: {type: integer, required: false, note: "1 = descending, 0 = ascending"}
         UsePrefixScan: {type: integer, required: false, note: "1 enables prefix-mode querying"}
       note: "returns a `Request` DataTable (TotalRefDomains and the resolved target) plus a `Results` DataTable: Domain, RefDomains, Matches, MatchedLinks, ExtBackLinks, IndexedURLs, FirstCrawled, LastSuccessfulCrawl, IP, SubNet, CountryCode, TLD, CitationFlow, TrustFlow. Passing item0..item3 turns this into a link-intersect across up to 4 targets."
-    cost:
-      type: per_call
-      value: 1000
+    price:
+      value: '1000'
       currency: unit
       per: 1
       unit: analysis_unit
+      note: 1,000 ANALYSIS UNITS per call (flat, charged even on an empty result) PLUS 1 RETRIEVAL UNIT per row returned. Five times cheaper per call than GetBackLinkData.
+    provenance:
       source: docs
       source_url: https://majestic.com/plans-pricing
       checked: '2026-07-28'
       confidence: inferred
-      note: 1,000 ANALYSIS UNITS per call (flat, charged even on an empty result) PLUS 1 RETRIEVAL UNIT per row returned. Five times cheaper per call than GetBackLinkData.
+    bill: {miss: charged, error: charged}
     docs_url: https://developer-support.majestic.com/api/commands/get-ref-domains.shtml
 
   - id: majestic.web.anchors.list
@@ -199,17 +197,18 @@ endpoints:
         FilterRefDomain: {type: string, required: false, note: "only anchors used by this referring domain"}
         UsePrefixScan: {type: integer, required: false, note: "1 enables prefix-mode querying"}
       note: "with the default Mode=0 the `AnchorText` DataTable carries AnchorText, RefDomains, TotalLinks, EstimatedLinkCitationFlow and EstimatedLinkTrustFlow. Note the parameter casing is inconsistent across Majestic commands — `from` here is lowercase."
-    cost:
-      type: per_call
-      value: 1000
+    price:
+      value: '1000'
       currency: unit
       per: 1
       unit: analysis_unit
+      note: 1,000 ANALYSIS UNITS per call (flat, charged even on an empty result) PLUS 1 RETRIEVAL UNIT per row returned.
+    provenance:
       source: docs
       source_url: https://majestic.com/plans-pricing
       checked: '2026-07-28'
       confidence: inferred
-      note: 1,000 ANALYSIS UNITS per call (flat, charged even on an empty result) PLUS 1 RETRIEVAL UNIT per row returned.
+    bill: {miss: charged, error: charged}
     docs_url: https://developer-support.majestic.com/api/commands/get-anchor-text.shtml
 
   - id: majestic.web.site.top_pages
@@ -230,17 +229,18 @@ endpoints:
         StartDoc: {type: integer, required: false, note: "row offset for pagination; default 0"}
         UsePrefixScan: {type: integer, required: false, note: "1 enables prefix-mode querying"}
       note: "returns a `Matches` DataTable (ACRank, URL, Title, Date, ExtBackLinks, RefDomains, CitationFlow, TrustFlow) plus a `DomainInfo` DataTable summarising the whole site. The third command in this file that names its target differently — Query, not item/item0."
-    cost:
-      type: per_call
-      value: 5000
+    price:
+      value: '5000'
       currency: unit
       per: 1
       unit: analysis_unit
+      note: 5,000 ANALYSIS UNITS per call (flat, charged even on an empty result) PLUS 1 RETRIEVAL UNIT per row returned — as expensive per call as GetBackLinkData.
+    provenance:
       source: docs
       source_url: https://majestic.com/plans-pricing
       checked: '2026-07-28'
       confidence: inferred
-      note: 5,000 ANALYSIS UNITS per call (flat, charged even on an empty result) PLUS 1 RETRIEVAL UNIT per row returned — as expensive per call as GetBackLinkData.
+    bill: {miss: charged, error: charged}
     docs_url: https://developer-support.majestic.com/api/commands/get-top-pages.shtml
 
   - id: majestic.account.usage
@@ -264,9 +264,8 @@ endpoints:
         how you tell whether metrics moved because the index refreshed. `SiteExplorerInfo`,
         `CustomerSubscriptionSummary` and `SubscriptionPlans` describe the plan itself.
         Any captured example must have customer ids and subscription ids masked before commit.
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       unit: call
       note: FREE — the docs state "as no actual analysis is caused by calling this command, this command uses no resources". It is the correct liveness probe for a Majestic key (and is what treg's registry probes), and the right thing to call before any GetBackLinkData or GetTopPages sweep to confirm the units are there.
