@@ -1,5 +1,6 @@
 """Reservation and spend-cap helpers for metered calls."""
 
+import asyncio
 import contextvars
 import functools
 import json
@@ -11,7 +12,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -328,11 +329,40 @@ def _counts_calls(row: TagBudget) -> bool:
     return row.calls_per_day is not None and row.calls_per_day >= 0
 
 
-async def _check_tag_spend(caller: Caller, meta: CallMeta, held: int) -> None:
-    """The spend pass for a spend-capped tagged call about to take from the allowance: a short
-    read session of its own, outside money admission, before the take."""
-    async with session_maker() as db:
-        await _enforce_tag_budgets(caller, meta, db, add_micro=held)
+_TAG_SPEND_SLOTS = 4
+_TAG_SPEND_STATEMENT_TIMEOUT_MS = 2_000
+_tag_spend_gate: tuple[object, asyncio.Semaphore] | None = None
+
+
+def _tag_spend_slots() -> asyncio.Semaphore:
+    global _tag_spend_gate
+    loop = asyncio.get_running_loop()
+    if _tag_spend_gate is None or _tag_spend_gate[0] is not loop:
+        _tag_spend_gate = (loop, asyncio.Semaphore(_TAG_SPEND_SLOTS))
+    return _tag_spend_gate[1]
+
+
+async def _check_tag_spend(caller: Caller, meta: CallMeta, held: int) -> bool:
+    """The spend pass for a spend-capped tagged call about to take from the allowance, outside
+    money admission: at most `_TAG_SPEND_SLOTS` at once per process, each statement capped at
+    `_TAG_SPEND_STATEMENT_TIMEOUT_MS`. True once the caps admit the call. False, never waiting,
+    when every slot is taken or the read could not finish: the call then keeps its own hold,
+    whose reserve runs the same pass inside money admission."""
+    slots = _tag_spend_slots()
+    if slots.locked():
+        return False
+    async with slots:
+        try:
+            async with session_maker() as db:
+                if db.get_bind().dialect.name == "postgresql":
+                    await db.execute(text(
+                        f"SET LOCAL statement_timeout = {_TAG_SPEND_STATEMENT_TIMEOUT_MS}"))
+                await _enforce_tag_budgets(caller, meta, db, add_micro=held)
+        except ReservationFailed as exc:
+            if exc.kind not in LIMIT_CHECK_UNAVAILABLE:
+                raise
+            return False
+    return True
 
 
 def _purchased_only(endpoint_id: str) -> bool:
@@ -702,8 +732,9 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     listed = (retry_short and not keyless_payer.get()
               and allowance_runtime.listed(caller.org_id))
     skip = _allowance_skip(mk, caller, meta, call_ref, allow_allowance) if listed else "unlisted"
-    if skip is None and meta.tags and meta.tag_limited:
-        await _check_tag_spend(caller, meta, held)
+    if (skip is None and meta.tags and meta.tag_limited
+            and not await _check_tag_spend(caller, meta, held)):
+        skip = "tag_spend_busy"
     # Marked before the take: from the take on, the mark is all a stale claim can see of the call.
     if skip is None and mark_in_flight and not await idempotency.mark_in_flight(call_ref):
         skip = "in_flight_unmarked"

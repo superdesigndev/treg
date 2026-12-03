@@ -393,7 +393,10 @@ parent's found. A call whose tag counts calls keeps its own hold (`tag_budget`),
 read against the tag rows every admitted call has written; with the switch off every tagged call
 does (`tagged`). A spend-capped call takes: the spend pass runs first in a short session of its
 own, outside money admission (`reserve._check_tag_spend`), against the same figure a hold would
-reserve. A take in flight is not yet in any tag figure, so calls of one tag running together may
+reserve. That pass holds a pool connection, so at most `_TAG_SPEND_SLOTS` run at once per process,
+each statement capped at `_TAG_SPEND_STATEMENT_TIMEOUT_MS`; a call finding no free slot, or whose
+read cannot finish, never waits: it keeps its own hold (`tag_spend_busy`), whose reserve runs the
+same pass inside money admission. A take in flight is not yet in any tag figure, so calls of one tag running together may
 pass its spend cap by up to their sum, which team backpressure bounds; the caps stay advisory, as
 `_enforce_tag_budgets` says. When the audit row is gone, a pinned reader finds a call by the tags
 on its `reserve` entry or, for an allowance call, on its queued charge or its `settle` entry. A tagged call that took carries its tags on its charge
@@ -411,7 +414,7 @@ Every listed team's call that keeps its own hold is counted by why, on its own l
 (`treg.allowance_skips`). The reason is what `_allowance_skip` named (`tagged`, `tag_budget`, `async`,
 `member_spend_cap`, ...; a routed child its root lets take is counted under these too), with any other child call named by its own suffix (`child_call:routed` for a
 routed child `:rN`, `child_call:overflow`, `child_call:hub_step` for `:sN`, `child_call:other` for
-polls and verifications), `in_flight_unmarked`, or `take_refused` when an eligible call's take
+polls and verifications), `tag_spend_busy`, `in_flight_unmarked`, or `take_refused` when an eligible call's take
 returned it to the exact path. A take that ran the team's refill itself, and whose refill money
 admission turned away, is counted as `refill_admission_busy` instead: the team's money queue was
 too busy for the refill, not its balance too short, and the exact path it falls back to waits in

@@ -1951,6 +1951,44 @@ async def test_a_spend_cap_refuses_a_take_that_would_pass_it(org_id, store, tagg
     assert second.allowance_epoch is None and await _per_call_holds(org_id) == []
 
 
+async def test_a_spend_check_with_no_free_slot_keeps_the_call_on_its_hold(
+        org_id, store, tagged_on, skip_lines, monkeypatch):
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    monkeypatch.setattr(call_reserve, "_TAG_SPEND_SLOTS", 0)
+    monkeypatch.setattr(call_reserve, "_tag_spend_gate", None)
+    mk = _call(org_id)
+    await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
+    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
+    assert skip_lines() == [_skip(org_id, "tag_spend_busy", 1)]
+
+
+async def test_a_spend_check_that_cannot_read_keeps_the_call_on_its_hold(
+        org_id, store, tagged_on, skip_lines, monkeypatch):
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    real = ledger.tag_spent_since
+    reads = []
+
+    async def first_read_fails(*args, **kwargs):
+        reads.append(1)
+        if len(reads) == 1:
+            raise RuntimeError("statement timeout")
+        return await real(*args, **kwargs)
+    monkeypatch.setattr(ledger, "tag_spent_since", first_read_fails)
+    mk = _call(org_id)
+    await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
+    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
+    assert skip_lines() == [_skip(org_id, "tag_spend_busy", 1)]
+    assert call_reserve._tag_spend_slots()._value == call_reserve._TAG_SPEND_SLOTS
+
+
 async def test_a_childs_pre_flight_overrides_what_its_parents_found(org_id, store, tagged_on):
     caller = await _caller(org_id)
     parent = await _tag_meta(caller, {"customer": "c1"})
