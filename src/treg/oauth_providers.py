@@ -4715,6 +4715,31 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+WALTRACK = OAuthProvider(
+    service="waltrack",
+    display_name="Waltrack",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="wal_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.waltrack.dev/app",
+    setup_action_label="Get your Waltrack API key",
+    setup_steps=(
+        "Sign in to Waltrack and create an API key in your account (it starts with wal_).",
+        "Copy your API key.",
+    ),
+    setup_note="Search and price history are free and use no credit; the free plan allows 200 API requests a month. The account check is free and not counted.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary="Search Walmart and get any product's price history by item ID.",
+    base_url="https://www.waltrack.dev/api/v1",
+    docs_url="https://www.waltrack.dev/docs",
+    probe_path="/account",  # free and not counted; an invalid key gets 401 {"error": {"code": "unauthorized", "message": "Missing or invalid API key."}}
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4742,6 +4767,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
+        WALTRACK,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
