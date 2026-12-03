@@ -1,0 +1,114 @@
+provider: zaltrack
+source:
+  docs: https://www.zaltrack.dev/docs
+  openapi: https://www.zaltrack.dev/openapi.json
+  curated: '2026-12-03'
+limits: 30 searches and 600 history reads an hour per account, and a daily cap on different products read (200 on the free
+  plan, 1,000 on Starter); a 429 names the limit. The free plan has 200 API requests a month.
+pricing_url: https://www.zaltrack.dev/pricing
+proposed_capabilities:
+  markets.search.products: Search a store or marketplace for products and their ids, with current prices
+  markets.product.price.history: Get the price history recorded for a product by its id in a store or marketplace
+proposed_people_data:
+  markets.search.products: false
+  markets.product.price.history: false
+defaults:
+  provenance:
+    source: docs
+    source_url: https://www.zaltrack.dev/pricing
+    checked: '2026-12-03'
+    confidence: documented
+endpoints:
+- id: zaltrack.markets.search.products
+  added: '2026-12-03'
+  capability: markets.search.products
+  platform: markets
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Search Zalando products
+  summary: Search a Zalando store and return results, sponsored ones included, with article reference, title, price, rating
+    and review count.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: nike trainers
+        note: keywords
+      marketplace: &id001
+        type: string
+        required: false
+        default: de
+        enum:
+        - de
+        - fr
+        - it
+        - es
+        - co.uk
+        note: Zalando store, e.g. de for zalando.de
+  test_request:
+    queryParams:
+      query: nike trainers
+      marketplace: de
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Free on every plan, no credit used. On the free plan each call counts toward its 200 API requests a month; paid
+      plans have no monthly cap.
+  miss:
+    when:
+      any:
+      - path: response.results
+        op: absent
+      - path: response.results
+        op: empty
+  provenance: {source: observed, source_url: 'https://www.zaltrack.dev/api/v1/account', checked: '2026-12-03', confidence: verified}
+  docs_url: https://www.zaltrack.dev/docs
+- id: zaltrack.markets.product.price.history
+  added: '2026-12-03'
+  capability: markets.product.price.history
+  platform: markets
+  scope: any_account
+  method: GET
+  path: /history
+  name: Get a price history
+  summary: Get every price read for a Zalando article reference over a period, oldest first, with stock and coupon, plus the
+    lowest, highest and average price.
+  note: 'Reads only prices ZalTrack already recorded, whoever tracked them: an id nobody tracked yet has an empty history.
+    Over 5,000 points the history is thinned evenly.'
+  input:
+    queryParams:
+      article_id:
+        type: string
+        required: true
+        example: NI112N022-A11
+        note: Zalando article reference (NI112N022-A11)
+      marketplace: *id001
+      days:
+        type: integer
+        required: false
+        default: 90
+        min: 1
+        max: 730
+        example: 30
+        note: Days of history. The free plan returns the last 30; history_days says which period came back.
+  test_request:
+    queryParams:
+      article_id: NI112N022-A11
+      marketplace: de
+      days: 30
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Free on every plan, no credit used. On the free plan each call counts toward its 200 API requests a month; paid
+      plans have no monthly cap.
+  miss:
+    when:
+      path: response.history
+      op: empty
+  provenance: {source: observed, source_url: 'https://www.zaltrack.dev/api/v1/account', checked: '2026-12-03', confidence: verified}
+  docs_url: https://www.zaltrack.dev/docs
