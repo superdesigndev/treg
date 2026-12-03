@@ -16,6 +16,8 @@ from functools import lru_cache
 from urllib.parse import parse_qsl, unquote
 
 KINDS = ("email", "phone", "linkedin")
+KEYCHECK_KIND = "keycheck"
+KEYCHECK_VALUE = "treg-suppression-key-check-v1"
 
 _EMAIL = re.compile(r"(?<![A-Za-z0-9._%+'-])[A-Za-z0-9._%+'-]{1,64}"
                     r"@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){1,8}")
@@ -79,6 +81,24 @@ def digest(key: bytes, kind: str, normalized: str) -> str:
     mac = _keyed(key).copy()
     mac.update(f"{kind}\x1f{normalized}".encode())
     return mac.hexdigest()
+
+
+def keycheck_digest(key: bytes) -> str:
+    """The digest the key-check row holds when the list was written with `key`."""
+    return digest(key, KEYCHECK_KIND, KEYCHECK_VALUE)
+
+
+def key_check_state(stored: str | None, key: bytes | None, has_entries: bool) -> tuple[str, bool]:
+    """(state, blocks) for the list's key-check digest `stored` (None when there is no row) and the
+    key in use: `ok`, `mismatch` (another key wrote the row), `missing` (no row) or `unconfigured`
+    (no key). A list with no entries is never blocked by its row: nobody on it can be missed."""
+    if key is None:
+        return "unconfigured", True
+    if stored is None:
+        return "missing", has_entries
+    if hmac.compare_digest(stored, keycheck_digest(key)):
+        return "ok", False
+    return "mismatch", has_entries
 
 
 def _add_forms(out: set[str], digits: str) -> None:

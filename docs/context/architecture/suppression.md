@@ -34,11 +34,52 @@ One `PeopleSuppression` row per identifier: an email, a phone or a LinkedIn slug
 HMAC digests of the normalized identifier (an email lowercase without its `+tag`, and on Gmail
 without dots and with `googlemail.com` read as `gmail.com`; a LinkedIn slug lowercase without a
 leading `@`; a phone's keys, below), keyed by `TREG_SUPPRESSION_KEY`, never the identifier. An
-email or a slug has one digest, in `digest`; `(kind, digest)` is unique.
-The key is used for nothing else and must never change: a changed key makes every stored digest
-stop matching, which empties the list in practice. Only `application/suppression.py` writes the
-table, through the staff routes `/admin/suppression*` (add, check, list, remove). The pure rules
-(normalize, digest, find identifiers in a request) are in `domain/suppression`.
+email or a slug has one digest, in `digest`; `(kind, digest)` is unique. The key is used for
+nothing else. Only `application/suppression.py` writes the table, through the staff routes
+`/admin/suppression*` (add, check, list, remove). The pure rules (normalize, digest, find
+identifiers in a request, the key check) are in `domain/suppression`.
+
+**The list cannot be re-keyed in place.** A changed key makes every stored digest stop matching,
+and the list holds only digests, so treg cannot rewrite it under a new key. A new key means emptying
+the list and loading it again (the steps below) from the source list (the identifiers and why each
+was added), kept in a safe place outside treg; without it the list cannot be rebuilt.
+
+**The key-check row.** One row of kind `keycheck` holds, in `extra_digests`, the digest of a fixed
+public value (`KEYCHECK_VALUE`, under the kind `keycheck`) with the list's key. Its `digest` column
+holds the word `keycheck`, so `(kind, digest)` uniqueness allows one such row whatever the key. It
+names no one; it proves which key wrote the list. It is not an entry: the staff list hides it and
+never counts it, a delete by its id answers 404, staff check accepts only `email`, `phone` and
+`linkedin`, and the call path never puts it in the matching set. `domain.suppression.key_check_state`
+is the one comparison, used by staff and by the call path. The states, and what refuses:
+
+| `key_check` | Meaning | With entries | With no entries |
+|---|---|---|---|
+| `ok` | the row was written with the key in use | trusted | trusted |
+| `mismatch` | the row was written with another key | refused | nothing refuses |
+| `missing` | no row | refused | nothing refuses |
+| `unconfigured` | no key set | refused | refused |
+
+Refused means: people tools answer 503 `suppression_unavailable`, staff add refuses 503
+`key_mismatch` (row from another key) or `key_check_missing` (no row), staff check refuses the same,
+and nothing is written. An empty list cannot miss anyone, so its row never blocks; the staff list
+still reports `mismatch` or `missing` for it. The add to an empty list writes the row for the key in
+use, replacing one from another key, in the same transaction as the entry.
+
+Adds run one at a time: each takes a PostgreSQL advisory lock before it reads the key state and
+holds it until its transaction ends, whatever state it reads. So while servers with different keys
+overlap during a key change, an add that read `ok` on an empty list commits before an add with
+another key reads the list; that one then finds an entry and refuses `key_mismatch`. Removal takes no
+lock: it can only empty the list, and the next add reads that under the lock. SQLite has no advisory
+locks. There, and against a server from before the lock, two guards remain. Two first adds meet on
+the row's uniqueness: the later one retries once, and a second conflict refuses 409 `conflict`. After
+writing the row, the add counts the entries again and, when one came in meanwhile, rolls back and
+refuses with the state it read. The row is written only while the
+list has no entries, so a list whose entries predate the row stays refused until it is rebuilt.
+
+**A new key, or recovering from `mismatch` or `missing`:** remove every entry through
+`DELETE /admin/suppression/{id}` (removal needs no key check), set the key, then add every entry
+again from the source list. The first add replaces the key-check row; the staff list then says
+`ok`. Changing `KEYCHECK_VALUE` makes every existing list fail its check.
 
 A phone is added only with its country code (`+` or `00`) and is parsed with the `phonenumbers`
 library (`application.suppression.phone_keys`; the `[server]` extra, loaded only there; the request
@@ -58,7 +99,11 @@ Staff check looks a phone up the way it is added, by its full number.
 Each worker holds the digests in memory and reloads them every `suppression_refresh_s` (60 s). The
 list is checked with no database read on the call path. Fail closed: with the switch on, a people
 tool refuses 503 `suppression_unavailable` when the list is not loaded, when no reload has
-succeeded for three intervals plus the read timeout, or when `TREG_SUPPRESSION_KEY` is unset.
+succeeded for three intervals plus the read timeout, when `TREG_SUPPRESSION_KEY` is unset, or when
+the key-check row refuses the list (the table above). Each load compares the row with the key in
+use; a refused list logs one error per load (never the key), which says whether the key is not set,
+does not match, or the row is missing, and the list is treated as not loaded, so people tools
+refuse and `optout_seen` is never set until a load is trusted again. Other tools are untouched.
 
 ## Which calls are checked
 

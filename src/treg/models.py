@@ -301,13 +301,13 @@ class PeopleSuppression(SQLModel, table=True):
     """A person who asked treg never to return their contact details: one identifier per row, kept
     only as HMAC digests of its normalized forms (`domain.suppression`), never the address itself. A
     phone has more than one form: `digest` keys its full international number and `extra_digests`
-    the others. Written only by `application.suppression`; the call runtime reads every digest into
-    memory."""
+    the others. One `keycheck` row is no person: it proves which key wrote the list. Written only by
+    `application.suppression`; the call runtime reads every digest into memory."""
 
     id: int | None = Field(default=None, primary_key=True)
-    kind: str                                     # email | phone | linkedin
-    digest: str                                   # hex HMAC-SHA256 of the normalized value
-    extra_digests: str = Field(default="")        # a phone's other keys, space-separated digests
+    kind: str                                     # email | phone | linkedin | keycheck (one row)
+    digest: str                                   # hex HMAC-SHA256 of the normalized value; "keycheck" on that row
+    extra_digests: str = Field(default="")        # a phone's other keys, space-separated; the key-check digest
     note: str = Field(default="")                 # why (staff words); never the identifier
     source: str = Field(default="staff")          # who added it: staff
     added_by: str = Field(default="")             # the staff member's email

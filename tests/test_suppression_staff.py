@@ -266,3 +266,217 @@ def test_a_phone_is_keyed_by_phone_keys_only():
         listing.keys("email", "nope")
     with pytest.raises(ValueError):
         rules.normalize("phone", "+65 6123 4567")
+
+
+# --- the key-check row: proves the list's key, hidden from staff ---
+
+async def _keycheck_rows() -> list:
+    from sqlmodel import select
+
+    from treg.infra.db import session_maker
+    from treg.models import PeopleSuppression
+    async with session_maker() as db:
+        return (await db.execute(select(PeopleSuppression).where(
+            PeopleSuppression.kind == rules.KEYCHECK_KIND))).scalars().all()
+
+
+async def _write(*rows) -> None:
+    from treg.infra.db import session_maker
+    async with session_maker() as db:
+        db.add_all(rows)
+        await db.commit()
+
+
+def _check_row(key: str):
+    from treg.models import PeopleSuppression
+    return PeopleSuppression(kind=rules.KEYCHECK_KIND, digest=rules.KEYCHECK_KIND, note="key check",
+                             extra_digests=rules.keycheck_digest(key.encode()), added_by="treg")
+
+
+def _entry(key: str, value: str = "jane@acme.com"):
+    from treg.models import PeopleSuppression
+    return PeopleSuppression(kind="email", note="test",
+                             digest=rules.digest(key.encode(), "email", rules.normalize("email", value)))
+
+
+def _use_key(monkeypatch, key: str) -> None:
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", key)
+    get_settings.cache_clear()
+
+
+async def test_the_first_add_writes_one_key_check_row(clients, staff):
+    assert await _keycheck_rows() == []
+    for value in ("jane@acme.com", "john@acme.com"):
+        r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": value})
+        assert r.status_code == 200, r.text
+    rows = await _keycheck_rows()
+    assert len(rows) == 1
+    assert rows[0].digest == rules.KEYCHECK_KIND
+    assert rows[0].extra_digests == rules.keycheck_digest(KEY.encode()) and rows[0].added_by == "treg"
+
+
+async def test_the_key_check_row_is_hidden_from_the_list_and_cannot_be_removed(clients, staff):
+    entry = (await clients.post("/admin/suppression", headers=staff,
+                                json={"kind": "email", "value": "jane@acme.com"})).json()
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert [i["ref"] for i in listed["items"]] == [entry["ref"]]
+    assert listed["key_check"] == "ok"
+    check_id = (await _keycheck_rows())[0].id
+    r = await clients.delete(f"/admin/suppression/{check_id}", headers=staff)
+    assert r.status_code == 404, r.text
+    assert len(await _keycheck_rows()) == 1
+    r = await clients.post("/admin/suppression/check", headers=staff,
+                           json={"kind": rules.KEYCHECK_KIND, "value": rules.KEYCHECK_VALUE})
+    assert r.status_code == 422, r.text
+
+
+async def test_an_empty_list_reports_missing_and_refuses_nothing(clients, staff):
+    assert (await clients.get("/admin/suppression", headers=staff)).json()["key_check"] == "missing"
+    r = await clients.post("/admin/suppression/check", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 200 and r.json() == {"blocked": False}
+
+
+async def test_without_a_key_the_list_reports_unconfigured(clients, staff, monkeypatch):
+    await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    _use_key(monkeypatch, "")
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["key_check"] == "unconfigured" and len(listed["items"]) == 1
+
+
+async def test_another_key_refuses_add_and_check(clients, staff, monkeypatch):
+    await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    _use_key(monkeypatch, "another-key")
+    for path, body in (("/admin/suppression", {"kind": "email", "value": "john@acme.com"}),
+                       ("/admin/suppression/check", {"kind": "email", "value": "jane@acme.com"})):
+        r = await clients.post(path, headers=staff, json=body)
+        assert r.status_code == 503, r.text
+        assert "TREG_SUPPRESSION_KEY" in r.json()["detail"]
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["key_check"] == "mismatch" and len(listed["items"]) == 1
+    assert len(await _keycheck_rows()) == 1
+
+
+async def test_entries_without_a_key_check_row_refuse_add_and_check(clients, staff):
+    await _write(_entry("an-unknown-key"))
+    for path, body in (("/admin/suppression", {"kind": "email", "value": "john@acme.com"}),
+                       ("/admin/suppression/check", {"kind": "email", "value": "jane@acme.com"})):
+        r = await clients.post(path, headers=staff, json=body)
+        assert r.status_code == 503, r.text
+        assert "no key-check row" in r.json()["detail"]
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["key_check"] == "missing" and len(listed["items"]) == 1
+    assert await _keycheck_rows() == []
+
+
+async def test_removing_every_entry_lets_the_next_add_replace_the_key_check_row(clients, staff, monkeypatch):
+    jane = (await clients.post("/admin/suppression", headers=staff,
+                               json={"kind": "email", "value": "jane@acme.com"})).json()
+    _use_key(monkeypatch, "the-new-key")
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 503, r.text
+    assert (await clients.delete(f"/admin/suppression/{jane['id']}", headers=staff)).status_code == 200
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed == {"items": [], "key_check": "mismatch"}
+    r = await clients.post("/admin/suppression/check", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 200 and r.json() == {"blocked": False}
+
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 200 and r.json()["created"] is True
+    rows = await _keycheck_rows()
+    assert [row.extra_digests for row in rows] == [rules.keycheck_digest(b"the-new-key")]
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["key_check"] == "ok" and len(listed["items"]) == 1
+    hit = await clients.post("/admin/suppression/check", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert hit.json()["blocked"] is True
+
+
+def _concurrent_add_first(monkeypatch, key: str) -> None:
+    """Another add writes its key-check row and entry after this add read the list as empty."""
+    real = listing._key_state
+    calls = []
+
+    async def raced(db, k):
+        found = await real(db, k)
+        if not calls:
+            await _write(_check_row(key), _entry(key, "first@acme.com"))
+        calls.append(1)
+        return found
+
+    monkeypatch.setattr(listing, "_key_state", raced)
+
+
+async def test_a_concurrent_first_add_with_the_same_key_lets_this_add_through(clients, staff, monkeypatch):
+    _concurrent_add_first(monkeypatch, KEY)
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 200 and r.json()["created"] is True
+    assert len(await _keycheck_rows()) == 1
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["key_check"] == "ok" and len(listed["items"]) == 2
+
+
+async def test_a_concurrent_first_add_with_another_key_refuses_this_add(clients, staff, monkeypatch):
+    _concurrent_add_first(monkeypatch, "another-key")
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 503, r.text
+    assert "TREG_SUPPRESSION_KEY" in r.json()["detail"]
+    rows = await _keycheck_rows()
+    assert [row.extra_digests for row in rows] == [rules.keycheck_digest(b"another-key")]
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["key_check"] == "mismatch" and len(listed["items"]) == 1
+
+
+async def test_an_entry_raced_in_before_the_recount_refuses_this_add(clients, staff, monkeypatch):
+    real = listing._has_entries
+    calls = []
+
+    async def has_entries(db):
+        calls.append(1)
+        if len(calls) == 2:  # the recount, after this add wrote its key-check row; one sqlite
+            db.add(_entry("an-unknown-key", "first@acme.com"))  # writer, so the race is in this session
+            await db.flush()
+        return await real(db)
+
+    monkeypatch.setattr(listing, "_has_entries", has_entries)
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 503, r.text
+    assert "no key-check row" in r.json()["detail"]
+    assert len(calls) == 2
+    assert await _keycheck_rows() == []
+    assert (await clients.get("/admin/suppression", headers=staff)).json() == {"items": [], "key_check": "missing"}
+
+
+async def test_a_second_conflict_on_add_refuses_with_409(clients, staff, monkeypatch):
+    await _write(_check_row(KEY))
+
+    async def always_missing(db, k):
+        return "missing", None
+
+    monkeypatch.setattr(listing, "_key_state", always_missing)
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 409, r.text
+    assert "try again" in r.json()["detail"]
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["items"] == [] and len(await _keycheck_rows()) == 1
+
+
+async def test_every_add_takes_the_list_lock_before_it_reads_the_key_state(clients, staff, monkeypatch):
+    order = []
+    real_lock, real_state = listing._serialize_adds, listing._key_state
+
+    async def lock(db):
+        order.append("lock")
+        await real_lock(db)
+
+    async def key_state(db, k):
+        order.append("state")
+        return await real_state(db, k)
+
+    monkeypatch.setattr(listing, "_serialize_adds", lock)
+    monkeypatch.setattr(listing, "_key_state", key_state)
+    for value in ("jane@acme.com", "john@acme.com", "jane@acme.com"):  # missing, ok, ok and present
+        r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": value})
+        assert r.status_code == 200, r.text
+    _use_key(monkeypatch, "another-key")  # mismatch
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "ann@acme.com"})
+    assert r.status_code == 503, r.text
+    assert order == ["lock", "state"] * 4

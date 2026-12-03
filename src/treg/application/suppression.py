@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from ..config import get_settings
@@ -89,6 +89,49 @@ def _digests(kind: str, value: str) -> tuple[str, ...]:
     return tuple(rules.digest(k, kind, n) for n in found)
 
 
+_REFUSALS = {
+    "mismatch": ("key_mismatch", "TREG_SUPPRESSION_KEY is not the key this list was written with"),
+    "missing": ("key_check_missing", "the list has entries but no key-check row, so treg cannot tell "
+                                     "which key wrote them: remove every entry, then add them again"),
+}
+
+
+async def _read_key_state(db, key: bytes | None) -> tuple[str, bool, PeopleSuppression | None]:
+    """(state, blocks, the key-check row) for the list and `key`."""
+    row = (await db.execute(select(PeopleSuppression).where(
+        PeopleSuppression.kind == rules.KEYCHECK_KIND))).scalar_one_or_none()
+    return (*rules.key_check_state(row.extra_digests if row else None, key, await _has_entries(db)), row)
+
+
+async def _has_entries(db) -> bool:
+    return (await db.execute(select(PeopleSuppression.id).where(
+        PeopleSuppression.kind.in_(rules.KINDS)).limit(1))).first() is not None
+
+
+async def _key_state(db, key: bytes) -> tuple[str, PeopleSuppression | None]:
+    """The list's key-check state and row; refuses a key the list's entries cannot be trusted with."""
+    state, blocks, row = await _read_key_state(db, key)
+    if blocks:
+        raise SuppressionError(*_REFUSALS[state])
+    return state, row
+
+
+# The two-key form of PostgreSQL's advisory locks: a namespace, then 0, the one list.
+_ADD_LOCK = 0x73757070  # "supp"
+
+
+async def _serialize_adds(db) -> None:
+    """Hold the list's add lock until this transaction ends, so one add at a time reads the key
+    state and writes. PostgreSQL only; SQLite has no advisory locks."""
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(select(func.pg_advisory_xact_lock(_ADD_LOCK, 0)))
+
+
+def _check_row(key: bytes) -> PeopleSuppression:
+    return PeopleSuppression(kind=rules.KEYCHECK_KIND, digest=rules.KEYCHECK_KIND, note="key check",
+                             extra_digests=rules.keycheck_digest(key), added_by="treg")
+
+
 def reference(entry_id: int) -> str:
     return f"SUP-{entry_id:04d}"
 
@@ -103,30 +146,48 @@ def _public(row: PeopleSuppression) -> dict:
 async def add(kind: str, value: str, *, note: str, added_by: str,
               request_received_at: datetime | None = None) -> dict:
     """Put one identifier on the list, with every key it is stored under. Adding one already there
-    returns the existing entry."""
+    returns the existing entry. The add to an empty list writes the key-check row for the key in
+    use, replacing one another key wrote, in the same transaction. Adds run one at a time, from
+    reading the key state to the commit."""
     note = (note or "").strip()
     if rules.note_names_someone(note):
         raise SuppressionError("invalid", "the note must say why, not who: no email, phone or LinkedIn profile in it")
     if len(note) > NOTE_MAX:
         raise SuppressionError("invalid", f"the note is longer than {NOTE_MAX} characters")
     digest, *extra = _digests(kind, value)
-    async with admin_session_maker() as db:
-        existing = (await db.execute(select(PeopleSuppression).where(
-            PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
-        if existing is not None:
-            return {**_public(existing), "created": False}
-        row = PeopleSuppression(kind=kind, digest=digest, extra_digests=" ".join(extra), note=note,
-                                added_by=added_by, request_received_at=request_received_at)
-        db.add(row)
-        try:
-            await db.commit()
-        except IntegrityError:  # the same identifier added at the same moment
-            await db.rollback()
-            row = (await db.execute(select(PeopleSuppression).where(
-                PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one()
-            return {**_public(row), "created": False}
-        await db.refresh(row)
-        return {**_public(row), "created": True}
+    key = _key()
+    retried = False
+    while True:
+        async with admin_session_maker() as db:
+            await _serialize_adds(db)
+            state, check_row = await _key_state(db, key)
+            existing = (await db.execute(select(PeopleSuppression).where(
+                PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
+            if existing is not None:
+                return {**_public(existing), "created": False}
+            row = PeopleSuppression(kind=kind, digest=digest, extra_digests=" ".join(extra), note=note,
+                                    added_by=added_by, request_received_at=request_received_at)
+            try:
+                if state != "ok":
+                    if check_row is not None:
+                        await db.delete(check_row)
+                        await db.flush()
+                    db.add(_check_row(key))
+                    await db.flush()
+                    if await _has_entries(db):  # an entry the new row would vouch for came in meanwhile
+                        await db.rollback()
+                        raise SuppressionError(*_REFUSALS[state])
+                db.add(row)
+                await db.commit()
+            except IntegrityError:  # the same identifier, or a first entry, added at the same moment
+                await db.rollback()
+                if retried:
+                    raise SuppressionError("conflict", "the list changed during this add twice; "
+                                           "try again") from None
+                retried = True
+                continue
+            await db.refresh(row)
+            return {**_public(row), "created": True}
 
 
 async def check(kind: str, value: str) -> dict:
@@ -134,19 +195,25 @@ async def check(kind: str, value: str) -> dict:
     is added, by its full international number."""
     digest = _digests(kind, value)[0]
     async with admin_session_maker() as db:
+        await _key_state(db, _key())
         row = (await db.execute(select(PeopleSuppression).where(
             PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
         return {"blocked": row is not None, **({"entry": _public(row)} if row else {})}
 
 
 async def entries(limit: int = 200, before_id: int | None = None) -> dict:
-    """The newest entries first: why and when, never who."""
+    """The newest entries first: why and when, never who; and whether the key in use is the list's
+    (`key_check`: ok, mismatch, missing, or unconfigured with no key set). The key-check row is not
+    an entry."""
+    key = get_settings().suppression_key
     async with admin_session_maker() as db:
-        q = select(PeopleSuppression).order_by(PeopleSuppression.id.desc()).limit(limit)
+        q = (select(PeopleSuppression).where(PeopleSuppression.kind != rules.KEYCHECK_KIND)
+             .order_by(PeopleSuppression.id.desc()).limit(limit))
         if before_id is not None:
             q = q.where(PeopleSuppression.id < before_id)
         rows = (await db.execute(q)).scalars().all()
-        return {"items": [_public(r) for r in rows]}
+        state = (await _read_key_state(db, key.encode() if key else None))[0]
+        return {"items": [_public(r) for r in rows], "key_check": state}
 
 
 async def remove(entry_id: int) -> dict:
@@ -154,7 +221,7 @@ async def remove(entry_id: int) -> dict:
     within one `suppression_refresh_s` interval."""
     async with admin_session_maker() as db:
         row = await db.get(PeopleSuppression, entry_id)
-        if row is None:
+        if row is None or row.kind == rules.KEYCHECK_KIND:
             raise SuppressionError("not_found", "no such entry")
         out = _public(row)
         await db.delete(row)
