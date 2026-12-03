@@ -768,8 +768,10 @@ async def _land_and_commit(s, endpoint_id: str, d: dict, *, postgres: bool,
     """True once the endpoint's transaction committed, False when its row stayed locked past the
     lock timeout (rolled back); any other failure rolls back and raises."""
     try:
+        from .infra.db import commit_loss_tolerant
+
         await _land_stat(s, endpoint_id, d, postgres=postgres, lock_timeout_ms=lock_timeout_ms)
-        await s.commit()
+        await commit_loss_tolerant(s)
     except Exception as exc:
         await s.rollback()
         if not _is_lock_timeout(exc):
@@ -1260,9 +1262,12 @@ async def _store_locked(
 
     from .domain.catalog import store as catalog_store
     from .domain.catalog.results import classify, has_result_rules
-    from .infra.db import background_session_maker
+    from .infra.db import background_session_maker, commit_loss_tolerant
     from .models import ArchiveKey, ArchiveSnapshot
 
+    # A task's terminal answer is the copy `GET /calls/{id}/result` serves after the poll; every
+    # other recording is a cache entry a later call can make again.
+    commit = (lambda s: s.commit()) if origin == "async_terminal" else commit_loss_tolerant
     result_aware = has_result_rules(endpoint_id)
     result = classify(endpoint_id, status_code, body) if result_aware else None
     entry = catalog_store.load().by_id.get(endpoint_id)
@@ -1294,7 +1299,7 @@ async def _store_locked(
                              scope=scope.split(":", 1)[0] if scope else None)
             s.add(key)
             try:
-                await s.commit()
+                await commit(s)
             except IntegrityError:  # two first-calls raced; the winner's row is the key
                 await s.rollback()
                 key = (await s.execute(
@@ -1396,7 +1401,7 @@ async def _store_locked(
             s.add(key)
         stable_d, changed_d = key.stable_seen - seen_before[0], key.change_seen - seen_before[1]
         await _ensure_stat_row(s, endpoint_id=endpoint_id, provider=provider, pol=pol)
-        await s.commit()
+        await commit(s)
         _stat_rows.add(endpoint_id)
         _count_stats(endpoint_id=endpoint_id, provider=provider, pol=pol, new_key=new_key,
                      stable_d=stable_d, changed_d=changed_d, kept=plan.storage is not None,
@@ -2006,7 +2011,7 @@ async def _touch_write(key_hash: str) -> None:
     try:
         from sqlalchemy import update
 
-        from .infra.db import background_session_maker
+        from .infra.db import background_session_maker, commit_loss_tolerant
         from .models import ArchiveKey
 
         # The SAME semaphore `_store` takes. A touch is a smaller write, not a freer one: `_touch`
@@ -2017,7 +2022,7 @@ async def _touch_write(key_hash: str) -> None:
         async with _get_sem(), background_session_maker() as s:
             await s.execute(update(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
                             .values(last_requested_at=_utcnow()))
-            await s.commit()
+            await commit_loss_tolerant(s)
     except asyncio.CancelledError:
         _touched.pop(key_hash, None)
         raise

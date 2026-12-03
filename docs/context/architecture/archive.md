@@ -448,7 +448,9 @@ semaphore so duplicates do not consume both slots. Once admitted, the writer loc
 the `ArchiveKey` row before reading the newest snapshot and allocating version N+1 (the refresh
 matters because the earlier unlocked lookup filled the identity map); the row lock serializes
 processes on Postgres, and version conflicts go to the bounded retry for SQLite and first-key
-races.
+races. A recording, a touch and a running-total flush commit without waiting for the WAL flush
+([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's terminal answer
+and the pruner commit durably.
 
 **Counted vs kept.** Statistics and the raw `content_hash` are recorded for every observed answer.
 Bytes are kept only under a `transient`/`archive` policy and within `archive_max_body_bytes`
