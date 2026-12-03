@@ -4715,6 +4715,31 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+CHARTQUERY = OAuthProvider(
+    service="chartquery",
+    display_name="ChartQuery",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ChartQuery API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://app.chartquery.com",
+    setup_action_label="Get your ChartQuery API key",
+    setup_steps=(
+        "Sign in to ChartQuery and open the API keys page of the dashboard.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="A chart or diagram costs 5 credits, one built by the AI from a description 10, a QR code or barcode 3; the usage check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Render charts, diagrams, QR codes and barcodes from data, source code or a plain-English description, as images or shareable links.",
+    base_url="https://api.chartquery.com",
+    docs_url="https://docs.chartquery.com",
+    probe_path="/v1/usage",  # free; an invalid key gets 401 {"error": "Invalid API Key"}
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4728,6 +4753,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         OPENROUTER,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        CHARTQUERY,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
