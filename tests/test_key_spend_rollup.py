@@ -9,6 +9,7 @@ daily recount replaces what the fold got wrong instead of adding to it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 
@@ -314,6 +315,37 @@ async def test_a_replica_short_of_the_batch_stops_the_fold_and_resumes_once_repl
     resumed = await rollup.refresh(session_maker, now=NOW, read_session_factory=replica)
     assert not resumed["replica_behind"] and resumed["caught_up"]
     assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
+
+
+async def test_a_batch_reads_the_wal_position_before_it_locks_the_cursor(clients, monkeypatch):
+    """The cursor lock writes WAL of its own, which an idle primary may not flush while the batch
+    holds it; a position read after the lock would keep a caught-up replica waiting on it."""
+    from contextlib import asynccontextmanager
+
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
+    order: list[str] = []
+    real_cursor = rollup._cursor
+
+    async def primary_lsn(db):
+        order.append("lsn")
+        return 0x16B3748
+
+    async def cursor(db, at):
+        order.append("lock")
+        return await real_cursor(db, at)
+
+    @asynccontextmanager
+    async def replica():
+        async with session_maker() as db:
+            yield db
+    monkeypatch.setattr(rollup, "_primary_lsn", primary_lsn)
+    monkeypatch.setattr(rollup, "_cursor", cursor)
+    monkeypatch.setattr(rollup, "_replayed", lambda db, lsn: asyncio.sleep(0, True))
+    result = await rollup.refresh(session_maker, now=NOW, batch_rows=1, read_session_factory=replica)
+    assert result["rows"] == 1 and result["caught_up"]
+    assert order[:4] == ["lsn", "lock", "lsn", "lock"]      # two batches; the recount reads no ledger here
 
 
 async def test_with_no_replica_a_batch_reads_its_keys_on_its_own_session(clients):

@@ -28,9 +28,11 @@ the lag. A recount that differs from the fold is logged as a warning.
 
 The key lookups (`call_ref IN (...)` over `callrecord`, a random read per ref) go to the read
 session, the replica when one is configured. Each one first waits, at most `MAX_REPLAY_WAIT`,
-for the replica to replay the primary's WAL up to its insert position when the batch's ledger
-entries were read, so it sees every audit row the primary had then: the fold's view on the
-primary. A replica still short of it stops the run before anything is folded (`replica_behind`),
+for the replica to replay the primary's WAL up to its insert position as the batch began, before
+it took the cursor lock, so it sees every audit row the primary had then (each entry the batch
+reads is older than the lag): the fold's view on the primary. The position is read before the
+lock because the lock writes WAL of its own, which an idle primary may not flush while the batch
+holds it. A replica still short of it stops the run before anything is folded (`replica_behind`),
 and the next run retries. An idle primary moves no WAL, so a caught-up replica always passes.
 
 This module is the only writer of `apikeyspendday` and `apikeyspendcursor` (team deletion clears a
@@ -98,8 +100,8 @@ class ReplicaBehind(Exception):
 
 
 async def _primary_lsn(db: AsyncSession) -> int | None:
-    """The primary's WAL insert position, read on `db` after the batch's ledger entries; None on
-    SQLite or a database in recovery. The insert position, not the flushed one: audit rows commit
+    """The primary's WAL insert position, read on `db` before the batch takes the cursor lock; None
+    on SQLite or a database in recovery. The insert position, not the flushed one: audit rows commit
     with `synchronous_commit = off`, so the primary shows a row before its WAL is flushed. Read as
     a native `pg_lsn` (asyncpg's codec for it is an integer) and bound back the same way."""
     if db.get_bind().dialect.name != "postgresql":
@@ -220,6 +222,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
     while consumed < max_rows and not caught_up:
         async with session_factory() as db:
             insert_for = insert_for or _insert(db)
+            lsn = None if read_session_factory is session_factory else await _primary_lsn(db)
             state = await _cursor(db, at)
             limit = min(batch_rows, max_rows - consumed)
             rows = (await db.execute(
@@ -235,8 +238,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
                 if read_session_factory is session_factory:
                     await _fold_into(db, [row[:5] for row in rows], buckets)
                 else:
-                    await _fold_into(read_session_factory, [row[:5] for row in rows], buckets,
-                                     await _primary_lsn(db))
+                    await _fold_into(read_session_factory, [row[:5] for row in rows], buckets, lsn)
             except ReplicaBehind as exc:
                 log.warning("spend rollup stopped: the read replica has not replayed to %s", exc.args[0])
                 behind = True
