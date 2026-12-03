@@ -725,6 +725,45 @@ async def test_the_trim_holds_keys_only_for_its_updates(clients: AsyncClient, pl
     assert "hash" in steps[:first_lock] and "hash" not in steps[first_lock:]
 
 
+async def test_the_trim_finds_archive_answers_on_the_read_session(clients: AsyncClient, platform_on,
+                                                                  monkeypatch):
+    """The call's archive link and whether its bytes are on file are read on the read session (the
+    replica when configured); the update re-checks both on the primary."""
+    from contextlib import asynccontextmanager
+
+    from treg.application.call import idempotency
+    from treg.models import CallRecord
+    from tests.test_marketplace_call import _seed_answer
+
+    body = b'{"rows":[3]}'
+    row_id = await _seed_answer(clients, "idem-3", body=body)
+    await _key("k3", age_days=1, bodies=((body.decode(), "db"),))
+    async with session_maker() as s:
+        row = await s.get(IdempotentCall, row_id)
+        row.call_ref = "call-3"
+        row.created_at = utcnow_naive() - timedelta(hours=1)
+        s.add(CallRecord(org_id=row.org_id, user_email="t@x.dev", tool_name="t", call_ref="call-3",
+                         endpoint_id=EP, method="GET", path="/x", status_code=200,
+                         archive_key_hash=_h("k3"), archive_content_hash=archive.content_hash(body)))
+        await s.commit()
+    read_sessions, on_file_reads = [], []
+
+    @asynccontextmanager
+    async def read_session():
+        async with session_maker() as db_:
+            read_sessions.append(db_)
+            yield db_
+    real = archive.bytes_on_file
+
+    async def on_file(db_, pairs):
+        on_file_reads.append(db_)
+        return await real(db_, pairs)
+    monkeypatch.setattr(archive, "bytes_on_file", on_file)
+    trimmed = await idempotency.trim_archived_answers(pause_s=0, make_read_session=read_session)
+    assert trimmed.trimmed == 1
+    assert on_file_reads and all(any(db_ is r for r in read_sessions) for db_ in on_file_reads)
+
+
 async def test_a_held_pending_row_never_stops_the_run(clients: AsyncClient, retention_on, store):
     """Another session holds one pending row: marking it times out, and so does moving it back.
     The run logs it and deletes the other objects."""

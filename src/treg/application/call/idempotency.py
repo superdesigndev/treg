@@ -22,7 +22,7 @@ from ... import archive
 from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...infra import kv
-from ...infra.db import is_db_busy, session_maker
+from ...infra.db import is_db_busy, read_session_maker, session_maker
 from ...domain.identity.access import Caller
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
 from .types import IdempotencyFailed, IdempotentReplay
@@ -768,7 +768,8 @@ class IdempotencyTrimResult:
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
-                                make_session=session_maker, clock=time.monotonic) -> IdempotencyTrimResult:
+                                make_session=session_maker, make_read_session=read_session_maker,
+                                clock=time.monotonic) -> IdempotencyTrimResult:
     """Drop a live retry row's own copy of an answer the archive holds byte for byte.
 
     Without this the same answer is stored twice, once per table, for a day. A row qualifies when its call's `CallRecord`
@@ -792,6 +793,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     a lease renewal never moves, unlike `created_at`), or once `max_seconds` have gone by, inside a
     page too (`stopped="budget"`). A row passed over while it had no archive link keeps its own copy
     until it expires; that costs space, never an answer.
+
+    The two reads that find a row's archive answer (its `CallRecord` link and `archive.bytes_on_file`)
+    go to `make_read_session`, the replica when one is configured: both are random reads over large
+    tables, and both are checked again by the update itself (`archive.answer_on_file`, the row's
+    own state), so a replica behind the primary only leaves a row for a later pass.
     """
     if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
         raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
@@ -851,17 +857,20 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                     and r.archive_content_hash is None and 200 <= (r.response_status or 0) < 300
                     and r.created_at < settled_before and r.expires_at >= cutoff]
             examined += len(rows)
-            links = {}
+            wanted = {}
             if rows:
-                links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
-                         for c in (await db.execute(select(
-                             CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
-                             CallRecord.archive_content_hash,
-                         ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
-                                 CallRecord.archive_content_hash.is_not(None)))).all()}
-            wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows if (r.org_id, r.call_ref) in links}
-            on_file = await archive.bytes_on_file(db, set(wanted.values()))
-            wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
+                async with make_read_session() as rdb:
+                    await bound(rdb)
+                    links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
+                             for c in (await rdb.execute(select(
+                                 CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
+                                 CallRecord.archive_content_hash,
+                             ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
+                                     CallRecord.archive_content_hash.is_not(None)))).all()}
+                    wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
+                              if (r.org_id, r.call_ref) in links}
+                    on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
+                wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
             if wanted:
                 bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
                                            .where(IdempotentCall.id.in_(wanted)))).all()
