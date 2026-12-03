@@ -489,7 +489,10 @@ bytes that team already received. A metered answer is returned as its caller rec
 `strip_reported_charge` on, without the provider's reported charge unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
 provider's bytes, which repeat hits settle from. A routed parent has no link of its own and lists its
-`children`, audited before the parent, so the lookup reads the hour before the parent's row. Its
+`children`, audited before the parent, so the lookup reads from the start of the first attempt
+(`<ref>:r0`, its row less its `duration_ms`, read by exact ref) to the parent's row, at most the hour
+before it (`audit.child_rows_since`): a prefix `LIKE` cannot use the `call_ref` index under the
+database's collation, so this window is what keeps a busy team's read to a few rows. Its
 `served_call_ref` names the one child whose answer the caller received and `served_content_hash`
 the sha256 of the bytes it returned as `raw` ([data-model](data-model.md)). The reader, with no
 scan of the team's history: read the child row by that exact ref; its own archived answer counts
@@ -656,6 +659,10 @@ that the answer is still on file (`archive.answer_on_file`): retention deletes a
 `archive.bytes_on_file` check reads the keys by `key_hash`, then their snapshots by `key_id`, and
 compares the content hash in Python: a common answer is shared by snapshots of a great many keys,
 so a `content_hash IN` filter lets the planner walk all of them past the page's statement timeout.
+The call link (`CallRecord` by `call_ref`) and this check run on the read session, the replica when
+one is configured (with none, the page's own session, so a one-connection pool never waits on
+itself): both are random reads over large tables, and the UPDATE re-checks both, so a replica
+behind the primary only leaves a row for a later pass.
 
 The marks go last, just before the commit. A settle locks its team's `org` row and then upserts
 the mark, so a mark lock held across the slow deletes would queue that team's payments behind the

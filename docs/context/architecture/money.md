@@ -1815,7 +1815,17 @@ calls). The fold:
 - reads small batches, each one transaction under the cursor row lock, so overlapping runs never fold
   an entry twice;
 - starts 31 UTC days back, capped per run (`--max-rows`); until caught up once, pages say history is
-  being prepared.
+  being prepared;
+- looks the keys up (`call_ref IN (...)`, a random read per ref over `callrecord`) on the read
+  session, the replica when one is configured (with none, the batch's own session), once the
+  replica has replayed the primary's WAL to its insert position, read after the batch's ledger
+  entries (waiting up to ten seconds): the insert position because audit rows commit with
+  `synchronous_commit = off`, so the primary shows a row before its WAL is flushed. The batch
+  reads its entries and that position before it locks the cursor, because the lock writes WAL of
+  its own, which an idle primary may not flush while the batch holds it; under the lock it
+  checks no other run moved the cursor in between, and reads again if one did. Short of it the run stops before folding the batch (`replica_behind` in its
+  output) and the recount pauses the same way, keeping its place. An idle primary moves no WAL,
+  so a caught-up replica always passes.
 
 Once a UTC day, the last two complete days are recounted per team from the ledger and REPLACE that
 team's rows (late settles and late audit rows); a difference is logged. The recount is a lease on the

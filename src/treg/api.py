@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import QueryableAttribute, defer
 from sqlmodel import select
 
-from . import archive, crypto, localrun, oauth_providers, ratestore
+from . import archive, audit, crypto, localrun, oauth_providers, ratestore
 from .application import asynctasks as async_task_app
 from .application import catalog_search as search_app
 from .application.call import service as call_service
@@ -35,7 +35,7 @@ from .caller_metadata import _client_of
 from .config import get_settings
 from .domain.catalog import store as catalog_store
 from .infra import team_guard
-from .infra.db import get_session, session_maker
+from .infra.db import get_report_session, get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
 from .domain.governance.teams import _unique_slug
 from .domain.identity.access import (
@@ -700,13 +700,15 @@ router.routes.extend(resources_routes.skill_router.routes)
 async def list_calls(
     limit: int = 50, days: int | None = None, before_id: int | None = None,
     api_key_id: int | None = None,
-    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
+    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_report_session)
 ) -> list[dict]:
     """This team's recent calls. `days` windows it and `before_id` pages backwards — a builder
     reconciling a month cannot do it through a newest-first limit alone.
 
     Analytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under
-    load. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger.
+    load. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger. A page is up to 500
+    whole rows scattered over the audit table, so it reads like a dashboard report: on the replica
+    when one is configured, behind the report gate (`429 report_busy` with `Retry-After`).
     """
     limit = max(1, min(limit, 500))
     # The failure-evidence columns are not in the response below and are not fetched either: they are
@@ -734,7 +736,6 @@ async def list_calls(
     return [activity_routes.call_row(c, tasks.get(c.call_ref)) for c in rows]
 
 
-_ROUTED_CHILD_WINDOW = timedelta(hours=1)
 RESULT_PAGE_MAX_CHARS = 2_097_152
 
 
@@ -782,11 +783,12 @@ async def get_call_result(
            "stored": False, "note": None, "request": None, "response": None}
     if not row.archive_key_hash or not row.archive_content_hash:
         if row.credential_tier == "routed" and row.call_ref:
+            since = await audit.child_rows_since(db, row)
             children = (await db.execute(
                 select(CallRecord.id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.provider,
                        CallRecord.status_code, CallRecord.archive_key_hash)
                 .where(CallRecord.org_id == caller.org_id,
-                       CallRecord.created_at >= row.created_at - _ROUTED_CHILD_WINDOW,
+                       CallRecord.created_at >= since,
                        CallRecord.created_at <= row.created_at,
                        CallRecord.call_ref.startswith(f"{row.call_ref}:", autoescape=True),
                        *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags))
