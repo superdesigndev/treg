@@ -1424,15 +1424,15 @@ HUNTER = OAuthProvider(
 
 CAPYTOOLKIT = OAuthProvider(
     service="capytoolkit",
-    display_name="Capy Toolkit",
+    display_name="CapyToolkit",
     auth_kind="key",
     token_label="API key",
-    token_placeholder="your Capy Toolkit API key",
+    token_placeholder="your CapyToolkit API key",
     # A custom header keeps the key out of the URL the proxy records.
     token_header="x-proxy-key",
     token_format="{secret}",
     setup_url="https://api-market.capytoolkit.com/pricing",
-    setup_action_label="Get your Capy Toolkit API key",
+    setup_action_label="Get your CapyToolkit API key",
     setup_steps=(
         "Open the pricing page and request a key.",
         "Copy the key you receive.",
