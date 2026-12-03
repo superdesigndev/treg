@@ -23,6 +23,7 @@ from .. import skills as _skills
 from ..application import connect as connect_use_cases
 from ..config import get_settings
 from ..domain.connections import refresh as connection_refresh
+from ..domain.connections.team_secrets import get_team_secret, select_team_secrets
 from ..infra import credential_cipher
 from ..infra.db import get_session
 from ..domain.governance import access as access_policy
@@ -118,7 +119,8 @@ async def create_secret(
 async def list_secrets(
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
-    rows = (await db.execute(select(Secret).where(Secret.org_id == caller.org_id))).scalars().all()
+    rows = (await db.execute(select_team_secrets().where(
+        Secret.org_id == caller.org_id))).scalars().all()
     visible = await _visible_secret_ids(caller, db)
     if visible is not None:  # tool-restricted member: only the keys wired into their allowed tools
         rows = [s for s in rows if s.id in visible]
@@ -132,7 +134,7 @@ async def update_secret(
     caller: Caller = Depends(require_member),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
-    secret = await db.get(Secret, secret_id)
+    secret = await get_team_secret(db, secret_id)
     if secret is None or secret.org_id != caller.org_id:
         raise HTTPException(status_code=404, detail="secret not found")
     if not _can_manage(caller, secret):
@@ -178,7 +180,7 @@ async def update_secret(
 async def delete_secret(
     secret_id: int, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
-    secret = await db.get(Secret, secret_id)
+    secret = await get_team_secret(db, secret_id)
     if secret is None or secret.org_id != caller.org_id:
         raise HTTPException(status_code=404, detail="secret not found")
     if not _can_manage(caller, secret):
@@ -701,7 +703,7 @@ async def import_skill_folder(
         existing_tools = {t.name for t in (await db.execute(
             select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()}
         existing_secrets = {s.name for s in (await db.execute(
-            select(Secret).where(Secret.org_id == caller.org_id))).scalars().all()}
+            select_team_secrets().where(Secret.org_id == caller.org_id))).scalars().all()}
         from ..infra.db import session_maker
         results = []
         for d in chosen:
@@ -811,7 +813,7 @@ async def delete_bundle(
         raise HTTPException(status_code=403, detail="only the creator or an admin can delete this bundle")
     bundle_tools = (await db.execute(select(Tool).where(Tool.bundle_id == bundle_id))).scalars().all()
     bundle_tool_ids = {t.id for t in bundle_tools}
-    bundle_secrets = (await db.execute(select(Secret).where(Secret.bundle_id == bundle_id))).scalars().all()
+    bundle_secrets = (await db.execute(select_team_secrets().where(Secret.bundle_id == bundle_id))).scalars().all()
     # A bundle secret may be bound by a tool OUTSIDE the bundle (use-without-hold). Deleting it would
     # dangle that binding — the same invariant delete_secret guards with a 409, enforced here too.
     org_tools = (await db.execute(select(Tool).where(Tool.org_id == bundle.org_id))).scalars().all()
@@ -837,7 +839,7 @@ async def delete_bundle(
 async def _bundle_view(bundle_id: int, db: AsyncSession) -> dict:
     bundle = await db.get(Bundle, bundle_id)
     tools = (await db.execute(select(Tool).where(Tool.bundle_id == bundle_id))).scalars().all()
-    secrets = (await db.execute(select(Secret).where(Secret.bundle_id == bundle_id))).scalars().all()
+    secrets = (await db.execute(select_team_secrets().where(Secret.bundle_id == bundle_id))).scalars().all()
     return {
         "id": bundle.id,
         "name": bundle.name,

@@ -34,6 +34,7 @@ from .application.call import service as call_service
 from .caller_metadata import _client_of
 from .config import get_settings
 from .domain.catalog import store as catalog_store
+from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
 from .infra.db import get_report_session, get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
@@ -50,8 +51,7 @@ from .domain.identity.access import (
 )
 from .domain.identity import api_keys as managed_keys
 from .domain.identity import session as identity_session
-from .models import (CallCharge, CallRecord, CapabilityPin, LedgerEntry, Membership, Org, RunRecord, Secret,
-                     Tool, ToolRequest, User)
+from .models import (CallCharge, CallRecord, CapabilityPin, LedgerEntry, Membership, Org, RunRecord, Tool, ToolRequest, User)
 from .routers import activity as activity_routes
 from .routers import admin as admin_routes
 from .routers import api_keys as api_key_routes
@@ -606,7 +606,7 @@ async def grant_local_run(
     needs_proof = False
     if not _role_at_least(caller.role, "admin"):
         for sid in (s for s in inject_sids if s is not None):
-            sec = await db.get(Secret, sid)
+            sec = await get_team_secret(db, sid)
             if sec is not None and sec.owner != caller.email:
                 needs_proof = True
                 break
@@ -683,7 +683,7 @@ async def report_local_run(
         sids = {localrun._resolve_secret_id(e, tool) for e in profile.get("inject") or []}
         now = _utcnow_naive()
         for sid in [s for s in sids if s is not None]:
-            secret = await db.get(Secret, sid)
+            secret = await get_team_secret(db, sid)
             if secret is not None and secret.org_id == caller.org_id and secret.kind != "param":
                 secret.health_status = "invalid"
                 secret.health_detail = f"local run of {tool.name} reported an auth failure (exit {body.exit_code})"

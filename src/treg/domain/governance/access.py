@@ -46,6 +46,18 @@ def _require_tool_access(caller: Caller, tool_name: str) -> None:
             "(dashboard → Team, or `treg org access <you> --tools …`)")
 
 
+def require_end_user(caller: Caller, external_id: str | None = None) -> None:
+    """Whether the caller may act for this end user of the team (None: read the whole list).
+
+    A pinned key is handed to one customer's machine, so it reaches only an end user its pins name.
+    A public demo team's token is published: it reaches none."""
+    if caller.org.public_demo:
+        raise AccessPolicyError("a public demo team cannot act for end users")
+    pins = caller.membership.pinned_tags
+    if pins and external_id not in pins.values():
+        raise AccessPolicyError("this key is pinned, so it reaches only the end user its pin names")
+
+
 def _project_allowed(caller: Caller, tool: Tool) -> bool:
     """Per-member PROJECT scope, the coarse dial above the per-tool one.
 

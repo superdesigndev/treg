@@ -489,6 +489,22 @@ provider the catalog knows: a consent screen for OAuth providers; for key-based 
 prompt, or the key piped with `--key-stdin`. treg verifies it first. From then on the team's calls
 to that provider use its key and are never billed.
 
+**Acting for your own customers.** A product built on treg can let each of its customers connect
+their own account (Instagram, Search Console, ...) through treg's app, then call tools as that
+customer. treg turns this on per team (`end_users_disabled` means it is off); it works on catalog
+tools, not on your own. Get a one-time consent link for them with
+`POST {BASE}/end-users/<your-customer-id>/connect` and `{"provider": "instagram"}`; add
+`"return_url"` to send them back to your site after consent (its host must first be in the team's
+settings, `PATCH {BASE}/orgs/<id>/settings` with `{"connect_return_hosts": ["app.example.com"]}`).
+For Facebook Pages (and Instagram through a Page) the customer also picks their Page on treg's page
+before returning. Then send `X-Treg-End-User: <your-customer-id>` on a call: it uses only that customer's connection,
+never the team's. A customer who has not connected that provider gets `end_user_not_connected`
+(404). Over MCP, the header must be set on the MCP connection itself, not passed in a tool call.
+Add `"label": "Acme Corp"` to name them on the dashboard. `GET {BASE}/end-users?q=acme&provider=instagram`
+finds customers (`attention=true`: a connection is broken or about to expire);
+`GET {BASE}/end-users/<your-customer-id>` shows what they connected; `DELETE` on the same path forgets
+them and every connection they made.
+
 <!--hub-->
 ## Publish a tool made of tools (the hub)
 

@@ -211,6 +211,9 @@ hit touches demand and marks the team against the question, and the promise is "
 what you asked". `cache_outcome` reads `org_opt_out`. A call in flight at the switch may still
 land a recording; erasure removes the rest.
 
+A call on an end user's connection takes the same bypass (`cache_outcome` `end_user`): see
+[end-user-connections](end-user-connections.md).
+
 **Erasure is a separate act, never a side effect of the switch.** Team deletion and
 `treg-worker admin erase-archive --org <id>` run `application/archive_erasure.erase_org`. Both
 refuse a team still in the archive: with the gate shut nothing new is recorded while rows go, so

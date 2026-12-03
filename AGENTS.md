@@ -290,7 +290,8 @@ agents then built against a constitution that was wrong.
   once the team has paid for that question. A team that has opted out (`Org.archive_opt_out_at`)
   is neither served from nor recorded into the archive on any tier; erasing what it stored is a
   separate act (team deletion, `treg-worker admin erase-archive`), never a side effect of the
-  switch. See `docs/context/architecture/archive.md`.
+  switch. A call on an end user's connection (`X-Treg-End-User`) stays out of it too. See
+  `docs/context/architecture/archive.md`.
 
 ### Security guards that look redundant on purpose
 

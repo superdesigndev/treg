@@ -56,6 +56,10 @@ class Org(SQLModel, table=True):
     # /call + reads, and may never act as a user (see identity.access.require_member /
     # require_identity).
     public_demo: bool = Field(default=False)
+    # Hosts an end user may be sent back to after connecting an account through this team's connect
+    # link (exact host, https only). Null or empty: no return redirect, the callback page says done.
+    connect_return_hosts: list | None = Field(
+        default=None, sa_column=Column("connect_return_hosts", JSON, nullable=True))
     # Prepaid balance in micro-USD (1e-6 USD), MATERIALIZED as sum(CreditBlock.remaining) minus the
     # open Holds. It exists as a column, not a query, because it is the hot-path spend gate: one
     # conditional UPDATE against this integer is what stops concurrent agent calls racing past zero
@@ -168,6 +172,10 @@ class Org(SQLModel, table=True):
     # charged to the balance. Default allowed; a team that must never spend its balance for a
     # call its own key failed sets this. Appended last, like the columns above.
     own_key_fallback_disabled: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    # Whether the team may connect its own customers and call as them (end-user-connections.md).
+    # Only a super-admin sets it: those customers consent to treg's own apps. Appended last.
+    end_users_enabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
 
 
@@ -741,6 +749,9 @@ class CallRecord(SQLModel, table=True):
     # another poller's terminal answer, a body the call path changed before delivery (the provider's
     # reported charge removed) or a ticket never match, and count as archive unavailable.
     served_content_hash: str | None = Field(default=None)
+    # The end user the call named (`EndUser.id`, X-Treg-End-User). On an account provider it ran on
+    # that end user's connection. A logical reference: the row outlives the end user. Appended last.
+    end_user_id: int | None = Field(default=None)
 
 
 class RunRecord(SQLModel, table=True):
@@ -854,6 +865,10 @@ class PendingOAuth(SQLModel, table=True):
     # the callback cannot tell "renew this Slack workspace" from "attach a second Slack workspace",
     # and has to guess.
     replaces_secret_id: int | None = Field(default=None)
+    # Set when this consent is for one of the team's end users, not for the team itself.
+    end_user_id: int | None = Field(default=None)
+    # Where the callback sends the end user afterwards; empty keeps the "you can close this tab" page.
+    return_url: str = Field(default="")
     status: str = Field(default="pending")  # pending | done | error
     secret_id: int | None = Field(default=None)
     detail: str = Field(default="")
@@ -900,7 +915,26 @@ class Secret(SQLModel, table=True):
     # Whether an oauth credential can be renewed unattended, recorded with each write so listing
     # connections never opens one. Null on rows written before it existed.
     refreshable: bool | None = Field(default=None)
+    # The team's end user this connection belongs to (`EndUser.id`); null for a team connection.
+    # An end-user connection is never picked for a call that does not name that end user.
+    end_user_id: int | None = Field(default=None, index=True)
 
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class EndUser(SQLModel, table=True):
+    """One of a team's own customers, who connects accounts through the team's connect links and
+    never signs in to treg. `external_id` is the team's own id for them, opaque to treg."""
+
+    __table_args__ = (UniqueConstraint("org_id", "external_id", name="uq_enduser_org_external_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    org_id: int = Field(index=True)
+    external_id: str
+    # The team's own readable name for them ("Acme Corp"), sent with a connect link; optional.
+    label: str | None = Field(default=None)
+    # Who made the first connect link for them: the member's or agent key's email.
+    created_by: str = Field(default="")
     created_at: NaiveUTC = Field(default_factory=_now)
 
 

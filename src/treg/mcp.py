@@ -826,6 +826,11 @@ def _oauth_claims(token: str) -> dict | None:
             or mcp_oauth.read_access_token_any(token, "v2"))
 
 
+def _inbound_end_user(ctx: Context) -> str | None:
+    """The end user the MCP connection names, blank included: the API refuses a blank one."""
+    return next((str(v) for k, v in (ctx.headers or {}).items() if k.lower() == "x-treg-end-user"), None)
+
+
 def _need_token() -> dict:
     base = get_settings().public_url.rstrip("/")
     return {
@@ -2033,6 +2038,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     token = _bearer(ctx) if ctx else ""
     if not token:
         return _need_token()
+    if surface is not _TEAM_SURFACE and _inbound_end_user(ctx) is not None:
+        # Without this the call would run on the team's own account.
+        return {"error": "X-Treg-End-User works on treg's /mcp/ server, not on this one",
+                "endpoint_id": endpoint_id}
     if _leaves_route(endpoint_id):
         return _UNSAFE_ID_ERROR | {"endpoint_id": endpoint_id}
 
@@ -2118,7 +2127,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     extra_headers = {k: str(v) for k, v in (headers or {}).items()
                      if k.lower() not in ("x-treg-token", "x-treg-org", "authorization",
                                           "idempotency-key", "x-treg-meta", "x-treg-hints",
-                                          "x-treg-authorization-method")}
+                                          "x-treg-authorization-method", "x-treg-end-user")}
     if authorization_method:
         extra_headers["X-Treg-Authorization-Method"] = authorization_method
     if max_cost_usd is not None:
@@ -2168,6 +2177,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         inbound_meta = (ctx.headers or {}).get("x-treg-meta") or (ctx.headers or {}).get("X-Treg-Meta")
         if inbound_meta:
             extra_headers["X-Treg-Meta"] = str(inbound_meta)
+        # Which of the builder's end users this session acts for: from the transport, like the tags,
+        # so the model can neither pick nor switch the account it acts on.
+        if (end_user := _inbound_end_user(ctx)) is not None:
+            extra_headers["X-Treg-End-User"] = end_user
         if idempotency_key:
             # Straight through to the header the API already honours. Deliberately the CALLER's key
             # and never derived from the request: two identical searches an hour apart are new work,
@@ -2371,7 +2384,8 @@ async def _call_media_impl(
         )
     extra_headers = {k: str(v) for k, v in (headers or {}).items()
                      if k.lower() not in ("x-treg-token", "x-treg-org", "authorization",
-                                          "idempotency-key", "x-treg-meta", "x-treg-hints")}
+                                          "idempotency-key", "x-treg-meta", "x-treg-hints",
+                                          "x-treg-end-user")}
     async with _api(token, client_name=surface.client_name) as client:
         _, slug, problem = await _resolve_org(client)
         if problem:
@@ -2384,6 +2398,10 @@ async def _call_media_impl(
         inbound_meta = (ctx.headers or {}).get("x-treg-meta") or (ctx.headers or {}).get("X-Treg-Meta")
         if inbound_meta:
             extra_headers["X-Treg-Meta"] = str(inbound_meta)
+        # Which of the builder's end users this session acts for: from the transport, like the tags,
+        # so the model can neither pick nor switch the account it acts on.
+        if (end_user := _inbound_end_user(ctx)) is not None:
+            extra_headers["X-Treg-End-User"] = end_user
         if idempotency_key:
             client.headers["Idempotency-Key"] = _header_idempotency_key(idempotency_key)
         kw: dict[str, Any] = {"headers": extra_headers} if extra_headers else {}

@@ -75,6 +75,7 @@ from .reserve import (
 )
 from .resolve import (
     AUTHORIZATION_METHOD_HEADER,
+    END_USER_HEADER,
     MarketplaceCall,
     QueryValues,
     _billed_marketplace,
@@ -89,6 +90,7 @@ from .resolve import (
     provider_paused,
     resolve_call_target,
     resolve_marketplace_target,
+    resolve_end_user,
     vendor_path_endpoint,
 )
 from . import overflow as overflow_cycle
@@ -1141,6 +1143,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     meta = request.context.meta
     call_ref = request.context.call_ref
     db = request.db
+    end_user_ref = request.headers.get(END_USER_HEADER)
+    end_user = None
+    if end_user_ref is not None:
+        end_user = await resolve_end_user(end_user_ref.strip(), caller)
+        meta = request.context.meta = dataclasses.replace(meta, end_user_id=end_user[0])
     read_body = request.body
     if (suppression.enabled() and request.has_body and request.headers.get(IDEMPOTENCY_HEADER)
             and suppression.watches(_intake_endpoint(rest, request))):
@@ -1160,6 +1167,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             enforce_tag_budgets=_enforce_tag_budgets,
             call_ref=call_ref,
             surface=request.context.input.surface,
+            end_user=end_user[1] if end_user else "",
         )
     except CallFailure:
         raise
@@ -1250,6 +1258,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.context.endpoint_id = ep["id"]
         request.context.tool_name = ep["id"]
         request.context.provider = ep.get("provider")
+    if hub_row is not None and end_user is not None:
+        raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
+            f"{END_USER_HEADER} works on catalog tools, not on hub tools"))
     if hub_row is not None:
         request.context.tool_name = hub_row.tool_id
         # A hub tool: the runner runs every step through THIS use case again (child contexts,
@@ -1411,6 +1422,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 authorization_method=request.headers.get(AUTHORIZATION_METHOD_HEADER, ""),
                 log_would_refuse=not request.context.input.routed_child,
                 skip_own_key=request.context.input.own_key_fallback,
+                end_user=end_user,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -1591,7 +1603,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         telemetry: dict = {"call_ref": call_ref}
         if request.context.input.surface:  # a reshaped answer: never read back as the archived bytes
             telemetry["surface"] = request.context.input.surface
-        if meta.tags:
+        if meta.tags or meta.end_user_id is not None:
             # Own-tool calls carry tags too: a builder's usage report has to account for every call
             # their user made, not only the ones that spent treg's money.
             telemetry |= _tag_telemetry(meta)
@@ -1695,10 +1707,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # the call billable. Nothing is reserved yet, so a load failure here leaves no hold behind.
     secrets: dict[int, Secret] = {}
     try:
+        if end_user is not None and mk is None:
+            raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
+                f"{END_USER_HEADER} works on catalog tools, not on your own tools: call the "
+                "provider's catalog tool by its id"))
         # A platform binding carries no secret_id — its value comes from settings at relay time.
         for sid in {b["secret_id"] for b in tool.bindings if b.get("secret_id") is not None}:
             secret = await _await_before_reserve(db.get(Secret, sid), request, call_ref)
-            if secret is None or secret.org_id != caller.org_id:
+            if (secret is None or secret.org_id != caller.org_id
+                    or secret.end_user_id not in (None, end_user[0] if end_user else None)):
                 raise CallFailure(
                     "credential_missing", status_code=409, detail="a bound secret is missing")
             secrets[sid] = secret
@@ -1951,9 +1968,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # from it and never recorded into it, on any tier: no lookup, no record, and so no
             # key hash reaches the settle to mark the team against the question. Read off the
             # org row the caller already carries - no query on the call path.
-            archive_opted_out = caller.org.archive_opt_out_at is not None
+            # A call on an end user's connection stays out of it too: the answer is that person's, and
+            # both another end user's call and a later account of theirs could share its key.
+            on_end_user = any(s.end_user_id is not None for s in secrets.values())
+            archive_opted_out = caller.org.archive_opt_out_at is not None or on_end_user
             if archive_opted_out:
-                cache_diagnostics["cache_outcome"] = "org_opt_out"
+                cache_diagnostics["cache_outcome"] = "end_user" if on_end_user else "org_opt_out"
             # An own-key catalog call (tier 1/2, never metered) takes part in the archive too:
             # it may be answered from a stored answer (free — the team's key is never billed)
             # and its own answer is recorded for the team, provided the question is fully

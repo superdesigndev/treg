@@ -1,0 +1,74 @@
+"""Rules for a team's end users: their ids, and where a connect may send them back to."""
+
+from __future__ import annotations
+
+import re
+from urllib.parse import urlencode, urlsplit, urlunsplit
+
+MAX_RETURN_HOSTS = 20
+
+DISABLED = "connecting your customers' accounts is not turned on for this team; ask treg to turn it on"
+
+_EXTERNAL_ID = re.compile(r"[A-Za-z0-9._:@+=-]{1,128}")
+_HOST = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
+
+
+class EndUserRuleError(ValueError):
+    pass
+
+
+def valid_external_id(value: str) -> str:
+    if not _EXTERNAL_ID.fullmatch(value or ""):
+        raise EndUserRuleError(
+            "end user id must be 1-128 characters of letters, digits and . _ : @ + = -")
+    return value
+
+
+MAX_LABEL = 120
+
+
+def valid_label(value: str | None) -> str | None:
+    """A readable name for an end user: trimmed, printable, at most MAX_LABEL characters."""
+    if value is None:
+        return None
+    label = " ".join(value.split())
+    if len(label) > MAX_LABEL or any(not c.isprintable() for c in label):
+        raise EndUserRuleError(f"label must be printable text of at most {MAX_LABEL} characters")
+    return label or None
+
+
+def valid_return_hosts(hosts: list[str]) -> list[str]:
+    out: list[str] = []
+    for raw in hosts:
+        host = (raw or "").strip().lower().rstrip(".")
+        if not _HOST.fullmatch(host):
+            raise EndUserRuleError(f"{raw!r} is not a host name (example: app.example.com)")
+        if host not in out:
+            out.append(host)
+    if len(out) > MAX_RETURN_HOSTS:
+        raise EndUserRuleError(f"at most {MAX_RETURN_HOSTS} return hosts")
+    return out
+
+
+def valid_return_url(url: str, allowed_hosts: list[str] | None) -> str:
+    """An https URL on one of the team's listed hosts, with no user info and no fragment."""
+    if not url:
+        return ""
+    parts = urlsplit(url)
+    host = (parts.hostname or "").rstrip(".")
+    if (parts.scheme != "https" or not host or parts.username is not None
+            or parts.password is not None or parts.fragment or "\\" in url
+            or any(ord(c) < 0x21 for c in url)):
+        raise EndUserRuleError("return_url must be a plain https URL")
+    if host not in (allowed_hosts or []):
+        raise EndUserRuleError(
+            f"return_url host {host!r} is not in the team's connect return hosts")
+    return url
+
+
+def return_redirect(return_url: str, **params: str) -> str:
+    """`return_url` with the connect result appended to its query."""
+    parts = urlsplit(return_url)
+    extra = urlencode({k: v for k, v in params.items() if v})
+    query = f"{parts.query}&{extra}" if parts.query else extra
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
