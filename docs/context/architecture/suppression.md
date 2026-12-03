@@ -39,10 +39,10 @@ nothing else. Only `application/suppression.py` writes the table, through the st
 `/admin/suppression*` (add, check, list, remove). The pure rules (normalize, digest, find
 identifiers in a request, the key check) are in `domain/suppression`.
 
-**The key can never be rotated.** A changed key makes every stored digest stop matching, and the
-list holds only digests, so treg cannot rewrite it under a new key. Keep the source list (the
-identifiers and why each was added) in a safe place outside treg; without it the list cannot be
-rebuilt.
+**The list cannot be re-keyed in place.** A changed key makes every stored digest stop matching,
+and the list holds only digests, so treg cannot rewrite it under a new key. A new key means emptying
+the list and loading it again (the steps below) from the source list (the identifiers and why each
+was added), kept in a safe place outside treg; without it the list cannot be rebuilt.
 
 **The key-check row.** One row of kind `keycheck` holds, in `extra_digests`, the digest of a fixed
 public value (`KEYCHECK_VALUE`, under the kind `keycheck`) with the list's key. Its `digest` column
@@ -65,13 +65,16 @@ and nothing is written. An empty list cannot miss anyone, so its row never block
 still reports `mismatch` or `missing` for it. The add to an empty list writes the row for the key in
 use, replacing one from another key, in the same transaction as the entry. Two first adds at the
 same moment meet on the row's uniqueness: the later one retries once, passes with the same key, and
-is refused with another. The row is written only while the list has no entries, so a list whose
-entries predate the row stays refused until it is rebuilt.
+is refused with another; a second conflict refuses 409 `conflict`, and nothing is written. After
+writing the row, the add counts the entries again in the same transaction: an entry that came in
+meanwhile would be vouched for by a row it was not written with, so the add rolls back and refuses
+with the state it read (`key_mismatch` or `key_check_missing`). The row is written only while the
+list has no entries, so a list whose entries predate the row stays refused until it is rebuilt.
 
-**Changing the key, or recovering from `mismatch` or `missing`:** remove every entry through
-`DELETE /admin/suppression/{id}` (removal needs no key check), set the new key, then add every
-entry again from the source list. The first add replaces the key-check row; the staff list then
-says `ok`. Changing `KEYCHECK_VALUE` makes every existing list fail its check.
+**A new key, or recovering from `mismatch` or `missing`:** remove every entry through
+`DELETE /admin/suppression/{id}` (removal needs no key check), set the key, then add every entry
+again from the source list. The first add replaces the key-check row; the staff list then says
+`ok`. Changing `KEYCHECK_VALUE` makes every existing list fail its check.
 
 A phone is added only with its country code (`+` or `00`) and is parsed with the `phonenumbers`
 library (`application.suppression.phone_keys`; the `[server]` extra, loaded only there; the request

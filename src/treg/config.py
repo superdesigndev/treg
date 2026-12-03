@@ -284,7 +284,7 @@ class Settings(BaseSettings):
                 raise ValueError("enabled org flow control requires a valid Redis kv_url")
         return self
 
-    # suppression_key can never be rotated: the list holds only its digests (docs/context/architecture/suppression.md).
+    # A new suppression_key means emptying the list and adding it again (docs/context/architecture/suppression.md).
     suppression_enabled: bool = False
     suppression_key: str = ""
     suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)

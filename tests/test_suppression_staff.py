@@ -423,3 +423,37 @@ async def test_a_concurrent_first_add_with_another_key_refuses_this_add(clients,
     assert [row.extra_digests for row in rows] == [rules.keycheck_digest(b"another-key")]
     listed = (await clients.get("/admin/suppression", headers=staff)).json()
     assert listed["key_check"] == "mismatch" and len(listed["items"]) == 1
+
+
+async def test_an_entry_raced_in_before_the_recount_refuses_this_add(clients, staff, monkeypatch):
+    real = listing._has_entries
+    calls = []
+
+    async def has_entries(db):
+        calls.append(1)
+        if len(calls) == 2:  # the recount, after this add wrote its key-check row; one sqlite
+            db.add(_entry("an-unknown-key", "first@acme.com"))  # writer, so the race is in this session
+            await db.flush()
+        return await real(db)
+
+    monkeypatch.setattr(listing, "_has_entries", has_entries)
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 503, r.text
+    assert "no key-check row" in r.json()["detail"]
+    assert len(calls) == 2
+    assert await _keycheck_rows() == []
+    assert (await clients.get("/admin/suppression", headers=staff)).json() == {"items": [], "key_check": "missing"}
+
+
+async def test_a_second_conflict_on_add_refuses_with_409(clients, staff, monkeypatch):
+    await _write(_check_row(KEY))
+
+    async def always_missing(db, k):
+        return "missing", None
+
+    monkeypatch.setattr(listing, "_key_state", always_missing)
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "jane@acme.com"})
+    assert r.status_code == 409, r.text
+    assert "try again" in r.json()["detail"]
+    listed = (await clients.get("/admin/suppression", headers=staff)).json()
+    assert listed["items"] == [] and len(await _keycheck_rows()) == 1

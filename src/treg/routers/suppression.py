@@ -15,8 +15,8 @@ from ..domain.identity.access import require_superadmin, staff_actor
 
 router = APIRouter()
 
-_STATUS = {"invalid": 422, "not_found": 404, "unconfigured": 503, "key_mismatch": 503,
-           "key_check_missing": 503}
+_STATUS = {"invalid": 422, "not_found": 404, "conflict": 409, "unconfigured": 503,
+           "key_mismatch": 503, "key_check_missing": 503}
 
 
 class Identifier(BaseModel):

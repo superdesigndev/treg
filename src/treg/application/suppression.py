@@ -100,9 +100,12 @@ async def _read_key_state(db, key: bytes | None) -> tuple[str, bool, PeopleSuppr
     """(state, blocks, the key-check row) for the list and `key`."""
     row = (await db.execute(select(PeopleSuppression).where(
         PeopleSuppression.kind == rules.KEYCHECK_KIND))).scalar_one_or_none()
-    has_entries = (await db.execute(select(PeopleSuppression.id).where(
+    return (*rules.key_check_state(row.extra_digests if row else None, key, await _has_entries(db)), row)
+
+
+async def _has_entries(db) -> bool:
+    return (await db.execute(select(PeopleSuppression.id).where(
         PeopleSuppression.kind.in_(rules.KINDS)).limit(1))).first() is not None
-    return (*rules.key_check_state(row.extra_digests if row else None, key, has_entries), row)
 
 
 async def _key_state(db, key: bytes) -> tuple[str, PeopleSuppression | None]:
@@ -149,20 +152,25 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
                 PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
             if existing is not None:
                 return {**_public(existing), "created": False}
-            if state != "ok":
-                if check_row is not None:
-                    await db.delete(check_row)
-                    await db.flush()
-                db.add(_check_row(key))
             row = PeopleSuppression(kind=kind, digest=digest, extra_digests=" ".join(extra), note=note,
                                     added_by=added_by, request_received_at=request_received_at)
-            db.add(row)
             try:
+                if state != "ok":
+                    if check_row is not None:
+                        await db.delete(check_row)
+                        await db.flush()
+                    db.add(_check_row(key))
+                    await db.flush()
+                    if await _has_entries(db):  # an entry the new row would vouch for came in meanwhile
+                        await db.rollback()
+                        raise SuppressionError(*_REFUSALS[state])
+                db.add(row)
                 await db.commit()
             except IntegrityError:  # the same identifier, or a first entry, added at the same moment
                 await db.rollback()
                 if retried:
-                    raise
+                    raise SuppressionError("conflict", "the list changed during this add twice; "
+                                           "try again") from None
                 retried = True
                 continue
             await db.refresh(row)
