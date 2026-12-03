@@ -18,6 +18,7 @@ from ..infra.db import admin_session_maker
 from ..models import PeopleSuppression
 
 NOTE_MAX = 500
+PHONE_ADVICE = "List only a phone that belongs to one person, never an office line."
 
 
 class SuppressionError(ValueError):
@@ -35,16 +36,7 @@ def _key() -> bytes:
     return k.encode()
 
 
-def phone_keys(raw: str) -> tuple[str, ...]:
-    """The digit keys one listed phone is stored under; the first is the full international number.
-
-    The number must carry its country code (`+` or `00`). Keys: the country code with the national
-    significant number (`33612345678`), the national significant number alone (`612345678`), and
-    the digits of the national format, which carry the country's trunk prefix (`0612345678`;
-    Russia's `8...`). The request check reads a request without this library, so each spelling a
-    person writes meets one of them. Digits of any script are read as ASCII digits. Refused when the
-    number cannot be parsed, is not a possible number, is possible only when dialled inside its own
-    area (`+1 555 0123`), or its national number is shorter than any run the request check reads."""
+def _parse_phone(raw: str):
     import phonenumbers
 
     text = rules.ascii_digits((raw or "").strip())
@@ -57,6 +49,25 @@ def phone_keys(raw: str) -> tuple[str, ...]:
     except phonenumbers.NumberParseException:
         raise SuppressionError("invalid", "not a phone number treg can read") from None
     number.extension = None
+    return number
+
+
+def phone_keys(raw: str) -> tuple[str, ...]:
+    """The digit keys one listed phone is stored under; the first is the full international number.
+
+    The number must carry its country code (`+` or `00`). Keys: the country code with the national
+    significant number (`33612345678`), the national significant number alone (`612345678`), and
+    the digits of the national format, which carry the country's trunk prefix (`0612345678`;
+    Russia's `8...`). The request check reads a request without this library, so each spelling a
+    person writes meets one of them. Digits of any script are read as ASCII digits. Refused when the
+    number cannot be parsed, is not a possible number, is possible only when dialled inside its own
+    area (`+1 555 0123`), or its national number is shorter than any run the request check reads."""
+    return _number_keys(_parse_phone(raw))
+
+
+def _number_keys(number) -> tuple[str, ...]:
+    import phonenumbers
+
     possible = phonenumbers.is_possible_number_with_reason(number)
     if possible == phonenumbers.ValidationResult.IS_POSSIBLE_LOCAL_ONLY:
         raise SuppressionError("invalid", "a number dialled only inside its own area: "
@@ -71,6 +82,23 @@ def phone_keys(raw: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys((f"{number.country_code}{national}", national, local)))
 
 
+def _phone_warnings(number) -> list[str]:
+    """Warnings, never refusals. `landline` is only `FIXED_LINE`, never `FIXED_LINE_OR_MOBILE`
+    (USA, Canada)."""
+    import phonenumbers
+
+    kind = phonenumbers.number_type(number)
+    types = phonenumbers.PhoneNumberType
+    found = []
+    if kind == types.FIXED_LINE:
+        found.append("landline")
+    if kind in (types.TOLL_FREE, types.UAN, types.PREMIUM_RATE):
+        found.append("not_personal")
+    if not phonenumbers.is_valid_number(number):
+        found.append("not_valid")
+    return found
+
+
 def keys(kind: str, value: str) -> tuple[str, ...]:
     """Every normalized form one identifier is stored under; the first is its row's `digest`."""
     if kind not in rules.KINDS:
@@ -83,8 +111,7 @@ def keys(kind: str, value: str) -> tuple[str, ...]:
     return (normalized,)
 
 
-def _digests(kind: str, value: str) -> tuple[str, ...]:
-    found = keys(kind, value)
+def _digests(kind: str, found: tuple[str, ...]) -> tuple[str, ...]:
     k = _key()
     return tuple(rules.digest(k, kind, n) for n in found)
 
@@ -154,7 +181,14 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
         raise SuppressionError("invalid", "the note must say why, not who: no email, phone or LinkedIn profile in it")
     if len(note) > NOTE_MAX:
         raise SuppressionError("invalid", f"the note is longer than {NOTE_MAX} characters")
-    digest, *extra = _digests(kind, value)
+    if kind == "phone":
+        number = _parse_phone(value)
+        found = _number_keys(number)
+        advice = {"warnings": _phone_warnings(number), "advice": PHONE_ADVICE}
+    else:
+        found = keys(kind, value)
+        advice = {"warnings": []}
+    digest, *extra = _digests(kind, found)
     key = _key()
     retried = False
     while True:
@@ -164,7 +198,7 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
             existing = (await db.execute(select(PeopleSuppression).where(
                 PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()
             if existing is not None:
-                return {**_public(existing), "created": False}
+                return {**_public(existing), **advice, "created": False}
             row = PeopleSuppression(kind=kind, digest=digest, extra_digests=" ".join(extra), note=note,
                                     added_by=added_by, request_received_at=request_received_at)
             try:
@@ -187,13 +221,13 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
                 retried = True
                 continue
             await db.refresh(row)
-            return {**_public(row), "created": True}
+            return {**_public(row), **advice, "created": True}
 
 
 async def check(kind: str, value: str) -> dict:
     """Whether one identifier is on the list, and the entry when it is. A phone is looked up as it
     is added, by its full international number."""
-    digest = _digests(kind, value)[0]
+    digest = _digests(kind, keys(kind, value))[0]
     async with admin_session_maker() as db:
         await _key_state(db, _key())
         row = (await db.execute(select(PeopleSuppression).where(

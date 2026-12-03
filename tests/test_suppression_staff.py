@@ -56,6 +56,70 @@ async def test_add_check_list_remove(clients, staff):
                                json={"kind": "email", "value": "jane.doe@acme.com"})).json() == {"blocked": False}
 
 
+def _spellings(value: str) -> set[str]:
+    keys = listing.phone_keys(value)
+    return {*keys, "".join(c for c in value if c.isdigit())}
+
+
+@pytest.mark.parametrize("value, warnings", [
+    ("+44 20 7946 0018", ["landline"]),
+    ("+44 7700 900123", ["not_valid"]),
+    ("+1 212 555 0123", []),
+])
+async def test_a_listed_phone_warns_only_when_it_is_a_landline(clients, staff, value, warnings):
+    add = await clients.post("/admin/suppression", headers=staff, json={"kind": "phone", "value": value})
+    assert add.status_code == 200, add.text
+    body = add.json()
+    assert body["warnings"] == warnings and body["created"] is True
+    assert body["advice"] == "List only a phone that belongs to one person, never an office line."
+    fields = " ".join(str(v) for k, v in body.items() if k not in ("created_at", "request_received_at"))
+    assert not any(d in fields for d in _spellings(value))
+
+
+@pytest.mark.parametrize("kind, warnings", [
+    ("MOBILE", []),
+    ("TOLL_FREE", ["not_personal"]),
+    ("UAN", ["not_personal"]),
+    ("PREMIUM_RATE", ["not_personal"]),
+    ("FIXED_LINE", ["landline"]),
+])
+async def test_a_valid_number_is_warned_by_its_type(clients, staff, monkeypatch, kind, warnings):
+    import phonenumbers
+
+    monkeypatch.setattr(phonenumbers, "number_type", lambda number: getattr(phonenumbers.PhoneNumberType, kind))
+    add = await clients.post("/admin/suppression", headers=staff,
+                             json={"kind": "phone", "value": "+44 20 7946 0018"})
+    assert add.status_code == 200 and add.json()["warnings"] == warnings
+
+
+async def test_a_possible_number_the_library_calls_invalid_is_added_with_a_warning(clients, staff):
+    add = await clients.post("/admin/suppression", headers=staff,
+                             json={"kind": "phone", "value": "+44 7700 900123"})
+    assert add.status_code == 200 and add.json()["warnings"] == ["not_valid"]
+    assert add.json()["created"] is True
+
+
+async def test_the_warning_comes_back_when_the_entry_already_exists(clients, staff):
+    body = {"kind": "phone", "value": "+44 20 7946 0018"}
+    await clients.post("/admin/suppression", headers=staff, json=body)
+    again = (await clients.post("/admin/suppression", headers=staff, json=body)).json()
+    assert again["created"] is False and again["warnings"] == ["landline"] and "advice" in again
+
+
+async def test_the_warning_comes_back_after_the_conflict_retry(clients, staff, monkeypatch):
+    _concurrent_add_first(monkeypatch, KEY)
+    r = await clients.post("/admin/suppression", headers=staff,
+                           json={"kind": "phone", "value": "+44 20 7946 0018"})
+    assert r.status_code == 200 and r.json()["created"] is True
+    assert r.json()["warnings"] == ["landline"]
+
+
+async def test_an_email_add_carries_no_warning_and_no_advice(clients, staff):
+    body = (await clients.post("/admin/suppression", headers=staff,
+                               json={"kind": "email", "value": "jane@acme.com"})).json()
+    assert body["warnings"] == [] and "advice" not in body
+
+
 @pytest.mark.parametrize("body, status", [
     ({"kind": "name", "value": "Jane"}, 422),
     ({"kind": "phone", "value": "123"}, 422),

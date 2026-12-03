@@ -94,6 +94,14 @@ Russia's `8 912 ...` gives `89123456789`). The last two go in `extra_digests`, s
 Each worker loads every digest of every row; removing an entry removes all its keys with the row.
 Staff check looks a phone up the way it is added, by its full number.
 
+A staff add of a phone answers `warnings`, a list of codes, and `advice` (list only a phone that
+belongs to one person, never an office line); every add answers `warnings`, empty when none applies.
+`landline`: the library types the number `FIXED_LINE`. `not_personal`: it types it `TOLL_FREE`, `UAN`
+or `PREMIUM_RATE`. `not_valid`: the number is possible, so it is accepted, but the library does not
+call it valid (a typo, or a range it does not know yet). Where the library cannot tell a mobile from
+a landline (USA, Canada) there is no `landline`. A warning never refuses an add, and the value is
+never echoed.
+
 ## In memory, and failing closed
 
 Each worker holds the digests in memory and reloads them every `suppression_refresh_s` (60 s). The
