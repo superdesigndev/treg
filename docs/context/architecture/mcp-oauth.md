@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/application/auth.py
   - src/treg/mcp.py
+  - src/treg/mcp_connections.py
   - src/treg/domain/identity/health.py
   - src/treg/domain/identity/mcp_oauth.py
   - src/treg/domain/identity/session.py
@@ -15,6 +16,7 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
   - tests/test_mcp_oauth.py
   - tests/test_m365_oauth.py
@@ -62,7 +64,7 @@ behavior.
 
 | Area | Must stay shared | Intentional difference |
 |---|---|---|
-| catalog search | loading, ranking, price view, near misses, the process observation cache and refresh Task used by HTTP | next-call guidance and event source; V2 drops rows on its hidden platforms |
+| catalog search | loading, ranking, price view, near misses, the process observation cache and refresh Task used by HTTP | team MCP marks rows served by the caller's connected accounts or keys (`own_key`) and updates `no_key_needed`; V2 drops rows on its hidden platforms |
 | endpoint details | the `/catalog/endpoints/{id}` route, error shape, MCP call arguments, provider auth and overflow notices, and compact siblings in the route's evidence order | client attribution and hints for the available call tool and ceiling options; the directory surface refuses endpoints on its hidden platforms and leaves out the row's `note` (`_SurfacePolicy.endpoint_note`) |
 | calls | request assembly, credentials, policy, limits, idempotency, relay, errors, metering, audit; neither carries a purchase link on a 402 | team MCP accepts team tools and exposes `call.max_cost_usd`; V2 accepts catalog ids only, splits read/write methods, refuses its hidden platforms and shows no invitation; a balance refusal's hint names where an admin adds funds on team MCP only (`_SurfacePolicy.balance_hint`) |
 | balance | team selection, grant labels, balance route, error shape | client attribution |
@@ -153,7 +155,12 @@ carrying the caller's address as `_bearer` resolved it (`client_ip.py`, never cl
 the team surface only; V2 drops them, keeping its submitted output schema.
 `catalog_search` reads the catalog in-process, so it logs its own `SearchMiss` (`source="mcp"` or
 `"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
-`Context`; the anonymous HTTP route is not part of that experiment.
+`Context`; the anonymous HTTP route is not part of that experiment. On the team surface only,
+non-empty search results are checked against the caller's ACL-filtered `GET /tools` view (gated on
+`treg:read` for MCP OAuth tokens, coalesced per credential with a 750 ms fail-open timeout, 30 s
+success TTL, and non-extending 10 s failure TTL): rows served by a connected account or key set
+`own_key: true`, `no_key_needed: true`, and `usd_per_call: 0.0` unless the connection is an opted-in
+metered registry OAuth provider. V2 (`directory_mcp`) keeps the shared `SearchOut` schema untouched.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command

@@ -627,6 +627,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/localrun.py` | architecture/local-run.md |
 | `src/treg/maintenance.py` | architecture/data-model.md, ops/deploy.md |
 | `src/treg/mcp.py` | architecture/catalog.md, architecture/hub.md, architecture/instagram-oauth.md, architecture/mcp-oauth.md, architecture/org-flow-control.md, architecture/org-traffic.md |
+| `src/treg/mcp_connections.py` | architecture/mcp-oauth.md |
 | `src/treg/mcp_install.py` | interface/skill.md |
 | `src/treg/models.py` | architecture/agent-payments.md, architecture/data-model.md, architecture/hub.md, architecture/lifecycle-email.md, architecture/media.md, architecture/money.md, architecture/multi-tenancy.md, architecture/route-rules.md, architecture/workbench-storage.md, interface/enrich-arena.md, interface/web-arena.md |
 | `src/treg/oauth.py` | architecture/auth-secrets.md |

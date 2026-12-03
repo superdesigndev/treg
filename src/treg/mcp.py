@@ -64,7 +64,7 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import AudioContent, CallToolResult, METHOD_NOT_FOUND, TextContent, ToolAnnotations
 from starlette.responses import JSONResponse
 
-from . import analytics, client_ip, hints, jsontext, oauth_providers
+from . import analytics, client_ip, hints, jsontext, mcp_connections, oauth_providers
 from .application import catalog_find as find_app
 from .application import catalog_search as search_app
 from .application import search_experiment
@@ -488,6 +488,14 @@ class SearchOut(TypedDict, total=False):
     next: str | None
     error: str | None
     detail: str | None
+
+
+class TeamSearchResult(SearchResult, total=False):
+    own_key: bool | None         # True when the team's connected account or key serves this row
+
+
+class TeamSearchOut(SearchOut, total=False):
+    results: list[TeamSearchResult] | None
 
 
 class RequestOut(TypedDict, total=False):
@@ -1107,6 +1115,53 @@ async def _whose_grant(client: httpx.AsyncClient, slug: str | None, *, oauth: bo
 
 # The catalog - read straight from memory. Still credentialed: the transport challenges first.
 
+_team_connections_cache = mcp_connections.ConnectionCache()
+
+
+def _may_read_team_connections(token: str) -> bool:
+    if not token:
+        return False
+    from .domain.identity import mcp_oauth
+
+    if not mcp_oauth.looks_like_access_token(token):
+        return True
+    claims = mcp_oauth.read_access_token_any(token, "v1")
+    return claims is not None and _V1_TOOL_SCOPES["my_tools"] in mcp_oauth.mcp_permissions(claims.get("scope", ""))
+
+
+async def _team_connections(token: str) -> mcp_connections.TeamConnections:
+    if not _may_read_team_connections(token):
+        return mcp_connections.TeamConnections(None, None)
+    key = mcp_connections.cache_key(token, _oauth_claims(token))
+    return await _team_connections_cache.get(key, lambda: mcp_connections.read_connections(_api(token), _resolve_org))
+
+
+def _mark_connected_rows(
+    out: TeamSearchOut, connections: mcp_connections.TeamConnections, *, billed_providers: frozenset[str],
+) -> None:
+    if not connections.tools:
+        return
+    cat = catalog_store.load()
+    marked = False
+    for row in out.get("results") or ():
+        ep = cat.by_id.get(row.get("endpoint_id"))
+        if not ep or ep.get("kind") == "hub":
+            continue
+        routed = ep.get("kind") == "routed"
+        children = (cat.by_id[k] for k in ep.get("routed_children") or () if k in cat.by_id) if routed else (ep,)
+        tool = next((t for child in children if (t := mcp_connections.endpoint_team_tool(child, connections))), None)
+        if tool is None:
+            continue
+        row["own_key"] = True
+        row["no_key_needed"] = True
+        if not routed and not mcp_connections.is_oauth_billed(tool, billed_providers):
+            row["usd_per_call"] = 0.0
+        marked = True
+    if marked:
+        out["hint"] = (f"{out.get('hint') or ''} Rows marked own_key use your team's connected "
+                       "account or key automatically.").strip()
+
+
 @mcp.tool(
     description=(
         f"Search {_ENDPOINTS} API endpoints by WHAT YOU WANT TO DO. Use plain task words: "
@@ -1122,9 +1177,14 @@ async def _whose_grant(client: httpx.AsyncClient, slug: str | None, *, oauth: bo
     structured_output=True
 )
 async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_days: int | None = None,
-                         sort: str | None = None) -> SearchOut:
-    return await _catalog_search_impl(query, limit, ctx=ctx, surface=_TEAM_SURFACE,
-                                      added_within_days=added_within_days, sort=sort)
+                         sort: str | None = None) -> TeamSearchOut:
+    out = await _catalog_search_impl(query, limit, ctx=ctx, surface=_TEAM_SURFACE,
+                                     added_within_days=added_within_days, sort=sort)
+    if out.get("error") or not out.get("results"):
+        return out
+    connections = await _team_connections(_bearer(ctx))
+    _mark_connected_rows(out, connections, billed_providers=get_settings().oauth_billed_set)
+    return out
 
 
 async def _search_identity(ctx: Context | None) -> tuple[str | None, int | None, str | None]:

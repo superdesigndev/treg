@@ -361,7 +361,18 @@ async def list_tools(
 ) -> list[dict]:
     rows = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
     # The per-member tool ACL hides what it gates: a restricted member's listing shows only their tools.
-    return [_tool_view(t) for t in access_policy.usable_tools(caller, rows)]
+    tools = access_policy.usable_tools(caller, rows)
+    secret_ids = {sid for t in tools for b in t.bindings or []
+                  if isinstance(sid := b.get("secret_id"), int)}
+    metadata: dict[int, tuple[str, str, str]] = {}
+    if secret_ids:
+        secrets = await db.execute(
+            select(Secret.id, Secret.provider, Secret.authorization_method, Secret.kind).where(
+                Secret.org_id == caller.org_id, Secret.id.in_(secret_ids), Secret.provider != "",
+            )
+        )
+        metadata = {sid: (provider, method, kind) for sid, provider, method, kind in secrets}
+    return [_tool_view(t, metadata) for t in tools]
 
 
 @app.get("/tools/by-name/{name}")
@@ -442,8 +453,8 @@ async def delete_tool(
     return {"deleted": tool_id}
 
 
-def _tool_view(t: Tool) -> dict:
-    return {
+def _tool_view(t: Tool, metadata: dict[int, tuple[str, str, str]] | None = None) -> dict:
+    view = {
         "id": t.id,
         "name": t.name,
         "owner": t.owner,
@@ -457,6 +468,13 @@ def _tool_view(t: Tool) -> dict:
         "project_id": t.project_id,  # None = org-wide
         "bundle_id": t.bundle_id,
     }
+    if metadata:
+        for binding in t.bindings or []:
+            sid = binding.get("secret_id")
+            if isinstance(sid, int) and sid in metadata:
+                view["provider"], view["authorization_method"], view["secret_kind"] = metadata[sid]
+                break
+    return view
 
 
 class BundleUpdate(BaseModel):

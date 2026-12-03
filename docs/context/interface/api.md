@@ -218,7 +218,8 @@ one indexed row.
   matching `TREG_RUN_PROOF`, held only by the isolated runner; a refusal writes a `DENY` audit row.
   See [local-run](../architecture/local-run.md).
 - `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports
-  `server_runnable: false`.
+  `server_runnable: false`. `GET /tools` also includes non-secret `provider`, `authorization_method`,
+  and `secret_kind` when a tool binds a registry-connected secret.
 
 ## Connections and OAuth
 
