@@ -2399,6 +2399,33 @@ SCRAPECREATORS = OAuthProvider(
     token_verify_field="creditCount",
 )
 
+ZERNIO = OAuthProvider(
+    service="zernio",
+    display_name="Zernio",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Zernio API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://zernio.com/dashboard/api-keys",
+    setup_action_label="Get your Zernio API key",
+    setup_steps=(
+        "Sign up at zernio.com (the first 2 connected accounts are free, no card) and open API Keys.",
+        "Create a key and copy it.",
+        "Connect the ad, messaging or social accounts you want to use in the Zernio dashboard.",
+    ),
+    setup_note="No per-call fee: Zernio bills per connected account per month. The key check reads no data.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Run ads on Meta, Google, TikTok, LinkedIn and more: create, boost, pause and report on campaigns, build audiences, send conversions, answer DMs, comments and WhatsApp, and post to 16 social platforms.",
+    base_url="https://zernio.com/api",
+    docs_url="https://docs.zernio.com",
+    # Purpose-built credential check that reads no data. A bad key answers HTTP 401
+    # {"error":"Invalid, revoked or expired API key.",...}; a valid one 200 {"valid":true,...}.
+    probe_path="/v1/auth/verify",
+)
+
 
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
@@ -4850,7 +4877,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
-        MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS, ZERNIO,
     )
 }
 

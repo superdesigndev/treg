@@ -2771,6 +2771,113 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
     ), endpoints, notes), {"scope_gaps": gaps}
 
 
+ZERNIO_OPENAPI = "https://zernio.com/openapi.yaml"
+# Bumped by hand when the pricing page is re-read, so a re-run with no price change is byte-identical.
+ZERNIO_CHECKED = "2026-12-07"
+ZERNIO_PRICE = {
+    "price": {"value": "0", "currency": "USD", "unit": "call",
+              "note": "no per-call fee: included with the Zernio workspace, billed per connected account per month"},
+    "provenance": {"source": "docs", "source_url": "https://zernio.com/pricing.md",
+                   "checked": ZERNIO_CHECKED, "confidence": "documented"},
+}
+
+
+def _zernio_docs_url(tag: str, operation_id: str) -> str:
+    """docs.zernio.com serves one page per operation at /<tag>/<operationId in kebab case>."""
+    section = re.sub(r"[^a-z0-9]+", "-", tag.lower()).strip("-")
+    page = re.sub(r"(?<!^)(?=[A-Z])", "-", operation_id).lower()
+    return f"https://docs.zernio.com/{section}/{page}"
+
+
+def ingest_zernio(refresh: bool) -> tuple[Path, dict]:
+    """Every operation in Zernio's own OpenAPI document, minus the routes curated in zernio.yaml.
+
+    Each route acts on the caller's own Zernio workspace (BYOK), so every row is own_account and
+    priced $0 per call: Zernio bills per connected account per month, not per call.
+    """
+    provider = "zernio"
+    spec = yaml.load(fetch(ZERNIO_OPENAPI, "zernio_openapi.yaml", refresh=refresh), Loader=_TolerantLoader)
+    params_by_ref = (spec.get("components") or {}).get("parameters") or {}
+    skip = core_routes(provider)
+    endpoints, deprecated = [], 0
+    for path, item in sorted((spec.get("paths") or {}).items()):
+        for method, op in item.items():
+            if method.lower() not in ("get", "post", "put", "patch", "delete") or not isinstance(op, dict):
+                continue
+            method = method.upper()
+            if (method, path) in skip:
+                continue
+            if op.get("deprecated"):
+                deprecated += 1
+                continue
+            opid = str(op.get("operationId") or "")
+            slug = re.sub(r"(?<!^)(?=[A-Z])", "-", opid).lower() if opid else f"{method}-{path}".lower()
+            # The description's first sentence: what the operation does, without the caveats after it.
+            described = clean(op.get("description") or "")
+            first = re.split(r"(?<=[.!?])\s", described, maxsplit=1)[0] if described else ""
+            summary = first or clean(op.get("summary") or "") or opid
+            entry: dict = {
+                "id": f"{provider}.x.{re.sub(r'[^a-z0-9]+', '-', slug).strip('-')}",
+                "platform": provider,
+                "method": method,
+                "path": path,
+            }
+            name = short_name(op.get("summary") or "", summary)
+            if name:
+                entry["name"] = name
+            entry["summary"] = summary[:400]
+            entry["scope"] = "own_account"
+            entry.update(json.loads(json.dumps(ZERNIO_PRICE)))
+            names = " ".join(str((p.get("name") or "")) for p in (op.get("parameters") or []) if isinstance(p, dict))
+            if re.search(r"email|phone", names, re.I):
+                # Takes a person's address or number: the validator asks every such row to decide.
+                entry["people_data"] = True
+            params: dict = {}
+            for p in op.get("parameters") or []:
+                if "$ref" in p:
+                    p = params_by_ref.get(p["$ref"].rsplit("/", 1)[-1]) or {}
+                name_ = p.get("name")
+                where = p.get("in")
+                if not name_ or where not in ("path", "query"):
+                    continue
+                e: dict = {"type": (p.get("schema") or {}).get("type") or "string",
+                           "required": bool(p.get("required"))}
+                if isinstance(e["type"], list):
+                    e["type"] = next((t for t in e["type"] if t != "null"), "string")
+                note = clean(p.get("description") or "")
+                if note:
+                    e["note"] = note[:300]
+                params.setdefault(where, {})[name_] = e
+            inp: dict = {}
+            if params.get("path"):
+                inp["pathParams"] = params["path"]
+            if params.get("query"):
+                inp["queryParams"] = params["query"]
+            if op.get("requestBody"):
+                inp["bodyType"] = "json"
+                inp["body"] = {"type": "object", "required": bool((op["requestBody"] or {}).get("required")),
+                               "note": "JSON body; see the operation's reference for its fields"}
+            if inp:
+                entry["input"] = inp
+            entry["docs_url"] = _zernio_docs_url((op.get("tags") or ["api"])[0], opid) if opid \
+                else "https://docs.zernio.com"
+            endpoints.append(entry)
+    notes = [
+        "",
+        "Source: Zernio's own OpenAPI document (zernio.com/openapi.yaml). Its declared server is",
+        "https://zernio.com/api, which is exactly OAuthProvider.base_url, so every path here is",
+        "relative to it. Operations the spec marks deprecated are left out. Re-running",
+        "`scripts/catalog_ingest.py zernio --refresh` is how this file is updated.",
+        "",
+        "BYOK, $0 PER CALL. Every route acts on the caller's own Zernio workspace, so every row is",
+        "own_account and priced $0: Zernio bills per connected account per month",
+        "(https://zernio.com/pricing), plus pass-through costs some routes name in their description",
+        "(X API usage, phone numbers, messages past 10,000 a month, managed ad spend).",
+    ]
+    return write_extended(provider, _oauth_source("official openapi", [ZERNIO_OPENAPI]), endpoints, notes,
+                          carry_capability=False, carry_input=False), {"deprecated_skipped": deprecated}
+
+
 INGESTERS.update({
     "google-search-console": ingest_google_search_console,
     "google-analytics": ingest_google_analytics,
@@ -2782,6 +2889,7 @@ INGESTERS.update({
     "facebook": lambda refresh: ingest_meta("facebook", refresh),
     "instagram": lambda refresh: ingest_meta("instagram", refresh),
     "meta-ads": lambda refresh: ingest_meta("meta-ads", refresh),
+    "zernio": ingest_zernio,
 })
 
 

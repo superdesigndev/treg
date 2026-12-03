@@ -61,7 +61,9 @@ async def test_words_and_a_window_keep_best_match_order(clients: AsyncClient, mo
     # (no routed parent: it is a choice among tools, not a tool added on a day)
     matches, _ = cs.search("phone", cs.load(), 10_000)
     expected = {ep["id"] for ep, _ in matches if ep.get("added") and ep["added"] >= since}
-    assert {r["id"] for r in new["results"]} == expected and new["total"] == len(expected)
+    # a page holds at most `limit` of them: every one a match from the window, the total counting all
+    ids = {r["id"] for r in new["results"]}
+    assert ids <= expected and len(ids) == min(100, len(expected)) and new["total"] == len(expected)
     scores = [r["score"] for r in new["results"]]
     assert scores == sorted(scores, reverse=True)
 
