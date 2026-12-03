@@ -3535,7 +3535,7 @@ adapters:
     in: {q: body.query}
     in_expr: {body.limit: limit}
     out: {results: data.web, count: "len(data.web)"}
-    miss: "choose(coalesce(data.web, []) == null, coalesce(creditsUsed, 0) == 0, false)"
+    miss: "choose(coalesce(data.web, []) == [], creditsUsed == 0, false)"
   branddev.web.search:
     accepts: [[q]]
     in: {q: body.query}
