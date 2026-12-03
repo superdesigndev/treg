@@ -529,3 +529,24 @@ def test_a_date_followed_by_more_digits_is_read_as_a_phone(text):
 def test_a_wide_address_after_an_expression_is_read_alone(text):
     assert ("email", "jane!doe@acme.com") in identifiers(text)
     assert ("email", "jane=doe@acme.com") in identifiers("jane=doe@acme.com")
+
+
+def test_the_key_check_row_values_are_pinned():
+    # Changing any of these makes every stored list fail its key check.
+    assert sup.KEYCHECK_KIND == "keycheck"
+    assert sup.KEYCHECK_VALUE == "treg-suppression-key-check-v1"
+    assert sup.keycheck_digest(KEY) == "ac10e7305b9fa2207f0d00b73ba0eedb5c41636eaa3417bfb830ff629b97ed0a"
+
+
+@pytest.mark.parametrize("stored, key, has_entries, want", [
+    (sup.keycheck_digest(KEY), KEY, True, ("ok", False)),
+    (sup.keycheck_digest(KEY), KEY, False, ("ok", False)),
+    (sup.keycheck_digest(b"old"), KEY, True, ("mismatch", True)),
+    (sup.keycheck_digest(b"old"), KEY, False, ("mismatch", False)),
+    (None, KEY, True, ("missing", True)),
+    (None, KEY, False, ("missing", False)),
+    (sup.keycheck_digest(KEY), None, False, ("unconfigured", True)),
+    (None, None, True, ("unconfigured", True)),
+])
+def test_key_check_state(stored, key, has_entries, want):
+    assert sup.key_check_state(stored, key, has_entries) == want

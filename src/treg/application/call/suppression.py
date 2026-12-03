@@ -3,9 +3,9 @@
 Each worker reloads the digests in the background every `suppression_refresh_s`, so a call never
 reads the database for them and holds no connection for them. A failed reload keeps the last list
 for up to three intervals; a worker that never loaded it, or whose list is older than that, or that
-has the feature on but no key or a key the list's key-check row refuses, refuses people endpoints
-(fail closed). Every other endpoint is untouched, and with the switch off nothing here reads or
-starts anything.
+has the feature on but no key, or a list whose entries its key-check row does not vouch for under
+that key, refuses people endpoints (fail closed). Every other endpoint is untouched, and with the
+switch off nothing here reads or starts anything.
 """
 from __future__ import annotations
 
@@ -48,6 +48,12 @@ UNAVAILABLE = {
 }
 
 
+_KEY_REFUSED = {
+    "mismatch": "suppression key check failed: TREG_SUPPRESSION_KEY does not match the list; people endpoints refuse",
+    "missing": "suppression list has entries but no key-check row; people endpoints refuse",
+}
+
+
 class _List:
     def __init__(self) -> None:
         self.digests: frozenset[tuple[str, str]] = frozenset()
@@ -65,19 +71,15 @@ class _List:
         except Exception:  # a failed or timed-out read keeps the last list
             log.warning("suppression list refresh failed", exc_info=True)
             return
-        checks = [digest for kind, digest, _ in rows if kind == rules.KEYCHECK_KIND]
-        people = [row for row in rows if row[0] != rules.KEYCHECK_KIND]
-        k = key()
-        if checks:
-            key_ok = k is not None and all(d == rules.keycheck_digest(k) for d in checks)
-            if not key_ok:
-                log.error("suppression key check failed: TREG_SUPPRESSION_KEY does not match the list")
-        else:
-            key_ok = True
-            if people:
-                log.warning("suppression list has no key check row; the next staff add writes it")
+        stored = next((extra for kind, _, extra in rows if kind == rules.KEYCHECK_KIND), None)
+        people = [row for row in rows if row[0] in rules.KINDS]
+        state, blocks = rules.key_check_state(stored, key(), bool(people))
+        if state == "unconfigured":
+            log.error("suppression list loaded but TREG_SUPPRESSION_KEY is not set: people endpoints refuse")
+        elif blocks:
+            log.error(_KEY_REFUSED[state])
         self.digests = frozenset((kind, d) for kind, digest, extra in people for d in (digest, *extra.split()))
-        self.key_ok, self.loaded, self.loaded_at = key_ok, True, _clock()
+        self.key_ok, self.loaded, self.loaded_at = not blocks, True, _clock()
 
     def current(self) -> tuple[bool, frozenset[tuple[str, str]]]:
         """(loaded, digests), at once; a stale list starts one background reload."""

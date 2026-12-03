@@ -16,8 +16,6 @@ from functools import lru_cache
 from urllib.parse import parse_qsl, unquote
 
 KINDS = ("email", "phone", "linkedin")
-# The key-check row: the digest of a fixed public value, proving the list's key. Changing the value
-# fails every stored list's check (docs/context/architecture/suppression.md).
 KEYCHECK_KIND = "keycheck"
 KEYCHECK_VALUE = "treg-suppression-key-check-v1"
 
@@ -88,6 +86,19 @@ def digest(key: bytes, kind: str, normalized: str) -> str:
 def keycheck_digest(key: bytes) -> str:
     """The digest the key-check row holds when the list was written with `key`."""
     return digest(key, KEYCHECK_KIND, KEYCHECK_VALUE)
+
+
+def key_check_state(stored: str | None, key: bytes | None, has_entries: bool) -> tuple[str, bool]:
+    """(state, blocks) for the list's key-check digest `stored` (None when there is no row) and the
+    key in use: `ok`, `mismatch` (another key wrote the row), `missing` (no row) or `unconfigured`
+    (no key). A list with no entries is never blocked by its row: nobody on it can be missed."""
+    if key is None:
+        return "unconfigured", True
+    if stored is None:
+        return "missing", has_entries
+    if hmac.compare_digest(stored, keycheck_digest(key)):
+        return "ok", False
+    return "mismatch", has_entries
 
 
 def _add_forms(out: set[str], digits: str) -> None:

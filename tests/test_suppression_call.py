@@ -39,10 +39,20 @@ def suppression_on(monkeypatch):
     get_settings.cache_clear()
 
 
-async def _block(kind: str, value: str) -> None:
+def _check_row(key: str) -> PeopleSuppression:
+    return PeopleSuppression(kind=rules.KEYCHECK_KIND, digest=rules.KEYCHECK_KIND, note="key check",
+                             extra_digests=rules.keycheck_digest(key.encode()), added_by="treg")
+
+
+async def _block(kind: str, value: str, *, key_check: bool = True) -> None:
+    """List one identifier under KEY, as staff add does: with the key-check row when there is none."""
     first, *extra = (rules.digest(KEY.encode(), kind, n) for n in staff_suppression.keys(kind, value))
     async with session_maker() as db:
         db.add(PeopleSuppression(kind=kind, digest=first, extra_digests=" ".join(extra), note="test"))
+        has_check = (await db.execute(select(PeopleSuppression.id).where(
+            PeopleSuppression.kind == rules.KEYCHECK_KIND))).first() is not None
+        if key_check and not has_check:
+            db.add(_check_row(KEY))
         await db.commit()
     call_suppression.reset()
     await call_suppression.warm()
@@ -1071,8 +1081,7 @@ async def test_a_large_body_with_an_idempotency_key_on_a_tool_that_is_not_checke
 
 async def _keycheck(key: str) -> None:
     async with session_maker() as db:
-        db.add(PeopleSuppression(kind=rules.KEYCHECK_KIND, added_by="treg", note="key check",
-                                 digest=rules.digest(key.encode(), rules.KEYCHECK_KIND, rules.KEYCHECK_VALUE)))
+        db.add(_check_row(key))
         await db.commit()
 
 
@@ -1091,7 +1100,7 @@ async def test_a_key_check_row_from_another_key_fails_closed(
     with caplog.at_level("ERROR", logger="treg.suppression"):
         await _block("email", EMAIL)
     errors = [r for r in caplog.records if r.levelname == "ERROR"]
-    assert len(errors) == 1 and "key check failed" in errors[0].getMessage()
+    assert len(errors) == 1 and "does not match the list" in errors[0].getMessage()
     assert KEY not in caplog.text and "the-old-key" not in caplog.text
     with pytest.raises(CallFailure) as exc:
         await call_suppression.check_request(PEOPLE, [("email", "other@acme.com")], "", b"", "")
@@ -1107,19 +1116,44 @@ async def test_a_key_check_row_from_another_key_fails_closed(
     assert len(seen) == 1
 
 
-async def test_a_list_without_a_key_check_row_is_read_with_a_warning(clients, suppression_on, caplog):
-    with caplog.at_level("WARNING", logger="treg.suppression"):
-        await _block("email", EMAIL)
-    assert any(r.levelname == "WARNING" and "key check" in r.getMessage() for r in caplog.records)
+async def test_entries_without_a_key_check_row_fail_closed(clients, suppression_on, caplog):
+    with caplog.at_level("ERROR", logger="treg.suppression"):
+        await _block("email", EMAIL, key_check=False)
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert len(errors) == 1 and "no key-check row" in errors[0].getMessage()
     with pytest.raises(CallFailure) as exc:
-        await call_suppression.check_request(PEOPLE, [("email", EMAIL)], "", b"", "")
-    assert exc.value.status_code == 451
+        await call_suppression.check_request(PEOPLE, [("email", "other@acme.com")], "", b"", "")
+    assert exc.value.status_code == 503 and exc.value.kind == "suppression_unavailable"
+    assert call_suppression.seen_elsewhere([("email", EMAIL)], "") is False
+
+
+async def test_an_empty_list_with_another_keys_row_refuses_no_one(
+        clients, monkeypatch, forager, suppression_on, caplog):
+    await _keycheck("the-old-key")
+    call_suppression.reset()
+    with caplog.at_level("WARNING", logger="treg.suppression"):
+        await call_suppression.warm()
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+    await call_suppression.check_request(PEOPLE, [("email", EMAIL)], "", b"", "")
+    r, seen = await _send(clients, monkeypatch, "POST", f"/call/{PHONE_FIND}", json={"person_id": 7},
+                          answer=b'{"data": []}')
+    assert r.status_code == 200, r.text
+    assert len(seen) == 1
+
+
+async def test_a_load_without_a_key_says_the_key_is_not_set(clients, suppression_on, monkeypatch, caplog):
+    await _block("email", EMAIL)
+    monkeypatch.setenv("TREG_SUPPRESSION_KEY", "")
+    get_settings.cache_clear()
+    with caplog.at_level("ERROR", logger="treg.suppression"):
+        await call_suppression._list.refresh()
+    assert "not set" in caplog.text and "does not match" not in caplog.text
 
 
 async def test_the_key_check_row_never_refuses_a_request(clients, suppression_on):
     await _keycheck(KEY)
     call_suppression.reset()
     await call_suppression.warm()
-    check = rules.digest(KEY.encode(), rules.KEYCHECK_KIND, rules.KEYCHECK_VALUE)
-    assert not any(d == check for _, d in call_suppression._list.digests)
+    check = rules.keycheck_digest(KEY.encode())
+    assert not any(d in (check, rules.KEYCHECK_KIND) for _, d in call_suppression._list.digests)
     await call_suppression.check_request(PEOPLE, [("q", rules.KEYCHECK_VALUE), ("q", check)], "", b"", "")
