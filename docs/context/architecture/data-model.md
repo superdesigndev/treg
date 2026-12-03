@@ -33,6 +33,7 @@ sources:
   - src/treg/alembic/versions/0053_idempotentcall_membership_expires_index.py
   - src/treg/alembic/versions/0099_idempotentcall_archive_link.py
   - src/treg/alembic/versions/0100_idempotentcall_archive_live_index.py
+  - src/treg/alembic/versions/0146_idempotentcall_response_encoding.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0054_callrecord_org_id_id.py
   - src/treg/alembic/versions/0061_remove_redundant_unique_indexes.py
@@ -437,11 +438,20 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   owner stopped. Rows without a `call_ref` answer 409 until they expire.
 - An answer over `archive_max_body_bytes` is not stored; a terminal 410
   `idempotency_response_too_large` is kept instead.
+- `response_encoding` says how `response_body` holds the answer: NULL for its exact bytes, `zlib`
+  for `archive.pack_body`'s compression, written only while `idempotency_compress` is on (off by
+  default, so every process that replays reads the column before any writes it). A replay unpacks
+  to the exact bytes first sent, masking included; a copy that will not unpack answers 410
+  `idempotency_response_lost`, never a new run. An answer under 256 bytes, or one zlib does not
+  shrink, stays as sent.
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
 - `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, then
   `trim_archived_answers` drops `response_body` from a live `done` 2xx row whose call's archive answer
-  `archive.bytes_on_file` confirms and whose own sha256 matches; after hashing it holds those keys `FOR SHARE SKIP
+  `archive.bytes_on_file` confirms and whose own sha256 (of the unpacked answer) matches, and whose
+  stored copy is at least `TRIM_MIN_STORED_BYTES` long (a shorter one stays in the heap row, so
+  clearing it would rewrite the row and its index entries to free almost nothing; such a row is
+  decided and kept); after hashing it holds those keys `FOR SHARE SKIP
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The row keeps `archive_key_hash` /
   `archive_content_hash`; a replay reads the bytes with `archive.answer_bytes` after its session
   closes, hash-checked, and answers 410 `idempotency_response_lost` if they are gone, never a new run.

@@ -684,7 +684,7 @@ async def test_a_trim_racing_retention_never_leaves_a_paid_replay_without_its_an
         assert (await archive_retention.run())["keys"] == 1      # another worker, in between
         return found
     monkeypatch.setattr(archive, "bytes_on_file", on_file_then_retention)
-    trimmed = await idempotency.trim_archived_answers(pause_s=0)
+    trimmed = await idempotency.trim_archived_answers(pause_s=0, min_stored_bytes=1)
     async with session_maker() as s:
         row = await s.get(IdempotentCall, row_id)
     assert trimmed.trimmed == 0 and row.response_body == body and row.archive_content_hash is None
@@ -719,7 +719,7 @@ async def test_the_trim_holds_keys_only_for_its_updates(clients: AsyncClient, pl
         return await real_lock(db_, hashes)
     monkeypatch.setattr(archive, "content_hash", hash_)
     monkeypatch.setattr(archive, "lock_keys_for_share", lock)
-    trimmed = await idempotency.trim_archived_answers(pause_s=0)
+    trimmed = await idempotency.trim_archived_answers(pause_s=0, min_stored_bytes=1)
     assert trimmed.trimmed == 1
     first_lock = steps.index("lock")
     assert "hash" in steps[:first_lock] and "hash" not in steps[first_lock:]

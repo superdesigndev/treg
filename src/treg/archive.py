@@ -306,7 +306,7 @@ def stored_request_body(req_body: bytes | None) -> tuple[bytes | None, dict | No
 _COMPRESS_MIN_BYTES = 256  # below this, zlib overhead can exceed the win — store raw
 
 
-def _pack(body: bytes) -> tuple[bytes, str | None]:
+def pack_body(body: bytes) -> tuple[bytes, str | None]:
     """(stored_bytes, encoding): zlib-compressed when it actually shrinks, else raw with None."""
     if len(body) < _COMPRESS_MIN_BYTES:
         return body, None
@@ -315,7 +315,7 @@ def _pack(body: bytes) -> tuple[bytes, str | None]:
     return (packed, "zlib") if len(packed) < len(body) else (body, None)
 
 
-def _unpack(body: bytes | None, enc: str | None) -> bytes | None:
+def unpack_body(body: bytes | None, enc: str | None) -> bytes | None:
     if body is None or not enc:
         return body
     import zlib
@@ -1226,11 +1226,11 @@ async def _lock_archive_key(s, key_id: int):
 async def _snapshot_body(session, snapshot):
     from .models import ArchiveSnapshot
 
-    body = _unpack(snapshot.body, snapshot.enc)
+    body = unpack_body(snapshot.body, snapshot.enc)
     if body is None and snapshot.body_of is not None:
         carrier = await session.get(ArchiveSnapshot, snapshot.body_of)
         if carrier is not None and carrier.key_id == snapshot.key_id:
-            body = _unpack(carrier.body, carrier.enc)
+            body = unpack_body(carrier.body, carrier.enc)
     return body
 
 
@@ -1317,7 +1317,7 @@ async def _store_locked(
 
         if plan.storage in ("r2", "both") and await _object_may_be_gone(s, ch):
             plan = archive_bodies.WritePlan("db", reason="object_delete_pending")
-        stored, enc = _pack(body) if plan.keep_db else (None, None)
+        stored, enc = pack_body(body) if plan.keep_db else (None, None)
         snap = ArchiveSnapshot(
             key_id=key.id, version=1 if newest is None else newest.version + 1,
             status_code=status_code, media_type=media_type, content_hash=ch,

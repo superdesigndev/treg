@@ -9,6 +9,7 @@ import logging
 import math
 import re
 import time
+import zlib
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
@@ -33,6 +34,10 @@ if TYPE_CHECKING:
 
 IDEMPOTENCY_WINDOW_S = 24 * 3600   # retries happen in seconds; a day is generous and easy to reason about
 IDEMPOTENCY_HEADER = "idempotency-key"
+# A stored copy shorter than this stays in its row; see `trim_archived_answers`.
+TRIM_MIN_STORED_BYTES = 2048
+# Past this an answer is compressed off the event loop.
+_PACK_INLINE_MAX_BYTES = 64 * 1024
 IDEMPOTENCY_SWEEP_BATCH = 100  # expired labels one claim reclaims; the rest go with later calls
 # A pending claim is a LEASE owned by one call (`call_ref`). The owner renews it every
 # IDEMPOTENCY_LEASE_RENEW_S while it runs (`_hold_claim_lease`), so `created_at` older than
@@ -255,8 +260,14 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
     # A trimmed row names its archive entry instead of carrying bytes. Not read here: this runs
     # inside the request's session, and the read can go to object storage.
     trimmed = row.response_body is None and bool(row.archive_content_hash)
+    try:
+        body = archive.unpack_body(row.response_body, row.response_encoding) or b""
+    except zlib.error:  # a copy that cannot be read is the 410 below, never a 500 or a second run
+        logging.getLogger("treg.idempotency").warning(
+            "idempotency %s: stored answer unreadable", _idem_display(key), exc_info=True)
+        return _lost_reply(key, row.call_ref or "", row.charged_micro)
     return IdempotentReplay(
-        body=row.response_body or b"",
+        body=body,
         archive=(row.archive_key_hash or "", row.archive_content_hash or "") if trimmed else None,
         status_code=row.response_status,
         media_type=row.response_media_type or "application/json",
@@ -403,7 +414,7 @@ async def _resolve_stale_claim(row: IdempotentCall, caller: Caller, db: AsyncSes
     won = (await db.execute(update(IdempotentCall).where(
         IdempotentCall.id == row.id, IdempotentCall.status == "pending",
         IdempotentCall.call_ref == owner, IdempotentCall.created_at == row.created_at,
-    ).values(status="done", response_status=410, response_body=body,
+    ).values(status="done", response_status=410, response_body=body, response_encoding=None,
              response_media_type="application/json", charged_micro=charged,
     # A lost swap must not paint the loaded row as done: the caller re-reads it as a 409.
     ).execution_options(synchronize_session=False))).rowcount == 1
@@ -491,14 +502,19 @@ async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> Idempot
     if body is not None:
         return IdempotentReplay(body=body, status_code=replay.status_code, media_type=replay.media_type,
                                 charged_micro=replay.charged_micro, call_ref=replay.call_ref)
-    detail = {"error": "idempotency_response_lost", "call_id": replay.call_ref,
-              "charged_micro": replay.charged_micro,
+    return _lost_reply(key, replay.call_ref, replay.charged_micro)
+
+
+def _lost_reply(key: str, call_ref: str, charged_micro: int) -> IdempotentReplay:
+    """The 410 for a kept answer whose bytes cannot be read back; the key is never run again."""
+    detail = {"error": "idempotency_response_lost", "call_id": call_ref,
+              "charged_micro": charged_micro,
               "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed and was charged, "
-                          f"but its response could not be read back. GET /calls/{replay.call_ref}/result may "
+                          f"but its response could not be read back. GET /calls/{call_ref}/result may "
                           "still have it; send a new key to call again.")}
     return IdempotentReplay(body=json.dumps({"detail": detail}, separators=(",", ":")).encode(),
                             status_code=410, media_type="application/json",
-                            charged_micro=replay.charged_micro, call_ref=replay.call_ref)
+                            charged_micro=charged_micro, call_ref=call_ref)
 
 
 async def _release_idempotent_claim(claim: tuple[int, str, str] | None) -> None:
@@ -610,6 +626,10 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
         body, status_code, media_type = _not_retained_note(call_ref, charged_micro)
     elif keep and len(body) > get_settings().archive_max_body_bytes:
         body, status_code, media_type = _too_large_note(key, call_ref, charged_micro, len(body))
+    encoding = None
+    if keep and get_settings().idempotency_compress:
+        body, encoding = (await asyncio.to_thread(archive.pack_body, body)
+                          if len(body) > _PACK_INLINE_MAX_BYTES else archive.pack_body(body))
 
     async def _write() -> None:
         async with session_maker() as db:
@@ -618,7 +638,7 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
             else:
                 await db.execute(update(IdempotentCall).where(*owned).values(
                     status="done", response_status=status_code, response_body=body,
-                    response_media_type=media_type or "application/json",
+                    response_encoding=encoding, response_media_type=media_type or "application/json",
                     charged_micro=charged_micro))
             await db.commit()
 
@@ -751,6 +771,14 @@ async def prune_expired_idempotency(*, batch_size: int = 200, pause_s: float = 0
     )
 
 
+def _hash_of_stored(row) -> str | None:
+    """sha256 of the answer a stored copy unpacks to; None when it cannot be unpacked."""
+    try:
+        return archive.content_hash(archive.unpack_body(row.response_body, row.response_encoding))
+    except zlib.error:
+        return None
+
+
 @dataclass(frozen=True)
 class IdempotencyTrimResult:
     cutoff: datetime
@@ -768,6 +796,7 @@ class IdempotencyTrimResult:
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
+                                min_stored_bytes: int | None = None,
                                 make_session=session_maker, clock=time.monotonic) -> IdempotencyTrimResult:
     """Drop a live retry row's own copy of an answer the archive holds byte for byte.
 
@@ -775,6 +804,10 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     names an archive answer, that answer still carries its bytes (`archive.bytes_on_file`), and the
     sha256 of the row's own bytes equals it. Only then is `response_body` cleared and the archive
     entry named; a replay reads it from there (`_archived_answer`), and a 410 answers if it is gone.
+
+    `min_stored_bytes` (default `TRIM_MIN_STORED_BYTES`): a row whose stored copy is shorter is
+    decided and kept. Postgres keeps a value that short in the row itself, so clearing it frees
+    little, while the update rewrites the row and its index entries.
 
     `min_age_s`: the archive records a moment after the call and can shed a recording under load,
     so a row is looked at only once it is ten minutes old. Paged like `prune_expired_idempotency`:
@@ -798,6 +831,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     if after < 0 or (max_seconds is not None and not (math.isfinite(max_seconds) and max_seconds > 0)):
         raise ValueError("after must be >= 0 and max_seconds a finite positive number")
     log = logging.getLogger("treg.idempotency")
+    floor = max(1, TRIM_MIN_STORED_BYTES if min_stored_bytes is None else min_stored_bytes)
 
     async def bound(db):
         if db.bind.dialect.name == "postgresql":
@@ -835,7 +869,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             page = (await db.execute(select(
                 IdempotentCall.id, IdempotentCall.org_id, IdempotentCall.call_ref, IdempotentCall.status,
                 IdempotentCall.response_status, IdempotentCall.created_at, IdempotentCall.expires_at,
-                IdempotentCall.archive_content_hash, IdempotentCall.response_body.is_not(None).label("has_body"),
+                IdempotentCall.archive_content_hash, func.length(IdempotentCall.response_body).label("stored"),
             ).where(IdempotentCall.id > cursor, IdempotentCall.id <= upper_id)
               .order_by(IdempotentCall.id).limit(batch_size))).all()
             if not page:
@@ -847,7 +881,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             undecided = {r.id for r in page
                          if (r.status == "pending" and r.expires_at >= cutoff and r.created_at >= stale_before)
                          or (r.status != "pending" and r.created_at >= settled_before)}
-            rows = [r for r in page if r.status == "done" and r.has_body and r.call_ref
+            rows = [r for r in page if r.status == "done" and (r.stored or 0) >= floor and r.call_ref
                     and r.archive_content_hash is None and 200 <= (r.response_status or 0) < 300
                     and r.created_at < settled_before and r.expires_at >= cutoff]
             examined += len(rows)
@@ -863,11 +897,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             on_file = await archive.bytes_on_file(db, set(wanted.values()))
             wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
             if wanted:
-                bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
-                                           .where(IdempotentCall.id.in_(wanted)))).all()
+                bodies = (await db.execute(select(
+                    IdempotentCall.id, IdempotentCall.response_body, IdempotentCall.response_encoding,
+                ).where(IdempotentCall.id.in_(wanted)))).all()
                 same = sorted((b.id, len(b.response_body)) for b in bodies
-                              if b.response_body is not None
-                              and archive.content_hash(b.response_body) == wanted[b.id][1])
+                              if b.response_body is not None and _hash_of_stored(b) == wanted[b.id][1])
                 if same and not dry_run:
                     # Hold the keys only for the updates below, after the bodies are read and
                     # hashed, so row retention cannot delete an answer between the check above and
@@ -889,7 +923,8 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                         IdempotentCall.id == row_id, IdempotentCall.status == "done",
                         IdempotentCall.response_body.is_not(None), IdempotentCall.archive_content_hash.is_(None),
                         archive.answer_on_file(key_hash, body_hash),
-                    ).values(response_body=None, archive_key_hash=key_hash, archive_content_hash=body_hash)
+                    ).values(response_body=None, response_encoding=None,
+                             archive_key_hash=key_hash, archive_content_hash=body_hash)
                     .execution_options(synchronize_session=False))).rowcount
                     trimmed, freed = trimmed + done, freed + (size if done else 0)
                 await db.commit()

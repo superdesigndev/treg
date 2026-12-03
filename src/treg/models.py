@@ -1874,6 +1874,9 @@ class IdempotentCall(SQLModel, table=True):
     # not by us, and storing those responses would hold someone's data for a reason that helps nobody.
     response_status: int | None = Field(default=None)
     response_body: bytes | None = Field(default=None)
+    # NULL: `response_body` is the answer's exact bytes. `zlib`: compressed (`archive.pack_body`),
+    # written only while `idempotency_compress` is on; a replay unpacks it (Alembic 0146).
+    response_encoding: str | None = Field(default=None)
     response_media_type: str = Field(default="")
     charged_micro: int = Field(default=0)
     created_at: NaiveUTC = Field(default_factory=_now)

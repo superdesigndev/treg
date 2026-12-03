@@ -363,7 +363,7 @@ async def test_upload_precedes_pointer_and_call_does_not_wait(clients, r2, monke
     rows = await snapshots()
     assert len(rows) == 1 and rows[0].body_storage == 'both'
     assert r2.objects[rows[0].content_hash] == RAW
-    assert archive._unpack(rows[0].body, rows[0].enc) == RAW
+    assert archive.unpack_body(rows[0].body, rows[0].enc) == RAW
     props = [p for name, p in events if name == 'archive_body_stored']
     assert len(props) == 1 and props[0]['upload_status'] == 'uploaded'
     assert props[0]['upload_ms'] >= 0
@@ -427,7 +427,7 @@ async def test_upload_failure_falls_back_to_db_without_r2_pointer(clients, r2, m
     await archive.drain()
     rows = await snapshots()
     assert len(rows) == 1 and rows[0].body_storage == 'db'
-    assert archive._unpack(rows[0].body, rows[0].enc) == RAW
+    assert archive.unpack_body(rows[0].body, rows[0].enc) == RAW
     assert not r2.objects
     props = [p for name, p in events if name == 'archive_body_stored']
     assert len(props) == 1
@@ -453,7 +453,7 @@ async def test_r2_only_upload_admission_failure_falls_back_to_db(clients, r2, mo
 
     rows = await snapshots()
     assert len(rows) == 1 and rows[0].body_storage == 'db'
-    assert archive._unpack(rows[0].body, rows[0].enc) == RAW
+    assert archive.unpack_body(rows[0].body, rows[0].enc) == RAW
     assert r2.put_calls == 0 and not r2.objects
     report = next(p for name, p in events if name == 'archive_body_stored')
     assert report['upload_status'] == 'dropped'
@@ -633,7 +633,7 @@ async def test_checksum_mismatch_is_not_published(clients, r2, monkeypatch):
     await archive.drain()
     row = (await snapshots())[0]
     assert row.body_storage == 'db'
-    assert archive._unpack(row.body, row.enc) == RAW
+    assert archive.unpack_body(row.body, row.enc) == RAW
     assert not r2.objects
 
 
@@ -1244,7 +1244,7 @@ async def test_transient_put_retry_and_db_fallback(clients, r2, monkeypatch, sta
     await archive.drain()
     assert r2.put_calls == 2 and delays == [(1.0, 1.5)]
     row = (await snapshots())[0]
-    assert archive._unpack(row.body, row.enc) == RAW
+    assert archive.unpack_body(row.body, row.enc) == RAW
     report = next(p for name, p in events if name == 'archive_body_stored')
     reason = 'rate_limited' if status == 429 else 'upstream_error'
     if exhausted:

@@ -1038,6 +1038,11 @@ class Settings(BaseSettings):
     # Bodies above this size are hash-counted but never stored (skipped whole, not truncated):
     # the archive is for API JSON answers, not downloads. Statistics still record size_bytes.
     archive_max_body_bytes: int = 2_000_000
+    # On, a retry copy kept for an Idempotency-Key is stored zlib-compressed (`response_encoding`),
+    # and a replay unpacks it to the exact bytes first sent. Off by default so every process that
+    # can replay a row reads the encoding before any process writes one; turn it on only once the
+    # build that reads it serves everywhere. Rows already written replay either way.
+    idempotency_compress: bool = False
     # A request body above this size is kept on its archive key as a sha256 and a size only. The
     # key hash is taken from the caller's body, so a hit still answers; the refresh worker cannot
     # re-ask such a question and skips it.

@@ -244,6 +244,30 @@ async def test_consecutive_page_timeouts_stop_sweep(clients, monkeypatch):
 
 
 # ---- trimming a live row's copy of an archived answer (finding 4, 2026-09-21) --------------------
+@pytest.fixture(autouse=True)
+def _trim_any_size(monkeypatch):
+    """The trim tests below use short answers; the size floor has its own test."""
+    monkeypatch.setattr(idempotency, "TRIM_MIN_STORED_BYTES", 1)
+
+
+async def test_a_short_copy_is_decided_and_kept_while_a_long_one_is_trimmed(clients, platform_on, monkeypatch):
+    monkeypatch.setattr(idempotency, "TRIM_MIN_STORED_BYTES", 2048)
+    short, long = b'{"short":true}', b'{"rows":"' + b"x" * 4000 + b'"}'
+    short_id = await _seed_answer(clients, "short-copy", body=short)
+    long_id = await _seed_answer(clients, "long-copy", body=long)
+    await _link(short_id, call_ref="call-short", archived=short)
+    await _link(long_id, call_ref="call-long", archived=long)
+    result = await idempotency.trim_archived_answers(pause_s=0)
+    assert (result.examined, result.trimmed, result.bytes_freed) == (1, 1, len(long))
+    assert result.resume_after == long_id
+    async with session_maker() as db:
+        assert (await db.get(IdempotentCall, short_id)).response_body == short
+        assert (await db.get(IdempotentCall, long_id)).response_body is None
+    for key, body in (("short-copy", short), ("long-copy", long)):
+        replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": key})
+        assert replay.status_code == 200 and replay.content == body
+
+
 async def _link(row_id: int, *, call_ref: str, archived: bytes | None, hash_only: bool = False,
                 age_s: int = 3600) -> str:
     """Give a seeded retry row a call record and (optionally) the archive's copy of an answer."""
@@ -285,6 +309,27 @@ async def test_a_live_answer_the_archive_holds_drops_its_copy_and_still_replays(
     assert replay.status_code == 200 and replay.content == body
     assert replay.headers["X-Treg-Idempotent-Replay"] == "true" and await _balance(clients) == before
     assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 0       # nothing left to drop
+
+
+async def test_a_compressed_copy_is_compared_by_the_answer_it_unpacks_to(clients, platform_on):
+    from treg import archive
+
+    body = b'{"rows":[' + b",".join(b'{"n":%d}' % i for i in range(200)) + b"]}"
+    stored, encoding = archive.pack_body(body)
+    assert encoding == "zlib"
+    row_id = await _seed_answer(clients, "packed-twice", body=body)
+    async with session_maker() as db:
+        row = await db.get(IdempotentCall, row_id)
+        row.response_body, row.response_encoding = stored, encoding
+        await db.commit()
+    await _link(row_id, call_ref="call-packed", archived=body)
+    result = await idempotency.trim_archived_answers(pause_s=0)
+    assert (result.trimmed, result.bytes_freed) == (1, len(stored))
+    async with session_maker() as db:
+        row = await db.get(IdempotentCall, row_id)
+    assert (row.response_body, row.response_encoding) == (None, None)
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "packed-twice"})
+    assert replay.status_code == 200 and replay.content == body
 
 
 @pytest.mark.parametrize("case", ["no_archive", "hash_only", "different_bytes", "too_young", "no_call_record"])
