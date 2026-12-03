@@ -42,6 +42,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, literal_column, or_, select, text
@@ -107,7 +108,17 @@ async def _read_lag(db: AsyncSession) -> timedelta | None:
     return lag if lag is not None else timedelta.max
 
 
-async def _keys_of(read_factory, refs: set[tuple[int, str]]) -> dict[tuple[int, str], int]:
+@asynccontextmanager
+async def _reading(reader):
+    """`reader` as a session: an open `AsyncSession` as it is, a session factory opened here."""
+    if isinstance(reader, AsyncSession):
+        yield reader
+        return
+    async with reader() as db:
+        yield db
+
+
+async def _keys_of(reader, refs: set[tuple[int, str]]) -> dict[tuple[int, str], int]:
     """`(org_id, call_ref) -> api_key_id` for exactly these refs and their parents, in small
     `call_ref IN (...)` lookups on the read session. Several audit rows can share a ref; the first
     one keys it. Raises `ReplicaBehind` before reading when that session trails too far."""
@@ -115,7 +126,7 @@ async def _keys_of(read_factory, refs: set[tuple[int, str]]) -> dict[tuple[int, 
     found: dict[tuple[int, str], int] = {}
     if not wanted:
         return found
-    async with read_factory() as db:
+    async with _reading(reader) as db:
         lag = await _read_lag(db)
         if lag is not None and lag > MAX_READ_LAG:
             raise ReplicaBehind(lag)
@@ -129,10 +140,10 @@ async def _keys_of(read_factory, refs: set[tuple[int, str]]) -> dict[tuple[int, 
     return found
 
 
-async def _fold_into(read_factory, rows, buckets: dict[Bucket, list[int]]) -> None:
+async def _fold_into(reader, rows, buckets: dict[Bucket, list[int]]) -> None:
     """Add settle rows `(org_id, call_id, endpoint_id, amount_micro, created_at)` to `buckets`."""
     charged = [row for row in rows if row[3]]   # a zero settle moved no money and is no charge
-    keys = await _keys_of(read_factory, {(int(org_id), call_id or "") for org_id, call_id, *_ in charged})
+    keys = await _keys_of(reader, {(int(org_id), call_id or "") for org_id, call_id, *_ in charged})
     for org_id, call_id, endpoint_id, amount, created_at in charged:
         ref = call_id or ""
         key_id = keys.get((org_id, ref), keys.get((org_id, _parent(ref)), NOT_ATTRIBUTED)) if ref else NOT_ATTRIBUTED
@@ -202,7 +213,10 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
                 .order_by(LedgerEntry.created_at, LedgerEntry.id).limit(limit))).all()
             buckets: dict[Bucket, list[int]] = {}
             try:
-                await _fold_into(read_session_factory, [row[:5] for row in rows], buckets)
+                # With no replica the reader is this batch's own pool: read on this session rather
+                # than wait on a second connection a one-connection pool can never give.
+                reader = db if read_session_factory is session_factory else read_session_factory
+                await _fold_into(reader, [row[:5] for row in rows], buckets)
             except ReplicaBehind as exc:
                 log.warning("spend rollup stopped: the read replica trails by %s", exc.args[0])
                 behind = True

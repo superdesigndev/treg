@@ -1817,7 +1817,7 @@ calls). The fold:
 - starts 31 UTC days back, capped per run (`--max-rows`); until caught up once, pages say history is
   being prepared;
 - looks the keys up (`call_ref IN (...)`, a random read per ref over `callrecord`) on the read
-  session, the replica when one is configured, after checking that it trails the primary by at
+  session, the replica when one is configured (with none, the batch's own session), after checking that it trails the primary by at
   most a minute; further behind, the run stops before folding the batch (`replica_behind` in its
   output), and the recount pauses the same way, keeping its place.
 

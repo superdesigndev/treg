@@ -9,6 +9,7 @@ import logging
 import math
 import re
 import time
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
@@ -810,6 +811,17 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             await db.execute(text("SET LOCAL lock_timeout = '1s'"))
             await db.execute(text(f"SET LOCAL statement_timeout = '{_PAGE_TIMEOUT_S}s'"))
 
+    @asynccontextmanager
+    async def reading(db):
+        # With no replica the reader is the primary's own pool: reuse the page's session rather
+        # than wait on a second connection a one-connection pool can never give.
+        if make_read_session is make_session:
+            yield db
+            return
+        async with make_read_session() as rdb:
+            await bound(rdb)
+            yield rdb
+
     started = clock()
 
     def left() -> float:
@@ -859,8 +871,7 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             examined += len(rows)
             wanted = {}
             if rows:
-                async with make_read_session() as rdb:
-                    await bound(rdb)
+                async with reading(db) as rdb:
                     links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
                              for c in (await rdb.execute(select(
                                  CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,

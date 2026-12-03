@@ -299,3 +299,28 @@ async def test_a_lagging_replica_stops_the_fold_before_it_moves(clients, monkeyp
     resumed = await rollup.refresh(session_maker, now=NOW)
     assert not resumed["replica_behind"] and resumed["caught_up"]
     assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
+
+
+async def test_with_no_replica_a_batch_reads_its_keys_on_its_own_session(clients):
+    """No replica configured: the read session is the primary's pool. The fold reads the keys on
+    the batch's own session, so a one-connection pool never waits on itself."""
+    from contextlib import asynccontextmanager
+
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
+    open_now, most = 0, 0
+
+    @asynccontextmanager
+    async def one_pool():
+        nonlocal open_now, most
+        open_now += 1
+        most = max(most, open_now)
+        try:
+            async with session_maker() as db:
+                yield db
+        finally:
+            open_now -= 1
+    result = await rollup.refresh(one_pool, now=NOW, read_session_factory=one_pool)
+    assert result["caught_up"] and most == 1
+    assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}

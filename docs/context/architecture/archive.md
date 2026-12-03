@@ -645,8 +645,9 @@ that the answer is still on file (`archive.answer_on_file`): retention deletes a
 compares the content hash in Python: a common answer is shared by snapshots of a great many keys,
 so a `content_hash IN` filter lets the planner walk all of them past the page's statement timeout.
 The call link (`CallRecord` by `call_ref`) and this check run on the read session, the replica when
-one is configured: both are random reads over large tables, and the UPDATE re-checks both, so a
-replica behind the primary only leaves a row for a later pass.
+one is configured (with none, the page's own session, so a one-connection pool never waits on
+itself): both are random reads over large tables, and the UPDATE re-checks both, so a replica
+behind the primary only leaves a row for a later pass.
 
 The marks go last, just before the commit. A settle locks its team's `org` row and then upserts
 the mark, so a mark lock held across the slow deletes would queue that team's payments behind the

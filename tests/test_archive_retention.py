@@ -764,6 +764,43 @@ async def test_the_trim_finds_archive_answers_on_the_read_session(clients: Async
     assert on_file_reads and all(any(db_ is r for r in read_sessions) for db_ in on_file_reads)
 
 
+async def test_with_no_replica_the_trim_reads_on_its_page_session(clients: AsyncClient, platform_on):
+    """No replica configured: the read session is the primary's pool, so the trim reads the links
+    on the page's own session and a one-connection pool never waits on itself."""
+    from contextlib import asynccontextmanager
+
+    from treg.application.call import idempotency
+    from treg.models import CallRecord
+    from tests.test_marketplace_call import _seed_answer
+
+    body = b'{"rows":[4]}'
+    row_id = await _seed_answer(clients, "idem-4", body=body)
+    await _key("k4", age_days=1, bodies=((body.decode(), "db"),))
+    async with session_maker() as s:
+        row = await s.get(IdempotentCall, row_id)
+        row.call_ref = "call-4"
+        row.created_at = utcnow_naive() - timedelta(hours=1)
+        s.add(CallRecord(org_id=row.org_id, user_email="t@x.dev", tool_name="t", call_ref="call-4",
+                         endpoint_id=EP, method="GET", path="/x", status_code=200,
+                         archive_key_hash=_h("k4"), archive_content_hash=archive.content_hash(body)))
+        await s.commit()
+    open_now, most = 0, 0
+
+    @asynccontextmanager
+    async def one_pool():
+        nonlocal open_now, most
+        open_now += 1
+        most = max(most, open_now)
+        try:
+            async with session_maker() as db_:
+                yield db_
+        finally:
+            open_now -= 1
+    trimmed = await idempotency.trim_archived_answers(pause_s=0, make_session=one_pool,
+                                                      make_read_session=one_pool)
+    assert trimmed.trimmed == 1 and most == 1
+
+
 async def test_a_held_pending_row_never_stops_the_run(clients: AsyncClient, retention_on, store):
     """Another session holds one pending row: marking it times out, and so does moving it back.
     The run logs it and deletes the other objects."""
