@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import uuid
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from pydantic import BaseModel, Field, StringConstraints
 from starlette.background import BackgroundTask
 from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +21,8 @@ from ..application import agent_payments
 from ..application.call import call_errors
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
+from ..application.call.access import MAX_ACCESS_ENDPOINTS
+from ..application.call.access import catalog_endpoints_access as get_catalog_endpoints_access
 from ..application.call.idempotency import (
     _release_idempotent_claim as release_idempotent_claim,
 )
@@ -337,6 +341,20 @@ async def catalog_endpoint_access(
         )
     except CallFailure as exc:
         raise _translate_call_failure(exc) from exc
+
+
+class CatalogAccessBatch(BaseModel):
+    endpoint_ids: list[Annotated[str, StringConstraints(min_length=1, max_length=256)]] = Field(
+        max_length=MAX_ACCESS_ENDPOINTS,
+    )
+
+
+@app.post("/catalog/endpoints/access", include_in_schema=False)
+async def catalog_endpoints_access(
+    body: CatalogAccessBatch, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
+) -> dict:
+    return {"results": await get_catalog_endpoints_access(endpoint_ids=body.endpoint_ids, caller=caller, db=db)}
+
 
 _INVITATION_HEADERS = ("X-Treg-Hint", "X-Treg-Hint-Text", "X-Treg-Review")
 

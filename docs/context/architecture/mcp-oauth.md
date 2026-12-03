@@ -4,7 +4,6 @@ status: shipped
 sources:
   - src/treg/application/auth.py
   - src/treg/mcp.py
-  - src/treg/mcp_connections.py
   - src/treg/domain/identity/health.py
   - src/treg/domain/identity/mcp_oauth.py
   - src/treg/domain/identity/session.py
@@ -156,19 +155,15 @@ the team surface only; V2 drops them, keeping its submitted output schema.
 `catalog_search` reads the catalog in-process, so it logs its own `SearchMiss` (`source="mcp"` or
 `"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
 `Context`; the anonymous HTTP route is not part of that experiment. On the team surface only,
-non-empty search results are checked against the caller's ACL-filtered `GET /tools` view (gated on
-`treg:read` for MCP OAuth tokens, coalesced per credential with a 750 ms fail-open timeout, 30 s
-success TTL, and non-extending 10 s failure TTL). Explicit authorization ranks all visible
-provider bindings by scope fit, method, connection name, and secret id, then checks the winning
-grant's expiry and required resource. URL lookup uses case-sensitive, path-boundary matching and
-resolves ties before attributing a tool to a provider on a shared host. A visible grant can cover an
-approved catalog-only host when Connect provisions no tool on that host. Paused providers and
-unresolved ties leave rows unmarked.
+`catalog_search` sends the returned catalog IDs to `POST /catalog/endpoints/access` in process
+with the caller's team and credential. MCP OAuth grants need `treg:read` for this check. Search
+returns its catalog results without team annotations when access lookup is unavailable or times out.
 
-An eligible row sets `own_key: true` and `no_key_needed: true`. Direct rows use
-`usd_per_call: 0.0` unless a bound registry OAuth grant is metered. A routed row retains its
-price and is eligible when any active child can use the team's key. V2 (`directory_mcp`) keeps
-the shared `SearchOut` schema.
+A direct row whose resolved tier is `tool` or `credential` sets `own_key: true` and
+`no_key_needed: true`. It shows `usd_per_call: 0.0` when the selected bindings are unmetered.
+A routed row gets the same flags when its plan includes a child that can use the team's
+credential. It retains its catalog price because a fallback can be metered. V2
+(`directory_mcp`) keeps the shared `SearchOut` schema.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command

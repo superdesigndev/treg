@@ -64,7 +64,7 @@ from mcp.shared.exceptions import MCPError
 from mcp.types import AudioContent, CallToolResult, METHOD_NOT_FOUND, TextContent, ToolAnnotations
 from starlette.responses import JSONResponse
 
-from . import analytics, client_ip, hints, jsontext, mcp_connections, oauth_providers
+from . import analytics, client_ip, hints, jsontext, oauth_providers
 from .application import catalog_find as find_app
 from .application import catalog_search as search_app
 from .application import search_experiment
@@ -1115,47 +1115,53 @@ async def _whose_grant(client: httpx.AsyncClient, slug: str | None, *, oauth: bo
 
 # The catalog - read straight from memory. Still credentialed: the transport challenges first.
 
-_team_connections_cache = mcp_connections.ConnectionCache()
-
-
-def _may_read_team_connections(token: str) -> bool:
+async def _mark_connected_rows(out: TeamSearchOut, token: str) -> None:
     if not token:
-        return False
+        return
     from .domain.identity import mcp_oauth
 
-    if not mcp_oauth.looks_like_access_token(token):
-        return True
-    claims = mcp_oauth.read_access_token_any(token, "v1")
-    return claims is not None and _V1_TOOL_SCOPES["my_tools"] in mcp_oauth.mcp_permissions(claims.get("scope", ""))
+    if mcp_oauth.looks_like_access_token(token):
+        claims = mcp_oauth.read_access_token_any(token, "v1")
+        if claims is None or "treg:read" not in mcp_oauth.mcp_permissions(claims.get("scope", "")):
+            return
 
-
-async def _team_connections(token: str) -> mcp_connections.TeamConnections:
-    if not _may_read_team_connections(token):
-        return mcp_connections.TeamConnections(None, None)
-    key = mcp_connections.cache_key(token, _oauth_claims(token))
-    return await _team_connections_cache.get(key, lambda: mcp_connections.read_connections(_api(token), _resolve_org))
-
-
-def _mark_connected_rows(
-    out: TeamSearchOut, connections: mcp_connections.TeamConnections, *, billed_providers: frozenset[str],
-) -> None:
-    if not connections.tools:
+    rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
+    if not rows:
         return
-    cat = catalog_store.load()
+    try:
+        async with asyncio.timeout(0.75), _api(token) as client:
+            slug = client.headers.get("X-Treg-Org")
+            if not slug:
+                _, slug, _ = await _resolve_org(client)
+            if not slug:
+                return
+            response = await client.post(
+                "/catalog/endpoints/access",
+                headers={"X-Treg-Org": slug},
+                json={"endpoint_ids": [row["endpoint_id"] for row in rows]},
+            )
+        if not response.is_success:
+            return
+        results = response.json()["results"]
+    except Exception:
+        logging.getLogger("treg.mcp").debug("catalog search access unavailable", exc_info=True)
+        return
+    if not isinstance(results, dict):
+        return
+
     marked = False
-    for row in out.get("results") or ():
-        ep = cat.by_id.get(row.get("endpoint_id"))
-        if not ep or ep.get("kind") == "hub":
+    for row in rows:
+        access = results.get(row["endpoint_id"])
+        if not isinstance(access, dict):
             continue
-        routed = ep.get("kind") == "routed"
-        children = (cat.by_id[k] for k in ep.get("routed_children") or () if k in cat.by_id) if routed else (ep,)
-        tool = next((t for child in children if (t := mcp_connections.endpoint_team_tool(child, connections))), None)
-        if tool is None:
+        tier = access.get("tier")
+        if tier in ("tool", "credential"):
+            if access.get("metered") is False:
+                row["usd_per_call"] = 0.0
+        elif tier != "routed" or access.get("own_key") is not True:
             continue
         row["own_key"] = True
         row["no_key_needed"] = True
-        if not routed and not mcp_connections.is_oauth_billed(tool, billed_providers):
-            row["usd_per_call"] = 0.0
         marked = True
     if marked:
         note = "Rows marked own_key use your team's connected account or key automatically."
@@ -1183,8 +1189,7 @@ async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_
                                      added_within_days=added_within_days, sort=sort)
     if out.get("error") or not out.get("results"):
         return out
-    connections = await _team_connections(_bearer(ctx))
-    _mark_connected_rows(out, connections, billed_providers=get_settings().oauth_billed_set)
+    await _mark_connected_rows(out, _bearer(ctx))
     return out
 
 

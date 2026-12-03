@@ -64,7 +64,24 @@ def _normalize_scheme(rest: str) -> str:
     return rest
 
 
-async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> ResolvedTarget:
+@dataclass
+class CatalogCredentials:
+    """A team's tool and secret rows, read once for a batch access preview."""
+
+    tools: list[Tool]
+    secrets: dict[int, Secret]
+
+    @classmethod
+    async def load(cls, db: AsyncSession, org_id: int) -> CatalogCredentials:
+        tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
+        secrets = (await db.execute(select(Secret).where(Secret.org_id == org_id)
+                                    .order_by(Secret.id.desc()))).scalars().all()
+        return cls(list(tools), {secret.id: secret for secret in secrets})
+
+
+async def _resolve_call(
+    rest: str, caller: Caller, db: AsyncSession, *, credentials: CatalogCredentials | None = None,
+) -> ResolvedTarget:
     """Resolve `/call/<rest>` to (tool, full upstream URL), scoped to the caller's org. Shapes:
 
     - URL-passthrough (agent-facing): rest is the real upstream URL. Resolve the tool by host
@@ -88,9 +105,12 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
         except ValueError as exc:  # malformed passthrough URL (e.g. unbalanced IPv6 brackets) → 400, not 500
             raise ResolutionFailed(
                 "invalid_target", status_code=400, detail="malformed upstream URL") from exc
-        on_host = (await db.execute(
-            select(Tool).where(Tool.host == host, Tool.org_id == org_id)
-        )).scalars().all()
+        if credentials is not None:
+            on_host = [t for t in credentials.tools if t.host == host]
+        else:
+            on_host = (await db.execute(
+                select(Tool).where(Tool.host == host, Tool.org_id == org_id)
+            )).scalars().all()
         candidates = [t for t in on_host if access_policy._tool_usable(caller, t)]  # can't use it → can't 409 on it
         # Match on a path-segment boundary, not a raw string prefix: base `.../v2` must NOT match
         # request `.../v20/...` (that would inject v2's credential onto an unregistered sibling path).
@@ -127,7 +147,7 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
             for t in top:
                 sids = {b.get("secret_id") for b in (t.bindings or []) if b.get("secret_id") is not None}
                 for sid in sids:
-                    s = await db.get(Secret, sid)
+                    s = credentials.secrets.get(sid) if credentials is not None else await db.get(Secret, sid)
                     if s is not None and s.org_id == org_id and s.provider:
                         provider_owned.append(t)
                         break
@@ -335,14 +355,17 @@ def _authorization_method(secret: Secret) -> str:
 
 async def _marketplace_secret(
     service: str, org_id: int, db: AsyncSession, methods: tuple[str, ...] = (),
+    *, credentials: CatalogCredentials | None = None,
 ) -> Secret | None:
     """Tier 2's credential: an org secret tagged with this provider (registry connects), else one
     NAMED exactly for it (`treg secret add tikhub …`). Newest wins — a reconnect supersedes."""
+    if credentials is not None:
+        tagged_rows = [s for s in credentials.secrets.values() if s.provider == service]
+    else:
+        tagged_query = (select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
+                        .order_by(Secret.id.desc()))
+        tagged_rows = (await db.execute(tagged_query if methods else tagged_query.limit(1))).scalars().all()
     if methods:
-        tagged_rows = (await db.execute(
-            select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
-            .order_by(Secret.id.desc())
-        )).scalars().all()
         # Rows are newest first. Preserve the first row for each method; assigning every row into
         # a comprehension would let the oldest reconnect overwrite the newest one.
         by_method: dict[str, Secret] = {}
@@ -352,12 +375,10 @@ async def _marketplace_secret(
             if method in by_method:
                 return by_method[method]
         return None
-    tagged = (await db.execute(
-        select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
-        .order_by(Secret.id.desc())
-    )).scalars().first()
-    if tagged is not None:
-        return tagged
+    if tagged_rows:
+        return tagged_rows[0]
+    if credentials is not None:
+        return next((s for s in credentials.secrets.values() if s.name == service), None)
     return (await db.execute(
         select(Secret).where(Secret.org_id == org_id, Secret.name == service)
         .order_by(Secret.id.desc())
@@ -2241,17 +2262,21 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) ->
 
 async def _provider_tool_grant(
     service: str, methods: tuple[str, ...], caller: Caller, db: AsyncSession,
-    endpoint: dict | None = None,
+    endpoint: dict | None = None, *, credentials: CatalogCredentials | None = None,
 ) -> tuple[Tool, Secret, str] | None:
     """Resolve a named catalog endpoint by provider and grant identity, not only by host.
 
     This is the generic fix for providers that share one upstream host. It stays in catalog-call
     resolution; the faithful relay still receives one resolved tool and knows no provider rules.
     """
-    tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
-    secrets = (await db.execute(select(Secret).where(
-        Secret.org_id == caller.org_id, Secret.provider == service,
-    ))).scalars().all()
+    if credentials is not None:
+        tools = credentials.tools
+        secrets = [secret for secret in credentials.secrets.values() if secret.provider == service]
+    else:
+        tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
+        secrets = (await db.execute(select(Secret).where(
+            Secret.org_id == caller.org_id, Secret.provider == service,
+        ))).scalars().all()
     secrets_by_id = {secret.id: secret for secret in secrets}
     provider = oauth_providers.get(service)
     connection_names = {
@@ -2328,8 +2353,7 @@ def _authorization_error(
 
 def _preflight_authorization(ep: dict, secret: Secret, method: str, authorization=None) -> None:
     required = connection_authorization.required_scopes(ep, authorization)
-    state = expiry_state(secret.expires_at, oauth.secret_is_refreshable(secret))
-    if state == "expired":
+    if _credential_expired(secret):
         raise _authorization_error(
             ep, method, code="authorization_expired",
             explanation=f"The {method} authorization has expired. A human must authorize it again.",
@@ -2352,6 +2376,24 @@ def _preflight_authorization(ep: dict, secret: Secret, method: str, authorizatio
             ),
             scopes=required, authorization=authorization,
         )
+
+
+def _credential_expired(secret: Secret) -> bool:
+    return expiry_state(secret.expires_at, False) == "expired" and not oauth.secret_is_refreshable(secret)
+
+
+def _catalog_provider_profile(ep: dict, provider):
+    endpoint_host = str(ep.get("host") or "").strip().lower()
+    if endpoint_host and provider.catalog_targets:
+        try:
+            return provider.profile_for_catalog_host(endpoint_host)
+        except ValueError as exc:
+            service = ep["provider"]
+            raise ResolutionFailed(
+                "injection_failed", status_code=502,
+                detail=f"{ep['id']} declares an upstream host that is not approved for {service}",
+            ) from exc
+    return provider
 
 
 @dataclass(frozen=True)
@@ -2537,15 +2579,7 @@ async def _resolve_catalog_tier(
         _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
         provider = provider.profile_for_authorization(chosen_method)
 
-    endpoint_host = str(ep.get("host") or "").strip().lower()
-    if endpoint_host and provider.catalog_targets:
-        try:
-            provider = provider.profile_for_catalog_host(endpoint_host)
-        except ValueError as exc:
-            raise ResolutionFailed(
-                "injection_failed", status_code=502,
-                detail=f"{ep['id']} declares an upstream host that is not approved for {service}",
-            ) from exc
+    provider = _catalog_provider_profile(ep, provider)
 
     written, consumed = _marketplace_upstream(ep, provider, query, chosen_method)
     upstream = pathsegment.without_dot_segments(written)

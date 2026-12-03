@@ -361,41 +361,7 @@ async def list_tools(
 ) -> list[dict]:
     rows = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
     # The per-member tool ACL hides what it gates: a restricted member's listing shows only their tools.
-    tools = access_policy.usable_tools(caller, rows)
-    secret_ids = {sid for t in tools for b in t.bindings or []
-                  if isinstance(sid := b.get("secret_id"), int)}
-    metadata: dict[int, dict[str, object]] = {}
-    if secret_ids:
-        secrets = await db.execute(
-            select(
-                Secret.id,
-                Secret.provider,
-                Secret.authorization_method,
-                Secret.kind,
-                Secret.granted_scopes,
-                Secret.resource_ref != "",
-                Secret.expires_at,
-                Secret.refreshable,
-            ).where(
-                Secret.org_id == caller.org_id, Secret.id.in_(secret_ids), Secret.provider != "",
-            )
-        )
-        metadata = {
-            sid: {
-                "provider": provider,
-                "authorization_method": method,
-                "secret_kind": kind,
-                "granted_scopes": granted_scopes.split() if granted_scopes else [],
-                "has_resource_ref": bool(has_resource_ref),
-                "expired": connection_refresh.expiry_state(
-                    expires_at, kind == "oauth" and refreshable is not False,
-                ) == "expired",
-            }
-            for (
-                sid, provider, method, kind, granted_scopes, has_resource_ref, expires_at, refreshable,
-            ) in secrets
-        }
-    return [_tool_view(t, metadata) for t in tools]
+    return [_tool_view(t) for t in access_policy.usable_tools(caller, rows)]
 
 
 @app.get("/tools/by-name/{name}")
@@ -476,8 +442,8 @@ async def delete_tool(
     return {"deleted": tool_id}
 
 
-def _tool_view(t: Tool, metadata: dict[int, dict[str, object]] | None = None) -> dict:
-    view = {
+def _tool_view(t: Tool) -> dict:
+    return {
         "id": t.id,
         "name": t.name,
         "owner": t.owner,
@@ -491,13 +457,6 @@ def _tool_view(t: Tool, metadata: dict[int, dict[str, object]] | None = None) ->
         "project_id": t.project_id,  # None = org-wide
         "bundle_id": t.bundle_id,
     }
-    if metadata:
-        bound_ids = dict.fromkeys(sid for b in t.bindings or [] if isinstance(sid := b.get("secret_id"), int))
-        grants = [{"secret_id": sid, **metadata[sid]} for sid in bound_ids if sid in metadata]
-        if grants:
-            view.update(metadata[grants[0]["secret_id"]])
-            view["provider_grants"] = grants
-    return view
 
 
 class BundleUpdate(BaseModel):

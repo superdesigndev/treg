@@ -218,11 +218,19 @@ one indexed row.
   matching `TREG_RUN_PROOF`, held only by the isolated runner; a refusal writes a `DENY` audit row.
   See [local-run](../architecture/local-run.md).
 - `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports `server_runnable: false`.
-- For each tool with a registry connection, `GET /tools` lists each bound provider secret once in
-  `provider_grants` with `secret_id`, `provider`, `authorization_method`, `secret_kind`,
-  `granted_scopes`, `has_resource_ref`, and `expired`. The first provider binding also supplies
-  the top-level connection fields. The listing uses metadata only. For legacy OAuth rows with
-  unknown refreshability, expiry is left unconfirmed to avoid opening the credential.
+
+## Catalog endpoint access
+
+`GET /catalog/endpoints/{id}/access` previews which service tier would serve a catalog endpoint
+for the caller's team. It accepts an optional `authorization_method`. The shared access use case
+checks the selected binding's grant readiness and reports whether treg meters that credential.
+
+`POST /catalog/endpoints/access` checks the default authorization for up to 50 IDs in
+`{"endpoint_ids": [...]}` for an authenticated team member. It deduplicates IDs and returns
+`{"results": {endpoint_id: {"tier": ..., "metered": ...}}}`. A routed summary also includes
+`own_key`, which is true when a planned child can use the team's credential. Unknown, paused
+and ambiguous endpoints receive `{"tier": "none", "metered": false}` while other IDs resolve normally.
+Team MCP `catalog_search` uses this batch route to mark search rows.
 
 ## Connections and OAuth
 
