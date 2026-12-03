@@ -787,31 +787,20 @@ _WALL_GENERIC = tuple(_fold(p) for p in (
 _WALL_SECONDARY = (_fold("forgot password"),)   # counted only beside a common phrase, never alone
 
 
-def wall_page(page: Any) -> bool:
-    """True when an extracted page (a page object, a list whose first item is one, or its text) is
-    not content: its text, links and markup left out, says it is a wall. An
-    interstitial's phrase (a captcha, a browser check) decides on a page of at most 1,000
-    characters; phrases real pages also carry (sign in to view, not a robot, access denied, enable
-    JavaScript or cookies) only on a short page: two of them under twenty-five words, one alone
-    under fifteen. A short answer is not a wall for
-    being short ("OK", an address, a price). A structured answer (text starting with `{` or `[`), a
-    page past 20,000 characters of text, 256,000 characters in all or 50,000 values (never read
-    further) and a blank page are never walls: emptiness is the row's own miss rule."""
-    if isinstance(page, list):
-        page = page[0] if page else None
-    parts, size, seen, nodes = [], 0, 0, 0
+def _wall_page_one(page: Any, budget: list[int]) -> bool:
+    parts, size = [], 0
     stack = [iter((page,))]
     while stack:
         v = next(stack[-1], _MISSING)
         if v is _MISSING:
             stack.pop()
             continue
-        nodes += 1
-        seen += len(v) + 1 if isinstance(v, str) else 1
-        if nodes > _WALL_NODES_MAX or seen > _WALL_SCAN_MAX:
+        budget[0] += 1
+        budget[1] += len(v) + 1 if isinstance(v, str) else 1
+        if budget[0] > _WALL_NODES_MAX or budget[1] > _WALL_SCAN_MAX:
             return False
         if isinstance(v, (dict, list)):
-            if nodes + len(v) > _WALL_NODES_MAX:   # every item would be visited: stop before it
+            if budget[0] + len(v) > _WALL_NODES_MAX:   # every item would be visited: stop before it
                 return False
             stack.append(iter(v.values() if isinstance(v, dict) else v))
         elif isinstance(v, str):
@@ -837,6 +826,58 @@ def wall_page(page: Any) -> bool:
     return words < (_WALL_GENERIC_WORDS if said > 1 else _WALL_GENERIC_ONE)
 
 
+def wall_page(page: Any) -> bool:
+    """True when an extracted page (a page object, its text, or a non-empty list whose items are
+    all walls) is not content: its text, links and markup left out, says it is a wall. An
+    interstitial's phrase (a captcha, a browser check) decides on a page of at most 1,000
+    characters; phrases real pages also carry (sign in to view, not a robot, access denied, enable
+    JavaScript or cookies) only on a short page: two of them under twenty-five words, one alone
+    under fifteen. A short answer is not a wall for
+    being short ("OK", an address, a price). A structured answer (text starting with `{` or `[`), a
+    page past 20,000 characters of text, 256,000 characters in all or 50,000 values (never read
+    further) and a blank page are never walls: emptiness is the row's own miss rule."""
+    if isinstance(page, list):
+        if not page or len(page) > _WALL_NODES_MAX:
+            return False
+        budget = [0, 0]
+        return all(_wall_page_one(item, budget) for item in page)
+    return _wall_page_one(page, [0, 0])
+
+
+def pages_miss(pages: Any, *fields: str) -> bool:
+    """True when `pages` has no usable page: not a non-empty list, or every item is empty across
+    `fields`, a wall page, or (when an arg is written `requested->final`) a `lost_path` redirect.
+    Shares one wall_page scan budget across the batch and leaves oversized batches unjudged."""
+    if not isinstance(pages, list) or not pages:
+        return True
+    if len(pages) > _WALL_NODES_MAX:
+        return False
+    redirect = None
+    text_fields = []
+    for f in fields:
+        if isinstance(f, str) and "->" in f:
+            req, fin = f.split("->", 1)
+            redirect = (req, fin)
+        elif isinstance(f, str):
+            text_fields.append(f)
+    budget = [0, 0]
+    for item in pages:
+        if not isinstance(item, dict):
+            budget[0] += 1
+            continue
+        if redirect and lost_path(item.get(redirect[0]), item.get(redirect[1])):
+            budget[0] += 1
+            continue
+        if text_fields and all(item.get(k) in (None, "", []) for k in text_fields):
+            budget[0] += 1
+            continue
+        if not _wall_page_one(item, budget):
+            return False
+        if budget[0] > _WALL_NODES_MAX or budget[1] > _WALL_SCAN_MAX:
+            return False
+    return budget[0] <= _WALL_NODES_MAX and budget[1] <= _WALL_SCAN_MAX
+
+
 def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
@@ -848,7 +889,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code,
-              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
+              "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "flagged": flagged, "past_titles": past_titles}
 
@@ -891,6 +932,8 @@ def evaluate(expr: str, doc: Any) -> Any:
     m = _CALL.match(e)
     if m:
         name, args = m.group(1), _split_args(m.group(2))
+        if name == "choose" and len(args) == 3:
+            return evaluate(args[1], doc) if evaluate(args[0], doc) else evaluate(args[2], doc)
         vals = [evaluate(a, doc) for a in args]
         if name == "coalesce":
             # First non-empty value, else the LAST argument: `coalesce(x, []) == []` must hold

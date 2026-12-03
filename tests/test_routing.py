@@ -2386,6 +2386,117 @@ def test_a_wall_page_is_a_miss_the_extract_route_moves_on_from_and_a_per_success
                                                         "metadata": {"statusCode": 200}}})
     assert not firecrawl.is_miss({"success": True, "data": {"markdown": _ARTICLE, "metadata": {"statusCode": 200}}})
 
+    with_desc = json.dumps({"results": [{"url": ident["url"], "final_url": ident["url"], "title": "Profile",
+                                         "description": "Senior distributed systems engineer in Berlin building data "
+                                                        "pipelines, observability tooling, streaming storage engines, "
+                                                        "and open source libraries for production teams.",
+                                         "text": "Please sign in to continue", "links": []}], "errors": []}).encode()
+    desc_out = call_route.child_outcome(ep, contract, adapter, 200, with_desc, tier="platform", identity=ident)
+    assert desc_out.kind == "hit"
+
+
+def test_wall_miss_keeps_reported_and_usage_based_charges():
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+
+    cat = catalog_store.load()
+    url = "https://shop.example/p/251"
+    wall_text = "Checking your browser before accessing shop.example. Please verify you are human."
+
+    serper_ep, serper = cat.by_id["serper.web.extract"], cat.adapters["serper.web.extract"]
+    serper_wall = {"text": wall_text, "credits": 2}
+    serper_page = {"text": _ARTICLE, "credits": 2}
+    assert serper.is_miss(serper_wall) and not serper.is_miss(serper_page)
+    mk = platform_call(
+        serper_ep, QueryValues(()), json.dumps({"url": url, "includeMarkdown": True}).encode(),
+        set(), routed_child=False,
+    )
+    wall_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_wall).encode()).actual_micro
+    page_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_page).encode()).actual_micro
+    assert wall_charge == page_charge > 0
+
+    octen_ep, octen = cat.by_id["octen.web.extract"], cat.adapters["octen.web.extract"]
+    octen_wall_item = {"url": url, "status": "success", "resolved_mode": "standard", "full_content": wall_text}
+    octen_real_item = {"url": url, "status": "success", "resolved_mode": "standard", "full_content": _ARTICLE}
+    octen_wall_usage = {
+        "code": 0, "msg": "success",
+        "data": {"results": [octen_wall_item]},
+        "meta": {"usage": {"total_urls": 1, "successful_urls": 1,
+                           "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}},
+    }
+    octen_wall_no_usage = {"code": 0, "msg": "success", "data": {"results": [octen_wall_item]}}
+    assert octen.is_miss(octen_wall_usage) and not octen.is_miss({"data": {"results": [octen_real_item]}})
+    octen_mk = platform_call(
+        octen_ep, QueryValues(()), json.dumps({"urls": [url]}).encode(), set(), routed_child=False,
+    )
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_usage).encode()).actual_micro == 1000
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_no_usage).encode()).actual_micro == octen_mk.estimate_micro == 2500
+
+
+@pytest.mark.parametrize(("expr", "items", "expected"), [
+    ("pages_miss(results, 'text')", ["wall", "real"], False),
+    ("pages_miss(results, 'text')", ["real", "wall"], False),
+    ("pages_miss(results, 'text')", ["blank", "real"], False),
+    ("pages_miss(results, 'text')", ["wall", "wall"], True),
+    ("pages_miss(results, 'text')", ["blank", "blank"], True),
+    ("pages_miss(results, 'text')", ["blank", "wall"], True),
+    ("pages_miss(results, 'text')", ["wall"], True),
+    ("pages_miss(results, 'text')", [], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "lost"], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "wall"], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "kept"], False),
+    ("pages_miss(results, 'text', 'url->final_url')", ["kept", "lost"], False),
+])
+def test_pages_miss_marks_batches_empty_only_when_every_page_is_unusable(expr, items, expected):
+    rows = {
+        "wall": {"url": "https://shop.example/p/251",
+                 "text": "Checking your browser before accessing shop.example. Please verify you are human."},
+        "blank": {"url": "https://docs.example/empty", "text": ""},
+        "real": {"url": "https://docs.example/a", "text": _ARTICLE},
+        "lost": {"url": "https://shop.example/p/251", "final_url": "https://shop.example/", "text": _ARTICLE},
+        "kept": {"url": "https://docs.example/a", "final_url": "https://docs.example/a", "text": _ARTICLE},
+    }
+    doc = {"results": [rows[name] for name in items]}
+    assert P.evaluate(expr, doc) is expected
+
+
+def test_wall_page_on_a_list_requires_every_item_to_be_a_wall():
+    wall = {"url": "https://shop.example/p/251",
+            "text": "Checking your browser before accessing shop.example. Please verify you are human."}
+    real = {"url": "https://docs.example/a", "text": _ARTICLE}
+    assert P.wall_page([]) is False
+    assert P.wall_page([wall, real]) is False
+    assert P.wall_page([real, wall]) is False
+    assert P.wall_page([wall, wall]) is True
+
+
+def test_choose_short_circuits_and_avoids_duplicate_wall_page_scans(monkeypatch):
+    calls = 0
+    orig_wall_one = P._wall_page_one
+
+    def counted_wall(item, budget):
+        nonlocal calls
+        calls += 1
+        return orig_wall_one(item, budget)
+
+    monkeypatch.setattr(P, "_wall_page_one", counted_wall)
+    single_expr = (
+        "choose([1] == null, "
+        "choose(coalesce([0].markdown, [0].html, '') == '', true, wall_page(.)), "
+        "pages_miss(., 'markdown', 'html'))"
+    )
+    assert P.evaluate(single_expr, [{"url": "https://docs.example/a", "markdown": _ARTICLE}]) is False
+    assert calls == 1
+
+    calls = 0
+    assert P.evaluate(single_expr, [{"url": "https://docs.example/empty", "markdown": ""}]) is True
+    assert calls == 0
+
+    calls = 0
+    assert P.evaluate("pages_miss(results, 'text')", {"results": [{"url": "https://docs.example/a", "text": _ARTICLE}]}) is False
+    assert calls == 1
+
 
 async def test_the_geo_aware_child_wins_a_filtered_search_and_the_answer_says_what_was_dropped(
     clients: AsyncClient, enrichment_on, monkeypatch

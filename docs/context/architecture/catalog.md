@@ -1103,10 +1103,17 @@ hands back the nested call's own), so the archived answer can be read later by e
   being short ("OK", an address, a price), nor is a blank page (the row's own miss rule) or a
   structured answer (text starting with `{` or `[`). The rule runs on the event loop up to three
   times per child, so a page past 20,000 characters of text, 256,000 characters in all or 50,000
-  values is left unjudged without being read further. The contract rule does not change a child's
-  charge; a `per_success` child stops billing such a page only where its own adapter `miss` also
-  calls `wall_page` on its text field, and only those adapters count a wall against measured
-  reliability. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
+  values is left unjudged without being read further; on a list of pages it holds only when the
+  list is non-empty and every item is a wall (within the same total budget), and `pages_miss`
+  combines per-item emptiness, optional `lost_path` redirects, and `wall_page` across a batch so a
+  multi-URL response stays eligible for the archive whenever at least one page is usable. The contract rule does not change a child's
+  charge; an adapter's own `miss` calling `wall_page` or `pages_miss` on the same page object or
+  list counts a wall against measured reliability, keeps it out of the archive as found, and stays
+  aligned with `question_miss_bound`. Under `per_success`, an adapter miss also stops billing the page when
+  settlement reaches the generic adapter check, so a `per_success` adapter without an earlier
+  usage settlement calls it only where its provider does not bill a wall, while one whose charge
+  settlement reads elsewhere (per call, per result, a reported charge, or provider-specific usage
+  settlement) calls it and keeps the charge. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
   same effect on reliability, but a row settled by `settle.reported` still bills the charge the
   provider reported for the wall (Context.dev consumes a credit), once the route answers.
 - `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter
