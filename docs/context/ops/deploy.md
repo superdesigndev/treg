@@ -480,8 +480,8 @@ clear is lost. Set it on
 every process that moves money (web and workers) with the same `TREG_KV_URL`: a process with it
 off credits a balance without clearing the mark, which then waits out its lifetime.
 
-`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose untagged free platform calls skip
-the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
+`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose free platform calls (untagged, or
+with tags no tag budget limits) skip the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
 `TREG_HOLDLESS_FREE_ALL_ORGS` (default `false`) does the same for every org except those in
 `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`, which never skip the hold. To put one org back on the hold
 path, add it to `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`; removing it from the list works only while

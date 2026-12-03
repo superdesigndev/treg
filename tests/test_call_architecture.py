@@ -64,6 +64,11 @@ _DATAPLANE_DERIVED_WRITES = {
         # An allowance refill is the only money session some teams open, so it reaps too.
         (call_allowance._refill, "ledger.reap_stale_holds"),
     ),
+    # A tagged free call served without a hold writes its $0 tag rows after the answer, on a
+    # session of its own outside money admission: no balance row, no hold.
+    "holdless_tag_rows": (
+        (settle._record_free_tag_calls, "ledger.record_free_tag_calls_in_transaction"),
+    ),
     # Plan §4.1 / refactor plan §1.6 "platform-account capacity marks": a confirmed balance/quota
     # signature on treg's own key marks the provider exhausted in ratestore (the shared Ephemeral
     # table) AFTER the settle, so the next call is refused before a hold exists.
@@ -254,6 +259,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "public_demo_ratestore_hit",
     "first_call_adconversion_outbox",
     "lazy_stale_hold_reap",
+    "holdless_tag_rows",
     "capacity_exhausted_mark",
     "overflow_spend_in_settle",
     "archive_org_use_in_settle",
@@ -317,6 +323,7 @@ _DERIVED_WRITE_FILES = {
         "capacity_marks.clear_sweep_state",
         "overflow_spend_ledger.add_in_transaction", "archive.note_org_use_in_transaction",
         "archive.note_org_uses_in_transaction",
+        "ledger.record_free_tag_calls_in_transaction",
     },
     _SRC / "application" / "call" / "overflow.py": {
         "capacity_marks.strike", "overflow_spend_ledger.add_in_transaction",
@@ -462,6 +469,8 @@ _EXPECTED_DERIVED_WRITE_SITES = {
     ("application/call/settle.py", "_note_capacity_recovery", "capacity_marks.clear_sweep_state"),
     ("application/call/settle.py", "_platform_settle", "overflow_spend_ledger.add_in_transaction"),
     ("application/call/settle.py", "_close", "overflow_spend_ledger.add_in_transaction"),
+    ("application/call/settle.py", "_record_free_tag_calls",
+     "ledger.record_free_tag_calls_in_transaction"),
     ("application/call/settle.py", "_platform_settle", "archive.note_org_use_in_transaction"),
     ("application/call/settle.py", "_close", "archive.note_org_use_in_transaction"),
     # a routed parent closing its children's deferred holds marks the paid question the same way
