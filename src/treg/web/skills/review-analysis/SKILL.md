@@ -83,16 +83,16 @@ TikTok Shop, Apple Maps, Steam, Taobao/Tmall, Xiaohongshu, IMDb, Douban, Reddit 
 | Platform | Live Endpoint ID | Method | Catalog rate | Notes |
 |---|---|---|---|---|
 | Google Maps | `treg.google.maps.reviews` (routed, 3 providers) or `litescrape.google.maps.reviews` | `POST` / `GET` | from USD 0.00014 / call | Pass `X-Treg-Route-Max-Cost`; drop reviewer name, profile URL & photo |
-| Tripadvisor | `litescrape.tripadvisor.business.reviews` | `GET` | USD 0.00015 / call | 1B+ reviews & opinions across ~8M hospitality/local listings |
-| Yelp | `litescrape.yelp.business.reviews` or `crawl4ai.yelp.business.reviews` | `GET` / `POST` | USD 0.00015 / call | 300M+ recommended reviews (330M cumulative) |
-| Amazon | `crawl4ai.amazon.product.reviews` (or `brightdata.x.amazon-reviews`) | `POST` | USD 0.00015 / call | Up to 100 rows; note slow tail (p95 ~118 s) past first 10 reviews on Crawl4AI |
-| Apple Maps | `litescrape.apple_maps.reviews` | `GET` | USD 0.00015 / call | Native Apple Maps place reviews |
+| Tripadvisor | `litescrape.tripadvisor.business.reviews` | `GET` | USD 0.00015 / call | Resolve `place_id` via `litescrape.tripadvisor.search.general` |
+| Yelp | `litescrape.yelp.business.reviews` or `crawl4ai.yelp.business.reviews` | `GET` / `POST` | USD 0.00015 / call | Resolve business via `litescrape.yelp.business.search` (or pass slug to `crawl4ai.yelp.business.reviews`) |
+| Amazon | `crawl4ai.amazon.product.reviews` (or `brightdata.x.amazon-reviews`) | `POST` | USD 0.00015 / call | Resolve ASIN via `crawl4ai.amazon.search.products`; keep `limit` ≤ 10 on Crawl4AI for fast latency |
+| Apple Maps | `litescrape.apple_maps.reviews` | `GET` | USD 0.00015 / call | Takes `muid`; returns `rating_summary` + topic scores (often 0 written rows — use for headline ratings alongside Google Maps/Yelp) |
 | Walmart | `brightdata.x.walmart-reviews` | `POST` | USD 0.0015 / record | US retail product reviews by Walmart listing URL |
 | TikTok Shop | `tikhub.x.tiktok-shop-web-fetch-product-reviews-v2` (or `scrapecreators`) | `GET` | USD 0.001 / call | Social commerce buyer reviews by product ID |
-| Steam | `crawl4ai.steam.app.detail` | `POST` | USD 0.00015 / call | PC game review summary & recent sentiment |
+| Steam | `crawl4ai.steam.app.detail` | `POST` | USD 0.00015 / call | Aggregate PC game review summary (`positive`, `negative`, `review_score`) — report as headline stats, not row-level Jev input |
 | Reddit comments | `crawl4ai.reddit.post.comments` (or `tikhub` / `anyapi`) | `POST` | USD 0.0009 / call | Unfiltered long-form product threads; strip author handles |
 | YouTube comments | `treg.youtube.video.comments` (routed, 3 providers) | `POST` | from USD 0.0009 / call | Product review & launch video reactions; strip channel/author names |
-| Global commerce & media | `justoneapi.x.taobao-get-item-comment-v3`, `tikhub.x.xiaohongshu-app-v2-get-product-reviews`, `justoneapi.x.imdb-title-user-reviews-summary-query-v1` | `GET` | from USD 0.001 / call | Taobao/Tmall, Xiaohongshu, IMDb & Douban |
+| Global commerce & media | `justoneapi.x.taobao-get-item-comment-v3` (USD 0.0221), `tikhub.x.xiaohongshu-app-v2-get-product-reviews` (USD 0.01), `justoneapi.x.imdb-title-user-reviews-summary-query-v1` (USD 0.00738, summary) | `GET` | from USD 0.00738 / call | Taobao/Tmall, Xiaohongshu & IMDb |
 
 **Not in the catalog yet / excluded:** G2 and Capterra are not in the catalog — if asked, say so in
 one line and file via `treg catalog request`. Glassdoor (`crawl4ai.glassdoor.company.reviews`,
@@ -361,6 +361,28 @@ Finish in chat with:
 2. The selection-bias note, duplicates removed, and languages covered.
 3. Exact bill from `ledger.jsonl` (fetch spend + Jev spend separately).
 
+### Follow-up questions (zero extra API cost)
+
+Once a run is judged, answer drill-downs locally from `clean_reviews.jsonl` + `judged.jsonl` without
+re-calling treg or Jev:
+
+```bash
+# Drill into high-churn billing reviews, iOS vs Android splits, non-English rows, or a shorter 30d window
+python3 review_analysis.py query \
+  --clean clean_reviews.jsonl \
+  --judged judged.jsonl \
+  --theme billing_and_refunds \
+  --min-leaving 0.5 \
+  --limit 15
+
+# Add a new competitor (or extra pages) without re-judging reviews already in judged.jsonl
+python3 review_analysis.py build-jev \
+  --in merged_clean.jsonl \
+  --themes themes_schema.json \
+  --skip-judged judged.jsonl \
+  --out jev_new_only.jsonl
+```
+
 ## CLI and HTTP reference
 
 ### treg CLI
@@ -526,7 +548,7 @@ def _csv_safe(val: Any) -> str:
     return s
 
 
-def parse_date(raw: Any) -> str | None:
+def parse_date(raw: Any, ref: datetime | None = None) -> str | None:
     if raw is None or raw == "" or isinstance(raw, bool):
         return None
     if isinstance(raw, (int, float)) or (isinstance(raw, str) and re.fullmatch(r"\d{9,13}(?:\.\d+)?", raw.strip())):
@@ -544,12 +566,20 @@ def parse_date(raw: Any) -> str | None:
     m = re.match(r"^(\d{4}-\d{2}-\d{2})", s)
     if m:
         return m.group(1)
-    # App Store format e.g. "Sep 28, 2026"
-    for fmt in ("%b %d, %Y", "%B %d, %Y", "%Y/%m/%d", "%d %b %Y"):
+    # App Store US & international formats e.g. "Sep 28, 2026" or "01 December 2026"
+    for fmt in ("%b %d, %Y", "%B %d, %Y", "%Y/%m/%d", "%d %b %Y", "%d %B %Y"):
         try:
             return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
         except ValueError:
             pass
+    # Relative dates e.g. YouTube "2 months ago (edited)", "3 days ago"
+    rm = re.match(r"^(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago\b", s, flags=re.I)
+    if rm:
+        n = int(rm.group(1))
+        unit = rm.group(2).lower()
+        base = ref or datetime.now(timezone.utc)
+        days = {"second": 0, "minute": 0, "hour": 0, "day": n, "week": n * 7, "month": n * 30, "year": n * 365}[unit]
+        return (base - timedelta(days=days)).strftime("%Y-%m-%d")
     return None
 
 
@@ -576,9 +606,9 @@ def detect_language(text: str) -> str:
         return "zh"
     low = " " + re.sub(r"[^a-zA-ZÀ-ÿ']+", " ", text.lower()) + " "
     # Unambiguous single-token markers or >=2 stopword hits (avoids English cognates like "impossible").
-    if any(w in low for w in (" não ", " você ", " está ", " aplicativo ", " atualização ", " travando ")):
+    if any(w in low for w in (" não ", " você ", " está ", " aplicativo ", " atualização ", " travando ", " muito ", " ótimo ", " péssimo ", " obrigad")):
         return "pt"
-    if sum(1 for w in (" muito ", " para ", " com ", " sem ", " quando ", " mas ") if w in low) >= 2:
+    if sum(1 for w in (" excelente ", " para ", " com ", " sem ", " quando ", " mas ", " bom ", " fácil ") if w in low) >= 2:
         return "pt"
     if any(w in low for w in (" aplicación ", " actualización ", " pero ", " porque ", " funciona ")) and (
         sum(1 for w in (" aplicación ", " actualización ", " pero ", " muy ", " porque ", " funciona ", " con ", " los ", " las ") if w in low) >= 2
@@ -589,8 +619,8 @@ def detect_language(text: str) -> str:
         return "fr"
     if sum(1 for w in (" mais ", " pour ", " avec ", " pas ", " dans ", " est ", " une ") if w in low) >= 2:
         return "fr"
-    if any(w in low for w in (" funktioniert ", " absturz ", " aktualisierung ")) or (
-        sum(1 for w in (" nicht ", " aber ", " sehr ", " und ", " ich ", " die ", " das ") if w in low) >= 2
+    if any(w in low for w in (" funktioniert ", " absturz ", " aktualisierung ", " sehr ", " einfach ", " zufrieden ", " schlechte ", " katastrophe ")) or (
+        sum(1 for w in (" nicht ", " aber ", " und ", " ich ", " die ", " das ", " gute ") if w in low) >= 2
     ):
         return "de"
     return "en"
@@ -746,6 +776,7 @@ def extract_rows(source: str, product: str, payload: dict[str, Any]) -> tuple[li
                 r.get("iso_date")
                 or r.get("published_date")
                 or r.get("publishedAt")
+                or r.get("published")
                 or r.get("created_date")
                 or r.get("created_utc")
                 or r.get("date")
@@ -1035,12 +1066,78 @@ def _unwrap_judged_record(rec: dict[str, Any]) -> dict[str, Any]:
 def cmd_build_jev(args: argparse.Namespace) -> None:
     themes = json.loads(Path(args.themes).read_text(encoding="utf-8"))
     rows = [json.loads(line) for line in Path(args.input).read_text(encoding="utf-8").splitlines() if line.strip()]
+    skip_rids: set[str] = set()
+    skip_path = getattr(args, "skip_judged", "")
+    if skip_path and Path(skip_path).exists():
+        for line in Path(skip_path).read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                skip_rids.add(json.loads(line)["rid"])
+    todo = [r for r in rows if r["rid"] not in skip_rids]
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8") as f:
-        for r in rows:
+        for r in todo:
             f.write(json.dumps(build_jev_request(r, themes, model=args.model), ensure_ascii=False) + "\n")
-    print(f"Wrote {len(rows)} Jev request payloads to {out}")
+    if not getattr(args, "quiet", False):
+        skipped = len(rows) - len(todo)
+        suffix = f" (skipped {skipped} already judged)" if skipped else ""
+        print(f"Wrote {len(todo)} Jev request payloads to {out}{suffix}")
+
+
+def cmd_query(args: argparse.Namespace) -> None:
+    clean_rows = [json.loads(l) for l in Path(args.clean).read_text(encoding="utf-8").splitlines() if l.strip()]
+    judged_map = {}
+    for l in Path(args.judged).read_text(encoding="utf-8").splitlines():
+        if l.strip():
+            rec = _unwrap_judged_record(json.loads(l))
+            judged_map[rec["rid"]] = rec
+    hits: list[dict[str, Any]] = []
+    for r in clean_rows:
+        j = judged_map.get(r["rid"])
+        if not j:
+            continue
+        row = {**r, **j}
+        if args.product and row["product"].lower() != args.product.lower():
+            continue
+        if args.source and row["source"].lower() != args.source.lower():
+            continue
+        if args.theme and row["theme"] != args.theme:
+            continue
+        if args.topic and row["topic"] != args.topic:
+            continue
+        if args.lang and row["language"].lower() != args.lang.lower():
+            continue
+        if args.since and row["date"] and row["date"] < args.since:
+            continue
+        if args.min_sev is not None and row["severity"] < args.min_sev:
+            continue
+        if args.min_leaving is not None and row["leaving"] < args.min_leaving:
+            continue
+        if args.min_feature is not None and row["feature_request"] < args.min_feature:
+            continue
+        hits.append(row)
+    hits.sort(key=lambda x: (not x.get("injection_flag"), x["severity"], x["leaving"], x["date"]), reverse=True)
+    shown = hits[: args.limit]
+    if args.json:
+        out_items = [
+            {
+                "rid": h["rid"], "product": h["product"], "source": h["source"], "date": h["date"],
+                "rating": h["rating"], "version": h["version"], "language": h["language"],
+                "topic": h["topic"], "theme": h["theme"], "severity": h["severity"],
+                "leaving": h["leaving"], "feature_request": h["feature_request"],
+                "excerpt": short_excerpt(h["text"], 210), "url": h["url"],
+            }
+            for h in shown
+        ]
+        if not getattr(args, "quiet", False):
+            print(json.dumps({"total_matches": len(hits), "returned": len(out_items), "items": out_items}, indent=2, ensure_ascii=False))
+        return
+    if not getattr(args, "quiet", False):
+        print(f"Matches: {len(hits)} (showing {len(shown)})")
+        for i, h in enumerate(shown, 1):
+            ver = f" v{h['version']}" if h["version"] else ""
+            url = f" {h['url']}" if h["url"] else ""
+            print(f"[{i}] {h['product']} | {h['source']} | {h['rating']}* | {h['date']}{ver} | {h['language']} | {h['theme']} | sev={h['severity']} leave={h['leaving']} feat={h['feature_request']} | {short_excerpt(h['text'], 210)}{url}")
 
 
 def cmd_accuracy(args: argparse.Namespace) -> None:
@@ -1179,6 +1276,20 @@ def cmd_count(args: argparse.Namespace) -> None:
     if jev_cost == 0.0:
         jev_cost = sum(float(x.get("cost_usd") or 0.0) for x in joined)
 
+    by_product: dict[str, dict[str, Any]] = {}
+    for prod in sorted({x["product"] for x in joined}):
+        prows = [x for x in joined if x["product"] == prod]
+        pratings = [x["rating"] for x in prows if x.get("rating") is not None]
+        plow = sum(1 for v in pratings if v <= 2)
+        by_product[prod] = {
+            "count": len(prows),
+            "avg_written_rating": round(sum(pratings) / len(pratings), 2) if pratings else None,
+            "one_two_star": plow,
+            "one_two_star_pct": round(100.0 * plow / len(pratings), 1) if pratings else 0.0,
+            "leaving_count": sum(1 for x in prows if x["leaving"] >= 0.5),
+            "feature_request_count": sum(1 for x in prows if x["feature_request"] >= 0.5),
+        }
+
     stats = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "mode": args.mode,
@@ -1190,6 +1301,7 @@ def cmd_count(args: argparse.Namespace) -> None:
         "languages": meta.get("languages", {}),
         "injection_flagged": meta.get("injection_flagged", 0),
         "by_source": by_source,
+        "by_product": by_product,
         "by_topic": dict(Counter(x["topic"] for x in joined).most_common()),
         "themes": theme_rows,
         "version_timeline": version_timeline,
@@ -1270,6 +1382,19 @@ def cmd_render(args: argparse.Namespace) -> None:
     for src, s in stats["by_source"].items():
         avg_s = f"{s['avg_written_rating']:.2f}" if s["avg_written_rating"] is not None else "—"
         md_lines.append(f"| {src} | {s['count']} | {avg_s} | {s['one_two_star_pct']}% |")
+    if multi_product and stats.get("by_product"):
+        md_lines += [
+            "",
+            "## Ratings by product (written reviews in window)",
+            "",
+            "| Product | Written reviews | Avg written rating | 1–2 star share | Say leaving | Feature asks |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+        for prod, ps in stats["by_product"].items():
+            avg_p = f"{ps['avg_written_rating']:.2f}" if ps["avg_written_rating"] is not None else "—"
+            md_lines.append(
+                f"| {prod} | {ps['count']} | {avg_p} | {ps['one_two_star_pct']}% | {ps['leaving_count']} | {ps['feature_request_count']} |"
+            )
     md_lines += ["", "## Top themes (what reviewers say)", ""]
     for t in stats["themes"]:
         prod_split = ""
@@ -1321,6 +1446,10 @@ def cmd_render(args: argparse.Namespace) -> None:
         f"<tr><td><code>{e(v['version'])}</code></td><td>{v['total']}</td><td>{v['complaints']}</td></tr>"
         for v in stats["version_timeline"]
     )
+    prod_html_rows = "".join(
+        f"<tr><td><strong>{e(p)}</strong></td><td>{ps['count']}</td><td>{ps['avg_written_rating'] if ps['avg_written_rating'] is not None else '—'}★</td><td>{ps['one_two_star_pct']}%</td><td>{ps['leaving_count']}</td><td>{ps['feature_request_count']}</td></tr>"
+        for p, ps in (stats.get("by_product") or {}).items()
+    ) if multi_product else ""
     report_html = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Review analysis: {e(products_str)}</title>
@@ -1339,13 +1468,14 @@ summary{{cursor:pointer;display:flex;justify-content:space-between;gap:12px;flex
 summary .num{{font:12px ui-monospace,monospace;color:var(--muted)}}
 .ex{{margin:14px 0 0;padding-left:18px}}.ex li{{margin-bottom:10px}}.ex .meta{{font:11.5px ui-monospace,monospace;color:var(--muted)}}
 .ex p{{margin:4px 0 0;font-family:Newsreader,Georgia,serif;font-size:16px}}.ex a{{color:var(--ink);text-decoration:underline}}
-table{{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}}
+table{{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:24px}}
 th,td{{padding:10px 14px;border-top:1px solid var(--line);text-align:left;font-size:13.5px}}th{{border-top:0;font:11px ui-monospace,monospace;text-transform:uppercase;color:var(--muted)}}
 </style></head><body><main>
 <h1>Review analysis: {e(products_str)}</h1>
 <div class="meta-bar">{e(stats['generated_at'])} · mode={e(stats['mode'])} · {stats['total_judged']} unique reviews · {stats['duplicates_removed_total']} duplicates removed · bill USD {stats['cost']['total_usd']:.4f}</div>
 <div class="bias">{e(stats['selection_bias_note'])} No reviewer names, IDs or avatars are stored.</div>
 <div class="grid">{''.join(f"<div class='card'><small>{e(src)}</small><b>{s['count']}</b><span>avg {s['avg_written_rating'] if s['avg_written_rating'] is not None else '—'}★ · {s['one_two_star_pct']}% 1–2★</span></div>" for src, s in stats['by_source'].items())}</div>
+{'<h2>Ratings by product</h2><table><thead><tr><th>Product</th><th>Reviews</th><th>Avg rating</th><th>1–2★ share</th><th>Leaving</th><th>Feature asks</th></tr></thead><tbody>' + prod_html_rows + '</tbody></table>' if prod_html_rows else ''}
 <h2>Themes (click a row for short excerpts)</h2>
 {''.join(theme_html)}
 {'<h2>Complaints by version</h2><table><thead><tr><th>Version</th><th>Reviews</th><th>Complaints</th></tr></thead><tbody>' + ver_html_rows + '</tbody></table>' if ver_html_rows else ''}
@@ -1487,8 +1617,23 @@ def selftest() -> None:
         (tmp / "hand.jsonl").write_text("\n".join(json.dumps(x) for x in hand) + "\n", encoding="utf-8")
         (tmp / "ledger.jsonl").write_text(json.dumps({"endpoint_id": "litescrape.app_store.reviews", "cost_usd": 0.00015}) + "\n", encoding="utf-8")
 
-        # Verify cmd_accuracy unwraps raw Jev answers cleanly
+        # Verify cmd_accuracy unwraps raw Jev answers cleanly, --skip-judged skips existing rids, and query filters locally
         cmd_accuracy(argparse.Namespace(judged=str(tmp / "judged.jsonl"), hand=str(tmp / "hand.jsonl"), quiet=True))
+        cmd_build_jev(argparse.Namespace(
+            input=str(tmp / "clean.jsonl"), themes=str(tmp / "themes.json"),
+            model="typesafe/jev-1.14", skip_judged=str(tmp / "judged.jsonl"),
+            out=str(tmp / "jev_skip.jsonl"), quiet=True,
+        ))
+        assert (tmp / "jev_skip.jsonl").read_text(encoding="utf-8").strip() == ""
+        cmd_query(argparse.Namespace(
+            clean=str(tmp / "clean.jsonl"), judged=str(tmp / "judged.jsonl"),
+            product=None, source=None, theme="offline", topic=None, lang=None,
+            since=None, min_sev=1, min_leaving=0.5, min_feature=None, limit=10, json=True, quiet=True,
+        ))
+        assert parse_date("01 December 2026") == "2026-12-01"
+        assert parse_date("2 months ago (edited)", ref=datetime(2026, 12, 3, tzinfo=timezone.utc)) == "2026-10-04"
+        assert detect_language("Sensationell. Sehr gute") == "de"
+        assert detect_language("top , muito bom") == "pt"
 
         cmd_count(argparse.Namespace(
             clean=str(tmp / "clean.jsonl"), meta=str(tmp / "meta.json"), quiet=True,
@@ -1537,7 +1682,23 @@ def main() -> None:
     p_jev.add_argument("--in", dest="input", required=True)
     p_jev.add_argument("--themes", required=True)
     p_jev.add_argument("--model", default="typesafe/jev-1.14")
+    p_jev.add_argument("--skip-judged", default="", help="Existing judged.jsonl whose rids should be skipped")
     p_jev.add_argument("--out", required=True)
+
+    p_q = sub.add_parser("query", help="Zero-cost follow-up drilldown over cleaned + judged reviews")
+    p_q.add_argument("--clean", required=True)
+    p_q.add_argument("--judged", required=True)
+    p_q.add_argument("--product", default="")
+    p_q.add_argument("--source", default="")
+    p_q.add_argument("--theme", default="")
+    p_q.add_argument("--topic", default="")
+    p_q.add_argument("--lang", default="")
+    p_q.add_argument("--since", default="")
+    p_q.add_argument("--min-sev", type=int, default=None)
+    p_q.add_argument("--min-leaving", type=float, default=None)
+    p_q.add_argument("--min-feature", type=float, default=None)
+    p_q.add_argument("--limit", type=int, default=20)
+    p_q.add_argument("--json", action="store_true")
 
     p_acc = sub.add_parser("accuracy", help="Compare Jev output against hand-labelled sample")
     p_acc.add_argument("--judged", required=True)
@@ -1567,6 +1728,7 @@ def main() -> None:
         "clean": cmd_clean,
         "sample": cmd_sample,
         "build-jev": cmd_build_jev,
+        "query": cmd_query,
         "accuracy": cmd_accuracy,
         "count": cmd_count,
         "render": cmd_render,
