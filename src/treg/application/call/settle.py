@@ -99,11 +99,10 @@ def _spyfu_result_count(doc: object) -> int | None:
     return len(results) if isinstance(results, list) else None
 
 
-def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None,
-                       credits_per_row: Decimal | None = None) -> int | None:
+def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None) -> int | None:
     """What `rows` billed rows cost, never more than the hold. For a credit-priced row
-    `mk.unit_micro` is ONE provider credit, so it is scaled by the row's credits (`cost.value`:
-    10 per Icypeas reverse-email hit). Capped at the reserve because a
+    `mk.unit_micro` is ONE provider credit, so it is scaled by the row's credits (`cost.value`).
+    Capped at the reserve because a
     row whose catalog `unit` names an input entity (`call`, `keyword`, `domain`) reserves per thing
     asked about, not per row returned: counting may only ever lower such a bill."""
     if rows is None:
@@ -112,7 +111,7 @@ def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None,
     per_row = mk.unit_micro
     if raw.get("currency") == "credit":
         try:
-            credits = credits_per_row if credits_per_row is not None else Decimal(str(raw.get("value", 1)))
+            credits = Decimal(str(raw.get("value", 1)))
             per_row = int(credits * mk.unit_micro)
         except (InvalidOperation, ValueError):
             return None
