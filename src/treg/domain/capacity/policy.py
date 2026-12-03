@@ -131,8 +131,8 @@ _QUOTAS: dict[str, dict] = {
 _RATE_LIMITS: dict[str, dict] = {
     "orbisearch": {"limit": 15, "window_s": 1, "source": "policy"},
     "enrow": {"limit": 8, "window_s": 1, "source": "policy"},
-    # treg's partner key is limited to 1,200 verifications a minute (429 with Retry-After: 60 above that).
-    "filtrat": {"limit": 1200, "window_s": 60, "source": "docs"},
+    # treg's partner key is limited to 1,500 verifications a minute (429 with Retry-After: 60 above that).
+    "filtrat": {"limit": 1500, "window_s": 60, "source": "docs"},
     # treg's finder key (its own Filtrat account) is limited to 400 searches a minute.
     "filtrat-finder": {"limit": 400, "window_s": 60, "source": "docs"},
     # The published 60 requests/second is shared across enrichment and result polling. Leave
@@ -252,7 +252,8 @@ _RATE_LIMITS: dict[str, dict] = {
 # operator's choice and stays.
 _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
     "filtrat": ({"limit": 600, "window_s": 60, "source": "docs"},
-                {"limit": 900, "window_s": 60, "source": "docs"}),
+                {"limit": 900, "window_s": 60, "source": "docs"},
+                {"limit": 1200, "window_s": 60, "source": "docs"}),
     "filtrat-finder": ({"limit": 110, "window_s": 60, "source": "docs"},
                        {"limit": 250, "window_s": 60, "source": "docs"}),
     "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},),
@@ -288,9 +289,9 @@ _CONCURRENCY: dict[str, int] = {
     "litescrape": 100,
     # treg's own conservative setting for the shared account (catalog row `limits`).
     "fishaudio": 5,
-    # Filtrat allows 50 verifications in progress on treg's partner key (one more waits up to 10 s,
+    # Filtrat allows 60 verifications in progress on treg's partner key (one more waits up to 10 s,
     # then 503 SERVER_BUSY), and 40 finder searches on treg's finder key.
-    "filtrat": 50,
+    "filtrat": 60,
     "filtrat-finder": 40,
     # GetLeads.io publishes no concurrency cap for the account. Add "getleadsio": N here once one
     # is agreed; its request rate is the GetLeads.io line in `_RATE_LIMITS`.
