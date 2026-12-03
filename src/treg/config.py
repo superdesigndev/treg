@@ -347,7 +347,7 @@ class Settings(BaseSettings):
     money_allowance_routed_org_ids: list[PositiveInt] = Field(default_factory=list)
     money_allowance_routed_all_orgs: bool = False
     # A tagged call (`X-Treg-Meta` or a pinned token) may take from the allowance too when no tag
-    # budget limits any of its tags: for these teams, or every team on the allowance.
+    # budget counts its calls (`calls_per_day`): for these teams, or every team on the allowance.
     money_allowance_tagged_org_ids: list[PositiveInt] = Field(default_factory=list)
     money_allowance_tagged_all_orgs: bool = False
     # What a refill brings the allowance counter up to, in micro-USD.

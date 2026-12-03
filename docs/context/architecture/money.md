@@ -380,19 +380,30 @@ allowance hold, unspent and uncharged, until the hold is closed.
 
 **Tagged calls.** Off by default: `money_allowance_tagged_org_ids` lists the teams, or
 `money_allowance_tagged_all_orgs` turns it on for every team on the allowance
-(`allowance.tagged_listed`). A call tagged by `X-Treg-Meta` is then judged like an untagged one
-when no tag budget limits any of its tags: the pre-flight pass
+(`allowance.tagged_listed`). A call tagged by `X-Treg-Meta` or a pinned token is then judged like an
+untagged one when no tag budget counts its calls: the pre-flight pass
 (`reserve._enforce_tag_budgets`, run by `intake.prepare_call_intake` before the idempotency
 replay) resolves each declared dimension's budget as it always does and reports whether any
-resolved row caps spend or counts calls (`daily_cap_micro`, `monthly_cap_micro`, `calls_per_day`
-of 0 or more). A registry row (`auto`) and a row with no limit do not; a tag on an undeclared key
-never has a budget. The answer rides on the call's `CallMeta.tag_limited`, which is True until that
-pass says otherwise, so a call that never ran it keeps its hold, and every pass writes its own
-answer, so a routed child's pass replaces what its parent's found. A limited call keeps its own hold
-(`tag_budget`), because its caps read the tag rows the hold writes at reserve; with the switch off
-every tagged call does (`tagged`). A pinned token's call keeps its hold too (`pinned`). When the
-audit row is gone, a pinned reader finds a call by the tags on its `reserve` entry or, for an
-allowance call, on its `settle` entry. A tagged call that took carries its tags on its charge
+resolved row caps spend (`daily_cap_micro`, `monthly_cap_micro`) and whether any counts calls
+(`calls_per_day` of 0 or more). A registry row (`auto`) and a row with no limit do neither; a tag on
+an undeclared key never has a budget. The answers ride on the call's `CallMeta.tag_limited` and
+`CallMeta.tag_counted`, both True until that pass says otherwise, so a call that never ran it keeps
+its hold, and every pass writes its own answers, so a routed child's pass replaces what its
+parent's found. A call whose tag counts calls keeps its own hold (`tag_budget`), so the count is
+read against the tag rows every admitted call has written; with the switch off every tagged call
+does (`tagged`). A spend-capped call takes: the spend pass runs first in a short session of its
+own, outside money admission (`reserve._check_tag_spend`), against the same figure a hold would
+reserve. That pass holds a pool connection, so at most `_TAG_SPEND_SLOTS` run at once per process,
+each statement capped at `_TAG_SPEND_STATEMENT_TIMEOUT_MS`; a call finding no free slot, or whose
+read cannot finish, never waits: it keeps its own hold (`tag_spend_busy`), whose reserve runs the
+same pass inside money admission. A spend-capped routed child keeps its hold (`tag_budget`) even when
+its root lets children take: a child's take is charged only when its parent closes, so a later
+sibling's spend pass would not count it, while a hold is counted at once. A take in flight is not yet in any tag figure, so calls of one tag running together may
+pass its spend cap by up to their sum, which team backpressure bounds; the caps stay advisory, as
+`_enforce_tag_budgets` says. When the audit row is gone, a pinned reader finds a call by the tags
+on its `reserve` entry or, for an allowance call, on its queued charge or its `settle` entry. An
+unbilled allowance call has neither, so once its audit row is shed a pinned reader does not find
+it (404) and feedback cannot verify it: never another pin's call, only this one's unbilled one. A tagged call that took carries its tags on its charge
 (`MarketplaceCall.allowance_tags` into `CallCharge.meta["tags"]`), and the fold writes its
 `TagSpend` rows with its `settle` entry, settled at what the blocks gave, stamped with the fold's
 instant, the entry's meta naming the tags as a reserve entry's does. Per-tag spend, call counts
@@ -404,10 +415,10 @@ rows will carry the fold's later instant, and read it in the same statement as t
 fold committing in between cannot hide it from both.
 
 Every listed team's call that keeps its own hold is counted by why, on its own logger
-(`treg.allowance_skips`). The reason is what `_allowance_skip` named (`tagged`, `tag_budget`, `pinned`, `async`,
+(`treg.allowance_skips`). The reason is what `_allowance_skip` named (`tagged`, `tag_budget`, `async`,
 `member_spend_cap`, ...; a routed child its root lets take is counted under these too), with any other child call named by its own suffix (`child_call:routed` for a
 routed child `:rN`, `child_call:overflow`, `child_call:hub_step` for `:sN`, `child_call:other` for
-polls and verifications), `in_flight_unmarked`, or `take_refused` when an eligible call's take
+polls and verifications), `tag_spend_busy`, `in_flight_unmarked`, or `take_refused` when an eligible call's take
 returned it to the exact path. A take that ran the team's refill itself, and whose refill money
 admission turned away, is counted as `refill_admission_busy` instead: the team's money queue was
 too busy for the refill, not its balance too short, and the exact path it falls back to waits in
