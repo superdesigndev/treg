@@ -1,0 +1,144 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "92240037",
+      "username": "SaladDay",
+      "display_name": "SaladDay",
+      "url": "https://github.com/SaladDay",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/92240037?v=4",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": null,
+          "account_type": "user",
+          "company": null,
+          "email": null,
+          "twitter_username": null,
+          "public_repo_count": null,
+          "public_gist_count": null,
+          "is_site_admin": null,
+          "is_hireable": null,
+          "updated_at": null,
+          "archived_at": null,
+          "contribution_count": null,
+          "popular_repository": {
+            "id": "1102384337",
+            "full_name": "SaladDay/cc-switch-cli",
+            "name": "cc-switch-cli",
+            "url": "https://github.com/SaladDay/cc-switch-cli",
+            "owner": {
+              "id": "92240037",
+              "username": "SaladDay",
+              "display_name": "SaladDay",
+              "url": "https://github.com/SaladDay",
+              "avatar_url": "https://avatars.githubusercontent.com/u/92240037?v=4",
+              "is_verified": null
+            },
+            "description": "⭐️ A cross-platform CLI All-in-One assistant tool for Claude Code, Codex & Gemini CLI."
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    {
+      "platform": "github",
+      "id": "43004",
+      "username": "pbakaus",
+      "display_name": "Paul Bakaus",
+      "url": "https://github.com/pbakaus",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/43004?v=4",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": null,
+          "account_type": "user",
+          "company": null,
+          "email": null,
+          "twitter_username": null,
+          "public_repo_count": null,
+          "public_gist_count": null,
+          "is_site_admin": null,
+          "is_hireable": null,
+          "updated_at": null,
+          "archived_at": null,
+          "contribution_count": null,
+          "popular_repository": {
+            "id": "1097346685",
+            "full_name": "pbakaus/impeccable",
+            "name": "impeccable",
+            "url": "https://github.com/pbakaus/impeccable",
+            "owner": {
+              "id": "43004",
+              "username": "pbakaus",
+              "display_name": "Paul Bakaus",
+              "url": "https://github.com/pbakaus",
+              "avatar_url": "https://avatars.githubusercontent.com/u/43004?v=4",
+              "is_verified": null
+            },
+            "description": "The design vocabulary for your coding agent. Steer with polish and bolder, review with critique and audit, catch AI slop before it ships."
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    "… 23 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d42f6767893ad55996f451ad7e8",
+    "platform": "github",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 797,
+    "fetched_at": "2026-12-03T18:55:29Z",
+    "input": null,
+    "credits_remaining": 19983,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

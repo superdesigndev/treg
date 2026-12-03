@@ -1,0 +1,168 @@
+{
+  "data": [
+    {
+      "platform": "googlemaps",
+      "id": "CIHM0ogKEICAgIDCx92MtgE",
+      "url": "https://www.google.com/maps/place/data=!3m4!1e2!3m2!1sCIHM0ogKEICAgIDCx92MtgE!2e10!4m2!3m1!1s0x89c2598f7ff4aa09:0x313547e757cb8cea",
+      "type": "image",
+      "platform_type": "photo",
+      "title": null,
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2020-10-14T05:00:00Z",
+      "author": {
+        "id": null,
+        "username": null,
+        "display_name": null,
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9Q9rLgnvZg8b1IKQnJ_cIzBlIsx4HGV6bKL6dsuCC8cj6SA_KqQceULRbdwsr7JllemJgPJDATI7MBI8q7MpfskTokewk1CpQO0QZLurqxUPYmomAQoXBWkICT8gl1AB2N7Haw17Q=w203-h135-k-no",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9Q9rLgnvZg8b1IKQnJ_cIzBlIsx4HGV6bKL6dsuCC8cj6SA_KqQceULRbdwsr7JllemJgPJDATI7MBI8q7MpfskTokewk1CpQO0QZLurqxUPYmomAQoXBWkICT8gl1AB2N7Haw17Q=w1048-h699-k-no",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9Q9rLgnvZg8b1IKQnJ_cIzBlIsx4HGV6bKL6dsuCC8cj6SA_KqQceULRbdwsr7JllemJgPJDATI7MBI8q7MpfskTokewk1CpQO0QZLurqxUPYmomAQoXBWkICT8gl1AB2N7Haw17Q=w203-h135-k-no",
+          "width": 1048,
+          "height": 699,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "googlemaps": {
+          "is_by_owner": true,
+          "latitude": 40.72223300082572,
+          "longitude": -73.98742897561966,
+          "starts_at": null,
+          "ends_at": null,
+          "action_type": null,
+          "action_label": null,
+          "phone": null,
+          "coupon_code": null,
+          "offer_terms": null,
+          "place": null
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "googlemaps",
+      "id": "CIHM0ogKEICAgIDKz8nA1AE",
+      "url": "https://www.google.com/maps/place/data=!3m4!1e2!3m2!1sCIHM0ogKEICAgIDKz8nA1AE!2e10!4m2!3m1!1s0x89c2598f7ff4aa09:0x313547e757cb8cea",
+      "type": "video",
+      "platform_type": "video",
+      "title": null,
+      "text": "Katz's Delicatessen",
+      "link_url": null,
+      "language": null,
+      "published_at": "2021-05-20T18:00:00Z",
+      "author": {
+        "id": null,
+        "username": null,
+        "display_name": null,
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 27366,
+      "thumbnail_url": "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9QGwPCmiI8AH1sVxjcWKccbyfYgOQCs_JGrWB6ZrprpYAQnzDnv9mz4kUbvGQA0ijG5abv8J0tC_t2mYB7QRYfs1Dr4iK25pljAVZrJmbVJzy9OlaBYvVHCfnm8aS519uCtVrgMpA=w203-h114-k-no",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9QGwPCmiI8AH1sVxjcWKccbyfYgOQCs_JGrWB6ZrprpYAQnzDnv9mz4kUbvGQA0ijG5abv8J0tC_t2mYB7QRYfs1Dr4iK25pljAVZrJmbVJzy9OlaBYvVHCfnm8aS519uCtVrgMpA=m37",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9QGwPCmiI8AH1sVxjcWKccbyfYgOQCs_JGrWB6ZrprpYAQnzDnv9mz4kUbvGQA0ijG5abv8J0tC_t2mYB7QRYfs1Dr4iK25pljAVZrJmbVJzy9OlaBYvVHCfnm8aS519uCtVrgMpA=w1920-h1080-k-no",
+          "width": 1920,
+          "height": 1080,
+          "duration_ms": 27366,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "googlemaps": {
+          "is_by_owner": false,
+          "latitude": 40.72223300082572,
+          "longitude": -73.98742897561966,
+          "starts_at": null,
+          "ends_at": null,
+          "action_type": null,
+          "action_label": null,
+          "phone": null,
+          "coupon_code": null,
+          "offer_terms": null,
+          "place": null
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gL1K-VwoRprWW-wbaQFk6BUUO7Z30nrFuEJBBfrskFsnyxtElt4V73xT587bBP35YS2-r-Tu50YRd-6M9Yh44Ow1DO3c8xWmkkvXdUJZkNLXH8xuroz9Hsjc-wJ5TLjsLYh9kHHiw2mszvLcWFrQSlw6miv9sYJj0gb8Uv6ifCxXmV30eptRvTMiFf2x7P4H1qTQBY5w95913jO_lKICUBa_G8u9Lurt9KjxcdkeLe__EgTm1Ds7Oxj-6bzzD4-UXxjpLA1N6oxzvDglfdcUI60H-jsYT3mrxteqDeKYdgdir9edOTFIWTezKyvqtDFJmF3_ZiBrpEhqS_SOp5za2lo1fp4o0ptPP0sxjiAvvX1lh5-xSQ2GtKPID8mKmRIhPePIWYzWdpwqMA3PbT4CQaPPcXzrgWSaKNbqqa6r9OZp84saXR6azUG8WLYMYwPDpX_K6Tx0PL_ZIJgkCJ9l-HRZz6UJlQRPDwZLYFFEbDcTx0c",
+    "next_cursor_expires_at": "2026-12-04T18:55:15Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42c1307432b24d521d9d885661",
+    "platform": "googlemaps",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 521,
+    "fetched_at": "2026-12-03T18:55:15Z",
+    "input": {
+      "kind": "place",
+      "id": "ChIJCar0f49ZwokR6ozLV-dHNTE",
+      "url": "https://www.google.com/maps?cid=3545819340560108778"
+    },
+    "credits_remaining": 20003,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

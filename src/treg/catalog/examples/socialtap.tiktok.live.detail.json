@@ -1,0 +1,58 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "7710208370287987470",
+    "url": "https://www.tiktok.com/@aljazeeraenglish/live",
+    "status": "ended",
+    "title": "Al Jazeera English TikTok LIVE",
+    "text": null,
+    "category": null,
+    "host": {
+      "id": "7074562477175424046",
+      "username": "aljazeeraenglish",
+      "display_name": "Al Jazeera English",
+      "url": "https://www.tiktok.com/@aljazeeraenglish",
+      "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/f569c9cd13cf1ccee624a4ae1b0b4c4e~tplv-tiktokx-cropcenter:1080:1080.webp?dr=9640&refresh_token=d6dec86d&x-expires=1796493600&x-signature=3W205QCFOECfXCuX6JBAHr%2Flurk%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=fdd36af4&idc=useast5",
+      "is_verified": true
+    },
+    "started_at": "2026-11-20T11:10:30Z",
+    "ended_at": null,
+    "scheduled_start_at": null,
+    "thumbnail_url": "https://p16-webcast.tiktokcdn-us.com/webcast-oci-tx/7628418490097126158~tplv-obj.image",
+    "post_id": null,
+    "streams": [],
+    "metrics": {
+      "concurrent_viewer_count": null,
+      "view_count": 8753376,
+      "like_count": null
+    },
+    "platform_specific": {
+      "tiktok": {
+        "host_sec_uid": "MS4wLjABAAAAtS2tPZtfESngqzjzrwwUu0M1LUlx1MjODxCDecgBvwBcyquIg56vBb_2I0BaW574",
+        "host_follower_count": 16990815,
+        "stream_id": "3579236530440373269",
+        "is_subscriber_only": false,
+        "is_age_restricted": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d3fa0c079f6a7a76acb0153e4ad",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 289,
+    "fetched_at": "2026-12-03T18:51:50Z",
+    "input": {
+      "kind": "profile",
+      "id": "7710208370287987470",
+      "url": "https://www.tiktok.com/@aljazeeraenglish/live"
+    },
+    "credits_remaining": 20183,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,223 @@
+{
+  "data": [
+    {
+      "platform": "spotify",
+      "id": "1o9mAOmNm3wT2NdyGV1Ard",
+      "url": "https://open.spotify.com/track/1o9mAOmNm3wT2NdyGV1Ard",
+      "type": "audio",
+      "platform_type": "track",
+      "title": "Babydoll",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-08-07T00:00:00Z",
+      "author": {
+        "id": "2LkkwxA19J8C52wPQl5bG6",
+        "username": null,
+        "display_name": "Jamie Miller",
+        "url": "https://open.spotify.com/artist/2LkkwxA19J8C52wPQl5bG6",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 178822,
+      "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b273762978a11f6ddee8c55781e7",
+      "media": [
+        {
+          "type": "audio",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b273762978a11f6ddee8c55781e7",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 172002750,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "album_id": "2FRSDXehsQLDy2rYnZ9Drq",
+          "album_title": "Babydoll",
+          "album_url": "https://open.spotify.com/album/2FRSDXehsQLDy2rYnZ9Drq",
+          "album_type": null,
+          "album_track_count": null,
+          "release_date_precision": "day",
+          "disc_number": 1,
+          "track_number": 1,
+          "isrc": null,
+          "label": null,
+          "copyrights": [],
+          "credits": [],
+          "is_explicit": false,
+          "is_playable": true,
+          "playability_reason": "playable",
+          "popularity": null,
+          "languages": [],
+          "music_video_count": 1,
+          "canonical_track_id": null,
+          "added_at": "2026-11-06T05:02:41Z",
+          "added_by": null,
+          "bpm": 120.96,
+          "musical_key": "F major",
+          "camelot_key": "7B",
+          "podcast_id": null,
+          "is_paywalled": null
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": [
+        "platform_specific.spotify.copyrights",
+        "platform_specific.spotify.credits",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "spotify",
+      "id": "3h5T5JypYU7huFiVYhv1dr",
+      "url": "https://open.spotify.com/track/3h5T5JypYU7huFiVYhv1dr",
+      "type": "audio",
+      "platform_type": "track",
+      "title": "BbY WOW",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-08-07T00:00:00Z",
+      "author": {
+        "id": "790FomKkXshlbRYZFtlgla",
+        "username": null,
+        "display_name": "KAROL G",
+        "url": "https://open.spotify.com/artist/790FomKkXshlbRYZFtlgla",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [
+        {
+          "id": "1H6X7yhnXZg73f9bssaj1Q",
+          "username": null,
+          "display_name": "Judeline",
+          "url": "https://open.spotify.com/artist/1H6X7yhnXZg73f9bssaj1Q",
+          "avatar_url": null,
+          "is_verified": null
+        },
+        {
+          "id": "1XEVu7gdRFfzEFqsPrancH",
+          "username": null,
+          "display_name": "rusowsky",
+          "url": "https://open.spotify.com/artist/1XEVu7gdRFfzEFqsPrancH",
+          "avatar_url": null,
+          "is_verified": null
+        }
+      ],
+      "duration_ms": 225834,
+      "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b27321deb742375f88edfb2e7368",
+      "media": [
+        {
+          "type": "audio",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b27321deb742375f88edfb2e7368",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 560140963,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "album_id": "7a0lnWtCz0eW15WsWu3dHQ",
+          "album_title": "NO ME ARREPIENTO DE SENTIR TANTO",
+          "album_url": "https://open.spotify.com/album/7a0lnWtCz0eW15WsWu3dHQ",
+          "album_type": null,
+          "album_track_count": null,
+          "release_date_precision": "day",
+          "disc_number": 1,
+          "track_number": 11,
+          "isrc": null,
+          "label": null,
+          "copyrights": [],
+          "credits": [],
+          "is_explicit": false,
+          "is_playable": true,
+          "playability_reason": "playable",
+          "popularity": null,
+          "languages": [],
+          "music_video_count": 1,
+          "canonical_track_id": null,
+          "added_at": "2026-11-06T05:02:41Z",
+          "added_by": null,
+          "bpm": 60.02,
+          "musical_key": "B minor",
+          "camelot_key": "10A",
+          "podcast_id": null,
+          "is_paywalled": null
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": [
+        "platform_specific.spotify.copyrights",
+        "platform_specific.spotify.credits",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d4370b879459fb50346224c79af",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 640,
+    "fetched_at": "2026-12-03T18:56:00Z",
+    "input": {
+      "kind": "playlist",
+      "id": "37i9dQZF1DXcBWIGoYBM5M",
+      "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+    },
+    "credits_remaining": 19949,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

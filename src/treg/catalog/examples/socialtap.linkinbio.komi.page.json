@@ -1,0 +1,113 @@
+{
+  "data": {
+    "platform": "komi",
+    "id": "64d82830-59aa-4488-bfb0-93426971d139",
+    "username": "kimkardashian",
+    "display_name": "Kim Kardashian",
+    "url": "https://kimkardashian.komi.io",
+    "type": "unknown",
+    "bio": null,
+    "avatar_url": "https://komi-production-assets.s3-accelerate.amazonaws.com/photos/7kQgjx0gCo1FN1mJT3Kel.jpg?tr=w-1028%2Ch-1028%2Ccm-extract%2Cx-0%2Cy-0&crp=%7B%22width%22%3A1028%2C%22height%22%3A1028%2C%22x%22%3A0%2C%22y%22%3A0%7D",
+    "banner_url": null,
+    "is_verified": null,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://www.instagram.com/kimkardashian/",
+        "title": null
+      },
+      {
+        "url": "https://www.tiktok.com/@kimkardashian",
+        "title": null
+      },
+      "… 19 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": null,
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "komi": {
+        "first_name": "Kim",
+        "last_name": "Kardashian",
+        "display_name_image_url": null,
+        "social_links": [
+          {
+            "type": "instagram",
+            "url": "https://www.instagram.com/kimkardashian/"
+          },
+          {
+            "type": "tiktok",
+            "url": "https://www.tiktok.com/@kimkardashian"
+          },
+          "… 4 more item(s) truncated"
+        ],
+        "items": [
+          {
+            "id": "6d7086df-ede4-4f8a-85e5-0fa410e60bc2",
+            "type": "link",
+            "group": "SKIMS",
+            "section": null,
+            "title": "Visit SKIMS",
+            "url": "https://skims.social/shop-skims",
+            "thumbnail_url": "https://komi-production-assets.s3-accelerate.amazonaws.com/photos/x_LQCBYzoWiel0-yrAnrF.jpg",
+            "description": null,
+            "price": null,
+            "currency": null,
+            "coupon_code": null,
+            "links": [],
+            "starts_at": null,
+            "venue": null,
+            "location": null,
+            "is_sold_out": null
+          },
+          {
+            "id": "4cb6a1c6-3486-4655-abf0-9ade378d8cef",
+            "type": "link",
+            "group": null,
+            "section": "UPDATE",
+            "title": "UPDATE ENERGY DRINK",
+            "url": "https://drinkupdate.com/?srsltid=AfmBOooIad8vPZueD_CvcKcyVCG1KbYiz1fU-or88He0HmecDhK35kKL",
+            "thumbnail_url": "https://komi-production-assets.s3-accelerate.amazonaws.com/photos/P9U67dVgGygBfMw6UyphZ.jpeg",
+            "description": null,
+            "price": null,
+            "currency": null,
+            "coupon_code": null,
+            "links": [],
+            "starts_at": null,
+            "venue": null,
+            "location": null,
+            "is_sold_out": null
+          },
+          "… 16 more item(s) truncated"
+        ]
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4422b878cd88ebd07d7a5179ca",
+    "platform": "komi",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3610,
+    "fetched_at": "2026-12-03T18:56:48Z",
+    "input": {
+      "kind": "profile",
+      "id": "64d82830-59aa-4488-bfb0-93426971d139",
+      "url": "https://kimkardashian.komi.io"
+    },
+    "credits_remaining": 19887,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

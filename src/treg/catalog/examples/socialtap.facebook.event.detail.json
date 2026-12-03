@@ -1,0 +1,87 @@
+{
+  "data": {
+    "platform": "facebook",
+    "id": "2513378022457980",
+    "url": "https://www.facebook.com/events/2513378022457980/",
+    "name": "Arch Enemy & The Black Dahlia Murder: Wrath Across North America 2026",
+    "description": "Arch Enemy & The Black Dahlia Murder will be performing at Jannus Live on Sunday, October 18th. This event is All Ages. Doors open at 5:00 PM, Show starts at 6:00 PM. All support acts are subject to change without notice. This event is rain or shine.\n\nSale Dates and Times:\n\nPublic Onsale : Fri, 22 May 2026 at 10:00 AM\n\nArtist Presale : Wed, 20 May 2026 at 10:00 AM\n\nDaddy Kool Records Presale : Thu, 21 May 2026 at 10:00 AM\n\nLIVE NATION PRESALE : Thu, 21 May 2026 at 10:00 AM\n\nKnotfest Presale : Th… [526 chars total]",
+    "status": "ended",
+    "start_at": "2026-10-18T21:00:00Z",
+    "end_at": null,
+    "time_zone": null,
+    "utc_offset_minutes": -240,
+    "is_online": false,
+    "place": {
+      "id": null,
+      "name": "Jannus Live",
+      "url": null,
+      "address": "201 Central Ave, St Petersburg, FL 33701-3325, United States",
+      "city": "Saint Petersburg, Florida",
+      "country_code": null,
+      "latitude": 27.771757351792,
+      "longitude": -82.636019393897
+    },
+    "hosts": [
+      {
+        "id": "100044552494354",
+        "username": "ThrownIntoExile",
+        "display_name": "Thrown Into Exile",
+        "url": "https://www.facebook.com/ThrownIntoExile",
+        "avatar_url": "https://scontent-iad3-1.xx.fbcdn.net/v/t39.30808-1/703461784_1493244248837311_492679311377568321_n.jpg?stp=cp0_dst-jpg_tt6&cstp=mx1080x1080&ctp=s74x74&_nc_cat=104&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=0DLpfKJQU_YQ7kNvwH_6vHg&_nc_oc=AdrVYgf6QTNaPSfcFHD3TfklNhF0vZqu1E_LcWkVZWQtjgeihxSkXB0h5xo50qhdBJA&_nc_zt=24&_nc_ht=scontent-iad3-1.xx&_nc_gid=4ZoOtVazAl4bRCRfyapJ8A&_nc_ss=7b389&oh=00_AQXOKzzzAscKVMVkzVfHg6_upM6hkGMzkbxqdI2SHoTGkw&oe=6B177813",
+        "is_verified": true
+      },
+      {
+        "id": "100064728099080",
+        "username": "Noclubsproductions",
+        "display_name": "No Clubs",
+        "url": "https://www.facebook.com/Noclubsproductions",
+        "avatar_url": "https://scontent-iad3-1.xx.fbcdn.net/v/t39.30808-1/481358765_1074963661337894_2872436054536647170_n.jpg?stp=cp0_dst-jpg_tt6&cstp=mx1024x1024&ctp=s74x74&_nc_cat=103&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=-h0uKnmBiHkQ7kNvwGizl7R&_nc_oc=AdrdUw1arDXPqVP4D71tUWTJfhxLsX9VG6URNfuCrD2dUjGqS4r4jDYvrE5W_-zt3To&_nc_zt=24&_nc_ht=scontent-iad3-1.xx&_nc_gid=4ZoOtVazAl4bRCRfyapJ8A&_nc_ss=7b389&oh=00_AQWLH9zLLIVWTcMVVUiabRJ2vX34OKL7ntzDGhJQiGQA5g&oe=6B1788A0",
+        "is_verified": false
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "cover_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-6/701643646_1454949970006889_5222368129042891587_n.avif?stp=dst-jpg_tt6&cstp=mx2048x1152&ctp=s2048x1152&_nc_cat=105&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=75d36f&_nc_ohc=Sq6R4CIvcc0Q7kNvwHoTSsi&_nc_oc=AdpZgNP-zLDl1K5so9vvnbnhGDzSfX3_YNo1NSjGDY0jvUFn7jNG6hV_0WWgM134YO4&_nc_zt=23&_nc_ht=scontent-iad6-1.xx&_nc_gid=7gMaqn4bKqC1Pl1QC8NqSw&_nc_ss=7b389&oh=00_AQUwL7a8FYBv1gF2q2WencdU9tBf1cyTQ8zJNrfERwhCyA&oe=6B1796D5",
+    "categories": [
+      "Music & audio"
+    ],
+    "ticket_url": null,
+    "parent_id": null,
+    "community_id": null,
+    "metrics": {
+      "attendee_count": 52
+    },
+    "platform_specific": {
+      "facebook": {
+        "ticket_provider": null,
+        "price_text": null,
+        "date_text": "Sunday, October 18, 2026 at 5:00 PM EDT",
+        "frequency": "single",
+        "occurrence_count": 0,
+        "city_id": "111326725552547",
+        "metrics": {
+          "interested_count": 355,
+          "response_count": 407
+        }
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d422c31793096f67b9ed9e5ba48",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 460,
+    "fetched_at": "2026-12-03T18:54:36Z",
+    "input": {
+      "kind": "event",
+      "id": "2513378022457980",
+      "url": "https://www.facebook.com/events/2513378022457980/"
+    },
+    "credits_remaining": 20037,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

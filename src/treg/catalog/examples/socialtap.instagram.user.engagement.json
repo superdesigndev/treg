@@ -1,0 +1,259 @@
+{
+  "data": {
+    "platform": "instagram",
+    "id": "528817151",
+    "url": "https://www.instagram.com/nasa/",
+    "profile": {
+      "platform": "instagram",
+      "id": "528817151",
+      "username": "nasa",
+      "display_name": "NASA",
+      "url": "https://www.instagram.com/nasa/",
+      "type": "unknown",
+      "bio": "Making the seemingly impossible, possible. ✨",
+      "avatar_url": "https://scontent-mia3-2.cdninstagram.com/v/t51.2885-19/29090066_159271188110124_1152068159029641216_n.jpg?_nc_cat=1&ig_cache_…",
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": false,
+      "category": null,
+      "external_links": [
+        {
+          "url": "https://www.nasa.gov",
+          "title": "NASA.gov Homepage"
+        },
+        {
+          "url": "https://science.nasa.gov/feature/artemis-ii-preliminary-lunar-science-report/",
+          "title": "Artemis II Preliminary Lunar Science Report"
+        },
+        "… 3 more item(s) truncated"
+      ],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": 104243603,
+        "following_count": 91,
+        "post_count": 5037,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "instagram": {
+          "fbid": "17841401474538262",
+          "is_memorialized": false,
+          "is_story_live": true,
+          "is_highlights_shown": true,
+          "account_type": "business",
+          "pronouns": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "posts": [
+      {
+        "post": {
+          "platform": "instagram",
+          "id": "Df-NlR0PjmN",
+          "url": "https://www.instagram.com/p/Df-NlR0PjmN/",
+          "type": "image",
+          "platform_type": "post",
+          "title": null,
+          "text": "No such thing as “too much glitter” ✨\n \nThis roughly spherical collection of stars is a globular cluster: A grouping that can…",
+          "link_url": null,
+          "language": null,
+          "published_at": "2026-11-20T18:11:14Z",
+          "author": {
+            "id": "528817151",
+            "username": "nasa",
+            "display_name": "NASA",
+            "url": "https://www.instagram.com/nasa/",
+            "avatar_url": "https://scontent-mia3-2.cdninstagram.com/v/t51.2885-19/29090066_159271188110124_1152068159029641216_n.jpg?stp=dst-jpg_s150x15…",
+            "is_verified": true
+          },
+          "coauthors": [],
+          "duration_ms": null,
+          "thumbnail_url": "https://scontent-mia5-1.cdninstagram.com/v/t51.82787-15/919504392_18671372359049152_5036258517943566093_n.jpg?stp=dst-jpg_e35…",
+          "media": [
+            {
+              "type": "image",
+              "url": "https://scontent-mia5-1.cdninstagram.com/v/t51.82787-15/919504392_18671372359049152_5036258517943566093_n.jpg?stp=dst-jpg_e35…",
+              "expires_at": "2026-12-08T04:07:12Z",
+              "thumbnail_url": "https://scontent-mia5-1.cdninstagram.com/v/t51.82787-15/919504392_18671372359049152_5036258517943566093_n.jpg?stp=dst-jpg_e35…",
+              "width": 1808,
+              "height": 1808,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ],
+          "hashtags": [
+            "NASA",
+            "Stars",
+            "… 1 more item(s) truncated"
+          ],
+          "mentions": [],
+          "sound": null,
+          "is_pinned": true,
+          "is_sponsored": false,
+          "is_nsfw": null,
+          "rank": null,
+          "metrics": {
+            "view_count": null,
+            "like_count": 802189,
+            "comment_count": 2669,
+            "share_count": null,
+            "repost_count": null,
+            "quote_count": null,
+            "save_count": null
+          },
+          "platform_specific": {
+            "instagram": {
+              "is_ai_generated": false,
+              "location": null,
+              "link": null
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": []
+        },
+        "is_counted": false,
+        "engagement_rate": 0.007721,
+        "view_engagement_rate": null,
+        "engagement_vs_median": 3.54,
+        "views_vs_median": null
+      },
+      {
+        "post": {
+          "platform": "instagram",
+          "id": "Dfc1mYxFevS",
+          "url": "https://www.instagram.com/reel/Dfc1mYxFevS/",
+          "type": "video",
+          "platform_type": "reel",
+          "title": null,
+          "text": "Apply to become an astronaut!\n\nWe've opened applications to join NASA's astronaut corps, who will expand the frontiers of dis…",
+          "link_url": null,
+          "language": null,
+          "published_at": "2026-11-07T18:35:41Z",
+          "author": {
+            "id": "528817151",
+            "username": "nasa",
+            "display_name": "NASA",
+            "url": "https://www.instagram.com/nasa/",
+            "avatar_url": "https://scontent-mia3-2.cdninstagram.com/v/t51.2885-19/29090066_159271188110124_1152068159029641216_n.jpg?stp=dst-jpg_s150x15…",
+            "is_verified": true
+          },
+          "coauthors": [],
+          "duration_ms": 63467,
+          "thumbnail_url": "https://scontent-mia3-2.cdninstagram.com/v/t51.82787-15/892262107_18667067911049152_7232282950866099313_n.jpg?stp=c0.420.1080…",
+          "media": [
+            {
+              "type": "video",
+              "url": "https://scontent-mia5-1.cdninstagram.com/o1/v/t2/f2/m86/AQOaFZSzCK2cDiH6dXb9aPPuVfhKmFlDpvjqR_xWLa4dUfLChqiDZzaKpehvtFAiPlqNc…",
+              "expires_at": "2026-12-05T04:08:50Z",
+              "thumbnail_url": "https://scontent-mia3-2.cdninstagram.com/v/t51.82787-15/892262107_18667067911049152_7232282950866099313_n.jpg?stp=dst-jpg_e15…",
+              "width": 1080,
+              "height": 1920,
+              "duration_ms": 63467,
+              "alt_text": null
+            }
+          ],
+          "hashtags": [
+            "NASA",
+            "Astronaut",
+            "… 1 more item(s) truncated"
+          ],
+          "mentions": [],
+          "sound": null,
+          "is_pinned": true,
+          "is_sponsored": false,
+          "is_nsfw": null,
+          "rank": null,
+          "metrics": {
+            "view_count": 4654580,
+            "like_count": 116664,
+            "comment_count": 1797,
+            "share_count": null,
+            "repost_count": null,
+            "quote_count": null,
+            "save_count": null
+          },
+          "platform_specific": {
+            "instagram": {
+              "is_ai_generated": false,
+              "location": null,
+              "link": null
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": []
+        },
+        "is_counted": false,
+        "engagement_rate": 0.001136,
+        "view_engagement_rate": 0.02545,
+        "engagement_vs_median": 0.52,
+        "views_vs_median": null
+      },
+      "… 10 more item(s) truncated"
+    ],
+    "metrics": {
+      "sampled_post_count": 12,
+      "counted_post_count": 7,
+      "rated_post_count": 7,
+      "views_per_post": null,
+      "median_views_per_post": null,
+      "likes_per_post": 332417.71,
+      "comments_per_post": 1393.43,
+      "shares_per_post": null,
+      "reposts_per_post": null,
+      "quotes_per_post": null,
+      "saves_per_post": null,
+      "interactions_per_post": 333811.14,
+      "engagement_rate": 0.003202,
+      "median_engagement_rate": 0.002182,
+      "engagement_rate_stddev": 0.002622,
+      "view_engagement_rate": null,
+      "comment_to_like_ratio": 0.004192,
+      "posts_per_week": 5.1,
+      "formats": [
+        {
+          "type": "image",
+          "counted_post_count": 6,
+          "views_per_post": null,
+          "interactions_per_post": 343866.83,
+          "engagement_rate": 0.003299
+        },
+        {
+          "type": "carousel",
+          "counted_post_count": 1,
+          "views_per_post": null,
+          "interactions_per_post": 273477,
+          "engagement_rate": 0.002623
+        }
+      ]
+    },
+    "oldest_post_at": "2026-11-24T15:10:49Z",
+    "newest_post_at": "2026-12-02T20:56:24Z",
+    "top_post_id": "DgP9UbRjX6Z",
+    "bottom_post_id": "Dgdbk-uPdsS",
+    "platform_specific": {},
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4047ab77e8a10d6e9dfea7c825",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2038,
+    "fetched_at": "2026-12-03T18:52:34Z",
+    "input": {
+      "kind": "profile",
+      "id": "528817151",
+      "url": "https://www.instagram.com/nasa/"
+    },
+    "credits_remaining": 20141,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

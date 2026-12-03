@@ -1,0 +1,80 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "type": "hashtag",
+      "position": 0,
+      "url": "https://x.com/hashtag/fitness",
+      "matched_url": "https://x.com/hashtag/fitness",
+      "title": "#fitness - Search / X",
+      "snippet": "JavaScript is not available · We’ve detected that JavaScript is disabled in this browser. Please enable JavaScript or switch to a supported browser to continue using x.com.",
+      "profile": null,
+      "post": null,
+      "hashtag": {
+        "id": null,
+        "name": "fitness",
+        "url": "https://x.com/hashtag/fitness",
+        "description": null,
+        "thumbnail_url": null,
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "type": "hashtag",
+      "position": 1,
+      "url": "https://x.com/hashtag/marvelfitness",
+      "matched_url": "https://x.com/hashtag/MARVELFITNESS",
+      "title": "\"#MARVELFITNESS\" - Results on X | Live Posts & Updates",
+      "snippet": "From breaking news and entertainment to sports and politics, get the full story with all the live commentary.",
+      "profile": null,
+      "post": null,
+      "hashtag": {
+        "id": null,
+        "name": "MARVELFITNESS",
+        "url": "https://x.com/hashtag/marvelfitness",
+        "description": null,
+        "thumbnail_url": null,
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 13 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gPd0o05WxaRDhyaiXraQLnl_qmbrp0xO1DQDSHZ3dKlxw4qFfD8YpaiZBVKxLsBUB1xpbBWyTzPKTwCwmcfhD3YpgS2ENl5109al4xaO-1FIHEUCqHkZWVLbL1PN26EHO_lb8iz9spCcrZxyFUpjJu8L2iyINbuJKUplZzkCBUigMwqe9iyhktkkGhXIlKdcDyQ4C4hl__ec5pfttRUiB4S8jYF9iIXqzPAnsgbadF5D0AlRXhLCVvajT3l3vrfhI9I8ZZnwSds",
+    "next_cursor_expires_at": "2026-12-04T18:53:13Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40e361700ab36ba04aade8f39a",
+    "platform": "x",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 984,
+    "fetched_at": "2026-12-03T18:53:13Z",
+    "input": null,
+    "credits_remaining": 20095,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

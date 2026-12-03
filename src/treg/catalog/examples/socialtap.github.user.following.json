@@ -1,0 +1,120 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "1",
+      "username": "mojombo",
+      "display_name": null,
+      "url": "https://github.com/mojombo",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/1?v=4",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "MDQ6VXNlcjE=",
+          "account_type": "user",
+          "company": null,
+          "email": null,
+          "twitter_username": null,
+          "public_repo_count": null,
+          "public_gist_count": null,
+          "is_site_admin": false,
+          "is_hireable": null,
+          "updated_at": null,
+          "archived_at": null,
+          "contribution_count": null,
+          "popular_repository": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    {
+      "platform": "github",
+      "id": "3",
+      "username": "pjhyett",
+      "display_name": null,
+      "url": "https://github.com/pjhyett",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/3?v=4",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "MDQ6VXNlcjM=",
+          "account_type": "user",
+          "company": null,
+          "email": null,
+          "twitter_username": null,
+          "public_repo_count": null,
+          "public_gist_count": null,
+          "is_site_admin": false,
+          "is_hireable": null,
+          "updated_at": null,
+          "archived_at": null,
+          "contribution_count": null,
+          "popular_repository": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gOPNAIcoDAr_GkZ79ZeVr66J90XNgR2AwS5hQfQIKaAuKTZRGgL8OAe02_-R17Py_6EVqmT2Fd7I2_-RhTO8vCpsy8YbHjkLq3yC1jV0ZwWUXQuyR1_Rw11AmOuYEIWnwc0pRPjC7jeVNjBX5hVbbDjZjfNhAzWqO0leuBSGJlNGnc7Zi37EoTdMVtTsE9se_aWSss2y9mLGC8xv1wemLwJudvNRlqe6Ia2ZEO4tQBR6nc3wCFPWf9zwUL_OLbUOlKqQKxe52BkVc5kI87bq2K9fqNlNj7pm3_NF2oeKRZTNUFTtDARbIiJoZ_RNQ-uUyFfQgiSoofglwd7X9J-esU1p53cZigEmj7p6NPaUZGpeyqiYbv3F3zw_ZNV4WNk0Eg9rtvLbbcMUc4zkUZaGIEjUAA-RgINduH5ecOjVEyyNxBw0IDnznFwOeeX_zAhem3DztfJyky52kIcxUSbkhPNZj80p-4Uo_0Q-5m3nJPY3kPOh4… [877 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:24Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42e6d978b28e98151ef7be58e3",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 376,
+    "fetched_at": "2026-12-03T18:55:24Z",
+    "input": {
+      "kind": "profile",
+      "id": "2",
+      "url": "https://github.com/defunkt"
+    },
+    "credits_remaining": 19987,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "data": [
+    {
+      "platform": "tiktokshop",
+      "id": "7643069466080282382",
+      "product_id": "1729477768109462617",
+      "place": null,
+      "url": null,
+      "rating": 1,
+      "title": null,
+      "text": "Terrible experience cuz the nerve 2 charge my card and never deLiver package IS not OK❗️I will never order from these ppl and trynna get replacement,return and/or refund has been denied-6x🤬‼️🧐🧐Im sick & tired of sellers like this one & am obviously a very dissatisfied customer🛑Affirm🙏🏽refund😠",
+      "language": null,
+      "author": {
+        "id": null,
+        "username": null,
+        "display_name": "🌈**😂",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "variant_id": "1732274509536399449",
+      "variant_title": "60s x 4",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/fec693639a5e4f23b2a073abe6aaafcd~tplv-fhlh96nyum-crop-webp:300:300.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=607f11de&idc=useast5&from=2378011839",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        {
+          "type": "image",
+          "url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/caac5b714ac94c09b42b4447d29af5ad~tplv-fhlh96nyum-crop-webp:300:300.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=607f11de&idc=useast5&from=2378011839",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "country_code": "US",
+      "is_verified_purchase": true,
+      "is_incentivized": false,
+      "published_at": "2026-05-23T12:53:11Z",
+      "replies": [],
+      "metrics": {
+        "helpful_count": null
+      },
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": [
+        "replies"
+      ]
+    },
+    {
+      "platform": "tiktokshop",
+      "id": "7711938663881983757",
+      "product_id": "1729477768109462617",
+      "place": null,
+      "url": null,
+      "rating": 5,
+      "title": null,
+      "text": "I've been taking these Root Labs Magnesium + Ashwagandha gummies, and so far I'm really enjoying them! They have a delicious dragon fruit flavor, which makes them easy and enjoyable to take every day. I love that I can get my magnesium and ashwagandha in a tasty gummy instead of having to swallow pills. Definitely a convenient addition to my daily wellness routine!",
+      "language": null,
+      "author": {
+        "id": null,
+        "username": null,
+        "display_name": "**",
+        "url": null,
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-maliva-avt-0068/7330501604845469701~tplv-tiktokx-cropcenter:100:100.jpg?dr=9640&refresh_token=bf10d6b5&x-expires=1796493600&x-signature=CuYEQcSXDbu0cvzr86scoFd20AM%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=5f8d3399&idc=useast5",
+        "is_verified": null
+      },
+      "variant_id": "1732274543402061913",
+      "variant_title": "60s x 1",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/6850f751850b4e6297fd3b2429823859~tplv-fhlh96nyum-crop-webp:300:300.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=607f11de&idc=useast5&from=2378011839",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        {
+          "type": "image",
+          "url": "https://p19-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/c68db4abb30d4fc2b294562e46824d15~tplv-fhlh96nyum-crop-webp:300:300.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=607f11de&idc=useast5&from=2378011839",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "country_code": "US",
+      "is_verified_purchase": true,
+      "is_incentivized": false,
+      "published_at": "2026-11-25T03:01:24Z",
+      "replies": [],
+      "metrics": {
+        "helpful_count": null
+      },
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": [
+        "replies"
+      ]
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d41fcad7313817368ac1d084a93",
+    "platform": "tiktokshop",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 791,
+    "fetched_at": "2026-12-03T18:54:25Z",
+    "input": {
+      "kind": "product",
+      "id": "1729477768109462617",
+      "url": "https://shop.tiktok.com/us/pdp/1729477768109462617"
+    },
+    "credits_remaining": 20045,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

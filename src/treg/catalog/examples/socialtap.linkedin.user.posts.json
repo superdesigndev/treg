@@ -1,0 +1,170 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "id": "7534299339939074048",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7534299339939074048",
+      "type": "link",
+      "platform_type": "reshare",
+      "title": "AI Is in the Classroom. Privacy Rules Should Be Too",
+      "text": "When we listen to parents and teachers about AI in schools, one concern stands out. We need to protect our kids. That means giving schools control over AI tools, providing parents with transparency, and ensuring decisions about students are never made by algorithms alone.\n\nRandi Weingarten and I share in TIME how we can make these protections a reality. https://lnkd.in/e9AQ4gzy",
+      "link_url": "https://time.com/article/2026/12/03/ai-is-in-the-classroom/",
+      "language": null,
+      "published_at": "2026-12-03T16:55:43Z",
+      "author": {
+        "id": null,
+        "username": "bradsmi",
+        "display_name": "Brad Smith",
+        "url": "https://www.linkedin.com/in/bradsmi",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/C5603AQGnYfaUI8S0zQ/profile-displayphoto-shrink_400_400/profile-displayphoto-shrink_400_400/0/1516342848914?e=2147483647&v=beta&t=DxjyeHtTGI0kYUGuFk6NQZ_rZcz6OSwLhr-g9AmpOcg",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://media.licdn.com/dms/image/sync/v2/D4D27AQHpjFUP_ULO0Q/articleshare-shrink_800/B4DaI7kVAxJYAY-/0/1796295709304?e=2147483647&v=beta&t=VB15R_8d6iw_vNSKtYiT-JpM_ZtN_mOH5m4rZwnivGw",
+      "media": [],
+      "hashtags": [],
+      "mentions": [
+        "time"
+      ],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 65,
+        "comment_count": 7,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "content_urn": "urn:li:share:7534299339331141632",
+          "author_headline": "Vice Chair and President at Microsoft Corporation",
+          "author_follower_count": null,
+          "is_author_influencer": true,
+          "is_edited": false,
+          "repost_activity_id": "7534306419412750336",
+          "link": {
+            "url": "https://time.com/article/2026/12/03/ai-is-in-the-classroom/",
+            "title": "AI Is in the Classroom. Privacy Rules Should Be Too",
+            "source": "time.com",
+            "image_url": "https://media.licdn.com/dms/image/sync/v2/D4D27AQHpjFUP_ULO0Q/articleshare-shrink_800/B4DaI7kVAxJYAY-/0/1796295709304?e=2147483647&v=beta&t=VB15R_8d6iw_vNSKtYiT-JpM_ZtN_mOH5m4rZwnivGw"
+          },
+          "document": null,
+          "hidden_image_count": null,
+          "reshared_post": null,
+          "top_comments": [],
+          "modified_at": null,
+          "more_articles": [],
+          "reaction": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.linkedin.top_comments"
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "id": "7533985695661666304",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7533985695661666304",
+      "type": "image",
+      "platform_type": "reshare",
+      "title": null,
+      "text": "Pack your laptop. \n\nWe’ll see you at Microsoft Build in San Francisco.\n\nhttps://lnkd.in/gPN_mw2",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-02T20:09:24Z",
+      "author": {
+        "id": null,
+        "username": "microsoft-developers",
+        "display_name": "Microsoft Developer",
+        "url": "https://www.linkedin.com/showcase/microsoft-developers",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQGjtRmVlviiyg/company-logo_100_100/B4EZcw9ZlBHcAU-/0/1748873091808/microsoft_developers_logo?e=2147483647&v=beta&t=XwdMv5ZJtEeT-j75VDOXTuCJzMZLWm3uJo9KohYqBQY",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://media.licdn.com/dms/image/v2/D5622AQEBeYgxUIesBA/feedshare-shrink_1280/B56aI4YC69G4AI-/0/1796242163286?e=2147483647&v=beta&t=_xixPfoY0fgTcv4mu-8hl4G6T6hOhKJoLkeFVD7-oq8",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://media.licdn.com/dms/image/v2/D5622AQEBeYgxUIesBA/feedshare-shrink_1280/B56aI4YC69G4AI-/0/1796242163286?e=2147483647&v=beta&t=_xixPfoY0fgTcv4mu-8hl4G6T6hOhKJoLkeFVD7-oq8",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 705,
+        "comment_count": 10,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "content_urn": "urn:li:share:7533985694873047040",
+          "author_headline": null,
+          "author_follower_count": 864493,
+          "is_author_influencer": false,
+          "is_edited": false,
+          "repost_activity_id": "7534287258699448322",
+          "link": null,
+          "document": null,
+          "hidden_image_count": null,
+          "reshared_post": null,
+          "top_comments": [],
+          "modified_at": null,
+          "more_articles": [],
+          "reaction": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.linkedin.top_comments"
+      ]
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gA8dx_4GVvR9bykXYjJYdADqmN0nzCxTS_QEZhRbd4ZzXR4tBxRbmwC4o74OTTsv4HjLap1mDTSxT0lyP8tdnBOieBb78rsWWzuGWDfy9l_o-anDpBGIZakl4oaT3aSUdZNMylUxaf4Vj0iE7vNom4I6jw6MxWk_Yuw3ubbrszaaMlrNntEpdpsw-maFwfoXxKBCYNRX1c3P1x3S88d2n8V1Mo-14bFk6DY4Yeh06jjv6mlwfLjX6SZMyH2bNXDmSjApC2gFGOrxSA06EiqdjMZ1C9v_Jw",
+    "next_cursor_expires_at": "2026-12-04T18:54:01Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d419f237846b279b5d2a0de6d30",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1433,
+    "fetched_at": "2026-12-03T18:54:01Z",
+    "input": {
+      "kind": "profile",
+      "id": "1035",
+      "url": "https://www.linkedin.com/company/microsoft"
+    },
+    "credits_remaining": 20055,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

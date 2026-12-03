@@ -1,0 +1,100 @@
+{
+  "data": [
+    {
+      "platform": "instagram",
+      "type": "profile",
+      "position": 0,
+      "url": "https://www.instagram.com/indyyogastudio/",
+      "matched_url": "https://www.instagram.com/indyyogastudio",
+      "title": "The Yoga Studio (@indyyogastudio) • Instagram photos and videos",
+      "snippet": "3,821 followers, 300 following, 826 posts – The Yoga Studio (@indyyogastudio) on Instagram: \"HOT & DYNAMIC style of Yoga & Mat Pilates 📍Broad Ripple 📍Carmel @ 270 Merchants Square Dr 🩵 *Reformer Pilates coming soon!\"",
+      "profile": {
+        "id": null,
+        "username": "indyyogastudio",
+        "display_name": "The Yoga Studio",
+        "url": "https://www.instagram.com/indyyogastudio/",
+        "bio": "HOT & DYNAMIC style of Yoga & Mat Pilates 📍Broad Ripple 📍Carmel @ 270 Merchants Square Dr 🩵 *Reformer Pilates coming soon!",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": 3821,
+          "following_count": 300,
+          "post_count": 826,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "profile.metrics.follower_count",
+        "profile.metrics.following_count",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "instagram",
+      "type": "profile",
+      "position": 1,
+      "url": "https://www.instagram.com/theyogacostudio/",
+      "matched_url": "https://www.instagram.com/theyogacostudio",
+      "title": "The Yoga Co. Studio • Yoga & Fitness Studio (@theyogacostudio) ...",
+      "snippet": "1,818 followers, 763 following, 199 posts – The Yoga Co. Studio • Yoga & Fitness Studio (@theyogacostudio) on Instagram: \"Boutique Studio Infrared Hot Yoga | Hot Sculpt | Hot Pilates Detox + Restore | Sound Healing | Reiki Move. Sweat. Heal. 📍Hollister, CA ⬇️ Book a class\"",
+      "profile": {
+        "id": null,
+        "username": "theyogacostudio",
+        "display_name": "The Yoga Co. Studio • Yoga & Fitness Studio",
+        "url": "https://www.instagram.com/theyogacostudio/",
+        "bio": "Boutique Studio Infrared Hot Yoga | Hot Sculpt | Hot Pilates Detox + Restore | Sound Healing | Reiki Move. Sweat. Heal. 📍Hollister, CA ⬇️ Book a class",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": 1818,
+          "following_count": 763,
+          "post_count": 199,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "profile.metrics.follower_count",
+        "profile.metrics.following_count",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNprGzwPePOJfC3mGO0Oqla5L7eY1hhhaqBuKlCJK3h_4Ye2jpkSiZI8f5N4e1rhUYKB_dkNNw1cxvX2czi0OjBR3_pt0_qhYax2-Rdd7KOt-Hi05mskoPnLipIzmghufceVEOOREd7VVvgd43zsdpws3XX7AQxXyxL-v5oAZU8STrNGmnr1c6LeJtV6hY6k4mPmwz1NC0GDwWqry0oxXBeNMLg0kw8f13KhrbirO_We35B7uMhavvMNB6PnMsA6ZbWdDauk3pvttUn15W-IFkXHbddo0pdo9uEFDy4YEwbPRkE8",
+    "next_cursor_expires_at": "2026-12-04T18:52:22Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40182178f0847357bdd59414dc",
+    "platform": "instagram",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1800,
+    "fetched_at": "2026-12-03T18:52:22Z",
+    "input": null,
+    "credits_remaining": 20149,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

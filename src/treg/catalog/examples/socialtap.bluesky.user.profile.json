@@ -1,0 +1,60 @@
+{
+  "data": {
+    "platform": "bluesky",
+    "id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+    "username": "bsky.app",
+    "display_name": "Bluesky",
+    "url": "https://bsky.app/profile/bsky.app",
+    "type": "unknown",
+    "bio": "official Bluesky account (check username👆)\n\nBugs, feature requests, feedback: support@bsky.app",
+    "avatar_url": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+    "banner_url": "https://cdn.bsky.app/img/banner/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreichzyovokfzmymz36p5jibbjrhsur6n7hjnzxrpbt5jaydp2szvna",
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [],
+    "location": null,
+    "country_code": null,
+    "created_at": "2023-04-12T04:53:57Z",
+    "metrics": {
+      "follower_count": 35991492,
+      "following_count": 46,
+      "post_count": 929,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "bluesky": {
+        "indexed_at": "2026-11-04T15:41:10Z",
+        "pronouns": null,
+        "is_trusted_verifier": true,
+        "verified_by": [],
+        "pinned_post_id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+        "labels": [],
+        "list_count": 26,
+        "feed_count": 7,
+        "starter_pack_count": 23,
+        "is_labeler": false
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42d6a771c289fc7044d1d44555",
+    "platform": "bluesky",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 52,
+    "fetched_at": "2026-12-03T18:55:20Z",
+    "input": {
+      "kind": "profile",
+      "id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+      "url": "https://bsky.app/profile/bsky.app"
+    },
+    "credits_remaining": 19996,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

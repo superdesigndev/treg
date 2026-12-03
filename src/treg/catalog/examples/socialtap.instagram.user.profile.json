@@ -1,0 +1,65 @@
+{
+  "data": {
+    "platform": "instagram",
+    "id": "787132",
+    "username": "natgeo",
+    "display_name": "National Geographic",
+    "url": "https://www.instagram.com/natgeo/",
+    "type": "unknown",
+    "bio": "Step into wonder and find your inner explorer with National Geographic 🌎",
+    "avatar_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.82787-19/683576066_18653628823019133_9051036240972105113_n.jpg?_nc_cat=1&ig_cache_key=GAKLvih9nsRnYEVCAJlFVLiBvZt9bmNDAQAB0j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy40MDAuQzMifQ%3D%3D&_nc_ohc=E4NBKuux6XoQ7kNvwEfeYAD&_nc_oc=AdpGhFW1FJ_IOPz_1d9QxzA43y-CabcKU3JVejgc8WopIujUvpzLqsxlp4hN4HW-978&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=7mGh-mawuYNwS6-SFNwlUw&_nc_ss=7b789&_nc_ct=RQosPBUCFQIAAAA&oh=00_AQW… [555 chars total]",
+    "banner_url": null,
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "http://visitstore.bio/natgeo",
+        "title": null
+      },
+      {
+        "url": "https://ngmdomsubs.nationalgeographic.com/servlet/OrdersGateway?cds_mag_code=NGM&cds_page_id=287863&cds_response_key=I6KX10000&cmpid=org%3Dngp%3A%3Amc%3Dsocial%3A%3Asrc%3Dinstagram%3A%3Acmp%3Deditorial%3A%3Aadd%3Dig_brand_LIB",
+        "title": "Subscribe Here!"
+      }
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": null,
+    "metrics": {
+      "follower_count": 267141040,
+      "following_count": 196,
+      "post_count": 32234,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "instagram": {
+        "fbid": "17841400573960012",
+        "is_memorialized": false,
+        "is_story_live": true,
+        "is_highlights_shown": true,
+        "account_type": "business",
+        "pronouns": []
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d3fe8167f21a89e6a46efa5e175",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 992,
+    "fetched_at": "2026-12-03T18:52:09Z",
+    "input": {
+      "kind": "profile",
+      "id": "787132",
+      "url": "https://www.instagram.com/natgeo/"
+    },
+    "credits_remaining": 20160,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

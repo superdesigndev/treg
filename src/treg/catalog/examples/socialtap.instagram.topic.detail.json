@@ -1,0 +1,46 @@
+{
+  "data": {
+    "platform": "instagram",
+    "id": "harry-potter",
+    "name": "Harry Potter",
+    "url": "https://www.instagram.com/popular/harry-potter/",
+    "description": "Harry Potter (harrypotter), the official account for the franchise, is promoting the HBO Original series premiere this Christmas morning on HBO Max. Recent posts feature the Hogwarts Express departing and global release times for the two-episode debut of Harry Potter and the Philosopher’s Stone.\n\nThe new adaptation stars Dominic McLaughlin as Harry, Arabella Stanton as Hermione, and Alastair Stout as Ron. HBO confirmed the season launches December 25, 2026, with weekly episodes following, and 14… [797 chars total]",
+    "related_searches": [
+      "copo harry potter cacau show",
+      "harry potter hbo behind the scenes",
+      "… 8 more item(s) truncated"
+    ],
+    "platform_specific": {
+      "instagram": {
+        "is_category": false,
+        "source_urls": [
+          "https://parade.com/tv/harry-potter-hbo-series",
+          "https://www.news9live.com/entertainment/ott/harry-potter-season-1-episode-release-schedule-hbo-3029872",
+          "… 1 more item(s) truncated"
+        ],
+        "post_count": 189000000
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.instagram.post_count"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d406c4e780e927bc1c1703dd4bf",
+    "platform": "instagram",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1333,
+    "fetched_at": "2026-12-03T18:52:43Z",
+    "input": {
+      "kind": "topic",
+      "id": "harry-potter",
+      "url": "https://www.instagram.com/popular/harry-potter/"
+    },
+    "credits_remaining": 20137,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

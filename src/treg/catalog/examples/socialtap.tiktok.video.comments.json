@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "6722043930156417030",
+      "post_id": "6718335390845095173",
+      "parent_id": null,
+      "url": "https://m.tiktok.com/v/6718335390845095173.html?share_comment_id=6722043930156417030&share_item_id=6718335390845095173",
+      "text": "srii good luck",
+      "author": {
+        "id": "6718326650415203333",
+        "username": "vsco_room_xx",
+        "display_name": "vsco_room_xx",
+        "url": "https://www.tiktok.com/@vsco_room_xx",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-maliva-avt-0068/7331407432645509126~tplv-tiktokx-cropcenter:100:100.jpg?dr=9640&refresh_token=648c5db6&x-expires=1796407200&x-signature=42VwEb141xqsyuiCPfwkv42mHec%3D&t=4d5b0474&ps=13740610&shp=30310797&shcp=ff37627b&idc=useast5",
+        "is_verified": false
+      },
+      "published_at": "2019-08-06T13:23:37Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 53,
+        "reply_count": 44
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAArG6B4beBhFRzOVGzxvDgAKuz2yK0AHG9jfU6PiSjFoIPrtYEASAPir_quhWWPs-4",
+          "language": null,
+          "thread_id": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "id": "6718335906996502534",
+      "post_id": "6718335390845095173",
+      "parent_id": null,
+      "url": "https://m.tiktok.com/v/6718335390845095173.html?share_comment_id=6718335906996502534&share_item_id=6718335390845095173",
+      "text": "ok ;)\nodoreta\nhave fun~\n(it's a Serbian name)",
+      "author": {
+        "id": "6650133637952618502",
+        "username": "flamigo_kisses",
+        "display_name": "flamigoo",
+        "url": "https://www.tiktok.com/@flamigo_kisses",
+        "avatar_url": "https://p19-common-sign.tiktokcdn-us.com/tos-maliva-avt-0068/7336370956674203653~tplv-tiktokx-cropcenter:100:100.jpg?dr=9640&refresh_token=3027aaf8&x-expires=1796407200&x-signature=PCWkO%2BrMPYJuIDoqETr%2BuhgaUuk%3D&t=4d5b0474&ps=13740610&shp=30310797&shcp=ff37627b&idc=useast5",
+        "is_verified": false
+      },
+      "published_at": "2019-07-27T13:34:35Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 166,
+        "reply_count": 49
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAA2MsvjMy0b24-FHIEBfHzeBhZelr6GpESRqTxE-LAA5ByJY5rSolRWE3rXB4Mfqt6",
+          "language": null,
+          "thread_id": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gKR7nmY6o9IRzHLz64TtS-HLY83rr7W-ia8ESGdx3ZbIBJ6G4zOnkrQGBuQxcsHJEikiD2tlsS3NElevYC_nlfKL2tluEbWEjt2UA_4qSWa2QCQA4x2qKMASSYp6gjFxH_-ohQdRGMpOnHQsf54HpHc-LEyL_nFAasDQYTpgjXP64HQLPr-4qlKXrBahD-sMIFW00khCBWP0j0ZODU3HKSMLWD4jz7Imm80CsodfWj3bG8ERwb2L7AYQIJBNi39TsschCB5xHhcZhxx0WpiDxtU92Z7iVjqusEkWemu2MeihwNiSPGhF2Zndd3IwUwFsK5WJZnzxGQFPyZMi8n0nhOJnAtpSmrAzBRVBWuC7svPFwqVxWVM86thZMkB3_QWAuydfMDhMcs3J0cD2CyZ8ln2z8a9E5q3351ow1lc8EXDSoLObuEUy4M56VVhyNII0GVBCDh5G1wsrB0iEcjNXX9IqOYpDDDL0pQdNFE5ZmhP9zo6iy… [549 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:51:40Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3f7d137cec8598dc38990057ee",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 278,
+    "fetched_at": "2026-12-03T18:51:40Z",
+    "input": {
+      "kind": "video",
+      "id": "6718335390845095173",
+      "url": "https://www.tiktok.com/@/video/6718335390845095173"
+    },
+    "credits_remaining": 20193,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

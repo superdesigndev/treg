@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "6718605798119555078",
+      "post_id": "6718335390845095173",
+      "parent_id": "6718335906996502534",
+      "url": "https://m.tiktok.com/v/6718335390845095173.html?share_comment_id=6718605798119555078&share_item_id=6718335390845095173",
+      "text": "dorotea?",
+      "author": {
+        "id": "6654948959952060422",
+        "username": "marladraws",
+        "display_name": "💫marladraws💫",
+        "url": "https://www.tiktok.com/@marladraws",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-maliva-avt-0068/0a9840d173e7d6ec0862b3e444c198b7~tplv-tiktokx-cropcenter:100:100.jpg?dr=9640&refresh_token=e066a7f5&x-expires=1796407200&x-signature=ryfwcbeu7IKm4Q4SGvZ%2FGkNCRl8%3D&t=4d5b0474&ps=13740610&shp=30310797&shcp=ff37627b&idc=useast5",
+        "is_verified": false
+      },
+      "published_at": "2019-07-28T07:01:56Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAAzF1KjnfSfE_eWFjkxNFtBs50oCJyfErzibw8CT92-_TP3jMBhgTvxab7VEr7yhhC",
+          "language": null,
+          "thread_id": "6718335906996502534"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "id": "6718648089844400133",
+      "post_id": "6718335390845095173",
+      "parent_id": "6718605798119555078",
+      "url": "https://m.tiktok.com/v/6718335390845095173.html?share_comment_id=6718648089844400133&share_item_id=6718335390845095173",
+      "text": "yes!",
+      "author": {
+        "id": "6650133637952618502",
+        "username": "flamigo_kisses",
+        "display_name": "flamigoo",
+        "url": "https://www.tiktok.com/@flamigo_kisses",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-maliva-avt-0068/7336370956674203653~tplv-tiktokx-cropcenter:100:100.jpg?dr=9640&refresh_token=31b81278&x-expires=1796407200&x-signature=S49JRcPnLZUnLX%2FaCvm6Ol6O0i4%3D&t=4d5b0474&ps=13740610&shp=30310797&shcp=ff37627b&idc=useast5",
+        "is_verified": false
+      },
+      "published_at": "2019-07-28T09:46:01Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 2,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAA2MsvjMy0b24-FHIEBfHzeBhZelr6GpESRqTxE-LAA5ByJY5rSolRWE3rXB4Mfqt6",
+          "language": null,
+          "thread_id": "6718335906996502534"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gHnMxOb8tGU69EVp6xlUeAAL-N3yvd0fH-idbQkL_i_4i52KahiXgE7mIIxrkqvokXPQZZDzkpRQp2uPPDklKLXl5LiOryMsMEkqGpkblIGpBn9tY_mKfjaoC9nZqgvTmgtzHjnUFO90qisET0qE-I9-dVlhEn86l_G18KPEr9k9NDdts5minzRmwEFcmDbHcGbULWfPsAGvhjMgzEyzjsquKhbYln09JZnZAKie4AFXfWotvXb4USFVn86hZmniMv9CrPUXOO3X7A9yqxm4l_o7_OEt-nXfXpDOLGgCP3t7T4vFybse8wVoTg2XZihmlEFsDnKDXz3eyllToY4O_8mjUDMZJo5xi469E8rGgIs59NA4umiSdivxfZrdx_A8_2X0wZRvGsGGo80r5Zl6SemqFjmWGqWOicoiByJZDOU3mzdob9TphHPBO5j2mVhXPQaEzxbnImC6O5myGYFfNcaE9xyWvFxCMdFF66dsDbF0GFZEz… [538 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:51:44Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3f8aa674a5bf17d8e53896ecbe",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 270,
+    "fetched_at": "2026-12-03T18:51:44Z",
+    "input": {
+      "kind": "video",
+      "id": "6718335390845095173",
+      "url": "https://www.tiktok.com/@/video/6718335390845095173"
+    },
+    "credits_remaining": 20188,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

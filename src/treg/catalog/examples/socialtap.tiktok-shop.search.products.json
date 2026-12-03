@@ -1,0 +1,156 @@
+{
+  "data": [
+    {
+      "platform": "tiktokshop",
+      "id": "1732455508882264444",
+      "url": "https://shop.tiktok.com/us/pdp/1732455508882264444",
+      "type": "product",
+      "title": "Fit Colors 2-in-1 Lip Set Makeup Products - 2.8g Matte Lipliner & 12ml Glossy Lip Oil, Precise Definition, Moisturize & Hydrate Formula, Natural Nude Matte+Gloss Duo, Ideal Holiday Gift",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": {
+        "id": "7494215611740489084",
+        "username": null,
+        "display_name": "Fable Filter",
+        "url": "https://shop.tiktok.com/us/store/fable-filter/7494215611740489084",
+        "avatar_url": "https://p16-oec-general.ttcdn-us.com/tos-maliva-i-o3syd03w52-us/c36bdca519254ac99e747662faf9cae6~tplv-fhlh96nyum-resize-png:300:300.png?dr=12184&t=555f072d&ps=933b5bde&shp=905da467&shcp=d9d491bf&idc=useast5&from=2422056039",
+        "is_verified": false
+      },
+      "price": 10.39,
+      "max_price": 10.39,
+      "original_price": null,
+      "currency": "USD",
+      "availability": null,
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/8dbe28763407476eb171b95348a0a7e2~tplv-fhlh96nyum-crop-webp:5120:5120.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=a6e80448&idc=useast5&from=2378011839",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/8dbe28763407476eb171b95348a0a7e2~tplv-fhlh96nyum-crop-webp:5120:5120.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=a6e80448&idc=useast5&from=2378011839",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": 5120,
+          "height": 5120,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "attributes": [],
+      "shipping": {
+        "is_offered": true,
+        "fee": 0
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "tiktokshop": {
+          "brand": "fit colors",
+          "rating": 4.3,
+          "variants": [],
+          "delivery_min_days": null,
+          "delivery_max_days": null,
+          "metrics": {
+            "sold_count": 882,
+            "review_count": 100,
+            "stock_count": null,
+            "rating_distribution": null
+          },
+          "shop": null
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.tiktokshop.rating"
+      ],
+      "unknown_fields": [
+        "attributes",
+        "platform_specific.tiktokshop.variants"
+      ]
+    },
+    {
+      "platform": "tiktokshop",
+      "id": "1732919241039647020",
+      "url": "https://shop.tiktok.com/us/pdp/1732919241039647020",
+      "type": "product",
+      "title": "6Pcs Absolute Clear Lip Gloss Set, Long Lasting Transparent Lip Oil, Hydrating Plumping Lip Gloss, Moisturizing Shiny Lip Makeup",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": {
+        "id": "7495081127702725932",
+        "username": null,
+        "display_name": "MirraSkin Shop",
+        "url": "https://shop.tiktok.com/us/store/mirraskin-shop/7495081127702725932",
+        "avatar_url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/587383daaf8a4eaaa4dfb4c8f2b5944f~tplv-fhlh96nyum-resize-png:300:300.png?dr=12184&t=555f072d&ps=933b5bde&shp=905da467&shcp=d9d491bf&idc=useast5&from=2422056039",
+        "is_verified": false
+      },
+      "price": 2.8,
+      "max_price": 4.2,
+      "original_price": null,
+      "currency": "USD",
+      "availability": null,
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://p16-oec-general.ttcdn-us.com/tos-alisg-i-aphluv4xwc-sg/d0f1ad7de2674a4b8275bd9a90be5807~tplv-fhlh96nyum-crop-webp:1000:1000.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=a6e80448&idc=useast5&from=2378011839",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://p16-oec-general.ttcdn-us.com/tos-alisg-i-aphluv4xwc-sg/d0f1ad7de2674a4b8275bd9a90be5807~tplv-fhlh96nyum-crop-webp:1000:1000.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=a6e80448&idc=useast5&from=2378011839",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": 1000,
+          "height": 1000,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "attributes": [],
+      "shipping": {
+        "is_offered": null,
+        "fee": null
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "tiktokshop": {
+          "brand": null,
+          "rating": null,
+          "variants": [],
+          "delivery_min_days": null,
+          "delivery_max_days": null,
+          "metrics": {
+            "sold_count": 3,
+            "review_count": 0,
+            "stock_count": null,
+            "rating_distribution": null
+          },
+          "shop": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "attributes",
+        "platform_specific.tiktokshop.variants"
+      ]
+    },
+    "… 23 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gGmIMhLDNl4UajxSfuHR4sJtzJn7SxdWwGZd0ZKww0aEJEl-U2Vl0S_eRNjVnF7B2Rr9R3oFgMfk9XUbop8stDvCAcqdsFD4AUUifPlF2Wu2kRhxJkJ71PRSORCpok7oWSzswdiEuw1jzye8lDLpxHzH80DjjTxFEKnw4yG-4FJEhgIgW3l57AbKaziclX0tptcPMHDiACvEiX1zNS3jxDB_en2nndM3gskC8etPrFba4_Gd_UfoNVifeOhB70S28zu9yEQx2pckWppTJvnQV0w7g9B5iZYruWuRSpdcfCRcH8i8d-HKxuvYpRpo48PPVCqALqEdyDs",
+    "next_cursor_expires_at": "2026-12-03T19:54:26Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d41ffeb74f79de13c8d4f07ed5c",
+    "platform": "tiktokshop",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1551,
+    "fetched_at": "2026-12-03T18:54:26Z",
+    "input": null,
+    "credits_remaining": 20044,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

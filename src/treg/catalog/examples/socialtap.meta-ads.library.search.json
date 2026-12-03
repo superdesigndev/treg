@@ -1,0 +1,190 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "2619351891814847",
+      "url": "https://www.facebook.com/ads/library/?id=2619351891814847",
+      "advertiser": {
+        "id": "966175593248497",
+        "username": null,
+        "display_name": "American Health Support Community",
+        "url": "https://www.facebook.com/profile.php?id=966175593248497",
+        "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.35426-6/739782028_1533198008291919_1079542453788497101_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=104&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=8tbtz1E--acQ7kNvwG1MAPl&_nc_oc=AdrhZ0loNYcMpurU7alNjhgBzmE2L6tq9zJa-_wReMY6iTFA9pb5UhkChWOzN6ftd8o&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=Vu-ZhZaNUgXCsReF8_JvWA&_nc_ss=7b389&oh=00_AQWSkvGBWVJEjRBR2yhVUAELt5Ly4gi74JQ3mkM9CAXm-Q&oe=6B17A74A",
+        "is_verified": null
+      },
+      "paid_by": null,
+      "is_active": false,
+      "first_shown_at": "2026-07-18T07:00:00Z",
+      "last_shown_at": "2026-11-04T08:00:00Z",
+      "type": "image",
+      "publisher_platforms": [
+        "facebook",
+        "instagram",
+        "… 3 more item(s) truncated"
+      ],
+      "creatives": [
+        {
+          "title": "Natural Relief in Weeks",
+          "body": "My aunt called me a creep for putting a camera in Nana’s living room.\n\nNana called me practical.\n\nThen the camera caught something worse than a fall.\n\nI need to be clear about one thing before anyone decides what kind of grandson I am.\n\nNana asked for the camera.\n\nNot me.\n\nNot my mother.\n\nNot some app-happy kid who thought an 87-year-old woman needed to be watched like a package on a porch.\n\nNana asked.\n\nShe was sitting in her blue recliner by the front window with one hand on the armrest and th… [27758 chars total]",
+          "link_url": "https://shop.pipitea.com/hbt/kd/sp-nm",
+          "link_description": null,
+          "cta_text": "Learn more",
+          "media": [
+            {
+              "type": "image",
+              "url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.35426-6/742501415_1706621370582971_4085631001896338504_n.jpg?_nc_cat=103&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=qjhby3bD-QUQ7kNvwE6tTDq&_nc_oc=AdocK29-QmSFeMPhVKoZi274OQCcl3B0h0W2zuxczAoAl3TcvDYF6uUvvj62nk8Y7Oc&_nc_zt=14&_nc_ht=scontent-ord5-2.xx&_nc_gid=Vu-ZhZaNUgXCsReF8_JvWA&_nc_ss=7b389&oh=00_AQUALd-VfphipsNUwL1QZSRuni0ungn1RhkluDxfRXad9A&oe=6B17978B",
+              "expires_at": "2026-12-08T05:37:15Z",
+              "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.35426-6/742001725_2100792434176297_9060645049521596104_n.jpg?stp=dst-jpg_s600x600_tt6&_nc_cat=100&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=K1UL2fltpewQ7kNvwFQcxDY&_nc_oc=Adr1PShiGb2Z6L3zrGHkijsJ-HrVF9GIZJpIpyANT1ON68rOOMcOgmn28pHxoUHo6Pw&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=Vu-ZhZaNUgXCsReF8_JvWA&_nc_ss=7b389&oh=00_AQUiraat4P4FYyGakfLnBm_5YdajSkdq-bh6pv-Cq0-Ecg&oe=6B17A5CE",
+              "width": null,
+              "height": null,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ]
+        }
+      ],
+      "languages": [],
+      "country_codes": [],
+      "is_political": false,
+      "impressions": null,
+      "reach": null,
+      "audience_size": null,
+      "spend": null,
+      "platform_specific": {
+        "facebook": {
+          "cta_type": "learn_more",
+          "link_caption": "shop.pipitea.com",
+          "special_ad_categories": [],
+          "collation_id": "2362783507580471",
+          "collation_count": 1,
+          "partner": null,
+          "advertiser_like_count": 0,
+          "advertiser_categories": [
+            "Community Center"
+          ],
+          "is_advertiser_deleted": true,
+          "advertiser_instagram": null,
+          "advertiser_instagram_follower_count": null,
+          "beneficiary": null,
+          "is_synthetic": false,
+          "is_removed": null,
+          "removal_reasons": [],
+          "targeting": [],
+          "impression_shares": null
+        }
+      },
+      "approximate_fields": [
+        "first_shown_at",
+        "last_shown_at"
+      ],
+      "unknown_fields": [
+        "country_codes",
+        "languages",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "facebook",
+      "id": "2006807903279406",
+      "url": "https://www.facebook.com/ads/library/?id=2006807903279406",
+      "advertiser": {
+        "id": "866655706540346",
+        "username": null,
+        "display_name": "Cholesterol Relief Community",
+        "url": "https://www.facebook.com/profile.php?id=61585235895092",
+        "avatar_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.35426-6/705745221_3051884241688142_5897237959372273076_n.jpg?stp=dst-jpg_s60x60_tt6&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=ZaXeVEZoBRYQ7kNvwGfOnmB&_nc_oc=AdpGbY2FJE3ZPT2Agc7EblJdgI1VUajM-b757dUQEMcS7FQ2nEbtlUNB8rDBP16R5ZE&_nc_zt=14&_nc_ht=scontent-ord5-2.xx&_nc_gid=Vu-ZhZaNUgXCsReF8_JvWA&_nc_ss=7b389&oh=00_AQWJLCNLyR_pheDbB5quGIMAyT5eT0_L39xLEieTMBesIg&oe=6B17A468",
+        "is_verified": null
+      },
+      "paid_by": null,
+      "is_active": false,
+      "first_shown_at": "2026-05-26T07:00:00Z",
+      "last_shown_at": "2026-11-29T08:00:00Z",
+      "type": "image",
+      "publisher_platforms": [
+        "facebook",
+        "instagram",
+        "… 3 more item(s) truncated"
+      ],
+      "creatives": [
+        {
+          "title": "Natural Relief in Weeks",
+          "body": "I found a wallet in a shopping cart at Walmart last Tuesday. Brown leather. Worn soft at the edges. Tucked under one of those reusable bags someone had left behind.\n\nI almost didn't see it. I was returning my cart because that's what I do — I'm the person who walks it back to the corral instead of leaving it in the middle of the parking lot like an animal. My husband makes fun of me for it. Says I'm the last honest person in America. I tell him somebody has to be.\n\nThe wallet was light. No credi… [39615 chars total]",
+          "link_url": "https://shop.pipitea.com/ppch/sp",
+          "link_description": "\"My LDL went from 189 to 142 in three months. My doctor asked what medication I started. I told him it was tea - he didn't believe me. I feel better than I have in five years.\"",
+          "cta_text": "Learn more",
+          "media": [
+            {
+              "type": "image",
+              "url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.35426-6/707617892_1948406532467794_9155177261002994342_n.jpg?_nc_cat=103&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=_F6zGrVFaE0Q7kNvwF4eqex&_nc_oc=AdqB6p0wviZFcMlAWmKtC1pMg0Yf5N1loZmE7R7WvrX8V4XaQz3HZJ7wv6jgrACTRYU&_nc_zt=14&_nc_ht=scontent-ord5-2.xx&_nc_gid=Vu-ZhZaNUgXCsReF8_JvWA&_nc_ss=7b389&oh=00_AQV6LoUWZ2Dh46pKZJnIDwCC4dP-yKD5YIZE9I3VQ8CBtg&oe=6B178438",
+              "expires_at": "2026-12-08T04:14:48Z",
+              "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.35426-6/705808378_1515388033458333_4745399378237277479_n.jpg?stp=dst-jpg_s600x600_tt6&_nc_cat=100&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=c53f8f&_nc_ohc=2XF0XXyjqIwQ7kNvwELgAR9&_nc_oc=AdpeIP9AeYpdQpBeTTk5IDeSlQG_vjKxCAFW0KAk5V4zjrdioe5cqnbCAoAxZit1Esw&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=Vu-ZhZaNUgXCsReF8_JvWA&_nc_ss=7b389&oh=00_AQWRifDO9GLMmCmm3C2CbtmQ38J6Tg_pS9MxtL31v_Xvzg&oe=6B177B6F",
+              "width": null,
+              "height": null,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ]
+        }
+      ],
+      "languages": [],
+      "country_codes": [],
+      "is_political": false,
+      "impressions": null,
+      "reach": null,
+      "audience_size": null,
+      "spend": null,
+      "platform_specific": {
+        "facebook": {
+          "cta_type": "learn_more",
+          "link_caption": "shop.pipitea.com",
+          "special_ad_categories": [],
+          "collation_id": "1537692291702770",
+          "collation_count": 2,
+          "partner": null,
+          "advertiser_like_count": 3645,
+          "advertiser_categories": [
+            "Community Center"
+          ],
+          "is_advertiser_deleted": false,
+          "advertiser_instagram": null,
+          "advertiser_instagram_follower_count": null,
+          "beneficiary": null,
+          "is_synthetic": false,
+          "is_removed": null,
+          "removal_reasons": [],
+          "targeting": [],
+          "impression_shares": null
+        }
+      },
+      "approximate_fields": [
+        "first_shown_at",
+        "last_shown_at"
+      ],
+      "unknown_fields": [
+        "country_codes",
+        "languages",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gCZIR-XaL5Fv5EL_DNggFGwH4sBJm5bzp8PcLLuTEF9afiFegmClZu6mBfObRBImzDzMGH9ntTliDgPEAEkQqIfW2QXEyGI34J-TNwMm558dDTQFO3JrOrhu3jzOhDLKkucJ-vFJjTl49fwWCZTq0lmBOdvKinUZ2F-IilL4bHNYVvfY9e32xIf8rcssIVv-EQA4-ro93GvMu3oz-6wTw5aOCwBFATBH5XRERhOAMnGdEUHXzSBa2EORbF1tuEprxoWlVBif2a90OiN6dz1Q-t1Kz-l8vUeFFKKKNQtbGcw7cptmWExx1YxLvLELxboj3ww7L_Lw0SDNJzyGVVBBBRX1BPkcnm-cOMpii_Mi-YL_gSQjZen8HtQUl0Xo",
+    "next_cursor_expires_at": "2026-12-03T19:55:00Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42847276a9abc351e8e34cce7e",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1184,
+    "fetched_at": "2026-12-03T18:55:00Z",
+    "input": null,
+    "credits_remaining": 20022,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

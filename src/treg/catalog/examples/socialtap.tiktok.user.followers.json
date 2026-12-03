@@ -1,0 +1,108 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "7599029320815920146",
+      "username": "juanandresdices",
+      "display_name": "nose",
+      "url": "https://www.tiktok.com/@juanandresdices",
+      "type": "unknown",
+      "bio": null,
+      "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-alisg-avt-0068/f245b4122f433ee2df3e844d016ef738~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=18b8eead&x-expires=1796493600&x-signature=3TjzTPeffxBE17pftfLrVDG3Vs0%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+      "banner_url": null,
+      "is_verified": false,
+      "is_private": true,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": 88,
+        "following_count": 9056,
+        "post_count": 0,
+        "total_like_count": 0,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "tiktok": {
+          "sec_uid": "MS4wLjABAAAAD0N3uvN9zXlawvra4UEzoxKAaqCbFHj51yJn04yl-CNYGAYOm3hx7M9xuE9JoTbi",
+          "friend_count": null,
+          "liked_post_count": null,
+          "language": null,
+          "is_business_account": null,
+          "is_shop_seller": false,
+          "display_name_changed_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    {
+      "platform": "tiktok",
+      "id": "7689421955184165896",
+      "username": "zhair206",
+      "display_name": "Zhair🌪️🌀",
+      "url": "https://www.tiktok.com/@zhair206",
+      "type": "unknown",
+      "bio": "hola",
+      "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-alisg-avt-0068/e56754a437faad391eb49d620c503725~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=522e7852&x-expires=1796493600&x-signature=39hylNWuXF0S6BNFcWVa6xaqtf8%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+      "banner_url": null,
+      "is_verified": false,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": 27,
+        "following_count": 50,
+        "post_count": 2,
+        "total_like_count": 17,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "tiktok": {
+          "sec_uid": "MS4wLjABAAAAlQNV_dExhDZcx6DZ3lOcae0SGY5GDkdzSR6VG3HicNJiLbpHalU_tT0Hk8gGooLN",
+          "friend_count": null,
+          "liked_post_count": null,
+          "language": null,
+          "is_business_account": null,
+          "is_shop_seller": false,
+          "display_name_changed_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    "… 28 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gM-A0LHpseEaS1CRvsJFUIO5rQjfMgl1lUc0ZxZkvvLhAYf-OcyoRlcRxoMoK1g3dKem77LYsjFOioo-rvIA8HXcaYwBi9_WLzE4s0ZM6tYJnVBF_bp1FRYUFa3nvO-06LimSwGNLdgcD2U6yw1Vp9agpOPxCpxw0BU_3tA56hm8QM8IAHvpXWzQxhsI_bBg56epp7IU1dHmOuUvcKARGbwcxVl3SqDvlYnbDjYhJjh_Es4l3-yOi6m1bzbt5U5TuN_4rqyWv-UT9a3b23H9QS9O7X9WCwF5FOGegQPNO0RGDIIiBQ7hMAYBmCm-kSQjqjOY9BhOtkEOUxTLjhJFa38fPf4vWRX-Ly-rFKqtVhZa1wy2d3dN50vZei0mA-H8REnA3Y_P0jCGYqNCT1V8CyfN0irkg2FQ9Ub3RagqS6c-CiDt8HZzmtT6S6QMV9jPIyOvnOkpZfH8cct-Ff4UYNt4FL5P3E6BLnupHdCZym4onuLF",
+    "next_cursor_expires_at": "2026-12-04T18:51:45Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3f8be3791fb3e10b59c81bb5c4",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 773,
+    "fetched_at": "2026-12-03T18:51:45Z",
+    "input": {
+      "kind": "profile",
+      "id": "7664638705177150477",
+      "url": "https://www.tiktok.com/@nasa"
+    },
+    "credits_remaining": 20187,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

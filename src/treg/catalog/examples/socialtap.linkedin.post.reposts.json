@@ -1,0 +1,184 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "id": "7527707427434033152",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7527707427434033152",
+      "type": "text",
+      "platform_type": "reshare",
+      "title": null,
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-11-15T12:21:48Z",
+      "author": {
+        "id": null,
+        "username": "chiieloke-obiajulu-nduka-1829b623b",
+        "display_name": "CHIIELOKE  OBIAJULU-NDUKA",
+        "url": "https://www.linkedin.com/in/chiieloke-obiajulu-nduka-1829b623b",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "content_urn": null,
+          "author_headline": null,
+          "author_follower_count": null,
+          "is_author_influencer": null,
+          "is_edited": null,
+          "repost_activity_id": null,
+          "link": null,
+          "document": null,
+          "hidden_image_count": null,
+          "reshared_post": {
+            "id": "7522801130767224832",
+            "url": "https://www.linkedin.com/feed/update/urn:li:activity:7522801130767224832",
+            "author": {
+              "id": null,
+              "username": null,
+              "display_name": null,
+              "url": null,
+              "avatar_url": null,
+              "is_verified": null
+            },
+            "text": null,
+            "published_at": "2026-11-01T23:25:56Z",
+            "media": []
+          },
+          "top_comments": [],
+          "modified_at": null,
+          "more_articles": [],
+          "reaction": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.linkedin.top_comments",
+        "mentions",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "id": "7527565803223945216",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7527565803223945216",
+      "type": "text",
+      "platform_type": "reshare",
+      "title": null,
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-11-15T02:59:02Z",
+      "author": {
+        "id": null,
+        "username": "hemanthi-chandralatha-a03363421",
+        "display_name": "Hemanthi Chandralatha",
+        "url": "https://www.linkedin.com/in/hemanthi-chandralatha-a03363421",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "content_urn": null,
+          "author_headline": null,
+          "author_follower_count": null,
+          "is_author_influencer": null,
+          "is_edited": null,
+          "repost_activity_id": null,
+          "link": null,
+          "document": null,
+          "hidden_image_count": null,
+          "reshared_post": {
+            "id": "7522801130767224832",
+            "url": "https://www.linkedin.com/feed/update/urn:li:activity:7522801130767224832",
+            "author": {
+              "id": null,
+              "username": null,
+              "display_name": null,
+              "url": null,
+              "avatar_url": null,
+              "is_verified": null
+            },
+            "text": null,
+            "published_at": "2026-11-01T23:25:56Z",
+            "media": []
+          },
+          "top_comments": [],
+          "modified_at": null,
+          "more_articles": [],
+          "reaction": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.linkedin.top_comments",
+        "mentions",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    "… 95 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gC4B3ZQdQ_vznAE7RP8n5lxWB4yvhJVNpQ131pxeiO9QrZ6jjiZKd8FG98auARY5bn-CDNmlkwQMXRx9Du1ahoMfIVEzZldGn1ShMVZYAR8tK-xryQ9aBoZV-vUlPxoL0ZxpQ2GmisfcPFTHCumWzBIutr_FkaBvlxnZU3sgt97aioW_5FJPfkqOwXKKkHqwSr9Uba7wBYlt5qx8BZzunBYnF9JzPwpdMXS2zldXWSAZkI42jnquZtQeqCeTisJodg_jPC_m9RCN729WY4hJVvn87Ol7t9ElxVRXE0q6BM9KUdu4YQOLi3KOWBNXASdxkpwxW91xlNxBlaxHqnyQbddFIMgPP61X5PGEnjpr6L3NrTB3mYlcMXfx9DtjRqiDbuoNvJaEx3MLn65uRl60_huQei5Y4zrnD-FejTYc8Abv0UmGvLJhcoagvT65gsj5LIXjab_6R-rwzNOxtiNQzqxYIZ539S9BpBJzLdwa4nlRy796c… [1277 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:53:45Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4151ba7e4fbf7df83c540e31de",
+    "platform": "linkedin",
+    "source": "vendor",
+    "is_cached": false,
+    "credits_charged": 5,
+    "latency_ms": 4895,
+    "fetched_at": "2026-12-03T18:53:45Z",
+    "input": {
+      "kind": "post",
+      "id": "7522801130767224832",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7522801130767224832"
+    },
+    "credits_remaining": 20068,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

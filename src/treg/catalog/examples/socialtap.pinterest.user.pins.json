@@ -1,0 +1,194 @@
+{
+  "data": [
+    {
+      "platform": "pinterest",
+      "id": "424605071146468183",
+      "url": "https://www.pinterest.com/pin/424605071146468183/",
+      "type": "image",
+      "platform_type": "pin",
+      "title": "Woven Boxer Briefs (3-Pack)",
+      "text": null,
+      "link_url": "https://www.levis.com/US/en_US/accessories/men/woven-boxer-briefs-3-pack/p/0046L0133",
+      "language": null,
+      "published_at": "2026-12-02T03:16:20Z",
+      "author": {
+        "id": "424605208526455283",
+        "username": "pinterest",
+        "display_name": "Pinterest",
+        "url": "https://www.pinterest.com/pinterest/",
+        "avatar_url": "https://i.pinimg.com/280x280_RS/1c/b5/61/1cb561c8e7b9c709f78d110a4b5f0863.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://i.pinimg.com/originals/bc/5b/36/bc5b36d81ed19b9fb100fdbf92b7c7d7.webp",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://i.pinimg.com/originals/bc/5b/36/bc5b36d81ed19b9fb100fdbf92b7c7d7.webp",
+          "expires_at": null,
+          "thumbnail_url": "https://i.pinimg.com/originals/bc/5b/36/bc5b36d81ed19b9fb100fdbf92b7c7d7.webp",
+          "width": 1760,
+          "height": 1760,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 0,
+        "comment_count": 1,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 11
+      },
+      "platform_specific": {
+        "pinterest": {
+          "link_url": "https://www.levis.com/US/en_US/accessories/men/woven-boxer-briefs-3-pack/p/0046L0133",
+          "domain": "levis.com",
+          "board": {
+            "id": "424605139808130666",
+            "title": "Gifts for him on sale",
+            "url": "https://www.pinterest.com/pinterest/gifts-for-him-on-sale/"
+          },
+          "original_pinner": {
+            "id": "1113796689002950684",
+            "username": "preview_levis_com",
+            "display_name": "Pinterest Preview levis_com",
+            "url": "https://www.pinterest.com/preview_levis_com/",
+            "avatar_url": null,
+            "is_verified": false
+          },
+          "author_follower_count": 6273964,
+          "is_author_verified_merchant": false,
+          "is_repin": true,
+          "repin_count": null,
+          "dominant_color": "#b0b8d7",
+          "rich_type": "product",
+          "interests": [],
+          "caption_languages": [],
+          "is_ad": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.pinterest.interests"
+      ]
+    },
+    {
+      "platform": "pinterest",
+      "id": "424605071146468181",
+      "url": "https://www.pinterest.com/pin/424605071146468181/",
+      "type": "image",
+      "platform_type": "pin",
+      "title": "Handcrafted Men's Leather Dopp Kit",
+      "text": "Introducing our Handcrafted Men's Leather Dopp Kit – a versatile, high-quality accessory designed for the modern man. Crafted from premium full-grain leather, this pouch exudes sophistication and durability, ensuring it stands the test of time. Features: Versatility at Its Best: Whether you're heading to a business meeting, traveling, or enjoying a casual day out, this leather pouch is the perfect companion. Use it to store essentials like your phone, keys, wallet, and other small items, keeping… [800 chars total]",
+      "link_url": "https://giftenmarket.com/products/mens-leather-pouch?variant=45143088988390",
+      "language": null,
+      "published_at": "2026-12-02T03:16:09Z",
+      "author": {
+        "id": "424605208526455283",
+        "username": "pinterest",
+        "display_name": "Pinterest",
+        "url": "https://www.pinterest.com/pinterest/",
+        "avatar_url": "https://i.pinimg.com/280x280_RS/1c/b5/61/1cb561c8e7b9c709f78d110a4b5f0863.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://i.pinimg.com/originals/71/7e/82/717e82603706ad0330236d0cd4dd52ca.png",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://i.pinimg.com/originals/71/7e/82/717e82603706ad0330236d0cd4dd52ca.png",
+          "expires_at": null,
+          "thumbnail_url": "https://i.pinimg.com/originals/71/7e/82/717e82603706ad0330236d0cd4dd52ca.png",
+          "width": 1080,
+          "height": 1080,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 1,
+        "comment_count": 0,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 3
+      },
+      "platform_specific": {
+        "pinterest": {
+          "link_url": "https://giftenmarket.com/products/mens-leather-pouch?variant=45143088988390",
+          "domain": "giftenmarket.com",
+          "board": {
+            "id": "424605139808130666",
+            "title": "Gifts for him on sale",
+            "url": "https://www.pinterest.com/pinterest/gifts-for-him-on-sale/"
+          },
+          "original_pinner": {
+            "id": "643803846640066087",
+            "username": "giftenmarket",
+            "display_name": "Giften Market | Corporate Gifts, Gift Boxes & Care Packages",
+            "url": "https://www.pinterest.com/giftenmarket/",
+            "avatar_url": "https://i.pinimg.com/280x280_RS/45/3d/47/453d476ac155807ef2cde82c1bb887a0.jpg",
+            "is_verified": false
+          },
+          "author_follower_count": 6273964,
+          "is_author_verified_merchant": false,
+          "is_repin": true,
+          "repin_count": null,
+          "dominant_color": "#e4e4e4",
+          "rich_type": "product",
+          "interests": [],
+          "caption_languages": [],
+          "is_ad": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.pinterest.interests"
+      ]
+    },
+    "… 23 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNU4GkKoSdpXfBNReYDLNujEiUtqn__n14nkqk5UTRU3u8nnJP859OnottXjaujrB8DQ654G7HT8aDYSLwUA8VbIhs1upnbKGa78SqKmUy-1WVwexHc5L7tP7asHukuHEHwvX1ryplryQHbtIPTFYe40dOfQ54Wo72nMR-U86fqlxPNs6wMN45XDp3zTiSxUJWh8FJ1_nV3BNNrlu-3E7UX54ZzDPI6-4h2vI2RJmctIUukbv7_l1pGSsFA0oTYdMFY3U26eUE2yU_MikPdnm3vGPQYlJRDNfNNT0w9Qt6wyDFJ8Y7gCicTz31ceeR01-0t9hr_Kx_msVv8MsQKl6AthySOblxKdfrrwsX-4LXK8PdksmOftErkYPu7gW383aRpGsddskxD4im1du5NAntSs-ecyJNzfFVc3m9-5FRBV500jCJom-S2idigow95sBdU8zsAxDW1dVcydFnDVirQlfSit_mPCOr-Pi0pDApzLy0SOp… [562 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:49Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d433ae07b78b7705d84df0c8fbd",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3198,
+    "fetched_at": "2026-12-03T18:55:49Z",
+    "input": {
+      "kind": "profile",
+      "id": "424605208526455283",
+      "url": "https://www.pinterest.com/pinterest/"
+    },
+    "credits_remaining": 19966,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

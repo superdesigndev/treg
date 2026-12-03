@@ -1,0 +1,159 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "1474947360",
+      "full_name": "torvalds/makera-pcb",
+      "name": "makera-pcb",
+      "url": "https://github.com/torvalds/makera-pcb",
+      "avatar_url": null,
+      "description": "Turn KiCad Gerber + drill files into ready-to-mill G-code for the Makera Carvera Air. Isolation milling, drilling & outline cutting with 2D/3D preview, tool library, AI config check, guided workflow & direct machine control — no FlatCAM needed.",
+      "owner": {
+        "id": "1024025",
+        "username": "torvalds",
+        "display_name": null,
+        "url": "https://github.com/torvalds",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+        "is_verified": null
+      },
+      "owner_type": "person",
+      "homepage_url": "https://github.com/sthamann/makera-pcb",
+      "programming_language": null,
+      "topics": [],
+      "license": null,
+      "default_branch": "main",
+      "is_fork": true,
+      "parent": null,
+      "is_archived": false,
+      "size_bytes": 1721344,
+      "created_at": "2026-11-27T22:03:03Z",
+      "updated_at": "2026-12-03T15:05:41Z",
+      "pushed_at": "2026-11-27T22:05:34Z",
+      "metrics": {
+        "star_count": 60,
+        "fork_count": 3,
+        "watcher_count": null,
+        "open_issue_count": 0,
+        "open_pull_request_count": 0
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "R_kgDOV-npIA",
+          "license_key": null,
+          "is_disabled": false,
+          "is_template": false,
+          "is_mirror": false,
+          "mirror_url": null,
+          "is_issues_enabled": false,
+          "is_pull_requests_enabled": true,
+          "is_discussions_enabled": false,
+          "is_wiki_enabled": true,
+          "is_projects_enabled": true,
+          "is_pages_enabled": false,
+          "network_count": null,
+          "source": null,
+          "period_star_count": null,
+          "built_by": [],
+          "language_color": null
+        }
+      },
+      "approximate_fields": [
+        "size_bytes"
+      ],
+      "unknown_fields": [
+        "platform_specific.github.built_by"
+      ]
+    },
+    {
+      "platform": "github",
+      "id": "1257356954",
+      "full_name": "torvalds/ScrollWheel",
+      "name": "ScrollWheel",
+      "url": "https://github.com/torvalds/ScrollWheel",
+      "avatar_url": null,
+      "description": "Minimalist RP2350 magnetic sensor scroll wheel toy project",
+      "owner": {
+        "id": "1024025",
+        "username": "torvalds",
+        "display_name": null,
+        "url": "https://github.com/torvalds",
+        "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+        "is_verified": null
+      },
+      "owner_type": "person",
+      "homepage_url": null,
+      "programming_language": "C",
+      "topics": [],
+      "license": {
+        "spdx_id": "GPL-2.0",
+        "name": "GNU General Public License v2.0"
+      },
+      "default_branch": "main",
+      "is_fork": false,
+      "parent": null,
+      "is_archived": false,
+      "size_bytes": 15360,
+      "created_at": "2026-06-02T15:48:56Z",
+      "updated_at": "2026-12-02T02:54:37Z",
+      "pushed_at": "2026-06-02T15:52:37Z",
+      "metrics": {
+        "star_count": 389,
+        "fork_count": 15,
+        "watcher_count": null,
+        "open_issue_count": null,
+        "open_pull_request_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "R_kgDOSvG-mg",
+          "license_key": "gpl-2.0",
+          "is_disabled": false,
+          "is_template": false,
+          "is_mirror": false,
+          "mirror_url": null,
+          "is_issues_enabled": true,
+          "is_pull_requests_enabled": true,
+          "is_discussions_enabled": false,
+          "is_wiki_enabled": true,
+          "is_projects_enabled": true,
+          "is_pages_enabled": false,
+          "network_count": null,
+          "source": null,
+          "period_star_count": null,
+          "built_by": [],
+          "language_color": null
+        }
+      },
+      "approximate_fields": [
+        "size_bytes"
+      ],
+      "unknown_fields": [
+        "platform_specific.github.built_by"
+      ]
+    },
+    "… 11 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d42e0347c7286981b0f6c1ab7b6",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 455,
+    "fetched_at": "2026-12-03T18:55:23Z",
+    "input": {
+      "kind": "profile",
+      "id": "1024025",
+      "url": "https://github.com/torvalds"
+    },
+    "credits_remaining": 19990,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "data": {
+    "platform": "kick",
+    "id": "clip_01JGJHB6CEVFCQRYTVPM8DW892",
+    "url": "https://kick.com/xqc/clips/clip_01JGJHB6CEVFCQRYTVPM8DW892",
+    "type": "video",
+    "platform_type": "clip",
+    "title": "MonkaW",
+    "text": null,
+    "link_url": null,
+    "language": null,
+    "published_at": "2025-01-02T03:37:13Z",
+    "author": {
+      "id": "668",
+      "username": "xqc",
+      "display_name": "xQc",
+      "url": "https://kick.com/xqc",
+      "avatar_url": "https://files.kick.com/images/user/676/profile_image/conversion/931b4e8f-5445-427c-bd82-b473530390cc-medium.webp",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": 50000,
+    "thumbnail_url": "https://clips.kick.com/clips/7a/clip_01JGJHB6CEVFCQRYTVPM8DW892/thumbnail.webp",
+    "media": [
+      {
+        "type": "video",
+        "url": "https://clips.kick.com/clips/7a/clip_01JGJHB6CEVFCQRYTVPM8DW892/playlist.m3u8",
+        "expires_at": null,
+        "thumbnail_url": "https://clips.kick.com/clips/7a/clip_01JGJHB6CEVFCQRYTVPM8DW892/thumbnail.webp",
+        "width": null,
+        "height": null,
+        "duration_ms": 50000,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": false,
+    "rank": null,
+    "metrics": {
+      "view_count": 13016,
+      "like_count": null,
+      "comment_count": null,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "kick": {
+        "started_at": "2025-01-02T03:34:52Z",
+        "livestream_id": "45013036",
+        "category": {
+          "id": "15",
+          "name": "Just Chatting",
+          "slug": "just-chatting",
+          "parent_slug": "irl",
+          "banner_url": "https://files.kick.com/images/subcategories/15/banner/5546d68b-e9f9-49f9-a658-9d2ece637064"
+        },
+        "vod": null,
+        "clipped_by": {
+          "id": null,
+          "username": "cskorm",
+          "display_name": "cskorm",
+          "url": "https://kick.com/cskorm",
+          "avatar_url": null,
+          "is_verified": null
+        },
+        "clipped_by_user_id": "13035177"
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d439fb37e4e95fc3a5927b058ec",
+    "platform": "kick",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 550,
+    "fetched_at": "2026-12-03T18:56:12Z",
+    "input": {
+      "kind": "post",
+      "id": "clip_01JGJHB6CEVFCQRYTVPM8DW892",
+      "url": "https://kick.com/xqc/clips/clip_01JGJHB6CEVFCQRYTVPM8DW892"
+    },
+    "credits_remaining": 19921,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

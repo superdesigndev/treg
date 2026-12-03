@@ -1,0 +1,92 @@
+{
+  "data": [
+    {
+      "platform": "telegram",
+      "type": "profile",
+      "position": 0,
+      "url": "https://t.me/CryptopolitanOfficial",
+      "matched_url": "https://t.me/s/CryptopolitanOfficial",
+      "title": "Cryptopolitan – Telegram",
+      "snippet": "Bitcoin touched $79.7K • Ethereum held near $2.3K • Global furniture crypto scam cost a woman $670K • Global trojan campaigns targeted crypto wallets and…",
+      "profile": {
+        "id": null,
+        "username": "CryptopolitanOfficial",
+        "display_name": "Cryptopolitan",
+        "url": "https://t.me/CryptopolitanOfficial",
+        "bio": null,
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": null,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "telegram",
+      "type": "profile",
+      "position": 1,
+      "url": "https://t.me/CryptocomOfficial",
+      "matched_url": "https://t.me/CryptocomOfficial",
+      "title": "Crypto.com",
+      "snippet": "This is the Crypto.com official community, creator of the fastest growing crypto ecosystem!",
+      "profile": {
+        "id": null,
+        "username": "CryptocomOfficial",
+        "display_name": "Crypto.com",
+        "url": "https://t.me/CryptocomOfficial",
+        "bio": "This is the Crypto.com official community, creator of the fastest growing crypto ecosystem!",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": null,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 14 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gI0DA6L8-izSl1CVEyZMDcvfz0RE0H6lsWyFMWVNtaCsSpNZ7y1i58ZhumuPCvqZD8xkgzvV4nLdhy9b3Dq5qS0Jz82zPl5vZsuYmMOPaq3QO_-WOCAqrw_z7vnTDeHh1-8SQYX_EmRIiWkHGxsydVRxzPbUFBIoxMRctjtNlcHl2-g9YzkFJRKF_xgiGOvhGRwd3vJxiQH0lnFG01heX_3XXHXxLqUG1bXSENOodQFTo7HCdgBCyth8bmrXRcOsqr6UUXSMdxEe8p4-sx1U",
+    "next_cursor_expires_at": "2026-12-04T18:55:20Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42d35370b7ab72b5426dfc648a",
+    "platform": "telegram",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 788,
+    "fetched_at": "2026-12-03T18:55:20Z",
+    "input": null,
+    "credits_remaining": 19997,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "data": {
+    "platform": "soundcloud",
+    "id": "183",
+    "username": "forss",
+    "display_name": "Forss",
+    "url": "https://soundcloud.com/forss",
+    "type": "unknown",
+    "bio": "Artist & Founder SoundCloud",
+    "avatar_url": "https://i1.sndcdn.com/avatars-000012778523-59quu3-t1080x1080.jpg",
+    "banner_url": "https://i1.sndcdn.com/visuals-000000000183-juJMfF-original.jpg",
+    "is_verified": true,
+    "is_private": null,
+    "category": null,
+    "external_links": [
+      {
+        "url": "http://forssmusic.com/",
+        "title": "Forss Official Site"
+      },
+      {
+        "url": "http://facebook.com/forssmusic",
+        "title": "facebook"
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": null,
+    "metrics": {
+      "follower_count": 132099,
+      "following_count": 1254,
+      "post_count": 26,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "soundcloud": {
+        "full_name": "Eric Quidenus-Wahlforss",
+        "first_name": "Eric",
+        "last_name": "Quidenus-Wahlforss",
+        "playlist_count": 4,
+        "liked_track_count": 288,
+        "liked_playlist_count": 10,
+        "repost_count": null,
+        "is_pro": false,
+        "is_pro_unlimited": true,
+        "is_creator_mid_tier": false,
+        "plan": "creator-pro-unlimited",
+        "last_modified_at": "2023-03-28T16:19:18Z",
+        "social_links": [
+          {
+            "network": "personal",
+            "username": null,
+            "title": "Forss Official Site",
+            "url": "http://forssmusic.com/"
+          },
+          {
+            "network": "facebook",
+            "username": "forssmusic",
+            "title": null,
+            "url": "http://facebook.com/forssmusic"
+          },
+          "… 3 more item(s) truncated"
+        ]
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d438dc37bafbc8f03d6c46a114b",
+    "platform": "soundcloud",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 491,
+    "fetched_at": "2026-12-03T18:56:07Z",
+    "input": {
+      "kind": "profile",
+      "id": "183",
+      "url": "https://soundcloud.com/forss"
+    },
+    "credits_remaining": 19932,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,90 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "PLXIclLvfETS3AgCnZg4N6QqHu_T27XKIq",
+      "url": "https://www.youtube.com/playlist?list=PLXIclLvfETS3AgCnZg4N6QqHu_T27XKIq",
+      "type": "playlist",
+      "platform_type": "playlist",
+      "title": "Lofi Hip Hop - Lofi beats to study - Study music / Relaxing Music",
+      "description": "I wish you all the best for your work. ❤️️\nI hope my playlist always helps you study good 😘\nCalm music lofi for Study.\n\nLofi Hip Hop - Lofi beats to study - Study music / Relaxing Music\n\nTag Playlist:\nstudy music,study music lofi,lofi,lo fi,lo-fi,lofi hiphop,lo-fi hiphop,beats to relax,music to study,relaxing music,chillhop,chilledcow,chilled cow,ambient study music,calm music,music for reading,focus music,work music,lo-fi hip hop radio,lofi hip hop radio,lofi hip hop,mimi lofi chill,lo fi hip h… [634 chars total]",
+      "owner": {
+        "id": "UCq9J_CUURRfbP7vm4VN_3xg",
+        "username": "mimilofichill",
+        "display_name": "Mimi Lofi Chill",
+        "url": "https://www.youtube.com/channel/UCq9J_CUURRfbP7vm4VN_3xg",
+        "avatar_url": null,
+        "is_verified": false
+      },
+      "thumbnail_url": "https://i.ytimg.com/vi/A7uNvvAKsYU/hq720.jpg?sqp=-oaymwExCNAFEJQDSFryq4qpAyMIARUAAIhCGAHwAQH4Af4JgALQBYoCDAgAEAEYLCBMKH8wDw==&rs=AOn4CLA5H820374YFSuMGlzzJmAbOjWDbw",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": 76,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "view_count": null,
+          "updated_at": null,
+          "first_video_id": "A7uNvvAKsYU"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "youtube",
+      "id": "PLVgGD9zoZa7kl7LhXmbPsD9YdTvRH7A_c",
+      "url": "https://www.youtube.com/playlist?list=PLVgGD9zoZa7kl7LhXmbPsD9YdTvRH7A_c",
+      "type": "playlist",
+      "platform_type": "playlist",
+      "title": "Lofi Hip-hop (with lyrics)",
+      "description": "List of songs that brings the incredible lo fi beats with hip-hop lyrics",
+      "owner": {
+        "id": "UCIeB0SI8_DxkDcw3VMkPVCQ",
+        "username": "MarcosSilva-qh8ej",
+        "display_name": "Injustice",
+        "url": "https://www.youtube.com/channel/UCIeB0SI8_DxkDcw3VMkPVCQ",
+        "avatar_url": null,
+        "is_verified": false
+      },
+      "thumbnail_url": "https://i.ytimg.com/vi/rpHTjRdE2tQ/hq720.jpg?sqp=-oaymwEXCNAFEJQDSFryq4qpAwkIARUAAIhCGAE=&rs=AOn4CLApl4FKUamXOXf7nmNQpu1nHdh-Ww",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": 26,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "view_count": null,
+          "updated_at": null,
+          "first_video_id": "rpHTjRdE2tQ"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gIezZO6P8lZT3-8IIxKpmWiIAD-j8XRoPyGieovDGTf4r-RiRC-BcneYWUDMa0O_B6Hjc8PHU7waHOad0po8r1mEO4-GuMz2JKvtpdQJ9aFuSt2b7SwmBh843FYx0TD-1m_Z1-Imp7jd2lfMX4-nZze_RGLEV4rkv97w5IUU9B5Gn1j3pBS44ZBYRURDoTKKenifuUSbsNftIue-BFaEjPRcnSr28-qlfLeZZO-IVfXCfEN0xnscHHpIcWJ6eFgEXd77DsTFJfaDwp6b2DWMhWuenUUs20EeWu9wythVnzaRHkyXcSwZ5z2cxJSLq3UPcyJb_mgKh0UrTNF5neCk38Qt0sMHrWlw20hrS0b3kW1UTCyth0JhgrgkaPe7WiY4xPZBx-Bl-Jo9_UXfnbvQTPPybLW_183xl5F3cnNTR4kCo5Nsqe5k1DEd4iwfh7oL5KKHS38umC1DgylLN4jucaUOgg6oejeOT89a7u50qvy9-Gm4I… [1623 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:58Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40aa7070e79e425949a47f3081",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 574,
+    "fetched_at": "2026-12-03T18:52:58Z",
+    "input": null,
+    "credits_remaining": 20113,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

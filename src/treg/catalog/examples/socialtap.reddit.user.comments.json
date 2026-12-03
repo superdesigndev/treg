@@ -1,0 +1,143 @@
+{
+  "data": [
+    {
+      "platform": "reddit",
+      "id": "t1_opmavr4",
+      "post_id": "t3_1tvs5jj",
+      "parent_id": null,
+      "url": "https://www.reddit.com/r/RDDT/comments/1tvs5jj/comment/opmavr4/",
+      "text": "This being a top upvoted question today was not on my (redditstock) bingo card. As fun as it might be, it’s just not on our list at the moment. We’re focused on the core experience.\n\nHowever, I’ll make a bet with you: if this comment has exactly 1 upvote in exactly 24 hours, I will make you a custom r/redditstock hoodie. Good luck.",
+      "author": {
+        "id": "t2_1w72",
+        "username": "spez",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/spez/",
+        "avatar_url": "https://styles.redditmedia.com/t5_3k30p/styles/profileIcon_uj015iwx9s7g1.png",
+        "is_verified": null
+      },
+      "published_at": "2026-06-04T00:25:03Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": false,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": 1,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": null,
+            "name": "RDDT",
+            "url": "https://www.reddit.com/r/RDDT/"
+          },
+          "score": 1,
+          "depth": null,
+          "award_count": null,
+          "distinguished": "admin",
+          "is_collapsed": null,
+          "is_deleted": false,
+          "more_replies_count": null,
+          "reply_to_author": null,
+          "post": {
+            "title": "Steve, Jen, and Drew here — Ask Us Anything!",
+            "url": "https://www.reddit.com/r/RDDT/comments/1tvs5jj/steve_jen_and_drew_here_ask_us_anything/",
+            "score": null,
+            "comment_count": null,
+            "published_at": null,
+            "is_nsfw": null,
+            "is_spoiler": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "reddit",
+      "id": "t1_dvp60y7",
+      "post_id": "t3_84fbey",
+      "parent_id": null,
+      "url": "https://www.reddit.com/r/IAmA/comments/84fbey/comment/dvp60y7/",
+      "text": "Allow me to assist... the trolls should be here any minute.\n\n(And, Hi! It was a pleasure getting to know you and your team. I’m still working up the courage the read the piece myself.)",
+      "author": {
+        "id": "t2_1w72",
+        "username": "spez",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/spez/",
+        "avatar_url": "https://styles.redditmedia.com/t5_3k30p/styles/profileIcon_uj015iwx9s7g1.png",
+        "is_verified": null
+      },
+      "published_at": "2018-03-14T18:40:43Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": false,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": 32,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": null,
+            "name": "IAmA",
+            "url": "https://www.reddit.com/r/IAmA/"
+          },
+          "score": 32,
+          "depth": null,
+          "award_count": null,
+          "distinguished": null,
+          "is_collapsed": null,
+          "is_deleted": false,
+          "more_replies_count": null,
+          "reply_to_author": {
+            "id": null,
+            "username": "A_Marantz",
+            "display_name": null,
+            "url": "https://www.reddit.com/user/A_Marantz/",
+            "avatar_url": null,
+            "is_verified": null
+          },
+          "post": {
+            "title": "I am Andrew Marantz, a writer at The New Yorker.",
+            "url": "https://www.reddit.com/r/IAmA/comments/84fbey/i_am_andrew_marantz_a_writer_at_the_new_yorker/",
+            "score": null,
+            "comment_count": null,
+            "published_at": null,
+            "is_nsfw": null,
+            "is_spoiler": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 23 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gG8LpF7hzvfwUQJeJjvC_CIKwAPaAQCxrkWSgEjMCN-_PACo7prAqtlChD0sQLA8EA-6St2jVLftfiu9btsWVWdjPFwfmGubzOGWUajKRyrB2qvudkJvDdoYrnn2xY0JeJamTyqKw6YGYQ3bEd9bRMbjjRncAdZvurGMq0uSSmdLIioeobLVP6kXtfJLZHmSP1nP_LTRZP_Jh1fojLYz0pKosvv4bQxCPS8BDdQmGMZ1NnqGR7_Om6Jk5X6o_Udh7SYsM0n8TfQ9gHhnazg08S7y5u9d4nG-v-MAl1EudkJ5pWE-v2UI3Qenvg-84VN-LLoR4MCvkC51eCtT6PhlCKmCXb2QyN2stoCzecZlb1o",
+    "next_cursor_expires_at": "2026-12-04T18:53:19Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40fef47284aa1a59f7300725ce",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 412,
+    "fetched_at": "2026-12-03T18:53:19Z",
+    "input": {
+      "kind": "profile",
+      "id": "t2_1w72",
+      "url": "https://www.reddit.com/user/spez/"
+    },
+    "credits_remaining": 20089,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

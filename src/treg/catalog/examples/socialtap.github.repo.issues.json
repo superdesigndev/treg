@@ -1,0 +1,170 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "golang/go#83653",
+      "url": "https://github.com/golang/go/pull/83653",
+      "repository": {
+        "id": null,
+        "full_name": "golang/go",
+        "url": "https://github.com/golang/go"
+      },
+      "number": 83653,
+      "is_pull_request": true,
+      "title": "crypto/x509: preserve CRL URLs following non-URI GeneralNames",
+      "text": "A CRL distribution point's fullName is a GeneralNames sequence, but the\nparser stops at the first non-URI name. This omits URI entries that follow\nthat name from Certificate.CRLDistributionPoints.\n\nRead each ASN.1 element and collect URI names without stopping at other\nname types. Return the existing distribution point parse error when an\nelement cannot be read.\n\nAdd signed-certificate parsing tests for DNS and directory names before\nURIs, DNS names between and after URIs, names without URIs, an… [731 chars total]",
+      "state": "open",
+      "state_reason": null,
+      "labels": [],
+      "author": {
+        "id": "3410332",
+        "username": "cshung",
+        "display_name": null,
+        "url": "https://github.com/cshung",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3410332?v=4",
+        "is_verified": null
+      },
+      "assignees": [],
+      "milestone": null,
+      "is_draft": false,
+      "is_locked": false,
+      "published_at": "2026-12-03T18:51:32Z",
+      "updated_at": "2026-12-03T18:51:39Z",
+      "closed_at": null,
+      "closed_by": null,
+      "merged_at": null,
+      "merged_by": null,
+      "base_branch": null,
+      "head_branch": null,
+      "head_repository": null,
+      "metrics": {
+        "comment_count": 1,
+        "reaction_count": 0,
+        "like_count": 0,
+        "changed_file_count": null,
+        "added_line_count": null,
+        "deleted_line_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "PR_kwDOAWBuf88AAAABT78mWQ",
+          "author_association": "none",
+          "issue_type": null,
+          "lock_reason": null,
+          "reactions": {
+            "thumbs_up_count": 0,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 0,
+            "confused_count": 0,
+            "heart_count": 0,
+            "rocket_count": 0,
+            "eyes_count": 0
+          },
+          "sub_issue_count": null,
+          "completed_sub_issue_count": null,
+          "parent_issue_id": null,
+          "review_comment_count": null,
+          "commit_count": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "github",
+      "id": "golang/go#83652",
+      "url": "https://github.com/golang/go/issues/83652",
+      "repository": {
+        "id": null,
+        "full_name": "golang/go",
+        "url": "https://github.com/golang/go"
+      },
+      "number": 83652,
+      "is_pull_request": false,
+      "title": "crypto/x509: CRLDistributionPoints omits URIs after non-URI GeneralNames",
+      "text": "### Go version\n\ngo version go1.27.4 linux/amd64\n\nAlso reproduced on Go development master checked out on December 3, 2026.\n\n### Output of go env in your module/workspace\n\n```text\nGOOS=linux\nGOARCH=amd64\nGOTOOLCHAIN=local\n```\n\n### What did you do?\n\nParsed a signed certificate whose CRL distribution point fullName contains a dNSName followed by a uniformResourceIdentifier.\n\n```go\npackage main\n\nimport (\n\t\"crypto/ecdsa\"\n\t\"crypto/elliptic\"\n\t\"crypto/rand\"\n\t\"crypto/x509\"\n\t\"crypto/x509/pkix\"\n\t\"encoding/… [2377 chars total]",
+      "state": "open",
+      "state_reason": null,
+      "labels": [],
+      "author": {
+        "id": "3410332",
+        "username": "cshung",
+        "display_name": null,
+        "url": "https://github.com/cshung",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3410332?v=4",
+        "is_verified": null
+      },
+      "assignees": [],
+      "milestone": null,
+      "is_draft": null,
+      "is_locked": false,
+      "published_at": "2026-12-03T18:49:49Z",
+      "updated_at": "2026-12-03T18:49:49Z",
+      "closed_at": null,
+      "closed_by": null,
+      "merged_at": null,
+      "merged_by": null,
+      "base_branch": null,
+      "head_branch": null,
+      "head_repository": null,
+      "metrics": {
+        "comment_count": 0,
+        "reaction_count": 0,
+        "like_count": 0,
+        "changed_file_count": null,
+        "added_line_count": null,
+        "deleted_line_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "I_kwDOAWBuf88AAAABk-EiqA",
+          "author_association": "none",
+          "issue_type": null,
+          "lock_reason": null,
+          "reactions": {
+            "thumbs_up_count": 0,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 0,
+            "confused_count": 0,
+            "heart_count": 0,
+            "rocket_count": 0,
+            "eyes_count": 0
+          },
+          "sub_issue_count": 0,
+          "completed_sub_issue_count": 0,
+          "parent_issue_id": null,
+          "review_comment_count": null,
+          "commit_count": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gLcKG5WIPJAnwAsPTCnAXpdWNZ2b9G5m52VaTZfllbvhe4iNo0JRUgOPo_XhFe2v3AJ42So5bQN6rxlpAlAlF90ffAwXM13RcsKbjnf_63JeuRIH1FxxDIU_4BUHmiLI8dQ6nS-U3Az6eTbogMRl-UJAY8J9H0sXyiITB9siGaaPnBForgwEUjPrXojc4KKdkR9mr8aqklNOU0HlDcIDbGxNcGhfFAuAq6Y-JiCDm_CayhCvB5pId1Ny1Nx606wK4fcZdALdJkaOzWfxWy78ijlaH5jGLXc6Ys59agYAe3-NVfvDYRJnhfxUIgbvU1ffSsI0XxKyU2CDVcq2t3IeWKBizNp4B_E2RnlG71qAqmDhIt-hBGcMKpSUeZH5Y_G5yHrllQigU27cnZlVjH4kMk57bWvuFW-d8az0Cr2Q_ykU6tzg3MsxlbaZXoRFOIJ5cc1t20dpOX8EVjgY5lV6rmRK7v6abQ7qYSj9Awf8UQVA0SdRs… [959 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:32Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43013a7765b26ab3660fb44035",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1739,
+    "fetched_at": "2026-12-03T18:55:32Z",
+    "input": {
+      "kind": "repository",
+      "id": null,
+      "url": "https://github.com/golang/go"
+    },
+    "credits_remaining": 19981,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,151 @@
+{
+  "data": [
+    {
+      "platform": "applemusic",
+      "id": "1468058165",
+      "url": "https://music.apple.com/us/album/lover/1468058165",
+      "type": "album",
+      "title": "Lover",
+      "description": "There’s a reason Taylor Swift sounds so confident and cool on Lover, her seventh album and the most free-spirited yet. She’s in love—pure, steady, starry-eyed, shout-it-from-the-rooftops love. Arriving 13 years after her eponymous debut album—and following a string of songs that sometimes felt like battle scars from public breakups and celebrity feuds—this project comes off clear-eyed, thick-skinned, and grown-up. It may be a sign that the 29-year-old has entered a new phase of her life: She’s n… [1754 chars total]",
+      "artist_name": "Taylor Swift",
+      "artists": [
+        {
+          "id": "159260351",
+          "username": null,
+          "display_name": "Taylor Swift",
+          "url": "https://music.apple.com/us/artist/taylor-swift/159260351",
+          "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentity_U003a994af5c375f4c3aa96cd6ced4a700799-2026-09-25T04-00-05.358Z_cropped.png/1640x1640bb.jpg",
+          "is_verified": null
+        }
+      ],
+      "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/49/3d/ab/493dab54-f920-9043-6181-80993b8116c9/19UMGIM53909.rgb.jpg/3900x3900bb.jpg",
+      "released_at": "2019-08-23T00:00:00Z",
+      "label": "Taylor Swift",
+      "upc": "00602508005275",
+      "copyrights": [
+        {
+          "type": "p",
+          "text": "℗ 2019 Taylor Swift"
+        }
+      ],
+      "genres": [
+        "Pop"
+      ],
+      "is_explicit": false,
+      "duration_ms": null,
+      "tracks": [],
+      "metrics": {
+        "track_count": 18
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "us",
+          "rank": null,
+          "editorial_summary": "A love letter to love itself.",
+          "content_rating": null,
+          "audio_traits": [
+            "atmos",
+            "lossless",
+            "… 2 more item(s) truncated"
+          ],
+          "is_complete": true,
+          "is_prerelease": false,
+          "is_mastered_for_itunes": true,
+          "more_by_artist": [],
+          "other_versions": []
+        }
+      },
+      "approximate_fields": [
+        "released_at"
+      ],
+      "unknown_fields": [
+        "tracks",
+        "tracks[].artists",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "applemusic",
+      "id": "6798022501",
+      "url": "https://music.apple.com/us/album/lover-single/6798022501",
+      "type": "single",
+      "title": "LOVER - Single",
+      "description": null,
+      "artist_name": "vaultboy",
+      "artists": [
+        {
+          "id": "1542387120",
+          "username": null,
+          "display_name": "vaultboy",
+          "url": "https://music.apple.com/us/artist/vaultboy/1542387120",
+          "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/7d/2d/2d/7d2d2da3-ca61-3cea-6478-fddbc1a92f6d/49a6d979-37fe-4612-9ce0-4dbd71b4bd43_file_cropped.png/2000x2000bb.jpg",
+          "is_verified": null
+        }
+      ],
+      "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/8a/fc/30/8afc3056-fd3b-3ba4-18b0-042e28b12576/612891173772.jpg/1400x1400bb.jpg",
+      "released_at": "2026-08-14T00:00:00Z",
+      "label": "broke",
+      "upc": "612891173772",
+      "copyrights": [
+        {
+          "type": "p",
+          "text": "℗ 2026 broke"
+        }
+      ],
+      "genres": [
+        "Pop"
+      ],
+      "is_explicit": true,
+      "duration_ms": null,
+      "tracks": [],
+      "metrics": {
+        "track_count": 1
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "us",
+          "rank": null,
+          "editorial_summary": null,
+          "content_rating": "explicit",
+          "audio_traits": [
+            "lossless",
+            "lossy-stereo"
+          ],
+          "is_complete": true,
+          "is_prerelease": false,
+          "is_mastered_for_itunes": false,
+          "more_by_artist": [],
+          "other_versions": []
+        }
+      },
+      "approximate_fields": [
+        "released_at"
+      ],
+      "unknown_fields": [
+        "tracks",
+        "tracks[].artists",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gKEwsTGxEH1oPw21FRtVHXm_wFKZQP9wPi3StPctAeQTr0mHU7F9Gmdt2Ing2SMqqVhS_9hi7A5J0ml-ImlElrRXAnmJgEtAUtu1TUyOHy85cYFwdYKaucCy32ze_g-sp9FJDrx9KCjrG4ebZyNIObG57YRRlhElsuVK5RAD6dh7NBZ5LSnrCONEvFuCjoXnDBur5QBNLAr3l3ef0TbYDgQ1ojUXMOIdbKUh5pA3cd8aE2veHDghq2EIEdn5Ok08jrM13fPk8EyS86Y28K7K-0t98CaomS9wjTeihkWdX5iK6TmAn0hkTwRNepsCX_YZotXGw0W5HYMVwr__GJnTCn2sdzrF3z780ul9Wx2FKh6GnsvGl8cacPjbj7bvc0dwdyXTw66TKAkxc-NraSi5p9jAK4A67Ibu01Zqan2ZKM7O-imP2QBhwb7i6X3at1jKgl2jfX0Co_OhH2fE_DEdBd7n0lZzBymVpqMjrXOuuxmiQJh_N… [517 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:04Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4383f0725e869a842a1c2543d1",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 306,
+    "fetched_at": "2026-12-03T18:56:04Z",
+    "input": null,
+    "credits_remaining": 19939,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

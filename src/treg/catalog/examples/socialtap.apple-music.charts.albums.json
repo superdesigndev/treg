@@ -1,0 +1,152 @@
+{
+  "data": [
+    {
+      "platform": "applemusic",
+      "id": "6808172946",
+      "url": "https://music.apple.com/jp/album/pops/6808172946",
+      "type": "album",
+      "title": "POPS",
+      "description": "「Mrs. GREEN APPLEはロックなのか、ポップなのかという論争を凌駕（りょうが）する作品を作りたかった」。6作目のアルバム『POPS』について、大森元貴（Vo/G）はApple Musicに語る。2026年、3人はまさに縦横無尽の活躍を見せた。大規模ライブや新たなエンターテインメントショーの開催にとどまらず、大森はソロ作品を発表し、藤澤涼架（Key）は役者に挑戦、若井滉斗（G）はテレビ番組のMCでも活躍するなど、3人はそれぞれの領域でも存在感を示した。本作の制作は、その多忙を極める活動と並行して進められた。大森は、制作に着手した段階で、すでにタイトルが頭の中にあったと振り返る。「あまりにも業を背負いすぎるかなという葛藤はあった。でも、本来音楽は芸術である一方、商業の側面も併せ持っている。そこから逃げずに腹をくくって背負うことこそが、バンドをやる人間としてのスピリットを貫くことにつながる。その覚悟を一言で表すなら、もう『POPS』しかなかった」 次々とあふれ出す大森のアイデアを受け止める2人もまた、常に思考をフル回転させている。「毎日かなり濃密な時間を過ごしていた」と若井が振り… [2687 chars total]",
+      "artist_name": "Mrs. GREEN APPLE",
+      "artists": [
+        {
+          "id": "962221033",
+          "username": null,
+          "display_name": "Mrs. GREEN APPLE",
+          "url": "https://music.apple.com/jp/artist/mrs-green-apple/962221033",
+          "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/Features211/v4/ea/51/ac/ea51ac3b-2ef3-4873-0851-15df672ca014/mzl.klkhgdjh.jpg/12500x12500bb.jpg",
+          "is_verified": null
+        }
+      ],
+      "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/d9/cc/da/d9ccdae5-6251-b671-dbf3-5b0508dc52ad/26UM1IM13923.rgb.jpg/3000x3000bb.jpg",
+      "released_at": "2026-09-30T00:00:00Z",
+      "label": "Universal Music LLC",
+      "upc": "00881061420514",
+      "copyrights": [
+        {
+          "type": "p",
+          "text": "An EMI Records release; ℗ 2026 UNIVERSAL MUSIC LLC"
+        }
+      ],
+      "genres": [
+        "ロック"
+      ],
+      "is_explicit": false,
+      "duration_ms": null,
+      "tracks": [],
+      "metrics": {
+        "track_count": 16
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "jp",
+          "rank": 1,
+          "editorial_summary": "「音楽を背負う覚悟を示すなら、このタイトルしかなかった」大森元貴",
+          "content_rating": null,
+          "audio_traits": [
+            "hi-res-lossless",
+            "lossless",
+            "… 1 more item(s) truncated"
+          ],
+          "is_complete": true,
+          "is_prerelease": false,
+          "is_mastered_for_itunes": true,
+          "more_by_artist": [],
+          "other_versions": []
+        }
+      },
+      "approximate_fields": [
+        "released_at"
+      ],
+      "unknown_fields": [
+        "tracks",
+        "tracks[].artists",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "applemusic",
+      "id": "6826973471",
+      "url": "https://music.apple.com/jp/album/kettle/6826973471",
+      "type": "album",
+      "title": "kettle",
+      "description": "さり気なくも濃い4人の関係性を映す3年半ぶりのアルバム。ドラマ主題歌も。",
+      "artist_name": "スピッツ",
+      "artists": [
+        {
+          "id": "74456960",
+          "username": null,
+          "display_name": "スピッツ",
+          "url": "https://music.apple.com/jp/artist/%E3%82%B9%E3%83%94%E3%83%83%E3%83%84/74456960",
+          "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/10/a6/a0/10a6a0d6-9df0-99ef-290a-68334fe92b1a/ami_U003aidentity_U003a6bfd825a4017564a2e060fb879817c7e-2026-09-11T03-11-54.132Z_cropped.png/3712x3712bb.jpg",
+          "is_verified": null
+        }
+      ],
+      "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/82/02/33/820233c2-db70-976c-3244-1c7fc1ea0e48/26UM1IM35069.rgb.jpg/3000x3000bb.jpg",
+      "released_at": "2026-11-25T00:00:00Z",
+      "label": "Universal Music LLC",
+      "upc": "00881061790020",
+      "copyrights": [
+        {
+          "type": "p",
+          "text": "A Polydor Records release; ℗ 2026 UNIVERSAL MUSIC LLC"
+        }
+      ],
+      "genres": [
+        "ロック"
+      ],
+      "is_explicit": false,
+      "duration_ms": null,
+      "tracks": [],
+      "metrics": {
+        "track_count": 13
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "jp",
+          "rank": 2,
+          "editorial_summary": "さり気なくも濃い4人の関係性を映す3年半ぶりのアルバム。ドラマ主題歌も。",
+          "content_rating": null,
+          "audio_traits": [
+            "atmos",
+            "lossless",
+            "… 2 more item(s) truncated"
+          ],
+          "is_complete": true,
+          "is_prerelease": false,
+          "is_mastered_for_itunes": false,
+          "more_by_artist": [],
+          "other_versions": []
+        }
+      },
+      "approximate_fields": [
+        "released_at"
+      ],
+      "unknown_fields": [
+        "tracks",
+        "tracks[].artists",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gD5yntGujtgFvRA1YNU4wKqS6aPbMpG6T8SGzo7_52NRoJpaJ4IWwSTfUChiVrOgxcapYb1P5smIPrtsv6kntSJIKbLssXYE-pUG1jZ0PZIhitbzxX6hPH1tR82aIpv6nVET24NgIe_c6Z35PD0Zef-c4itKGi4sjMkJE8i5jw3bi-awV2GI_stQ8R41MS4lix32Yi4WLb8VM9VVXGx3vjqeWdF5rQJ9xEg8nxgqJ5ku4eAvufm9ZpCc0ni55nPPxlEnZIqK2NB20s6txkYbTlgEsCtDTp1fJarlZpRO-vgJRLVKpyUBQA2C1DkbwBgJ1cUkLB1Qtcl53A38stsMoynk9lYRHghdFOeGDf6_6yoh3fvDh8uuE1SMOHTRvS-tNCtR9fGaNzMVSgILQT6J7xTqITKj-eVlCCWEHKPAbmpt8KIzmQVOSRrFJN8sRJyM9G_oMCyjEBO6AQX9anpmOY_iAEH4eLE38O5UIB09epRJ6Q0Xg… [518 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:06Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4389797d3091f48e7f341d783e",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 376,
+    "fetched_at": "2026-12-03T18:56:06Z",
+    "input": null,
+    "credits_remaining": 19935,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

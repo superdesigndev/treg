@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "id": "7522806165316210688",
+      "post_id": "7522801130767224832",
+      "parent_id": null,
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7522801130767224832?commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7522801130767224832%2C7522806165316210688%29",
+      "text": "What Bill Gates points to is already scaling in India with measurable numbers. MahaVISTAAR-AI under MahaAgri-AI policy crossed 3 million downloads in months and portable soil testing using hyperspectral imaging delivers full chemical profile with over 90 percent accuracy. All running on 1 to 3B parameter models on a basic phone. World Bank frames this inside AgriConnect targeting 300 million smallholders.",
+      "author": {
+        "id": null,
+        "username": "cristian-perez-añasco-87a11740",
+        "display_name": "Cristian Perez Añasco",
+        "url": "https://www.linkedin.com/in/cristian-perez-a%C3%B1asco-87a11740",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "published_at": "2026-11-01T23:45:56Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 57,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "author_headline": "| DeepTech | Inventor & Concientizador | Hardware Disruptivo & Clean Energy | IA Aplicada + Geociencias | IP Propia | Polímata | Busco Angel Investors & VC |ORCHID 0009-0004-3551-0446",
+          "author_follower_count": null,
+          "post": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "linkedin",
+      "id": "7523838549448781824",
+      "post_id": "7522801130767224832",
+      "parent_id": null,
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7522801130767224832?commentUrn=urn%3Ali%3Acomment%3A%28activity%3A7522801130767224832%2C7523838549448781824%29",
+      "text": "Delivering it in people's own language, on a phone they already carry, is why this kind of AI gets used. Every AI rollout I've seen succeed inside a company met people where they already worked. What could large enterprises learn from these deployments?",
+      "author": {
+        "id": null,
+        "username": "victoriapelletier",
+        "display_name": "Victoria Pelletier",
+        "url": "https://www.linkedin.com/in/victoriapelletier",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D4E03AQGAiPbW8TVqdQ/profile-displayphoto-scale_400_400/B4EaDaaZnnJsAg-/0/1790370749794?e=2147483647&v=beta&t=KOPKiSoB1__TnFDh43-jRjxm-xk_xKCUKJGL_OqxZ5c",
+        "is_verified": null
+      },
+      "published_at": "2026-11-04T20:08:16Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 17,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "author_headline": null,
+          "author_follower_count": null,
+          "post": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gPCXwmquRSWhSO3Ei-44NPEQY1Ixu_15gOZpPufDruHEw16l9EY_ZCErqHEzlLDuyzpuXzutKyDfc9dCHYjVc7qNQs1xmvodrmCXUvda2lQ-0nPcpBamKYSug_CGhebEV6WKDzkn_jQXd8PSqh00iKV1d3VrNctcDUVBRFEbipAnigweyaP_E9IBXyeJxWYMRhTJafGwCmZTaBbK69saGMIzfx4uxdQNIaYOAySoadaF4imKXoXY1SN13xSo7-PAAO017_Xerz2chKiwOWVCNWNFSYXmTlhM64B-eCaCjAlH7o6x8gq9jVQfKUUdAkcZqStUPjgd57aQuJ2ZdcPI3X6X9hTECH2ziFfRhqHQJMjS-uuZpYD_G1Zmt1mqQKQ1Mb-9h1iLrFvIws4k9SzpDfeX0q6UTTLMje7-nlhHYWKCnjCu5W9OIQH-BPjSvkrx358vlUmQzsUNkqrcjw",
+    "next_cursor_expires_at": "2026-12-04T18:53:36Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d413dd8771094976897b770cf60",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 697,
+    "fetched_at": "2026-12-03T18:53:36Z",
+    "input": {
+      "kind": "post",
+      "id": "7522801130767224832",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7522801130767224832"
+    },
+    "credits_remaining": 20078,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

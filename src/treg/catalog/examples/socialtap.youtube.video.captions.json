@@ -1,0 +1,46 @@
+{
+  "data": {
+    "platform": "youtube",
+    "id": "1XB3WA9oo24",
+    "url": "https://www.youtube.com/watch?v=1XB3WA9oo24",
+    "language": "es",
+    "source": "captions",
+    "is_auto_generated": true,
+    "available_languages": [
+      "es"
+    ],
+    "duration_ms": 89000,
+    "segments": [
+      {
+        "start_ms": 80,
+        "end_ms": 3439,
+        "text": "Ridículo. Próxima."
+      },
+      {
+        "start_ms": 1640,
+        "end_ms": 5160,
+        "text": "Ridículo."
+      },
+      "… 42 more item(s) truncated"
+    ],
+    "text": "Ridículo. Próxima. Ridículo. ¿Por qué? ¿Por qué? ¿Por qué ridículo? Luisito Comunica se peleó en la calle con una mujer que lo acusaba de ridículo. Cuidado porque desde que llegaste nos están atacando. Desde que el influencer fue visto en la marcha en contra de la gentrificación en Ciudad de México, todos se le fueron encima. Luisito se encontraba en la ciudad para grabar contenido sobre los destrozos que dejó la protesta cuando una mujer que según él portaba una credencial desde la Secretaría d… [1415 chars total]",
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d408be576829e5cf439dbfc2d9d",
+    "platform": "youtube",
+    "source": "captions",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 220,
+    "fetched_at": "2026-12-03T18:52:50Z",
+    "input": {
+      "kind": "video",
+      "id": "1XB3WA9oo24",
+      "url": "https://www.youtube.com/watch?v=1XB3WA9oo24"
+    },
+    "credits_remaining": 20128,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "data": {
+    "platform": "truthsocial",
+    "id": "117554198887656582",
+    "url": "https://truthsocial.com/@realDonaldTrump/117554198887656582",
+    "type": "text",
+    "platform_type": "truth",
+    "title": null,
+    "text": "The Jewish community in Monsey, New York, and its surrounding neighborhoods, voted in very big numbers for me in our Historic 2024 Presidential Campaign. TREMENDOUS SUPPORT!\n\nTODAY, the eyes of the Country are on New York again!\n\nCongressman Mike Lawler has been a tremendous friend to the Jewish community and a strong leader in the fight against antisemitism. He has stood with the community when it mattered most, speaking out against hatred, and standing up for Religious Freedom and School Choic… [1180 chars total]",
+    "link_url": null,
+    "language": "en",
+    "published_at": "2026-11-03T19:38:44Z",
+    "author": {
+      "id": "107780257626128497",
+      "username": "realDonaldTrump",
+      "display_name": "Donald J. Trump",
+      "url": "https://truthsocial.com/@realDonaldTrump",
+      "avatar_url": "https://static-assets-1.truthsocial.com/tmtg:prime-ts-assets/accounts/avatars/107/780/257/626/128/497/original/454286ac07a6f6e6.jpeg",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": null,
+    "thumbnail_url": null,
+    "media": [],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": false,
+    "is_nsfw": false,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": 13848,
+      "comment_count": 1049,
+      "share_count": null,
+      "repost_count": 3317,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "truthsocial": {
+        "reblog_of": null,
+        "quoted_post": null,
+        "reply_to": null,
+        "group": null,
+        "link": null,
+        "edited_at": null,
+        "downvote_count": null,
+        "poll": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43b3a4703f9fcb0d0fcf093adb",
+    "platform": "truthsocial",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 111,
+    "fetched_at": "2026-12-03T18:56:16Z",
+    "input": {
+      "kind": "post",
+      "id": "117554198887656582",
+      "url": "https://truthsocial.com/@realDonaldTrump/117554198887656582"
+    },
+    "credits_remaining": 19912,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

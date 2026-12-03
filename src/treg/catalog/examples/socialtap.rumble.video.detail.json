@@ -1,0 +1,120 @@
+{
+  "data": {
+    "platform": "rumble",
+    "id": "v79xhhm",
+    "url": "https://rumble.com/v79xhhm-discovery-why-glenn-wants-israel-to-sue-the-new-york-times.html",
+    "type": "video",
+    "platform_type": "video",
+    "title": "DISCOVERY: Why Glenn WANTS Israel to Sue The New York Times",
+    "text": "Follow Glenn Greenwald's writing and other journalism at Substack, where you can become a member: https://greenwald.substack.com/\n\nAll videos now available as a podcast! Find full episodes here: https://linktr.ee/systemupdate_\n\nFollow Glenn:\nTwitter: https://twitter.com/ggreenwald\nInstagram: https://www.instagram.com/glenn.11.greenwald/\n\nFollow System Update:\nTwitter: https://twitter.com/SystemUpdate_\nInstagram: https://www.instagram.com/systemupdate__/\nTikTok: https://www.tiktok.com/@systemupda… [613 chars total]",
+    "link_url": null,
+    "language": null,
+    "published_at": "2026-05-16T11:31:27Z",
+    "author": {
+      "id": "_c1021766",
+      "username": "GGreenwald",
+      "display_name": "Glenn Greenwald",
+      "url": "https://rumble.com/c/GGreenwald",
+      "avatar_url": "https://hugh.cdn.rumble.cloud/video/z8/g/D/5/d/gD5da.baa.2-GGreenwald-rml416.png",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": 1678000,
+    "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fwe2/2f/s8/1/k/V/p/o/kVpoA.qR4e-small-DISCOVERY-Why-Glenn-WANTS-I..jpg",
+    "media": [
+      {
+        "type": "video",
+        "url": "https://rumble.com/hls-vod/vjXafkcCce8/playlist-720.m3u8",
+        "expires_at": null,
+        "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fwe2/2f/s8/1/k/V/p/o/kVpoA.qR4e-small-DISCOVERY-Why-Glenn-WANTS-I..jpg",
+        "width": 1920,
+        "height": 1080,
+        "duration_ms": 1678000,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": 25432,
+      "like_count": 210,
+      "comment_count": 22,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "rumble": {
+        "embed_id": "v77qthe",
+        "embed_url": "https://rumble.com/embed/v77qthe/",
+        "numeric_id": "436271810",
+        "dislike_count": 4,
+        "category": "News",
+        "secondary_category": "Politics",
+        "keywords": [],
+        "caption_tracks": [
+          {
+            "language": "en",
+            "label": "English (auto)",
+            "url": "https://hugh.cdn.rumble.cloud/video/fwe2/2f/s8/11/k/V/p/o/kVpoA.fn8Si.1.vtt",
+            "is_auto_generated": true
+          }
+        ],
+        "files": [
+          {
+            "kind": "video",
+            "format": "tar",
+            "url": "https://hugh.cdn.rumble.cloud/video/fwe2/2f/s8/2/k/V/p/o/kVpoA.gaa.tar?r_file=chunklist.m3u8&r_type=application%2Fvnd.apple.mpegurl&r_range=449539072-449555872",
+            "width": 1280,
+            "height": 720,
+            "bitrate_kbps": 2142,
+            "size_bytes": 449566720
+          },
+          {
+            "kind": "video",
+            "format": "tar",
+            "url": "https://hugh.cdn.rumble.cloud/video/fwe2/2f/s8/2/k/V/p/o/kVpoA.caa.tar?r_file=chunklist.m3u8&r_type=application%2Fvnd.apple.mpegurl&r_range=222280704-222297420",
+            "width": 854,
+            "height": 480,
+            "bitrate_kbps": 1059,
+            "size_bytes": 222300160
+          },
+          "… 9 more item(s) truncated"
+        ],
+        "is_live_now": false,
+        "live_started_at": null,
+        "scheduled_start_at": null,
+        "concurrent_viewer_count": null,
+        "is_age_restricted": null,
+        "author_follower_count": 586000
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.rumble.author_follower_count"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d435b2f785ca2db29555f5aa912",
+    "platform": "rumble",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 635,
+    "fetched_at": "2026-12-03T18:55:54Z",
+    "input": {
+      "kind": "video",
+      "id": "v79xhhm",
+      "url": "https://rumble.com/v79xhhm-discovery-why-glenn-wants-israel-to-sue-the-new-york-times.html"
+    },
+    "credits_remaining": 19958,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

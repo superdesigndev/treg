@@ -1,0 +1,216 @@
+{
+  "data": [
+    {
+      "platform": "applemusic",
+      "id": "6814997425",
+      "url": "https://music.apple.com/us/album/patient-zero/6814997249?i=6814997425",
+      "type": "audio",
+      "platform_type": "song",
+      "title": "Patient Zero",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-09-24T00:00:00Z",
+      "author": {
+        "id": "159260351",
+        "username": null,
+        "display_name": "Taylor Swift",
+        "url": "https://music.apple.com/us/artist/taylor-swift/159260351",
+        "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentity_U003a994af5c375f4c3aa96cd6ced4a700799-2026-09-25T04-00-05.358Z_cropped.png/1640x1640bb.jpg",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 225868,
+      "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a0/dd/fd/a0ddfd72-ee9e-f046-6466-a5dbefc696fa/26UM1IM21436.rgb.jpg/3000x3000bb.jpg",
+      "media": [
+        {
+          "type": "audio",
+          "url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/db/e7/50/dbe750f6-2ca3-d653-06cc-d610343c8ccf/mzaf_5049966821173000314.plus.aac.ep.m4a",
+          "expires_at": null,
+          "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a0/dd/fd/a0ddfd72-ee9e-f046-6466-a5dbefc696fa/26UM1IM21436.rgb.jpg/3000x3000bb.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "us",
+          "artist_name": "Taylor Swift",
+          "album_id": "6814997249",
+          "album_title": "The Life of a Showgirl: The Encore",
+          "album_url": "https://music.apple.com/us/album/the-life-of-a-showgirl-the-encore/6814997249",
+          "album_artist_name": "Taylor Swift",
+          "disc_number": 2,
+          "track_number": 1,
+          "isrc": "USUG12602391",
+          "composer_name": "Taylor Swift, Max Martin & Shellback",
+          "genres": [
+            "Pop"
+          ],
+          "is_explicit": false,
+          "content_rating": null,
+          "audio_traits": [
+            "atmos",
+            "lossless",
+            "… 2 more item(s) truncated"
+          ],
+          "audio_locale": "en-US",
+          "is_lyrics_available": true,
+          "is_time_synced_lyrics_available": true,
+          "is_apple_digital_master": true,
+          "is_mastered_for_itunes": true,
+          "work_name": null,
+          "movement_name": null,
+          "movement_number": null,
+          "movement_count": null,
+          "attribution": null,
+          "is_4k": null,
+          "is_hdr": null,
+          "video_traits": [],
+          "curator_id": null,
+          "long_note": null,
+          "air_ended_at": null,
+          "is_live": null
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "applemusic",
+      "id": "1833328840",
+      "url": "https://music.apple.com/us/album/the-fate-of-ophelia/1833328839?i=1833328840",
+      "type": "audio",
+      "platform_type": "song",
+      "title": "The Fate of Ophelia",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2025-10-03T00:00:00Z",
+      "author": {
+        "id": "159260351",
+        "username": null,
+        "display_name": "Taylor Swift",
+        "url": "https://music.apple.com/us/artist/taylor-swift/159260351",
+        "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentity_U003a994af5c375f4c3aa96cd6ced4a700799-2026-09-25T04-00-05.358Z_cropped.png/1640x1640bb.jpg",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 226074,
+      "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2d/46/e0/2d46e0bc-8ab9-85dd-4b56-ee6951351034/25UM1IM19577.rgb.jpg/3000x3000bb.jpg",
+      "media": [
+        {
+          "type": "audio",
+          "url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/d0/bd/be/d0bdbe9b-5c7c-7335-bc61-54418cd3824c/mzaf_6827149424654259056.plus.aac.ep.m4a",
+          "expires_at": null,
+          "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/2d/46/e0/2d46e0bc-8ab9-85dd-4b56-ee6951351034/25UM1IM19577.rgb.jpg/3000x3000bb.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "us",
+          "artist_name": "Taylor Swift",
+          "album_id": "1833328839",
+          "album_title": "The Life of a Showgirl",
+          "album_url": "https://music.apple.com/us/album/the-life-of-a-showgirl/1833328839",
+          "album_artist_name": "Taylor Swift",
+          "disc_number": 1,
+          "track_number": 1,
+          "isrc": "USUG12506436",
+          "composer_name": "Taylor Swift, Max Martin & Shellback",
+          "genres": [
+            "Pop"
+          ],
+          "is_explicit": false,
+          "content_rating": null,
+          "audio_traits": [
+            "atmos",
+            "lossless",
+            "… 2 more item(s) truncated"
+          ],
+          "audio_locale": "en-US",
+          "is_lyrics_available": true,
+          "is_time_synced_lyrics_available": true,
+          "is_apple_digital_master": true,
+          "is_mastered_for_itunes": true,
+          "work_name": null,
+          "movement_name": null,
+          "movement_number": null,
+          "movement_count": null,
+          "attribution": null,
+          "is_4k": null,
+          "is_hdr": null,
+          "video_traits": [],
+          "curator_id": null,
+          "long_note": null,
+          "air_ended_at": null,
+          "is_live": null
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gKojtpP3iPkJjouZGFBQc5SXJsrdLEZtIzqhjDnbs8jTSHzsol8e5KRyxkTq6FbpYvdFmUwm1PTH_x9-X3-YdcUY1AYCSMVtqHR7HVBVejvCurrrozO7qkNzw-hekZHFJ7QUtz1RC_s3isOsLwxTFkda85t5_UBBeEowl_5BXVl5Ajj4GLYH9MFtnz107HEfi1Vw1QzTnJyzumgUu0y3nhxiAgo2gOSGN1wJjZ1UQKe7F3CytcrHzrr6-CKLpcQwSapeBusmwBBQSE3oOz7OBtFth644xirjc5rGrzWsiUgVufD9R_35aXqW6YuS4QN2jrMvysFR-ApRF_U7TfnPBKxHY2Eu4QKkKK2lzmndLUZwzKqZh6cWClO-Y_eOI7gq6_ZLIjz4XuiHTGV5ImciFESETkEcef4-3hpZo7pJivOAoT5R_ekGL1qBSgNsZsM18xv2oGfsrUtlf-sinhbtCMOJWHmpA-0R_IlGPAFsTlbIGS1bP… [515 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:05Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43881778979f39ce14135b2765",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 308,
+    "fetched_at": "2026-12-03T18:56:05Z",
+    "input": null,
+    "credits_remaining": 19936,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

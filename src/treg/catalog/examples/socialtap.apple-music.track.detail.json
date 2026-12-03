@@ -1,0 +1,115 @@
+{
+  "data": {
+    "platform": "applemusic",
+    "id": "1468058169",
+    "url": "https://music.apple.com/us/album/i-forgot-that-you-existed/1468058165?i=1468058169",
+    "type": "audio",
+    "platform_type": "song",
+    "title": "I Forgot That You Existed",
+    "text": null,
+    "link_url": null,
+    "language": null,
+    "published_at": "2019-08-23T00:00:00Z",
+    "author": {
+      "id": "159260351",
+      "username": null,
+      "display_name": "Taylor Swift",
+      "url": "https://music.apple.com/us/artist/taylor-swift/159260351",
+      "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentity_U003a994af5c375f4c3aa96cd6ced4a700799-2026-09-25T04-00-05.358Z_cropped.png/1640x1640bb.jpg",
+      "is_verified": null
+    },
+    "coauthors": [],
+    "duration_ms": 170651,
+    "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/49/3d/ab/493dab54-f920-9043-6181-80993b8116c9/19UMGIM53909.rgb.jpg/3900x3900bb.jpg",
+    "media": [
+      {
+        "type": "audio",
+        "url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/9c/e2/97/9ce2976a-b1c8-aa80-3e94-f4562cbad53e/mzaf_13898706762824220632.plus.aac.ep.m4a",
+        "expires_at": null,
+        "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/49/3d/ab/493dab54-f920-9043-6181-80993b8116c9/19UMGIM53909.rgb.jpg/3900x3900bb.jpg",
+        "width": null,
+        "height": null,
+        "duration_ms": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": null,
+      "comment_count": null,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "applemusic": {
+        "storefront": "us",
+        "artist_name": "Taylor Swift",
+        "album_id": "1468058165",
+        "album_title": "Lover",
+        "album_url": "https://music.apple.com/us/album/lover/1468058165",
+        "album_artist_name": "Taylor Swift",
+        "disc_number": 1,
+        "track_number": 1,
+        "isrc": "USUG11901471",
+        "composer_name": "Taylor Swift, Louis Bell & Adam Feeney",
+        "genres": [
+          "Pop"
+        ],
+        "is_explicit": false,
+        "content_rating": null,
+        "audio_traits": [
+          "atmos",
+          "lossless",
+          "… 2 more item(s) truncated"
+        ],
+        "audio_locale": "en-US",
+        "is_lyrics_available": true,
+        "is_time_synced_lyrics_available": true,
+        "is_apple_digital_master": true,
+        "is_mastered_for_itunes": true,
+        "work_name": null,
+        "movement_name": null,
+        "movement_number": null,
+        "movement_count": null,
+        "attribution": null,
+        "is_4k": null,
+        "is_hdr": null,
+        "video_traits": [],
+        "curator_id": null,
+        "long_note": null,
+        "air_ended_at": null,
+        "is_live": null
+      }
+    },
+    "approximate_fields": [
+      "published_at"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43838f73aaa1a2640c356143a6",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 63,
+    "fetched_at": "2026-12-03T18:56:04Z",
+    "input": {
+      "kind": "post",
+      "id": "1468058169",
+      "url": "https://music.apple.com/us/album/i-forgot-that-you-existed/1468058165?i=1468058169"
+    },
+    "credits_remaining": 19940,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

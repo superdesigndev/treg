@@ -1,0 +1,80 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "type": "hashtag",
+      "position": 0,
+      "url": "https://www.tiktok.com/tag/skincare",
+      "matched_url": "https://www.tiktok.com/tag/skincare",
+      "title": "#skincare | TikTok",
+      "snippet": "The requested skincare routine💞 #fyp #skincareroutines #skincare #xyzcba #clearskin How to make skin glow mask at home.",
+      "profile": null,
+      "post": null,
+      "hashtag": {
+        "id": null,
+        "name": "skincare",
+        "url": "https://www.tiktok.com/tag/skincare",
+        "description": null,
+        "thumbnail_url": null,
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "type": "hashtag",
+      "position": 1,
+      "url": "https://www.tiktok.com/tag/skincaretiktok",
+      "matched_url": "https://www.tiktok.com/tag/skincaretiktok",
+      "title": "#skincaretiktok | TikTok",
+      "snippet": "…LAB birch juice moisturizing UV sunscreen #kbeauty #skincare #oliveyoung #koreanskincare #glassskin created by kbeauty_jini with Troy Landers’s Inked Romance",
+      "profile": null,
+      "post": null,
+      "hashtag": {
+        "id": null,
+        "name": "skincaretiktok",
+        "url": "https://www.tiktok.com/tag/skincaretiktok",
+        "description": null,
+        "thumbnail_url": null,
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 17 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gCEGAIg5XnOnilIiAMU4FIbljVLxlBHayRskClpzvr9c83BB99OpLE_hEAjP5QMZZpey2roozifD2tfwoxgz6bT9RscpjzpaTD4xM5qEkm-U7UKCAUOTJbAIIM0z9bLtbg6MyXnczdRbQcecUFN0CQ08CcHnB43FvTTbm7CueECewK5GlYv_rIQ50RHWdKzz_t4tNDbjrD6Nl7jcZTvzyBwx8WLDMeI14x271ycPROGtEJLApR13qYQEKc_WJVkbeETTnvyKlKKK0_0cSaxLyK67U5X_ERaRTXOKNQ",
+    "next_cursor_expires_at": "2026-12-04T18:51:51Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3fa4ce787692a80d72c7621487",
+    "platform": "tiktok",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1030,
+    "fetched_at": "2026-12-03T18:51:51Z",
+    "input": null,
+    "credits_remaining": 20180,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

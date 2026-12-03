@@ -1,0 +1,59 @@
+{
+  "data": {
+    "platform": "rumble",
+    "id": "v79xhhm",
+    "url": "https://rumble.com/v79xhhm-discovery-why-glenn-wants-israel-to-sue-the-new-york-times.html",
+    "language": "en",
+    "source": "captions",
+    "is_auto_generated": true,
+    "available_languages": [
+      "en"
+    ],
+    "duration_ms": 1678000,
+    "segments": [
+      {
+        "start_ms": 6830,
+        "end_ms": 11030,
+        "text": "Let's get into these questions, and we'll try and get through as many as we can."
+      },
+      {
+        "start_ms": 11030,
+        "end_ms": 15630,
+        "text": "The first one is from Christi Marbet, who says there were a few questions about this."
+      },
+      "… 351 more item(s) truncated"
+    ],
+    "text": "Let's get into these questions, and we'll try and get through as many as we can. The first one is from Christi Marbet, who says there were a few questions about this. They want you to comment on the following, quote, the Christoph piece on Palestinian rape in Israel, and its supporter's predictable response that followed. All right, for those of you who have not heard about this explosion and drama, and on some level, I kind of envy you if you haven't, but most of you probably have because it be… [25154 chars total]",
+    "platform_specific": {
+      "rumble": {
+        "track_label": "English (auto)",
+        "caption_url": "https://hugh.cdn.rumble.cloud/video/fwe2/2f/s8/11/k/V/p/o/kVpoA.fn8Si.1.vtt",
+        "caption_tracks": [
+          {
+            "language": "en",
+            "label": "English (auto)",
+            "url": "https://hugh.cdn.rumble.cloud/video/fwe2/2f/s8/11/k/V/p/o/kVpoA.fn8Si.1.vtt",
+            "is_auto_generated": true
+          }
+        ]
+      }
+    }
+  },
+  "meta": {
+    "request_id": "req_01a23d435dd977ad94cb93eb33dc27b4",
+    "platform": "rumble",
+    "source": "captions",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 292,
+    "fetched_at": "2026-12-03T18:55:55Z",
+    "input": {
+      "kind": "video",
+      "id": "v79xhhm",
+      "url": "https://rumble.com/v79xhhm-discovery-why-glenn-wants-israel-to-sue-the-new-york-times.html"
+    },
+    "credits_remaining": 19957,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

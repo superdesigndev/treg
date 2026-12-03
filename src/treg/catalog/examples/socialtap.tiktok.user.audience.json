@@ -1,0 +1,85 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "7664638705177150477",
+    "url": "https://www.tiktok.com/@nasa",
+    "account": {
+      "id": "7664638705177150477",
+      "username": "nasa",
+      "display_name": "NASA",
+      "url": "https://www.tiktok.com/@nasa",
+      "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/e5143212a59c09a008bf50f487d54d1f~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=55347a62&x-expires=1796493600&x-signature=tPXccxd0BdMPMm48BqjSPHkg%2Be4%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+      "is_verified": true
+    },
+    "basis": "recent_followers",
+    "countries": [
+      {
+        "country_code": "US",
+        "share": 0.12244897959183673,
+        "metrics": {
+          "account_count": 6
+        }
+      },
+      {
+        "country_code": "AR",
+        "share": 0.08163265306122448,
+        "metrics": {
+          "account_count": 4
+        }
+      },
+      "… 24 more item(s) truncated"
+    ],
+    "sample": [
+      {
+        "account": {
+          "id": "7651436250977518593",
+          "username": "soyjmil",
+          "display_name": "𝕥𝕚𝕞𝕖 𝕤𝕙𝕒𝕕𝕠𝕨",
+          "url": "https://www.tiktok.com/@soyjmil",
+          "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-alisg-avt-0068/b5d95df2a8106cec3f6a501d1b899643~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=6d1bb1c1&x-expires=1796493600&x-signature=tZB8c4vcOHzmUo2pks9GtSLf6Vk%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+          "is_verified": false
+        },
+        "country_code": null
+      },
+      {
+        "account": {
+          "id": "7653804944273245192",
+          "username": "and1k621",
+          "display_name": "And1k",
+          "url": "https://www.tiktok.com/@and1k621",
+          "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-alisg-avt-0068/e70f9c0b8c0224190072998f09f505fa~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=9efdada4&x-expires=1796493600&x-signature=kGnCNgnODziXwYBE7soBbI7b%2Bos%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+          "is_verified": false
+        },
+        "country_code": "BY"
+      },
+      "… 75 more item(s) truncated"
+    ],
+    "metrics": {
+      "follower_count": 2326951,
+      "sampled_account_count": 77,
+      "located_account_count": 49
+    },
+    "platform_specific": {},
+    "approximate_fields": [
+      "countries"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d3fc98d754380581a41f6679e8c",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 5,
+    "latency_ms": 5075,
+    "fetched_at": "2026-12-03T18:52:05Z",
+    "input": {
+      "kind": "profile",
+      "id": "7664638705177150477",
+      "url": "https://www.tiktok.com/@nasa"
+    },
+    "credits_remaining": 20164,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "data": {
+    "platform": "hackernews",
+    "id": "pg",
+    "username": "pg",
+    "display_name": null,
+    "url": "https://news.ycombinator.com/user?id=pg",
+    "type": "unknown",
+    "bio": "Bug fixer.",
+    "avatar_url": null,
+    "banner_url": null,
+    "is_verified": null,
+    "is_private": false,
+    "category": null,
+    "external_links": [],
+    "location": null,
+    "country_code": null,
+    "created_at": "2006-10-09T18:21:32Z",
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "hackernews": {
+        "karma": 157316,
+        "submission_count": 15565
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43c17b7669afd17fbae889a9c4",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 158,
+    "fetched_at": "2026-12-03T18:56:20Z",
+    "input": {
+      "kind": "profile",
+      "id": "pg",
+      "url": "https://news.ycombinator.com/user?id=pg"
+    },
+    "credits_remaining": 19904,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

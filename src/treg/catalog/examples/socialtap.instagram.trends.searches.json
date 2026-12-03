@@ -1,0 +1,64 @@
+{
+  "data": [
+    {
+      "platform": "instagram",
+      "term": "spotifywrapped",
+      "url": "https://www.instagram.com/popular/spotifywrapped/",
+      "rank": 1,
+      "categories": [],
+      "thumbnail_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.82787-15/937482912_18725426011031454_6741788037678451102_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=1&ccb=7-5&_nc_sid=18de74&efg=eyJlZmdfdGFnIjoiQ0xJUFMuYmVzdF9pbWFnZV91cmxnZW4uQzMifQ%3D%3D&_nc_ohc=XVrs2EoWuGEQ7kNvwGdMAY5&_nc_oc=Adq2DgiTOgCazWyo-_yHzyu47wD3Dh3PeIMyi9ixWhDXu3hPMeKzgSdFw1RIiT2FlBU&_nc_zt=23&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=RfWeJ0sjkbZbf_-iKmZ7Rg&_nc_ss=7b389&_nc_ct=RQosPBUKFQ4AAAA&oh=00_AQXM0Ytwx56-NCj5G2X_hRN4SqAQuMVALp-ApilIRw… [516 chars total]",
+      "platform_specific": {
+        "instagram": {
+          "section": "trending_now",
+          "section_title": "Trending now",
+          "featured_post_url": "https://www.instagram.com/reel/Dgcsjx9qXZa/",
+          "metrics": {
+            "post_count": 1352732
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "instagram",
+      "term": "listeners",
+      "url": "https://www.instagram.com/popular/listeners/",
+      "rank": 2,
+      "categories": [],
+      "thumbnail_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.71878-15/609626012_1392743199197341_485148667090290519_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=7-5&_nc_sid=18de74&efg=eyJlZmdfdGFnIjoiQ0xJUFMuYmVzdF9pbWFnZV91cmxnZW4uQzMifQ%3D%3D&_nc_ohc=FgcTedLcIQIQ7kNvwFYCIoa&_nc_oc=Adp9xFkJmwl4ixgErfK0_ZfEsOiVEwh74co82fMzA9HQHfSxvVDPy1mYwye2HkXm9jI&_nc_zt=23&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=RfWeJ0sjkbZbf_-iKmZ7Rg&_nc_ss=7b389&_nc_ct=RQosPBUKFQgAAAA&oh=00_AQXM_5p637EQ194D… [542 chars total]",
+      "platform_specific": {
+        "instagram": {
+          "section": "trending_now",
+          "section_title": "Trending now",
+          "featured_post_url": "https://www.instagram.com/reel/DTJVzlrEuBv/",
+          "metrics": {
+            "post_count": 110786
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d40584478c8900ee8a1ceceb098",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2451,
+    "fetched_at": "2026-12-03T18:52:39Z",
+    "input": null,
+    "credits_remaining": 20140,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

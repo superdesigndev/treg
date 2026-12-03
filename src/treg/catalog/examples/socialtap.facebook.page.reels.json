@@ -1,0 +1,203 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "1743003733863716",
+      "url": "https://www.facebook.com/reel/2169321550374455/",
+      "type": "video",
+      "platform_type": "reel",
+      "title": null,
+      "text": "These animals are weird... in a really good way.\n\n#AnimalOddballs, narrated by Ryan Reynolds, premieres Saturday, December 26…",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-03T15:00:34Z",
+      "author": {
+        "id": "100044623170418",
+        "username": "natgeo",
+        "display_name": "National Geographic",
+        "url": "https://www.facebook.com/natgeo",
+        "avatar_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-1/475979419_1182307929933302_8257114326919725462_n.jpg?stp=cp0_dst-jpg_tt6&c…",
+        "is_verified": true
+      },
+      "coauthors": [
+        {
+          "id": "100064881001753",
+          "username": "NatGeoFamily",
+          "display_name": "National Geographic Family",
+          "url": "https://www.facebook.com/NatGeoFamily",
+          "avatar_url": null,
+          "is_verified": true
+        },
+        {
+          "id": "100044259962384",
+          "username": "NatGeoAnimals",
+          "display_name": "National Geographic Animals",
+          "url": "https://www.facebook.com/NatGeoAnimals",
+          "avatar_url": null,
+          "is_verified": true
+        }
+      ],
+      "duration_ms": 30037,
+      "thumbnail_url": "https://scontent-iad3-1.xx.fbcdn.net/v/t15.5256-10/906132506_1980286552935137_4135389176796707545_n.jpg?stp=dst-jpg_tt6&cstp=…",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://video-iad3-2.xx.fbcdn.net/o1/v/t2/f2/m366/AQO-2e-7W00k_8F3d0XSTlW8Xb7aNp4TOKtmV5YmCLsjsmMDBoQkCZqNukwpD7KOAapnpZu1daT…",
+          "expires_at": "2026-12-08T04:26:33Z",
+          "thumbnail_url": "https://scontent-iad3-1.xx.fbcdn.net/v/t15.5256-10/906132506_1980286552935137_4135389176796707545_n.jpg?stp=dst-jpg_tt6&cstp=…",
+          "width": 1080,
+          "height": 1920,
+          "duration_ms": 30037,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [
+        "AnimalOddballs"
+      ],
+      "mentions": [
+        "NatGeoTV",
+        "DisneyPlus",
+        "… 1 more item(s) truncated"
+      ],
+      "sound": {
+        "id": "40701545449458691",
+        "url": null,
+        "title": "National Geographic · Original audio",
+        "author_name": "National Geographic",
+        "authors": [],
+        "is_original": true,
+        "duration_ms": null,
+        "cover_url": null,
+        "play_url": null,
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 33000,
+        "like_count": 262,
+        "comment_count": 3,
+        "share_count": 14,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "feedback_id": "ZmVlZGJhY2s6cGZiaWQwMmhjTGszR2FmbXdmV3VaUHhuV1dVZk5jNXpiQ0NZcWlTSnczeFdEUmlTWlp3YldCcmJ2Z0VvdGhjUkJ4MmJDMUts",
+          "video_id": "2169321550374455",
+          "reactions": [],
+          "shared_post": null,
+          "link": null,
+          "group": null,
+          "listing": null,
+          "is_attachment_unavailable": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count"
+      ],
+      "unknown_fields": [
+        "sound.authors",
+        "platform_specific.facebook.reactions"
+      ]
+    },
+    {
+      "platform": "facebook",
+      "id": "1741854707311952",
+      "url": "https://www.facebook.com/reel/1981314923252097/",
+      "type": "video",
+      "platform_type": "reel",
+      "title": null,
+      "text": "When it comes to understanding the effects of space on the human body, twins can make the perfect test subjects.\n\nDiscover mo…",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-02T14:00:15Z",
+      "author": {
+        "id": "100044623170418",
+        "username": "natgeo",
+        "display_name": "National Geographic",
+        "url": "https://www.facebook.com/natgeo",
+        "avatar_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-1/475979419_1182307929933302_8257114326919725462_n.jpg?stp=cp0_dst-jpg_tt6&c…",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 55488,
+      "thumbnail_url": "https://scontent-iad3-2.xx.fbcdn.net/v/t15.5256-10/940979604_1981315103252079_9081608524454568941_n.jpg?stp=dst-jpg_tt6&cstp=…",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://video-iad3-1.xx.fbcdn.net/o1/v/t2/f2/m366/AQNtyPVWTxkzn6l0NqrJQkHrNgYWmAfiq0_YUGBVhDOyprXBgOnnSnFM46Wm9ivG0wcEKYR-Rz-…",
+          "expires_at": "2026-12-08T04:22:40Z",
+          "thumbnail_url": "https://scontent-iad3-2.xx.fbcdn.net/v/t15.5256-10/940979604_1981315103252079_9081608524454568941_n.jpg?stp=dst-jpg_tt6&cstp=…",
+          "width": 1080,
+          "height": 1920,
+          "duration_ms": 55488,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 82000,
+        "like_count": 571,
+        "comment_count": 13,
+        "share_count": 43,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "feedback_id": "ZmVlZGJhY2s6cGZiaWQwMkQ2OHI4aEZWYnZWQzQ5TXFqdFdjRGNEdUxFakFtZTZtQlNYRTdLWUVEdk4xYjE5UnhLek5tTnhiUldVSEFpYm1s",
+          "video_id": "1981314923252097",
+          "reactions": [],
+          "shared_post": null,
+          "link": null,
+          "group": null,
+          "listing": null,
+          "is_attachment_unavailable": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count"
+      ],
+      "unknown_fields": [
+        "platform_specific.facebook.reactions"
+      ]
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gDXO1DLp1RWnaZMFt572MTAeXr1FOFUdOvpVo41RLdSRhfO6n7Q9LNedo2BQq77LBFvm8RkwVtZZ6hNbtcxXrs0J6GWiWjwVocfM7yYELtWT3GwvZpuNL2xnYu…",
+    "next_cursor_expires_at": "2026-12-03T19:54:41Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4236e974ec9ef7bb41877be06a",
+    "platform": "facebook",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2192,
+    "fetched_at": "2026-12-03T18:54:41Z",
+    "input": {
+      "kind": "profile",
+      "id": "100044623170418",
+      "url": "https://www.facebook.com/natgeo"
+    },
+    "credits_remaining": 20033,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

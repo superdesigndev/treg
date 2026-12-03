@@ -1,0 +1,52 @@
+{
+  "data": {
+    "platform": "instagram",
+    "id": "18172542484466705",
+    "post_id": "DeuOR-CjKE9",
+    "parent_id": null,
+    "url": "https://www.instagram.com/p/DeuOR-CjKE9/c/18172542484466705/",
+    "text": "So many incredible destinations 👏",
+    "author": {
+      "id": "58470243879",
+      "username": "dovistravels",
+      "display_name": null,
+      "url": "https://www.instagram.com/dovistravels/",
+      "avatar_url": "https://scontent.cdninstagram.com/v/t51.82787-19/659026685_17991098504947880_2935590941239143385_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=111&ig_cache_key=GP3yRyeoqIELz_o-ANnraVpoUL0obmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=wwYlOB6AeYcQ7kNvwEnm7vC&_nc_oc=AdrB_8aZ1CX8FS36zsgkdrzojHGblF8BB8UAJ5FdEftLlT_C6OslpQxsCtIuy4Go2C8&_nc_zt=24&_nc_ht=scontent.cdninstagram.com&_nc_gid=9h6Fj-jqM_oEiaocfB6hNg&_nc_ss=7bb8c&_nc_ct=RQosPBUC… [572 chars total]",
+      "is_verified": false
+    },
+    "published_at": "2026-11-02T11:55:16Z",
+    "edited_at": null,
+    "is_edited": null,
+    "is_pinned": null,
+    "is_liked_by_author": null,
+    "is_by_post_author": false,
+    "metrics": {
+      "like_count": 0,
+      "reply_count": null
+    },
+    "platform_specific": {
+      "instagram": {
+        "gif_url": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d403c9f72e8831a26f46da55dd6",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2514,
+    "fetched_at": "2026-12-03T18:52:32Z",
+    "input": {
+      "kind": "post",
+      "id": "18172542484466705",
+      "url": "https://www.instagram.com/p/DeuOR-CjKE9/c/18172542484466705/"
+    },
+    "credits_remaining": 20143,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

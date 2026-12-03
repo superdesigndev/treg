@@ -1,0 +1,136 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "id": "4465375179",
+      "url": "https://www.linkedin.com/jobs/view/4465375179/",
+      "title": "Software Engineering Manager, Internet Edge Services",
+      "employer": {
+        "id": "2382910",
+        "username": "amazon-web-services",
+        "display_name": "Amazon Web Services (AWS)",
+        "url": "https://www.linkedin.com/company/amazon-web-services",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D560BAQES78n6H3ikdg/company-logo_100_100/B56aItQG3UJsAI-/0/1796055527098/amazon_web_services_logo?e=2147483647&v=beta&t=dC49mHvuTfBOsK5WX2PeNYo0M9AZ_Iol6ooxrCFKLfo",
+        "is_verified": null
+      },
+      "description": null,
+      "locations": [
+        {
+          "name": "Sydney, New South Wales, Australia",
+          "city": "Sydney",
+          "region": "New South Wales",
+          "country_code": "AU"
+        }
+      ],
+      "workplace_type": null,
+      "employment_types": [],
+      "seniority": null,
+      "salary": null,
+      "industries": [],
+      "job_functions": [],
+      "skills": [],
+      "benefits": [],
+      "published_at": "2026-11-14T00:00:00Z",
+      "expires_at": null,
+      "is_closed": null,
+      "is_easy_apply": null,
+      "apply_url": null,
+      "metrics": {
+        "applicant_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "title_id": null,
+          "industry_ids": [],
+          "hiring_team": []
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": [
+        "employment_types",
+        "industries",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "id": "4455798744",
+      "url": "https://www.linkedin.com/jobs/view/4455798744/",
+      "title": "Program Manager, AWS Legal",
+      "employer": {
+        "id": "2382910",
+        "username": "amazon-web-services",
+        "display_name": "Amazon Web Services (AWS)",
+        "url": "https://www.linkedin.com/company/amazon-web-services",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D560BAQES78n6H3ikdg/company-logo_100_100/B56aItQG3UJsAI-/0/1796055527098/amazon_web_services_logo?e=2147483647&v=beta&t=dC49mHvuTfBOsK5WX2PeNYo0M9AZ_Iol6ooxrCFKLfo",
+        "is_verified": null
+      },
+      "description": null,
+      "locations": [
+        {
+          "name": "Seattle, WA",
+          "city": "Seattle",
+          "region": "WA",
+          "country_code": "US"
+        }
+      ],
+      "workplace_type": null,
+      "employment_types": [],
+      "seniority": null,
+      "salary": null,
+      "industries": [],
+      "job_functions": [],
+      "skills": [],
+      "benefits": [],
+      "published_at": "2026-11-14T00:00:00Z",
+      "expires_at": null,
+      "is_closed": null,
+      "is_easy_apply": null,
+      "apply_url": null,
+      "metrics": {
+        "applicant_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "title_id": null,
+          "industry_ids": [],
+          "hiring_team": []
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": [
+        "employment_types",
+        "industries",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    "… 58 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gKdKUBXA6evZ-yV6RzscM-mx7Ts89gPIg8jIKGXmW30uMo0SBuCyHYPMjWGHcfT3vkCeV72nZPo-DGuTl8sQfRXVteWA6d8J0CJvgPxQOAx_vxLV2pT3eqG4JMc19Cut_7nH3pSiV2EW9cLMhkYJDtqmh6apKUHo2OEQ3sdGqh8jV15Vp1ujhOWw1_K4HCXfifQTd_cH6AOcrl_xkLCbAhu0jMOaoaSQDyIkWfMqIVdVklm_QpNCTCjyEZNRdD_EjFUAPos664MgFVDBfXZRfXFsZKS6krTBNxhqKV4tJaOzDW-ESU47IuYcPz-SlVGZoLCQ40btFjXpljkpGtqcNSJ48wszHOiCDCTKJdpu9Ek2Bl0wIX39xWKr0BL_RSr6n0CsWAGBlXQueKUZTXBfZERizMMDOY5gpWTXD0itB9x8Pytlu5hjZgHWHX-cu5ZWXeQP7wNRcjqkuLqOt0CS5YvYlhmkHQDMOvTyRpn6E9nGnMCXd… [658 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:53:53Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4180047804a38309e72683f44b",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1249,
+    "fetched_at": "2026-12-03T18:53:53Z",
+    "input": {
+      "kind": "profile",
+      "id": "2382910",
+      "url": "https://www.linkedin.com/company/amazon-web-services"
+    },
+    "credits_remaining": 20060,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

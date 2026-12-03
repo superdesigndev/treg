@@ -1,0 +1,102 @@
+{
+  "data": [
+    {
+      "platform": "rumble",
+      "id": "615106254",
+      "post_id": "v79xhhm",
+      "parent_id": null,
+      "url": "https://rumble.com/v79xhhm-discovery-why-glenn-wants-israel-to-sue-the-new-york-times.html#comment-615106254",
+      "text": "This episode of System Update is entirely about AOC and others adopting fake Southern accents. \nWhere is the content about \"Glenn wants Israel to sue the New York Times?\"",
+      "author": {
+        "id": null,
+        "username": "user/1800scottman",
+        "display_name": "1800scottman",
+        "url": "https://rumble.com/user/1800scottman",
+        "avatar_url": null,
+        "is_verified": false
+      },
+      "published_at": "2026-07-28T09:15:00Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "rumble": {
+          "dislike_count": 0,
+          "author_badges": []
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "rumble",
+      "id": "611947702",
+      "post_id": "v79xhhm",
+      "parent_id": null,
+      "url": "https://rumble.com/v79xhhm-discovery-why-glenn-wants-israel-to-sue-the-new-york-times.html#comment-611947702",
+      "text": "One just NEEDS to look at fetish porn videos to know animals can be trained to have sex with humans. There’s also the 20 something degenerate female who did porn with 3 dogs somewhere I think in the South. The police officers who had to watch them, said it was one of the most disgusting things they ever had to watch. In the end she was charged with animal abuse & I think a few other things. I am NOT sure what happened to the case afterwards but it was maybe a few yrs ago. I have a Greek friend w… [834 chars total]",
+      "author": {
+        "id": null,
+        "username": "user/Kathrgi",
+        "display_name": "Kathrgi",
+        "url": "https://rumble.com/user/Kathrgi",
+        "avatar_url": null,
+        "is_verified": true
+      },
+      "published_at": "2026-06-06T06:18:00Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 1,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "rumble": {
+          "dislike_count": 0,
+          "author_badges": [
+            "Verified"
+          ]
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.AKX-Abf_A-dq-mYkBy9SGnbsFGV1frzZyuftu6p2NYmuKxkGhfCnqGXElRo8AMXpN1pcqLQ17VcAWv056qBbXD1rQcQCWBot8btPDHh1HESltMJg9CqTNh3XJV-6em7nEkpk3qDz6Xk3oDNoFpak0lA03NUYK-kgcXDB8bbRfxQFOqv0Yzu_IzKwH0qX2WPF95KUuIcu",
+    "next_cursor_expires_at": "2026-12-04T18:55:54Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d435a2171f98d2ffa5dcc4db62f",
+    "platform": "rumble",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 224,
+    "fetched_at": "2026-12-03T18:55:54Z",
+    "input": {
+      "kind": "video",
+      "id": "v79xhhm",
+      "url": "https://rumble.com/v79xhhm"
+    },
+    "credits_remaining": 19959,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

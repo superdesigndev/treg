@@ -1,0 +1,99 @@
+{
+  "data": {
+    "platform": "facebook",
+    "id": "100044561550831",
+    "username": "NASA",
+    "display_name": "NASA - National Aeronautics and Space Administration",
+    "url": "https://www.facebook.com/NASA",
+    "type": "organization",
+    "bio": "Explore the universe and discover our home planet. \nThere's space for everybody. ✨",
+    "avatar_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-1/243095782_416661036495945_3843362260429099279_n.png?stp=dst-png&cstp=mx800x800&ctp=s800x800&_nc_cat=1&ccb=1-7&_nc_sid=11a88f&_nc_ohc=eV6JCcgzymUQ7kNvwHnuuka&_nc_oc=AdqjoimR5r7GNUfz0UMqCPBVeV2QI4GPb_ii3UQyLecYRT0C3JHVs1uyQB0qlPgpLyg&_nc_zt=24&_nc_ht=scontent-iad6-1.xx&_nc_gid=kSKlO-YOoakF_1C3cAM3wA&_nc_ss=7b389&oh=00_AQUrE3anizKngyA9tTXzfELGTCCXInUyE1oLQ1aMk_t9ig&oe=6B1793D5",
+    "banner_url": "https://scontent-iad3-2.xx.fbcdn.net/v/t39.99422-6/809146614_4484013928506139_3181913787670602881_n.png?stp=dst-jpg_tt6&cstp=mx2047x1487&ctp=s2047x1487&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=cc71e4&_nc_ohc=6wNxtUQ5zsAQ7kNvwGlY2W1&_nc_oc=AdoWsTKLqSBWsKrZSSttQjmYBqe7dCMbIhn90S7zqy-2VaunWwlOZYdQtHNkSCVnEks&_nc_zt=14&_nc_ht=scontent-iad3-2.xx&_nc_gid=Q7TwPP9tdHcu6faSnw78HQ&_nc_ss=7b389&oh=00_AQX5A4qmMWrhP-5H9H6NBquADZxx_04z3vSDvWSbxmTblQ&oe=6B1797A7",
+    "is_verified": true,
+    "is_private": null,
+    "category": "Government organization",
+    "external_links": [
+      {
+        "url": "https://www.nasa.gov/nasa-app/",
+        "title": "nasa.gov/nasa-app"
+      },
+      {
+        "url": "https://www.nasa.gov/",
+        "title": "nasa.gov"
+      }
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2009-03-04T21:45:25Z",
+    "metrics": {
+      "follower_count": 28709859,
+      "following_count": 53,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "facebook": {
+        "page_id": "54971236771",
+        "gender": null,
+        "alternate_name": null,
+        "is_memorialized": false,
+        "talking_about_count": 59486,
+        "were_here_count": null,
+        "email": "public-inquiries@hq.nasa.gov",
+        "phone": null,
+        "price_range": null,
+        "rating": null,
+        "recommend_percent": null,
+        "review_count": null,
+        "services": [],
+        "hours_status": null,
+        "business_hours": [],
+        "work": [],
+        "education": [],
+        "hometown": null,
+        "relationship": null,
+        "owner_name": "NATIONAL AERONAUTICS AND SPACE ADMINISTRATION",
+        "owner_location": "WASHINGTON DC, 20024 United States of America",
+        "is_running_ads": false,
+        "is_political_advertiser": false,
+        "admin_countries": [
+          {
+            "country": "United States",
+            "count": 15
+          }
+        ],
+        "name_changes": [
+          {
+            "name": "NASA - National Aeronautics and Space Administration",
+            "changed_at": "2014-04-07T19:49:21Z"
+          }
+        ],
+        "instagram_username": null,
+        "instagram_follower_count": null,
+        "is_instagram_verified": null,
+        "is_deleted": null,
+        "ad_library_entity_type": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4214be79e69c7e017dbd0b61e6",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2008,
+    "fetched_at": "2026-12-03T18:54:32Z",
+    "input": {
+      "kind": "profile",
+      "id": "100044561550831",
+      "url": "https://www.facebook.com/NASA"
+    },
+    "credits_remaining": 20040,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

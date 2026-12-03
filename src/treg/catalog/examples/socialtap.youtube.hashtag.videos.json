@@ -1,0 +1,202 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "WHIotVktc9A",
+      "url": "https://www.youtube.com/shorts/WHIotVktc9A",
+      "type": "video",
+      "platform_type": "short",
+      "title": "Let’s make some burgers on the Santa Maria bbq grill ￼#bbq #cooking #burger #dinner #grill",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-10-03T00:00:00Z",
+      "author": {
+        "id": "UCl-2XN3EevzXYiXWDwXDLBg",
+        "username": null,
+        "display_name": "Hecticcfoodz559",
+        "url": "https://www.youtube.com/channel/UCl-2XN3EevzXYiXWDwXDLBg",
+        "avatar_url": "https://yt3.ggpht.com/dWl7xYo9wx0krRLKLD56yAchxYIFFRXnumnTlFoKL18pzuCqY0PxC4mTseb7ctn4YO8vTkPz=s68-c-k-c0x00ffffff-no-rj",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": 112000,
+      "thumbnail_url": "https://i.ytimg.com/vi/WHIotVktc9A/hqdefault.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.ytimg.com/vi/WHIotVktc9A/hqdefault.jpg",
+          "width": 480,
+          "height": 360,
+          "duration_ms": 112000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [
+        "bbq",
+        "cooking",
+        "… 3 more item(s) truncated"
+      ],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 284256,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "category": null,
+          "keywords": [],
+          "chapters": [],
+          "description_links": [],
+          "is_unlisted": null,
+          "is_age_restricted": null,
+          "is_paywalled": null,
+          "is_live_now": false,
+          "live_started_at": null,
+          "live_ended_at": null,
+          "scheduled_start_at": null,
+          "author_subscriber_count": null,
+          "audio_language": null,
+          "is_edited": null,
+          "poll": null,
+          "attached_video": null,
+          "attached_playlist": null,
+          "shared_post": null
+        }
+      },
+      "approximate_fields": [
+        "published_at",
+        "hashtags",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "platform_specific.youtube.keywords",
+        "platform_specific.youtube.chapters",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "youtube",
+      "id": "WzTQ4FZxbBk",
+      "url": "https://www.youtube.com/shorts/WzTQ4FZxbBk",
+      "type": "video",
+      "platform_type": "short",
+      "title": "Macher Tel Chorchori with Vegetables | Authentic Bengali Cooking #shorts #cooking #recipe",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-03T12:00:00Z",
+      "author": {
+        "id": "UCVSlcFLQuihbdrQfBAk_icg",
+        "username": null,
+        "display_name": "Cooking Star Soma",
+        "url": "https://www.youtube.com/channel/UCVSlcFLQuihbdrQfBAk_icg",
+        "avatar_url": "https://yt3.ggpht.com/nVmiHbJUxh_ehPSjjSaneFVeu9dCuJc0aVy45Pz0qn2897WIU0W0IwKmiwicbJXkDIKhKsx_=s68-c-k-c0x00ffffff-no-rj",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": 43000,
+      "thumbnail_url": "https://i.ytimg.com/vi/WzTQ4FZxbBk/hqdefault.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.ytimg.com/vi/WzTQ4FZxbBk/hqdefault.jpg",
+          "width": 480,
+          "height": 360,
+          "duration_ms": 43000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [
+        "shorts",
+        "cooking",
+        "… 1 more item(s) truncated"
+      ],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 12418,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "category": null,
+          "keywords": [],
+          "chapters": [],
+          "description_links": [],
+          "is_unlisted": null,
+          "is_age_restricted": null,
+          "is_paywalled": null,
+          "is_live_now": false,
+          "live_started_at": null,
+          "live_ended_at": null,
+          "scheduled_start_at": null,
+          "author_subscriber_count": null,
+          "audio_language": null,
+          "is_edited": null,
+          "poll": null,
+          "attached_video": null,
+          "attached_playlist": null,
+          "shared_post": null
+        }
+      },
+      "approximate_fields": [
+        "published_at",
+        "hashtags",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "platform_specific.youtube.keywords",
+        "platform_specific.youtube.chapters",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 33 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gGJ7Z2IaykhIAWwV3mRMa938lKVUmDBbkO7uSmjqfXv6YCX30dgrSB67C_E7TDCSJGabWBKKcZjJbr1Vbh53qSrdYX08Blto-iYacpCmpF9Vwkv4PUJdaGxBrMO4Z7c1WrVCID6YCCVE7IMa35lRTHPfQuIYtmyZnHETGBfuCEwZTeqTC0uICz693RftLQzkc_ISmcEuOkoQma5ZQKgh4iAcQ8o7hIKVz6YOLFv1LRUxIiu4eK7O-ToLmyju9K83OhaK1Uc6hVZfeOlT8Yo_iJT8GDrGa44ue6lih2OB6kBFlCOZPwVCAywOkqX_rSSqSVylCLumWpUguvKGl2NApYWFWq9xJNzy1QSRb-0RQzMWBXDMRAnuEln1h75y_vzgogRuSgHeqCXuDt8TD5dgI1gHgs5GgJVT5nzzfBaYwdcki4z4t2B_AP1ZfsNjC1FDMeMpQUxg4dkVphgtZFwZaL3P96ybQnalOJgrkzqUzdjdBv3Wy… [1547 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:56Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40a4687cc8a3ffc4dc7e347fd6",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 491,
+    "fetched_at": "2026-12-03T18:52:56Z",
+    "input": {
+      "kind": "hashtag",
+      "id": null,
+      "url": "https://www.youtube.com/hashtag/cooking"
+    },
+    "credits_remaining": 20118,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "data": [
+    {
+      "platform": "reddit",
+      "id": "t3_1o87cy4",
+      "url": "https://www.reddit.com/r/dataisbeautiful/comments/1o87cy4/oc_i_analyzed_15_years_of_comments_on/",
+      "type": "link",
+      "platform_type": null,
+      "title": "[OC] I analyzed 15 years of comments on r/relationship_advice",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2025-10-16T14:17:17Z",
+      "author": {
+        "id": "t2_h5d7otp",
+        "username": "GeorgeDaGreat123",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/GeorgeDaGreat123/",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://b.thumbs.redditmedia.com/KNjx12MlQ9DFOnj_WHgL5SB72oN-mfnZWR2q4oOW1Go.jpg",
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 28913,
+        "comment_count": 1194,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": "t5_2tk95",
+            "name": "dataisbeautiful",
+            "url": "https://www.reddit.com/r/dataisbeautiful/"
+          },
+          "score": 28913,
+          "upvote_ratio": null,
+          "award_count": null,
+          "flair": null,
+          "domain": null,
+          "link_url": null,
+          "is_spoiler": false,
+          "is_locked": null,
+          "is_archived": null,
+          "crosspost_of": null
+        }
+      },
+      "approximate_fields": [
+        "type"
+      ],
+      "unknown_fields": [
+        "mentions",
+        "media"
+      ]
+    },
+    {
+      "platform": "reddit",
+      "id": "t3_1qspau9",
+      "url": "https://www.reddit.com/r/Terraria/comments/1qspau9/welcome_back_100_pickaxe_power_reaver_shark/",
+      "type": "link",
+      "platform_type": null,
+      "title": "welcome back, 100% pickaxe power reaver shark",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-02-01T05:07:18Z",
+      "author": {
+        "id": "t2_xdr3c",
+        "username": "PremiumMeats",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/PremiumMeats/",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://a.thumbs.redditmedia.com/9uF17zO2j_PCGq9IlJvjb2cmICxdG7y-6W2oc7z_ei0.jpg",
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 8656,
+        "comment_count": 100,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": "t5_2sg5b",
+            "name": "Terraria",
+            "url": "https://www.reddit.com/r/Terraria/"
+          },
+          "score": 8656,
+          "upvote_ratio": null,
+          "award_count": null,
+          "flair": null,
+          "domain": null,
+          "link_url": null,
+          "is_spoiler": false,
+          "is_locked": null,
+          "is_archived": null,
+          "crosspost_of": null
+        }
+      },
+      "approximate_fields": [
+        "type"
+      ],
+      "unknown_fields": [
+        "mentions",
+        "media"
+      ]
+    },
+    "… 5 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gIsuY5J5HhpnMnSzVYpqgNN3SGkcFo-GB6WW04zZIuMCbW99BJ7beiOwm9tFRSgwaoJcfoit94tUgGqPrsqbY2BILDuAPvvyLjDaAvEmTDOZTjkq86xV8ZvbVTfzamyleORuVUb6AMEW7qvRLlXzgL4Zzj4h7_4Ii69Rm9n75U7JvEjO-kq6WJBUfbmmuIdPPX5Q0rxHgFdgkLw4szdesL8f-Bf-08lr9cTezwd3p0RP3AUK-z8iQnytDsII7VeO7nwb4f7Sug-3e66dAiognWn2gAEO4RRlNXyJwym65wXHrXuUBkqgNO4Fh_QjyN1sFquN9V8rVJGxdVMWzyHTJtY2eR2G1MsftNKB5q4ky5ysI_A9Q459W7GYoossEW9EmdSJSC8o4JVkoMVowDDMV6V5yk1uwzqUWxLsO4pGTpfbK_vVOY93Ix8NrPmZT-HOuFQp_15nhJ-MYmXb1ZcoU5ILYJ2KwkxMlZNkTp31G_WQePFxn… [721 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:53:17Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40eac77a5f9b06a49839f04600",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3400,
+    "fetched_at": "2026-12-03T18:53:17Z",
+    "input": null,
+    "credits_remaining": 20092,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

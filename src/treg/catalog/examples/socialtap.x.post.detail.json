@@ -1,0 +1,106 @@
+{
+  "data": {
+    "platform": "x",
+    "id": "2117633046002225363",
+    "url": "https://x.com/NASA/status/2117633046002225363",
+    "type": "image",
+    "platform_type": "post",
+    "title": null,
+    "text": "This smoky specter is the Cat’s Head Nebula, captured in intricate detail by @NASAWebb. Its name comes from its shape, which resembles a cosmic kitty sitting with its back toward the viewer. What do you see?",
+    "link_url": null,
+    "language": "en",
+    "published_at": "2026-11-03T15:00:36Z",
+    "author": {
+      "id": "11348282",
+      "username": "NASA",
+      "display_name": "NASA",
+      "url": "https://x.com/NASA",
+      "avatar_url": "https://pbs.twimg.com/profile_images/1321163587679784960/0ZxKlEKB.jpg",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": null,
+    "thumbnail_url": "https://pbs.twimg.com/media/HWNYCEHWsAAO3PW.jpg?name=orig",
+    "media": [
+      {
+        "type": "image",
+        "url": "https://pbs.twimg.com/media/HWNYCEHWsAAO3PW.jpg?name=orig",
+        "expires_at": null,
+        "thumbnail_url": null,
+        "width": 2000,
+        "height": 1385,
+        "duration_ms": null,
+        "alt_text": "An intricate cloud of white dust takes center stage in this photo, rising in a windy pillar. The background features rust-colored dust with dots of distant stars and galaxies shining through."
+      }
+    ],
+    "hashtags": [],
+    "mentions": [
+      "NASAWebb"
+    ],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": false,
+    "rank": null,
+    "metrics": {
+      "view_count": 1220373,
+      "like_count": 5595,
+      "comment_count": 323,
+      "share_count": null,
+      "repost_count": 742,
+      "quote_count": 90,
+      "save_count": 309
+    },
+    "platform_specific": {
+      "x": {
+        "author_metrics": {
+          "follower_count": 92013428,
+          "following_count": 115,
+          "post_count": 74606,
+          "total_like_count": null,
+          "total_view_count": null
+        },
+        "is_author_blue_verified": true,
+        "author_verified_type": "government",
+        "conversation_id": "2117633046002225363",
+        "reply_to_post_id": null,
+        "reply_to_author": null,
+        "quoted_post_id": null,
+        "quoted_post": null,
+        "reposted_post_id": null,
+        "reposted_post": null,
+        "edit_post_ids": [
+          "2117633046002225363"
+        ],
+        "is_edited": false,
+        "source": null,
+        "cashtags": [],
+        "links": [],
+        "media_variants": [],
+        "poll": null,
+        "card": null,
+        "article": null,
+        "community": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d40c3b5779ab45a5b8385ab1cbb",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 160,
+    "fetched_at": "2026-12-03T18:53:04Z",
+    "input": {
+      "kind": "post",
+      "id": "2117633046002225363",
+      "url": "https://x.com/NASA/status/2117633046002225363"
+    },
+    "credits_remaining": 20107,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

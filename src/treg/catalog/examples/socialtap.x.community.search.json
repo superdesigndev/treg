@@ -1,0 +1,91 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "type": "community",
+      "position": 0,
+      "url": "https://x.com/i/communities/1506779832432029702",
+      "matched_url": "https://x.com/i/communities/1506779832432029702",
+      "title": "Home For Artists Community / X",
+      "snippet": "~A community for digital AND traditional artists all around the world to share their art and network with each other!~ (Banner from Pexels)",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": {
+        "id": null,
+        "name": null,
+        "title": "Home For Artists",
+        "description": "~A community for digital AND traditional artists all around the world to share their art and network with each other!~ (Banner from Pexels)",
+        "url": "https://x.com/i/communities/1506779832432029702",
+        "avatar_url": null,
+        "privacy": null,
+        "metrics": {
+          "member_count": null
+        }
+      },
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "community.description",
+        "community.title"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "type": "community",
+      "position": 1,
+      "url": "https://x.com/i/communities/1510404528461471749",
+      "matched_url": "https://x.com/i/communities/1510404528461471749",
+      "title": "Small Artists Community on X - 38.8K Members",
+      "snippet": "This community is a safe place for new artists and artists with a small following to share their works and meet new artists!",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": {
+        "id": null,
+        "name": null,
+        "title": "Small Artists",
+        "description": "This community is a safe place for new artists and artists with a small following to share their works and meet new artists!",
+        "url": "https://x.com/i/communities/1510404528461471749",
+        "avatar_url": null,
+        "privacy": null,
+        "metrics": {
+          "member_count": 38800
+        }
+      },
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "community.description",
+        "community.metrics.member_count",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNm4go89UH7frAg39LxbhsBG8P-yAQW7vi4UIriRHy3R_1i0cE1Z_a3e0QxHGa4iq9wVpJhX7a9MsW115aAKqiw1IbwRpTsC4EIFHy9NVnx7xgFhenepKDV4-IJCNfo9jrYrmzYOboR-F-6CQLB9gb7AUfH3SFkK0qBscPetQj7jFQfsCKDhF0jBU383quglMbAMauY7savzfqIgHu8GwxkbhW06uVs5DK6-ajPLtKn0hdp-Dpc4th5sw-eVP0V_CtTQZyKFVJyRPPaCRRrYYxc38LkrP-cS0dbGwOwE",
+    "next_cursor_expires_at": "2026-12-04T18:53:08Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40d0137d93b8b69231ceeb21b1",
+    "platform": "x",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 932,
+    "fetched_at": "2026-12-03T18:53:08Z",
+    "input": null,
+    "credits_remaining": 20102,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

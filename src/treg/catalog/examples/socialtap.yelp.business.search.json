@@ -1,0 +1,108 @@
+{
+  "data": [
+    {
+      "platform": "yelp",
+      "type": "place",
+      "position": 0,
+      "url": "https://www.yelp.com/biz/the-pizza-shop-san-francisco",
+      "matched_url": "https://www.yelp.com/biz/the-pizza-shop-san-francisco",
+      "title": "The Pizza Shop - San Francisco, CA - Yelp",
+      "snippet": "Wood Fired Pizza in San Francisco, CA Chicago Style Pizza in San Francisco, CA Stromboli in San Francisco, CA Takeout in San Francisco, CA",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": {
+        "id": null,
+        "name": "The Pizza Shop",
+        "url": "https://www.yelp.com/biz/the-pizza-shop-san-francisco",
+        "category": null,
+        "address": null,
+        "city": "San Francisco",
+        "country_code": "US",
+        "latitude": null,
+        "longitude": null,
+        "metrics": {
+          "post_count": null,
+          "review_count": null,
+          "image_count": null
+        }
+      },
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "yelp": {
+          "rating": null,
+          "price_range": null,
+          "is_claimed": null,
+          "is_closed": null,
+          "region": "CA"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "yelp",
+      "type": "place",
+      "position": 1,
+      "url": "https://www.yelp.com/biz/bravo-pizza-san-francisco",
+      "matched_url": "https://www.yelp.com/biz/bravo-pizza-san-francisco",
+      "title": "Bravo Pizza - San Francisco, CA - Yelp",
+      "snippet": "Specialties: Bravo Pizza is your neighborhood go-to for more than just great pizza. We serve creative, flavor-packed pies alongside juicy burgers and crispy wings, all made fresh to order. Whether you're dining in, grabbing takeout, or catching the game with a cold beer, our laid-back vibe and friendly service make it easy to kick back and enjoy. Established in 1963.",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": {
+        "id": null,
+        "name": "Bravo Pizza",
+        "url": "https://www.yelp.com/biz/bravo-pizza-san-francisco",
+        "category": null,
+        "address": null,
+        "city": "San Francisco",
+        "country_code": "US",
+        "latitude": null,
+        "longitude": null,
+        "metrics": {
+          "post_count": null,
+          "review_count": null,
+          "image_count": null
+        }
+      },
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "yelp": {
+          "rating": null,
+          "price_range": null,
+          "is_claimed": null,
+          "is_closed": null,
+          "region": "CA"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d42cbde7058a3ba10cf55874a15",
+    "platform": "yelp",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 806,
+    "fetched_at": "2026-12-03T18:55:18Z",
+    "input": null,
+    "credits_remaining": 20001,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

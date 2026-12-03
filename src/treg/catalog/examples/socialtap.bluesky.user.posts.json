@@ -1,0 +1,166 @@
+{
+  "data": [
+    {
+      "platform": "bluesky",
+      "id": "at://did:plc:x7d6j54pm22ufehkes6jo4jf/app.bsky.feed.post/3muznlkmspz2x",
+      "url": "https://bsky.app/profile/espn.com/post/3muznlkmspz2x",
+      "type": "video",
+      "platform_type": null,
+      "title": null,
+      "text": "One more sleep until NFL football is BACK. 🏈",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-09-08T18:27:24Z",
+      "author": {
+        "id": "did:plc:x7d6j54pm22ufehkes6jo4jf",
+        "username": "espn.com",
+        "display_name": "ESPN",
+        "url": "https://bsky.app/profile/espn.com",
+        "avatar_url": "https://cdn.bsky.app/img/avatar/plain/did:plc:x7d6j54pm22ufehkes6jo4jf/bafkreie4oxawqqsfzvk47ysr3unsnmviedzpylxmwxnpa534to2bzas4ie",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://video.bsky.app/watch/did%3Aplc%3Ax7d6j54pm22ufehkes6jo4jf/bafkreiflqivgi6afl5jv4qnmwzo3ks7jwe2dfurohsjfgafbtd5crw4gaq/thumbnail.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://video.bsky.app/watch/did%3Aplc%3Ax7d6j54pm22ufehkes6jo4jf/bafkreiflqivgi6afl5jv4qnmwzo3ks7jwe2dfurohsjfgafbtd5crw4gaq/playlist.m3u8",
+          "expires_at": null,
+          "thumbnail_url": "https://video.bsky.app/watch/did%3Aplc%3Ax7d6j54pm22ufehkes6jo4jf/bafkreiflqivgi6afl5jv4qnmwzo3ks7jwe2dfurohsjfgafbtd5crw4gaq/thumbnail.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": false,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 108,
+        "comment_count": 25,
+        "share_count": null,
+        "repost_count": 13,
+        "quote_count": 7,
+        "save_count": 0
+      },
+      "platform_specific": {
+        "bluesky": {
+          "cid": "bafyreiceaay7jrgqznvxhttsmizofewx3mj6bwebjtz76nd2wh4hix4fty",
+          "indexed_at": "2026-09-08T18:27:30Z",
+          "created_at": "2026-09-08T18:27:24Z",
+          "languages": [],
+          "labels": [],
+          "links": [],
+          "link_card": null,
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "embedded_record_uri": null,
+          "reply_to_post_id": null,
+          "reply_root_post_id": null,
+          "bridged_from_url": null,
+          "reposted_by": null,
+          "reposted_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "bluesky",
+      "id": "at://did:plc:x7d6j54pm22ufehkes6jo4jf/app.bsky.feed.post/3mpglmolczz2w",
+      "url": "https://bsky.app/profile/espn.com/post/3mpglmolczz2w",
+      "type": "link",
+      "platform_type": null,
+      "title": null,
+      "text": "Former Tennessee Titans and Arizona Cardinals running back Chris Johnson revealed that he has been diagnosed with ALS in an interview with ABC's \"Good Morning America\".\n\nJohnson, 39, told GMA co-anchor Michael Strahan that he was diagnosed with the disease in 2025.",
+      "link_url": "http://spr.ly/63329BDvG6W",
+      "language": null,
+      "published_at": "2026-06-29T13:25:44Z",
+      "author": {
+        "id": "did:plc:x7d6j54pm22ufehkes6jo4jf",
+        "username": "espn.com",
+        "display_name": "ESPN",
+        "url": "https://bsky.app/profile/espn.com",
+        "avatar_url": "https://cdn.bsky.app/img/avatar/plain/did:plc:x7d6j54pm22ufehkes6jo4jf/bafkreie4oxawqqsfzvk47ysr3unsnmviedzpylxmwxnpa534to2bzas4ie",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:x7d6j54pm22ufehkes6jo4jf/bafkreicgzhnme4wgvolagtic3dki5icwfkmlxz23cmakg2mj2h4xkwvg2q",
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": false,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 140,
+        "comment_count": 17,
+        "share_count": null,
+        "repost_count": 34,
+        "quote_count": 16,
+        "save_count": 1
+      },
+      "platform_specific": {
+        "bluesky": {
+          "cid": "bafyreid2eoctnshw7unb5ozrjqsy63kpqmwwvhj2xuxsfo4z5zucfazqum",
+          "indexed_at": "2026-06-29T13:25:45Z",
+          "created_at": "2026-06-29T13:25:44Z",
+          "languages": [],
+          "labels": [],
+          "links": [],
+          "link_card": {
+            "url": "http://spr.ly/63329BDvG6W",
+            "title": "Former NFL RB Chris Johnson discusses ALS diagnosis",
+            "description": "Former Titans and Cardinals running back Chris Johnson told \"Good Morning America\" that he was diagnosed with ALS in 2025.",
+            "thumbnail_url": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:x7d6j54pm22ufehkes6jo4jf/bafkreicgzhnme4wgvolagtic3dki5icwfkmlxz23cmakg2mj2h4xkwvg2q"
+          },
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "embedded_record_uri": null,
+          "reply_to_post_id": null,
+          "reply_root_post_id": null,
+          "bridged_from_url": null,
+          "reposted_by": null,
+          "reposted_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 97 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gCdTMKUHzssOm72_Z02MwAf47ZgRE3UjIGRPYXWEWNceqcBdANihCXX0l0G8-CQz9wyX6Oi7c2hjWQxDztp3QGX6yJXdkdPAkHAdSRXckeVvzF8ywg71EYEZh8nyTJOkWeotauggYobz8kEjL90_btBQ1ZXjooF3cMkQS97-TSbk3HIH7V9x8FmhSCq__WR0bxTQNQXAMRA0EUxlyGtxskBBzwdgIsD-x6qYyy1xq_ZMMvME-U19MB1Aa4kK5-gHBVPMoCLF6M0kWp4NgpMHpteH1u5yGewrQeYzxVx54a0iF3TExapsFdH-NDkAGEss5JRhEapuvt3wd8oWnE0kvbtZPfwRFAvUlMgBq2cBlIHFQ6aYGq7xdWDWIxX6fHsLjp8wBofg7QPB1BCyweKWJsoxO5Q2Vbbk6Tm_1KOd1cMNpRzoapvX0MJAnZ3v_EUkeW0E_CHFXz4tfuBkAYtkfUD7VcpM_Pg8LUTv6SOhQeRJVQpcL… [863 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:20Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42d70a7999aeaea907b834e161",
+    "platform": "bluesky",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 223,
+    "fetched_at": "2026-12-03T18:55:20Z",
+    "input": {
+      "kind": "profile",
+      "id": "did:plc:x7d6j54pm22ufehkes6jo4jf",
+      "url": "https://bsky.app/profile/espn.com"
+    },
+    "credits_remaining": 19995,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

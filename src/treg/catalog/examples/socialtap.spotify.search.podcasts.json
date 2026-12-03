@@ -1,0 +1,74 @@
+{
+  "data": [
+    {
+      "platform": "spotify",
+      "id": "3DgfoleqaW61T2amZQKINx",
+      "url": "https://open.spotify.com/show/3DgfoleqaW61T2amZQKINx",
+      "title": "Crime Junkie",
+      "description": null,
+      "publisher_name": "Audiochuck",
+      "publisher": null,
+      "cover_url": "https://i.scdn.co/image/ab6765630000ba8abe2cc3efd92b817b54d9bcb2",
+      "media_type": "audio",
+      "show_type": null,
+      "categories": [
+        "True crime"
+      ],
+      "is_explicit": null,
+      "rating": null,
+      "latest_episode_at": null,
+      "metrics": {
+        "episode_count": null,
+        "rating_count": null
+      },
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "spotify",
+      "id": "48GaWhr2cdtOGjF3dF9rLy",
+      "url": "https://open.spotify.com/show/48GaWhr2cdtOGjF3dF9rLy",
+      "title": "True Crime Stories",
+      "description": null,
+      "publisher_name": "True Crime Stories",
+      "publisher": null,
+      "cover_url": "https://i.scdn.co/image/ab6765630000ba8a6f26a1be3d27a21d83e7cd2f",
+      "media_type": "mixed",
+      "show_type": null,
+      "categories": [
+        "True crime"
+      ],
+      "is_explicit": null,
+      "rating": null,
+      "latest_episode_at": null,
+      "metrics": {
+        "episode_count": null,
+        "rating_count": null
+      },
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gPpvVT8XhUNSveVyDSMnC3LkUZBzqtCiWYxO-1wJPIfnn5Qqe78p4yj02qvuh5Sm7YgUwau_Rqbgod8J693AUbOAIg2O3u3AwOky9spPhhw9m1U6m3jXnjyELsO-hm5VfDNYLZT5lEYG85wMPWvzWazwytb01JK4oG78po7XWK_aSOaT8VTVrdD_LL43FuD0edFqM4igsXIimXQQshrw2qWoQU7C1bzAvWPjgCKo1LJBR-kPbgbqrSO5UsbeACwLZxibQKeNTQLPE8O_os3mJ_6dBc0uS9RDKQx-flBPwb582qP6zMHUURkkK9Dsa7zrvA9ylc3LXC77UGUhrHfYDBBFyMowdLedUx7PGiB-0uDRsLDFaNWkFO_z6k_OKGipGgPy2jSDwhbH9qBG_TlH1MEYlRT9dhY5sgDtSV61rd9NrH0v3yfBRP78DYHsxGNNa1Nc3NH-kNa1yvvGutF5cGKmuTBL5X4YhtK_DQNhuR7b91Hk-… [877 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:03Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d437eb47cf9ad81f008105f07e4",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 469,
+    "fetched_at": "2026-12-03T18:56:03Z",
+    "input": null,
+    "credits_remaining": 19943,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

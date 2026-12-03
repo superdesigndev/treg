@@ -1,0 +1,101 @@
+{
+  "data": {
+    "platform": "x",
+    "id": "1493446837214187523",
+    "name": null,
+    "title": "Build in Public",
+    "description": "Share what you're working on. Get feedback. Help each other move forward. – Sponsored by bolt.new ⚡",
+    "url": "https://x.com/i/communities/1493446837214187523",
+    "avatar_url": null,
+    "banner_url": "https://pbs.twimg.com/community_banner_img/1915033378811772928/KdaKUaRP?format=png&name=orig",
+    "privacy": "public",
+    "is_nsfw": false,
+    "categories": [
+      "Entrepreneurship"
+    ],
+    "rules": [
+      {
+        "title": "Share what you're working on",
+        "description": "Don't be scared to share unfinished work"
+      },
+      {
+        "title": "Screenshots, screencasts, drafts, etc",
+        "description": "Visual tweets tend to grab people's attention"
+      },
+      "… 4 more item(s) truncated"
+    ],
+    "moderators": [
+      {
+        "id": "641633",
+        "username": "marckohlbrugge",
+        "display_name": "Marc Köhlbrugge",
+        "url": "https://x.com/marckohlbrugge",
+        "avatar_url": "https://pbs.twimg.com/profile_images/1857124042433572864/iMivVaYP.jpg",
+        "is_verified": true
+      }
+    ],
+    "created_at": "2022-02-15T04:47:27Z",
+    "metrics": {
+      "member_count": 271987
+    },
+    "platform_specific": {
+      "x": {
+        "join_policy": "open",
+        "join_question": "What are you working on?",
+        "invite_policy": "members",
+        "creator": {
+          "id": "641633",
+          "username": "marckohlbrugge",
+          "display_name": "Marc Köhlbrugge",
+          "url": "https://x.com/marckohlbrugge",
+          "avatar_url": "https://pbs.twimg.com/profile_images/1857124042433572864/iMivVaYP.jpg",
+          "is_verified": true
+        },
+        "moderator_count": 6,
+        "search_tags": [
+          "buildinpublic",
+          "buildinginpublic",
+          "… 1 more item(s) truncated"
+        ],
+        "sample_members": [
+          {
+            "id": "641633",
+            "username": "marckohlbrugge",
+            "display_name": "Marc Köhlbrugge",
+            "url": "https://x.com/marckohlbrugge",
+            "avatar_url": "https://pbs.twimg.com/profile_images/1857124042433572864/iMivVaYP.jpg",
+            "is_verified": true
+          },
+          {
+            "id": "11212692",
+            "username": "wip",
+            "display_name": "🚧 WIP",
+            "url": "https://x.com/wip",
+            "avatar_url": "https://pbs.twimg.com/profile_images/1142795908221952001/QdBqHhdn.jpg",
+            "is_verified": false
+          },
+          "… 3 more item(s) truncated"
+        ]
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d40cc0e74c493ad43aedd6c737e",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 169,
+    "fetched_at": "2026-12-03T18:53:06Z",
+    "input": {
+      "kind": "community",
+      "id": "1493446837214187523",
+      "url": "https://x.com/i/communities/1493446837214187523"
+    },
+    "credits_remaining": 20104,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

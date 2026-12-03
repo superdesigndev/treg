@@ -1,0 +1,180 @@
+{
+  "data": [
+    {
+      "platform": "rumble",
+      "id": "v7imo9g",
+      "url": "https://rumble.com/v7imo9g-bongino-weekend-report-week-of-111626.html",
+      "type": "video",
+      "platform_type": "video",
+      "title": "Bongino Weekend Report - Week of 11/16/26",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-11-21T12:00:00Z",
+      "author": {
+        "id": "_c276782",
+        "username": "bongino",
+        "display_name": "The Dan Bongino Show",
+        "url": "https://rumble.com/c/bongino",
+        "avatar_url": "https://hugh.cdn.rumble.cloud/video/z8/U/K/d/b/UKdba.baa.4-bongino-t8rqq7.jpeg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 3568000,
+      "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fwe2/d2/s8/1/u/j/_/f/uj_fB.OvCc-small-Bongino-Weekend-Report-Week..jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://rumble.com/hls-vod/jU8lrdxvFDQ/playlist.m3u8",
+          "expires_at": null,
+          "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fwe2/d2/s8/1/u/j/_/f/uj_fB.OvCc-small-Bongino-Weekend-Report-Week..jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 3568000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": 224589,
+        "like_count": 890,
+        "comment_count": 125,
+        "share_count": null,
+        "repost_count": 0,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "rumble": {
+          "embed_id": "v7ggbby",
+          "embed_url": "https://rumble.com/embed/v7ggbby/",
+          "numeric_id": "450898270",
+          "dislike_count": 31,
+          "category": null,
+          "secondary_category": null,
+          "keywords": [],
+          "caption_tracks": [],
+          "files": [],
+          "is_live_now": false,
+          "live_started_at": null,
+          "scheduled_start_at": null,
+          "concurrent_viewer_count": null,
+          "is_age_restricted": false,
+          "author_follower_count": 3679438
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "hashtags",
+        "mentions",
+        "… 3 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "rumble",
+      "id": "v7iaumm",
+      "url": "https://rumble.com/v7iaumm-bongino-weekend-report-week-of-110926.html",
+      "type": "video",
+      "platform_type": "video",
+      "title": "Bongino Weekend Report - Week of 11/09/26",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-11-14T12:00:00Z",
+      "author": {
+        "id": "_c276782",
+        "username": "bongino",
+        "display_name": "The Dan Bongino Show",
+        "url": "https://rumble.com/c/bongino",
+        "avatar_url": "https://hugh.cdn.rumble.cloud/video/z8/U/K/d/b/UKdba.baa.4-bongino-t8rqq7.jpeg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 3306000,
+      "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fww1/9b/s8/1/o/E/4/d/oE4dB.OvCc-small-Bongino-Weekend-Report-Week..jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://rumble.com/hls-vod/zl-dpErMVZ4/playlist.m3u8",
+          "expires_at": null,
+          "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fww1/9b/s8/1/o/E/4/d/oE4dB.OvCc-small-Bongino-Weekend-Report-Week..jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 3306000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": 277741,
+        "like_count": 1159,
+        "comment_count": 114,
+        "share_count": null,
+        "repost_count": 2,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "rumble": {
+          "embed_id": "v7g4hp4",
+          "embed_url": "https://rumble.com/embed/v7g4hp4/",
+          "numeric_id": "450346648",
+          "dislike_count": 24,
+          "category": null,
+          "secondary_category": null,
+          "keywords": [],
+          "caption_tracks": [],
+          "files": [],
+          "is_live_now": false,
+          "live_started_at": null,
+          "scheduled_start_at": null,
+          "concurrent_viewer_count": null,
+          "is_age_restricted": false,
+          "author_follower_count": 3679438
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "hashtags",
+        "mentions",
+        "… 3 more item(s) truncated"
+      ]
+    },
+    "… 22 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gIopSiP2g7-xKNv3nxgoyy4HfCG1X5Fb54TAljQ_mNeUbaacmHYv93tPHeFtskvg7A8oC1tugYserzRZ4nhyjiEiUnQl2YG1YyFIJpzQAKVKHuaCG_u3LceY6ftv6mvpK2Gck8MsgWzVYJ1L_4jlZJPFnze59avy8aCfanIGrt7BBqspz1DXOQNDmo8t_HNHbf7BJwc3e6cSICzBErRHig2ofoa6idsFNwSJtD3fPmyP2aPgR0QcWs9_xsf1DeS3fRqYybBngfdbasL3Vb-40nAtvfYU0Y5eHAVdgJuPSZlXCb41P36YbC0bL72hWBGCEGckdgrHTc83jD0kPECnTavVTW6kgoJo8PXJaRzcpefq0Nc06A",
+    "next_cursor_expires_at": "2026-12-03T19:55:51Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d434ceb7e9393a24d485a33e642",
+    "platform": "rumble",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1272,
+    "fetched_at": "2026-12-03T18:55:51Z",
+    "input": {
+      "kind": "profile",
+      "id": "_c276782",
+      "url": "https://rumble.com/c/bongino"
+    },
+    "credits_remaining": 19961,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

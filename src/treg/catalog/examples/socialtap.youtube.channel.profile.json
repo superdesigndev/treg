@@ -1,0 +1,71 @@
+{
+  "data": {
+    "platform": "youtube",
+    "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+    "username": "NASA",
+    "display_name": "NASA",
+    "url": "https://www.youtube.com/@NASA",
+    "type": "unknown",
+    "bio": "NASA's mission is to pioneer the future in space exploration, scientific discovery, and aeronautics research.\n\nTo do that, we have worked around the world—and off it—for more than 60 years, searching for answers to fundamental questions about our place in the universe. We're exploring space and discovering Earth. Join us on this exciting and important journey.",
+    "avatar_url": "https://yt3.googleusercontent.com/eIf5fNPcIcj9ig-wZBeq4stFy1lgjWTW1nLT5dYlFkHZprZ03QBiMcbpwNMB6XSBjrSFGtAGQg=s900-c-k-c0x00ffffff-no-rj",
+    "banner_url": "https://yt3.googleusercontent.com/y8Srh-oCcilLvBO8jAPI546m1bn0puA5DIvQiBZ1cSxc_rZfKxKSFlTCtoCQCtB6viUf1NGsaQ=w2560-fcrop64=1,00005a57ffffa5a8-k-c0xffffffff-no-nd-rj",
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://www.nasa.gov",
+        "title": "nasa.gov"
+      },
+      {
+        "url": "https://x.com/nasa",
+        "title": "X"
+      },
+      "… 4 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2008-06-03T07:00:00Z",
+    "metrics": {
+      "follower_count": 15100000,
+      "following_count": null,
+      "post_count": 6211,
+      "total_like_count": null,
+      "total_view_count": 1140400366
+    },
+    "platform_specific": {
+      "youtube": {
+        "keywords": [
+          "nasa",
+          "space",
+          "… 18 more item(s) truncated"
+        ],
+        "is_official_artist_channel": false,
+        "is_subscriber_count_hidden": false,
+        "is_business_email_listed": null
+      }
+    },
+    "approximate_fields": [
+      "created_at",
+      "metrics.follower_count"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d40852171b0b4c4dc4d8331b02e",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 258,
+    "fetched_at": "2026-12-03T18:52:48Z",
+    "input": {
+      "kind": "profile",
+      "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+      "url": "https://www.youtube.com/@NASA"
+    },
+    "credits_remaining": 20131,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

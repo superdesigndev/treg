@@ -1,0 +1,158 @@
+{
+  "data": [
+    {
+      "platform": "google",
+      "id": "CR17867190910593269761",
+      "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001/creative/CR17867190910593269761",
+      "advertiser": {
+        "id": "AR01614014350098432001",
+        "username": null,
+        "display_name": "lululemon athletica canada inc.",
+        "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001",
+        "avatar_url": null,
+        "is_verified": true
+      },
+      "paid_by": null,
+      "is_active": null,
+      "first_shown_at": "2024-07-31T17:39:02Z",
+      "last_shown_at": "2026-12-03T18:27:14Z",
+      "type": "image",
+      "publisher_platforms": [],
+      "creatives": [
+        {
+          "title": null,
+          "body": null,
+          "link_url": null,
+          "link_description": null,
+          "cta_text": null,
+          "media": [
+            {
+              "type": "image",
+              "url": "https://tpc.googlesyndication.com/archive/simgad/12704509034721031296",
+              "expires_at": null,
+              "thumbnail_url": null,
+              "width": null,
+              "height": null,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ]
+        }
+      ],
+      "languages": [],
+      "country_codes": [],
+      "is_political": null,
+      "impressions": null,
+      "reach": null,
+      "audience_size": null,
+      "spend": null,
+      "platform_specific": {
+        "google": {
+          "days_shown": 856,
+          "topic": null,
+          "product_category": null,
+          "is_synthetic": null,
+          "regions": [],
+          "targeting": null
+        }
+      },
+      "approximate_fields": [
+        "creatives"
+      ],
+      "unknown_fields": [
+        "country_codes",
+        "languages",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "google",
+      "id": "CR12300189069001883649",
+      "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001/creative/CR12300189069001883649",
+      "advertiser": {
+        "id": "AR01614014350098432001",
+        "username": null,
+        "display_name": "lululemon athletica canada inc.",
+        "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001",
+        "avatar_url": null,
+        "is_verified": true
+      },
+      "paid_by": null,
+      "is_active": null,
+      "first_shown_at": "2026-11-04T16:22:55Z",
+      "last_shown_at": "2026-12-03T18:21:10Z",
+      "type": "text",
+      "publisher_platforms": [],
+      "creatives": [
+        {
+          "title": null,
+          "body": null,
+          "link_url": null,
+          "link_description": null,
+          "cta_text": null,
+          "media": [
+            {
+              "type": "image",
+              "url": "https://tpc.googlesyndication.com/archive/simgad/11860581898305037350",
+              "expires_at": null,
+              "thumbnail_url": null,
+              "width": null,
+              "height": null,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ]
+        }
+      ],
+      "languages": [],
+      "country_codes": [],
+      "is_political": null,
+      "impressions": null,
+      "reach": null,
+      "audience_size": null,
+      "spend": null,
+      "platform_specific": {
+        "google": {
+          "days_shown": 24,
+          "topic": null,
+          "product_category": null,
+          "is_synthetic": null,
+          "regions": [],
+          "targeting": null
+        }
+      },
+      "approximate_fields": [
+        "creatives"
+      ],
+      "unknown_fields": [
+        "country_codes",
+        "languages",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    "… 38 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gG9o8W_bqq5ARaUmKdyEi-VblnmfFIAVwoKVR5yQCoOPponfUHRAuvbBDcSXNzF6TWrj6PloFgoDmVUHUw0wIUDxdG-WJkY1tX-6Fhse1E7OVbcwMSGWUy-Ak80hiyNwe9KXNTpbRvG0rRYYGz6MvYfVc5hjUFJPOyBNiBrnmqphAHP4jM7htPIaRzLFO1fIUmIedHbxGfQS77hbZPHoCaGgRMtm_jAG7kQwCZH9m1MD_XSi6kZCqlnqCwe2ohZcSbLX3Xp2v1SdWqf-61-YKpEp85BbnhfT5hk4S5mhq4zLN1roseCMisjbcGfuLtxfMapifdBkGGvsQW2-dWDCX-5YBoWwF0slF3ZyloaGpT5aqgIUhTWhFE8NxZLsFmpuy2Eja5cwi6ohcYe8oIX8kObFBSN21IT6s5mHFm5W2wy9LJ9453x4yjI85RtSt7eVFXb0f1bQuZHd-jmLrjOmKAbKpasPsDQFaRq9gEZzV5Mr-_afc… [537 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:08Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42a9ea7f26bdad5b110f065fcf",
+    "platform": "google",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 186,
+    "fetched_at": "2026-12-03T18:55:08Z",
+    "input": {
+      "kind": "profile",
+      "id": "AR01614014350098432001",
+      "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001"
+    },
+    "credits_remaining": 20013,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

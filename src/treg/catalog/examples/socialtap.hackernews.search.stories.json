@@ -1,0 +1,118 @@
+{
+  "data": [
+    {
+      "platform": "hackernews",
+      "id": "26406989",
+      "url": "https://news.ycombinator.com/item?id=26406989",
+      "type": "link",
+      "platform_type": "story",
+      "title": "Why asynchronous Rust doesn't work",
+      "text": null,
+      "link_url": "https://theta.eu.org/2021/03/08/async-rust-2.html",
+      "language": null,
+      "published_at": "2021-03-10T02:16:55Z",
+      "author": {
+        "id": "tazjin",
+        "username": "tazjin",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=tazjin",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 603,
+        "comment_count": 482,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poll_options": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "hackernews",
+      "id": "45774086",
+      "url": "https://news.ycombinator.com/item?id=45774086",
+      "type": "link",
+      "platform_type": "story",
+      "title": "Futurelock: A subtle risk in async Rust",
+      "text": "This RFD describes our distillation of a really gnarly issue that we hit in the Oxide control plane.[0]  Not unlike our discovery of the async cancellation issue[1][2][3], this is larger than the issue itself -- and worse, the program that hits futurelock is correct from the programmer's point of view.  Fortunately, the surface area here is smaller than that of async cancellation and the conditions required to hit it can be relatively easily mitigated.  Still, this is a pretty deep issue -- and … [773 chars total]",
+      "link_url": "https://rfd.shared.oxide.computer/rfd/0609",
+      "language": null,
+      "published_at": "2025-10-31T16:49:26Z",
+      "author": {
+        "id": "bcantrill",
+        "username": "bcantrill",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=bcantrill",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 449,
+        "comment_count": 245,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poll_options": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gAXLIIxNYV9Qq5pUFIBcvuOhOqTRIJBvdXWn6Md32RbrhYL1MURmqEZbo4_W2Q14FmijtbQ3AQlEktkKais6uByDQaVb4sxJ9t43Kn67-TJmMOmF8mZkPUce54ahYfU8bsIib7OTLuL7RdhB3DjkN0ilWbjW8WSq2JVbZhRKqTIxadkTqfM9PuuXlZeMbCCvLgn2U527KE3L40tsRNLmgI9ifq8sJw1B1OSj5SD4GRjqxZtgOUhLyTysoVNTn1qhSIKyInT-rEZhq948Stm5OT6OCmjkLMzYNQuGLybzSv_S9r1FNz6-O-6wTK8wURvGllQ-Kx0jD8b3Hpx965nrGGiJMN0d8u-SYqYaPGi6TI3PwRM0dvMc6PGgsXTzC-THhbTi7iLfshsAU8Pe-qMl69PL_MXOHqSJRfAaMbKA_2prmCTmoVoYe3qbt4iMMW4q6qBS8keJh0BaHSTe2ZjLTUdzBhuVHN0jVoiEABNgLGv8qsFY9… [834 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:17Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43b43874a6b0440572197e9976",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 278,
+    "fetched_at": "2026-12-03T18:56:17Z",
+    "input": null,
+    "credits_remaining": 19911,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

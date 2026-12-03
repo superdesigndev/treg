@@ -1,0 +1,224 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "id": "2128238571848884457",
+      "url": "https://x.com/NASA/status/2128238571848884457",
+      "type": "image",
+      "platform_type": "post",
+      "title": null,
+      "text": "Our @NASAHubble telescope is gazing into the universe 24 hours a day, 7 days a week.\n\nWhat did Hubble see on your birthday — or another date that's dear to you? Take a look: https://go.nasa.gov/3X5ccG6",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-12-02T21:23:10Z",
+      "author": {
+        "id": "11348282",
+        "username": "NASA",
+        "display_name": "NASA",
+        "url": "https://x.com/NASA",
+        "avatar_url": "https://pbs.twimg.com/profile_images/1321163587679784960/0ZxKlEKB.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://pbs.twimg.com/media/HYkFs7FXIAA3AU5.jpg?name=orig",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://pbs.twimg.com/media/HYkFs7FXIAA3AU5.jpg?name=orig",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": 2948,
+          "height": 2321,
+          "duration_ms": null,
+          "alt_text": "A bright, swirling galaxy as seen from above. Red and gray dusty spirals spring out from the center."
+        }
+      ],
+      "hashtags": [],
+      "mentions": [
+        "NASAHubble"
+      ],
+      "sound": null,
+      "is_pinned": false,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": 1069016,
+        "like_count": 6165,
+        "comment_count": 190,
+        "share_count": null,
+        "repost_count": 806,
+        "quote_count": 123,
+        "save_count": 740
+      },
+      "platform_specific": {
+        "x": {
+          "author_metrics": {
+            "follower_count": 92013428,
+            "following_count": 115,
+            "post_count": 74606,
+            "total_like_count": null,
+            "total_view_count": null
+          },
+          "is_author_blue_verified": true,
+          "author_verified_type": "government",
+          "conversation_id": "2128238571848884457",
+          "reply_to_post_id": null,
+          "reply_to_author": null,
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "reposted_post_id": null,
+          "reposted_post": null,
+          "edit_post_ids": [
+            "2128238571848884457"
+          ],
+          "is_edited": false,
+          "source": null,
+          "cashtags": [],
+          "links": [
+            {
+              "url": "https://go.nasa.gov/3X5ccG6",
+              "title": "go.nasa.gov/3X5ccG6"
+            }
+          ],
+          "media_variants": [],
+          "poll": null,
+          "card": null,
+          "article": null,
+          "community": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "id": "2127855687975747659",
+      "url": "https://x.com/NASA/status/2127855687975747659",
+      "type": "video",
+      "platform_type": "post",
+      "title": null,
+      "text": "As December arrives, 2026 comes to a close. Here’s what’s up in the sky as we wrap up the year:\n- Our planet gives Europa Clipper a boost\n- The Geminids decorate the night\n- The winter solstice occurs on Dec. 21\n\nhttps://go.nasa.gov/4zZsY7k",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-12-01T20:01:44Z",
+      "author": {
+        "id": "11348282",
+        "username": "NASA",
+        "display_name": "NASA",
+        "url": "https://x.com/NASA",
+        "avatar_url": "https://pbs.twimg.com/profile_images/1321163587679784960/0ZxKlEKB.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 182665,
+      "thumbnail_url": "https://pbs.twimg.com/media/HYepeBHWsAAgYHz.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://video.twimg.com/amplify_video/2127855498821042176/vid/avc1/1920x1080/NdNoHtQ3V_XAcFUf.mp4?tag=16",
+          "expires_at": null,
+          "thumbnail_url": "https://pbs.twimg.com/media/HYepeBHWsAAgYHz.jpg",
+          "width": 1920,
+          "height": 1080,
+          "duration_ms": 182665,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": false,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": 922494,
+        "like_count": 2482,
+        "comment_count": 171,
+        "share_count": null,
+        "repost_count": 416,
+        "quote_count": 37,
+        "save_count": 141
+      },
+      "platform_specific": {
+        "x": {
+          "author_metrics": {
+            "follower_count": 92013428,
+            "following_count": 115,
+            "post_count": 74606,
+            "total_like_count": null,
+            "total_view_count": null
+          },
+          "is_author_blue_verified": true,
+          "author_verified_type": "government",
+          "conversation_id": "2127855687975747659",
+          "reply_to_post_id": null,
+          "reply_to_author": null,
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "reposted_post_id": null,
+          "reposted_post": null,
+          "edit_post_ids": [
+            "2127855687975747659"
+          ],
+          "is_edited": false,
+          "source": null,
+          "cashtags": [],
+          "links": [
+            {
+              "url": "https://go.nasa.gov/4zZsY7k",
+              "title": "go.nasa.gov/4zZsY7k"
+            }
+          ],
+          "media_variants": [
+            {
+              "media_index": 0,
+              "url": "https://video.twimg.com/amplify_video/2127855498821042176/pl/eJ-nksdtGxd6jxE0.m3u8?tag=16&v=4c5",
+              "content_type": "application/x-mpegURL",
+              "bitrate": null
+            },
+            {
+              "media_index": 0,
+              "url": "https://video.twimg.com/amplify_video/2127855498821042176/vid/avc1/480x270/0FS-Gj1BJl6GfHZP.mp4?tag=16",
+              "content_type": "video/mp4",
+              "bitrate": 288000
+            },
+            "… 3 more item(s) truncated"
+          ],
+          "poll": null,
+          "card": null,
+          "article": null,
+          "community": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gHM3UB6UeLHs_vG3NeXbZ4wxHJ5N6tm4W4EutwnMPesKVgiX47XdTB6RsVzxthufeK1DWlg6d7oLaYEKamBbzPIXHoZ2DUUfoxRQV_RUegSaRXV69jDIGMt5-WI1E4DnIkng1WGIAEsvWyuxa_8JWg-Wx5iRQEfZ1xr9GECbgEwUySTeeZe1noDOIempQoTqTAh2z3TtY57eexGNKcSZ4uDFDQqqkMuF-0OtFDp5wflAhTYPv-liXSaBDYcfPQoJG3ZWcfNFTznQ-V7iPZuoRytEWnbqIuYbCP_8zqSnJQBrj8u_w0g0BIFK_dyTiyek7Ne0Oqy3keXprrH8ig0MwQqCBS0eU7tYoHG7ckfgbWyKTlMR3vueZj6DU65ER7mGOBu4O549Pd2UTb1ND815AJ-3ndbDN1J7daA",
+    "next_cursor_expires_at": "2026-12-04T18:53:03Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40bd5d70deab33078e2dad0cf0",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 687,
+    "fetched_at": "2026-12-03T18:53:03Z",
+    "input": {
+      "kind": "profile",
+      "id": "11348282",
+      "url": "https://x.com/nasa"
+    },
+    "credits_remaining": 20109,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

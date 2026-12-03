@@ -1,0 +1,108 @@
+{
+  "data": [
+    {
+      "platform": "instagram",
+      "id": "697152198",
+      "username": "natgeoau",
+      "display_name": "National Geographic Australia",
+      "url": "https://www.instagram.com/natgeoau/",
+      "type": "unknown",
+      "bio": null,
+      "avatar_url": "https://scontent.cdninstagram.com/v/t51.82787-19/669761278_18581707462000199_3443888837252126422_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=109&ig_cache_key=GP6_6ydHvpfo9gNCANaWWKamJssvbmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&_nc_aid=0&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=0CAPoXUVvy4Q7kNvwFziA6t&_nc_oc=Adrs0bREPcy8AH2qNoW0JqtP2VefD_i1kYY3e5we73gMISnyhWF-f5iDZGzjddb959s&_nc_zt=24&_nc_ht=scontent.cdninstagram.com&_nc_gid=LmFGa5mQW_iwfiKKLnvQtw&_nc_ss=7bb8c&_nc_c… [582 chars total]",
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "instagram": {
+          "fbid": null,
+          "is_memorialized": null,
+          "is_story_live": null,
+          "is_highlights_shown": null,
+          "account_type": null,
+          "pronouns": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links",
+        "platform_specific.instagram.pronouns"
+      ]
+    },
+    {
+      "platform": "instagram",
+      "id": "18091046",
+      "username": "natgeotv",
+      "display_name": "National Geographic TV",
+      "url": "https://www.instagram.com/natgeotv/",
+      "type": "unknown",
+      "bio": null,
+      "avatar_url": "https://scontent.cdninstagram.com/v/t51.82787-19/682751368_18589194847043047_4545394067639262942_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=1&ig_cache_key=GIj1sSjnvYQzxgpCAN5ezm3SexQ-bmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy40MDAuQzMifQ%3D%3D&_nc_ohc=Nx6Kl63zyF0Q7kNvwGL80P6&_nc_oc=AdoUOZRG5jHgszVHEkDUTzMUSE5hNkxtHqg4U2cEAcvywKuxdTBF6cY_dH1b9Gl6Diw&_nc_zt=24&_nc_ht=scontent.cdninstagram.com&_nc_gid=LmFGa5mQW_iwfiKKLnvQtw&_nc_ss=7bb8c&_nc_ct=RQosPBUC… [572 chars total]",
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "instagram": {
+          "fbid": null,
+          "is_memorialized": null,
+          "is_story_live": null,
+          "is_highlights_shown": null,
+          "account_type": null,
+          "pronouns": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links",
+        "platform_specific.instagram.pronouns"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d402ccc776ab81412343566be9d",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 530,
+    "fetched_at": "2026-12-03T18:52:26Z",
+    "input": {
+      "kind": "profile",
+      "id": "787132",
+      "url": "https://www.instagram.com/natgeo/"
+    },
+    "credits_remaining": 20146,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

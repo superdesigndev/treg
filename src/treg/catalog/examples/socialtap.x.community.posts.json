@@ -1,0 +1,193 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "id": "2128105199709667752",
+      "url": "https://x.com/china_saparbek/status/2128105199709667752",
+      "type": "image",
+      "platform_type": "post",
+      "title": null,
+      "text": "My app just made $60k in revenue🥳🥳🥳",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-12-02T12:33:12Z",
+      "author": {
+        "id": "1482928912334270464",
+        "username": "china_saparbek",
+        "display_name": "Shynggys Saparbek",
+        "url": "https://x.com/china_saparbek",
+        "avatar_url": "https://pbs.twimg.com/profile_images/2013139549845614592/rKRZqLye.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://pbs.twimg.com/media/HYiGbZgbQAEII3V.jpg?name=orig",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://pbs.twimg.com/media/HYiGbZgbQAEII3V.jpg?name=orig",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": 4096,
+          "height": 3072,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": 20183,
+        "like_count": 572,
+        "comment_count": 154,
+        "share_count": null,
+        "repost_count": 8,
+        "quote_count": 1,
+        "save_count": 66
+      },
+      "platform_specific": {
+        "x": {
+          "author_metrics": {
+            "follower_count": 7986,
+            "following_count": 414,
+            "post_count": 1272,
+            "total_like_count": null,
+            "total_view_count": null
+          },
+          "is_author_blue_verified": true,
+          "author_verified_type": null,
+          "conversation_id": "2128105199709667752",
+          "reply_to_post_id": null,
+          "reply_to_author": null,
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "reposted_post_id": null,
+          "reposted_post": null,
+          "edit_post_ids": [
+            "2128105199709667752"
+          ],
+          "is_edited": false,
+          "source": null,
+          "cashtags": [],
+          "links": [],
+          "media_variants": [],
+          "poll": null,
+          "card": null,
+          "article": null,
+          "community": {
+            "id": "1493446837214187523",
+            "name": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "id": "2124216278768341053",
+      "url": "https://x.com/mike_dupa/status/2124216278768341053",
+      "type": "text",
+      "platform_type": "post",
+      "title": null,
+      "text": "I cut monthly cancellations on my app in half\n\nHere is how I did it and what I recommend:\n\n- Cut onboarding to 2 clicks to make it short\n- Turn on Stripe failed-payment emails (saves 3 in 10 renewals)\n- Offer every person who cancels a discount",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-11-21T19:00:01Z",
+      "author": {
+        "id": "1822528290625658880",
+        "username": "mike_dupa",
+        "display_name": "Mikey Builds",
+        "url": "https://x.com/mike_dupa",
+        "avatar_url": "https://pbs.twimg.com/profile_images/2117283252423524352/03itUBTv.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 8174,
+        "like_count": 530,
+        "comment_count": 26,
+        "share_count": null,
+        "repost_count": 19,
+        "quote_count": 1,
+        "save_count": 17
+      },
+      "platform_specific": {
+        "x": {
+          "author_metrics": {
+            "follower_count": 56,
+            "following_count": 34,
+            "post_count": 24,
+            "total_like_count": null,
+            "total_view_count": null
+          },
+          "is_author_blue_verified": true,
+          "author_verified_type": null,
+          "conversation_id": "2124216278768341053",
+          "reply_to_post_id": null,
+          "reply_to_author": null,
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "reposted_post_id": null,
+          "reposted_post": null,
+          "edit_post_ids": [
+            "2124216278768341053"
+          ],
+          "is_edited": false,
+          "source": null,
+          "cashtags": [],
+          "links": [],
+          "media_variants": [],
+          "poll": null,
+          "card": null,
+          "article": null,
+          "community": {
+            "id": "1493446837214187523",
+            "name": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d40ccdc7c718575e448bf5fb288",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 783,
+    "fetched_at": "2026-12-03T18:53:07Z",
+    "input": {
+      "kind": "community",
+      "id": "1493446837214187523",
+      "url": "https://x.com/i/communities/1493446837214187523"
+    },
+    "credits_remaining": 20103,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,118 @@
+{
+  "data": [
+    {
+      "platform": "applemusic",
+      "id": "pl.b0e04e25887741ea845e1d5c88397fd4",
+      "url": "https://music.apple.com/jp/playlist/%E5%AE%9A%E7%95%AA%E6%B4%8B%E6%A5%BD%E3%82%AF%E3%83%AA%E3%82%B9%E3%83%9E%E3%82%B9%E3%82%BD%E3%83%B3%E3%82%B0/pl.b0e04e25887741ea845e1d5c88397fd4",
+      "type": "playlist",
+      "platform_type": "playlist",
+      "title": "定番洋楽クリスマスソング",
+      "description": "恋人や家族と過ごすクリスマスの時間。その楽しいひとときをさらに引き立たせるクリスマスソングは、一年に一度の特別な音楽体験をもたらしてくれる。このプレイリストでは、名アーティストが心をこめて歌い上げたクリスマスソングをセレクト。時代やジャンルを超えて降り注ぐカラフルな楽曲の数々は、心を芯から温め、ハッピーな気分を高めてくれるはず。",
+      "owner": {
+        "id": null,
+        "username": null,
+        "display_name": "Apple Music クリスマス",
+        "url": "https://music.apple.com/jp/curator/apple-music-%E3%82%AF%E3%83%AA%E3%82%B9%E3%83%9E%E3%82%B9/1053601584",
+        "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/Features116/v4/bb/2c/70/bb2c7033-d7a4-b058-e03a-34c5bb18f0e4/c26d7eef-81be-4032-9a1d-c08776631dd9.png/1080x1080bb.jpg",
+        "is_verified": null
+      },
+      "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Features/v4/7c/51/2a/7c512a2c-85dc-0b31-7c65-9661a4b1cf36/dfba94c8-75c8-42d9-ae23-31ddd13573fe.png/1080x1080SC.DN02.jpg?l=ja-JP",
+      "is_collaborative": false,
+      "created_at": null,
+      "metrics": {
+        "post_count": 100,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "jp",
+          "rank": 1,
+          "editorial_summary": "心温まる洋楽クリスマス曲を聴いて、ファミリーや大切な人と大切な時を過ごそう。",
+          "curator_id": "1053601584",
+          "playlist_type": "editorial",
+          "editorial_kind": null,
+          "editorial_sub_kind": null,
+          "last_modified_at": "2026-12-02T18:30:53Z",
+          "is_chart": false,
+          "is_collaborative": false,
+          "audio_traits": [],
+          "station_kind": null,
+          "media_kind": null,
+          "band": null,
+          "frequency": null,
+          "is_live": null,
+          "is_subscription_required": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "applemusic",
+      "id": "pl.2f5fcebf9ad247098e445d27011aecc4",
+      "url": "https://music.apple.com/jp/playlist/%E9%82%A6%E6%A5%BD%E3%83%92%E3%83%83%E3%83%84-%E3%83%88%E3%82%A5%E3%83%87%E3%82%A4/pl.2f5fcebf9ad247098e445d27011aecc4",
+      "type": "playlist",
+      "platform_type": "playlist",
+      "title": "邦楽ヒッツ・トゥデイ",
+      "description": "日々のタスクに追われて音楽のチェックになかなか手が回らないあなた。でも音楽のない人生なんて考えられない。このプレイリストでは、Apple Musicのスタッフが\"今\"にフォーカスし、一聴するだけで最新の邦楽シーンが感じられる楽曲をセレクト。リリースされたばかりの話題作から、幅広い層から人気を集めるヒット曲、どこかで耳にしたことのある気になっていたあの曲やこの曲まで。フレッシュなヒット曲のシャワーを浴びて、気分をアップデートしよう。プレイリスト内の曲は随時更新されるので、お気に入りの曲はライブラリに追加してください。",
+      "owner": {
+        "id": null,
+        "username": null,
+        "display_name": "Apple Music J-Pop",
+        "url": "https://music.apple.com/jp/curator/apple-music-j-pop/987714244",
+        "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/Features221/v4/e8/94/bb/e894bbc7-c766-ff72-e21d-55f940b8150e/bb664aa6-9608-4f6d-8513-29b7ad7bfd1e.png/1080x1080bb.jpg",
+        "is_verified": null
+      },
+      "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Features115/v4/a2/f4/72/a2f472f3-21fa-bbc1-4c7f-88d7167e3fdc/U0MtTVMtV1ctSmFwYW5fSGl0c19Ub2RheS1BREFNX0lEPTExNDgxMjQxMjcucG5n.png/1080x1080SC.DN02.jpg?l=ja-JP",
+      "is_collaborative": false,
+      "created_at": null,
+      "metrics": {
+        "post_count": 109,
+        "follower_count": null
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "jp",
+          "rank": 2,
+          "editorial_summary": "随時更新。日本の\"今\"の音楽シーンを丸ごと1つのプレイリストに凝縮。",
+          "curator_id": "987714244",
+          "playlist_type": "editorial",
+          "editorial_kind": null,
+          "editorial_sub_kind": null,
+          "last_modified_at": "2026-12-01T07:04:43Z",
+          "is_chart": false,
+          "is_collaborative": false,
+          "audio_traits": [],
+          "station_kind": null,
+          "media_kind": null,
+          "band": null,
+          "frequency": null,
+          "is_live": null,
+          "is_subscription_required": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gED5uHbBJ-Wmwg34SuNEi75dNXLV0BsP-VO1uPd0Ta8z4BxsowUkO37qJRvbp7mQCdVo5Ojkuansq3i4lxllPqu1W4bUJP9u3tGN_VAY27x0nP2T3i6ZgVdpU24-1yQcm1xDwVLljpxYz2KglMwamVKnsMyGxddf8cQqXA080y92wiztX4GgBo3je3G2PE3nDVq0PZSzYvxl1j45lPnK436q0x-8K9E4GvAwSkFiamX3VrNSXCOvrFvkwwLu9qKxg_nAeSPoVoYeu0193YHLRIWHX1EK0srYyzLWXd7P-ZBCoki1xN-Pg4Nblj3K_JvboVDym6ySrkfsC0eEUBXB0IleqD40HRr-5BTKakPzz2_hLJiTO_xDAw6km6xNIr7VUkJ1WkECuTfZIoTQFMTl0D764XvK-lOVHe-xQUrUXbL1Y49zmEU-AfsuwdZ-3gqABKzAss1yEryZDhbWyI-aUG5Mr25BGXhMa5xwQEB9VDlIVyU6g… [523 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:06Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d438b2f76b0a6c3c4aca1bfd334",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 306,
+    "fetched_at": "2026-12-03T18:56:06Z",
+    "input": null,
+    "credits_remaining": 19934,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

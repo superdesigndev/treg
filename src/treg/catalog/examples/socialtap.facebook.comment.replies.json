@@ -1,0 +1,108 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "4450424805205633",
+      "post_id": "1670768087751894",
+      "parent_id": "1094826146758268",
+      "url": "https://www.facebook.com/reel/4075684206061398/?comment_id=1094826146758268&reply_comment_id=4450424805205633",
+      "text": "Beyond Known The orbital velocity is not relevant to the activity being performed. But, yes, it's impressive.",
+      "author": {
+        "id": "pfbid0m97RhjFMjy4EyGK3fHaFuadTMifxNBzV8trM2xZMTy76tLa4WDBTppRA97M5uowQl",
+        "username": null,
+        "display_name": "Michael Ritchey",
+        "url": null,
+        "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.30808-1/823366780_28361881650121671_3161488112073389577_n.jpg?stp=c0.0.508.508a_cp0_dst-jpg_tt6&cstp=mx508x508&ctp=s32x32&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=e99d92&_nc_ohc=zsSh6BCxGJ4Q7kNvwGYx7H_&_nc_oc=AdrscW7H52hs5XpoTlPy7k1h6u5G6Wl3dtPgciZHxPVjgec2muPnFLuxKUBSddhW2-Y&_nc_zt=24&_nc_ht=scontent-ord5-1.xx&_nc_gid=01gOPta3RL4Mn831aIrwgg&_nc_ss=7b389&oh=00_AQUK5KW0VvzvRGLNvw4cqKh-euAj6dQOq15gYDL77V9OBw&oe=6B17A1DC",
+        "is_verified": false
+      },
+      "published_at": "2026-10-30T23:02:49Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": 2,
+        "reply_count": 3
+      },
+      "platform_specific": {
+        "facebook": {
+          "reactions": [
+            {
+              "type": "like",
+              "count": 2
+            }
+          ],
+          "author_gender": "male",
+          "image_url": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "facebook",
+      "id": "1585281613355367",
+      "post_id": "1670768087751894",
+      "parent_id": "4450424805205633",
+      "url": "https://www.facebook.com/reel/4075684206061398/?comment_id=1094826146758268&reply_comment_id=1585281613355367",
+      "text": "Michael Ritchey Fair point! 😄 Since the crew and the station move together, it's like working on a \"still\" object. The real challenges are the bulky suits, microgravity, and going from sunlight to darkness every 45 minutes. 🛰️ Thanks for the correction!",
+      "author": {
+        "id": "61595575917270",
+        "username": "beyondknownexplores",
+        "display_name": "Beyond Known",
+        "url": "https://www.facebook.com/beyondknownexplores",
+        "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.30808-1/855989437_10245437068120404_7275643713824138390_n.jpg?stp=c101.0.1040.1040a_cp6_dst-jpg_tt6&cstp=mx1040x1040&ctp=s32x32&_nc_cat=109&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=WSvw45373DEQ7kNvwFpguaL&_nc_oc=AdpF-RnD-qe0To3Fza6GcXpf7G3JzIWPm9EqHzqtdknZPOto5WpCgOCyGlrCj8FtOOA&_nc_zt=24&_nc_ht=scontent-ord5-1.xx&_nc_gid=01gOPta3RL4Mn831aIrwgg&_nc_ss=7b389&oh=00_AQWv5Iu5SYQDjBtlfm29URsaH_MsrKKcI4DmjI-rKfivzw&oe=6B17997A",
+        "is_verified": false
+      },
+      "published_at": "2026-10-31T14:03:50Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 1,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "facebook": {
+          "reactions": [
+            {
+              "type": "like",
+              "count": 1
+            }
+          ],
+          "author_gender": null,
+          "image_url": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 2 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d421f127bdfa7958ed3c1ab388d",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3318,
+    "fetched_at": "2026-12-03T18:54:36Z",
+    "input": {
+      "kind": "video",
+      "id": "1670768087751894",
+      "url": "https://www.facebook.com/reel/4075684206061398/"
+    },
+    "credits_remaining": 20038,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "data": {
+    "platform": "spotify",
+    "id": "0gxyHSt…",
+    "username": null,
+    "display_name": "Rick As…",
+    "url": "https:/…",
+    "type": "unknown",
+    "bio": "It’s on…",
+    "avatar_url": "https:/…",
+    "banner_url": "https:/…",
+    "is_verified": true,
+    "is_private": null,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https:/…",
+        "title": "FACEBOO…"
+      },
+      {
+        "url": "https:/…",
+        "title": "INSTAGR…"
+      },
+      "… 3 mor…"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": null,
+    "…": "4 more field(s) truncated"
+  },
+  "meta": {
+    "request_id": "req_01a…",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 457,
+    "fetched_at": "2026-12…",
+    "input": {
+      "kind": "profile",
+      "id": "0gxyHSt…",
+      "url": "https:/…"
+    },
+    "credits_remaining": 19953,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "data": {
+    "platform": "facebook",
+    "id": "54971236771",
+    "username": "NASA",
+    "display_name": "NASA - National Aeronautics and Space Administration",
+    "url": "https://www.facebook.com/NASA",
+    "type": "unknown",
+    "bio": "Explore the universe and discover our home planet. \nThere's space for everybody. ✨",
+    "avatar_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-1/243095782_416661036495945_3843362260429099279_n.png?stp=dst-png_s148x148&_nc_cat=1&ccb=1-7&_nc_sid=418b77&_nc_ohc=eV6JCcgzymUQ7kNvwHnuuka&_nc_oc=AdqjoimR5r7GNUfz0UMqCPBVeV2QI4GPb_ii3UQyLecYRT0C3JHVs1uyQB0qlPgpLyg&_nc_zt=24&_nc_ht=scontent-iad6-1.xx&_nc_gid=6yKAtJrRHsV66zhlsjEX0w&_nc_ss=7b389&oh=00_AQWij50T_-t6dboIA5Wb3JO54fuQ79R1EIlD7svuaZjwow&oe=6B1793D5",
+    "banner_url": null,
+    "is_verified": true,
+    "is_private": null,
+    "category": "Government organization",
+    "external_links": [],
+    "location": null,
+    "country_code": null,
+    "created_at": "2009-03-04T21:45:25Z",
+    "metrics": {
+      "follower_count": 28709858,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "facebook": {
+        "page_id": "54971236771",
+        "gender": null,
+        "alternate_name": null,
+        "is_memorialized": null,
+        "talking_about_count": null,
+        "were_here_count": null,
+        "email": null,
+        "phone": null,
+        "price_range": null,
+        "rating": null,
+        "recommend_percent": null,
+        "review_count": null,
+        "services": [],
+        "hours_status": null,
+        "business_hours": [],
+        "work": [],
+        "education": [],
+        "hometown": null,
+        "relationship": null,
+        "owner_name": "NATIONAL AERONAUTICS AND SPACE ADMINISTRATION",
+        "owner_location": "WASHINGTON, DC 20024, United States of America",
+        "is_running_ads": null,
+        "is_political_advertiser": null,
+        "admin_countries": [
+          {
+            "country": "United States",
+            "count": 15
+          }
+        ],
+        "name_changes": [],
+        "instagram_username": "nasa",
+        "instagram_follower_count": 104243613,
+        "is_instagram_verified": true,
+        "is_deleted": false,
+        "ad_library_entity_type": "PERSON_PROFILE"
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": [
+      "external_links",
+      "platform_specific.facebook.services",
+      "… 4 more item(s) truncated"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d42a3f677f38c2bd3481e279dac",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 350,
+    "fetched_at": "2026-12-03T18:55:07Z",
+    "input": {
+      "kind": "profile",
+      "id": "54971236771",
+      "url": "https://www.facebook.com/NASA"
+    },
+    "credits_remaining": 20015,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

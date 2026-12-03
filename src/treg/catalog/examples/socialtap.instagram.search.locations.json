@@ -1,0 +1,96 @@
+{
+  "data": [
+    {
+      "platform": "instagram",
+      "type": "place",
+      "position": 0,
+      "url": "https://www.instagram.com/explore/locations/213530366/",
+      "matched_url": "https://www.instagram.com/explore/locations/213530366/the-press-lounge-rooftop-bar-48th-st-11th-ave",
+      "title": "The Press Lounge - Rooftop Bar - 48th St & 11th Ave on Instagram ...",
+      "snippet": "1,292 Posts - See Instagram photos and videos taken at ‘The Press Lounge - Rooftop Bar - 48th St & 11th Ave’",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": {
+        "id": null,
+        "name": "The Press Lounge - Rooftop Bar - 48th St & 11th Ave",
+        "url": "https://www.instagram.com/explore/locations/213530366/",
+        "category": null,
+        "address": null,
+        "city": null,
+        "country_code": null,
+        "latitude": null,
+        "longitude": null,
+        "metrics": {
+          "post_count": 1292,
+          "review_count": null,
+          "image_count": null
+        }
+      },
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "place.metrics.post_count"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "instagram",
+      "type": "place",
+      "position": 1,
+      "url": "https://www.instagram.com/explore/locations/1205100636291498/",
+      "matched_url": "https://www.instagram.com/explore/locations/1205100636291498/the-chi-rooftop-bar",
+      "title": "The Chi Rooftop Bar on Instagram • Photos and Videos",
+      "snippet": "220 Posts - See Instagram photos and videos taken at ‘The Chi Rooftop Bar’",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": {
+        "id": null,
+        "name": "The Chi Rooftop Bar",
+        "url": "https://www.instagram.com/explore/locations/1205100636291498/",
+        "category": null,
+        "address": null,
+        "city": null,
+        "country_code": null,
+        "latitude": null,
+        "longitude": null,
+        "metrics": {
+          "post_count": 220,
+          "review_count": null,
+          "image_count": null
+        }
+      },
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "place.metrics.post_count"
+      ],
+      "unknown_fields": []
+    },
+    "… 11 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.ACi7fFht1BwRUZZ4MO49MNc8Ai80O6QK0NBNBFhxMuxdQp3fVU38coDQFBwYz7dV3esYMSTQT6eQDyFTh418RMD42DIlxzLGBqsbFzuOBytuiy-vs61RqPw4gUCgVK9m0p-WZ3ycN0tbAQSNWQyh9BCaeQN2c9YPKEGudJPG7kplFzglE14xAXr_ErolutxWVg2Gl3Pzt1DvGy6nngiOd9_-sw4Kh7YdvR3bIIsS6B5LABAdJawtXU_qlUvmWW3NT8L_t9dulhc-xkrFtLcucrJqTA9R6M8ApJf5lDRsehXIuyvQOXzTWr7XfQ3Ry2f2OI7Wnd-FO-6Qoo9WH8ZXF0Gk1u_o3jGej_0rjqBu",
+    "next_cursor_expires_at": "2026-12-04T18:52:20Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4014f07aea95a32b58aafc5fbb",
+    "platform": "instagram",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 766,
+    "fetched_at": "2026-12-03T18:52:20Z",
+    "input": null,
+    "credits_remaining": 20150,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

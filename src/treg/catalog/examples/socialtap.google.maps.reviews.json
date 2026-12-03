@@ -1,0 +1,242 @@
+{
+  "data": [
+    {
+      "platform": "googlemaps",
+      "id": "Ci9DQUlRQUNvZENodHljRjlvT25rM2FFOW1iM281WkU1eloyRk5hMnhWV0ZoTllsRRAB",
+      "product_id": null,
+      "place": {
+        "id": "ChIJCar0f49ZwokR6ozLV-dHNTE",
+        "name": null,
+        "url": "https://www.google.com/maps?cid=3545819340560108778",
+        "address": null,
+        "city": null,
+        "country_code": null,
+        "latitude": null,
+        "longitude": null
+      },
+      "url": "https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT25rM2FFOW1iM281WkU1eloyRk5hMnhWV0ZoTllsRRAB!2m1!1s0x0:0x313547e757cb8cea!3m1!1s2@1:CAIQACodChtycF9oOnk3aE9mb3o5ZE5zZ2FNa2xVWFhNYlE%7C%7C?hl=en",
+      "rating": 5,
+      "title": null,
+      "text": "I was honestly skeptical at first because Katz’s is so popular, and I thought it might be overrated. But the moment I tried the pastrami sample, I completely changed my mind. The flavor was absolutely incredible!\n\nThe pastrami sandwich with cheese and mustard was an amazing combination, especially with a pickle on the side. The prices are definitely high for a sandwich, but the portions are massive, so I genuinely think you get your money’s worth.\n\nWe waited around 25 minutes outside and another… [1063 chars total]",
+      "language": "en",
+      "author": {
+        "id": "103582353305368112798",
+        "username": null,
+        "display_name": "Mert E. Zurnalı",
+        "url": "https://www.google.com/maps/contrib/103582353305368112798",
+        "avatar_url": "https://lh3.googleusercontent.com/a-/ALV-UjV3LwcfY5_QIehwLIcpF-qRqtkEv6Y5xScQOBMtjpgoAdnDsemTIg=s120-c-rp-mo-ba12-br100",
+        "is_verified": null
+      },
+      "variant_id": null,
+      "variant_title": null,
+      "media": [
+        {
+          "type": "video",
+          "url": "https://lh3.googleusercontent.com/gpms-cs-s/AM4Q-U_hsErz7J_EvH0Mp9hXCwym9NaFkfbwy6balBY023BbJKlKFlkJlJsZZ7xq2xiGvxXG3T5Em9HeZ8gOAQAbGaaEKK-FLiNovm5yGtrKx_Zo0o2hufUWsZFK12AVRP0YDe0iePk_JPU9_24=m37",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLfDReSI7avJhTmVmsBChTdx8S9A8XnLUBky9mPYMgyO9m9mmKfKam05WBquaDU1TUX84YhJ2X0Fg1G8c20tP3tdU4RR-arqSlbKPmwSFBWLAs251Fadx5V3xk0dAOTGcJZ86EHxC0S6rrA=w1080-h1920-k-no",
+          "width": 1080,
+          "height": 1920,
+          "duration_ms": 4702,
+          "alt_text": null
+        },
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLfQVYmkCwfBsjAb145ka27Ugs9vG6vc6vxMZds6hi4mA3sEMZw1hQuVsXBBZDE4UqKiCMEOUxWoTyJSihcOATFxESiZWSGBNJncbVEfgqoYk8Z6gQ1VaRWOXHHIiUOA5mW29RZWfgeIINVe=w3024-h4032-k-no",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLfQVYmkCwfBsjAb145ka27Ugs9vG6vc6vxMZds6hi4mA3sEMZw1hQuVsXBBZDE4UqKiCMEOUxWoTyJSihcOATFxESiZWSGBNJncbVEfgqoYk8Z6gQ1VaRWOXHHIiUOA5mW29RZWfgeIINVe=k-no",
+          "width": 3024,
+          "height": 4032,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        "… 7 more item(s) truncated"
+      ],
+      "country_code": null,
+      "is_verified_purchase": null,
+      "is_incentivized": null,
+      "published_at": "2026-10-08T16:36:49Z",
+      "replies": [],
+      "metrics": {
+        "helpful_count": 1
+      },
+      "platform_specific": {
+        "googlemaps": {
+          "author": {
+            "is_local_guide": true,
+            "local_guide_level": 7,
+            "review_count": 102,
+            "photo_count": 356
+          },
+          "edited_at": null,
+          "translated_text": null,
+          "translated_reply_text": null,
+          "origin": "Google",
+          "aspect_ratings": [
+            {
+              "key": "GUIDED_DINING_FOOD_ASPECT",
+              "name": "Food",
+              "rating": 5
+            },
+            {
+              "key": "GUIDED_DINING_SERVICE_ASPECT",
+              "name": "Service",
+              "rating": 5
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "visit_details": [
+            {
+              "key": "GUIDED_DINING_MODE",
+              "name": "Order type",
+              "values": [
+                "Dine in"
+              ]
+            },
+            {
+              "key": "GUIDED_DINING_MEAL_TYPE",
+              "name": "Meal type",
+              "values": [
+                "Lunch"
+              ]
+            },
+            "… 2 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "googlemaps",
+      "id": "Ci9DQUlRQUNvZENodHljRjlvT20xcVduUkRjbUphVVRSTWVtbE1hakIyUjFob2JrRRAB",
+      "product_id": null,
+      "place": {
+        "id": "ChIJCar0f49ZwokR6ozLV-dHNTE",
+        "name": null,
+        "url": "https://www.google.com/maps?cid=3545819340560108778",
+        "address": null,
+        "city": null,
+        "country_code": null,
+        "latitude": null,
+        "longitude": null
+      },
+      "url": "https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT20xcVduUkRjbUphVVRSTWVtbE1hakIyUjFob2JrRRAB!2m1!1s0x0:0x313547e757cb8cea!3m1!1s2@1:CAIQACodChtycF9oOm1qWnRDcmJaUTRMemlMajB2R1hobkE%7C%7C?hl=en",
+      "rating": 5,
+      "title": null,
+      "text": "I’ve heard so much about Katz’s Delicatessen, and it’s been on my list of places to try whenever I visit New York. I finally got the chance to experience it during my NYC trip, and I can honestly say it did not disappoint!\n\nWhen we first arrived, there was quite a long line outside, but hey, I always believe that if a place has a line, there must be a good reason for it! We figured it was worth the wait, and thankfully, it was. Once we finally got inside, we headed straight to order their famous… [1539 chars total]",
+      "language": "en",
+      "author": {
+        "id": "108270676330739047627",
+        "username": null,
+        "display_name": "Rolly Uclaray",
+        "url": "https://www.google.com/maps/contrib/108270676330739047627",
+        "avatar_url": "https://lh3.googleusercontent.com/a-/ALV-UjWXS7zW-s_9mrrPMPk0XnMjnQhEqlKPzvk7hL8dx411nccvt6A=s120-c-rp-mo-ba12-br100",
+        "is_verified": null
+      },
+      "variant_id": null,
+      "variant_title": null,
+      "media": [
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLc-_EuqcU9naPVyWm9Ud92rP5nXU0zw4881s9XkfyvhoeBSpuweVzsv4bnZP87MNem2CHpQJxnBAaMKjJeiGch_HNS8GCs-l1jjGMRWoAYuJAVd6UcqQRi_WIJVc1U1FvmxpXu-NGWQ_Es=w2268-h4032-k-no",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLc-_EuqcU9naPVyWm9Ud92rP5nXU0zw4881s9XkfyvhoeBSpuweVzsv4bnZP87MNem2CHpQJxnBAaMKjJeiGch_HNS8GCs-l1jjGMRWoAYuJAVd6UcqQRi_WIJVc1U1FvmxpXu-NGWQ_Es=k-no",
+          "width": 2268,
+          "height": 4032,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLdTpSgcYZDmOK6Wp7wERRNmEbQE1ib8B7DPS05pPfxhP_rbMve6ayWO3TTC6Oj57SyUPM31VVyrY47C2MvQfykJlPB4c8wyA3ND4xVV-dbYnSJ1ryPNftoEHFSxsmUY-MjfPwKTyWHyKVw=w1290-h2293-k-no",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLdTpSgcYZDmOK6Wp7wERRNmEbQE1ib8B7DPS05pPfxhP_rbMve6ayWO3TTC6Oj57SyUPM31VVyrY47C2MvQfykJlPB4c8wyA3ND4xVV-dbYnSJ1ryPNftoEHFSxsmUY-MjfPwKTyWHyKVw=k-no",
+          "width": 1290,
+          "height": 2293,
+          "duration_ms": null,
+          "alt_text": null
+        },
+        "… 10 more item(s) truncated"
+      ],
+      "country_code": null,
+      "is_verified_purchase": null,
+      "is_incentivized": null,
+      "published_at": "2026-11-10T01:19:16Z",
+      "replies": [],
+      "metrics": {
+        "helpful_count": 0
+      },
+      "platform_specific": {
+        "googlemaps": {
+          "author": {
+            "is_local_guide": true,
+            "local_guide_level": 6,
+            "review_count": 57,
+            "photo_count": 413
+          },
+          "edited_at": null,
+          "translated_text": null,
+          "translated_reply_text": null,
+          "origin": "Google",
+          "aspect_ratings": [
+            {
+              "key": "GUIDED_DINING_FOOD_ASPECT",
+              "name": "Food",
+              "rating": 5
+            },
+            {
+              "key": "GUIDED_DINING_SERVICE_ASPECT",
+              "name": "Service",
+              "rating": 5
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "visit_details": [
+            {
+              "key": "GUIDED_DINING_MEAL_TYPE",
+              "name": "Meal type",
+              "values": [
+                "Lunch"
+              ]
+            },
+            {
+              "key": "GUIDED_DINING_PRICE_RANGE",
+              "name": "Price per person",
+              "values": [
+                "$30–40"
+              ]
+            },
+            "… 1 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d42af077cd2864692a15a2c3746",
+    "platform": "googlemaps",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 688,
+    "fetched_at": "2026-12-03T18:55:10Z",
+    "input": {
+      "kind": "place",
+      "id": "ChIJCar0f49ZwokR6ozLV-dHNTE",
+      "url": "https://www.google.com/maps?cid=3545819340560108778"
+    },
+    "credits_remaining": 20009,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

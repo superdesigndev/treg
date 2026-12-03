@@ -1,0 +1,44 @@
+{
+  "data": {
+    "platform": "linkedin",
+    "id": "7516514048604254210",
+    "url": "https://www.linkedin.com/feed/update/urn:li:activity:7516514048604254210",
+    "language": null,
+    "source": "captions",
+    "is_auto_generated": true,
+    "available_languages": [],
+    "duration_ms": 19000,
+    "segments": [
+      {
+        "start_ms": 60,
+        "end_ms": 2782,
+        "text": "I think for example, an international treaty on cyber would"
+      },
+      {
+        "start_ms": 2782,
+        "end_ms": 5278,
+        "text": "be a very good thing and apply that to AI. Most people"
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "text": "I think for example, an international treaty on cyber would be a very good thing and apply that to AI. Most people don't realize how much like we're in a state of cyber warfare constantly. Most people don't realize that because well, it's either anti economic, antigovernment. Neither of those two want reports as to what's happening and AI is only going to intensify that and that's going to be intensified through open weight models.",
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d4194627d36a2b3e8e55405ecfe",
+    "platform": "linkedin",
+    "source": "captions",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1259,
+    "fetched_at": "2026-12-03T18:53:59Z",
+    "input": {
+      "kind": "post",
+      "id": "7516514048604254210",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7516514048604254210"
+    },
+    "credits_remaining": 20057,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

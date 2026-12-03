@@ -1,0 +1,82 @@
+{
+  "data": {
+    "platform": "bluesky",
+    "id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+    "url": "https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l",
+    "type": "text",
+    "platform_type": null,
+    "title": null,
+    "text": "👋  Bluesky is an open social network that gives creators independence from platforms, developers the freedom to build, and users a choice in their experience. We're so excited to have you here! \n\nWe share Bluesky updates & news from this account. A quick orientation thread: 🧵✨",
+    "link_url": null,
+    "language": "en",
+    "published_at": "2024-10-17T07:06:51Z",
+    "author": {
+      "id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+      "username": "bsky.app",
+      "display_name": "Bluesky",
+      "url": "https://bsky.app/profile/bsky.app",
+      "avatar_url": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": null,
+    "thumbnail_url": null,
+    "media": [],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": false,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": 63859,
+      "comment_count": 8779,
+      "share_count": null,
+      "repost_count": 9583,
+      "quote_count": 730,
+      "save_count": 294
+    },
+    "platform_specific": {
+      "bluesky": {
+        "cid": "bafyreicnt42y6vo6pfpvyro234ac4o6ijug6adwwrh7awflgrqlt4zibxq",
+        "indexed_at": "2024-10-17T07:06:51Z",
+        "created_at": "2024-10-17T07:06:51Z",
+        "languages": [
+          "en"
+        ],
+        "labels": [],
+        "links": [],
+        "link_card": null,
+        "quoted_post_id": null,
+        "quoted_post": null,
+        "embedded_record_uri": null,
+        "reply_to_post_id": null,
+        "reply_root_post_id": null,
+        "bridged_from_url": null,
+        "reposted_by": null,
+        "reposted_at": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42d8267c87b651990df4c39784",
+    "platform": "bluesky",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 135,
+    "fetched_at": "2026-12-03T18:55:20Z",
+    "input": {
+      "kind": "post",
+      "id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+      "url": "https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l"
+    },
+    "credits_remaining": 19994,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

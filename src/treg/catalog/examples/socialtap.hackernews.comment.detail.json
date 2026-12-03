@@ -1,0 +1,61 @@
+{
+  "data": {
+    "platform": "hackernews",
+    "id": "50398677",
+    "post_id": "50398676",
+    "parent_id": null,
+    "url": "https://news.ycombinator.com/item?id=50398677",
+    "text": "After 11 years, from PyTorch Lightning to a $2.5B AI cloud, I’m leaving Lightning AI. The yak is shaved. Now it’s time to build what's next.",
+    "author": {
+      "id": "wfalcon",
+      "username": "wfalcon",
+      "display_name": null,
+      "url": "https://news.ycombinator.com/user?id=wfalcon",
+      "avatar_url": null,
+      "is_verified": null
+    },
+    "published_at": "2026-11-06T21:19:12Z",
+    "edited_at": null,
+    "is_edited": null,
+    "is_pinned": null,
+    "is_liked_by_author": null,
+    "is_by_post_author": true,
+    "metrics": {
+      "like_count": null,
+      "reply_count": 0
+    },
+    "platform_specific": {
+      "hackernews": {
+        "depth": 0,
+        "is_deleted": false,
+        "is_dead": false,
+        "story": {
+          "title": "The Yak Is Shaved",
+          "link_url": "https://oddbits.ai/blog/the-yak-is-shaved/",
+          "points": 3,
+          "comment_count": 1,
+          "published_at": "2026-11-06T21:19:12Z"
+        }
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43bf2d7d2b965419ff86038a01",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 109,
+    "fetched_at": "2026-12-03T18:56:19Z",
+    "input": {
+      "kind": "post",
+      "id": "50398677",
+      "url": "https://news.ycombinator.com/item?id=50398677"
+    },
+    "credits_remaining": 19906,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

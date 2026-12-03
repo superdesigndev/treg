@@ -1,0 +1,111 @@
+{
+  "data": {
+    "platform": "pillar",
+    "id": "53771fc0-65e7-11ed-b4b9-532562a1c237",
+    "username": "patriots",
+    "display_name": "Patriots",
+    "url": "https://pillar.io/patriots",
+    "type": "unknown",
+    "bio": null,
+    "avatar_url": "https://athlane-file-management-prod.s3.amazonaws.com/43ab51af-c42c-414c-943b-91a93ffe8e00",
+    "banner_url": null,
+    "is_verified": true,
+    "is_private": null,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://www.facebook.com/newenglandpatriots",
+        "title": "Facebook"
+      },
+      {
+        "url": "https://www.instagram.com/patriots/",
+        "title": "Instagram"
+      },
+      "… 5 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2022-11-16T19:46:15Z",
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "pillar": {
+        "first_name": "New England",
+        "last_name": "Patriots",
+        "full_name": "New England Patriots",
+        "email": null,
+        "contact_email": null,
+        "is_claimed": true,
+        "socials": [
+          {
+            "platform": "facebook",
+            "url": "https://www.facebook.com/newenglandpatriots"
+          },
+          {
+            "platform": "instagram",
+            "url": "https://www.instagram.com/patriots/"
+          },
+          "… 3 more item(s) truncated"
+        ],
+        "links": [
+          {
+            "id": "aeb81792-537b-4e1d-b6e4-e29d8662d5fc",
+            "title": "Watch: Making the New England Patriots New Football Facility",
+            "description": null,
+            "url": "https://www.youtube.com/watch?v=5XlRCXohObk&t=76s",
+            "click_count": 112
+          },
+          {
+            "id": "b8b9c6b0-973f-11ed-88b5-fb0f4b79db70",
+            "title": "FOLLOW THE PATRIOTS ON TIKTOK",
+            "description": null,
+            "url": "https://www.tiktok.com/@patriots",
+            "click_count": 814
+          },
+          "… 2 more item(s) truncated"
+        ],
+        "products": [],
+        "videos": [
+          {
+            "id": "7b86c65e-deb3-4bb5-8cff-bee50c86d48d",
+            "title": "Forged In Fxborough Episode 4: The Answer",
+            "description": null,
+            "url": "https://youtu.be/DjJsh7vq00U"
+          },
+          {
+            "id": "cc43b4c6-1575-4b54-8788-70e3fb180b17",
+            "title": "An Inside Look at the Creation of the New England Patriots Rivalries Uniforms",
+            "description": null,
+            "url": "https://www.youtube.com/watch?v=NOb7QjY_E-8"
+          },
+          "… 1 more item(s) truncated"
+        ],
+        "audience": []
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4430f272d7aa3e318faf16da95",
+    "platform": "pillar",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 497,
+    "fetched_at": "2026-12-03T18:56:49Z",
+    "input": {
+      "kind": "profile",
+      "id": "53771fc0-65e7-11ed-b4b9-532562a1c237",
+      "url": "https://pillar.io/patriots"
+    },
+    "credits_remaining": 19886,
+    "client_request_id": null,
+    "warnings": []
+  }
+}
