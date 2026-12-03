@@ -813,6 +813,7 @@ TARENO = OAuthProvider(
     token_placeholder="tk_live_...",
     token_header="Authorization",
     token_format="Bearer {secret}",
+    required_headers=(("Accept", "application/json, text/event-stream"), ("X-Tareno-MCP-Response", "json")),
     setup_url="https://tareno.co/dashboard/settings",
     setup_action_label="Get your Tareno API key",
     setup_steps=(

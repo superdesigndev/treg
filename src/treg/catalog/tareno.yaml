@@ -735,6 +735,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -767,11 +775,12 @@ endpoints:
             properties: {}
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -798,6 +807,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -847,11 +864,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -878,6 +896,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -914,11 +940,12 @@ endpoints:
                 note: 'Native format: uuid.'
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -945,6 +972,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -987,11 +1022,12 @@ endpoints:
                 required: true
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1018,6 +1054,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1096,11 +1140,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1127,6 +1172,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1163,11 +1216,12 @@ endpoints:
                 note: 'Native format: uuid.'
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1194,6 +1248,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1251,11 +1313,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1282,6 +1345,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1322,11 +1393,12 @@ endpoints:
                 required: true
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1353,6 +1425,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1397,11 +1477,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1428,6 +1509,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1478,11 +1567,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1509,6 +1599,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1647,11 +1745,12 @@ endpoints:
                 required: false
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1678,6 +1777,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1774,11 +1881,12 @@ endpoints:
                 required: false
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1805,6 +1913,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -1955,11 +2071,12 @@ endpoints:
                 required: true
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -1986,6 +2103,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2123,11 +2248,12 @@ endpoints:
                 required: true
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2154,6 +2280,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2208,11 +2342,12 @@ endpoints:
                 required: true
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2239,6 +2374,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2333,11 +2476,12 @@ endpoints:
                 required: true
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2364,6 +2508,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2405,11 +2557,12 @@ endpoints:
                 required: true
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2436,6 +2589,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2484,11 +2645,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2515,6 +2677,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2575,11 +2745,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2606,6 +2777,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2656,11 +2835,12 @@ endpoints:
                 format: url
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2687,6 +2867,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2740,11 +2928,12 @@ endpoints:
                 required: false
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2771,6 +2960,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2812,11 +3009,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2843,6 +3041,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2902,11 +3108,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -2933,6 +3140,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -2992,11 +3207,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3023,6 +3239,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3055,11 +3279,12 @@ endpoints:
             properties: {}
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3086,6 +3311,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3177,11 +3410,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3208,6 +3442,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3270,11 +3512,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3301,6 +3544,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3333,11 +3584,12 @@ endpoints:
             properties: {}
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3364,6 +3616,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3400,11 +3660,12 @@ endpoints:
                 note: 'Native format: uuid.'
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3431,6 +3692,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3476,11 +3745,12 @@ endpoints:
                 required: true
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3507,6 +3777,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3543,11 +3821,12 @@ endpoints:
                 note: 'Native format: uuid.'
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3574,6 +3853,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3623,11 +3910,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3654,6 +3942,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3738,11 +4034,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3769,6 +4066,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3826,11 +4131,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3857,6 +4163,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3906,11 +4220,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -3937,6 +4252,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -3969,11 +4292,12 @@ endpoints:
             properties: {}
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -4000,6 +4324,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -4057,11 +4389,12 @@ endpoints:
                 required: false
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -4088,6 +4421,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -4123,11 +4464,12 @@ endpoints:
                 required: true
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Plan entitlements, tool scopes and monthly allowances still apply.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -4154,6 +4496,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -4183,16 +4533,280 @@ endpoints:
             example: create_ai_clips
           arguments:
             type: object
-            properties: {}
+            properties:
+              url:
+                type: string
+                note: 'Public video link: YouTube, Twitch VOD, TikTok, Instagram, Facebook, X, Threads or Pinterest.'
+                required: false
+                format: url
+              mediaId:
+                type: string
+                note: 'A video from the user''s Tareno media library (see list_media) instead of a link. Native
+                  format: uuid.'
+                required: false
+              channelFocus:
+                type: string
+                enum:
+                - motivation
+                - business
+                - education
+                - entertainment
+                - stories
+                - opinions
+                note: What the user's channel is about; steers which moments fit.
+                required: false
+              clipCount:
+                type: integer
+                default: 3
+                note: How many of the best clips to render (1-5).
+                min: 1
+                max: 5
+                required: false
+              clipLength:
+                type: string
+                enum:
+                - short
+                - medium
+                - long
+                - auto
+                note: short 15-30s, medium 30-60s, long 60-90s, auto lets the AI decide.
+                required: false
+              contentStyle:
+                type: string
+                enum:
+                - auto
+                - talk
+                - educational
+                - highlights
+                - funny
+                - viral
+                - story
+                note: Genre that steers which moments are picked.
+                required: false
+              focus:
+                type: string
+                minLength: 1
+                maxLength: 400
+                note: What the clips should be about, e.g. 'the pricing tips'.
+                required: false
+              render:
+                type: boolean
+                default: true
+                note: false only analyses and returns the suggested moments; then call render_ai_clips with the
+                  chosen ones.
+                required: false
+              captionStyle:
+                type: string
+                enum:
+                - bold_pop
+                - highlight_box
+                - karaoke
+                - one_word
+                - sticker
+                - punch
+                - neon_glow
+                - gradient_box
+                - typewriter
+                - clean
+                - minimal
+                - none
+                note: Caption look. Default bold_pop (big words, the spoken word turns green and pops). highlight_box
+                  puts the spoken word on a colored pill, karaoke highlights word by word, one_word shows one big
+                  word, clean is plain boxed subtitles, none has no captions.
+                required: false
+              layout:
+                type: string
+                enum:
+                - auto_focus
+                - fill_layout
+                - dual_split
+                - focus_left
+                - focus_right
+                - streamer_split
+                - streamer_only
+                - screen_only
+                note: How the 9:16 frame is cut. Default is the layout suggested for each moment. auto_focus follows
+                  the speaker, fill_layout fills the frame, dual_split stacks two people, focus_left/focus_right
+                  keep that person, streamer_* and screen_only are for streams with a webcam.
+                required: false
+              titleText:
+                type: string
+                minLength: 1
+                maxLength: 120
+                note: Text banner shown on the clip. Use "auto" for the AI-suggested hook title of each moment.
+                  Omit for no banner.
+                required: false
+              titleStyle:
+                type: string
+                enum:
+                - pill
+                - snapchat
+                - clean
+                note: 'Title banner look: pill (rounded box), snapchat (full-width bar), clean (text only).'
+                required: false
+              titleColor:
+                type: string
+                enum:
+                - white
+                - black
+                - yellow
+                - red
+                - purple
+                - blue
+                required: false
+              titleFont:
+                type: string
+                enum:
+                - inter
+                - jakarta
+                - poppins
+                - oswald
+                required: false
+              titlePosition:
+                type: string
+                enum:
+                - auto
+                - top
+                - center
+                - bottom
+                - custom
+                required: false
+              titlePositionY:
+                type: integer
+                note: Title height in percent from the top; used with titlePosition custom.
+                min: 12
+                max: 84
+                required: false
+              captionPositionY:
+                type: integer
+                note: Caption height in percent from the top (bottom edge of the caption block). Default is the
+                  style's own position.
+                min: 10
+                max: 92
+                required: false
+              videoFilter:
+                type: string
+                enum:
+                - none
+                - vivid
+                - cinematic
+                - warm
+                - cool
+                - bw
+                - vintage
+                - high_contrast
+                note: Color look of the clip.
+                required: false
+              soundEffect:
+                type: object
+                properties:
+                  preset:
+                    type: string
+                    enum:
+                    - none
+                    - whoosh
+                    - pop
+                    - boom
+                    - ding
+                    - riser
+                    - custom
+                    required: true
+                  customUrl:
+                    type: string
+                    note: HTTPS audio file, only with preset custom.
+                    required: false
+                    format: url
+                  atMs:
+                    type: integer
+                    note: When the sound plays, in ms from the clip start. Default 0.
+                    min: 0
+                    max: 180000
+                    required: false
+                  volume:
+                    type: number
+                    note: 0.1-1, default 0.55.
+                    min: 0.1
+                    max: 1
+                    required: false
+                required: false
+              webcamArea:
+                type: object
+                note: Webcam rectangle as shares (0-1) of the source frame for the streamer layouts, plus optional
+                  splitRatio and screenFocus; omit to detect it automatically.
+                properties:
+                  x:
+                    type: number
+                    min: 0
+                    max: 1
+                    required: true
+                  y:
+                    type: number
+                    min: 0
+                    max: 1
+                    required: true
+                  w:
+                    type: number
+                    min: 0.04
+                    max: 1
+                    required: true
+                  h:
+                    type: number
+                    min: 0.04
+                    max: 1
+                    required: true
+                  splitRatio:
+                    type: number
+                    note: Optional top webcam height share of the 9:16 video (0.30-0.52).
+                    min: 0.3
+                    max: 0.52
+                    required: false
+                  screenFocus:
+                    type: string
+                    enum:
+                    - auto
+                    - center
+                    - left
+                    - right
+                    - fit
+                    note: 'Optional gameplay/screen area for streamer_split: auto, center, left, right, or fit (full
+                      frame over blur).'
+                    required: false
+                required: false
+              editStyle:
+                type: string
+                enum:
+                - standard
+                - motion_graphics
+                note: standard (default) burns the chosen captions into the clip. motion_graphics adds kinetic headlines,
+                  graphic panels (badges, buttons, meters, steps) and word captions around a framed talking head;
+                  it suits podcasts, interviews and explainers, not gameplay, streams, sports or music. Only use
+                  it when the user asks for it or agrees to a suggestion. It takes several minutes longer to render.
+                required: false
+              captionLanguage:
+                type: string
+                enum:
+                - original
+                - de
+                - en
+                - es
+                - fr
+                - pt
+                - it
+                - tr
+                - nl
+                - pl
+                note: Translate the captions; default keeps the spoken language.
+                required: false
             required: true
-            note: Live tools/list currently advertises an empty object for create_ai_clips despite its URL/settings
-              description. Review must resolve this contract gap; do not guess executable arguments.
+            note: Provide exactly one of url or mediaId. Original schema refinement is enforced by executeMcpTool
+              before any clip work. Clip Studio minutes apply.
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Clip creation/rendering consumes Clip Studio minutes and optional AI processing; no free-compute claim.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -4219,6 +4833,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -4588,11 +5210,12 @@ endpoints:
                 required: false
             required: true
   kind: action
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Clip creation/rendering consumes Clip Studio minutes and optional AI processing; no free-compute claim.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
@@ -4619,6 +5242,14 @@ endpoints:
         enum:
         - application/json, text/event-stream
         example: application/json, text/event-stream
+      X-Tareno-MCP-Response:
+        type: string
+        required: true
+        enum:
+        - json
+        example: json
+        note: Requires the Tareno JSON transport fix to be deployed; do not activate against a server that still
+          replies with SSE.
     body:
       jsonrpc:
         type: string
@@ -4655,11 +5286,12 @@ endpoints:
                 note: 'Native format: uuid.'
             required: true
   kind: data
-  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
-    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
-  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
-    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
-    Clip creation/rendering consumes Clip Studio minutes and optional AI processing; no free-compute claim.
+  unverified: Requires deployment of the Tareno JSON response and discovery fix, followed by reviewer execution
+    through Treg. The local real-handler regression passes; no live deployment or Treg-proxy verification claimed.
+  note: 'Send the JSON-RPC envelope and X-Tareno-MCP-Response: json. Require an application/json response; SSE means
+    the prerequisite release is absent. Check error and result.isError. Follow approval URLs and get_action_status;
+    pending approval or processing is not completion. AI credits, Clip Studio minutes and tool scopes remain upstream
+    enforced.'
   error:
     when:
       any:
