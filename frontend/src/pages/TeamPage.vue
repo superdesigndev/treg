@@ -22,7 +22,7 @@ const TIPS = {
 }
 export default {
   components: { InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO },
-  data: () => ({ NO_KEY, TIPS, stripeSlate, stripeWhite, memberSsoReady: false, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
+  data: () => ({ NO_KEY, TIPS, stripeSlate, stripeWhite, memberSsoReady: false, spendCustom: {}, spendDraft: {}, capDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
     resetNote: () => resetNote(),
     teamBalanceMicro() { return this.billing && this.billing.balance_micro != null ? this.billing.balance_micro : null },
@@ -111,6 +111,15 @@ export default {
     spendAmount(m) {
       const cap = m.daily_spend_cap_micro
       return cap != null && cap >= 0 ? String(cap / 1e6) : ''
+    },
+    // Like the spend box, the cap box shows what is typed until it saves, so a redraw never resets it.
+    capShown(m) {
+      return m.user_id in this.capDraft ? this.capDraft[m.user_id] : this.capField(m.daily_call_cap)
+    },
+    async saveCap(m, value) {
+      await this.setCap(m, value)
+      const { [m.user_id]: _, ...rest } = this.capDraft
+      this.capDraft = rest
     },
     // The amount box saves when it loses focus (Enter blurs it). Empty puts the row back as it was.
     async saveCustomSpend(m, value) {
@@ -344,7 +353,7 @@ export default {
                     <span v-else class="role" :class="m.role">{{m.role}}</span>
                   </td>
                   <td style="text-align:right" class="muted">{{m.used_today}}</td>
-                  <td><input class="msel" type="number" min="0" step="1" style="width:78px" :value="capField(m.daily_call_cap)" placeholder="No limit" @change="setCap(m,$event.target.value)" :aria-label="'Calls per day for '+(m.email||m.name)" title="Calls + runs per day. Empty = no limit."/></td>
+                  <td><input class="msel" type="number" min="0" step="1" style="width:78px" :value="capShown(m)" placeholder="No limit" @input="capDraft = { ...capDraft, [m.user_id]: $event.target.value }" @change="saveCap(m,$event.target.value)" :aria-label="'Calls per day for '+(m.email||m.name)" title="Calls + runs per day. Empty = no limit."/></td>
                   <td><div class="spend-pick">
                       <select class="msel" :value="spendMode(m)" @change="pickSpendMode(m,$event.target.value)" :aria-label="'Daily spend limit for '+(m.email||m.name)">
                         <option v-if="spendFollowsTeam(m)" value="team">{{spendDefaultLabel(m)}}</option>
