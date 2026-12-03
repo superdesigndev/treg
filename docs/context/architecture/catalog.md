@@ -859,8 +859,9 @@ price when the deployment can relay it (`routers.catalog._overflow_disclosure`: 
 `overflow_price_unit`, `overflow_via`; MCP `catalog_get` lifts them) - the price a free endpoint can
 bill when treg's own account is out.
 
-Endpoint detail ranks siblings available on treg's key and approved hub tools together, followed by
-catalog siblings that require another credential. Within each group, the sort uses the Wilson
+Endpoint detail for catalog and hub tools lists the routed sibling first when routed discovery is
+enabled. The route selects a provider and can fall back automatically. Remaining siblings available
+on treg's key and approved hub tools rank together, ahead of catalog siblings that require another credential. Within each group, the sort uses the Wilson
 reliability band, then lower p50 latency, lower advertised USD price, and ascending endpoint ID.
 Reviews are displayed separately from the ranking. The HTTP detail's `siblings_ranked` flag lets
 the CLI use that order while still sorting responses from older servers.

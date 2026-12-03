@@ -1713,10 +1713,6 @@ def _mcp_catalog_hints(out: dict[str, Any], raw_ep: dict[str, Any], *, surface: 
     hints_out = [primary]
     if overflow := catalog_store.overflow_billing_hint(raw_ep["provider"], out):
         hints_out.append(overflow)
-    sibs = out.get("siblings") if isinstance(out.get("siblings"), list) else []
-    if sibs and isinstance(sibs[0], dict) and sibs[0].get("id"):
-        top = sibs[0]
-        hints_out.append(f"Top alternative: catalog_get(endpoint_id={top['id']!r}) ({top.get('provider', '')})")
     return hints_out
 
 
@@ -1883,8 +1879,17 @@ async def _catalog_get_impl(
             out["routing"] = _compact_routing(out["routing"])
         elif isinstance(out.get("siblings"), list):
             out["siblings"] = _compact_siblings(out["siblings"], cat)
-        if raw_ep is not None:
-            out["hints"] = _mcp_catalog_hints(out, raw_ep, surface=surface)
+        hints = _mcp_catalog_hints(out, raw_ep, surface=surface) if raw_ep is not None else []
+        siblings = out.get("siblings") or []
+        if siblings:
+            top = siblings[0]
+            if top.get("kind") == "routed":
+                hints.append(f"Top alternative: catalog_get(endpoint_id={top['id']!r}) "
+                             "(treg selects a provider and falls back automatically).")
+            elif raw_ep is not None:
+                hints.append(f"Top alternative: catalog_get(endpoint_id={top['id']!r}) ({top.get('provider', '')})")
+        if hints:
+            out["hints"] = hints
     return finish(out, "ok", r.status_code)
 
 

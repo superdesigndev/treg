@@ -9,7 +9,7 @@ from collections.abc import Callable
 from . import toon
 
 GET_HELP = "treg catalog get <id>   # params, price, a ready treg call line"
-ROUTED_NOTE = "lets treg pick the provider (own keys first, then cheapest per hit); its price varies"
+ROUTED_NOTE = "lets treg select a provider and fall back automatically; its price varies"
 METRICS_NOTE = ("works is the share of calls the provider answered without error; hit is the share that "
                 "found something, so a provider can work 100% and still miss; both are measured by treg")
 COMPARE_NOTE = METRICS_NOTE + "; last_ok_days is measured, verified is the catalog's hand-run stamp"

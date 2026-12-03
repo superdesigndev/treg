@@ -1908,19 +1908,20 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
     assert all("treg call" not in h and "treg catalog" not in h for h in out["hints"])
     ids = [row["id"] for row in out["siblings"]]
     assert ids == [row["id"] for row in rest["siblings"]]
-    assert ids[:3] == ["linkup.web.fetch", "exa.web.contents.get", "olostep.web.scrape"]
+    assert ids[:4] == ["treg.web.extract", "linkup.web.fetch", "exa.web.contents.get", "olostep.web.scrape"]
     assert ids.index("branddev.web.scrape") < ids.index("anyapi.web.scrape")
-    assert "linkup.web.fetch" in rest["hints"][-1] and "linkup.web.fetch" in out["hints"][-1]
+    for hints in (rest["hints"], out["hints"]):
+        assert "treg.web.extract" in hints[-1] and "falls back automatically" in hints[-1]
     cli, hints = cli_catalog.endpoint(rest, access=None, pinned=lambda _: None, limit=None, base_url="http://registry")
     # The CLI keeps the routed option in its own slot, ahead of the ordered direct alternatives.
-    assert [row["id"] for row in cli["compare"]][:5] == [endpoint_id, "treg.web.extract", *ids[:3]]
+    assert [row["id"] for row in cli["compare"]][:5] == [endpoint_id, *ids[:4]]
     assert all("anyapi.web.scrape" not in hint for hint in hints)
-    top = out["siblings"][0]
+    top = out["siblings"][1]
     assert "params" not in top
     assert top["observed"] == {key: value for key, value in observations[top["id"]].items()
                                if value is not None}
-    assert out["siblings"][1]["reviews"] == {"teams": 0}
-    assert out["siblings"][2]["reviews"] == reviews
+    assert out["siblings"][2]["reviews"] == {"teams": 0}
+    assert out["siblings"][3]["reviews"] == reviews
 
 
 async def test_catalog_get_siblings_quote_grouped_and_per_record_prices(clients):
