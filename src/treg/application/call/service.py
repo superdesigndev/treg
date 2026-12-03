@@ -45,7 +45,7 @@ from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, suppression, trial
+from . import admission, call_errors, keyslots, suppression, suppression_rehearse, trial
 from .authorize import authorize_call, return_daily_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
@@ -148,6 +148,7 @@ class _ApplicationRequest:
         self.db = session_maker()
         self.lease: asyncio.Task | None = None
         self.backpressure = None  # the team's place while it is throttled, released at the end
+        self.answered: suppression_rehearse.Answered | None = None
 
 
 _TASK_ANSWER_MAX = 2 * 1024 * 1024
@@ -196,7 +197,9 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
     request = _ApplicationRequest(context)
     try:
         with credential_cipher.call_scope():
-            return await _execute_call(request, upstream_client)
+            response = await _execute_call(request, upstream_client)
+        suppression_rehearse.sample(request.answered, response)
+        return response
     except CallFailure as exc:
         _log_unaudited_child(request, exc.status_code, failure=exc)
         raise
@@ -1521,6 +1524,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     def _retention_forbidden() -> bool:
         return _response_retention_forbidden(mk.endpoint_id if mk else None)
 
+    def _answered(whole: bytes | None) -> None:
+        request.answered = suppression_rehearse.Answered(
+            mk.endpoint_id if mk is not None else None, upstream_url, request.method, request.query_params, whole)
+
     def _capture(props: dict) -> None:
         analytics.capture(audit_email, "tool_called", props | cache_diagnostics |
                           {"archive_body_write": get_settings().archive_body_write},
@@ -2576,6 +2583,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             _set_response_header(response, "X-Treg-Upstream-Failed", upstream_failed)
         if smoothed:
             _set_response_header(response, "X-Treg-Smoothed", " ".join(smoothed))
+        if not served_via:
+            _answered(None if streaming_free_result or spooled_bytes is not None else body)
         return response
     # Fire-and-forget audit - does not block the streaming response. A failed unmetered
     # call has already yielded just enough response bytes to retain redacted evidence; successes
@@ -2638,6 +2647,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         _set_response_header(response, "X-Treg-Cost-Micro", "0")
         if smoothed:
             _set_response_header(response, "X-Treg-Smoothed", " ".join(smoothed))
+    _answered(body if served_hit or (free_poll and not streaming_free_result) else task_answer)
     return response
 
 

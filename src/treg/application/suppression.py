@@ -6,7 +6,6 @@ path picks up a change within one refresh interval (`application/call/suppressio
 """
 from __future__ import annotations
 
-import re
 from datetime import datetime
 
 from sqlalchemy import func, select
@@ -16,6 +15,7 @@ from ..config import get_settings
 from ..domain import suppression as rules
 from ..infra.db import admin_session_maker
 from ..models import PeopleSuppression
+from .phone_keys import digit_keys
 
 NOTE_MAX = 500
 PHONE_ADVICE = "List only a phone that belongs to one person, never an office line."
@@ -78,8 +78,7 @@ def _number_keys(number) -> tuple[str, ...]:
     if len(national) < rules.PHONE_MIN:
         raise SuppressionError("invalid", f"the number without its country code is shorter than "
                                f"{rules.PHONE_MIN} digits, so no request could ever match it")
-    local = re.sub(r"\D", "", phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.NATIONAL))
-    return tuple(dict.fromkeys((f"{number.country_code}{national}", national, local)))
+    return digit_keys(number, national)
 
 
 def _phone_warnings(number) -> list[str]:
