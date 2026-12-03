@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Iterator, Mapping, Optional, Sequence, Union
 from urllib.parse import parse_qs, quote, urlsplit
@@ -48,7 +49,7 @@ def _error_text(body: Any) -> str:
             return detail
         if isinstance(detail, dict) and isinstance(detail.get("detail"), str):
             return detail["detail"]
-    return json.dumps(body)[:300]
+    return json.dumps(body, default=repr)[:300]
 
 
 @dataclass
@@ -56,6 +57,7 @@ class CallResult:
     status: int
     headers: httpx.Headers
     data: Any
+    """The parsed JSON body, text, or ``bytes`` for anything else (audio, images, files)."""
     """The parsed JSON body, or the text when the answer is not JSON."""
     call_id: Optional[str]
     """Store this: ``calls.get(call_id)`` and ``calls.result(call_id)`` resolve it later."""
@@ -94,15 +96,20 @@ def _query(params: Optional[Mapping[str, QueryValue]]) -> list[tuple[str, str]]:
     return out
 
 
+# An answer of any other type (audio, images, files) stays bytes.
+_TEXT = re.compile(r"^text/|[/+]xml|javascript|urlencoded|yaml")
+
+
 def _parse(response: httpx.Response) -> Any:
     if not response.content:
         return None
-    if "json" in response.headers.get("content-type", ""):
+    content_type = response.headers.get("content-type", "text/plain").lower()
+    if "json" in content_type:
         try:
             return response.json()
         except ValueError:
             return response.text
-    return response.text
+    return response.text if _TEXT.search(content_type) else response.content
 
 
 def _end_user_id(value: str) -> str:
@@ -112,8 +119,9 @@ def _end_user_id(value: str) -> str:
     return value
 
 
-def _call_headers(end_user, meta, max_cost_usd, idempotency_key, headers) -> dict[str, str]:
-    out = dict(headers or {})
+def _call_headers(end_user, meta, max_cost_usd, idempotency_key, headers) -> httpx.Headers:
+    # Case-insensitive, so a header the caller spelled another way is replaced, never sent beside.
+    out = httpx.Headers(dict(headers or {}))
     if end_user is not None:
         out["X-Treg-End-User"] = _end_user_id(end_user)
     if meta:
@@ -147,7 +155,8 @@ class _Base:
         self.token = token if token is not None else os.environ.get("TREG_TOKEN", "")
         self.base_url = (base_url or os.environ.get("TREG_URL") or DEFAULT_BASE_URL).rstrip("/")
         self.org = org
-        self._headers = {"User-Agent": f"treg-sdk-python/{__version__}", **(headers or {})}
+        self._headers = httpx.Headers({"User-Agent": f"treg-sdk-python/{__version__}"})
+        self._headers.update(dict(headers or {}))
         if self.token:
             self._headers["X-Treg-Token"] = self.token
         if org:
@@ -165,7 +174,8 @@ class _Base:
 
     def _build(self, method: str, path: str, *, params=None, json_body=None, content=None,
                headers=None) -> dict:
-        merged = {**self._headers, **(headers or {})}
+        merged = self._headers.copy()
+        merged.update(headers)
         # Never follow a redirect: it would resend X-Treg-Token to wherever an upstream points.
         kwargs: dict[str, Any] = {"method": method, "url": self.base_url + path,
                                   "params": _query(params), "headers": merged,

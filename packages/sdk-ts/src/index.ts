@@ -42,7 +42,7 @@ export interface CallOptions {
 export interface CallResult<T = unknown> {
   status: number;
   headers: Headers;
-  /** The parsed JSON body, or the text when the answer is not JSON. */
+  /** The parsed JSON body, text, or a `Uint8Array` for anything else (audio, images, files). */
   data: T;
   /** Store this: `calls.get(callId)` and `calls.result(callId)` resolve it later. */
   callId: string | null;
@@ -210,7 +210,7 @@ interface RequestOptions {
   params?: Query;
   body?: unknown;
   rawBody?: BodyInit;
-  headers?: Record<string, string>;
+  headers?: Headers;
   signal?: AbortSignal;
 }
 
@@ -243,11 +243,12 @@ export class Treg {
    * Throws `TregError` on any non-2xx answer, the provider's errors included.
    */
   async call<T = unknown>(target: string, options: CallOptions = {}): Promise<CallResult<T>> {
-    const headers: Record<string, string> = { ...options.headers };
-    if (options.endUser !== undefined) headers["X-Treg-End-User"] = endUserId(options.endUser);
-    if (options.meta && Object.keys(options.meta).length) headers["X-Treg-Meta"] = metaHeader(options.meta);
-    if (options.maxCostUsd !== undefined) headers["X-Treg-Route-Max-Cost"] = String(options.maxCostUsd);
-    if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+    // Case-insensitive, so a header the caller spelled another way is replaced, never sent beside.
+    const headers = new Headers(options.headers);
+    if (options.endUser !== undefined) headers.set("X-Treg-End-User", endUserId(options.endUser));
+    if (options.meta && Object.keys(options.meta).length) headers.set("X-Treg-Meta", metaHeader(options.meta));
+    if (options.maxCostUsd !== undefined) headers.set("X-Treg-Route-Max-Cost", String(options.maxCostUsd));
+    if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
     const method = (options.method ?? (options.body !== undefined || options.rawBody !== undefined ? "POST" : "GET")).toUpperCase();
     const path = `/call/${trimSlashes(target, "start")}`;
     const response = await this.send(method, path, {
@@ -286,17 +287,15 @@ export class Treg {
   private async send(method: string, path: string, options: RequestOptions): Promise<Response> {
     const url = new URL(this.baseUrl + path);
     appendQuery(url, options.params);
-    const headers: Record<string, string> = {
-      "User-Agent": `treg-sdk-js/${SDK_VERSION}`,
-      ...this.extraHeaders,
-      ...options.headers,
-    };
-    if (this.token) headers["X-Treg-Token"] = this.token;
-    if (this.org) headers["X-Treg-Org"] = this.org;
+    const headers = new Headers({ "User-Agent": `treg-sdk-js/${SDK_VERSION}` });
+    new Headers(this.extraHeaders).forEach((value, name) => headers.set(name, value));
+    options.headers?.forEach((value, name) => headers.set(name, value));
+    if (this.token) headers.set("X-Treg-Token", this.token);
+    if (this.org) headers.set("X-Treg-Org", this.org);
     let body: BodyInit | undefined = options.rawBody;
     if (body === undefined && options.body !== undefined) {
       body = JSON.stringify(options.body);
-      headers["Content-Type"] ??= "application/json";
+      if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
     }
     // Never follow a redirect: fetch would resend X-Treg-Token to wherever an upstream points.
     // A relayed 3xx comes back as the answer, `Location` included.
@@ -310,10 +309,16 @@ export class Treg {
   }
 }
 
+const TEXT = /^text\/|json|[/+]xml|javascript|urlencoded|yaml/;
+
 async function readBody(response: Response): Promise<unknown> {
+  const type = (response.headers.get("content-type") ?? "text/plain").toLowerCase();
+  if (!TEXT.test(type)) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    return bytes.length ? bytes : null;
+  }
   const text = await response.text();
   if (!text) return null;
-  const type = response.headers.get("content-type") ?? "";
   if (type.includes("json")) {
     try {
       return JSON.parse(text);

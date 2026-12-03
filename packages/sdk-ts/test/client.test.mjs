@@ -36,11 +36,11 @@ test("a call sends the token, the params and the end user, and reads cost and ca
   assert.equal(req.url.origin + req.url.pathname, "https://example.test/call/google-search-console.sites");
   assert.deepEqual(req.url.searchParams.getAll("dims"), ["query", "page"]);
   assert.equal(req.url.searchParams.has("skip"), false);
-  assert.equal(req.headers["X-Treg-Token"], "tok");
-  assert.equal(req.headers["X-Treg-End-User"], "cust_42");
-  assert.equal(req.headers["X-Treg-Meta"], "customer=cust_42, feature=seo");
-  assert.equal(req.headers["X-Treg-Route-Max-Cost"], "0.5");
-  assert.equal(req.headers["Idempotency-Key"], "k1");
+  assert.equal(req.headers.get("X-Treg-Token"), "tok");
+  assert.equal(req.headers.get("X-Treg-End-User"), "cust_42");
+  assert.equal(req.headers.get("X-Treg-Meta"), "customer=cust_42, feature=seo");
+  assert.equal(req.headers.get("X-Treg-Route-Max-Cost"), "0.5");
+  assert.equal(req.headers.get("Idempotency-Key"), "k1");
 });
 
 test("a JSON body makes a POST", async () => {
@@ -48,7 +48,7 @@ test("a JSON body makes a POST", async () => {
   await new Treg({ token: "t", fetch }).call("acme/v1/things", { body: { a: 1 } });
   assert.equal(sent[0].method, "POST");
   assert.equal(sent[0].body, '{"a":1}');
-  assert.equal(sent[0].headers["Content-Type"], "application/json");
+  assert.equal(sent[0].headers.get("Content-Type"), "application/json");
   assert.equal(sent[0].url.origin, "https://treg.to");
 });
 
@@ -137,4 +137,17 @@ test("a blank end user never becomes a team call", async () => {
   }
   assert.throws(() => treg.forEndUser(undefined), TypeError);
   assert.equal(sent.length, 0);
+});
+
+test("the chosen end user replaces a header spelled another way", async () => {
+  const { fetch, sent } = fake();
+  const treg = new Treg({ token: "t", fetch, headers: { "x-treg-end-user": "cust_A" } });
+  await treg.forEndUser("cust_B").call("x.y", { headers: { "X-TREG-END-USER": "cust_C" } });
+  assert.equal(new Headers(sent[0].headers).get("x-treg-end-user"), "cust_B");
+});
+
+test("a binary answer keeps its bytes", async () => {
+  const audio = new Uint8Array([0xff, 0xfb, 0x00, 0x80]);
+  const fetch = async () => new Response(audio, { headers: { "content-type": "audio/mpeg" } });
+  assert.deepEqual((await new Treg({ token: "t", fetch }).call("x.tts")).data, audio);
 });

@@ -23,6 +23,7 @@ Only the public HTTP API, never server code: `/call/<target>` with the request h
 `/catalog/search`, `/catalog/endpoints/<id>`, `/calls/<id>` and its `/result`. Each call result
 carries the parsed body, `X-Treg-Call-Id` and `X-Treg-Cost-Micro`. A non-2xx answer raises
 `TregError` with treg's error kind (`error`, or `detail.error`) or none for a provider's own error.
+An answer that is neither JSON nor text stays bytes.
 Neither client follows a redirect (it would resend `X-Treg-Token` to wherever an upstream points):
 a relayed 3xx is returned as the answer.
 `forEndUser`/`for_end_user` fixes the end user on every call; `mcpConfig`/`mcp_config` gives an MCP

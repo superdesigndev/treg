@@ -147,3 +147,22 @@ def test_a_blank_end_user_never_becomes_a_team_call(blank):
                 lambda: treg.for_end_user(blank), lambda: treg.for_end_user(None)):
         with pytest.raises(ValueError):
             act()
+
+
+def test_the_chosen_end_user_replaces_a_header_spelled_another_way():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={})
+
+    _client(handler, headers={"x-treg-end-user": "cust_A"}).for_end_user("cust_B").call(
+        "x.y", headers={"X-TREG-END-USER": "cust_C"})
+    assert seen[0].headers.get_list("x-treg-end-user") == ["cust_B"]
+
+
+def test_a_binary_answer_keeps_its_bytes():
+    audio = b"\xff\xfb\x00\x80"
+    r = _client(lambda request: httpx.Response(
+        200, content=audio, headers={"content-type": "audio/mpeg"})).call("x.tts")
+    assert r.data == audio
