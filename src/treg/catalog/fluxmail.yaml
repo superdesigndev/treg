@@ -149,7 +149,7 @@ endpoints:
         includeSearchContext: {type: boolean, required: false, note: "Include a match-centered body excerpt; requires search words in query"}
     test_request:
       body: {"accounts": [{"accountId": "cd9a1ede-041f-463e-a4ac-06e9fc589532"}], "pageSize": 1, "includeSnippet": false}
-    miss: {when: {path: response.data.groups.0.page.items, op: empty}}
+    miss: {when: {path: response.data.groups.*.page.items.*, op: absent}}
     docs_url: https://fluxmail.ai/docs/cloud/rest-api
 
   - id: fluxmail.fluxmail.message.detail
