@@ -34,7 +34,7 @@ from ...infra.structured_logging import get_logger
 from ...models import Org, TagBudget
 from . import allowance as allowance_runtime
 from . import idempotency
-from .intake import CallMeta, _NO_META
+from .intake import CallMeta, TagLimits, _NO_META
 from .resolve import MarketplaceCall
 from .types import ReservationFailed
 
@@ -215,9 +215,9 @@ async def _resolve_tag_budget(db: AsyncSession, org_id: int, dim: str, val: str)
 
 
 async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
-                               add_micro: int | None = None) -> bool:
+                               add_micro: int | None = None) -> TagLimits:
     """Refuse a call that breaches a builder-set limit on one of its tags; return whether any
-    limit (a spend cap or a call count) applies to one of them.
+    limit (a spend cap or a call count) applies to one of them, and whether one counts calls.
 
     Two passes, called from two places. `add_micro is None` is the PRE-FLIGHT pass (blocked status and
     the daily call count), which runs before the idempotency replay so a blocked user can neither take
@@ -237,8 +237,8 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
     allowed to move money. Never document these caps to builders as hard limits.
     """
     if not meta.tags:
-        return False
-    limited = False
+        return TagLimits(False, False)
+    limited = counted = False
     dims = budget_policy._budget_dims_of(caller.org)
     for dim in dims:
         val = meta.tags.get(dim)
@@ -267,6 +267,7 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
         if row is None:
             continue
         limited = limited or _limits(row)
+        counted = counted or _counts_calls(row)
         if add_micro is None:
             if row.status == "blocked":
                 raise ReservationFailed("tag_blocked", status_code=403, detail={
@@ -301,7 +302,7 @@ async def _enforce_tag_budgets(caller: Caller, meta: CallMeta, db: AsyncSession,
                     "message": (f"{dim} {val!r} has reached its spend limit for this {period} "
                                 f"(${ledger.usd(spent):g} of ${ledger.usd(cap):g})"),
                 })
-    return limited
+    return TagLimits(limited, counted)
 
 
 async def _tag_usage(read, db: AsyncSession, caller: Caller, dim: str, val: str,
@@ -319,7 +320,19 @@ async def _tag_usage(read, db: AsyncSession, caller: Caller, dim: str, val: str,
 def _limits(row: TagBudget) -> bool:
     """The row caps spend or counts calls, both read from the tag rows a hold writes."""
     return (row.daily_cap_micro is not None or row.monthly_cap_micro is not None
-            or (row.calls_per_day is not None and row.calls_per_day >= 0))
+            or _counts_calls(row))
+
+
+def _counts_calls(row: TagBudget) -> bool:
+    """The row counts calls (`calls_per_day`)."""
+    return row.calls_per_day is not None and row.calls_per_day >= 0
+
+
+async def _check_tag_spend(caller: Caller, meta: CallMeta, held: int) -> None:
+    """The spend pass for a spend-capped tagged call about to take from the allowance: a short
+    read session of its own, outside money admission, before the take."""
+    async with session_maker() as db:
+        await _enforce_tag_budgets(caller, meta, db, add_micro=held)
 
 
 def _purchased_only(endpoint_id: str) -> bool:
@@ -366,11 +379,11 @@ def _allowance_skip(mk: MarketplaceCall, caller: Caller, meta: CallMeta, call_re
                     allowed: bool) -> str | None:
     """Why a call keeps its own hold, or None for a call the team's allowance may pay for: a
     direct, synchronous call on treg's platform key, untagged or (for a team `tagged_listed`) with
-    no tag budget limiting any of its tags, by a member with no spend limit, on an endpoint any
+    no tag budget counting its calls, by a member with no spend limit, on an endpoint any
     credit may pay for.
 
     Everything else keeps its own hold, because something reads that hold: a tag row a budget
-    counts, a member row written with it, an async task or a routed parent that closes it later, the purchased-credit
+    counts calls from, a member row written with it, an async task or a routed parent that closes it later, the purchased-credit
     gate. A child call's reference is its parent's plus a `:suffix` (`_child_kind`). A call whose application did
     not allow the allowance (`allowed`) keeps its hold too. A routed child whose root lets its
     children take (`mk.routed_allowance`) is judged as a direct call: its parent finishes its take.
@@ -397,12 +410,8 @@ def _direct_skip(mk: MarketplaceCall, caller: Caller, meta: CallMeta, allowed: b
     if meta.tags:
         if not allowance_runtime.tagged_listed(caller.org_id):
             return "tagged"
-        if meta.tag_limited:
+        if meta.tag_counted:
             return "tag_budget"
-        if caller.membership.pinned_tags:
-            # A pinned token's reads find its calls by the tags on their reserve entry when the
-            # audit row is gone; an allowance call has none until its fold, or ever if unbilled.
-            return "pinned"
     if mk.billed_oauth:
         return "billed_oauth"
     if deferred_settle and mk.deferred is not None:
@@ -693,6 +702,8 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     listed = (retry_short and not keyless_payer.get()
               and allowance_runtime.listed(caller.org_id))
     skip = _allowance_skip(mk, caller, meta, call_ref, allow_allowance) if listed else "unlisted"
+    if skip is None and meta.tags and meta.tag_limited:
+        await _check_tag_spend(caller, meta, held)
     # Marked before the take: from the take on, the mark is all a stale claim can see of the call.
     if skip is None and mark_in_flight and not await idempotency.mark_in_flight(call_ref):
         skip = "in_flight_unmarked"
