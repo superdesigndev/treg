@@ -1,7 +1,22 @@
 {
-  "job_id": "01a01ca2-97b9-7aa3-94d8-b34128beaef5",
+  "id": "e5e3e93b-fe76-4159-b23c-ee468c4f6f91",
+  "kind": "company-search",
   "status": "pending",
-  "requested_count": 1,
-  "total_matching": 64370,
-  "estimated_credits": 1
+  "progress": {
+    "total": 1,
+    "pending": 1,
+    "running": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "unknown": 0,
+    "cancelled": 0
+  },
+  "creditsCharged": 0,
+  "recordCount": 0,
+  "recordLimit": 1,
+  "createdAt": "2026-12-03T12:09:23.2642876Z",
+  "completedAt": null,
+  "statusUrl": "https://api.companyenrich.com/v2/batches/e5e3e93b-fe76-4159-b23c-ee468c4f6f91",
+  "resultsUrl": "https://api.companyenrich.com/v2/companies/search/export/e5e3e93b-fe76-4159-b23c-ee468c4f6f91/results?sig=<signed-token-elided>",
+  "rawResultsUrl": "https://api.companyenrich.com/v2/batches/e5e3e93b-fe76-4159-b23c-ee468c4f6f91/results?sig=<signed-token-elided>"
 }

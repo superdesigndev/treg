@@ -3512,7 +3512,7 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
         "lusha": [(200, {"results": [{"name": "Some CEO"}], "pagination": {"total": 1}})],
-        "companyenrich": [(200, {"items": [], "totalItems": 0})]}, seen))
+        "companyenrich": [(200, {"items": []})]}, seen))
     r = await clients.post("/call/treg.people.search", json={"company_domain": "example.com", "title": "CEO"})
     assert [s[0] for s in seen] == ["companyenrich"], seen
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "miss", r.text

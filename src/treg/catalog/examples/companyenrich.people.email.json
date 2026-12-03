@@ -1,15 +1,7 @@
 {
-  "person": {
-    "id": 256474769,
-    "name": "Patrick Collison",
-    "position": "Stripe CEO",
-    "seniority": "founder",
-    "department": "c-suite/founder",
-    "image_url": "https://api.companyenrich.com/people/image/256474769"
-  },
-  "person_id": 256474769,
-  "domain": "stripe.com",
+  "personId": 100000001,
+  "domain": "example.com",
   "status": "found",
-  "email": "patrick@stripe.com",
+  "email": "jane.doe@example.com",
   "certainty": "very-high"
 }
