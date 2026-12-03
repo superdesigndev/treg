@@ -897,8 +897,8 @@ adapters:
   companyenrich.people.lookup:
     accepts: [[email]]
     in:  {email: body.email}
-    out: {full_name: name, first_name: first_name, last_name: last_name, title: position,
-          linkedin_url: socials.linkedin_url, location: location.address}
+    out: {full_name: name, first_name: firstName, last_name: lastName, title: position,
+          linkedin_url: socials.linkedinUrl, location: location.address}
   aviato.people.enrich:
     accepts: [[linkedin_url], [email]]
     in:  {linkedin_url: queryParams.linkedinURL, email: queryParams.email}
@@ -1057,12 +1057,12 @@ adapters:
     miss: "data == []"
   companyenrich.companies.similar:
     accepts: [[domain]]
-    in: {domain: body.domains}
-    in_expr: {body.domains: "list(domain)"}
-    const: {body.page: 1, body.pageSize: 10}
+    in: {domain: body.lookalike.domains}
+    in_expr: {body.lookalike.domains: "list(domain)"}
+    const: {body.pageSize: 10}
     # pageSize is the price.
     cost_units: "10"
-    out: {companies: items, count: totalItems}
+    out: {companies: items}
   oceanio.companies.lookalike:
     accepts: [[domain]]
     in: {domain: body.companiesFilters.lookalikeDomains}
@@ -1194,14 +1194,14 @@ adapters:
     row: {name: "join(firstname, lastname)", title: "coalesce(lastJobTitle, headline)", company: lastCompanyName, company_domain: "host(lastCompanyWebsite)", location: address, profile_url: profileUrl, summary: "coalesce(headline, description)"}
   companyenrich.people.search:
     accepts: [[company_domain, title], [company_domain]]
-    in:  {company_domain: body.domains, title: body.positionQuery}
-    in_expr: {body.domains: "list(company_domain)", body.positionQuery: "list(title)", body.pageSize: limit, body.page: "1"}
+    in:  {company_domain: body.filter.domain, title: body.filter.position}
+    in_expr: {body.filter.domain: "list(company_domain)", body.filter.position: "list(title)", body.pageSize: limit}
     max: {limit: 100}
-    out: {people: items, count: totalItems}
-    # The employer is the experience the search matched (else the current one), as a company
-    # object or a bare companyName.
-    row: {name: name, title: position, location: location.address, profile_url: socials.linkedin_url,
-          company: "coalesce(get(flagged(experiences, 'isMatched', 'isCurrent'), 'company.name'), get(flagged(experiences, 'isMatched', 'isCurrent'), 'companyName'))",
+    out: {people: items, next_cursor: nextCursor}
+    paging: {cursor: body.cursor}
+    # The employer is the experience the search matched (else the current one).
+    row: {name: name, title: position, location: location.address, profile_url: socials.linkedinUrl,
+          company: "get(flagged(experiences, 'isMatched', 'isCurrent'), 'company.name')",
           company_domain: "get(flagged(experiences, 'isMatched', 'isCurrent'), 'company.domain')"}
   hunter.companies.emails:
     accepts: [[company_domain]]
@@ -1401,12 +1401,14 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: name, domain: domain, website: website, description: description, industry: industry,
-          employees: employees, founded: founded_year}
+          employees: employees, founded: foundedYear, linkedin_url: socials.linkedinUrl,
+          location: "join(location.city.name, location.country.name)"}
   companyenrich.companies.enrich.by_properties:
     accepts: [[name], [linkedin_url]]
     in:  {name: body.name, linkedin_url: body.linkedinUrl}
     out: {name: name, domain: domain, website: website, description: description, industry: industry,
-          employees: employees, founded: founded_year}
+          employees: employees, founded: foundedYear, linkedin_url: socials.linkedinUrl,
+          location: "join(location.city.name, location.country.name)"}
   findymail.search.company:
     accepts: [[domain]]
     in:  {domain: body.domain}
@@ -1592,10 +1594,11 @@ adapters:
     miss: "items == []"
   companyenrich.companies.search:
     accepts: [[technology]]
-    in:  {technology: body.technologies, country: body.countries}
-    in_expr: {body.technologies: "list(technology)", body.countries: "list(country)", body.pageSize: limit, body.page: "1"}
+    in:  {technology: body.filter.technologies, country: body.filter.country}
+    in_expr: {body.filter.technologies: "list(technology)", body.filter.country: "list(country)", body.pageSize: limit}
     max: {limit: 100}
-    out: {companies: items, count: totalItems}
+    out: {companies: items, next_cursor: nextCursor}
+    paging: {cursor: body.cursor}
   icypeas.companies.search:
     accepts: [[domain]]
     in:  {domain: body.query.companyId.include}
@@ -2863,8 +2866,6 @@ adapters:
     out: {people: items, count: totalResults}
     miss: "items == []"
     row: {name: fullName, location: location, profile_url: "linkedin_url(URLs.linkedin)"}
-  # No adapter for companyenrich.people.search.scroll: its first page is the same query against the
-  # same index as companyenrich.people.search, so routing both billed one empty answer twice.
   crustdata.people.search:
     accepts: [[full_name]]
     in:  {full_name: body.filters.value}
