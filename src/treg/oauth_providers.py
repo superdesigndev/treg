@@ -4715,6 +4715,31 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+HUNTAPI = OAuthProvider(
+    service="huntapi",
+    display_name="HuntAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your HuntAPI API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://app.huntapi.com",
+    setup_action_label="Get your HuntAPI API key",
+    setup_steps=(
+        "Sign in to HuntAPI and open Settings → API → Keys.",
+        "Copy your API key.",
+    ),
+    setup_note="Each download or metadata job spends 1 credit; polling a job and the usage check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Download video and audio from public media URLs, or read their metadata, through async jobs.",
+    base_url="https://api.huntapi.com",
+    docs_url="https://docs.huntapi.com",
+    probe_path="/v1/usage",  # free; an invalid key gets 401 {"error": "Invalid API Key"}
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4730,6 +4755,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
+        HUNTAPI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
