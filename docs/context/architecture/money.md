@@ -401,7 +401,9 @@ its root lets children take: a child's take is charged only when its parent clos
 sibling's spend pass would not count it, while a hold is counted at once. A take in flight is not yet in any tag figure, so calls of one tag running together may
 pass its spend cap by up to their sum, which team backpressure bounds; the caps stay advisory, as
 `_enforce_tag_budgets` says. When the audit row is gone, a pinned reader finds a call by the tags
-on its `reserve` entry or, for an allowance call, on its queued charge or its `settle` entry. A tagged call that took carries its tags on its charge
+on its `reserve` entry or, for an allowance call, on its queued charge or its `settle` entry. An
+unbilled allowance call has neither, so once its audit row is shed a pinned reader does not find
+it (404) and feedback cannot verify it: never another pin's call, only this one's unbilled one. A tagged call that took carries its tags on its charge
 (`MarketplaceCall.allowance_tags` into `CallCharge.meta["tags"]`), and the fold writes its
 `TagSpend` rows with its `settle` entry, settled at what the blocks gave, stamped with the fold's
 instant, the entry's meta naming the tags as a reserve entry's does. Per-tag spend, call counts
