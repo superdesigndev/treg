@@ -197,14 +197,35 @@
   .fchip[aria-pressed="true"] i svg { opacity: 1; }
 
   .vizwrap { flex: 1; position: relative; padding: 4px 18px 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
-  .vizsvg { width: 100%; height: 340px; display: block; border-radius: 14px; background: var(--viz-bg); border: 1px solid var(--line); }
-  .vizsvg .pin { fill: var(--dot-idle); stroke: var(--viz-bg); stroke-width: 1; transition: r .35s cubic-bezier(.3,.7,.3,1), fill .3s, opacity .3s; }
+  .vizbox { position: relative; }
+  .vizsvg { width: 100%; height: 340px; display: block; border-radius: 14px; background: var(--viz-bg); border: 1px solid var(--line); cursor: crosshair; }
+  .vizsvg .pin { fill: var(--dot-idle); stroke: var(--viz-bg); stroke-width: 1; transition: r .22s cubic-bezier(.3,.7,.3,1), fill .25s, opacity .25s; cursor: pointer; }
   .vizsvg .pin.hit { fill: var(--accent); }
-  .vizsvg .pin.off { fill: var(--dot-off); opacity: .28; }
-  .vizsvg .lbl { font: 500 10.5px var(--mono); letter-spacing: .8px; fill: var(--muted); text-transform: uppercase; }
-  .vizsvg .axis { stroke: var(--line); stroke-width: 1; }
-  .vizsvg .spike { fill: var(--bad-soft); stroke: var(--bad-border); stroke-dasharray: 4 4; }
-  .vizsvg .spikelbl { font: 500 10px var(--mono); fill: var(--bad); }
+  .vizsvg .pin.off { fill: var(--dot-off); opacity: .28; pointer-events: none; }
+  .vizsvg .pin.active { fill: var(--accent); stroke: var(--ink); stroke-width: 2; opacity: 1; }
+  .vizsvg .lbl { font: 500 10.5px var(--mono); letter-spacing: .8px; fill: var(--muted); text-transform: uppercase; pointer-events: none; }
+  .vizsvg .axis { stroke: var(--line); stroke-width: 1; pointer-events: none; }
+  .vizsvg .spike { fill: var(--bad-soft); stroke: var(--bad-border); stroke-dasharray: 4 4; pointer-events: none; }
+  .vizsvg .spikelbl { font: 500 10px var(--mono); fill: var(--bad); pointer-events: none; }
+  .viz-hint { position: absolute; right: 14px; top: 10px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); pointer-events: none; transition: opacity .3s; }
+  .viz-hint.hide { opacity: 0; }
+  .viz-tip { position: absolute; z-index: 20; width: min(312px, calc(100% - 20px)); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 12px;
+    padding: 12px 14px 11px; box-shadow: 0 2px 0 rgba(23,21,19,.04), 0 18px 36px -14px rgba(23,21,19,.28); pointer-events: none;
+    text-align: left; color: var(--ink); transition: opacity .14s ease, transform .14s ease; }
+  .viz-tip[hidden] { display: none; }
+  .viz-tip-top { display: flex; align-items: center; gap: 8px; }
+  .viz-tip-top .pm { width: 20px; height: 20px; border-radius: 5px; }
+  .viz-tip-top .pm svg { width: 13px; height: 13px; }
+  .viz-tip-top .pm.full svg { width: 100%; height: 100%; }
+  .viz-tip-src { font-weight: 600; font-size: 12.5px; color: var(--ink); }
+  .viz-tip-ver { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .viz-tip-stars { margin-left: auto; color: var(--stars); font-size: 12px; letter-spacing: 1px; }
+  .viz-tip-stars em { color: var(--dot-off); font-style: normal; opacity: .45; }
+  .viz-tip-q { margin: 8px 0 0; font-family: var(--serif); font-size: 15px; line-height: 1.42; color: var(--ink); }
+  .viz-tip-ft { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line);
+    font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .viz-tip-ft span { white-space: nowrap; }
+  .viz-tip-ft b { color: var(--bad); font-weight: 500; }
 
   .src-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   .src-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
@@ -690,7 +711,11 @@
           <button type="button" class="fchip" data-f="feat" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>Feature ask <s id="fcFeat">0</s></button>
         </div>
         <div class="vizwrap">
-          <svg class="vizsvg" id="vizsvg" viewBox="0 0 720 320" role="img" aria-label="Each dot is one review plotted across time and star rating"></svg>
+          <div class="vizbox" id="vizBox">
+            <svg class="vizsvg" id="vizsvg" viewBox="0 0 720 320" role="img" aria-label="Each dot is one review plotted across time and star rating — hover or click any dot to inspect"></svg>
+            <span class="viz-hint" id="vizHint">Hover any dot to read a review</span>
+            <div class="viz-tip" id="vizTip" role="tooltip" hidden></div>
+          </div>
           <div class="src-strip" id="srcStrip"></div>
         </div>
       </div>
@@ -1255,6 +1280,11 @@
           ],
           jevSample: { topic: 'billing_or_pricing', theme: 'paywalls_and_renewals', severity: 3, leaving: 0.94, feature_request: 0.04, cost: '$0.000037' }
         }
+      ],
+      hoverExtra: [
+        { src: 'as', srcLabel: 'App Store · Slate', low: false, ver: 'v4.2.1', date: 'Nov 24', lang: 'en', text: 'Clean workspace and great templates for our design team — just wish offline viewing worked on flights.' },
+        { src: 'gp', srcLabel: 'Google Play · Pebble', low: false, ver: 'v2.8.0', date: 'Nov 19', lang: 'en', text: 'Fastest Android editor of the three apps I tried. Syncs quickly across laptop and phone.' },
+        { src: 'tp', srcLabel: 'Trustpilot · Folio', low: false, ver: '', date: 'Nov 14', lang: 'en', text: 'Solid docs and wikis for our 12-person studio; onboarding new hires took less than ten minutes.' }
       ]
     },
 
@@ -1385,6 +1415,11 @@
           ],
           jevSample: { topic: 'missing_feature', theme: 'offline_and_search', severity: 1, leaving: 0.11, feature_request: 0.94, cost: '$0.000033' }
         }
+      ],
+      hoverExtra: [
+        { src: 'as', srcLabel: 'App Store', low: false, ver: 'v1.7.350', date: 'Nov 04', lang: 'en', text: 'Rock solid on v1.7.350 — fast sync and clean layouts. Give us real offline pages and it is an easy 5 stars.' },
+        { src: 'gp', srcLabel: 'Google Play', low: false, ver: 'v1.7.348', date: 'Oct 19', lang: 'en', text: 'Reliable daily workspace on Android before the latest build. Offline cache for starred pages would make it complete.' },
+        { src: 'tp', srcLabel: 'Trustpilot', low: false, ver: '', date: 'Oct 28', lang: 'en', text: 'Used Northstar across our product team all year without a hitch — great docs and project trackers.' }
       ]
     },
 
@@ -1423,6 +1458,26 @@
         { src: 'tp', app: 'Notion', stars: 1, ver: '—', date: 'Nov 29', lang: 'en', sev3: true, leave: true, feat: false, title: 'Quietly gutted the Free plan with a 5,000-block cap', meta: 'billing · leaving' },
         { src: 'as', app: 'Notion', stars: 5, ver: '1.7.352', date: 'Nov 08', lang: 'en', sev3: false, leave: false, feat: false, title: 'I use it professionally and personally — wikis and docs', meta: 'praise · 5★' },
         { src: 'tp', app: 'Notion', stars: 1, ver: '—', date: 'Nov 13', lang: 'en', sev3: false, leave: true, feat: false, title: 'Cross-posted on App Store & Trustpilot — collapsed in code', meta: 'dedupe catch' }
+      ],
+      hoverPool: [
+        { src: 'as', low: true, ver: 'v1.7.356', date: 'Dec 01', lang: 'en', text: 'It’s practically unusable with how large the fonts are on pages. Even when all the settings are set to smallest, everything overflows.' },
+        { src: 'as', low: true, ver: 'v1.7.356', date: 'Nov 29', lang: 'en', text: 'Fix the glitch where it jumps around after editing. Basic stuff is just impossible with this app. Fix it and it is 5 stars.' },
+        { src: 'as', low: true, ver: 'v1.7.352', date: 'Nov 09', lang: 'en', text: 'App constantly crashes. I love this app, I use it everyday, but lately almost every time I want to open it on my iPad it crashes.' },
+        { src: 'as', low: true, ver: 'v1.7.356', date: 'Nov 29', lang: 'en', text: 'I purchased an annual Notion Plus subscription and AI support isn’t even working to solve a billing problem.' },
+        { src: 'as', low: false, ver: 'v1.7.356', date: 'Nov 24', lang: 'en', text: 'I personally love using this app to organize my notes and projects and to stay organized in general.' },
+        { src: 'as', low: false, ver: 'v1.7.354', date: 'Nov 18', lang: 'en', text: 'Notion is fine, but the iPad app still needs polish — the sidebar and split view feel clunky compared to desktop.' },
+        { src: 'as', low: false, ver: 'v1.7.353', date: 'Nov 13', lang: 'ru', text: 'Заметки с ИИ, очень удобно для структурирования деловых или банальных повседневных дел.' },
+        { src: 'gp', low: true, ver: 'v0.6.4324', date: 'Nov 30', lang: 'en', text: 'Unusable currently with a bug that keeps shutting the app down every time I use it. Looking for something else now.' },
+        { src: 'gp', low: true, ver: 'v0.6.4324', date: 'Nov 30', lang: 'pt', text: 'NÃO CONSIGO LOGAR DE JEITO NENHUM!!! Abre a página da web, escolho a conta Google mas volta para o app sem entrar.' },
+        { src: 'gp', low: true, ver: 'v0.6.4324', date: 'Dec 01', lang: 'en', text: 'The rare times it works without freezing, it’s great — lately pages take forever to load on Android.' },
+        { src: 'gp', low: false, ver: 'v0.6.4324', date: 'Dec 01', lang: 'en', text: 'Goated note app, very usable and great flexibility — I edit on mobile, PC, and laptop and everything stays in sync.' },
+        { src: 'gp', low: false, ver: 'v0.6.4324', date: 'Nov 30', lang: 'en', text: 'All-in-one workspace for notes, task boards, wikis, and life organization. Clean and effortless across devices.' },
+        { src: 'tp', low: true, ver: '', date: 'Nov 29', lang: 'en', text: 'Notion quietly gutted its Free plan with a 512 MB storage cap and a 5,000-block limit. Deleting old pages does not reclaim slots.' },
+        { src: 'tp', low: true, ver: '', date: 'Nov 26', lang: 'en', text: 'Charged weeks later for a disabled, unused account — support went silent when I asked for a refund.' },
+        { src: 'tp', low: true, ver: '', date: 'Nov 13', lang: 'en', text: 'I used to love this app until it decided to go full AI. Looking for a different app to store my writing on.' },
+        { src: 'tp', low: true, ver: '', date: 'Oct 08', lang: 'en', text: 'Everything is free, then once all your work is uploaded you hit the free block cap. Shame because the product is not bad.' },
+        { src: 'tp', low: false, ver: '', date: 'Nov 09', lang: 'en', text: 'Have been using this for several years — great for document management, though it keeps adding more functions.' },
+        { src: 'tp', low: false, ver: '', date: 'Sep 22', lang: 'en', text: 'My most used tool in building my business. Great workspace once you set up your templates.' }
       ],
       themes: [
         {
@@ -1515,8 +1570,179 @@
   var F = { as: false, gp: false, tp: false, sev3: false, leave: false, feat: false };
   var shown = 0, typeTimer = null, demoTimers = [], touched = false;
   var NS = 'http://www.w3.org/2000/svg';
-  var cnt = $('cnt'), cntL = $('cntL'), cntS = $('cntS'), rowsEl = $('rows'), vizSvg = $('vizsvg'), srcStrip = $('srcStrip');
-  var dotEls = [];
+  var cnt = $('cnt'), cntL = $('cntL'), cntS = $('cntS'), rowsEl = $('rows'), vizSvg = $('vizsvg'), vizBox = $('vizBox'), vizTip = $('vizTip'), vizHint = $('vizHint'), srcStrip = $('srcStrip');
+  var dotEls = [], activeDotIdx = -1, openedByTouch = false, lastTouchTs = 0;
+
+  function shortDate(s) {
+    var m = /^20\d\d-(\d\d)-(\d\d)$/.exec(String(s || ''));
+    if (!m) return s || '';
+    var mo = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][parseInt(m[1], 10) - 1];
+    return mo ? (mo + ' ' + m[2]) : s;
+  }
+
+  function dotReviewPool(demo) {
+    if (demo._pool) return demo._pool;
+    var pool = [];
+    if (demo.hoverPool && demo.hoverPool.length) {
+      pool = demo.hoverPool.slice();
+    } else {
+      (demo.themes || []).forEach(function (t) {
+        (t.excerpts || []).forEach(function (ex) {
+          var s = String(ex.src || '').toLowerCase();
+          var code = s.indexOf('play') !== -1 ? 'gp' : (s.indexOf('trustpilot') !== -1 ? 'tp' : 'as');
+          pool.push({
+            src: code, srcLabel: ex.src, low: (ex.rating || 1) <= 2,
+            ver: ex.ver && ex.ver !== '—' ? ex.ver : '', date: ex.date || '', lang: ex.lang || 'en', text: ex.text
+          });
+        });
+      });
+      (demo.samples || []).forEach(function (sm) {
+        pool.push({
+          src: sm.src, srcLabel: (sm.src === 'as' ? 'App Store' : sm.src === 'gp' ? 'Google Play' : 'Trustpilot') + (sm.app ? ' · ' + sm.app : ''),
+          low: sm.stars <= 2, ver: sm.ver && sm.ver !== '—' ? 'v' + sm.ver : '', date: sm.date || '', lang: sm.lang || 'en', text: sm.title
+        });
+      });
+      if (demo.hoverExtra && demo.hoverExtra.length) {
+        pool = pool.concat(demo.hoverExtra);
+      }
+    }
+    demo._pool = pool;
+    return pool;
+  }
+
+  function reviewForDot(demo, d, idx) {
+    var pool = dotReviewPool(demo);
+    var wantLow = d.stars <= 2;
+    var exact = pool.filter(function (p) { return p.src === d.src && p.low === wantLow; });
+    var bySrc = exact.length ? exact : pool.filter(function (p) { return p.src === d.src; });
+    var list = bySrc.length ? bySrc : pool;
+    return list[idx % list.length];
+  }
+
+  function hideVizTip() {
+    if (activeDotIdx >= 0 && dotEls[activeDotIdx]) {
+      dotEls[activeDotIdx].classList.remove('active');
+      var demo = DEMOS[currentKey], on = anyFilter();
+      if (demo && demo.dots[activeDotIdx]) {
+        var m = matchDot(demo.dots[activeDotIdx]);
+        dotEls[activeDotIdx].setAttribute('r', on ? (m ? 5.4 : 2.2) : 4);
+      }
+    }
+    activeDotIdx = -1;
+    if (vizTip) vizTip.hidden = true;
+  }
+
+  function showVizTip(idx) {
+    var demo = DEMOS[currentKey];
+    if (!demo || !demo.dots[idx] || !dotEls[idx]) return;
+    if (!touched) { touched = true; demoTimers.forEach(clearTimeout); demoTimers = []; }
+    if (activeDotIdx === idx && !vizTip.hidden) return;
+    if (activeDotIdx >= 0 && dotEls[activeDotIdx]) {
+      dotEls[activeDotIdx].classList.remove('active');
+      var onPrev = anyFilter(), mPrev = matchDot(demo.dots[activeDotIdx]);
+      dotEls[activeDotIdx].setAttribute('r', onPrev ? (mPrev ? 5.4 : 2.2) : 4);
+    }
+    activeDotIdx = idx;
+    var d = demo.dots[idx], c = dotEls[idx];
+    c.classList.add('active');
+    c.setAttribute('r', 7.2);
+    if (vizHint) vizHint.classList.add('hide');
+
+    var rv = reviewForDot(demo, d, idx);
+    var logoMap = { as: 'app_store', gp: 'google_play', tp: 'trustpilot' };
+    var srcNames = { as: 'App Store', gp: 'Google Play', tp: 'Trustpilot' };
+    var label = rv.srcLabel || srcNames[d.src] || 'Review';
+    var starsHtml = '<span class="viz-tip-stars">' + '★★★★★'.slice(0, d.stars) + '<em>' + '★★★★★'.slice(d.stars) + '</em></span>';
+    var verHtml = rv.ver ? '<span class="viz-tip-ver">· ' + esc(rv.ver) + '</span>' : '';
+    var tags = [];
+    if (d.sev3) tags.push('<b>sev 3/3</b>');
+    if (d.leave) tags.push('leaving');
+    if (d.feat) tags.push('feature ask');
+    var leftMeta = [shortDate(rv.date), String(rv.lang || 'en').toUpperCase(), 'redacted'].filter(Boolean).join(' · ');
+
+    vizTip.innerHTML =
+      '<div class="viz-tip-top">' +
+        '<span class="pm" data-logo="' + (logoMap[d.src] || 'app_store') + '"></span>' +
+        '<span class="viz-tip-src">' + esc(label) + '</span>' + verHtml + starsHtml +
+      '</div>' +
+      '<p class="viz-tip-q">“' + esc(rv.text) + '”</p>' +
+      '<div class="viz-tip-ft"><span>' + esc(leftMeta) + '</span><span>' + (tags.length ? tags.join(' · ') : 'Jev judged') + '</span></div>';
+    if (window.__tregHydrateLogos) window.__tregHydrateLogos(vizTip);
+
+    vizTip.hidden = false;
+    var boxRect = vizBox.getBoundingClientRect();
+    var boxW = boxRect.width || vizBox.clientWidth, boxH = boxRect.height || vizSvg.clientHeight;
+    var px = (d.x / 720) * boxW, py = (d.y / 320) * boxH;
+    var ctm = vizSvg.getScreenCTM && vizSvg.getScreenCTM();
+    if (ctm && vizSvg.createSVGPoint) {
+      var sp = vizSvg.createSVGPoint();
+      sp.x = d.x; sp.y = d.y;
+      var scr = sp.matrixTransform(ctm);
+      px = scr.x - boxRect.left;
+      py = scr.y - boxRect.top;
+    }
+    var tipW = vizTip.offsetWidth || 300, tipH = vizTip.offsetHeight || 130;
+    var left = Math.max(10, Math.min(boxW - tipW - 10, px - tipW / 2));
+    var top = py - tipH - 14;
+    if (top < 8) top = Math.min(boxH - tipH - 8, py + 16);
+    if (top < 8) top = 8;
+    vizTip.style.left = Math.round(left) + 'px';
+    vizTip.style.top = Math.round(top) + 'px';
+  }
+
+  function nearestDot(e) {
+    var demo = DEMOS[currentKey];
+    if (!demo || !demo.dots.length) return -1;
+    var sx, sy;
+    var ctm = vizSvg.getScreenCTM && vizSvg.getScreenCTM();
+    if (ctm && vizSvg.createSVGPoint) {
+      var pt = vizSvg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      var lp = pt.matrixTransform(ctm.inverse());
+      sx = lp.x; sy = lp.y;
+    } else {
+      var rect = vizSvg.getBoundingClientRect();
+      if (!rect.width || !rect.height) return -1;
+      sx = (e.clientX - rect.left) * (720 / rect.width);
+      sy = (e.clientY - rect.top) * (320 / rect.height);
+    }
+    var on = anyFilter(), best = -1, bestD2 = (e.pointerType === 'touch' ? 36 : 22);
+    bestD2 *= bestD2;
+    for (var i = 0; i < demo.dots.length; i++) {
+      var d = demo.dots[i];
+      if (on && !matchDot(d)) continue;
+      var dx = d.x - sx, dy = d.y - sy, d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) { bestD2 = d2; best = i; }
+    }
+    return best;
+  }
+
+  vizSvg.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'touch') return;
+    openedByTouch = false;
+    var idx = nearestDot(e);
+    if (idx >= 0) showVizTip(idx);
+    else hideVizTip();
+  });
+  vizSvg.addEventListener('pointerleave', function (e) {
+    if (e.pointerType === 'touch' || openedByTouch) return;
+    hideVizTip();
+  });
+  vizSvg.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'touch') return;
+    lastTouchTs = Date.now();
+    var idx = nearestDot(e);
+    if (idx >= 0) {
+      if (openedByTouch && activeDotIdx === idx && !vizTip.hidden) { openedByTouch = false; hideVizTip(); }
+      else { openedByTouch = true; showVizTip(idx); }
+    } else { openedByTouch = false; hideVizTip(); }
+  });
+  vizSvg.addEventListener('click', function (e) {
+    if (openedByTouch || (Date.now() - lastTouchTs < 500)) return;
+    var idx = nearestDot(e);
+    if (idx >= 0) showVizTip(idx);
+    else hideVizTip();
+  });
 
   function countTo(to) {
     var from = shown, t0 = performance.now(); shown = to;
@@ -1588,6 +1814,7 @@
   }
 
   function renderStage() {
+    hideVizTip();
     var demo = DEMOS[currentKey], on = anyFilter(), hits = 0, low = 0;
     demo.dots.forEach(function (d, i) {
       var m = matchDot(d);
