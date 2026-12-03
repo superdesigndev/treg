@@ -11,10 +11,10 @@
 <meta property="og:url" content="{BASE}/reviews"/>
 <meta property="og:type" content="website"/>
 <meta name="twitter:card" content="summary_large_image"/>
-<meta property="og:image" content="{BASE}/media/og.png"/>
+<meta property="og:image" content="{BASE}/media/reviews-og.png"/>
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
-<meta name="twitter:image" content="{BASE}/media/og.png"/>
+<meta name="twitter:image" content="{BASE}/media/reviews-og.png"/>
 <meta name="theme-color" content="#F6F1E7">
 <link rel="icon" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -664,11 +664,11 @@
   <div class="stage" id="stage" aria-label="Interactive review analysis stage with switchable jobs and filters">
     <div class="modebar">
       <div class="modes" role="tablist" aria-label="Demo scenario">
-        <button type="button" class="mbtn" role="tab" data-demo="compare" aria-selected="true">What to build <s>3 apps</s></button>
+        <button type="button" class="mbtn" role="tab" data-demo="proof" aria-selected="true">Proof run <s>Notion · $0.0019</s></button>
+        <button type="button" class="mbtn" role="tab" data-demo="compare" aria-selected="false">What to build <s>3 apps</s></button>
         <button type="button" class="mbtn" role="tab" data-demo="release" aria-selected="false">Release check <s>by version</s></button>
-        <button type="button" class="mbtn" role="tab" data-demo="proof" aria-selected="false">Proof run <s>Notion · $0.0019</s></button>
       </div>
-      <span class="mode-tag ex" id="modeTag"><i></i><span id="modeTagTxt">Illustrative 3-app example</span></span>
+      <span class="mode-tag" id="modeTag"><i></i><span id="modeTagTxt">Real proof run · 2026-12-02 · $0.0019 total</span></span>
     </div>
     <div class="strip"><img src="media/people-search/claude-code.png" alt=""><span class="pr">›</span><span class="typed" id="typed"></span><span class="cur"></span></div>
     <div class="board">
@@ -853,9 +853,9 @@
   <div class="dossier" id="tbl">
     <div class="dos-top">
       <div class="dos-modes" role="tablist" aria-label="Theme report dataset">
-        <button type="button" class="mbtn" role="tab" data-demo="compare" aria-selected="true">What to build <s>3 apps</s></button>
+        <button type="button" class="mbtn" role="tab" data-demo="proof" aria-selected="true">Proof run <s>Notion · $0.0019</s></button>
+        <button type="button" class="mbtn" role="tab" data-demo="compare" aria-selected="false">What to build <s>3 apps</s></button>
         <button type="button" class="mbtn" role="tab" data-demo="release" aria-selected="false">Release check <s>by version</s></button>
-        <button type="button" class="mbtn" role="tab" data-demo="proof" aria-selected="false">Proof run <s>Notion · $0.0019</s></button>
       </div>
       <div class="dos-cost">
         <span class="dos-cost-v">$0.0019</span>
@@ -1511,7 +1511,7 @@
 
   /* ---------- Stage state + rendering ---------- */
   var initDemo = params.get('demo');
-  var currentKey = (initDemo && DEMOS[initDemo]) ? initDemo : 'compare';
+  var currentKey = (initDemo && DEMOS[initDemo]) ? initDemo : 'proof';
   var F = { as: false, gp: false, tp: false, sev3: false, leave: false, feat: false };
   var shown = 0, typeTimer = null, demoTimers = [], touched = false;
   var NS = 'http://www.w3.org/2000/svg';
@@ -1725,11 +1725,11 @@
           },
           usage: { cost: j.cost }
         }) + '</pre></div>' +
-        '<div class="cardx key"><div class="lab l">Validation &amp; injection hardening</div>' +
-          '<div class="kv"><span class="dot"></span>Model prefix verified<span class="r l">typesafe/jev-</span></div>' +
-          '<div class="kv"><span class="dot"></span>Untrusted review fenced<span class="r">&lt;review&gt; escaped</span></div>' +
-          '<div class="kv"><span class="dot"></span>Multilingual support<span class="r">EN · PT · FA · RU</span></div>' +
-          '<div class="kv"><span class="dot"></span>Arithmetic &amp; dedupe<span class="r l">100% Python</span></div>' +
+        '<div class="cardx key"><div class="lab l">Validation &amp; 50-review benchmark</div>' +
+          '<div class="kv"><span class="dot"></span>Cold 50-review check<span class="r l">96% theme · 96% churn</span></div>' +
+          '<div class="kv"><span class="dot"></span>Severity agreement<span class="r">100% within ±1</span></div>' +
+          '<div class="kv"><span class="dot"></span>Model &amp; mean cost<span class="r">typesafe/jev- · $0.000046</span></div>' +
+          '<div class="kv"><span class="dot"></span>Injection &amp; math<span class="r l">&lt;review&gt; fenced · Python</span></div>' +
         '</div>' +
       '</div>';
 
