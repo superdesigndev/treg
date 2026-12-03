@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import QueryableAttribute, defer
 from sqlmodel import select
 
-from . import archive, crypto, localrun, oauth_providers, ratestore
+from . import archive, audit, crypto, localrun, oauth_providers, ratestore
 from .application import asynctasks as async_task_app
 from .application import catalog_search as search_app
 from .application.call import service as call_service
@@ -734,7 +734,6 @@ async def list_calls(
     return [activity_routes.call_row(c, tasks.get(c.call_ref)) for c in rows]
 
 
-_ROUTED_CHILD_WINDOW = timedelta(hours=1)
 RESULT_PAGE_MAX_CHARS = 2_097_152
 
 
@@ -782,11 +781,12 @@ async def get_call_result(
            "stored": False, "note": None, "request": None, "response": None}
     if not row.archive_key_hash or not row.archive_content_hash:
         if row.credential_tier == "routed" and row.call_ref:
+            since = await audit.child_rows_since(db, row)
             children = (await db.execute(
                 select(CallRecord.id, CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.provider,
                        CallRecord.status_code, CallRecord.archive_key_hash)
                 .where(CallRecord.org_id == caller.org_id,
-                       CallRecord.created_at >= row.created_at - _ROUTED_CHILD_WINDOW,
+                       CallRecord.created_at >= since,
                        CallRecord.created_at <= row.created_at,
                        CallRecord.call_ref.startswith(f"{row.call_ref}:", autoescape=True),
                        *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags))

@@ -474,7 +474,10 @@ bytes that team already received. A metered answer is returned as its caller rec
 `strip_reported_charge` on, without the provider's reported charge unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
 provider's bytes, which repeat hits settle from. A routed parent has no link of its own and lists its
-`children`, audited before the parent, so the lookup reads the hour before the parent's row. Its
+`children`, audited before the parent, so the lookup reads from the start of the first attempt
+(`<ref>:r0`, its row less its `duration_ms`, read by exact ref) to the parent's row, at most the hour
+before it (`audit.child_rows_since`): a prefix `LIKE` cannot use the `call_ref` index under the
+database's collation, so this window is what keeps a busy team's read to a few rows. Its
 `served_call_ref` names the one child whose answer the caller received and `served_content_hash`
 the sha256 of the bytes it returned as `raw` ([data-model](data-model.md)). The reader, with no
 scan of the team's history: read the child row by that exact ref; its own archived answer counts

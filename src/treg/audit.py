@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
+from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
 
@@ -42,6 +43,28 @@ _queue: deque[tuple[type, dict]] = deque()
 
 class _AsyncHitUpdate:
     """Queued audit mutation, ordered with inserts on the same writer."""
+
+
+# A routed call's attempts are `<ref>:r0`, `<ref>:r1`, ... started in that order while the parent
+# runs, and every child row is queued before the parent's own row. `call_ref LIKE '<ref>:%'`
+# cannot use `ix_callrecord_call_ref` under the database's non-C collation, so a children read is
+# bounded by time instead: from the first attempt's start to the parent's row.
+CHILD_ROWS_MARGIN = timedelta(minutes=2)   # a row's wait in this queue
+CHILD_ROWS_MAX = timedelta(hours=1)
+
+
+async def child_rows_since(db, parent: CallRecord) -> datetime:
+    """The earliest `created_at` a child row of the routed `parent` can carry: the start of its
+    first attempt (read by exact `call_ref`, over its index) less `CHILD_ROWS_MARGIN`, and never
+    further back than `CHILD_ROWS_MAX`, which is also the answer when that attempt is not on file."""
+    floor = parent.created_at - CHILD_ROWS_MAX
+    first = (await db.execute(
+        select(CallRecord.created_at, CallRecord.duration_ms)
+        .where(CallRecord.org_id == parent.org_id, CallRecord.call_ref == f"{parent.call_ref}:r0")
+        .order_by(CallRecord.id).limit(1))).first()
+    if first is None or first.duration_ms is None or first.duration_ms < 0:
+        return floor
+    return max(floor, first.created_at - timedelta(milliseconds=first.duration_ms) - CHILD_ROWS_MARGIN)
 
 
 _sem: asyncio.Semaphore | None = None
