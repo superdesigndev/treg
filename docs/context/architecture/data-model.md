@@ -519,6 +519,37 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
   are the operator's job ([deploy](../ops/deploy.md), Optional read replica).
 
+### Commits that do not wait for the WAL
+
+`commit_loss_tolerant(session)` commits with `SET LOCAL synchronous_commit = off`: PostgreSQL
+returns before the commit record reaches disk, so the writer does not queue on the WAL flush.
+The commit is still atomic and visible at once; a primary crash can take back only the last few
+WAL-writer cycles of such commits, each whole. Any later synchronous commit flushes the WAL up to
+its own record, so a durable transaction that read one of these rows keeps it. SQLite commits
+plainly.
+
+It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
+`SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
+(`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), demand touches and
+running-total flushes, and the arena observations (`ArenaObservation`, `ArenaInsightState`). Each
+is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
+call makes again.
+
+It is never for:
+
+- money (ledger, holds, credit blocks, the balance, call charges, tag spend, budgets): a balance
+  that went back after a caller was told it changed;
+- `ArchiveKeyOrg`, written inside the settle transaction;
+- `IdempotentCall`: a claim lost after the call started lets a retry under the same key run, and
+  be charged, a second time;
+- a task's terminal answer (`origin="async_terminal"`): it is the copy `GET /calls/{id}/result`
+  serves after the poll;
+- the pruner and the refresh worker, which pair their rows with object deletes and treg's own
+  paid calls.
+
+`tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
+metered call to show reserve and settle stay synchronous.
+
 ## Alembic execution and the adoption floor
 
 All production schema execution goes through `maintenance._upgrade_schema`. An empty or stamped
@@ -545,7 +576,8 @@ never delay or fail a proxied response. A loop-bound semaphore limits active wri
 `_MAX_PENDING` sheds excess rows. Write failures and shed rows log at ERROR. `drain` loops until the
 queue is empty, including tasks added during shutdown. `_known_fields` filters telemetry against
 model fields so one new field cannot discard a row; schema and telemetry changes still land
-together. Audit is lossy analytics and diagnostics: money must use the synchronous ledger.
+together. Audit is lossy analytics and diagnostics: money must use the synchronous ledger. Each
+batch commits without waiting for the WAL flush ("Commits that do not wait for the WAL").
 
 ## Product analytics writer (`analytics.py`)
 
