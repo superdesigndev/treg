@@ -324,8 +324,8 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   answer alone.
 - `platform_check: {plugin: <module>.<function>}` is a request check treg's key runs before any
   hold (`resolve._enforce_platform_check`): the plugin reads the query and the body (a strict JSON
-  object, or a strict JSON array on a row whose `input.body` declares the whole body an array) and
-  returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
+  object, or a strict JSON array on a row whose `input.body` declares the whole body an array, and
+  None when the request has no body) and returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
   `catalog_parameter_invalid`. Unlike the other hooks it fails closed: a check that raises refuses
   the call. A team's own key never runs it. It holds a request shape the row's words cannot say
   (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap), so the

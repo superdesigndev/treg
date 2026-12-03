@@ -313,7 +313,7 @@ endpoints:
   reserve: {plugin: contactout.search_held, max: '16.75'}
   settle: {plugin: contactout.search_found}
   bill: {miss: charged, error: charged}
-  platform_request: {body.reveal_info: false}
+  platform_check: {plugin: contactout.no_reveal}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
@@ -358,7 +358,7 @@ endpoints:
   reserve: {plugin: contactout.decision_held, max: '16.75'}
   settle: {plugin: contactout.decision_found}
   bill: {miss: charged, error: charged}
-  platform_request: {queryParams.reveal_info: false}
+  platform_check: {plugin: contactout.no_reveal}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
@@ -445,8 +445,7 @@ endpoints:
   reserve: {plugin: contactout.search_held, max: '16.75'}
   settle: {plugin: contactout.search_found}
   bill: {miss: charged, error: charged}
-  platform_request: {body.reveal_info: true}
-  platform_check: {plugin: contactout.page_size_given}
+  platform_check: {plugin: contactout.revealing_page}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
@@ -491,7 +490,7 @@ endpoints:
   reserve: {plugin: contactout.decision_held, max: '16.75'}
   settle: {plugin: contactout.decision_found}
   bill: {miss: charged, error: charged}
-  platform_request: {queryParams.reveal_info: true}
+  platform_check: {plugin: contactout.reveal}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
@@ -651,7 +650,7 @@ endpoints:
   reserve: {plugin: contactout.contact_held, max: '0.65'}
   settle: {plugin: contactout.contact_found}
   bill: {miss: charged, error: charged}
-  platform_request: {queryParams.email_type: work}
+  platform_check: {plugin: contactout.work_email}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
@@ -694,7 +693,7 @@ endpoints:
   reserve: {plugin: contactout.contact_held, max: '0.65'}
   settle: {plugin: contactout.contact_found}
   bill: {miss: charged, error: charged}
-  platform_request: {queryParams.email_type: personal}
+  platform_check: {plugin: contactout.personal_email}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
@@ -739,7 +738,7 @@ endpoints:
   reserve: {plugin: contactout.contact_held, max: '0.65'}
   settle: {plugin: contactout.contact_found}
   bill: {miss: charged, error: charged}
-  platform_request: {queryParams.email_type: none, queryParams.include_phone: true}
+  platform_check: {plugin: contactout.phone_only}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
@@ -886,7 +885,7 @@ endpoints:
   reserve: {plugin: contactout.person_held, max: '0.67'}
   settle: {plugin: contactout.person_found}
   bill: {miss: charged, error: charged}
-  platform_request: {body.include: [work_email]}
+  platform_check: {plugin: contactout.include_work_email}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a
@@ -935,7 +934,7 @@ endpoints:
   reserve: {plugin: contactout.person_held, max: '0.67'}
   settle: {plugin: contactout.person_found}
   bill: {miss: charged, error: charged}
-  platform_request: {body.include: [personal_email]}
+  platform_check: {plugin: contactout.include_personal_email}
   docs_url: https://api.contactout.com/
   untestable: Requires a person lookup or returns named individuals; no automated
     verification request is stored under the catalog PII rule. The example is a

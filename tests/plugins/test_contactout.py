@@ -217,14 +217,78 @@ def test_a_hold_reads_the_query_when_there_is_no_body():
     assert contactout.search_held(Request(method="POST", query={"reveal_info": "true"}, body=[1])) == {"search": 25}
 
 
-@pytest.mark.parametrize(("body", "refused"), [
-    ({"page_size": 3}, False), ({"page_size": 25}, False), ({}, True), ({"page_size": 26}, True),
-    ({"page_size": "3"}, True), ({"page_size": True}, True)])
-def test_page_size_given_on_the_revealing_search(body, refused):
-    reason = contactout.page_size_given(_post(body))
-    assert (reason is not None) == refused
-    if refused:
-        assert reason["parameter"] == "page_size"
+# Treg's key serves a ContactOut split route only with its fixed selectors, read as the inline check
+# in resolve.py read them before these rows moved to v2: a JSON object body when the request has one,
+# else the query; a boolean also as the text true or false in any case, or a JSON 0 or 1.
+_MISSING = object()
+_QUERY_TEXT = ["true", "True", "TRUE", "tRuE", "false", "False", "FALSE", "1", "0", "yes", "", " true", "true ",
+               _MISSING]
+_BODY_VALUES = [True, False, "true", "True", "TRUE", "false", "False", "FALSE", 0, 1, 0.0, 1.0, None, "no", "",
+                [True], _MISSING]
+
+
+def _query(**values) -> Request:
+    return Request(method="GET", query={k: v for k, v in values.items() if v is not _MISSING}, body=None)
+
+
+def _body(**values) -> Request:
+    return Request(method="POST", query={}, body={k: v for k, v in values.items() if v is not _MISSING})
+
+
+@pytest.mark.parametrize("value", _QUERY_TEXT)
+def test_decision_makers_take_reveal_info_as_text_in_any_case(value):
+    assert (contactout.no_reveal(_query(reveal_info=value)) is None) is (value in ("false", "False", "FALSE"))
+    assert (contactout.reveal(_query(reveal_info=value)) is None) is (value in ("true", "True", "TRUE", "tRuE"))
+
+
+@pytest.mark.parametrize("value", _BODY_VALUES)
+def test_search_takes_reveal_info_as_a_boolean_its_text_or_zero_and_one(value):
+    off = value is False or value in ("false", "False", "FALSE") or (type(value) in (int, float) and value == 0)
+    on = value is True or value in ("true", "True", "TRUE") or (type(value) in (int, float) and value == 1)
+    assert (contactout.no_reveal(_body(reveal_info=value)) is None) is off
+    assert (contactout.revealing_page(_body(reveal_info=value, page_size=3)) is None) is on
+
+
+@pytest.mark.parametrize(("size", "served"), [
+    (1, True), (3, True), (25, True), (26, False), (0, False), (-1, False), ("3", False), (3.0, False),
+    (True, False), (None, False), (_MISSING, False)])
+def test_revealing_search_names_a_page_size_from_1_to_25(size, served):
+    for reveal_info in (True, "true"):
+        reason = contactout.revealing_page(_body(reveal_info=reveal_info, page_size=size))
+        assert (reason is None) is served
+        if not served:
+            assert reason["parameter"] == "page_size"
+
+
+@pytest.mark.parametrize(("check", "email_type"), [
+    (contactout.work_email, "work"), (contactout.personal_email, "personal")])
+@pytest.mark.parametrize("value", ["work", "WORK", "work ", "personal", "PERSONAL", "personal,work", "none", "",
+                                   _MISSING])
+def test_contact_routes_take_email_type_exactly(check, email_type, value):
+    assert (check(_query(email_type=value, include_phone="true")) is None) is (value == email_type)
+
+
+@pytest.mark.parametrize("email_type", ["none", "None", "work", _MISSING])
+@pytest.mark.parametrize("include_phone", _QUERY_TEXT)
+def test_phone_route_takes_no_email_and_a_phone(email_type, include_phone):
+    served = email_type == "none" and include_phone in ("true", "True", "TRUE", "tRuE")
+    assert (contactout.phone_only(_query(email_type=email_type, include_phone=include_phone)) is None) is served
+
+
+@pytest.mark.parametrize(("check", "include"), [
+    (contactout.include_work_email, ["work_email"]), (contactout.include_personal_email, ["personal_email"])])
+@pytest.mark.parametrize("value", [["work_email"], ["personal_email"], ["WORK_EMAIL"], "work_email",
+                                   ["work_email", "phone"], [], None, _MISSING])
+def test_enrichment_routes_take_include_exactly(check, include, value):
+    assert (check(_body(include=value)) is None) is (value == include)
+
+
+def test_a_check_reads_the_body_when_there_is_one_else_the_query():
+    query_on = {"reveal_info": "true"}
+    assert contactout.reveal(Request(method="GET", query=query_on, body=None)) is None
+    assert contactout.reveal(Request(method="GET", query=query_on, body={})) is not None
+    assert contactout.reveal(Request(method="GET", query={"reveal_info": "false"}, body={"reveal_info": True})) is None
+    assert contactout.reveal(Request(method="GET", query={"reveal_info": ["false", "true"]}, body=None)) is None
 
 
 @pytest.mark.parametrize(("doc", "none", "unnamed"), [

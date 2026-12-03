@@ -275,14 +275,75 @@ def email_found(request: Request, answer: Answer) -> dict[str, int]:
     return _found("email", request, answer)
 
 
-def page_size_given(request: Request) -> dict | None:
-    """Revealing people search on treg's key names its page size, a whole number from 1 to 25, since
-    each profile on the page holds every contact type."""
-    size = _held_request(request).get("page_size")
+def _checked_request(request: Request) -> dict:
+    """What a treg's-key check reads: the JSON object body when the request has one, else the query
+    (its last value for a repeated name)."""
+    if request.body is not None:
+        return request.body if isinstance(request.body, dict) else {}
+    return {name: value[-1] if isinstance(value, list) else value for name, value in request.query.items()}
+
+
+def _page_size(request: Request) -> dict | None:
+    size = _checked_request(request).get("page_size")
     if not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 25:
         return {"message": "Specify page_size from 1 to 25; each result reserves up to $0.67.",
                 "parameter": "page_size"}
     return None
+
+
+def _fixed(request: Request, **expected: object) -> dict | None:
+    """Treg's key serves a ContactOut route only with the selectors it is split on: each must equal
+    its value, a boolean also as the text `true` or `false` in any case."""
+    asked = _checked_request(request)
+    for name, value in expected.items():
+        actual = asked.get(name)
+        if isinstance(value, bool) and isinstance(actual, str) and actual.lower() in ("true", "false"):
+            actual = actual.lower() == "true"
+        if actual != value:
+            return {"message": f"This tool requires {name}={value!r}; use the matching catalog tool.",
+                    "parameter": name, "expected": value}
+    return None
+
+
+def no_reveal(request: Request) -> dict | None:
+    """Search without a reveal: `reveal_info` false."""
+    return _fixed(request, reveal_info=False)
+
+
+def reveal(request: Request) -> dict | None:
+    """Decision makers with a reveal: `reveal_info` true."""
+    return _fixed(request, reveal_info=True)
+
+
+def revealing_page(request: Request) -> dict | None:
+    """Search with a reveal names its page size, a whole number from 1 to 25, since each profile on
+    the page holds every contact type, and sends `reveal_info` true."""
+    return _page_size(request) or _fixed(request, reveal_info=True)
+
+
+def work_email(request: Request) -> dict | None:
+    """Contact info for a work email: `email_type` work."""
+    return _fixed(request, email_type="work")
+
+
+def personal_email(request: Request) -> dict | None:
+    """Contact info for a personal email: `email_type` personal."""
+    return _fixed(request, email_type="personal")
+
+
+def phone_only(request: Request) -> dict | None:
+    """Contact info for a phone alone: `email_type` none and `include_phone` true."""
+    return _fixed(request, email_type="none", include_phone=True)
+
+
+def include_work_email(request: Request) -> dict | None:
+    """Enrichment that reveals a work email: `include` is exactly `[work_email]`."""
+    return _fixed(request, include=["work_email"])
+
+
+def include_personal_email(request: Request) -> dict | None:
+    """Enrichment that reveals a personal email: `include` is exactly `[personal_email]`."""
+    return _fixed(request, include=["personal_email"])
 
 
 def _companies(answer: Answer) -> list | None:
