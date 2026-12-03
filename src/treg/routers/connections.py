@@ -207,6 +207,9 @@ async def end_user_remove(external_id: str, caller: Caller = Depends(require_mem
     _require_can_register(caller)
     _require_end_user(caller, external_id)
     try:
+        held = await end_user_use_cases.get_end_user(org_id=caller.org_id, external_id=external_id)
+        for connection in held["connections"]:
+            _require_end_user(caller, external_id, connection["provider"])
         return await end_user_use_cases.remove_end_user(org_id=caller.org_id, external_id=external_id)
     except end_user_use_cases.EndUserError as exc:
         raise _end_user_http_error(exc) from exc

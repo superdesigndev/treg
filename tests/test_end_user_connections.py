@@ -400,7 +400,9 @@ async def test_a_members_tool_limits_hold_for_end_user_calls(clients: AsyncClien
     await _member(role="member", tool_access=["something-else"])
     assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 403
     assert (await _link(clients, "cust_42")).status_code == 403
-    assert used == []
+    assert (await clients.delete(f"/end-users/cust_42/connections/{GSC}")).status_code == 403
+    assert (await clients.delete("/end-users/cust_42")).status_code == 403
+    assert len(await _end_user_secrets("cust_42")) == 1 and used == []
 
 
 async def test_a_public_demo_team_has_no_end_users(clients: AsyncClient, treg_google_app, used):
