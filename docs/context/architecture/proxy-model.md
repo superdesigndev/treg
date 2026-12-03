@@ -25,6 +25,7 @@ sources:
   - src/treg/application/asynctasks.py
   - src/treg/application/call/keyslots.py
   - src/treg/domain/catalog/reported_charge.py
+  - src/treg/jsonspans.py
   - tests/test_reported_charge.py
   - src/treg/alembic/versions/0069_platform_key_slot.py
   - tests/test_platform_accounts.py
