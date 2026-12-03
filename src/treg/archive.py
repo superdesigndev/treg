@@ -1265,9 +1265,10 @@ async def _store_locked(
     from .infra.db import background_session_maker, commit_loss_tolerant
     from .models import ArchiveKey, ArchiveSnapshot
 
-    # A task's terminal answer is the copy `GET /calls/{id}/result` serves after the poll; every
-    # other recording is a cache entry a later call can make again.
-    commit = (lambda s: s.commit()) if origin == "async_terminal" else commit_loss_tolerant
+    # Only a caller's answer is a cache entry a later call can make again. A task's terminal answer
+    # is the copy `GET /calls/{id}/result` serves after the poll, and a refresh snapshot is what
+    # `refresh_once` counts against treg's daily paid-refresh cap.
+    commit = commit_loss_tolerant if origin == "caller" else (lambda s: s.commit())
     result_aware = has_result_rules(endpoint_id)
     result = classify(endpoint_id, status_code, body) if result_aware else None
     entry = catalog_store.load().by_id.get(endpoint_id)

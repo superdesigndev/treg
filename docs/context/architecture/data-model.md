@@ -542,8 +542,10 @@ It is never for:
 - `ArchiveKeyOrg`, written inside the settle transaction;
 - `IdempotentCall`: a claim lost after the call started lets a retry under the same key run, and
   be charged, a second time;
-- a task's terminal answer (`origin="async_terminal"`): it is the copy `GET /calls/{id}/result`
-  serves after the poll;
+- an archive recording that is not a caller's answer: a task's terminal answer
+  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll, and a
+  refresh snapshot (`origin="refresh"`) is what `refresh_once` counts against treg's daily
+  paid-refresh cap;
 - the pruner and the refresh worker, which pair their rows with object deletes and treg's own
   paid calls.
 

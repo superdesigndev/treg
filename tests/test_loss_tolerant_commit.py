@@ -130,14 +130,15 @@ async def test_a_metered_call_commits_money_durably_and_only_its_records_without
     assert {"callrecord", "archivekey", "archivesnapshot", "archiveendpointstat"} <= seen
 
 
-async def test_a_task_terminal_answer_commits_durably(clients, written):
+@pytest.mark.parametrize("origin", ["async_terminal", "refresh"])
+async def test_a_recording_that_is_not_a_callers_answer_commits_durably(clients, written, origin):
     await archive._store(
         method="GET", endpoint_id=EP, provider="tikhub", url="treg://asynctasks/call-1",
         caller_body=b"", headers={}, status_code=200, media_type="application/json",
-        body=b'{"done": true}', origin="async_terminal")
+        body=b'{"done": true}', origin=origin)
     async with session_maker() as s:
         snapshot = (await s.execute(select(ArchiveSnapshot))).scalars().one()
-    assert snapshot.origin == "async_terminal"
+    assert snapshot.origin == origin
     assert not any("archivesnapshot" in tables for tables in written)
 
 
