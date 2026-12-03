@@ -64,7 +64,7 @@ endpoints:
       rates: {lookup: '15', rescrape: '5'}
       currency: credit
       unit: call
-      display: {unit: call, value: '15'}
+      display: {unit: success, value: '15'}
       note: "15 credits per successful enrichment; preview=true and a require-driven miss are free. Two live rescrape=true probes on different companies each charged 15 credits, not the documented 20. Treg holds the documented 20-credit maximum and settles the observed 15-credit charge."
     provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
     reserve: {plugin: aviato.company_held, max: '20'}
@@ -387,7 +387,7 @@ endpoints:
       rates: {lookup: '5', email: '3', rescrape: '2'}
       currency: credit
       unit: call
-      display: {unit: call, value: '5'}
+      display: {unit: success, value: '5'}
       note: "5 credits for profile-based enrichment; an email lookup costs 8 credits; preview=true and a require-driven miss are free. Live profile and email rescrape probes stayed at 5 and 8 credits. Treg holds the documented 2-credit rescrape rider and releases it during settlement."
     provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
     reserve: {plugin: aviato.person_held, max: '10'}

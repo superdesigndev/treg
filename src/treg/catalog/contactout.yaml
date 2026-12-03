@@ -645,7 +645,7 @@ endpoints:
     rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
     unit: call
-    display: {unit: call, value: '0.15'}
+    display: {unit: success, value: '0.15'}
     note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never charged per phone/address in the returned array."
   reserve: {plugin: contactout.contact_held, max: '0.65'}
   settle: {plugin: contactout.contact_found}
@@ -688,7 +688,7 @@ endpoints:
     rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
     unit: call
-    display: {unit: call, value: '0.25'}
+    display: {unit: success, value: '0.25'}
     note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never charged per phone/address in the returned array."
   reserve: {plugin: contactout.contact_held, max: '0.65'}
   settle: {plugin: contactout.contact_found}
@@ -733,7 +733,7 @@ endpoints:
     rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
     unit: call
-    display: {unit: call, value: '0.25'}
+    display: {unit: success, value: '0.25'}
     note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Set email_type explicitly as shown. Phone adds $0.25 only on a hit; never charged per phone/address in the returned array."
   reserve: {plugin: contactout.contact_held, max: '0.65'}
   settle: {plugin: contactout.contact_found}
@@ -773,7 +773,7 @@ endpoints:
     rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
     unit: call
-    display: {unit: call, value: '0.65'}
+    display: {unit: success, value: '0.65'}
     note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. This route does not document email_type or include selectors. It may return both email types and phones. Use the dedicated work-email contact tool to avoid personal-email reveal. Profile-only results cost $0.02 when a profile is found. Contact misses cost $0 at treg, though ContactOut still consumes a search credit."
   reserve: {plugin: contactout.linkedin_held, max: '0.65'}
   settle: {plugin: contactout.linkedin_found}
@@ -832,7 +832,7 @@ endpoints:
     rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
     unit: call
-    display: {unit: call, value: '0.02'}
+    display: {unit: success, value: '0.02'}
     note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Provide linkedin_url, email or phone, OR name plus company/location/education. $0.02 if a profile is found, plus requested contacts on hit."
   reserve: {plugin: contactout.person_held, max: '0.67'}
   settle: {plugin: contactout.person_found}
@@ -880,7 +880,7 @@ endpoints:
     rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
     unit: call
-    display: {unit: call, value: '0.17'}
+    display: {unit: success, value: '0.17'}
     note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Provide linkedin_url, email or phone, OR name plus company/location/education. $0.02 if a profile is found, plus requested contacts on hit."
   reserve: {plugin: contactout.person_held, max: '0.67'}
   settle: {plugin: contactout.person_found}
@@ -929,7 +929,7 @@ endpoints:
     rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
     unit: call
-    display: {unit: call, value: '0.27'}
+    display: {unit: success, value: '0.27'}
     note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. Provide linkedin_url, email or phone, OR name plus company/location/education. $0.02 if a profile is found, plus requested contacts on hit."
   reserve: {plugin: contactout.person_held, max: '0.67'}
   settle: {plugin: contactout.person_found}
@@ -964,7 +964,7 @@ endpoints:
     rates: {search: '0.02', work_email: '0.15', personal_email: '0.25', phone: '0.25'}
     currency: USD
     unit: call
-    display: {unit: call, value: '0.65'}
+    display: {unit: success, value: '0.65'}
     note: "Starter commercial rates supplied by the account owner. Work email $0.15, personal email $0.25, phone $0.25 per profile with a hit; search $0.02 per returned profile/company. Multiple addresses of one type consume one credit per profile. No contact hit means no contact charge. May return personal email and phone; only work_email is a documented include selector. Returned input email is not a new contact reveal."
   reserve: {plugin: contactout.email_held, max: '0.65'}
   settle: {plugin: contactout.email_found}
