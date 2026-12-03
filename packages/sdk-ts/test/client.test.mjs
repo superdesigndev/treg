@@ -1,0 +1,140 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { Treg, TregError, parseConnectReturn } from "../dist/index.js";
+
+function fake(answer = { status: 200, body: { ok: true }, headers: {} }) {
+  const sent = [];
+  const fetch = async (url, init) => {
+    sent.push({ url: new URL(url), ...init });
+    const { status, body, headers } = typeof answer === "function" ? answer(sent.at(-1)) : answer;
+    const text = typeof body === "string" ? body : JSON.stringify(body);
+    return new Response(status === 204 ? null : text, {
+      status,
+      headers: { "content-type": typeof body === "string" ? "text/plain" : "application/json", ...headers },
+    });
+  };
+  return { fetch, sent };
+}
+
+test("a call sends the token, the params and the end user, and reads cost and call id", async () => {
+  const { fetch, sent } = fake({
+    status: 200, body: { siteEntry: [] },
+    headers: { "x-treg-call-id": "c_1", "x-treg-cost-micro": "1500" },
+  });
+  const treg = new Treg({ token: "tok", baseUrl: "https://example.test//", fetch });
+  const r = await treg.call("//google-search-console.sites", {
+    params: { siteUrl: "sc-domain:a.com", dims: ["query", "page"], skip: undefined },
+    endUser: "cust_42", meta: { customer: "cust_42", feature: "seo" }, maxCostUsd: 0.5,
+    idempotencyKey: "k1",
+  });
+  assert.deepEqual(r.data, { siteEntry: [] });
+  assert.equal(r.callId, "c_1");
+  assert.equal(r.costMicro, 1500);
+  const [req] = sent;
+  assert.equal(req.method, "GET");
+  assert.equal(req.url.origin + req.url.pathname, "https://example.test/call/google-search-console.sites");
+  assert.deepEqual(req.url.searchParams.getAll("dims"), ["query", "page"]);
+  assert.equal(req.url.searchParams.has("skip"), false);
+  assert.equal(req.headers["X-Treg-Token"], "tok");
+  assert.equal(req.headers["X-Treg-End-User"], "cust_42");
+  assert.equal(req.headers["X-Treg-Meta"], "customer=cust_42, feature=seo");
+  assert.equal(req.headers["X-Treg-Route-Max-Cost"], "0.5");
+  assert.equal(req.headers["Idempotency-Key"], "k1");
+});
+
+test("a JSON body makes a POST", async () => {
+  const { fetch, sent } = fake();
+  await new Treg({ token: "t", fetch }).call("acme/v1/things", { body: { a: 1 } });
+  assert.equal(sent[0].method, "POST");
+  assert.equal(sent[0].body, '{"a":1}');
+  assert.equal(sent[0].headers["Content-Type"], "application/json");
+  assert.equal(sent[0].url.origin, "https://treg.to");
+});
+
+test("a refusal throws TregError with treg's error kind and the call id", async () => {
+  const { fetch } = fake({
+    status: 404, body: { error: "end_user_not_connected", detail: "cust_9 has not connected" },
+    headers: { "x-treg-call-id": "c_2" },
+  });
+  const treg = new Treg({ token: "t", fetch });
+  await assert.rejects(treg.forEndUser("cust_9").call("google-search-console.sites"), (err) => {
+    assert.ok(err instanceof TregError);
+    assert.equal(err.status, 404);
+    assert.equal(err.code, "end_user_not_connected");
+    assert.equal(err.callId, "c_2");
+    assert.match(err.message, /cust_9 has not connected/);
+    return true;
+  });
+});
+
+test("connect links, lists, reads and removes end users", async () => {
+  const { fetch, sent } = fake((req) => {
+    if (req.url.pathname === "/end-users" && !req.url.searchParams.get("after")) {
+      return { status: 200, body: { end_users: [{ end_user: "a" }], total: 2, next: "7" } };
+    }
+    if (req.url.pathname === "/end-users") {
+      return { status: 200, body: { end_users: [{ end_user: "b" }], total: 2, next: null } };
+    }
+    return { status: 200, body: { consent_url: "https://consent" } };
+  });
+  const treg = new Treg({ token: "t", fetch });
+  const link = await treg.endUsers.connect("cust/42", {
+    provider: "instagram", returnUrl: "https://app.example.com/done", label: "Ana",
+  });
+  assert.equal(link.consent_url, "https://consent");
+  assert.equal(sent[0].url.pathname, "/end-users/cust%2F42/connect");
+  assert.deepEqual(JSON.parse(sent[0].body), {
+    provider: "instagram", return_url: "https://app.example.com/done", label: "Ana",
+  });
+
+  const ids = [];
+  for await (const e of treg.endUsers.iterate({ attention: true, q: "cu" })) ids.push(e.end_user);
+  assert.deepEqual(ids, ["a", "b"]);
+  assert.equal(sent[1].url.searchParams.get("attention"), "true");
+  assert.equal(sent[2].url.searchParams.get("after"), "7");
+
+  await treg.endUsers.disconnect("cust_42", "instagram");
+  await treg.endUsers.remove("cust_42");
+  assert.deepEqual(sent.slice(3).map((r) => [r.method, r.url.pathname]), [
+    ["DELETE", "/end-users/cust_42/connections/instagram"],
+    ["DELETE", "/end-users/cust_42"],
+  ]);
+});
+
+test("mcpConfig carries the end user so the model cannot choose the account", () => {
+  const treg = new Treg({ token: "tok", baseUrl: "https://example.test", org: "acme" });
+  assert.deepEqual(treg.forEndUser("cust_42").mcpConfig(), {
+    url: "https://example.test/mcp/",
+    headers: { Authorization: "Bearer tok", "X-Treg-Org": "acme", "X-Treg-End-User": "cust_42" },
+  });
+});
+
+test("parseConnectReturn reads the outcome treg appends to the return URL", () => {
+  assert.deepEqual(
+    parseConnectReturn("https://app.example.com/done?x=1&treg_connect=failed&provider=instagram&reason=access_denied"),
+    { status: "failed", provider: "instagram", reason: "access_denied" },
+  );
+  assert.equal(parseConnectReturn("https://app.example.com/done"), null);
+});
+
+test("a redirect is returned, never followed with the token", async () => {
+  const { fetch, sent } = fake({ status: 302, body: "", headers: { location: "https://elsewhere.example/x" } });
+  const r = await new Treg({ token: "tok", fetch }).call("acme/v1/go");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].redirect, "manual");
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get("location"), "https://elsewhere.example/x");
+});
+
+test("a blank end user never becomes a team call", async () => {
+  const { fetch, sent } = fake();
+  const treg = new Treg({ token: "t", fetch });
+  for (const blank of ["", "  "]) {
+    await assert.rejects(async () => treg.call("x.y", { endUser: blank }), TypeError);
+    assert.throws(() => treg.mcpConfig({ endUser: blank }), TypeError);
+    assert.throws(() => treg.forEndUser(blank), TypeError);
+  }
+  assert.throws(() => treg.forEndUser(undefined), TypeError);
+  assert.equal(sent.length, 0);
+});

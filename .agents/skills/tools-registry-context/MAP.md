@@ -17,6 +17,7 @@ Regenerate via `scripts/build-map.py`.
 | `.github/workflows/catalog-drift.yml` | architecture/catalog.md |
 | `.github/workflows/ci.yml` | architecture/import-boundaries.md |
 | `.github/workflows/mcp-registry.yml` | interface/skill.md |
+| `.github/workflows/sdk-release.yml` | architecture/sdks.md |
 | `alembic.ini` | architecture/data-model.md |
 | `assets/brand/og-card.html` | interface/seo.md |
 | `cli/.goreleaser.yaml` | interface/cli-binary.md |
@@ -157,6 +158,8 @@ Regenerate via `scripts/build-map.py`.
 | `frontend/tests/captcha.test.ts` | architecture/multi-tenancy.md |
 | `hatch_build.py` | ops/deploy.md |
 | `package.json` | interface/skill.md |
+| `packages/sdk-python/src/treg_sdk/_client.py` | architecture/sdks.md |
+| `packages/sdk-ts/src/index.ts` | architecture/sdks.md |
 | `plugin/.codex-plugin/plugin.json` | interface/skill.md |
 | `plugins/antigravity/mcp_config.json` | interface/skill.md |
 | `plugins/antigravity/plugin.json` | interface/skill.md |
@@ -1036,6 +1039,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `suppression.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `jsonspans.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `publicdemo.py`, `usage.py`, `call.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
 | `architecture/replay.md` | `__init__.py`, `__main__.py`, `records.py`, `engine.py`, `fixtures.py`, `differ.py`, `test_replay.py`, `catalog_dump.py`, `test_catalog_dump.py` |
 | `architecture/route-rules.md` | `rules.py`, `route_rules.py`, `route.py`, `call_events.py`, `segments.py`, `service.py`, `types.py`, `relay.py`, `kv.py`, `config.py`, `models.py`, `0096_route_rule_version.py`, `test_route_rules.py` |
+| `architecture/sdks.md` | `index.ts`, `_client.py`, `sdk-release.yml` |
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |
