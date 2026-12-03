@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import uuid
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request
@@ -48,6 +47,7 @@ from ..application.call.types import (
 from ..caller_metadata import _client_of
 from ..call_surface import split_call_path
 from ..config import get_settings
+from ..ids import new_id
 from ..domain.catalog import store as catalog_store
 from ..domain.governance import access as access_policy
 from ..domain.governance import publicdemo as publicdemo_policy
@@ -279,7 +279,7 @@ async def _stamp_call_exit(
     Shared by the two handlers that answer a call without reaching `call_tool`'s own bookkeeping.
     Identity comes from `request.state` (stashed at handler entry); an exit that failed before the
     caller was resolved records an anonymous row, which is still the fact that someone knocked."""
-    call_ref = getattr(request.state, "call_ref", "") or uuid.uuid4().hex
+    call_ref = getattr(request.state, "call_ref", "") or new_id()
     request.state.call_ref = call_ref
     resp.headers["X-Treg-Call-Id"] = call_ref
     if (cost_micro := getattr(request.state, "call_cost_micro", None)) is not None:

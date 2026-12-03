@@ -43,7 +43,6 @@ to strand in the first place.
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
@@ -54,6 +53,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...config import get_settings
+from ...ids import new_id
 from ...infra import empty_balance
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
@@ -116,7 +116,7 @@ def _now() -> datetime:
 
 
 def _id() -> str:
-    return uuid.uuid4().hex
+    return new_id()
 
 
 def with_margin(cost_micro: int) -> int:

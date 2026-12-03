@@ -7,7 +7,6 @@ import dataclasses
 import json
 import logging
 import time
-import uuid
 from types import SimpleNamespace
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
@@ -20,6 +19,7 @@ from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
 from ...client_identity import _norm_client, mcp_host
 from ...config import get_settings
+from ...ids import new_id
 from ...domain.catalog import outcome as catalog_outcome
 from ...domain.catalog import reported_charge
 from ...domain.catalog import results as catalog_results
@@ -330,7 +330,7 @@ def create_call_context(call_input: CallInput) -> CallContext:
     # ONE id for this call, minted before anything can spend: it becomes the ledger's call_id on a
     # metered call, lands on the audit row, and goes back as X-Treg-Call-Id — so a builder can join
     # our records to theirs on a single value.
-    return CallContext(input=call_input, call_ref=uuid.uuid4().hex, meta=meta)
+    return CallContext(input=call_input, call_ref=new_id(), meta=meta)
 
 
 def _required_caller_org(caller) -> int:

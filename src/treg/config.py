@@ -531,6 +531,10 @@ class Settings(BaseSettings):
     # provider's own charge from (domain/catalog/reported_charge.py), after settlement and outcome;
     # a call sending X-Treg-Keep-Reported-Charge keeps it. The archive keeps the answer whole.
     strip_reported_charge: bool = False
+    # On, new ledger entry ids, credit block ids and call ids are RFC 9562 version 7 (time-ordered)
+    # instead of version 4 (random), still 32 hex characters (ids.py). Rows written before keep
+    # their ids; both kinds live in the same columns.
+    time_ordered_ids: bool = False
     # The parameter check (domain/catalog/params.py) on catalog calls and routed calls: `log` (the
     # default) relays a request that breaks a declared type, enum or range as before and logs one
     # `catalog_parameter_would_refuse` line; `refuse` answers 400 catalog_parameter_invalid before
