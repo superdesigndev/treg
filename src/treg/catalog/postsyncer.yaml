@@ -1,0 +1,303 @@
+# unverified: every endpoint acts on the PostSyncer workspaces the connected key can reach, so it
+# needs a treg connection to a PostSyncer account before it can be called.
+#
+# One PostSyncer account owns one or more workspaces, and each workspace holds connected social
+# accounts on 14 networks (X, Instagram, Facebook, LinkedIn, TikTok, YouTube, Threads, Bluesky,
+# Mastodon, Pinterest, Telegram, Google Business Profile, Slack and Discord). The usual flow: list
+# workspaces, list their accounts, import media from a link, then create the post with the
+# workspace id and the account ids.
+#
+# A key carries `resource:action` permissions chosen when it is made (posts:read, posts:create,
+# posts:schedule, posts:publish, ...). A call the key has no permission for answers 403 naming the
+# missing permission.
+#
+# DELIBERATELY ABSENT: deleting an account, a workspace, a label, a campaign, a folder or a webhook;
+# team, billing, API-key and notification management; the AI analysis routes (they spend the
+# workspace's AI credits); the two sign-up routes that need no key.
+provider: postsyncer
+source:
+  docs: https://postsyncer.com/docs/api-reference/introduction
+  openapi: https://postsyncer.com/docs/api-reference/openapi.json
+  curated: 2026-12-03
+
+limits: "60 requests a minute per user, on every plan"
+pricing_url: https://postsyncer.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://postsyncer.com/pricing', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's PostSyncer plan"}
+
+proposed_capabilities:
+  postsyncer.profile.detail: "Get the PostSyncer user a key belongs to"
+  postsyncer.workspaces.list: "List your workspaces and their accounts"
+  postsyncer.accounts.list: "List your connected social accounts"
+  postsyncer.account.connect: "Create a link to connect a new social account"
+  postsyncer.posts.list: "List your posts by status, account or date"
+  postsyncer.post.create: "Schedule, publish or draft a post to your accounts"
+  postsyncer.post.detail: "Get a post and its status on each account"
+  postsyncer.post.delete: "Delete a post here and on the networks"
+  postsyncer.post.insights: "Get a published post's analytics"
+  postsyncer.account.insights: "Get an account's followers and post analytics"
+  postsyncer.media.upload: "Import images or videos from links for your posts"
+  postsyncer.media.list: "List your media library"
+  postsyncer.comments.list: "List a post's comments from the networks"
+  postsyncer.comment.create: "Reply to a comment or add a team comment"
+
+endpoints:
+  - id: postsyncer.postsyncer.profile.detail
+    added: '2026-12-03'
+    capability: postsyncer.profile.detail
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /profile
+    name: "Your PostSyncer profile — id, name, sign-in email"
+    summary: "Get the PostSyncer user the connected key belongs to: their id, name and sign-in email"
+    people_data: false
+    test_request: {queryParams: {}}
+    docs_url: https://postsyncer.com/docs/api-reference/profile/get
+
+  - id: postsyncer.postsyncer.workspaces.list
+    added: '2026-12-03'
+    capability: postsyncer.workspaces.list
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /workspaces
+    name: "Your PostSyncer workspaces — id, name, accounts, brand voice"
+    summary: "List the workspaces the key's user owns or has joined, each with its connected accounts and its brand voice in one line"
+    input:
+      note: "a workspace's `id` is the `workspace_id` that postsyncer.post.create, postsyncer.media.upload and the account filters take. The answer is a plain list, not wrapped in `data`"
+    test_request: {queryParams: {}}
+    docs_url: https://postsyncer.com/docs/api-reference/workspaces/list
+
+  - id: postsyncer.postsyncer.accounts.list
+    added: '2026-12-03'
+    capability: postsyncer.accounts.list
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "Your PostSyncer social accounts — id, network, can it post"
+    summary: "List the social accounts connected in your workspaces, with id, network, name, and whether each can post now (needs_reconnect, plan_allows_posting)"
+    input:
+      queryParams:
+        workspace_id: {type: integer, required: false, note: "a workspace id from postsyncer.workspaces.list"}
+        provider: {type: string, required: false, note: "one or more networks, comma-separated: twitter, instagram, facebook, linkedin, tiktok, youtube, threads, bluesky, mastodon, pinterest, telegram, google_business", example: "linkedin"}
+      note: "an account's `id` is what postsyncer.post.create's `accounts` items take. Check `needs_reconnect` and `plan_allows_posting` before posting"
+    test_request: {queryParams: {}}
+    docs_url: https://postsyncer.com/docs/api-reference/accounts/list
+
+  - id: postsyncer.postsyncer.account.connect
+    added: '2026-12-03'
+    kind: action
+    capability: postsyncer.account.connect
+    platform: postsyncer
+    scope: own_account
+    method: POST
+    path: /accounts/connect-links
+    name: "PostSyncer link to connect a new social account"
+    summary: "Create a link where a person connects accounts of one network to a workspace, by signing in to the network, with no PostSyncer login"
+    input:
+      body:
+        workspace_id: {type: integer, required: true, note: "a workspace id from postsyncer.workspaces.list"}
+        provider: {type: string, required: true, enum: [twitter, linkedin, instagram, facebook, tiktok, youtube, threads, pinterest, bluesky, telegram, mastodon, google_business], example: "linkedin"}
+        mastodon_instance: {type: string, required: false, note: "Mastodon only, and needed for it: the server the account is on", example: "mastodon.social"}
+      note: "a link is for one network, works for one connect and expires after 7 days. Needs the accounts:create permission"
+    unverified: "creates a connect link in the connected account's workspace"
+    docs_url: https://postsyncer.com/docs/api-reference/accounts/connect-link
+
+  - id: postsyncer.postsyncer.posts.list
+    added: '2026-12-03'
+    capability: postsyncer.posts.list
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your PostSyncer posts — text, status, schedule, links"
+    summary: "List the posts of your workspaces, newest first, filtered by workspace, status, network, account, campaign, label, scheduled dates or text"
+    input:
+      queryParams:
+        workspace_id: {type: integer, required: false, note: "a workspace id from postsyncer.workspaces.list"}
+        status: {type: string, required: false, note: "one or more, comma-separated: IN_QUEUE, DRAFT, SCHEDULED, IN_PROGRESS, PUBLISHED, PENDING_APPROVAL, REJECTED, PARTIALLY_FAILED, FAILED", example: "SCHEDULED"}
+        provider: {type: string, required: false, note: "one or more networks, comma-separated", example: "instagram"}
+        account_id: {type: integer, required: false, note: "an account id from postsyncer.accounts.list"}
+        scheduled_from: {type: string, required: false, note: "a date or ISO 8601 date-time; without an offset it is read in the workspace's time zone", example: "2026-12-01"}
+        scheduled_to: {type: string, required: false, note: "read like scheduled_from; a date alone includes that whole day", example: "2026-12-07"}
+        search: {type: string, required: false, note: "case-insensitive match on the post text"}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 100, example: 10}
+      note: "the page is in `meta`; `links.next` is null on the last page"
+    test_request:
+      queryParams: {per_page: 1}
+    docs_url: https://postsyncer.com/docs/api-reference/posts/list
+
+  - id: postsyncer.postsyncer.post.create
+    added: '2026-12-03'
+    kind: action
+    capability: postsyncer.post.create
+    platform: postsyncer
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule, publish or draft a PostSyncer post"
+    summary: "Create one post for one or more accounts of a workspace: save it as a draft, schedule it for a time or the next free queue slot, or publish it now"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: false, note: "up to 128 characters, kept 24 hours; a retry with the same key and body returns the first post instead of a duplicate"}
+      body:
+        workspace_id: {type: integer, required: true, note: "a workspace id from postsyncer.workspaces.list", example: 12}
+        content:
+          type: array
+          required: true
+          items: {type: object}
+          note: "the post first, then thread parts: {text, media}. media takes ids from postsyncer.media.upload or public https links. `is_first_comment: true` on a later part makes it a first comment"
+          example: [{text: "Hello from my agent", media: []}]
+        schedule_type: {type: string, required: true, enum: [draft, schedule, publish_now], note: "draft sends nothing; schedule without schedule_for takes the next free queue time", example: "draft"}
+        schedule_for: {type: object, required: false, note: "{date: YYYY-MM-DD, time: HH:MM, timezone}", example: {date: "2026-12-14", time: "09:00", timezone: "Europe/London"}}
+        accounts: {type: array, required: false, items: {type: object}, note: "[{id, settings}] with ids from postsyncer.accounts.list; left out, the workspace's default accounts", example: [{id: 301}]}
+      note: "draft needs posts:create, schedule also posts:schedule, publish_now also posts:publish. An account that needs reconnecting is left out of a scheduled or published post and named in `skipped_accounts`"
+    unverified: "write action: schedule and publish_now post to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's PostSyncer plan; counts against the plan's monthly post limit"}
+    docs_url: https://postsyncer.com/docs/api-reference/posts/create
+
+  - id: postsyncer.postsyncer.post.detail
+    added: '2026-12-03'
+    capability: postsyncer.post.detail
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /posts/{id}
+    name: "PostSyncer post by id — status and link on each account"
+    summary: "Get one post with a row per account: its status, why it failed, its link and its numbers once published"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a post id from postsyncer.posts.list or postsyncer.post.create"}
+      queryParams:
+        include_comments: {type: boolean, required: false, note: "true adds the post's comments; the answer gets larger"}
+    unverified: "the path takes an id from the connected account's workspaces"
+    docs_url: https://postsyncer.com/docs/api-reference/posts/get
+
+  - id: postsyncer.postsyncer.post.delete
+    added: '2026-12-03'
+    kind: action
+    capability: postsyncer.post.delete
+    platform: postsyncer
+    scope: own_account
+    method: DELETE
+    path: /posts/{id}
+    name: "Delete a PostSyncer post by id"
+    summary: "Delete a post in PostSyncer and, where it was published, on the networks too (Instagram and TikTok don't let apps delete, so it stays up there)"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a post id from postsyncer.posts.list"}
+    unverified: "write action: deletes published posts on the networks"
+    docs_url: https://postsyncer.com/docs/api-reference/posts/delete
+
+  - id: postsyncer.postsyncer.post.insights
+    added: '2026-12-03'
+    capability: postsyncer.post.insights
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /analytics/posts/{post}
+    name: "PostSyncer post analytics by post id — views, likes, shares"
+    summary: "Get a post's totals and a row for each account it went to, with that copy's views, likes, comments and shares"
+    input:
+      pathParams:
+        post: {type: integer, required: true, note: "a post id from postsyncer.posts.list"}
+    unverified: "the path takes an id from the connected account's workspaces"
+    docs_url: https://postsyncer.com/docs/api-reference/analytics/post
+
+  - id: postsyncer.postsyncer.account.insights
+    added: '2026-12-03'
+    capability: postsyncer.account.insights
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /analytics/accounts/{account}
+    name: "PostSyncer account analytics by id — followers, posts"
+    summary: "Get an account's follower count, its followers day by day, and the totals of its published posts"
+    input:
+      pathParams:
+        account: {type: integer, required: true, note: "an account id from postsyncer.accounts.list"}
+      queryParams:
+        start_date: {type: string, required: false, note: "Y-m-d, in the workspace's time zone", example: "2026-11-01"}
+        end_date: {type: string, required: false, note: "Y-m-d, not before start_date", example: "2026-11-30"}
+        published_only: {type: integer, required: false, enum: [0, 1], note: "send 1 or 0, not true or false"}
+    unverified: "the path takes an id from the connected account's workspaces"
+    docs_url: https://postsyncer.com/docs/api-reference/analytics/account
+
+  - id: postsyncer.postsyncer.media.upload
+    added: '2026-12-03'
+    kind: action
+    capability: postsyncer.media.upload
+    platform: postsyncer
+    scope: own_account
+    method: POST
+    path: /media/upload/url
+    name: "Import media into PostSyncer from links"
+    summary: "Download images, videos or documents from public links, Dropbox or Google Drive share links into a workspace's media library, and get the ids a post's content takes"
+    input:
+      body:
+        workspace_id: {type: integer, required: true, note: "a workspace id from postsyncer.workspaces.list", example: 12}
+        urls: {type: array, required: true, items: {type: string}, note: "public links, up to 500 MB a file", example: ["https://example.com/photo.jpg"]}
+        folder_id: {type: integer, required: false, note: "a folder of the same workspace"}
+    unverified: "write action: stores files in the connected account's media library"
+    docs_url: https://postsyncer.com/docs/api-reference/media/upload-url
+
+  - id: postsyncer.postsyncer.media.list
+    added: '2026-12-03'
+    capability: postsyncer.media.list
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /media
+    name: "Your PostSyncer media library — id, name, link"
+    summary: "List the files in your workspaces' media libraries, newest first, filtered by workspace or folder"
+    input:
+      queryParams:
+        workspace_id: {type: integer, required: false, note: "a workspace id from postsyncer.workspaces.list"}
+        folder_id: {type: integer, required: false}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 50, example: 10}
+    test_request:
+      queryParams: {per_page: 1}
+    docs_url: https://postsyncer.com/docs/api-reference/media/list
+
+  - id: postsyncer.postsyncer.comments.list
+    added: '2026-12-03'
+    capability: postsyncer.comments.list
+    platform: postsyncer
+    scope: own_account
+    method: GET
+    path: /comments
+    name: "PostSyncer comments on a post, from every network it went to"
+    summary: "List a post's comments from the networks and your replies, oldest first, reading the networks first on page 1"
+    input:
+      queryParams:
+        post_id: {type: integer, required: true, note: "a post id from postsyncer.posts.list", example: 4182}
+        source: {type: string, required: false, enum: [SOCIAL, INTERNAL, APPROVAL, PUBLIC_SHARE], default: SOCIAL}
+        provider: {type: string, required: false, note: "one network, like facebook"}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 20}
+        page: {type: integer, required: false, min: 1, default: 1}
+    unverified: "the query takes a post id from the connected account's workspaces"
+    docs_url: https://postsyncer.com/docs/api-reference/comments/list
+
+  - id: postsyncer.postsyncer.comment.create
+    added: '2026-12-03'
+    kind: action
+    capability: postsyncer.comment.create
+    platform: postsyncer
+    scope: own_account
+    method: POST
+    path: /comments
+    name: "Reply to a comment on a PostSyncer post"
+    summary: "Reply to a network comment (it goes out on the network as the post's account), or add a team comment that stays in PostSyncer"
+    input:
+      body:
+        post_id: {type: integer, required: true, note: "a post id from postsyncer.posts.list"}
+        parent_comment_id: {type: integer, required: false, note: "a comment id from postsyncer.comments.list; with it the comment is a reply on the network"}
+        content: {type: string, required: false, note: "the text", example: "Thanks for reading!"}
+      note: "without parent_comment_id it is a team comment that stays in PostSyncer"
+    unverified: "write action: a reply is published on the social network"
+    docs_url: https://postsyncer.com/docs/api-reference/comments/create
