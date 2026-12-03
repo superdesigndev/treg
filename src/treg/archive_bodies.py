@@ -344,9 +344,9 @@ async def pointer(session, snapshot, path):
 async def _db_fallback(pointer, path, *, session_factory=None):
     from .infra.db import session_maker, background_session_maker, admin_session_maker
     from .models import ArchiveSnapshot
-    from .archive import _snapshot_body, _unpack
+    from .archive import _snapshot_body, unpack_body
     if pointer.snapshot_id is None:
-        return _unpack(pointer.body, pointer.enc)
+        return unpack_body(pointer.body, pointer.enc)
     if session_factory is not None:
         maker = session_factory
     elif path in {"observation", "initialization"}:
