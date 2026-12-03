@@ -28,12 +28,13 @@ the lag. A recount that differs from the fold is logged as a warning.
 
 The key lookups (`call_ref IN (...)` over `callrecord`, a random read per ref) go to the read
 session, the replica when one is configured. Each one first waits, at most `MAX_REPLAY_WAIT`,
-for the replica to replay the primary's WAL up to its insert position as the batch began, before
-it took the cursor lock, so it sees every audit row the primary had then (each entry the batch
-reads is older than the lag): the fold's view on the primary. The position is read before the
-lock because the lock writes WAL of its own, which an idle primary may not flush while the batch
-holds it. A replica still short of it stops the run before anything is folded (`replica_behind`),
-and the next run retries. An idle primary moves no WAL, so a caught-up replica always passes.
+for the replica to replay the primary's WAL up to its insert position after the batch's ledger
+entries were read, so it sees every audit row the primary had then: the fold's view on the
+primary. The position is read before the batch locks the cursor, because the lock writes WAL of
+its own, which an idle primary may not flush while the batch holds it; under the lock the batch
+checks no other run moved the cursor since it read the entries, and reads again if one did. A
+replica still short of it stops the run before anything is folded (`replica_behind`), and the
+next run retries. An idle primary moves no WAL, so a caught-up replica always passes.
 
 This module is the only writer of `apikeyspendday` and `apikeyspendcursor` (team deletion clears a
 team's rows with the team). It reads `ledgerentry` and `callrecord`, never holds a session longer
@@ -100,7 +101,8 @@ class ReplicaBehind(Exception):
 
 
 async def _primary_lsn(db: AsyncSession) -> int | None:
-    """The primary's WAL insert position, read on `db` before the batch takes the cursor lock; None
+    """The primary's WAL insert position, read on `db` after the batch's ledger entries and before
+    it takes the cursor lock; None
     on SQLite or a database in recovery. The insert position, not the flushed one: audit rows commit
     with `synchronous_commit = off`, so the primary shows a row before its WAL is flushed. Read as
     a native `pg_lsn` (asyncpg's codec for it is an integer) and bound back the same way."""
@@ -186,16 +188,27 @@ def _values(buckets: dict[Bucket, list[int]], at: datetime) -> list[dict]:
             for (org_id, day, key_id, endpoint_id), (spent, charges) in sorted(buckets.items())]
 
 
+def _history_start(at: datetime) -> datetime:
+    return _midnight(at) - timedelta(days=HISTORY_DAYS - 1)
+
+
 async def _cursor(db: AsyncSession, at: datetime) -> ApiKeySpendCursor:
     """The cursor row, locked for this batch; created at the start of the history on first use."""
     state = (await db.execute(
         select(ApiKeySpendCursor).where(ApiKeySpendCursor.id == CURSOR_ID).with_for_update()
     )).scalar_one_or_none()
     if state is None:
-        start = _midnight(at) - timedelta(days=HISTORY_DAYS - 1)
+        start = _history_start(at)
         state = ApiKeySpendCursor(id=CURSOR_ID, watermark_at=start, watermark_id="", history_from=_day(start))
         db.add(state)
     return state
+
+
+async def _watermark(db: AsyncSession, at: datetime) -> tuple[datetime, str]:
+    """Where the fold stands, read without the lock."""
+    row = (await db.execute(select(ApiKeySpendCursor.watermark_at, ApiKeySpendCursor.watermark_id)
+                            .where(ApiKeySpendCursor.id == CURSOR_ID))).first()
+    return (row[0], row[1]) if row else (_history_start(at), "")
 
 
 async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
@@ -206,9 +219,13 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
     the fold has caught up. Returns `{rows, buckets, caught_up, watermark, recounted,
     replica_behind}`; a run stopped by a lagging replica folds nothing past its last batch.
 
-    Each batch is its own short transaction: lock the cursor row, read the next settle entries
-    after the watermark, look their keys up, add them to their day rows, move the watermark,
-    commit. The lock serializes overlapping runs, and the addition happens in the database
+    Each batch is its own short transaction: read the next settle entries after the watermark,
+    then the primary's WAL position (so the replica must hold every audit row committed before
+    the entries were read), then lock the cursor row and check the watermark has not moved (if
+    another run moved it, read again); look the keys up, add them to their day rows, move the
+    watermark, commit. The position is read before the lock because the lock writes WAL of its
+    own, which an idle primary may not flush while the batch holds it. The lock serializes
+    overlapping runs, and the addition happens in the database
     (`spent_micro = spent_micro + ...`), so nothing read in one batch is written back in another.
     """
     at = now or utcnow_naive()
@@ -222,15 +239,18 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
     while consumed < max_rows and not caught_up:
         async with session_factory() as db:
             insert_for = insert_for or _insert(db)
-            lsn = None if read_session_factory is session_factory else await _primary_lsn(db)
-            state = await _cursor(db, at)
+            start = await _watermark(db, at)
             limit = min(batch_rows, max_rows - consumed)
             rows = (await db.execute(
                 select(LedgerEntry.org_id, LedgerEntry.call_id, LedgerEntry.endpoint_id,
                        LedgerEntry.amount_micro, LedgerEntry.created_at, LedgerEntry.id)
-                .where(LedgerEntry.kind == _SETTLE, LedgerEntry.created_at < young,
-                       *_after(state.watermark_at, state.watermark_id))
+                .where(LedgerEntry.kind == _SETTLE, LedgerEntry.created_at < young, *_after(*start))
                 .order_by(LedgerEntry.created_at, LedgerEntry.id).limit(limit))).all()
+            lsn = None if read_session_factory is session_factory else await _primary_lsn(db)
+            state = await _cursor(db, at)
+            if (state.watermark_at, state.watermark_id) != start:
+                await db.rollback()
+                continue
             buckets: dict[Bucket, list[int]] = {}
             try:
                 # With no replica the reader is this batch's own pool: read on this session rather

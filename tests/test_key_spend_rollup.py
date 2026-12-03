@@ -317,10 +317,13 @@ async def test_a_replica_short_of_the_batch_stops_the_fold_and_resumes_once_repl
     assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
 
 
-async def test_a_batch_reads_the_wal_position_before_it_locks_the_cursor(clients, monkeypatch):
-    """The cursor lock writes WAL of its own, which an idle primary may not flush while the batch
-    holds it; a position read after the lock would keep a caught-up replica waiting on it."""
+async def test_a_batch_reads_its_entries_then_the_wal_position_then_locks(clients, monkeypatch):
+    """The position is read after the batch's ledger entries, so the replica must hold every
+    audit row committed before they were read, and before the cursor lock, whose own WAL an idle
+    primary may not flush while the batch holds it."""
     from contextlib import asynccontextmanager
+
+    from sqlalchemy import event
 
     org_id, _ = await _orgs(clients)
     day = datetime(2026, 10, 5, 9)
@@ -336,6 +339,10 @@ async def test_a_batch_reads_the_wal_position_before_it_locks_the_cursor(clients
         order.append("lock")
         return await real_cursor(db, at)
 
+    def statement(conn, cursor_, sql, params, context, executemany):
+        if "FROM ledgerentry" in sql:
+            order.append("entries")
+
     @asynccontextmanager
     async def replica():
         async with session_maker() as db:
@@ -343,9 +350,35 @@ async def test_a_batch_reads_the_wal_position_before_it_locks_the_cursor(clients
     monkeypatch.setattr(rollup, "_primary_lsn", primary_lsn)
     monkeypatch.setattr(rollup, "_cursor", cursor)
     monkeypatch.setattr(rollup, "_replayed", lambda db, lsn: asyncio.sleep(0, True))
-    result = await rollup.refresh(session_maker, now=NOW, batch_rows=1, read_session_factory=replica)
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", statement)
+    try:
+        result = await rollup.refresh(session_maker, now=NOW, batch_rows=1, read_session_factory=replica)
+    finally:
+        event.remove(engine, "before_cursor_execute", statement)
     assert result["rows"] == 1 and result["caught_up"]
-    assert order[:4] == ["lsn", "lock", "lsn", "lock"]      # two batches; the recount reads no ledger here
+    assert order[:6] == ["entries", "lsn", "lock"] * 2      # two batches
+
+
+async def test_a_batch_whose_cursor_moved_before_its_lock_reads_again(clients, monkeypatch):
+    """Another run may fold between a batch's read and its lock; the batch then reads again from
+    the moved watermark instead of folding the same entries twice."""
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
+    real_cursor = rollup._cursor
+    raced = False
+
+    async def cursor(db, at):
+        nonlocal raced
+        if not raced:
+            raced = True
+            await rollup.refresh(session_maker, now=NOW, read_session_factory=session_maker)
+        return await real_cursor(db, at)
+    monkeypatch.setattr(rollup, "_cursor", cursor)
+    result = await rollup.refresh(session_maker, now=NOW, read_session_factory=session_maker)
+    assert raced and result["rows"] == 0 and result["caught_up"]
+    assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
 
 
 async def test_with_no_replica_a_batch_reads_its_keys_on_its_own_session(clients):
