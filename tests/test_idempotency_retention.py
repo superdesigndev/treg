@@ -287,6 +287,27 @@ async def test_a_live_answer_the_archive_holds_drops_its_copy_and_still_replays(
     assert (await idempotency.trim_archived_answers(pause_s=0)).trimmed == 0       # nothing left to drop
 
 
+async def test_a_compressed_copy_is_compared_by_the_answer_it_unpacks_to(clients, platform_on):
+    from treg import archive
+
+    body = b'{"rows":[' + b",".join(b'{"n":%d}' % i for i in range(200)) + b"]}"
+    stored, encoding = archive.pack_body(body)
+    assert encoding == "zlib"
+    row_id = await _seed_answer(clients, "packed-twice", body=body)
+    async with session_maker() as db:
+        row = await db.get(IdempotentCall, row_id)
+        row.response_body, row.response_encoding = stored, encoding
+        await db.commit()
+    await _link(row_id, call_ref="call-packed", archived=body)
+    result = await idempotency.trim_archived_answers(pause_s=0)
+    assert (result.trimmed, result.bytes_freed) == (1, len(stored))
+    async with session_maker() as db:
+        row = await db.get(IdempotentCall, row_id)
+    assert (row.response_body, row.response_encoding) == (None, None)
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "packed-twice"})
+    assert replay.status_code == 200 and replay.content == body
+
+
 @pytest.mark.parametrize("case", ["no_archive", "hash_only", "different_bytes", "too_young", "no_call_record"])
 async def test_a_copy_is_kept_unless_the_archive_holds_the_same_bytes(clients, platform_on, case):
     body = b'{"mine":true}'
