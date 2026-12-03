@@ -1,9 +1,13 @@
 ---
-title: People opt-out list - the request check
+title: People opt-out list - the request check and the answer rule
 status: shipped
 sources:
   - src/treg/domain/suppression/__init__.py
+  - src/treg/domain/suppression/jsonvalues.py
+  - src/treg/domain/suppression/answers.py
+  - src/treg/domain/suppression/names.py
   - src/treg/application/suppression.py
+  - src/treg/application/phone_keys.py
   - src/treg/application/call/suppression.py
   - src/treg/routers/suppression.py
   - src/treg/alembic/versions/0145_peoplesuppression.py
@@ -14,6 +18,7 @@ sources:
   - src/treg/application/hub/health.py
   - src/treg/routers/call.py
   - tests/test_suppression_domain.py
+  - tests/test_suppression_answers.py
   - tests/test_suppression_staff.py
   - tests/test_suppression_call.py
 related:
@@ -184,6 +189,78 @@ steps run stopped on these kinds keeps no inputs and no step `error` in its trac
 count against the maker's tool health, run log, reliability or sales numbers. A step marked
 `allow_fail` does not stop the run: the run goes on, can end `ok`, and keeps its inputs like any
 other run.
+
+## The row rule for an answer
+
+`domain/suppression/answers.py` says which rows to remove from an answer so that a listed person is
+not in it, or why the answer would have to be withheld whole. It reads structure only, never a
+vendor's field path. No call uses it yet; no answer is changed.
+
+**What is read.** An email or a LinkedIn profile URL in any value. A bare LinkedIn name only as one
+word under an identity field, with no organisation key above it. A phone in any form when a key on
+its path names one (`phone`, `mobile`, `fax`, `tel`, ...), when a `type`, `kind` or `label` beside it
+does, when the tool's capability contains `.phone`, or when the answer is not JSON; elsewhere only a
+number written as a phone: after a phone word (`Tel:415...`), with a `+`, in groups, or in a sentence.
+Any other number that stands alone, or is in a URL, is not read there, because answers are full of ids
+and links. JSON keys are read only after a cut.
+
+**Which row.** The item of the outermost list of similar objects that holds the value. The outermost,
+because its mistake removes too much; a nearer list may hold the parts of one person, and a person
+left without their email cannot be seen by a second scan. Every row that holds the value goes.
+
+**When not to cut.** `answers.remove` is the whole rule: it finds the rows, removes them with every other
+byte kept, and reads the result again. Each of these withholds the whole answer:
+
+| Reason | When |
+|---|---|
+| `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails, text) |
+| `no_name` | the row names no person, or it is under a key that names an organisation, a place or a job |
+| `one_person` | an object above the list, or beside it, names a person |
+| `other_person` | the value is in an object inside the row that names someone else (`referred_by`) |
+| `repeated_key` | a key on the way to the value is repeated, so the position is not certain |
+| `too_deep` | the answer is nested more than 40 levels; checked first, whoever it names |
+| `too_much_work` | the scan passed `WORK_MAX` steps, counted and not timed, so load does not change the result |
+| `every_row` | no row would be left |
+| `still_there` | a listed value is in the answer after the cut |
+| `left_over` | something else of a removed row is in the answer after the cut |
+
+**The name test** (`names.py`). A row is a person when it, or an object inside it, has `full_name`,
+`first_name`, `last_name`, `display_name` or `person_name`, or a `name` or `author` of two words. A
+value with a contact label in it (`Work`, `Home`, `Mobile`) is no name, and neither is a company's, a
+place's or a job's. Above and beside the list the test is wider (`profile_full_name`, `given_name`,
+`name: {first, last}`, one word, an object under `account` or alone in its list), because there a match
+withholds; a plain `name` under `team`, `source` or the like is still no person there.
+
+**The leftover check.** Cutting one row is right only if nothing else in the answer is that person. So
+what surely is the removed person's is searched in the whole kept answer, its JSON keys included, and
+any hit withholds. `left` says which kinds were found:
+
+- `name`: a full name by its first and last word, in either order or split over two fields, without
+  accents, titles, degrees, brackets and a headline after a dash. One word only when the row has no
+  fuller name.
+- `phone`: by the keys staff add would list it under, so `+1 415 555 0100` meets `(0415) 555 0100`. Only
+  a phone under a phone key is searched for, never a date, an id, an amount or a coordinate.
+- `email` and `linkedin`, the handle alone too.
+
+Colleagues share a company phone and a generic email. So an identifier under a field of the row that has
+`company`, `school`, `employer`, `organization`, `industry`, `institution`, `university`, `location` or
+`place` as a whole word is not searched for. `skipped` counts, by kind, the values left out this way that
+the kept answer also holds: each would have withheld. The listed value itself and the person's name are
+searched in every field.
+
+**Known limits of the rule:**
+
+- A list of one person's contact entries that look like people (`Paris desk`, or a label the name test
+  does not know, such as `HQ`), with the person named nowhere or only in another list of two or more:
+  one entry goes, the person stays.
+- The same when the person is named under a key the name test does not know.
+- A name with initials, a nickname, a different first or last name, or split inside a JSON string.
+- An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
+- People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
+- A copy of the person tied to them only by a value under a company or place field, or by a phone that
+  stands under no phone key in the removed row.
+- Colleagues who share a phone or an email under no such key (`hq_phone`) are withheld.
+- A person whose name is a contact label (`Main`, `Home`) is never a row, so the answer is withheld.
 
 ## Known limits
 

@@ -9,11 +9,12 @@ from __future__ import annotations
 import codecs
 import hashlib
 import hmac
-import json
 import re
 import unicodedata
 from functools import lru_cache
 from urllib.parse import parse_qsl, unquote
+
+from .jsonvalues import APART, JSON_DEPTH, json_leaves, loads, unescape
 
 KINDS = ("email", "phone", "linkedin")
 KEYCHECK_KIND = "keycheck"
@@ -238,9 +239,11 @@ def _last_joiner(match: str) -> int:
     return max(local.rfind(c) for c in _JOINERS)
 
 
-def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set[tuple[str, str]]:
+def identifiers(value: str, field: str = "", *, slug: bool | None = None,
+                phones: bool = True) -> set[tuple[str, str]]:
     """Every (kind, normalized identifier) written in one value. The value is also read as a bare
-    LinkedIn profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn."""
+    LinkedIn profile slug when `slug` is True, or, left None, when `field` is named for LinkedIn.
+    Phones are left out when `phones` is False."""
     if not value:
         return set()
     out: set[tuple[str, str]] = set()
@@ -257,7 +260,8 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
         # LIKE wildcard (`'%jane@...%'`).
         found.update([f.lstrip("'%") for f in found if f[0] in "'%"])
         out.update(("email", n) for f in found if (n := normalize("email", f)))
-    out.update(("phone", n) for n in _phones(value))
+    if phones:
+        out.update(("phone", n) for n in _phones(value))
     if "/in/" in value.lower():
         out.update(("linkedin", n) for m in _LINKEDIN.finditer(value)
                    if (n := normalize("linkedin", m.group(1))))
@@ -269,45 +273,21 @@ def identifiers(value: str, field: str = "", *, slug: bool | None = None) -> set
     return out
 
 
-_JSON_DEPTH = 3
-_ESCAPE = re.compile(r'\\(?:u([0-9a-fA-F]{4})|(["\\/bfnrt]))')
-_SIMPLE_ESCAPES = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
-
-
-def _unescape(text: str) -> str:
-    """Text with its JSON escapes undone (`\\u002e` -> `.`, `\\/` -> `/`), so an identifier written
-    escaped in text that is not valid JSON is still seen. One linear pass."""
-    if "\\" not in text:
-        return text
-    return _ESCAPE.sub(lambda m: chr(int(m.group(1), 16)) if m.group(1) else _SIMPLE_ESCAPES[m.group(2)], text)
-
-
-class _Object(list):
-    """A JSON object as its (key, value) pairs, so a repeated key keeps every value."""
-
-
-def _loads(text: str) -> object:
-    return json.loads(text, object_pairs_hook=_Object)
-
-
-_APART = "\n\x00\n"
-
-
 def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tuple[str, str]]:
     """Identifiers in (key path, value) pairs. A value that is itself JSON is walked like a body,
-    its keys added to the path, up to `_JSON_DEPTH` levels; other text has its JSON escapes undone.
-    Distinct values are read together, joined by `_APART`, which ends every identifier pattern, once
+    its keys added to the path, up to `JSON_DEPTH` levels; other text has its JSON escapes undone.
+    Distinct values are read together, joined by `APART`, which ends every identifier pattern, once
     for those read as bare LinkedIn slugs and once for the rest."""
     out: set[tuple[str, str]] = set()
     by_path: dict[tuple[str, ...], dict[str, None]] = {}
     for path, value in values:
-        if depth < _JSON_DEPTH and value.lstrip()[:1] in ("{", "["):
+        if depth < JSON_DEPTH and value.lstrip()[:1] in ("{", "["):
             try:
-                root = _loads(value)
+                root = loads(value)
             except (ValueError, RecursionError):
                 pass
             else:
-                out |= _scan(_json_leaves(root, path), slug_fields, depth + 1)
+                out |= _scan(json_leaves(root, path), slug_fields, depth + 1)
                 continue
         by_path.setdefault(path, {})[value] = None
     texts: tuple[list[str], list[str]] = ([], [])
@@ -315,7 +295,7 @@ def _scan(values, slug_fields: frozenset[str] | None, depth: int = 0) -> set[tup
         texts[_slug_field(path, slug_fields)].extend(seen)
     for slug, joined in enumerate(texts):
         if joined:
-            out |= identifiers(_unescape(_APART.join(joined)), slug=bool(slug))
+            out |= identifiers(unescape(APART.join(joined)), slug=bool(slug))
     return out
 
 
@@ -360,24 +340,6 @@ def query_path_identifiers(query: list[tuple[str, str]], path: str, *,
     return out
 
 
-def _json_leaves(root: object, prefix: tuple[str, ...] = ()):
-    """(key path, text) for every string and number in a JSON value parsed by `_loads`; a list item
-    keeps its parent's path. A whole-number float is read as an int (`4155550100.0` is a phone)."""
-    stack: list[tuple[tuple[str, ...], object]] = [(prefix, root)]
-    while stack:
-        path, value = stack.pop()
-        if isinstance(value, _Object):
-            stack.extend(((*path, str(k)), v) for k, v in value)
-        elif isinstance(value, list):
-            stack.extend((path, v) for v in value)
-        elif isinstance(value, str):
-            yield path, value
-        elif isinstance(value, float) and value.is_integer():
-            yield path, str(int(value))
-        elif isinstance(value, (int, float)) and not isinstance(value, bool):
-            yield path, str(value)
-
-
 _BOMS = ((codecs.BOM_UTF32_LE, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32"),
          (codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16"))
 
@@ -413,11 +375,11 @@ def _body_identifiers(body: bytes, content_type: str,
                       (*parse_qsl(text, keep_blank_values=True), *raw_query_pairs(text))), slug_fields)
     if kind.endswith("json") or text.lstrip()[:1] in ("{", "["):
         try:
-            root = _loads(text)
+            root = loads(text)
         except (ValueError, RecursionError):
-            return identifiers(_unescape(text))
-        return _scan(_json_leaves(root), slug_fields, 1)
-    return identifiers(_unescape(text))
+            return identifiers(unescape(text))
+        return _scan(json_leaves(root), slug_fields, 1)
+    return identifiers(unescape(text))
 
 
 def request_identifiers(query: list[tuple[str, str]], path: str, body: bytes, content_type: str,
