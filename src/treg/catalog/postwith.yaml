@@ -1,0 +1,366 @@
+# unverified: every endpoint acts on the Postwith workspace the connected API key belongs to, so it
+# needs a treg connection to a Postwith account before it can be called.
+#
+# A Postwith workspace holds the social accounts connected to it on 7 networks (Instagram, Facebook
+# Pages, Threads, TikTok, YouTube, Pinterest and LinkedIn), and its API key acts as its owner in that
+# workspace. A post is made as a draft with a version for each account, and goes out only when it is
+# scheduled. The usual flow: list accounts, add media (from a link, or an upload link a person
+# opens), make the draft, read it back, then schedule it.
+#
+# DELIBERATELY ABSENT: the raw file routes behind an upload link (/uploads/{token}/start and
+# /finish: the person opens the link instead), connecting and removing social accounts (a person
+# signs in to each network in Postwith), billing, and the streak.
+provider: postwith
+source:
+  docs: https://postwith.app/docs/api/
+  openapi: https://api.postwith.app/v1/openapi.json
+  curated: 2026-12-03
+
+limits: "120 requests a minute for each API key; over that the answer is 429 rate_limited with Retry-After. Each network's own daily posting limits apply per account."
+pricing_url: https://postwith.app/#pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://postwith.app/#pricing', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Postwith plan"}
+
+proposed_capabilities:
+  postwith.accounts.list: "List your connected social accounts"
+  postwith.pinterest.boards: "List a Pinterest account's boards"
+  postwith.media.list: "List your media library"
+  postwith.media.add: "Add a photo or video to your media from a link"
+  postwith.media.upload_link: "Make a link where a person uploads files from their device"
+  postwith.media.upload_status: "Check whether an upload link's files have arrived"
+  postwith.posts.list: "List your recent posts and their status"
+  postwith.post.create: "Make a draft post with a version for each account"
+  postwith.post.get: "Get a post's versions and how each network took it"
+  postwith.post.edit: "Edit a draft or scheduled post"
+  postwith.post.schedule: "Schedule a draft post to go out"
+  postwith.post.cancel: "Cancel a scheduled post"
+  postwith.comments.list: "List the comments on your post"
+  postwith.comment.reply: "Reply publicly to a comment on your post"
+  postwith.results.summary: "Get how your posts did, with totals and the best posts"
+  postwith.results.posts: "List every recent post's metrics"
+  postwith.results.groups: "Compare which kinds of posts do best"
+
+endpoints:
+  - id: postwith.postwith.accounts.list
+    added: '2026-12-03'
+    capability: postwith.accounts.list
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "Your Postwith social accounts — id, network, followers"
+    summary: "List the social accounts you can post to, with id, network, name, handle and follower count where the network gives it"
+    note: "an account's `id` is what a draft's `accountIds` takes. With none connected and practice mode on, practice accounts stand in: their posts never go out publicly"
+    test_request: {queryParams: {}}
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.pinterest.boards
+    added: '2026-12-03'
+    kind: utility
+    capability: postwith.pinterest.boards
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /accounts/{accountId}/boards
+    name: "Postwith Pinterest boards by account id"
+    summary: "List a connected Pinterest account's boards, each with the `boardId` a Pin's `pinterest.boards` takes"
+    input:
+      pathParams:
+        accountId: {type: string, required: true, note: "a Pinterest account's id from postwith.accounts.list"}
+    unverified: "the path takes a Pinterest account id from the connected workspace"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.media.list
+    added: '2026-12-03'
+    capability: postwith.media.list
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /media
+    name: "Your Postwith media library — photos and videos"
+    summary: "List the photos and videos in your Postwith workspace, newest first, each with the `id` a draft's `mediaId` takes"
+    note: "returns the newest 30"
+    test_request: {queryParams: {}}
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.media.add
+    added: '2026-12-03'
+    kind: action
+    capability: postwith.media.add
+    platform: postwith
+    scope: own_account
+    method: POST
+    path: /media
+    name: "Add a photo or video to Postwith from a link"
+    summary: "Download one photo or MP4 video from a public https link into your Postwith media, and get its `id` for a draft"
+    input:
+      body:
+        url: {type: string, required: true, format: url, note: "a public https link straight to the file: JPEG, PNG or WebP up to 20 MB, or MP4 up to 50 MB", example: "https://example.com/photo.jpg"}
+    note: "photos are saved as JPEG"
+    unverified: "write action: adds a file to the connected workspace's media"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.media.upload_link
+    added: '2026-12-03'
+    kind: utility
+    capability: postwith.media.upload_link
+    platform: postwith
+    scope: own_account
+    method: POST
+    path: /media/upload-links
+    name: "Postwith upload link for files on a person's device"
+    summary: "Make a one-time link where a person picks up to 10 photos or videos from their phone or computer, with an `uploadId` to check"
+    input:
+      body:
+        files: {type: integer, required: false, min: 1, max: 10, default: 1, note: "how many files the person adds through this one link, in the order they will show"}
+        fileName: {type: string, required: false, maxLength: 200, note: "the file's name, shown on the page"}
+    note: "the link works once, for 24 hours: give it to the person, then read postwith.media.upload_status for the `mediaId`. Photos up to 20 MB, MP4 or MOV videos up to 50 MB"
+    unverified: "creates an upload link in the connected workspace"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.media.upload_status
+    added: '2026-12-03'
+    kind: utility
+    capability: postwith.media.upload_status
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /media/upload-links/{uploadId}
+    name: "Postwith upload status by upload id"
+    summary: "Check whether the files for an upload link have come in, with each `mediaId` once it is ready"
+    input:
+      pathParams:
+        uploadId: {type: string, required: true, note: "the `uploadId` from postwith.media.upload_link"}
+    note: "for a link for several files, `mediaIds` lists the ready ones in order"
+    unverified: "the path takes an upload id from the connected workspace"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.posts.list
+    added: '2026-12-03'
+    capability: postwith.posts.list
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your recent Postwith posts — status, time"
+    summary: "List your recent posts, drafts and scheduled posts with status and time, each with the `id` the post tools take"
+    note: "returns the newest 30"
+    test_request: {queryParams: {}}
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.post.create
+    added: '2026-12-03'
+    kind: action
+    capability: postwith.post.create
+    platform: postwith
+    scope: own_account
+    people_data: false  # `linkedin` is the post's LinkedIn audience, not a person
+    method: POST
+    path: /posts
+    name: "Make a Postwith draft for several accounts"
+    summary: "Make a draft from one video, up to 10 photos or text, with a version for each chosen account, to read back and schedule"
+    input:
+      body:
+        accountIds:
+          type: array
+          required: true
+          minItems: 1
+          maxItems: 10
+          items: {type: string}
+          note: "account ids from postwith.accounts.list"
+        caption: {type: string, required: true, maxLength: 3000, note: "up to 2,200 characters, or 3,000 when every account is on LinkedIn", example: "Fresh bread every morning from 7am"}
+        when: {type: string, required: true, note: "`now`, or an ISO 8601 date-time with a time zone offset, up to a year ahead", example: "2026-12-14T09:00:00-06:00"}
+        mediaId: {type: string, required: false, note: "the video or the first photo, from postwith.media.list or postwith.media.add; left out only for a text post to Threads or LinkedIn"}
+        moreMediaIds:
+          type: array
+          required: false
+          maxItems: 9
+          items: {type: string}
+          note: "more photos after the first, in the order they show"
+        timezone: {type: string, required: false, maxLength: 80, note: "the person's IANA time zone", example: "America/Chicago"}
+        title: {type: string, required: false, maxLength: 100, note: "required for YouTube; also the Pin's title"}
+        altText: {type: string, required: false, maxLength: 500}
+        youtube: {type: object, required: false, note: "required with a YouTube channel: {whoCanWatch: public, unlisted or private, madeForKids}", example: {whoCanWatch: public, madeForKids: false}}
+        pinterest: {type: object, required: false, note: "required with a Pinterest account: {boards: [{accountId, boardId}], link}, boards from postwith.pinterest.boards"}
+        tiktok: {type: object, required: false, note: "required with a TikTok account: {whoCanView: everyone, friends, followers or only_me}, or {postMode: inbox} to send it to the TikTok inbox", example: {whoCanView: everyone}}
+        instagram: {type: object, required: false, note: "{storyAccountIds} posts it as a Story on those Instagram accounts"}
+        linkedin: {type: object, required: false, note: "{whoCanSee: anyone or connections}"}
+    note: "nothing is posted until postwith.post.schedule. Several photos make a carousel on Instagram and Threads; YouTube takes one video and Pinterest one photo or video"
+    unverified: "write action: creates a draft in the connected workspace"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.post.get
+    added: '2026-12-03'
+    capability: postwith.post.get
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /posts/{postId}
+    name: "Postwith post by id — versions, status, links"
+    summary: "Get a post's versions, when it goes out and how each network took it, with live links and the network's own reason when one did not post"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "a post id from postwith.posts.list or postwith.post.create"}
+    note: "read `revision` here before postwith.post.edit"
+    unverified: "the path takes a post id from the connected workspace"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.post.edit
+    added: '2026-12-03'
+    kind: action
+    capability: postwith.post.edit
+    platform: postwith
+    scope: own_account
+    method: PATCH
+    path: /posts/{postId}
+    name: "Edit a Postwith draft or scheduled post"
+    summary: "Change a draft or scheduled post's caption, one account's caption, time, title or network choices until any of it goes out"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "a draft or scheduled post id from postwith.posts.list"}
+      body:
+        caption: {type: string, required: false, maxLength: 3000, note: "a new caption for every version"}
+        versions:
+          type: array
+          required: false
+          minItems: 1
+          maxItems: 10
+          items: {type: object}
+          note: "[{accountId, caption}]: one account's own caption, over `caption`"
+        scheduledAt: {type: string, required: false, note: "`now`, or an ISO 8601 date-time with a time zone offset; a scheduled post stays scheduled"}
+        revision: {type: integer, required: false, note: "the `revision` from postwith.post.get: when the post changed since, nothing is saved and the answer is 409"}
+    note: "network choices (tiktok, youtube, pinterest, instagram, linkedin) take the shapes postwith.post.create does, and only the fields sent change"
+    unverified: "write action: changes a post in the connected workspace"
+    docs_url: https://postwith.app/docs/api/#editing
+
+  - id: postwith.postwith.post.schedule
+    added: '2026-12-03'
+    kind: action
+    capability: postwith.post.schedule
+    platform: postwith
+    scope: own_account
+    method: POST
+    path: /posts/{postId}/schedule
+    name: "Schedule a Postwith draft to go out"
+    summary: "Schedule a draft so Postwith posts each version to its account at the draft's time, within a minute for `now`"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "a draft id from postwith.post.create"}
+    note: "a 422 lists what to fix when a network cannot take the draft. Safe to repeat"
+    unverified: "write action: a scheduled post publishes to real social accounts, so it needs a deliberate manual test"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.post.cancel
+    added: '2026-12-03'
+    kind: action
+    capability: postwith.post.cancel
+    platform: postwith
+    scope: own_account
+    method: POST
+    path: /posts/{postId}/cancel
+    name: "Cancel a scheduled Postwith post"
+    summary: "Stop a scheduled post so the versions not yet out never go out"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "a post id from postwith.posts.list"}
+    note: "a version already live stays live"
+    unverified: "write action: cancels a post in the connected workspace"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.comments.list
+    added: '2026-12-03'
+    capability: postwith.comments.list
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /posts/{postId}/comments
+    name: "Comments on your Postwith post — author, text, likes"
+    summary: "List the comments on a post's Instagram, Facebook and Threads versions, newest first, with author, text, time, likes and whether you replied"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "a published post id from postwith.posts.list"}
+      queryParams:
+        accountId: {type: string, required: false, note: "only this account's comments"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "comments per network"}
+        cursor: {type: string, required: false, note: "`next` from the previous page"}
+    note: "read live from each network and not kept by Postwith. An account connected before comments came to Postwith says in `networks` that it needs reconnecting"
+    unverified: "the path takes a post id from the connected workspace"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.comment.reply
+    added: '2026-12-03'
+    kind: action
+    capability: postwith.comment.reply
+    platform: postwith
+    scope: own_account
+    method: POST
+    path: /posts/{postId}/comments/{commentId}/replies
+    name: "Reply to a comment on your post through Postwith"
+    summary: "Post a public reply as the account under a comment on your post, once the network confirms the comment is there"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "the post the comment is on"}
+        commentId: {type: string, required: true, note: "a `commentId` from postwith.comments.list"}
+      body:
+        text: {type: string, required: true, maxLength: 2200, note: "the reply exactly as the account's owner approved it; Threads takes up to 500 characters", example: "Thank you, see you Saturday!"}
+    note: "the same reply to the same comment again returns the first one (`alreadySent`), so a retry never posts twice"
+    unverified: "write action: a reply is published on the social network"
+    docs_url: https://postwith.app/docs/api/
+
+  - id: postwith.postwith.results.summary
+    added: '2026-12-03'
+    capability: postwith.results.summary
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /results
+    name: "How your posts did on Postwith — totals, best posts"
+    summary: "Get how the posts on your Instagram, Facebook, TikTok and Threads accounts did over 7, 30 or 90 days, with totals and the best posts"
+    input:
+      queryParams:
+        days: {type: integer, required: false, enum: [7, 30, 90], default: 30}
+    note: "covers posts not made with Postwith too"
+    test_request:
+      queryParams: {days: 7}
+    docs_url: https://postwith.app/docs/api/#what-works
+
+  - id: postwith.postwith.results.posts
+    added: '2026-12-03'
+    capability: postwith.results.posts
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /results/posts
+    name: "Every recent post's metrics on Postwith — views, reach"
+    summary: "List every post on your Instagram, Facebook, TikTok and Threads accounts from the last 7, 30 or 90 days, newest first, with views, reach, likes, comments, shares and saves"
+    input:
+      queryParams:
+        days: {type: integer, required: false, enum: [7, 30, 90], default: 30}
+        accountId: {type: string, required: false, note: "only this account's posts"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50}
+        cursor: {type: string, required: false, note: "`next` from the previous page; it keeps the first page's window and account"}
+    note: "a metric the network does not give is null"
+    test_request:
+      queryParams: {days: 7, limit: 1}
+    docs_url: https://postwith.app/docs/api/#what-works
+
+  - id: postwith.postwith.results.groups
+    added: '2026-12-03'
+    capability: postwith.results.groups
+    platform: postwith
+    scope: own_account
+    method: GET
+    path: /results/groups
+    name: "Compare what works on Postwith — by weekday, hour, format"
+    summary: "Group your recent posts by weekday, hour, network, kind, caption length or your own notes, with each group's median, lift against the account's usual and best post"
+    input:
+      queryParams:
+        by: {type: string, required: true, enum: [format, style, topic, hook, series, campaign, language, cta, tag, kind, weekday, hour, network, account, captionLength, hashtags, videoLength], example: "weekday"}
+        days: {type: integer, required: false, enum: [7, 30, 90], default: 30}
+        accountId: {type: string, required: false, note: "only this account's posts"}
+        metric: {type: string, required: false, enum: [views, interactions, engagement], default: views, note: "engagement is interactions per view"}
+    note: "a group with `fewPosts` has too few posts to trust its median"
+    test_request:
+      queryParams: {by: weekday, days: 30}
+    docs_url: https://postwith.app/docs/api/#what-works
