@@ -5,53 +5,4666 @@ source:
   curated: 2026-12-03
 pricing_url: https://tareno.co/pricing
 defaults:
-  price: {value: '0', currency: USD, unit: call, note: "Included in the connected account's paid Automation API allowance; not a free standalone service."}
-  provenance: {source: docs, source_url: 'https://tareno.co/pricing', checked: '2026-12-03', confidence: documented}
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: No separate per-call USD charge; uses the connected user’s subscription allowance. AI analysis and clips
+      additionally consume that user’s AI credits or Clip Studio minutes. Each customer supplies their own account
+      key.
+  provenance:
+    source: docs
+    source_url: https://tareno.co/pricing
+    checked: '2026-12-03'
+    confidence: documented
 proposed_capabilities:
-  tareno.account.detail: "Read your Tareno identity and API allowance"
-  tareno.channels.list: "List your connected social channels"
-  tareno.posts.list: "List your published social posts"
+  tareno.account.detail: Read your Tareno identity and API allowance
+  tareno.channels.list: List your connected social channels
+  tareno.posts.list: List your draft, scheduled, processing, published or failed posts with platform and channel
+    filters
+  tareno.media.list: List reusable images and videos in your Tareno media library
+  tareno.media.import: Import an image or video URL into your Tareno media library
+  tareno.media.sign: Create a presigned media upload URL or reuse an existing content hash
+  tareno.media.hash.register: Register a stored media URL and content hash for upload deduplication
+  tareno.post.draft: Save a draft with text and media for a connected channel or an unassigned platform
+  tareno.post.schedule: Schedule approved text, images, carousels or videos to your connected social channel
+  tareno.post.publish: Publish approved text, images, carousels or videos to your connected social channel
+  tareno.post.delete: Delete a draft or scheduled post owned by your Tareno account
+  tareno.pinterest.boards.list: List boards for your connected Pinterest channel
+  tareno.usage.detail: Read API usage, endpoint breakdown and reset information
+  tareno.analytics.overview: Read audience, engagement, impressions and top posts across your connected accounts
+  tareno.analytics.audience: Read audience growth, follower mix and analytics freshness
+  tareno.strategy.detail: Read content-strategy recommendations derived from your own posts and analytics
+  tareno.analytics.platform: Read native analytics for one connected social platform
+  tareno.mcp.list_workspaces: List accessible workspaces
+  tareno.mcp.list_accounts: List connected social accounts
+  tareno.mcp.get_platform_schema: Get platform publishing schema
+  tareno.mcp.get_platform_options: Get dynamic platform options
+  tareno.mcp.list_posts: List posts
+  tareno.mcp.get_post: Get post
+  tareno.mcp.list_account_posts: List account posts and videos
+  tareno.mcp.get_account_post: Get account post
+  tareno.mcp.get_post_analytics: Get individual post analytics
+  tareno.mcp.list_post_comments: Read post comments
+  tareno.mcp.create_drafts: Create draft batch
+  tareno.mcp.update_draft: Update draft
+  tareno.mcp.schedule_posts: Schedule post batch
+  tareno.mcp.publish_posts: Publish post batch
+  tareno.mcp.reschedule_post: Reschedule post
+  tareno.mcp.update_scheduled_post: Update scheduled post
+  tareno.mcp.delete_post: Delete draft or scheduled post
+  tareno.mcp.list_media: List media
+  tareno.mcp.get_social_media_transcript: Get social media transcript
+  tareno.mcp.get_social_video_download: Get social video download
+  tareno.mcp.upload_media_from_url: Upload remote media
+  tareno.mcp.get_analytics_overview: Get analytics overview
+  tareno.mcp.get_platform_analytics: Get platform analytics
+  tareno.mcp.get_content_strategy: Get content strategy
+  tareno.mcp.get_viral_capabilities: Get Viral capabilities
+  tareno.mcp.discover_viral_videos: Discover viral videos
+  tareno.mcp.list_viral_projects: List Get Viral projects
+  tareno.mcp.create_viral_project: Create Get Viral project
+  tareno.mcp.get_viral_analysis_quote: Quote Get Viral analysis
+  tareno.mcp.start_viral_analysis: Start Get Viral analysis
+  tareno.mcp.get_viral_run_status: Get Viral run status
+  tareno.mcp.get_viral_blueprint: Get Viral blueprint
+  tareno.mcp.list_viral_sources: List Get Viral sources
+  tareno.mcp.get_viral_source: Get Get Viral source data
+  tareno.mcp.list_competitor_projects: List Competitor Intelligence projects
+  tareno.mcp.list_competitor_videos: List Competitor Intelligence videos
+  tareno.mcp.get_competitor_video: Get Competitor Intelligence video
+  tareno.mcp.get_action_status: Get approval action status
+  tareno.mcp.create_ai_clips: Create AI clips
+  tareno.mcp.render_ai_clips: Render or edit AI clips
+  tareno.mcp.get_ai_clips: Get AI clips
 proposed_people_data:
   tareno.account.detail: true
   tareno.channels.list: true
   tareno.posts.list: true
+  tareno.media.list: true
+  tareno.media.import: true
+  tareno.media.sign: true
+  tareno.media.hash.register: true
+  tareno.post.draft: true
+  tareno.post.schedule: true
+  tareno.post.publish: true
+  tareno.post.delete: true
+  tareno.pinterest.boards.list: true
+  tareno.usage.detail: true
+  tareno.analytics.overview: true
+  tareno.analytics.audience: true
+  tareno.strategy.detail: true
+  tareno.analytics.platform: true
+  tareno.mcp.list_workspaces: true
+  tareno.mcp.list_accounts: true
+  tareno.mcp.get_platform_schema: true
+  tareno.mcp.get_platform_options: true
+  tareno.mcp.list_posts: true
+  tareno.mcp.get_post: true
+  tareno.mcp.list_account_posts: true
+  tareno.mcp.get_account_post: true
+  tareno.mcp.get_post_analytics: true
+  tareno.mcp.list_post_comments: true
+  tareno.mcp.create_drafts: true
+  tareno.mcp.update_draft: true
+  tareno.mcp.schedule_posts: true
+  tareno.mcp.publish_posts: true
+  tareno.mcp.reschedule_post: true
+  tareno.mcp.update_scheduled_post: true
+  tareno.mcp.delete_post: true
+  tareno.mcp.list_media: true
+  tareno.mcp.get_social_media_transcript: true
+  tareno.mcp.get_social_video_download: true
+  tareno.mcp.upload_media_from_url: true
+  tareno.mcp.get_analytics_overview: true
+  tareno.mcp.get_platform_analytics: true
+  tareno.mcp.get_content_strategy: true
+  tareno.mcp.get_viral_capabilities: true
+  tareno.mcp.discover_viral_videos: true
+  tareno.mcp.list_viral_projects: true
+  tareno.mcp.create_viral_project: true
+  tareno.mcp.get_viral_analysis_quote: true
+  tareno.mcp.start_viral_analysis: true
+  tareno.mcp.get_viral_run_status: true
+  tareno.mcp.get_viral_blueprint: true
+  tareno.mcp.list_viral_sources: true
+  tareno.mcp.get_viral_source: true
+  tareno.mcp.list_competitor_projects: true
+  tareno.mcp.list_competitor_videos: true
+  tareno.mcp.get_competitor_video: true
+  tareno.mcp.get_action_status: true
+  tareno.mcp.create_ai_clips: true
+  tareno.mcp.render_ai_clips: true
+  tareno.mcp.get_ai_clips: true
 endpoints:
-  - id: tareno.tareno.account.detail
-    added: '2026-12-03'
-    capability: tareno.account.detail
-    platform: tareno
-    scope: own_account
-    kind: account
-    method: GET
-    path: /me
-    name: "Your Tareno account and API allowance"
-    summary: "Read the connected Tareno account's identity, effective plan, scopes and monthly API allowance"
-    test_request: {queryParams: {}}
-    docs_url: https://tareno.co/docs/api
-  - id: tareno.tareno.channels.list
-    added: '2026-12-03'
-    capability: tareno.channels.list
-    platform: tareno
-    scope: own_account
-    method: GET
-    path: /accounts
-    name: "Your Tareno social channels"
-    summary: "List your connected social channels with account ids, platforms, usernames and account types"
-    test_request: {queryParams: {}}
-    docs_url: https://tareno.co/docs/api
-  - id: tareno.tareno.posts.list
-    added: '2026-12-03'
-    capability: tareno.posts.list
-    platform: tareno
-    scope: own_account
-    method: GET
-    path: /posts
-    name: "Your published Tareno posts"
-    summary: "List your published posts with captions, platform, account ids and publication timestamps"
-    input:
-      queryParams:
-        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
-        accountId: {type: string, required: false, note: "UUID from the connected accounts response", example: "00000000-0000-4000-8000-000000000001"}
-        platform: {type: string, required: false, example: instagram}
-    test_request: {queryParams: {limit: 1}}
-    docs_url: https://tareno.co/docs/api
+- id: tareno.tareno.account.detail
+  added: '2026-12-03'
+  capability: tareno.account.detail
+  platform: tareno
+  scope: own_account
+  kind: account
+  method: GET
+  path: /external/me
+  name: Your Tareno account and API allowance
+  summary: Read the connected Tareno account's identity, effective plan, scopes and monthly API allowance
+  test_request:
+    queryParams: {}
+  docs_url: https://tareno.co/docs/api
+- id: tareno.tareno.channels.list
+  added: '2026-12-03'
+  capability: tareno.channels.list
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/accounts
+  name: Your Tareno social channels
+  summary: List your connected social channels with account ids, platforms, usernames and account types
+  test_request:
+    queryParams: {}
+  docs_url: https://tareno.co/docs/api
+- id: tareno.tareno.posts.list
+  added: '2026-12-03'
+  capability: tareno.posts.list
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/posts
+  name: Your Tareno posts by status
+  summary: List your draft, scheduled, processing, published or failed posts with platform and channel filters
+  input:
+    queryParams:
+      limit:
+        type: integer
+        required: false
+        min: 1
+        max: 100
+        default: 50
+        example: 1
+      accountId:
+        type: string
+        required: false
+        note: UUID from the connected accounts response
+        example: 00000000-0000-4000-8000-000000000001
+      platform:
+        type: string
+        required: false
+        example: instagram
+      status:
+        type: string
+        required: false
+        enum:
+        - draft
+        - scheduled
+        - processing
+        - published
+        - failed
+        default: published
+        example: published
+  test_request:
+    queryParams:
+      limit: 1
+  docs_url: https://tareno.co/docs/api
+- id: tareno.tareno.media.list
+  added: '2026-12-03'
+  capability: tareno.media.list
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/media
+  name: Your Tareno media library
+  summary: List reusable images and videos in your Tareno media library
+  docs_url: https://tareno.co/docs/api
+  test_request:
+    queryParams: {}
+- id: tareno.tareno.media.import
+  added: '2026-12-03'
+  capability: tareno.media.import
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /external/media
+  name: Import media from URL
+  summary: Import an image or video URL into your Tareno media library
+  docs_url: https://tareno.co/docs/api
+  input:
+    body:
+      mediaUrl:
+        type: string
+        required: true
+        example: https://tareno.co/logo.png
+      fileName:
+        type: string
+        required: false
+        example: tareno-logo.png
+      folder:
+        type: string
+        required: false
+        example: uploads
+      tags:
+        type: array
+        required: false
+        items:
+          type: string
+        example:
+        - campaign
+      isFavorite:
+        type: boolean
+        required: false
+        example: false
+  kind: action
+  note: Requires publish scope. This creates a media-library asset; it does not publish a social post.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.media.sign
+  added: '2026-12-03'
+  capability: tareno.media.sign
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /external/media/sign
+  name: Prepare large media upload
+  summary: Create a presigned media upload URL or reuse an existing content hash
+  docs_url: https://tareno.co/docs/api
+  input:
+    body:
+      fileName:
+        type: string
+        required: true
+        example: video.mp4
+      contentType:
+        type: string
+        required: false
+        example: video/mp4
+      folder:
+        type: string
+        required: false
+        example: uploads
+      contentHash:
+        type: string
+        required: false
+        note: SHA-256 of the uploaded content
+      fileSize:
+        type: integer
+        required: false
+        min: 1
+        example: 1000000
+  kind: action
+  note: Requires publish scope. Upload the bytes to the returned URL before registering the resulting media asset;
+    do not treat a signed URL as a completed upload.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.media.hash.register
+  added: '2026-12-03'
+  capability: tareno.media.hash.register
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /external/media/register-hash
+  name: Register uploaded media hash
+  summary: Register a stored media URL and content hash for upload deduplication
+  docs_url: https://tareno.co/docs/api
+  input:
+    body:
+      contentHash:
+        type: string
+        required: true
+        example: sha256-content-hash
+      publicUrl:
+        type: string
+        required: true
+        example: https://media.example.com/video.mp4
+  kind: action
+  note: Requires publish scope. Use only after a successful upload; this records the hash and does not upload bytes.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.post.draft
+  added: '2026-12-03'
+  capability: tareno.post.draft
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /external/publish
+  name: Save a Tareno draft
+  summary: Save a draft with text and media for a connected channel or an unassigned platform
+  docs_url: https://tareno.co/docs/api
+  input:
+    body:
+      mode:
+        type: string
+        required: true
+        enum:
+        - draft
+        example: draft
+      accountId:
+        type: string
+        required: false
+        note: Connected channel UUID from accounts
+      platform:
+        type: string
+        required: false
+        note: Required for an unassigned draft; otherwise must match the connected account
+        example: linkedin
+      title:
+        type: string
+        required: false
+        example: Campaign update
+      text:
+        type: string
+        required: false
+        example: Draft caption to review
+      mediaUrls:
+        type: array
+        required: false
+        items:
+          type: object
+          properties:
+            url:
+              type: string
+              required: true
+            kind:
+              type: string
+              enum:
+              - image
+              - video
+            thumbnailUrl:
+              type: string
+        note: Public HTTPS media URLs; platform-specific media rules apply
+      metadata:
+        type: object
+        required: false
+        note: Platform settings such as format, Pinterest board and TikTok privacy; see API publishing reference
+      timezone:
+        type: string
+        required: false
+        example: Europe/Berlin
+      topicTag:
+        type: string
+        required: false
+        note: Threads topic tag
+  kind: action
+  note: Requires publish scope. Stores a draft without publishing.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.post.schedule
+  added: '2026-12-03'
+  capability: tareno.post.schedule
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /external/publish
+  name: Schedule a Tareno post
+  summary: Schedule approved text, images, carousels or videos to your connected social channel
+  docs_url: https://tareno.co/docs/api
+  input:
+    body:
+      mode:
+        type: string
+        required: true
+        enum:
+        - schedule
+        example: schedule
+      accountId:
+        type: string
+        required: true
+        note: Connected channel UUID from accounts
+      platform:
+        type: string
+        required: false
+        note: Required for an unassigned draft; otherwise must match the connected account
+        example: linkedin
+      title:
+        type: string
+        required: false
+        example: Campaign update
+      text:
+        type: string
+        required: false
+        example: Draft caption to review
+      mediaUrls:
+        type: array
+        required: false
+        items:
+          type: object
+          properties:
+            url:
+              type: string
+              required: true
+            kind:
+              type: string
+              enum:
+              - image
+              - video
+            thumbnailUrl:
+              type: string
+        note: Public HTTPS media URLs; platform-specific media rules apply
+      metadata:
+        type: object
+        required: false
+        note: Platform settings such as format, Pinterest board and TikTok privacy; see API publishing reference
+      timezone:
+        type: string
+        required: false
+        example: Europe/Berlin
+      topicTag:
+        type: string
+        required: false
+        note: Threads topic tag
+      scheduledAt:
+        type: string
+        required: true
+        example: '2027-01-15T10:00:00+01:00'
+  kind: action
+  note: Requires publish scope. Only call after explicit user approval of content, destination and timing. REST
+    executes directly; it does not create the MCP approval dialog. A processing result is not publication; verify
+    the final post status.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.post.publish
+  added: '2026-12-03'
+  capability: tareno.post.publish
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /external/publish
+  name: Publish a Tareno post
+  summary: Publish approved text, images, carousels or videos to your connected social channel
+  docs_url: https://tareno.co/docs/api
+  input:
+    body:
+      mode:
+        type: string
+        required: true
+        enum:
+        - publish
+        example: publish
+      accountId:
+        type: string
+        required: true
+        note: Connected channel UUID from accounts
+      platform:
+        type: string
+        required: false
+        note: Required for an unassigned draft; otherwise must match the connected account
+        example: linkedin
+      title:
+        type: string
+        required: false
+        example: Campaign update
+      text:
+        type: string
+        required: false
+        example: Draft caption to review
+      mediaUrls:
+        type: array
+        required: false
+        items:
+          type: object
+          properties:
+            url:
+              type: string
+              required: true
+            kind:
+              type: string
+              enum:
+              - image
+              - video
+            thumbnailUrl:
+              type: string
+        note: Public HTTPS media URLs; platform-specific media rules apply
+      metadata:
+        type: object
+        required: false
+        note: Platform settings such as format, Pinterest board and TikTok privacy; see API publishing reference
+      timezone:
+        type: string
+        required: false
+        example: Europe/Berlin
+      topicTag:
+        type: string
+        required: false
+        note: Threads topic tag
+  kind: action
+  note: Requires publish scope. Only call after explicit user approval of content, destination and timing. REST
+    executes directly; it does not create the MCP approval dialog. A processing result is not publication; verify
+    the final post status.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.post.delete
+  added: '2026-12-03'
+  capability: tareno.post.delete
+  platform: tareno
+  scope: own_account
+  method: DELETE
+  path: /external/posts/{id}
+  name: Delete a draft or scheduled post
+  summary: Delete a draft or scheduled post owned by your Tareno account
+  docs_url: https://tareno.co/docs/api
+  input:
+    pathParams:
+      id:
+        type: string
+        required: true
+        note: UUID from posts
+  kind: action
+  note: Requires publish scope and explicit deletion approval. Published and processing posts are refused; this
+    does not delete a published social-platform post.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.pinterest.boards.list
+  added: '2026-12-03'
+  capability: tareno.pinterest.boards.list
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/pinterest/boards
+  name: Your Pinterest boards
+  summary: List boards for your connected Pinterest channel
+  docs_url: https://tareno.co/docs/api
+  input:
+    queryParams:
+      accountId:
+        type: string
+        required: true
+        note: Pinterest channel UUID from accounts
+  note: Requires read scope and a working Pinterest connection. Use the returned board value in publishing metadata.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.usage.detail
+  added: '2026-12-03'
+  capability: tareno.usage.detail
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/usage
+  name: Your Tareno API usage
+  summary: Read API usage, endpoint breakdown and reset information
+  docs_url: https://tareno.co/docs/api
+  input:
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - day
+        - week
+        - month
+        example: month
+  kind: account
+  test_request:
+    queryParams:
+      period: month
+- id: tareno.tareno.analytics.overview
+  added: '2026-12-03'
+  capability: tareno.analytics.overview
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/analytics/overview
+  name: Cross-platform analytics
+  summary: Read audience, engagement, impressions and top posts across your connected accounts
+  docs_url: https://tareno.co/docs/api
+  input:
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - day
+        - week
+        - month
+        example: month
+  note: Requires read scope, API access and analytics entitlement. Available periods are restricted by the account’s
+    plan retention.
+  test_request:
+    queryParams:
+      period: month
+- id: tareno.tareno.analytics.audience
+  added: '2026-12-03'
+  capability: tareno.analytics.audience
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/analytics/audience
+  name: Audience growth
+  summary: Read audience growth, follower mix and analytics freshness
+  docs_url: https://tareno.co/docs/api
+  input:
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - day
+        - week
+        - month
+        example: month
+  note: Requires read scope, API access and analytics entitlement. Available periods are restricted by the account’s
+    plan retention.
+  test_request:
+    queryParams:
+      period: month
+- id: tareno.tareno.strategy.detail
+  added: '2026-12-03'
+  capability: tareno.strategy.detail
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/analytics/strategy
+  name: Content strategy
+  summary: Read content-strategy recommendations derived from your own posts and analytics
+  docs_url: https://tareno.co/docs/api
+  input:
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - day
+        - week
+        - month
+        example: month
+      provider:
+        type: string
+        required: false
+        example: youtube
+      accountId:
+        type: string
+        required: false
+        note: Connected channel UUID
+  note: Requires read scope, API access and analytics entitlement. Available periods are restricted by the account’s
+    plan retention.
+  test_request:
+    queryParams:
+      period: month
+- id: tareno.tareno.analytics.platform
+  added: '2026-12-03'
+  capability: tareno.analytics.platform
+  platform: tareno
+  scope: own_account
+  method: GET
+  path: /external/analytics/{platform}
+  name: Platform analytics
+  summary: Read native analytics for one connected social platform
+  docs_url: https://tareno.co/docs/api
+  input:
+    pathParams:
+      platform:
+        type: string
+        required: true
+        enum:
+        - instagram
+        - facebook
+        - tiktok
+        - youtube
+        - pinterest
+        - threads
+        - twitter
+        - linkedin
+        example: youtube
+    queryParams:
+      period:
+        type: string
+        required: false
+        enum:
+        - day
+        - week
+        - month
+        example: month
+      accountId:
+        type: string
+        required: false
+        note: Connected channel UUID
+  note: Requires read scope and analytics entitlement. Provide accountId to select a channel explicitly.
+  unverified: Requires a controlled reviewer test with the connected user’s account; no successful execution through
+    Treg claimed.
+- id: tareno.tareno.mcp.list_workspaces
+  added: '2026-12-03'
+  capability: tareno.mcp.list_workspaces
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List accessible workspaces'
+  summary: List accessible workspaces
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_workspaces
+            example: list_workspaces
+          arguments:
+            type: object
+            properties: {}
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_accounts
+  added: '2026-12-03'
+  capability: tareno.mcp.list_accounts
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List connected social accounts'
+  summary: List connected social accounts
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_accounts
+            example: list_accounts
+          arguments:
+            type: object
+            properties:
+              workspaceId:
+                type: string
+                required: false
+              platform:
+                type: string
+                enum:
+                - bluesky
+                - facebook
+                - instagram
+                - linkedin
+                - mastodon
+                - pinterest
+                - threads
+                - tiktok
+                - twitter
+                - youtube
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_platform_schema
+  added: '2026-12-03'
+  capability: tareno.mcp.get_platform_schema
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get platform publishing schema'
+  summary: Get platform publishing schema
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_platform_schema
+            example: get_platform_schema
+          arguments:
+            type: object
+            properties:
+              accountId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_platform_options
+  added: '2026-12-03'
+  capability: tareno.mcp.get_platform_options
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get dynamic platform options'
+  summary: Get dynamic platform options
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_platform_options
+            example: get_platform_options
+          arguments:
+            type: object
+            properties:
+              accountId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              option:
+                type: string
+                enum:
+                - pinterest_boards
+                - tiktok_creator_info
+                required: true
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_posts
+  added: '2026-12-03'
+  capability: tareno.mcp.list_posts
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List posts'
+  summary: List posts
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_posts
+            example: list_posts
+          arguments:
+            type: object
+            properties:
+              workspaceId:
+                type: string
+                required: false
+              status:
+                type: string
+                enum:
+                - draft
+                - scheduled
+                - processing
+                - published
+                - failed
+                required: false
+              platform:
+                type: string
+                enum:
+                - bluesky
+                - facebook
+                - instagram
+                - linkedin
+                - mastodon
+                - pinterest
+                - threads
+                - tiktok
+                - twitter
+                - youtube
+                required: false
+              accountId:
+                type: string
+                required: false
+                note: 'Native format: uuid.'
+              from:
+                type: string
+                note: 'ISO 8601 date-time with an explicit UTC offset, for example 2026-08-10T09:00:00+02:00. Native
+                  format: date-time.'
+                required: false
+              to:
+                type: string
+                note: 'ISO 8601 date-time with an explicit UTC offset, for example 2026-08-10T09:00:00+02:00. Native
+                  format: date-time.'
+                required: false
+              limit:
+                type: integer
+                default: 50
+                min: 1
+                max: 100
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_post
+  added: '2026-12-03'
+  capability: tareno.mcp.get_post
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get post'
+  summary: Get post
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_post
+            example: get_post
+          arguments:
+            type: object
+            properties:
+              postId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_account_posts
+  added: '2026-12-03'
+  capability: tareno.mcp.list_account_posts
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List account posts and videos'
+  summary: List account posts and videos
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_account_posts
+            example: list_account_posts
+          arguments:
+            type: object
+            properties:
+              accountId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              mediaType:
+                type: string
+                enum:
+                - all
+                - video
+                default: all
+                required: false
+              limit:
+                type: integer
+                default: 20
+                min: 1
+                max: 50
+                required: false
+              cursor:
+                type: string
+                maxLength: 4096
+                required: false
+              refresh:
+                type: boolean
+                default: false
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_account_post
+  added: '2026-12-03'
+  capability: tareno.mcp.get_account_post
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get account post'
+  summary: Get account post
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_account_post
+            example: get_account_post
+          arguments:
+            type: object
+            properties:
+              accountId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              postRef:
+                type: string
+                maxLength: 4096
+                required: true
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_post_analytics
+  added: '2026-12-03'
+  capability: tareno.mcp.get_post_analytics
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get individual post analytics'
+  summary: Get individual post analytics
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_post_analytics
+            example: get_post_analytics
+          arguments:
+            type: object
+            properties:
+              accountId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              postRef:
+                type: string
+                maxLength: 4096
+                required: true
+              refresh:
+                type: boolean
+                default: false
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_post_comments
+  added: '2026-12-03'
+  capability: tareno.mcp.list_post_comments
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Read post comments'
+  summary: Read post comments
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_post_comments
+            example: list_post_comments
+          arguments:
+            type: object
+            properties:
+              accountId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              postRef:
+                type: string
+                maxLength: 4096
+                required: true
+              limit:
+                type: integer
+                default: 20
+                min: 1
+                max: 50
+                required: false
+              cursor:
+                type: string
+                maxLength: 4096
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.create_drafts
+  added: '2026-12-03'
+  capability: tareno.mcp.create_drafts
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Create draft batch'
+  summary: Create draft batch
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - create_drafts
+            example: create_drafts
+          arguments:
+            type: object
+            properties:
+              items:
+                type: array
+                minItems: 1
+                maxItems: 50
+                items:
+                  type: object
+                  note: A draft item. Platform-specific fields are optional unless their platform explicitly requires
+                    them.
+                  properties:
+                    accountId:
+                      type: string
+                      note: 'Optional connected account. Omit only when creating an unassigned draft. Native format:
+                        uuid.'
+                      required: false
+                    platform:
+                      type: string
+                      enum:
+                      - bluesky
+                      - facebook
+                      - instagram
+                      - linkedin
+                      - mastodon
+                      - pinterest
+                      - threads
+                      - tiktok
+                      - twitter
+                      - youtube
+                      note: Target platform for this draft. Required even when accountId is omitted.
+                      required: true
+                    title:
+                      type: string
+                      maxLength: 200
+                      required: false
+                    text:
+                      type: string
+                      maxLength: 20000
+                      note: Optional post body, up to 20,000 characters. Omit it when the selected platform supports
+                        media-only content.
+                      required: false
+                    mediaUrls:
+                      type: array
+                      maxItems: 35
+                      note: Optional media. Platform-specific publishing requirements are validated after the selected
+                        account is checked.
+                      items:
+                        type: object
+                        note: One remote media item attached to the post.
+                        properties:
+                          url:
+                            type: string
+                            note: Public HTTPS URL of the image or video.
+                            required: true
+                            format: url
+                          kind:
+                            type: string
+                            enum:
+                            - image
+                            - video
+                            note: Media type; omit only when it can be inferred from the URL response.
+                            required: false
+                          thumbnailUrl:
+                            type: string
+                            note: Optional public HTTPS thumbnail URL for video media.
+                            required: false
+                            format: url
+                          altText:
+                            type: string
+                            maxLength: 1000
+                            note: Accessible description of the media, up to 1,000 characters.
+                            required: false
+                      required: false
+                    format:
+                      type: string
+                      enum:
+                      - post
+                      - carousel
+                      - reel
+                      - story
+                      - video
+                      - shorts
+                      note: Publishing format supported by Tareno connectors.
+                      required: false
+                    workspaceId:
+                      type: string
+                      required: false
+                    pinterestBoardId:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                      note: Optional for a Pinterest draft. It is required before that draft is scheduled or published.
+                      required: false
+                    blueskyThread:
+                      type: array
+                      maxItems: 24
+                      note: Optional Bluesky replies after the root post; use only when platform is bluesky, with
+                        at most 24 replies of 300 characters each.
+                      items:
+                        type: string
+                        maxLength: 300
+                      required: false
+                required: true
+              idempotencyKey:
+                type: string
+                minLength: 8
+                maxLength: 128
+                required: false
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.update_draft
+  added: '2026-12-03'
+  capability: tareno.mcp.update_draft
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Update draft'
+  summary: Update draft
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - update_draft
+            example: update_draft
+          arguments:
+            type: object
+            properties:
+              postId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              title:
+                type: string
+                maxLength: 200
+                required: false
+              text:
+                type: string
+                maxLength: 20000
+                required: false
+              mediaUrls:
+                type: array
+                maxItems: 35
+                items:
+                  type: object
+                  note: One remote media item attached to the post.
+                  properties:
+                    url:
+                      type: string
+                      note: Public HTTPS URL of the image or video.
+                      required: true
+                      format: url
+                    kind:
+                      type: string
+                      enum:
+                      - image
+                      - video
+                      note: Media type; omit only when it can be inferred from the URL response.
+                      required: false
+                    thumbnailUrl:
+                      type: string
+                      note: Optional public HTTPS thumbnail URL for video media.
+                      required: false
+                      format: url
+                    altText:
+                      type: string
+                      maxLength: 1000
+                      note: Accessible description of the media, up to 1,000 characters.
+                      required: false
+                required: false
+              tags:
+                type: array
+                maxItems: 50
+                items:
+                  type: string
+                  maxLength: 100
+                required: false
+              pinterestBoardId:
+                type: string
+                minLength: 1
+                maxLength: 200
+                note: Optional Pinterest Board ID; use only when updating a Pinterest draft.
+                required: false
+              blueskyThread:
+                type: array
+                maxItems: 24
+                note: Optional Bluesky replies after the root post; use only when platform is bluesky, with at most
+                  24 replies of 300 characters each.
+                items:
+                  type: string
+                  maxLength: 300
+                required: false
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.schedule_posts
+  added: '2026-12-03'
+  capability: tareno.mcp.schedule_posts
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Schedule post batch'
+  summary: Schedule post batch
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - schedule_posts
+            example: schedule_posts
+          arguments:
+            type: object
+            properties:
+              items:
+                type: array
+                minItems: 1
+                maxItems: 50
+                items:
+                  note: A scheduled publishing item. scheduledAt is an ISO 8601 timestamp with an explicit UTC offset;
+                    timezone is an IANA timezone used for scheduling display. Native schema has alternative shapes;
+                    consult tools/list and enforce the chosen platform-specific required fields.
+                  type: object
+                  properties:
+                    accountId:
+                      type: string
+                      note: 'Connected account that will receive this post. Native format: uuid.'
+                      required: false
+                    platform:
+                      type: string
+                      enum:
+                      - facebook
+                      - instagram
+                      - linkedin
+                      - mastodon
+                      - threads
+                      - tiktok
+                      - twitter
+                      - youtube
+                      note: Target platform. It must match the connected account.
+                      required: false
+                    title:
+                      type: string
+                      maxLength: 200
+                      required: false
+                    text:
+                      type: string
+                      maxLength: 20000
+                      note: Optional post body, up to 20,000 characters. Omit it when the selected platform supports
+                        media-only content.
+                      required: false
+                    mediaUrls:
+                      type: array
+                      maxItems: 35
+                      note: Optional media. Platform-specific publishing requirements are validated after the selected
+                        account is checked.
+                      items:
+                        type: object
+                        note: One remote media item attached to the post.
+                        properties:
+                          url:
+                            type: string
+                            note: Public HTTPS URL of the image or video.
+                            required: true
+                            format: url
+                          kind:
+                            type: string
+                            enum:
+                            - image
+                            - video
+                            note: Media type; omit only when it can be inferred from the URL response.
+                            required: false
+                          thumbnailUrl:
+                            type: string
+                            note: Optional public HTTPS thumbnail URL for video media.
+                            required: false
+                            format: url
+                          altText:
+                            type: string
+                            maxLength: 1000
+                            note: Accessible description of the media, up to 1,000 characters.
+                            required: false
+                      required: false
+                    format:
+                      type: string
+                      enum:
+                      - post
+                      - carousel
+                      - reel
+                      - story
+                      - video
+                      - shorts
+                      note: Publishing format supported by Tareno connectors.
+                      required: false
+                    workspaceId:
+                      type: string
+                      required: false
+                    scheduledAt:
+                      type: string
+                      note: 'ISO 8601 date-time with an explicit UTC offset, for example 2026-08-10T09:00:00+02:00.
+                        Native format: date-time.'
+                      required: false
+                    timezone:
+                      type: string
+                      default: UTC
+                      minLength: 1
+                      maxLength: 100
+                      note: 'IANA time zone such as Europe/Berlin or America/New_York; UTC is also accepted. Pattern:
+                        ^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+\-]+)+)$'
+                      required: false
+                    pinterestBoardId:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                      note: Pinterest Board ID. Required only when platform is pinterest; obtain it with get_platform_options
+                        using option pinterest_boards.
+                      required: false
+                    blueskyThread:
+                      type: array
+                      maxItems: 24
+                      note: Optional Bluesky replies after the root post; use only when platform is bluesky, with
+                        at most 24 replies of 300 characters each.
+                      items:
+                        type: string
+                        maxLength: 300
+                      required: false
+                required: true
+              idempotencyKey:
+                type: string
+                minLength: 8
+                maxLength: 128
+                required: true
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.publish_posts
+  added: '2026-12-03'
+  capability: tareno.mcp.publish_posts
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Publish post batch'
+  summary: Publish post batch
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - publish_posts
+            example: publish_posts
+          arguments:
+            type: object
+            properties:
+              items:
+                type: array
+                minItems: 1
+                maxItems: 50
+                items:
+                  note: A publishing item. Pinterest requires pinterestBoardId; blueskyThread is accepted only for
+                    Bluesky; other platforms accept no platform-specific fields. Native schema has alternative shapes;
+                    consult tools/list and enforce the chosen platform-specific required fields.
+                  type: object
+                  properties:
+                    accountId:
+                      type: string
+                      note: 'Connected account that will receive this post. Native format: uuid.'
+                      required: false
+                    platform:
+                      type: string
+                      enum:
+                      - facebook
+                      - instagram
+                      - linkedin
+                      - mastodon
+                      - threads
+                      - tiktok
+                      - twitter
+                      - youtube
+                      note: Target platform. It must match the connected account.
+                      required: false
+                    title:
+                      type: string
+                      maxLength: 200
+                      required: false
+                    text:
+                      type: string
+                      maxLength: 20000
+                      note: Optional post body, up to 20,000 characters. Omit it when the selected platform supports
+                        media-only content.
+                      required: false
+                    mediaUrls:
+                      type: array
+                      maxItems: 35
+                      note: Optional media. Platform-specific publishing requirements are validated after the selected
+                        account is checked.
+                      items:
+                        type: object
+                        note: One remote media item attached to the post.
+                        properties:
+                          url:
+                            type: string
+                            note: Public HTTPS URL of the image or video.
+                            required: true
+                            format: url
+                          kind:
+                            type: string
+                            enum:
+                            - image
+                            - video
+                            note: Media type; omit only when it can be inferred from the URL response.
+                            required: false
+                          thumbnailUrl:
+                            type: string
+                            note: Optional public HTTPS thumbnail URL for video media.
+                            required: false
+                            format: url
+                          altText:
+                            type: string
+                            maxLength: 1000
+                            note: Accessible description of the media, up to 1,000 characters.
+                            required: false
+                      required: false
+                    format:
+                      type: string
+                      enum:
+                      - post
+                      - carousel
+                      - reel
+                      - story
+                      - video
+                      - shorts
+                      note: Publishing format supported by Tareno connectors.
+                      required: false
+                    workspaceId:
+                      type: string
+                      required: false
+                    pinterestBoardId:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                      note: Pinterest Board ID. Required only when platform is pinterest; obtain it with get_platform_options
+                        using option pinterest_boards.
+                      required: false
+                    blueskyThread:
+                      type: array
+                      maxItems: 24
+                      note: Optional Bluesky replies after the root post; use only when platform is bluesky, with
+                        at most 24 replies of 300 characters each.
+                      items:
+                        type: string
+                        maxLength: 300
+                      required: false
+                required: true
+              idempotencyKey:
+                type: string
+                minLength: 8
+                maxLength: 128
+                required: true
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.reschedule_post
+  added: '2026-12-03'
+  capability: tareno.mcp.reschedule_post
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Reschedule post'
+  summary: Reschedule post
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - reschedule_post
+            example: reschedule_post
+          arguments:
+            type: object
+            properties:
+              postId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              scheduledAt:
+                type: string
+                note: 'ISO 8601 date-time with an explicit UTC offset, for example 2026-08-10T09:00:00+02:00. Native
+                  format: date-time.'
+                required: true
+              timezone:
+                type: string
+                default: UTC
+                minLength: 1
+                maxLength: 100
+                note: 'IANA time zone such as Europe/Berlin or America/New_York; UTC is also accepted. Pattern:
+                  ^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z0-9_+\-]+)+)$'
+                required: false
+              idempotencyKey:
+                type: string
+                minLength: 8
+                maxLength: 128
+                required: true
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.update_scheduled_post
+  added: '2026-12-03'
+  capability: tareno.mcp.update_scheduled_post
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Update scheduled post'
+  summary: Update scheduled post
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - update_scheduled_post
+            example: update_scheduled_post
+          arguments:
+            type: object
+            properties:
+              postId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              title:
+                type: string
+                maxLength: 200
+                required: false
+              text:
+                type: string
+                maxLength: 20000
+                required: false
+              mediaUrls:
+                type: array
+                maxItems: 35
+                items:
+                  type: object
+                  note: One remote media item attached to the post.
+                  properties:
+                    url:
+                      type: string
+                      note: Public HTTPS URL of the image or video.
+                      required: true
+                      format: url
+                    kind:
+                      type: string
+                      enum:
+                      - image
+                      - video
+                      note: Media type; omit only when it can be inferred from the URL response.
+                      required: false
+                    thumbnailUrl:
+                      type: string
+                      note: Optional public HTTPS thumbnail URL for video media.
+                      required: false
+                      format: url
+                    altText:
+                      type: string
+                      maxLength: 1000
+                      note: Accessible description of the media, up to 1,000 characters.
+                      required: false
+                required: false
+              pinterestBoardId:
+                type: string
+                minLength: 1
+                maxLength: 200
+                note: Optional Pinterest Board ID; use only when updating a scheduled Pinterest post.
+                required: false
+              blueskyThread:
+                type: array
+                maxItems: 24
+                note: Optional Bluesky replies after the root post; use only when platform is bluesky, with at most
+                  24 replies of 300 characters each.
+                items:
+                  type: string
+                  maxLength: 300
+                required: false
+              idempotencyKey:
+                type: string
+                minLength: 8
+                maxLength: 128
+                required: true
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.delete_post
+  added: '2026-12-03'
+  capability: tareno.mcp.delete_post
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Delete draft or scheduled post'
+  summary: Delete draft or scheduled post
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - delete_post
+            example: delete_post
+          arguments:
+            type: object
+            properties:
+              postId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              idempotencyKey:
+                type: string
+                minLength: 8
+                maxLength: 128
+                required: true
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_media
+  added: '2026-12-03'
+  capability: tareno.mcp.list_media
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List media'
+  summary: List media
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_media
+            example: list_media
+          arguments:
+            type: object
+            properties:
+              folder:
+                type: string
+                maxLength: 100
+                required: false
+              type:
+                type: string
+                enum:
+                - image
+                - video
+                required: false
+              limit:
+                type: integer
+                default: 50
+                min: 1
+                max: 100
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_social_media_transcript
+  added: '2026-12-03'
+  capability: tareno.mcp.get_social_media_transcript
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get social media transcript'
+  summary: Get social media transcript
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_social_media_transcript
+            example: get_social_media_transcript
+          arguments:
+            type: object
+            properties:
+              platform:
+                type: string
+                enum:
+                - facebook
+                - instagram
+                - pinterest
+                - threads
+                - tiktok
+                - youtube
+                required: true
+              url:
+                type: string
+                maxLength: 2048
+                note: Public HTTPS social video URL.
+                required: true
+                format: url
+              includeTimestamps:
+                type: boolean
+                default: true
+                note: Include timestamp segments when the provider returns them.
+                required: false
+              maxCharacters:
+                type: integer
+                default: 24000
+                note: Maximum number of transcript characters returned to the MCP client.
+                min: 1000
+                max: 50000
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_social_video_download
+  added: '2026-12-03'
+  capability: tareno.mcp.get_social_video_download
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get social video download'
+  summary: Get social video download
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_social_video_download
+            example: get_social_video_download
+          arguments:
+            type: object
+            properties:
+              platform:
+                type: string
+                enum:
+                - facebook
+                - instagram
+                - linkedin
+                - pinterest
+                - threads
+                - tiktok
+                - twitter
+                - youtube
+                required: true
+              url:
+                type: string
+                maxLength: 2048
+                note: Public HTTPS social video URL.
+                required: true
+                format: url
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.upload_media_from_url
+  added: '2026-12-03'
+  capability: tareno.mcp.upload_media_from_url
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Upload remote media'
+  summary: Upload remote media
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - upload_media_from_url
+            example: upload_media_from_url
+          arguments:
+            type: object
+            properties:
+              url:
+                type: string
+                required: true
+                format: url
+              fileName:
+                type: string
+                maxLength: 200
+                required: false
+              folder:
+                type: string
+                default: uploads
+                maxLength: 100
+                required: false
+              tags:
+                type: array
+                default: []
+                maxItems: 50
+                items:
+                  type: string
+                  maxLength: 100
+                required: false
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_analytics_overview
+  added: '2026-12-03'
+  capability: tareno.mcp.get_analytics_overview
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get analytics overview'
+  summary: Get analytics overview
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_analytics_overview
+            example: get_analytics_overview
+          arguments:
+            type: object
+            properties:
+              period:
+                type: string
+                enum:
+                - day
+                - week
+                - month
+                - quarter
+                default: month
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_platform_analytics
+  added: '2026-12-03'
+  capability: tareno.mcp.get_platform_analytics
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get platform analytics'
+  summary: Get platform analytics
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_platform_analytics
+            example: get_platform_analytics
+          arguments:
+            type: object
+            properties:
+              platform:
+                type: string
+                enum:
+                - bluesky
+                - facebook
+                - instagram
+                - linkedin
+                - mastodon
+                - pinterest
+                - threads
+                - tiktok
+                - twitter
+                - youtube
+                required: true
+              accountId:
+                type: string
+                required: false
+                note: 'Native format: uuid.'
+              period:
+                type: string
+                enum:
+                - day
+                - week
+                - month
+                - quarter
+                default: month
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_content_strategy
+  added: '2026-12-03'
+  capability: tareno.mcp.get_content_strategy
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get content strategy'
+  summary: Get content strategy
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_content_strategy
+            example: get_content_strategy
+          arguments:
+            type: object
+            properties:
+              platform:
+                type: string
+                enum:
+                - bluesky
+                - facebook
+                - instagram
+                - linkedin
+                - mastodon
+                - pinterest
+                - threads
+                - tiktok
+                - twitter
+                - youtube
+                required: false
+              accountId:
+                type: string
+                required: false
+                note: 'Native format: uuid.'
+              period:
+                type: string
+                enum:
+                - day
+                - week
+                - month
+                - quarter
+                default: month
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_viral_capabilities
+  added: '2026-12-03'
+  capability: tareno.mcp.get_viral_capabilities
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get Viral capabilities'
+  summary: Get Viral capabilities
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_viral_capabilities
+            example: get_viral_capabilities
+          arguments:
+            type: object
+            properties: {}
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.discover_viral_videos
+  added: '2026-12-03'
+  capability: tareno.mcp.discover_viral_videos
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Discover viral videos'
+  summary: Discover viral videos
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - discover_viral_videos
+            example: discover_viral_videos
+          arguments:
+            type: object
+            properties:
+              query:
+                type: string
+                minLength: 2
+                maxLength: 160
+                required: true
+              platform:
+                type: string
+                enum:
+                - youtube
+                - tiktok
+                - instagram
+                - facebook
+                - x
+                - threads
+                - pinterest
+                - linkedin
+                default: youtube
+                required: false
+              contentFormat:
+                type: string
+                enum:
+                - short_form
+                - long_form
+                default: short_form
+                required: false
+              lookbackDays:
+                type: number
+                enum:
+                - 7
+                - 30
+                - 60
+                - 90
+                default: 90
+                required: false
+              limit:
+                type: integer
+                default: 12
+                min: 1
+                max: 25
+                required: false
+              regionCode:
+                type: string
+                note: ' Pattern: ^[A-Za-z]{2}$'
+                required: false
+              sourceLanguage:
+                type: string
+                note: ' Pattern: ^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$'
+                required: false
+              sourceDurationFilter:
+                type: string
+                enum:
+                - any
+                - under_3m
+                - 3_to_20m
+                - over_20m
+                - shorts
+                - long_form
+                default: any
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_viral_projects
+  added: '2026-12-03'
+  capability: tareno.mcp.list_viral_projects
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List Get Viral projects'
+  summary: List Get Viral projects
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_viral_projects
+            example: list_viral_projects
+          arguments:
+            type: object
+            properties:
+              limit:
+                type: integer
+                default: 30
+                min: 1
+                max: 30
+                required: false
+              offset:
+                type: integer
+                default: 0
+                min: 0
+                max: 10000
+                required: false
+              query:
+                type: string
+                minLength: 1
+                maxLength: 160
+                required: false
+              status:
+                type: string
+                minLength: 1
+                maxLength: 40
+                required: false
+              targetPlatform:
+                type: string
+                enum:
+                - tiktok
+                - instagram_reels
+                - youtube_shorts
+                - youtube_longform
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.create_viral_project
+  added: '2026-12-03'
+  capability: tareno.mcp.create_viral_project
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Create Get Viral project'
+  summary: Create Get Viral project
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - create_viral_project
+            example: create_viral_project
+          arguments:
+            type: object
+            properties: {}
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_viral_analysis_quote
+  added: '2026-12-03'
+  capability: tareno.mcp.get_viral_analysis_quote
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Quote Get Viral analysis'
+  summary: Quote Get Viral analysis
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_viral_analysis_quote
+            example: get_viral_analysis_quote
+          arguments:
+            type: object
+            properties:
+              projectId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.start_viral_analysis
+  added: '2026-12-03'
+  capability: tareno.mcp.start_viral_analysis
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Start Get Viral analysis'
+  summary: Start Get Viral analysis
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - start_viral_analysis
+            example: start_viral_analysis
+          arguments:
+            type: object
+            properties:
+              projectId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              quoteId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              idempotencyKey:
+                type: string
+                minLength: 8
+                maxLength: 128
+                required: true
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_viral_run_status
+  added: '2026-12-03'
+  capability: tareno.mcp.get_viral_run_status
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get Viral run status'
+  summary: Get Viral run status
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_viral_run_status
+            example: get_viral_run_status
+          arguments:
+            type: object
+            properties:
+              runId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_viral_blueprint
+  added: '2026-12-03'
+  capability: tareno.mcp.get_viral_blueprint
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get Viral blueprint'
+  summary: Get Viral blueprint
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_viral_blueprint
+            example: get_viral_blueprint
+          arguments:
+            type: object
+            properties:
+              projectId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              blueprintId:
+                type: string
+                required: false
+                note: 'Native format: uuid.'
+              detail:
+                type: string
+                enum:
+                - summary
+                - script
+                - production
+                - full
+                default: summary
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_viral_sources
+  added: '2026-12-03'
+  capability: tareno.mcp.list_viral_sources
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List Get Viral sources'
+  summary: List Get Viral sources
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_viral_sources
+            example: list_viral_sources
+          arguments:
+            type: object
+            properties:
+              projectId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              platform:
+                type: string
+                enum:
+                - bluesky
+                - facebook
+                - instagram
+                - linkedin
+                - mastodon
+                - pinterest
+                - threads
+                - tiktok
+                - twitter
+                - youtube
+                required: false
+              minViews:
+                type: integer
+                min: 0
+                max: 2147483647
+                required: false
+              processingStatus:
+                type: string
+                enum:
+                - pending
+                - ready
+                - processing
+                - completed
+                - failed
+                required: false
+              hasAnalysis:
+                type: boolean
+                required: false
+              query:
+                type: string
+                minLength: 1
+                maxLength: 160
+                required: false
+              limit:
+                type: integer
+                default: 20
+                min: 1
+                max: 50
+                required: false
+              offset:
+                type: integer
+                default: 0
+                min: 0
+                max: 10000
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_viral_source
+  added: '2026-12-03'
+  capability: tareno.mcp.get_viral_source
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get Get Viral source data'
+  summary: Get Get Viral source data
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_viral_source
+            example: get_viral_source
+          arguments:
+            type: object
+            properties:
+              sourceId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              detail:
+                type: string
+                enum:
+                - summary
+                - transcript
+                - analysis
+                - full
+                default: full
+                required: false
+              segmentOffset:
+                type: integer
+                default: 0
+                min: 0
+                max: 100000
+                required: false
+              segmentLimit:
+                type: integer
+                default: 100
+                min: 1
+                max: 500
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_competitor_projects
+  added: '2026-12-03'
+  capability: tareno.mcp.list_competitor_projects
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List Competitor Intelligence projects'
+  summary: List Competitor Intelligence projects
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_competitor_projects
+            example: list_competitor_projects
+          arguments:
+            type: object
+            properties:
+              query:
+                type: string
+                minLength: 1
+                maxLength: 160
+                required: false
+              limit:
+                type: integer
+                default: 20
+                min: 1
+                max: 50
+                required: false
+              offset:
+                type: integer
+                default: 0
+                min: 0
+                max: 10000
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.list_competitor_videos
+  added: '2026-12-03'
+  capability: tareno.mcp.list_competitor_videos
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: List Competitor Intelligence videos'
+  summary: List Competitor Intelligence videos
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - list_competitor_videos
+            example: list_competitor_videos
+          arguments:
+            type: object
+            properties: {}
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_competitor_video
+  added: '2026-12-03'
+  capability: tareno.mcp.get_competitor_video
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get Competitor Intelligence video'
+  summary: Get Competitor Intelligence video
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_competitor_video
+            example: get_competitor_video
+          arguments:
+            type: object
+            properties:
+              videoId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              detail:
+                type: string
+                enum:
+                - summary
+                - transcript
+                - analysis
+                - full
+                default: full
+                required: false
+              segmentOffset:
+                type: integer
+                default: 0
+                min: 0
+                max: 100000
+                required: false
+              segmentLimit:
+                type: integer
+                default: 100
+                min: 1
+                max: 500
+                required: false
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_action_status
+  added: '2026-12-03'
+  capability: tareno.mcp.get_action_status
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get approval action status'
+  summary: Get approval action status
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_action_status
+            example: get_action_status
+          arguments:
+            type: object
+            properties:
+              actionId:
+                type: string
+                required: true
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Plan entitlements, tool scopes and monthly allowances still apply.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.create_ai_clips
+  added: '2026-12-03'
+  capability: tareno.mcp.create_ai_clips
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Create AI clips'
+  summary: Create AI clips
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - create_ai_clips
+            example: create_ai_clips
+          arguments:
+            type: object
+            properties: {}
+            required: true
+            note: Live tools/list currently advertises an empty object for create_ai_clips despite its URL/settings
+              description. Review must resolve this contract gap; do not guess executable arguments.
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Clip creation/rendering consumes Clip Studio minutes and optional AI processing; no free-compute claim.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.render_ai_clips
+  added: '2026-12-03'
+  capability: tareno.mcp.render_ai_clips
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Render or edit AI clips'
+  summary: Render or edit AI clips
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - render_ai_clips
+            example: render_ai_clips
+          arguments:
+            type: object
+            properties:
+              projectId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+              clips:
+                type: array
+                minItems: 1
+                maxItems: 5
+                items:
+                  type: object
+                  properties:
+                    candidateId:
+                      type: string
+                      note: 'Suggested moment id from create_ai_clips or get_ai_clips. Native format: uuid.'
+                      required: true
+                    startMs:
+                      type: integer
+                      note: Override the clip start in milliseconds.
+                      min: 0
+                      required: false
+                    endMs:
+                      type: integer
+                      note: Override the clip end in milliseconds (max 180 s per clip).
+                      min: 1
+                      required: false
+                    captionStyle:
+                      type: string
+                      enum: &id001
+                      - bold_pop
+                      - highlight_box
+                      - karaoke
+                      - one_word
+                      - sticker
+                      - punch
+                      - neon_glow
+                      - gradient_box
+                      - typewriter
+                      - clean
+                      - minimal
+                      - none
+                      note: Caption look. Default bold_pop (big words, the spoken word turns green and pops). highlight_box
+                        puts the spoken word on a colored pill, karaoke highlights word by word, one_word shows
+                        one big word, clean is plain boxed subtitles, none has no captions.
+                      required: false
+                    layout:
+                      type: string
+                      enum: &id002
+                      - auto_focus
+                      - fill_layout
+                      - dual_split
+                      - focus_left
+                      - focus_right
+                      - streamer_split
+                      - streamer_only
+                      - screen_only
+                      note: How the 9:16 frame is cut. Default is the layout suggested for each moment. auto_focus
+                        follows the speaker, fill_layout fills the frame, dual_split stacks two people, focus_left/focus_right
+                        keep that person, streamer_* and screen_only are for streams with a webcam.
+                      required: false
+                    titleText:
+                      type: string
+                      minLength: 1
+                      maxLength: 120
+                      note: Text banner shown on the clip. Use "auto" for the AI-suggested hook title of each moment.
+                        Omit for no banner.
+                      required: false
+                    titleStyle:
+                      type: string
+                      enum: &id003
+                      - pill
+                      - snapchat
+                      - clean
+                      note: 'Title banner look: pill (rounded box), snapchat (full-width bar), clean (text only).'
+                      required: false
+                    titleColor:
+                      type: string
+                      enum: &id004
+                      - white
+                      - black
+                      - yellow
+                      - red
+                      - purple
+                      - blue
+                      required: false
+                    titleFont:
+                      type: string
+                      enum: &id005
+                      - inter
+                      - jakarta
+                      - poppins
+                      - oswald
+                      required: false
+                    titlePosition:
+                      type: string
+                      enum: &id006
+                      - auto
+                      - top
+                      - center
+                      - bottom
+                      - custom
+                      required: false
+                    titlePositionY:
+                      type: integer
+                      note: Title height in percent from the top; used with titlePosition custom.
+                      min: 12
+                      max: 84
+                      required: false
+                    captionPositionY:
+                      type: integer
+                      note: Caption height in percent from the top (bottom edge of the caption block). Default is
+                        the style's own position.
+                      min: 10
+                      max: 92
+                      required: false
+                    videoFilter:
+                      type: string
+                      enum: &id007
+                      - none
+                      - vivid
+                      - cinematic
+                      - warm
+                      - cool
+                      - bw
+                      - vintage
+                      - high_contrast
+                      note: Color look of the clip.
+                      required: false
+                    soundEffect:
+                      type: object
+                      properties:
+                        preset:
+                          type: string
+                          enum: &id008
+                          - none
+                          - whoosh
+                          - pop
+                          - boom
+                          - ding
+                          - riser
+                          - custom
+                          required: true
+                        customUrl:
+                          type: string
+                          note: HTTPS audio file, only with preset custom.
+                          required: false
+                          format: url
+                        atMs:
+                          type: integer
+                          note: When the sound plays, in ms from the clip start. Default 0.
+                          min: 0
+                          max: 180000
+                          required: false
+                        volume:
+                          type: number
+                          note: 0.1-1, default 0.55.
+                          min: 0.1
+                          max: 1
+                          required: false
+                      required: false
+                    webcamArea:
+                      type: object
+                      note: Webcam rectangle as shares (0-1) of the source frame for the streamer layouts; omit
+                        to detect it automatically.
+                      properties:
+                        x:
+                          type: number
+                          min: 0
+                          max: 1
+                          required: true
+                        y:
+                          type: number
+                          min: 0
+                          max: 1
+                          required: true
+                        w:
+                          type: number
+                          min: 0.04
+                          max: 1
+                          required: true
+                        h:
+                          type: number
+                          min: 0.04
+                          max: 1
+                          required: true
+                      required: false
+                    editStyle:
+                      type: string
+                      enum: &id009
+                      - standard
+                      - motion_graphics
+                      note: standard (default) burns the chosen captions into the clip. motion_graphics adds kinetic
+                        headlines, graphic panels (badges, buttons, meters, steps) and word captions around a framed
+                        talking head; it suits podcasts, interviews and explainers, not gameplay, streams, sports
+                        or music. Only use it when the user asks for it or agrees to a suggestion. It takes several
+                        minutes longer to render.
+                      required: false
+                    captionLanguage:
+                      type: string
+                      enum: &id010
+                      - original
+                      - de
+                      - en
+                      - es
+                      - fr
+                      - pt
+                      - it
+                      - tr
+                      - nl
+                      - pl
+                      note: Translate the captions; default keeps the spoken language.
+                      required: false
+                required: true
+              replaceExisting:
+                type: boolean
+                default: false
+                note: true re-renders only these clips with the new look and keeps the other finished clips.
+                required: false
+              captionStyle:
+                type: string
+                enum: *id001
+                note: Caption look. Default bold_pop (big words, the spoken word turns green and pops). highlight_box
+                  puts the spoken word on a colored pill, karaoke highlights word by word, one_word shows one big
+                  word, clean is plain boxed subtitles, none has no captions.
+                required: false
+              layout:
+                type: string
+                enum: *id002
+                note: How the 9:16 frame is cut. Default is the layout suggested for each moment. auto_focus follows
+                  the speaker, fill_layout fills the frame, dual_split stacks two people, focus_left/focus_right
+                  keep that person, streamer_* and screen_only are for streams with a webcam.
+                required: false
+              titleText:
+                type: string
+                minLength: 1
+                maxLength: 120
+                note: Text banner shown on the clip. Use "auto" for the AI-suggested hook title of each moment.
+                  Omit for no banner.
+                required: false
+              titleStyle:
+                type: string
+                enum: *id003
+                note: 'Title banner look: pill (rounded box), snapchat (full-width bar), clean (text only).'
+                required: false
+              titleColor:
+                type: string
+                enum: *id004
+                required: false
+              titleFont:
+                type: string
+                enum: *id005
+                required: false
+              titlePosition:
+                type: string
+                enum: *id006
+                required: false
+              titlePositionY:
+                type: integer
+                note: Title height in percent from the top; used with titlePosition custom.
+                min: 12
+                max: 84
+                required: false
+              captionPositionY:
+                type: integer
+                note: Caption height in percent from the top (bottom edge of the caption block). Default is the
+                  style's own position.
+                min: 10
+                max: 92
+                required: false
+              videoFilter:
+                type: string
+                enum: *id007
+                note: Color look of the clip.
+                required: false
+              soundEffect:
+                type: object
+                properties:
+                  preset:
+                    type: string
+                    enum: *id008
+                    required: true
+                  customUrl:
+                    type: string
+                    note: HTTPS audio file, only with preset custom.
+                    required: false
+                    format: url
+                  atMs:
+                    type: integer
+                    note: When the sound plays, in ms from the clip start. Default 0.
+                    min: 0
+                    max: 180000
+                    required: false
+                  volume:
+                    type: number
+                    note: 0.1-1, default 0.55.
+                    min: 0.1
+                    max: 1
+                    required: false
+                required: false
+              webcamArea:
+                type: object
+                note: Webcam rectangle as shares (0-1) of the source frame for the streamer layouts; omit to detect
+                  it automatically.
+                properties:
+                  x:
+                    type: number
+                    min: 0
+                    max: 1
+                    required: true
+                  y:
+                    type: number
+                    min: 0
+                    max: 1
+                    required: true
+                  w:
+                    type: number
+                    min: 0.04
+                    max: 1
+                    required: true
+                  h:
+                    type: number
+                    min: 0.04
+                    max: 1
+                    required: true
+                required: false
+              editStyle:
+                type: string
+                enum: *id009
+                note: standard (default) burns the chosen captions into the clip. motion_graphics adds kinetic headlines,
+                  graphic panels (badges, buttons, meters, steps) and word captions around a framed talking head;
+                  it suits podcasts, interviews and explainers, not gameplay, streams, sports or music. Only use
+                  it when the user asks for it or agrees to a suggestion. It takes several minutes longer to render.
+                required: false
+              captionLanguage:
+                type: string
+                enum: *id010
+                note: Translate the captions; default keeps the spoken language.
+                required: false
+            required: true
+  kind: action
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Clip creation/rendering consumes Clip Studio minutes and optional AI processing; no free-compute claim.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
+- id: tareno.tareno.mcp.get_ai_clips
+  added: '2026-12-03'
+  capability: tareno.mcp.get_ai_clips
+  platform: tareno
+  scope: own_account
+  method: POST
+  path: /mcp
+  name: 'Tareno MCP: Get AI clips'
+  summary: Get AI clips
+  docs_url: https://tareno.co/docs/mcp/reference
+  input:
+    headers:
+      Accept:
+        type: string
+        required: true
+        enum:
+        - application/json, text/event-stream
+        example: application/json, text/event-stream
+    body:
+      jsonrpc:
+        type: string
+        required: true
+        enum:
+        - '2.0'
+        example: '2.0'
+      id:
+        type: integer
+        required: true
+        example: 1
+      method:
+        type: string
+        required: true
+        enum:
+        - tools/call
+        example: tools/call
+      params:
+        type: object
+        required: true
+        properties:
+          name:
+            type: string
+            required: true
+            enum:
+            - get_ai_clips
+            example: get_ai_clips
+          arguments:
+            type: object
+            properties:
+              projectId:
+                type: string
+                required: true
+                note: 'Native format: uuid.'
+            required: true
+  kind: data
+  unverified: 'Native tool discovered live; not verified through Treg. The upstream uses JSON-RPC over SSE: HTTP
+    200 alone does not mean success. Reviewer must confirm native MCP/SSE handling before enabling this row.'
+  note: Send the JSON-RPC envelope exactly as specified. Parse the SSE data envelope and check JSON-RPC error and
+    result.isError. Follow Tareno approval URLs and get_action_status; pending approval or processing is not completion.
+    Clip creation/rendering consumes Clip Studio minutes and optional AI processing; no free-compute claim.
+  error:
+    when:
+      any:
+      - path: response.error
+        op: present
+      - path: response.result.isError
+        op: equals
+        value: true
