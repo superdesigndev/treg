@@ -1817,9 +1817,11 @@ calls). The fold:
 - starts 31 UTC days back, capped per run (`--max-rows`); until caught up once, pages say history is
   being prepared;
 - looks the keys up (`call_ref IN (...)`, a random read per ref over `callrecord`) on the read
-  session, the replica when one is configured (with none, the batch's own session), after checking that it trails the primary by at
-  most a minute; further behind, the run stops before folding the batch (`replica_behind` in its
-  output), and the recount pauses the same way, keeping its place.
+  session, the replica when one is configured (with none, the batch's own session), once the
+  replica has replayed the primary's WAL to its flushed position when the batch was read (waiting
+  up to ten seconds). Short of it the run stops before folding the batch (`replica_behind` in its
+  output) and the recount pauses the same way, keeping its place. An idle primary moves no WAL,
+  so a caught-up replica always passes.
 
 Once a UTC day, the last two complete days are recounted per team from the ledger and REPLACE that
 team's rows (late settles and late audit rows); a difference is logged. The recount is a lease on the

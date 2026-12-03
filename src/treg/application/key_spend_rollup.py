@@ -27,10 +27,11 @@ settle that committed after the fold had passed its timestamp, and an audit row 
 the lag. A recount that differs from the fold is logged as a warning.
 
 The key lookups (`call_ref IN (...)` over `callrecord`, a random read per ref) go to the read
-session, the replica when one is configured. Each one first checks that the replica has replayed
-to within `MAX_READ_LAG` of the primary, the same view of late audit rows the fold has on the
-primary; a replica further behind stops the run before anything is folded (`replica_behind`),
-and the next run retries.
+session, the replica when one is configured. Each one first waits, at most `MAX_REPLAY_WAIT`,
+for the replica to replay the primary's WAL up to where it was flushed when the batch's ledger
+entries were read, so it sees every audit row the primary had then: the fold's view on the
+primary. A replica still short of it stops the run before anything is folded (`replica_behind`),
+and the next run retries. An idle primary moves no WAL, so a caught-up replica always passes.
 
 This module is the only writer of `apikeyspendday` and `apikeyspendcursor` (team deletion clears a
 team's rows with the team). It reads `ledgerentry` and `callrecord`, never holds a session longer
@@ -39,6 +40,7 @@ than one batch, and commits once per batch.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
@@ -61,7 +63,8 @@ REF_BATCH = 500            # call refs per `call_ref IN (...)` lookup, over its 
 RECOUNT_DAYS = 2
 RECOUNT_SECONDS = 60.0                  # one run's time on the recount; the next run resumes
 RECOUNT_LEASE = timedelta(minutes=15)   # a run that dies holds the recount no longer than this
-MAX_READ_LAG = timedelta(minutes=1)     # how far the replica the keys are read on may trail
+MAX_REPLAY_WAIT = 10.0                  # seconds a batch waits for the replica to replay to it
+REPLAY_POLL = 0.5
 log = logging.getLogger("treg.spend")
 # Postgres matches the partial settle index only when the predicate is a constant in the
 # statement; a bound `kind` lets a cached generic plan read every kind of a team's entries.
@@ -91,21 +94,34 @@ def _parent(ref: str) -> str:
 
 
 class ReplicaBehind(Exception):
-    """The read session trails the primary by more than `MAX_READ_LAG`."""
+    """The read session has not replayed the primary's WAL to the batch within `MAX_REPLAY_WAIT`."""
 
 
-async def _read_lag(db: AsyncSession) -> timedelta | None:
-    """How far the read session's database trails its primary: None on a primary (or SQLite). On a
-    replica, the age of the last transaction it replayed; the primary commits every few seconds,
-    so this overstates the lag only on a primary that writes nothing, and a replica that has
-    replayed nothing yet counts as behind."""
+async def _primary_lsn(db: AsyncSession) -> str | None:
+    """The primary's flushed WAL position, read on `db`; None on SQLite or a database in recovery."""
     if db.get_bind().dialect.name != "postgresql":
         return None
-    in_recovery, lag = (await db.execute(text(
-        "SELECT pg_is_in_recovery(), now() - pg_last_xact_replay_timestamp()"))).one()
-    if not in_recovery:
-        return None
-    return lag if lag is not None else timedelta.max
+    return (await db.execute(text(
+        "SELECT CASE WHEN pg_is_in_recovery() THEN NULL"
+        " ELSE pg_current_wal_flush_lsn()::text END"))).scalar()
+
+
+async def _replayed(db: AsyncSession, lsn: str) -> bool:
+    """Whether `db` holds everything up to the primary's `lsn`: true on a primary, and on a replica
+    once its replay has passed `lsn` (false while it has replayed nothing)."""
+    return bool((await db.execute(text(
+        "SELECT NOT pg_is_in_recovery() OR COALESCE(pg_last_wal_replay_lsn() >= CAST(:lsn AS pg_lsn), false)"),
+        {"lsn": lsn})).scalar())
+
+
+async def _wait_replayed(db: AsyncSession, lsn: str | None) -> None:
+    if lsn is None:
+        return
+    deadline = time.monotonic() + MAX_REPLAY_WAIT
+    while not await _replayed(db, lsn):
+        if time.monotonic() >= deadline:
+            raise ReplicaBehind(lsn)
+        await asyncio.sleep(REPLAY_POLL)
 
 
 @asynccontextmanager
@@ -118,18 +134,17 @@ async def _reading(reader):
         yield db
 
 
-async def _keys_of(reader, refs: set[tuple[int, str]]) -> dict[tuple[int, str], int]:
+async def _keys_of(reader, refs: set[tuple[int, str]], primary_lsn: str | None) -> dict[tuple[int, str], int]:
     """`(org_id, call_ref) -> api_key_id` for exactly these refs and their parents, in small
     `call_ref IN (...)` lookups on the read session. Several audit rows can share a ref; the first
-    one keys it. Raises `ReplicaBehind` before reading when that session trails too far."""
+    one keys it. Raises `ReplicaBehind` before reading when that session has not replayed the
+    primary to `primary_lsn` (None: no check, the reader is the primary)."""
     wanted = sorted({ref for _, ref in refs if ref} | {_parent(ref) for _, ref in refs if ref})
     found: dict[tuple[int, str], int] = {}
     if not wanted:
         return found
     async with _reading(reader) as db:
-        lag = await _read_lag(db)
-        if lag is not None and lag > MAX_READ_LAG:
-            raise ReplicaBehind(lag)
+        await _wait_replayed(db, primary_lsn)
         for i in range(0, len(wanted), REF_BATCH):
             rows = (await db.execute(
                 select(CallRecord.org_id, CallRecord.call_ref, CallRecord.api_key_id)
@@ -140,10 +155,10 @@ async def _keys_of(reader, refs: set[tuple[int, str]]) -> dict[tuple[int, str], 
     return found
 
 
-async def _fold_into(reader, rows, buckets: dict[Bucket, list[int]]) -> None:
+async def _fold_into(reader, rows, buckets: dict[Bucket, list[int]], primary_lsn: str | None = None) -> None:
     """Add settle rows `(org_id, call_id, endpoint_id, amount_micro, created_at)` to `buckets`."""
     charged = [row for row in rows if row[3]]   # a zero settle moved no money and is no charge
-    keys = await _keys_of(reader, {(int(org_id), call_id or "") for org_id, call_id, *_ in charged})
+    keys = await _keys_of(reader, {(int(org_id), call_id or "") for org_id, call_id, *_ in charged}, primary_lsn)
     for org_id, call_id, endpoint_id, amount, created_at in charged:
         ref = call_id or ""
         key_id = keys.get((org_id, ref), keys.get((org_id, _parent(ref)), NOT_ATTRIBUTED)) if ref else NOT_ATTRIBUTED
@@ -215,10 +230,13 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
             try:
                 # With no replica the reader is this batch's own pool: read on this session rather
                 # than wait on a second connection a one-connection pool can never give.
-                reader = db if read_session_factory is session_factory else read_session_factory
-                await _fold_into(reader, [row[:5] for row in rows], buckets)
+                if read_session_factory is session_factory:
+                    await _fold_into(db, [row[:5] for row in rows], buckets)
+                else:
+                    await _fold_into(read_session_factory, [row[:5] for row in rows], buckets,
+                                     await _primary_lsn(db))
             except ReplicaBehind as exc:
-                log.warning("spend rollup stopped: the read replica trails by %s", exc.args[0])
+                log.warning("spend rollup stopped: the read replica has not replayed to %s", exc.args[0])
                 behind = True
                 break
             if buckets:
@@ -307,7 +325,7 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
             result = await _recount_team(session_factory, int(org_id), first, today, days, at, batch_rows,
                                          owner=owner, clock=clock, read_factory=read_session_factory)
         except ReplicaBehind as exc:
-            log.warning("spend rollup recount paused: the read replica trails by %s", exc.args[0])
+            log.warning("spend rollup recount paused: the read replica has not replayed to %s", exc.args[0])
             break
         if result is None:
             return differed       # the lease was lost (expired and taken): that run carries on
@@ -343,7 +361,8 @@ async def _recount_team(session_factory, org_id: int, first: datetime, until: da
                 .where(LedgerEntry.org_id == org_id, LedgerEntry.kind == _SETTLE,
                        LedgerEntry.created_at < until, *_after(*after))
                 .order_by(LedgerEntry.created_at, LedgerEntry.id).limit(batch_rows))).all()
-        await _fold_into(read_factory, [row[:5] for row in rows], buckets)
+            lsn = None if read_factory is session_factory else await _primary_lsn(db)
+        await _fold_into(read_factory, [row[:5] for row in rows], buckets, lsn)
         if len(rows) < batch_rows:
             break
         after = (rows[-1][4], rows[-1][5])

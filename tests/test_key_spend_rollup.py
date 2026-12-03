@@ -279,24 +279,38 @@ async def test_the_watermark_bound_selects_exactly_the_entries_after_it(clients)
             assert got == want
 
 
-async def test_a_lagging_replica_stops_the_fold_before_it_moves(clients, monkeypatch):
-    """The keys are read on the read session; one trailing the primary by more than
-    `MAX_READ_LAG` would key late charges as not attributed, so the run stops, folds nothing,
-    keeps its place, and the next run folds the same entries."""
+async def test_a_replica_short_of_the_batch_stops_the_fold_and_resumes_once_replayed(clients, monkeypatch):
+    """The keys are read on the replica only once it has replayed the primary's WAL to where it
+    was when the batch was read. Short of it, the run stops, folds nothing and keeps its place;
+    once it has replayed, with no further write on the primary, the next run folds the same
+    entries (an idle primary never reads as a lagging replica)."""
+    from contextlib import asynccontextmanager
+
     org_id, _ = await _orgs(clients)
     day = datetime(2026, 10, 5, 9)
     await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
-    lag = rollup.MAX_READ_LAG + timedelta(seconds=1)
+    replayed, asked = False, []
 
-    async def trailing(db):
-        return lag
-    monkeypatch.setattr(rollup, "_read_lag", trailing)
-    stopped = await rollup.refresh(session_maker, now=NOW)
+    async def primary_lsn(db):
+        return "0/16B3748"
+
+    async def replica_replayed(db, lsn):
+        asked.append(lsn)
+        return replayed
+
+    @asynccontextmanager
+    async def replica():
+        async with session_maker() as db:
+            yield db
+    monkeypatch.setattr(rollup, "_primary_lsn", primary_lsn)
+    monkeypatch.setattr(rollup, "_replayed", replica_replayed)
+    monkeypatch.setattr(rollup, "MAX_REPLAY_WAIT", 0.0)
+    stopped = await rollup.refresh(session_maker, now=NOW, read_session_factory=replica)
     assert stopped["replica_behind"] and not stopped["caught_up"] and stopped["rows"] == 0
-    assert await _rows(org_id) == {}
+    assert asked == ["0/16B3748"] and await _rows(org_id) == {}
 
-    lag = rollup.MAX_READ_LAG
-    resumed = await rollup.refresh(session_maker, now=NOW)
+    replayed = True
+    resumed = await rollup.refresh(session_maker, now=NOW, read_session_factory=replica)
     assert not resumed["replica_behind"] and resumed["caught_up"]
     assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
 
