@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from ..config import get_settings
@@ -116,6 +116,17 @@ async def _key_state(db, key: bytes) -> tuple[str, PeopleSuppression | None]:
     return state, row
 
 
+# The two-key form of PostgreSQL's advisory locks: a namespace, then 0, the one list.
+_ADD_LOCK = 0x73757070  # "supp"
+
+
+async def _serialize_adds(db) -> None:
+    """Hold the list's add lock until this transaction ends, so one add at a time reads the key
+    state and writes. PostgreSQL only; SQLite has no advisory locks."""
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(select(func.pg_advisory_xact_lock(_ADD_LOCK, 0)))
+
+
 def _check_row(key: bytes) -> PeopleSuppression:
     return PeopleSuppression(kind=rules.KEYCHECK_KIND, digest=rules.KEYCHECK_KIND, note="key check",
                              extra_digests=rules.keycheck_digest(key), added_by="treg")
@@ -136,7 +147,8 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
               request_received_at: datetime | None = None) -> dict:
     """Put one identifier on the list, with every key it is stored under. Adding one already there
     returns the existing entry. The add to an empty list writes the key-check row for the key in
-    use, replacing one another key wrote, in the same transaction."""
+    use, replacing one another key wrote, in the same transaction. Adds run one at a time, from
+    reading the key state to the commit."""
     note = (note or "").strip()
     if rules.note_names_someone(note):
         raise SuppressionError("invalid", "the note must say why, not who: no email, phone or LinkedIn profile in it")
@@ -147,6 +159,7 @@ async def add(kind: str, value: str, *, note: str, added_by: str,
     retried = False
     while True:
         async with admin_session_maker() as db:
+            await _serialize_adds(db)
             state, check_row = await _key_state(db, key)
             existing = (await db.execute(select(PeopleSuppression).where(
                 PeopleSuppression.kind == kind, PeopleSuppression.digest == digest))).scalar_one_or_none()

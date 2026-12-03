@@ -457,3 +457,26 @@ async def test_a_second_conflict_on_add_refuses_with_409(clients, staff, monkeyp
     assert "try again" in r.json()["detail"]
     listed = (await clients.get("/admin/suppression", headers=staff)).json()
     assert listed["items"] == [] and len(await _keycheck_rows()) == 1
+
+
+async def test_every_add_takes_the_list_lock_before_it_reads_the_key_state(clients, staff, monkeypatch):
+    order = []
+    real_lock, real_state = listing._serialize_adds, listing._key_state
+
+    async def lock(db):
+        order.append("lock")
+        await real_lock(db)
+
+    async def key_state(db, k):
+        order.append("state")
+        return await real_state(db, k)
+
+    monkeypatch.setattr(listing, "_serialize_adds", lock)
+    monkeypatch.setattr(listing, "_key_state", key_state)
+    for value in ("jane@acme.com", "john@acme.com", "jane@acme.com"):  # missing, ok, ok and present
+        r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": value})
+        assert r.status_code == 200, r.text
+    _use_key(monkeypatch, "another-key")  # mismatch
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": "ann@acme.com"})
+    assert r.status_code == 503, r.text
+    assert order == ["lock", "state"] * 4

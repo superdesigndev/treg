@@ -63,12 +63,17 @@ Refused means: people tools answer 503 `suppression_unavailable`, staff add refu
 `key_mismatch` (row from another key) or `key_check_missing` (no row), staff check refuses the same,
 and nothing is written. An empty list cannot miss anyone, so its row never blocks; the staff list
 still reports `mismatch` or `missing` for it. The add to an empty list writes the row for the key in
-use, replacing one from another key, in the same transaction as the entry. Two first adds at the
-same moment meet on the row's uniqueness: the later one retries once, passes with the same key, and
-is refused with another; a second conflict refuses 409 `conflict`, and nothing is written. After
-writing the row, the add counts the entries again in the same transaction: an entry that came in
-meanwhile would be vouched for by a row it was not written with, so the add rolls back and refuses
-with the state it read (`key_mismatch` or `key_check_missing`). The row is written only while the
+use, replacing one from another key, in the same transaction as the entry.
+
+Adds run one at a time: each takes a PostgreSQL advisory lock before it reads the key state and
+holds it until its transaction ends, whatever state it reads. So while servers with different keys
+overlap during a key change, an add that read `ok` on an empty list commits before an add with
+another key reads the list; that one then finds an entry and refuses `key_mismatch`. Removal takes no
+lock: it can only empty the list, and the next add reads that under the lock. SQLite has no advisory
+locks. There, and against a server from before the lock, two guards remain. Two first adds meet on
+the row's uniqueness: the later one retries once, and a second conflict refuses 409 `conflict`. After
+writing the row, the add counts the entries again and, when one came in meanwhile, rolls back and
+refuses with the state it read. The row is written only while the
 list has no entries, so a list whose entries predate the row stays refused until it is rebuilt.
 
 **A new key, or recovering from `mismatch` or `missing`:** remove every entry through
