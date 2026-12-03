@@ -84,7 +84,7 @@ Every key is always present (`null` when it does not apply), so the shape is sta
 | `billed` | on `failed`: a `billed_failure` word, settled rather than released |
 | `response` | the answer read: `source` (`poll` or `submission`), `http_status`, `content_type`, `body` as text, the poll's `call_id`, `cost_micro` |
 | `result`, `result_text`, `result_url` | a path-mode result, how it prints, its first URL |
-| `fetch_command`, `ttl_note` | a fetch-mode retrieval line, and how long the result lives |
+| `fetch`, `fetch_command`, `ttl_note` | fetch-mode arguments for MCP `call`, the CLI retrieval line, and how long the result lives |
 | `resume` | the `treg call` line that polls the task by hand |
 | `retry_after`, `max_wait` | seconds before the next look is worth making (the descriptor's `interval`), and the most a waiter waits (`max_age`) |
 | `error` | `kind`, `message`, `http_status`, `retryable`, `by` (`provider` or `treg`) |
@@ -93,6 +93,19 @@ Error kinds: `submission_not_json`, `submission_rejected` (no task id, or a poll
 allow-list), `result_not_retrievable` (a fetch-mode success without the value to fetch by),
 `poll_failed`, `poll_not_json`, `poll_too_large`, `expired`. `Retry-After` (whole seconds) is set
 on `pending` and on a `retryable` poll failure (a 5xx); answers are `Cache-Control: no-store`.
+
+## Team MCP
+
+Team `call` and `call_media` describe an async submission by its treg call id. The receipt
+includes `task.state`. Direct and routed pending receipts show the hold as `reserved_usd`.
+When the receipt says `pending`, wait `task.retry_after` seconds. `task_status(call_id)` checks
+once with `treg:call` permission and reports `settled_usd` once the charge is finalized.
+A fetch-mode success carries `fetch` arguments for `call` on both the task view and the activity
+record. The CLI uses `fetch_command`. Task answers keep up to 2 MiB for standard clients (192 KiB
+for hosted chat connectors) and preserve `result_url` and `fetch` values up to 8 KiB; for oversized
+results, the task view gives a preview. `call_result(call_id)` reads any archived terminal JSON
+by submission or routed parent id. Use `page.next_offset` as the next `offset` and join the pages'
+`body_text` to recover the whole masked answer.
 
 ## The Go CLI
 

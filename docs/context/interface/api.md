@@ -366,8 +366,9 @@ every pinned tag; foreign and unattributed ids answer 404. Tag for counting, tok
 
 `GET /calls` excludes `kind=async_poll` in SQL before pagination; it is analytics, not an
 invoice. `/calls` never selects failure evidence, and `GET /calls/{call_ref}` defers those columns
-with lazy loading forbidden: failure evidence is admin-only. Async status and final charge come from
-`async_task_app.views_for`. `GET /calls/{id}/result` is described in
+with lazy loading forbidden: failure evidence is admin-only. The async task record supplies status
+and final charge. Detail can also find the task by its routed pending parent id, even before the
+audit row arrives. `GET /calls/{id}/result` is described in
 [archive](../architecture/archive.md).
 
 ### Async tasks
@@ -376,7 +377,7 @@ with lazy loading forbidden: failure evidence is admin-only. Async status and fi
 follow the provider task an async call started, for the team and pin that made it: the first
 reads the submission without a provider call, the second makes one ordinary poll on the call
 road. Both answer one stable JSON shape (`state` pending, succeeded, failed or error, the
-terminal response, result or fetch command, resume line) with `Retry-After` from the
+terminal response, result or `fetch` arguments and `fetch_command`, resume line) with `Retry-After` from the
 descriptor's interval. Unknown and other teams' ids are 404 `task_not_found` with
 `X-Treg-Error: 1`. Mechanism and fields: [tasks](../architecture/tasks.md).
 

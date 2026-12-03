@@ -658,6 +658,79 @@ async def test_activity_terminal_reads_release_request_session(clients, r2, monk
     assert r2.get_calls > 0
 
 
+@pytest.mark.parametrize('routed', [False, True], ids=['submission', 'routed-parent'])
+async def test_archived_terminal_answer_is_masked_before_rest_and_mcp_paging(
+    clients, r2, monkeypatch, routed,
+):
+    from test_mcp import _call_tool, mcp_session
+
+    from treg.models import AsyncTaskRecord, CallRecord, CallTask
+    from treg.timeutil import utcnow_naive
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, 'archive_body_read_terminal', 'r2-first')
+    await clients.get(URL)
+    await archive.drain()
+    await audit.drain()
+    async with db.session_maker() as s:
+        call = (await s.execute(select(CallRecord))).scalar_one()
+        ref = call.call_ref
+        task_ref = f'{ref}:1' if routed else ref
+        call.archive_key_hash = call.archive_content_hash = None
+        if routed:
+            call.provider = 'treg'
+            call.endpoint_id = 'treg.people.email.verify'
+            call.credential_tier = 'routed'
+            call.status_code = 202
+            s.add(CallTask(call_id=ref, org_id=call.org_id, endpoint_id=EP, task_id='task'))
+        s.add(AsyncTaskRecord(call_id=task_ref, org_id=call.org_id, endpoint_id=EP, provider='tikhub',
+                              task_id='task', reserved_micro=1, settled_micro=1, status='settled',
+                              next_check_at=utcnow_naive(), completed_at=utcnow_naive()))
+        await s.commit()
+
+    monkeypatch.setattr(settings, 'archive_body_write', 'r2')
+    raw = '{"result":"雪","echo":"test-platform-key","artifact":"éclair"}'
+    await archive.store_terminal_response(task_ref, 'tikhub', EP, 200, raw.encode())
+    expected = raw.replace('test-platform-key', '***')
+    size = raw.index('test-platform-key') + 1
+    offsets = range(0, len(expected), size)
+
+    def check_page(page, offset):
+        assert page['offset'] == offset
+        assert page['total_chars'] == len(expected)
+        end = offset + size
+        assert page['next_offset'] == (end if end < len(expected) else None)
+
+    start_reads = r2.get_calls
+    rest_parts = []
+    for offset in offsets:
+        reply = await clients.get(f'/calls/{ref}/result', params={'offset': offset, 'limit': size})
+        assert reply.status_code == 200
+        page = reply.json()['response']
+        assert page['origin'] == 'async_terminal' and page['status_code'] == 200
+        check_page(page, offset)
+        rest_parts.append(page['body_text'])
+    assert ''.join(rest_parts) == expected
+    assert r2.get_calls >= start_reads + len(offsets)
+
+    start_reads = r2.get_calls
+    token = clients.headers['X-Treg-Token']
+    mcp_parts = []
+    async with mcp_session(clients) as mcp_client:
+        for offset in offsets:
+            reply = await _call_tool(mcp_client, 'call_result', {
+                'call_id': ref, 'offset': offset, 'max_chars': size,
+            }, token)
+            check_page(reply['page'], offset)
+            page = reply['result']['response']
+            check_page(page, offset)
+            assert page['origin'] == 'async_terminal'
+            assert ('async_task' in reply['result']) is (routed and offset == 0)
+            mcp_parts.append(page['body_text'])
+    assert mcp_parts == rest_parts
+    assert r2.get_calls == start_reads + len(offsets) + (1 if routed else 0)
+
+
 async def test_upload_timeout_and_byte_shedding_are_observable(clients, r2, monkeypatch):
     events = []
     monkeypatch.setattr(service.analytics, 'capture', lambda who, name, props, **kw: events.append((name, props)))
