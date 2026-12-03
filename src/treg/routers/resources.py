@@ -364,14 +364,37 @@ async def list_tools(
     tools = access_policy.usable_tools(caller, rows)
     secret_ids = {sid for t in tools for b in t.bindings or []
                   if isinstance(sid := b.get("secret_id"), int)}
-    metadata: dict[int, tuple[str, str, str]] = {}
+    metadata: dict[int, dict[str, object]] = {}
     if secret_ids:
         secrets = await db.execute(
-            select(Secret.id, Secret.provider, Secret.authorization_method, Secret.kind).where(
+            select(
+                Secret.id,
+                Secret.provider,
+                Secret.authorization_method,
+                Secret.kind,
+                Secret.granted_scopes,
+                Secret.resource_ref,
+                Secret.expires_at,
+                Secret.refreshable,
+            ).where(
                 Secret.org_id == caller.org_id, Secret.id.in_(secret_ids), Secret.provider != "",
             )
         )
-        metadata = {sid: (provider, method, kind) for sid, provider, method, kind in secrets}
+        metadata = {
+            sid: {
+                "provider": provider,
+                "authorization_method": method,
+                "secret_kind": kind,
+                "granted_scopes": granted_scopes.split() if granted_scopes else [],
+                "has_resource_ref": bool(resource_ref),
+                "expired": connection_refresh.expiry_state(
+                    expires_at, kind == "oauth" and bool(refreshable),
+                ) == "expired",
+            }
+            for (
+                sid, provider, method, kind, granted_scopes, resource_ref, expires_at, refreshable,
+            ) in secrets
+        }
     return [_tool_view(t, metadata) for t in tools]
 
 
@@ -453,7 +476,7 @@ async def delete_tool(
     return {"deleted": tool_id}
 
 
-def _tool_view(t: Tool, metadata: dict[int, tuple[str, str, str]] | None = None) -> dict:
+def _tool_view(t: Tool, metadata: dict[int, dict[str, object]] | None = None) -> dict:
     view = {
         "id": t.id,
         "name": t.name,
@@ -472,7 +495,7 @@ def _tool_view(t: Tool, metadata: dict[int, tuple[str, str, str]] | None = None)
         for binding in t.bindings or []:
             sid = binding.get("secret_id")
             if isinstance(sid, int) and sid in metadata:
-                view["provider"], view["authorization_method"], view["secret_kind"] = metadata[sid]
+                view.update(metadata[sid])
                 break
     return view
 

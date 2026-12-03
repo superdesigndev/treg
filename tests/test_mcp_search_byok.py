@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 
 from sqlmodel import select
 
@@ -34,6 +35,10 @@ async def _add_connected_tool(
     authorization_method: str = "",
     secret_kind: str = "oauth",
     project_id: int | None = None,
+    granted_scopes: str = "",
+    resource_ref: str = "",
+    expires_at: datetime | None = None,
+    refreshable: bool | None = None,
 ) -> Tool:
     async with db_mod.session_maker() as db:
         secret = Secret(
@@ -43,6 +48,10 @@ async def _add_connected_tool(
             value="enc:placeholder",
             provider=provider,
             authorization_method=authorization_method,
+            granted_scopes=granted_scopes,
+            resource_ref=resource_ref,
+            expires_at=expires_at,
+            refreshable=refreshable,
         )
         db.add(secret)
         await db.flush()
@@ -351,3 +360,168 @@ async def test_directory_v2_schema_and_search_stay_untouched(clients):
     v1_schema_text = str(v1_tools["catalog_search"].output_schema)
     assert "own_key" not in v2_schema_text
     assert "own_key" in v1_schema_text
+
+
+async def test_url_collision_prefers_provider_oauth_tool_and_keeps_metered_price(clients, monkeypatch):
+    _, org_id = await _org_and_user(clients)
+    token = clients.headers["X-Treg-Token"]
+    billed_service = "x"
+    provider = oauth_providers.REGISTRY[billed_service]
+    cat = catalog_store.load()
+    ep = next(e for e in cat.endpoints if e.get("provider") == billed_service and not e.get("status"))
+    advertised = cat.advertised_usd(ep.get("cost")) or 0.01
+
+    # Register the older manual tool BEFORE the registry OAuth tool on the same base_url.
+    r = await clients.post("/tools", headers=clients.headers, json={
+        "name": "manual-x",
+        "base_url": provider.base_url,
+    })
+    assert r.status_code == 200, r.text
+    await _add_connected_tool(
+        org_id, name=billed_service, base_url=provider.base_url, provider=billed_service, secret_kind="oauth",
+    )
+
+    monkeypatch.setenv("TREG_OAUTH_BILLED_PROVIDERS", billed_service)
+    get_settings.cache_clear()
+    mcp._team_connections_cache.clear()
+    try:
+        conns = await mcp._team_connections(token)
+        assert [t.name for t in conns.tools] == ["manual-x", billed_service]
+        out: mcp.TeamSearchOut = {
+            "query": billed_service,
+            "results": [{"endpoint_id": ep["id"], "provider": billed_service,
+                         "no_key_needed": False, "usd_per_call": advertised}],
+        }
+        mcp._mark_connected_rows(out, conns, billed_providers=get_settings().oauth_billed_set)
+        assert out["results"][0]["own_key"] is True
+        assert out["results"][0]["no_key_needed"] is True
+        assert out["results"][0]["usd_per_call"] == advertised
+
+        # Two colliding manual tools with no provider-backed tiebreak mirror resolve_call's 409 (unmarked).
+        base, host = mc._normalize_url(provider.base_url)
+        ambiguous = mc.TeamConnections(org_id, "team", (
+            mc.ConnectedTool("manual-x-a", base, host, None, None, None),
+            mc.ConnectedTool("manual-x-b", base, host, None, None, None),
+        ))
+        assert mc.endpoint_team_tool(ep, ambiguous) is None
+
+        # A more specific manual prefix wins over a shorter OAuth root, matching longest-prefix resolution.
+        specific = mc.TeamConnections(org_id, "team", (
+            mc.ConnectedTool(billed_service, base, host, billed_service, "", "oauth"),
+            mc.ConnectedTool("manual-x-v2", f"{base}/2", host, None, None, None),
+        ))
+        assert mc.endpoint_team_tool(ep, specific) == specific.tools[1]
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_explicit_grant_readiness_checks_scopes_resource_and_expiry(clients):
+    _, org_id = await _org_and_user(clients)
+    token = clients.headers["X-Treg-Token"]
+    ig = oauth_providers.REGISTRY["instagram"]
+    cat = catalog_store.load()
+    profile_ep = cat.by_id["instagram.instagram.user.profile"]
+    insights_ep = cat.by_id["instagram.instagram.account.insights"]
+    past = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+
+    async def _search_mark() -> tuple[dict, dict]:
+        mcp._team_connections_cache.clear()
+        conns = await mcp._team_connections(token)
+        out: mcp.TeamSearchOut = {
+            "query": "instagram",
+            "results": [
+                {"endpoint_id": profile_ep["id"], "provider": "instagram", "no_key_needed": False, "usd_per_call": 0.01},
+                {"endpoint_id": insights_ep["id"], "provider": "instagram", "no_key_needed": False, "usd_per_call": 0.01},
+            ],
+        }
+        mcp._mark_connected_rows(out, conns, billed_providers=frozenset())
+        return out["results"][0], out["results"][1]
+
+    # 1. Missing resource_ref -> neither endpoint is ready.
+    tool = await _add_connected_tool(
+        org_id,
+        name="instagram",
+        base_url=ig.base_url,
+        provider="instagram",
+        authorization_method="instagram-login",
+        granted_scopes="instagram_business_basic instagram_business_manage_insights",
+        resource_ref="",
+    )
+    prof, ins = await _search_mark()
+    assert not prof.get("own_key") and prof["no_key_needed"] is False
+    assert not ins.get("own_key") and ins["no_key_needed"] is False
+
+    # 2. Resource selected, basic scope only -> profile ready, insights still blocked (428 scope required).
+    async with db_mod.session_maker() as db:
+        secret = await db.get(Secret, tool.bindings[0]["secret_id"])
+        assert secret is not None
+        secret.granted_scopes = "instagram_business_basic"
+        secret.resource_ref = "17841400"
+        await db.commit()
+    prof, ins = await _search_mark()
+    assert prof.get("own_key") is True and prof["no_key_needed"] is True and prof["usd_per_call"] == 0.0
+    assert not ins.get("own_key") and ins["no_key_needed"] is False
+
+    # 3. Expired non-refreshable grant -> blocked; marking refreshable=True restores readiness.
+    async with db_mod.session_maker() as db:
+        secret = await db.get(Secret, tool.bindings[0]["secret_id"])
+        assert secret is not None
+        secret.expires_at = past
+        secret.refreshable = False
+        await db.commit()
+    prof, ins = await _search_mark()
+    assert not prof.get("own_key") and prof["no_key_needed"] is False
+
+    async with db_mod.session_maker() as db:
+        secret = await db.get(Secret, tool.bindings[0]["secret_id"])
+        assert secret is not None
+        secret.refreshable = True
+        await db.commit()
+    prof, ins = await _search_mark()
+    assert prof.get("own_key") is True and prof["no_key_needed"] is True
+    assert not ins.get("own_key")
+
+    # 4. Second grant (facebook-page) carrying insights scopes satisfies insights per _provider_tool_grant order.
+    await _add_connected_tool(
+        org_id,
+        name="instagram-page-tools",
+        base_url="https://graph.facebook.com/v25.0",
+        provider="instagram",
+        authorization_method="facebook-page",
+        granted_scopes="instagram_basic instagram_manage_insights pages_read_engagement",
+        resource_ref="17841401",
+    )
+    prof, ins = await _search_mark()
+    assert prof.get("own_key") is True and prof["no_key_needed"] is True
+    assert ins.get("own_key") is True and ins["no_key_needed"] is True and ins["usd_per_call"] == 0.0
+
+
+async def test_expired_non_refreshable_standard_oauth_tool_stays_unmarked(clients):
+    _, org_id = await _org_and_user(clients)
+    token = clients.headers["X-Treg-Token"]
+    gsc = oauth_providers.REGISTRY["google-search-console"]
+    past = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+    tool = await _add_connected_tool(
+        org_id,
+        name="google-search-console",
+        base_url=gsc.base_url,
+        provider="google-search-console",
+        expires_at=past,
+        refreshable=False,
+    )
+    mcp._team_connections_cache.clear()
+    async with mcp_session(clients) as client:
+        res = await _call_tool(client, "catalog_search", {"query": "google search console", "limit": 3}, token)
+        gsc_rows = [r for r in res["results"] if r.get("provider") == "google-search-console"]
+        assert gsc_rows and all(not r.get("own_key") and r["no_key_needed"] is False for r in gsc_rows)
+
+    async with db_mod.session_maker() as db:
+        secret = await db.get(Secret, tool.bindings[0]["secret_id"])
+        assert secret is not None
+        secret.refreshable = True
+        await db.commit()
+    mcp._team_connections_cache.clear()
+    async with mcp_session(clients) as client:
+        res = await _call_tool(client, "catalog_search", {"query": "google search console", "limit": 3}, token)
+        gsc_rows = [r for r in res["results"] if r.get("provider") == "google-search-console"]
+        assert gsc_rows and all(r.get("own_key") is True and r["no_key_needed"] is True for r in gsc_rows)

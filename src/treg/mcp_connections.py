@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
@@ -14,12 +16,13 @@ from urllib.parse import urlsplit
 import httpx
 
 from . import oauth_providers
-from .domain.connections.authorization import select_endpoint_methods
+from .domain.connections.authorization import method_spec, required_scopes, select_endpoint_methods
 
 MAX_ENTRIES = 2048
 INLINE_READ_TIMEOUT_S = 0.75
 SUMMARY_TTL_S = 30.0
 FAILURE_TTL_S = 10.0
+_CACHE_KEY_SECRET = secrets.token_bytes(32)
 
 
 @dataclass(frozen=True)
@@ -30,6 +33,10 @@ class ConnectedTool:
     provider: str | None
     authorization_method: str | None
     secret_kind: str | None
+    granted_scopes: frozenset[str] = frozenset()
+    has_resource_ref: bool = False
+    expired: bool = False
+    secret_id: int = 0
 
 
 @dataclass(frozen=True)
@@ -82,6 +89,17 @@ def _summarize(rows: list[dict]) -> tuple[ConnectedTool, ...]:
         provider = provider if isinstance(provider, str) and provider else None
         method = row.get("authorization_method")
         secret_kind = row.get("secret_kind")
+        raw_scopes = row.get("granted_scopes")
+        granted_scopes = (
+            frozenset(s for s in raw_scopes if isinstance(s, str))
+            if isinstance(raw_scopes, list) else frozenset()
+        )
+        bindings = row.get("bindings")
+        secret_id = next(
+            (b["secret_id"] for b in bindings
+             if isinstance(b, dict) and isinstance(b.get("secret_id"), int)),
+            0,
+        ) if isinstance(bindings, list) else 0
         tools.append(ConnectedTool(
             name=name,
             normalized_base_url=normalized,
@@ -89,6 +107,10 @@ def _summarize(rows: list[dict]) -> tuple[ConnectedTool, ...]:
             provider=provider,
             authorization_method=method if isinstance(method, str) else None,
             secret_kind=secret_kind if isinstance(secret_kind, str) and secret_kind else None,
+            granted_scopes=granted_scopes,
+            has_resource_ref=row.get("has_resource_ref") is True,
+            expired=row.get("expired") is True,
+            secret_id=secret_id,
         ))
     return tuple(tools)
 
@@ -99,7 +121,7 @@ def cache_key(token: str, oauth_claims: dict | None) -> str:
         material = f"oauth\x00{c['org']}\x00{c['sub']}\x00{c['tv']}\x00{c.get('sso_org_id')}"
     else:
         material = f"bearer\x00{token}"
-    return hashlib.sha256(material.encode()).hexdigest()
+    return hmac.new(_CACHE_KEY_SECRET, material.encode(), hashlib.sha256).hexdigest()
 
 
 class ConnectionCache:
@@ -176,30 +198,64 @@ def endpoint_team_tool(ep: dict, connections: TeamConnections) -> ConnectedTool 
     if provider is None or not provider.base_url or provider.auth_kind == "public" or ep.get("status"):
         return None
     if methods := select_endpoint_methods(ep, ""):
-        for method in methods:
-            for tool in connections.tools:
-                if (tool.provider == service
-                        and provider.authorization_method_name((tool.authorization_method or "").strip().lower()) == method):
-                    return tool
-        return None
+        candidates: list[tuple[bool, int, bool, int, ConnectedTool]] = []
+        for tool in connections.tools:
+            if tool.provider != service:
+                continue
+            method = provider.authorization_method_name((tool.authorization_method or "").strip().lower())
+            if method not in methods:
+                continue
+            spec = method_spec(provider, method)
+            required = required_scopes(ep, spec)
+            scope_gap = any(scope not in tool.granted_scopes for scope in required)
+            priority = methods.index(method)
+            exact = tool.name == (spec.connection_name if spec else service)
+            candidates.append((scope_gap, priority, not exact, -tool.secret_id, tool))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: item[:4])
+        scope_gap, _, _, _, chosen = candidates[0]
+        if chosen.expired or scope_gap or (ep.get("required_resource") and not chosen.has_resource_ref):
+            return None
+        return chosen
 
     if host := ep.get("host"):
         raw_roots = tuple(target.base_url for target in provider.catalog_targets if target.host == host)
     else:
         raw_roots = (provider.base_url, *provider.legacy_base_urls)
     roots = tuple(norm for url in raw_roots if (norm := _normalize_url(url)[0]))
+    ep_path = (ep.get("path") or "").split("?", 1)[0].strip().lstrip("/")
     by_host = _providers_by_host()
+    for root in roots:
+        target = f"{root}/{ep_path}".rstrip("/") if ep_path else root
+        matches: list[ConnectedTool] = []
+        for tool in connections.tools:
+            base = tool.normalized_base_url
+            if not base or not (target == base or target.startswith(base + "/")):
+                continue
+            if len(by_host.get(tool.host, ())) > 1:
+                if tool.provider:
+                    if tool.provider != service:
+                        continue
+                elif not (tool.name == service or tool.name.startswith(service + "-")):
+                    continue
+            matches.append(tool)
+        if matches:
+            longest = max(len(t.normalized_base_url) for t in matches)
+            top = [t for t in matches if len(t.normalized_base_url) == longest]
+            if len(top) == 1:
+                chosen = top[0]
+            else:
+                # Mirror resolve_call: equal-length URL ties prefer the unique provider-backed tool.
+                provider_owned = [t for t in top if t.provider]
+                if len(provider_owned) != 1:
+                    return None
+                chosen = provider_owned[0]
+            return None if chosen.expired else chosen
+
     for tool in connections.tools:
         if tool.provider == service:
-            return tool
-        base = tool.normalized_base_url
-        if not base or not any(root == base or root.startswith(base + "/") for root in roots):
-            continue
-        if len(by_host.get(tool.host, ())) > 1 and (
-            tool.provider or not (tool.name == service or tool.name.startswith(service + "-"))
-        ):
-            continue
-        return tool
+            return None if tool.expired else tool
     return None
 
 

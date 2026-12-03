@@ -219,7 +219,8 @@ one indexed row.
   See [local-run](../architecture/local-run.md).
 - `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports
   `server_runnable: false`. `GET /tools` also includes non-secret `provider`, `authorization_method`,
-  and `secret_kind` when a tool binds a registry-connected secret.
+  `secret_kind`, `granted_scopes`, `has_resource_ref`, and `expired` when a tool binds a
+  registry-connected secret.
 
 ## Connections and OAuth
 
