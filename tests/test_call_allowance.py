@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+import sqlalchemy.exc
 from sqlalchemy import event, select, text, update
 from sqlalchemy.exc import DBAPIError
 
@@ -1982,6 +1983,29 @@ async def test_a_spend_check_that_cannot_read_keeps_the_call_on_its_hold(
             raise RuntimeError("statement timeout")
         return await real(*args, **kwargs)
     monkeypatch.setattr(ledger, "tag_spent_since", first_read_fails)
+    mk = _call(org_id)
+    await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
+    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
+    assert skip_lines() == [_skip(org_id, "tag_spend_busy", 1)]
+    assert call_reserve._tag_spend_slots()._value == call_reserve._TAG_SPEND_SLOTS
+
+
+async def test_a_spend_check_whose_checkout_fails_keeps_the_call_on_its_hold(
+        org_id, store, tagged_on, skip_lines, monkeypatch):
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    real = call_reserve.session_maker
+    opened = []
+
+    def checkout_times_out_once():
+        opened.append(1)
+        if len(opened) == 1:
+            raise sqlalchemy.exc.TimeoutError("QueuePool limit reached")
+        return real()
+    monkeypatch.setattr(call_reserve, "session_maker", checkout_times_out_once)
     mk = _call(org_id)
     await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
     assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]

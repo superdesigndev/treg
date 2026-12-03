@@ -346,7 +346,7 @@ async def _check_tag_spend(caller: Caller, meta: CallMeta, held: int) -> bool:
     """The spend pass for a spend-capped tagged call about to take from the allowance, outside
     money admission: at most `_TAG_SPEND_SLOTS` at once per process, each statement capped at
     `_TAG_SPEND_STATEMENT_TIMEOUT_MS`. True once the caps admit the call. False, never waiting,
-    when every slot is taken or the read could not finish: the call then keeps its own hold,
+    when every slot is taken or the database could not answer (checkout included): the call then keeps its own hold,
     whose reserve runs the same pass inside money admission."""
     slots = _tag_spend_slots()
     if slots.locked():
@@ -361,6 +361,13 @@ async def _check_tag_spend(caller: Caller, meta: CallMeta, held: int) -> bool:
         except ReservationFailed as exc:
             if exc.kind not in LIMIT_CHECK_UNAVAILABLE:
                 raise
+            return False
+        except Exception as exc:
+            # Checkout and `SET LOCAL` run before the pass's own handlers.
+            if not (is_db_busy(exc) or isinstance(exc, DBAPIError)):
+                raise
+            _limit_check_log.info("tag_spend_check_fell_back org_id=%s error=%s",
+                                  caller.org_id, type(exc).__name__)
             return False
     return True
 
