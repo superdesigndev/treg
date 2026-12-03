@@ -45,6 +45,7 @@ import logging
 import math
 import os
 import re
+import time
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
@@ -1719,40 +1720,143 @@ def _mcp_catalog_hints(out: dict[str, Any], raw_ep: dict[str, Any], *, surface: 
     return hints_out
 
 
+def _capture_catalog_get(
+    out: CatalogGetOut | None, *, outcome: str, status_code: int | None, started: float,
+    surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
+    cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None,
+) -> None:
+    try:
+        from .domain.identity import session
+
+        identity = session.read_identity_claims(token) if token else None
+        team_slug = team_slug or (identity or {}).get("org")
+        if not token:
+            auth_kind = "anonymous"
+        elif _oauth_claims(token) is not None:
+            auth_kind = "oauth"
+        else:
+            auth_kind = "identity" if identity is not None else "token"
+
+        endpoint_id = capability = provider = kind = None
+        hub_listed = has_routed_alternative = None
+        if outcome != "unknown" and raw_ep is not None:
+            endpoint_id = raw_ep["id"]
+            capability = raw_ep.get("capability") or None
+            provider = raw_ep.get("provider")
+            kind = raw_ep.get("kind")
+        elif outcome == "ok" and out is not None:
+            ep = out.get("endpoint") or {}
+            if ep.get("kind") == "hub":
+                kind = provider = "hub"
+                hub_listed = bool(ep.get("added")) and not get_settings().hub_limited
+                endpoint_id = ep["id"] if hub_listed else None
+                if ep.get("capability") in cat.capabilities:
+                    capability = ep["capability"]
+        if kind is not None:
+            has_routed_alternative = bool(
+                capability and kind != "routed" and catalog_store.routed_parent(cat, capability) is not None
+            )
+
+        host_name, host_ua = host
+        plan = (out.get("routing") or {}).get("plan") if outcome == "ok" and out is not None else None
+        props = {
+            "source": surface.event_source,
+            "mcp_client": printable_ascii(host_name, 64) or None,
+            "mcp_user_agent": printable_ascii(host_ua, 100) or None,
+            "auth_kind": auth_kind,
+            "outcome": outcome,
+            "status_code": status_code,
+            "endpoint_id": endpoint_id,
+            "capability": capability,
+            "provider": provider,
+            "kind": kind,
+            "hub_listed": hub_listed,
+            "has_routed_alternative": has_routed_alternative,
+            "siblings_count": len(out.get("siblings") or []) if outcome == "ok" and out is not None else None,
+            "routing_plan_count": len(plan) if isinstance(plan, list) else None,
+            "did_you_mean_count": len(out.get("did_you_mean") or []) if outcome == "unknown" and out is not None else None,
+            "response_bytes": (
+                len(json.dumps(out, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8"))
+                if out is not None else None
+            ),
+            "duration_ms": max(0, int((time.monotonic() - started) * 1000)),
+        }
+        distinct_id = search_experiment.caller_key(token) or "anonymous"
+        analytics.capture(distinct_id, "catalog_get_called", props, groups={"team": team_slug} if team_slug else None)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def _catalog_get_impl(
-    endpoint_id: str, ctx: Context, *, surface: _SurfacePolicy
+    endpoint_id: str, ctx: Context | None, *, surface: _SurfacePolicy
 ) -> CatalogGetOut:
     """Goes through the HTTP route rather than the store: that route attaches the observed
     reliability figures and the capability siblings, and those come from the database."""
+    started = time.monotonic()
+    token = _bearer(ctx) if ctx is not None else ""
+    host = _caller_host.get() if ctx is not None else ("", "")
     cat = catalog_store.load()
     raw_ep = cat.by_id.get(endpoint_id)
+    team_slug = None
+
+    def finish(out: CatalogGetOut, outcome: str, status_code: int | None = None) -> CatalogGetOut:
+        _capture_catalog_get(
+            out, outcome=outcome, status_code=status_code, started=started, surface=surface,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep,
+        )
+        return out
+
     if surface.hides(raw_ep):
-        return {"error": f"{endpoint_id} is not available here: {_DIRECTORY_HIDDEN_NOTE}"}
+        return finish({"error": f"{endpoint_id} is not available here: {_DIRECTORY_HIDDEN_NOTE}"}, "hidden")
     if raw_ep is not None and catalog_store.paused(raw_ep):
         # `provider` is a dict in this schema, so the typed code rides in `error`, the words in `detail`.
-        return {"error": "provider_paused", "detail": oauth_providers.paused_message(raw_ep["provider"])}
-    token = _bearer(ctx)
+        return finish({
+            "error": "provider_paused",
+            "detail": oauth_providers.paused_message(raw_ep["provider"]),
+        }, "paused")
     api_context = (_api(token) if surface is _TEAM_SURFACE
                    else _api(token, client_name=surface.client_name))
-    async with api_context as client:
-        headers = {}
-        if token and raw_ep is not None and (raw_ep.get("team_label") or raw_ep.get("caller_email")):
-            # Name the team, so a person signed in to several teams still gets its own values
-            # (`your_values`): an identity token alone does not say which team is asking.
-            _, slug, problem = await _resolve_org(client)
-            if slug and not problem:
-                headers["X-Treg-Org"] = slug
-        url = _segment_url("/catalog/endpoints", endpoint_id)
-        r = await client.get(url, headers=headers) if url else None
+    try:
+        async with api_context as client:
+            headers = {}
+            if token and raw_ep is not None and (raw_ep.get("team_label") or raw_ep.get("caller_email")):
+                # Name the team, so a person signed in to several teams still gets its own values
+                # (`your_values`): an identity token alone does not say which team is asking.
+                _, slug, problem = await _resolve_org(client)
+                if slug and not problem:
+                    headers["X-Treg-Org"] = slug
+            team_slug = headers.get("X-Treg-Org") or client.headers.get("X-Treg-Org")
+            url = _segment_url("/catalog/endpoints", endpoint_id)
+            r = await client.get(url, headers=headers) if url else None
+    except Exception:
+        _capture_catalog_get(
+            None, outcome="error", status_code=None, started=started, surface=surface,
+            host=host, token=token, team_slug=team_slug, cat=cat, raw_ep=raw_ep,
+        )
+        raise
     if r is None or r.status_code == 404:
-        return {"error": f"unknown endpoint {endpoint_id!r}",
-                # Naming the near miss, not just the tool to go back to. An id one segment off is
-                # the common failure — and the loop breaks at its FIRST step, so an agent that only
-                # hears "search again" re-runs the same search and re-derives the same wrong id.
-                "hints": [catalog_store.unknown_id_hint(endpoint_id, cat),
-                          "or use catalog_search to find the right id"],
-                "did_you_mean": catalog_store.near_ids(endpoint_id, cat)}
+        return finish({
+            "error": f"unknown endpoint {endpoint_id!r}",
+            # Naming the near miss, not just the tool to go back to. An id one segment off is
+            # the common failure — and the loop breaks at its FIRST step, so an agent that only
+            # hears "search again" re-runs the same search and re-derives the same wrong id.
+            "hints": [catalog_store.unknown_id_hint(endpoint_id, cat),
+                      "or use catalog_search to find the right id"],
+            "did_you_mean": catalog_store.near_ids(endpoint_id, cat),
+        }, "unknown", r.status_code if r is not None else None)
     out = _body(r)
+    if r.status_code != 200:
+        fields = out if isinstance(out, dict) else {"detail": out}
+        error, detail = fields.get("error"), fields.get("detail")
+        if isinstance(detail, dict):
+            error = error or detail.get("error")
+            detail = detail.get("detail") or detail.get("message")
+        failure: CatalogGetOut = {
+            "error": error if isinstance(error, str) and error else f"catalog request failed ({r.status_code})",
+        }
+        if isinstance(detail, str):
+            failure["detail"] = detail
+        return finish(failure, "error", r.status_code)
     # Lifted onto the result so the schema advertises it: the direct price is not the only price
     # a "free" endpoint can bill.
     ep = (out.get("endpoint") or {}) if isinstance(out, dict) else {}
@@ -1781,7 +1885,7 @@ async def _catalog_get_impl(
             out["siblings"] = _compact_siblings(out["siblings"], cat)
         if raw_ep is not None:
             out["hints"] = _mcp_catalog_hints(out, raw_ep, surface=surface)
-    return out
+    return finish(out, "ok", r.status_code)
 
 
 # Everything below spends money or reads a team's data - all of it goes back through the API.
