@@ -26,7 +26,7 @@ from sqlalchemy import select, update
 
 from .infra import team_guard
 from .infra.catalog_stat_dirty import mark_dirty
-from .infra.db import background_session_maker
+from .infra.db import background_session_maker, commit_loss_tolerant
 from .models import AsyncTaskRecord, CallRecord, Org, RunRecord, SearchLog, SearchMiss
 
 _pending: set[asyncio.Task] = set()
@@ -273,7 +273,7 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                 records.append(model(**values))
             session.add_all(records)
             await mark_dirty(session, dirty)
-            await session.commit()
+            await commit_loss_tolerant(session)
         return True
     except Exception:
         # Swallowed on purpose, but neither silent nor local: the row is lost — that is the
