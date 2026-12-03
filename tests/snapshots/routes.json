@@ -1000,6 +1000,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "rea_seo_skill_md",
+    "path": "/skills/rea-seo/SKILL.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "ai_ugc_video_skill_md",
     "path": "/skills/ai-ugc-video/SKILL.md"
   },
@@ -1218,6 +1227,15 @@
     ],
     "name": "rea_marketing_page",
     "path": "/rea-marketing"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "rea_seo_page",
+    "path": "/rea-seo"
   },
   {
     "kind": "APIRoute",

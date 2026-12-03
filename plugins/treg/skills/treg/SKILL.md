@@ -19,6 +19,7 @@ described in `/plugin`:
 - `make-ugc`
 - `rea-growth`
 - `rea-marketing`
+- `rea-seo`
 - `recruit`
 - `web-access`
 
