@@ -1,0 +1,306 @@
+# 2pr.io is reached over its remote MCP server, which speaks JSON-RPC 2.0 on one address. Every
+# row is a `POST /mcp` whose body names one tool:
+#   {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "<tool>", "arguments": {...}}}
+# `jsonrpc`, `method` and `params.name` are fixed per row (see "Open questions" in the listing PR).
+# The answer is {"result": {"content": [{"type": "text", "text": "<JSON>"}], "isError": false}}:
+# the tool's own JSON is the string in content.0.text. A tool error answers HTTP 200 with
+# result.isError true; an unknown method or tool answers 200 with a JSON-RPC `error` object.
+#
+# Most rows act on a profile of the connected 2pr.io account: profile_id comes from 2pr.linkedin.account.profiles.
+# DELIBERATELY ABSENT: persona and preference writes, media uploads, X and Threads publishing,
+# engage_postReply and reactions (they act on LinkedIn for the user and are better driven from the
+# full MCP connection), the outbound/leads tools, and creator lists.
+provider: 2pr
+source:
+  docs: https://2pr.io/docs/mcp
+  curated: 2026-12-03
+
+limits: "per-token rate limits; generation tools (draft creation, reply drafts) have lower limits than reads"
+pricing_url: https://2pr.io/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://2pr.io/pricing', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's 2pr.io PRO or Team plan"}
+  error:
+    when:
+      any:
+        - {path: response.error, op: present}
+        - {path: response.result.isError, op: equals, value: true}
+
+proposed_capabilities:
+  linkedin.account.profiles: "List the LinkedIn profiles your account manages"
+  linkedin.draft.create: "Draft a post in your own voice"
+  linkedin.draft.detail: "Read a saved draft"
+  linkedin.draft.update: "Rewrite a saved draft"
+  linkedin.post.schedule: "Schedule a LinkedIn post"
+  linkedin.posts.queue: "List your scheduled and published posts"
+  linkedin.post.cancel: "Cancel a scheduled post"
+  linkedin.comments.inbox: "List comments on your posts that need a reply"
+  linkedin.comment.replies.draft: "Draft replies to a comment in your voice"
+  linkedin.user.posts.analytics: "Get your posts' analytics"
+  linkedin.user.profile.analytics: "Get your profile's follower and reach analytics"
+proposed_people_data:
+  linkedin.account.profiles: true
+  linkedin.comments.inbox: true
+  linkedin.comment.replies.draft: true
+  linkedin.draft.create: false
+  linkedin.draft.detail: false
+  linkedin.draft.update: false
+  linkedin.post.schedule: false
+  linkedin.posts.queue: false
+  linkedin.post.cancel: false
+  linkedin.user.posts.analytics: false
+  linkedin.user.profile.analytics: false
+
+endpoints:
+  - id: 2pr.linkedin.account.profiles
+    added: '2026-12-03'
+    kind: account
+    capability: linkedin.account.profiles
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Your 2pr.io profiles: id, LinkedIn name, X connection"
+    summary: "List the LinkedIn profiles your 2pr.io account manages, with the profile_id every other 2pr.io tool takes, LinkedIn name and URL, and whether X is connected"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is profile_list; arguments {}", example: {"name": "profile_list", "arguments": {}}}
+    test_request: {body: {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "profile_list", "arguments": {}}}}
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.draft.create
+    added: '2026-12-03'
+    kind: action
+    capability: linkedin.draft.create
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Draft a LinkedIn post in your voice, with an editor link"
+    summary: "Write a LinkedIn post, article, X, Threads, Telegram or Instagram post in the profile's own voice from an idea or a link, and return the draft id, three variants and a url to edit it in 2pr.io"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is draft_create; arguments {profile_id (required), user_input_text, source_url, format: post|article|x|telegram|threads|instagram, length: short|standard|deep, verbatim}", example: {"name": "draft_create", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "the draft is saved in the 2pr.io account and nothing is published"
+    unverified: "needs a profile_id from the connected account; writes a draft into it"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.draft.detail
+    added: '2026-12-03'
+    capability: linkedin.draft.detail
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Read a 2pr.io draft by id: variants, first comment, media"
+    summary: "Read a saved draft's three body variants, first comment, attached media and poll"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is draft_get; arguments {profile_id (required), draft_id (required)}", example: {"name": "draft_get", "arguments": {"profile_id": "your-profile-id"}}}
+    unverified: "needs a profile_id and draft_id from the connected account"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.draft.update
+    added: '2026-12-03'
+    kind: action
+    capability: linkedin.draft.update
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Rewrite a 2pr.io draft's body or first comment"
+    summary: "Replace a saved draft's body variant, first comment or poll with new text"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is draft_refine; arguments {profile_id (required), draft_id (required), variant: regular|extended|original, regular_body, extended_body, original_body, first_comment}", example: {"name": "draft_refine", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "only the fields sent are written; each body field replaces that variant whole"
+    unverified: "writes to a draft in the connected account"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.post.schedule
+    added: '2026-12-03'
+    kind: action
+    capability: linkedin.post.schedule
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Schedule a LinkedIn post from text or a 2pr.io draft"
+    summary: "Schedule a post to the profile's LinkedIn at a set time, from text or a draft id, with images, a document, a video or a poll"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is post_schedule; arguments {profile_id (required), scheduled_time (required, ISO 8601), text, draftpost_id, body_variant, image_urls, first_comment, poll}", example: {"name": "post_schedule", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "the post goes live on LinkedIn at scheduled_time; cancel it before then with 2pr.linkedin.post.cancel"
+    unverified: "write action: posts to a real LinkedIn profile, so it needs a deliberate manual test"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.user.post.create
+    added: '2026-12-03'
+    kind: action
+    capability: linkedin.user.post.create
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Publish a LinkedIn post now from text or a 2pr.io draft"
+    summary: "Publish a post to the profile's LinkedIn immediately, from text or a draft id, with images, a document, a video or a poll"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is post_publish; arguments {profile_id (required), text, draftpost_id, body_variant, image_urls, first_comment, poll}", example: {"name": "post_publish", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "publishes publicly at once and cannot be undone from 2pr.io; schedule instead when the user gave a time"
+    unverified: "write action: publishes to a real LinkedIn profile, so it needs a deliberate manual test"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.posts.queue
+    added: '2026-12-03'
+    capability: linkedin.posts.queue
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Your 2pr.io post queue: scheduled, posted, failed"
+    summary: "List the profile's scheduled, posted or failed posts across LinkedIn, X, Telegram and Threads, with ids, times and text"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is post_list; arguments {profile_id (required), status: scheduled|posted|failed|all, draftpost_id, full_text}", example: {"name": "post_list", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "defaults to pending posts, soonest first"
+    unverified: "needs a profile_id from the connected account"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.post.cancel
+    added: '2026-12-03'
+    kind: action
+    capability: linkedin.post.cancel
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Cancel a scheduled 2pr.io post"
+    summary: "Cancel a post that is scheduled and not yet published, removing it from the queue"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is post_delete; arguments {profile_id (required), scheduled_post_id (required)}", example: {"name": "post_delete", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "cannot remove a post that is already live on LinkedIn"
+    unverified: "needs a scheduled post in the connected account"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.search.posts
+    added: '2026-12-03'
+    capability: linkedin.search.posts
+    platform: linkedin
+    scope: any_account
+    method: POST
+    path: /mcp
+    name: "Search viral LinkedIn posts by keyword and engagement"
+    summary: "Search a catalog of viral LinkedIn posts by keyword, with filters for language, creators, likes, comments, media and date, ranked by relevance, likes, date or outlier multiple"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is viral_search; arguments {search_query, languages, user_urls, min_likes, has_images, has_videos, has_carousel, account_type: person|company, sort_by: likes|date|relevance|outliers, limit (1 to 50), offset}", example: {"name": "viral_search", "arguments": {"search_query": "personal branding", "limit": 1}}}
+      note: "defaults to the last 12 months and posts with 100+ likes; a keyword with no match is broadened, and `broadened_from` says so"
+    test_request: {body: {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "viral_search", "arguments": {"search_query": "personal branding", "limit": 1}}}}
+    miss: {when: {path: response.result.content.0.text, op: contains, value: '"posts":[]'}}
+    people_data: true
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.comments.inbox
+    added: '2026-12-03'
+    capability: linkedin.comments.inbox
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Comments on your LinkedIn posts that need a reply"
+    summary: "List top-level comments on the profile's LinkedIn posts from the last 30 days, with the parent post and a needs_reply flag"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is engage_getInbox; arguments {profile_id (required), only_needs_reply}", example: {"name": "engage_getInbox", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "served from a stored copy refreshed from LinkedIn when older than 15 minutes; `freshness_note` says how fresh it is"
+    unverified: "needs a profile_id with LinkedIn connected"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.comment.replies.draft
+    added: '2026-12-03'
+    capability: linkedin.comment.replies.draft
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Draft 5 replies to a LinkedIn comment in your voice"
+    summary: "Write five reply options to a LinkedIn comment in the profile's voice, each up to 220 characters"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is engage_draftReplies; arguments {profile_id (required), comment_text (required), post_text, commenter_name, commenter_headline}", example: {"name": "engage_draftReplies", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "drafts only; nothing is posted"
+    unverified: "needs a profile_id from the connected account"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.user.posts.analytics
+    added: '2026-12-03'
+    capability: linkedin.user.posts.analytics
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Your LinkedIn post analytics: impressions, likes, comments"
+    summary: "List the profile's LinkedIn posts with likes, comments, impressions, members reached, saves and clicks, sortable by engagement"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is analytics_getPostStats; arguments {profile_id (required), start_date, end_date, sort_by: created_at_linkedin|likes|comments|impressions|engagement_rate, sort_direction: asc|desc, limit (1 to 100), offset}", example: {"name": "analytics_getPostStats", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "refreshes metrics older than 6 hours from LinkedIn first, which makes that call slower"
+    unverified: "needs a profile_id with LinkedIn connected"
+    docs_url: https://2pr.io/docs/mcp
+
+  - id: 2pr.linkedin.user.profile.analytics
+    added: '2026-12-03'
+    capability: linkedin.user.profile.analytics
+    platform: linkedin
+    scope: own_account
+    method: POST
+    path: /mcp
+    name: "Your LinkedIn followers and impressions by day"
+    summary: "Get the profile's follower count and daily follower changes, impressions, reactions, comments and post counts"
+    input:
+      body:
+        jsonrpc: {type: string, required: true, enum: ["2.0"], example: "2.0"}
+        id: {type: integer, required: true, note: "any request id; the answer echoes it", example: 1}
+        method: {type: string, required: true, enum: [tools/call], example: tools/call}
+        params: {type: object, required: true, note: "name is analytics_getProfileStats; arguments {profile_id (required), start_date, end_date}", example: {"name": "analytics_getProfileStats", "arguments": {"profile_id": "your-profile-id"}}}
+      note: "defaults to the last 730 days for a person, 365 for a company page"
+    unverified: "needs a profile_id with LinkedIn connected"
+    docs_url: https://2pr.io/docs/mcp

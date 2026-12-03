@@ -103,7 +103,9 @@ def store():
 
 async def test_a_question_no_one_asked_for_goes_whole_and_everything_still_needed_stays(
         clients: AsyncClient, retention_on, monkeypatch):
-    other_ep = next(e for e in catalog_store.load().by_id if e != EP)
+    # Another endpoint of the same provider: the first catalog row overall moves as providers are added.
+    other_ep = next(e for e in catalog_store.load().by_id
+                    if e != EP and e.split(".")[0] == EP.split(".")[0])
     monkeypatch.setitem(catalog_store.load().by_id[other_ep], "cache", "archive")
     await _key("dormant", age_days=40, bodies=(("a", None), ("a", None), ("b", None)))
     await _mark("dormant", org_id=1)
