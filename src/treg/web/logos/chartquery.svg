@@ -1,0 +1,25 @@
+<!-- Official vendor icon: https://www.chartquery.com/icon.svg ; retrieved 2026-12-03 -->
+<svg width="500" height="500" viewBox="0 0 500 500" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="1" y="1" width="498" height="498" rx="42" fill="white"/>
+<rect x="1" y="1" width="498" height="498" rx="42" stroke="url(#paint0_linear_661_1163)" stroke-width="2"/>
+<g filter="url(#filter0_d_661_1163)">
+<path d="M151.5 213.062H200.75V348.5H151.5V213.062ZM299.25 262.312H348.5V348.5H299.25V262.312ZM225.375 151.5H274.625V348.5H225.375V151.5Z" fill="black"/>
+</g>
+<defs>
+<filter id="filter0_d_661_1163" x="122" y="124.25" width="256" height="256" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feMorphology radius="1.5" operator="erode" in="SourceAlpha" result="effect1_dropShadow_661_1163"/>
+<feOffset dy="2.25"/>
+<feGaussianBlur stdDeviation="2.25"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.141176 0 0 0 0 0.141176 0 0 0 0 0.141176 0 0 0 0.1 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_661_1163"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_661_1163" result="shape"/>
+</filter>
+<linearGradient id="paint0_linear_661_1163" x1="250" y1="0" x2="250" y2="500" gradientUnits="userSpaceOnUse">
+<stop stop-color="white" stop-opacity="0.12"/>
+<stop offset="1" stop-color="white" stop-opacity="0"/>
+</linearGradient>
+</defs>
+</svg>
