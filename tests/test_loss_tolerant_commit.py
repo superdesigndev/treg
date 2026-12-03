@@ -19,9 +19,11 @@ from sqlalchemy.sql.dml import UpdateBase
 from treg import archive, audit
 from treg.application import arena_insights
 from treg.config import get_settings
+from treg.domain.catalog import store as catalog_store
 from treg.infra import db as infra_db
 from treg.infra.db import session_maker
 from treg.models import ArchiveSnapshot, CallRecord, LedgerEntry
+from tests.test_archive_r2 import r2  # noqa: F401 - fixture
 
 SRC = pathlib.Path(__file__).resolve().parents[1] / "src" / "treg"
 
@@ -155,3 +157,18 @@ async def test_the_setting_covers_one_transaction_only(clients):
         assert (await s.execute(text("SHOW synchronous_commit"))).scalar_one() == "off"
         await infra_db.commit_loss_tolerant(s)
         assert (await s.execute(text("SHOW synchronous_commit"))).scalar_one() == "on"
+
+
+async def test_a_private_body_in_object_storage_commits_durably(clients, r2, written, monkeypatch):
+    """Team erasure finds an uploaded private body only through its snapshot row."""
+    from tests.test_archive import OWN, _own_key, _vendor_says
+
+    _vendor_says(monkeypatch, OWN)
+    monkeypatch.delitem(catalog_store.load().by_id[EP], "cache")
+    await _own_key(clients)
+    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 200
+    await archive.drain()
+    async with session_maker() as s:
+        snapshot = (await s.execute(select(ArchiveSnapshot))).scalars().one()
+    assert snapshot.body_storage in ("r2", "both")
+    assert not any("archivesnapshot" in tables for tables in written)

@@ -545,7 +545,8 @@ It is never for:
 - an archive recording that is not a caller's answer: a task's terminal answer
   (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll, and a
   refresh snapshot (`origin="refresh"`) is what `refresh_once` counts against treg's daily
-  paid-refresh cap;
+  paid-refresh cap; and a private recording (an org's or a connection's question) whose body
+  is already in object storage, since team erasure finds that object only through its snapshot;
 - the pruner and the refresh worker, which pair their rows with object deletes and treg's own
   paid calls.
 

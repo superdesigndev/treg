@@ -1402,7 +1402,11 @@ async def _store_locked(
             s.add(key)
         stable_d, changed_d = key.stable_seen - seen_before[0], key.change_seen - seen_before[1]
         await _ensure_stat_row(s, endpoint_id=endpoint_id, provider=provider, pol=pol)
-        await commit(s)
+        if scope and plan.storage in ("r2", "both"):
+            # A private body already uploaded: erasure finds the object only through this row.
+            await s.commit()
+        else:
+            await commit(s)
         _stat_rows.add(endpoint_id)
         _count_stats(endpoint_id=endpoint_id, provider=provider, pol=pol, new_key=new_key,
                      stable_d=stable_d, changed_d=changed_d, kept=plan.storage is not None,

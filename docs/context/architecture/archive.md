@@ -450,8 +450,9 @@ matters because the earlier unlocked lookup filled the identity map); the row lo
 processes on Postgres, and version conflicts go to the bounded retry for SQLite and first-key
 races. A caller's recording, a touch and a running-total flush commit without waiting for the
 WAL flush ([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's
-terminal answer, a refresh snapshot (counted against the daily refresh cap) and the pruner
-commit durably.
+terminal answer, a refresh snapshot (counted against the daily refresh cap), a private
+recording whose body went to object storage (erasure finds the object only through its row) and
+the pruner commit durably.
 
 **Counted vs kept.** Statistics and the raw `content_hash` are recorded for every observed answer.
 Bytes are kept only under a `transient`/`archive` policy and within `archive_max_body_bytes`
