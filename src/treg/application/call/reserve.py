@@ -422,6 +422,10 @@ def _allowance_skip(mk: MarketplaceCall, caller: Caller, meta: CallMeta, call_re
         return "no_call_ref"
     if ":" in call_ref:
         if mk.routed_allowance and _routed_chain(call_ref):
+            if meta.tags and meta.tag_limited and allowance_runtime.tagged_listed(caller.org_id):
+                # Its take is charged only when the parent closes, so a sibling's spend pass
+                # would not count it; a hold is counted at once.
+                return "tag_budget"
             return _direct_skip(mk, caller, meta, allowed, deferred_settle=False)
         return _child_kind(call_ref)
     return _direct_skip(mk, caller, meta, allowed)

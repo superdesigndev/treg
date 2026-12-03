@@ -396,7 +396,9 @@ own, outside money admission (`reserve._check_tag_spend`), against the same figu
 reserve. That pass holds a pool connection, so at most `_TAG_SPEND_SLOTS` run at once per process,
 each statement capped at `_TAG_SPEND_STATEMENT_TIMEOUT_MS`; a call finding no free slot, or whose
 read cannot finish, never waits: it keeps its own hold (`tag_spend_busy`), whose reserve runs the
-same pass inside money admission. A take in flight is not yet in any tag figure, so calls of one tag running together may
+same pass inside money admission. A spend-capped routed child keeps its hold (`tag_budget`) even when
+its root lets children take: a child's take is charged only when its parent closes, so a later
+sibling's spend pass would not count it, while a hold is counted at once. A take in flight is not yet in any tag figure, so calls of one tag running together may
 pass its spend cap by up to their sum, which team backpressure bounds; the caps stay advisory, as
 `_enforce_tag_budgets` says. When the audit row is gone, a pinned reader finds a call by the tags
 on its `reserve` entry or, for an allowance call, on its queued charge or its `settle` entry. A tagged call that took carries its tags on its charge

@@ -5730,6 +5730,25 @@ async def test_a_routed_child_whose_root_allows_it_is_judged_as_a_direct_call(
                                         True) == (reason or "tagged")
 
 
+async def test_a_spend_capped_routed_child_keeps_its_hold_so_its_sibling_sees_it(
+        org_id, store, tagged_on):
+    cap = ledger.with_margin(600) * 3 // 2
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=cap))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    assert (meta.tag_limited, meta.tag_counted) == (True, False)
+    first = _call(org_id, deferred=[], routed_allowance=True)
+    assert call_reserve._allowance_skip(first, caller, meta, "root:r1", True) == "tag_budget"
+    await call_reserve._platform_reserve(first, caller, meta, "root:r1", allow_allowance=True)
+    assert first.allowance_epoch is None and await _per_call_holds(org_id) == ["root:r1"]
+    second = _call(org_id, deferred=[], routed_allowance=True)
+    with pytest.raises(ReservationFailed) as refused:
+        await call_reserve._platform_reserve(second, caller, meta, "root:r2", allow_allowance=True)
+    assert refused.value.detail["error"] == "tag_spend_cap_reached"
+
+
 async def test_a_routed_child_whose_root_does_not_allow_it_keeps_its_hold(org_id, store):
     caller, mk = await _caller(org_id), _call(org_id, deferred=[])
     await call_reserve._platform_reserve(mk, caller, CallMeta(tags={}), "root:r1",
