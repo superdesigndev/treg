@@ -9,6 +9,7 @@ sources:
   - src/treg/application/suppression.py
   - src/treg/application/phone_keys.py
   - src/treg/application/call/suppression.py
+  - src/treg/application/call/suppression_rehearse.py
   - src/treg/routers/suppression.py
   - src/treg/alembic/versions/0145_peoplesuppression.py
   - src/treg/application/call/service.py
@@ -21,6 +22,7 @@ sources:
   - tests/test_suppression_answers.py
   - tests/test_suppression_staff.py
   - tests/test_suppression_call.py
+  - tests/test_suppression_rehearse.py
 related:
   - architecture/proxy-model.md
   - architecture/catalog-schema.md
@@ -194,7 +196,7 @@ other run.
 
 `domain/suppression/answers.py` says which rows to remove from an answer so that a listed person is
 not in it, or why the answer would have to be withheld whole. It reads structure only, never a
-vendor's field path. No call uses it yet; no answer is changed.
+vendor's field path. Only rehearse mode (below) uses it; no answer is changed.
 
 **What is read.** An email or a LinkedIn profile URL in any value. A bare LinkedIn name only as one
 word under an identity field, with no organisation key above it. A phone in any form when a key on
@@ -261,6 +263,47 @@ searched in every field.
   stands under no phone key in the removed row.
 - Colleagues who share a phone or an email under no such key (`hq_phone`) are withheld.
 - A person whose name is a contact label (`Main`, `Home`) is never a row, so the answer is withheld.
+
+## Rehearse mode
+
+`TREG_SUPPRESSION_ANSWER_MODE=rehearse` (default `off`) tries the row rule on
+`TREG_SUPPRESSION_REHEARSE_PERCENT` of the 2xx answers of people tools, on every key, and only counts.
+It needs no list, no key and no `TREG_SUPPRESSION_ENABLED`, and it changes no answer, refuses no call
+and reads no list. It does not test the list or the key.
+
+`suppression_rehearse.sample` runs once, in `execute_call`, after the response is ready. An answer
+treg already holds whole is scanned in a background thread: one email, LinkedIn name or phone in it,
+picked at random, is taken as listed, then `answers.remove` runs. Only what surely is
+one person's is picked (`sure_identifiers`): a phone under a phone key, never a date, an id or a file
+name that merely reads like one, because many rows share those. A phone is taken under every key staff
+add would store (`application/phone_keys.py`, shared with it); with one key, the second scan would miss
+the same phone written another way. Read with no country, a number is tried with a country code, then
+as a US and a UK number; one that fits none is listed as it was read.
+
+One scan runs at a time per process, in its own thread, and only on an answer of at most 1 MiB: a scan
+holds Python's interpreter lock while it parses, which pauses the event loop. Its task starts with an
+empty context, so it keeps no reference to the call's opened credentials. While one runs, others
+are counted `skipped` and not kept. A streamed or spooled answer is never read or buffered, so a team's
+own tool is only counted. An overflow answer and an idempotent replay are not rehearsed. A routed or
+hub call is rehearsed through its child calls, not its own reply.
+
+Each one is an `optout_answer_rehearsed` event under the server's own id, with the endpoint id, the
+answer's size, the scan time and a `result`:
+
+| Result | Also |
+|---|---|
+| `would_cut` | `rows`: how many; `skipped_shared`: the leftover check's `skipped` |
+| `would_withhold` | `reason`: the table above; for `left_over`, each kind found in `left_over`, and `skipped_shared` |
+| `no_identifier` | |
+| `not_whole` | `over_limit`: whether it declares more than 8 MiB; `unknown` with no length or when compressed |
+| `too_large` | `answer_bytes` is the size once decoded; nothing is scanned |
+| `unreadable` | not text, another compression, or over 8 MiB once decoded |
+| `skipped` | another scan was running |
+| `error` | the scan failed; its text is kept nowhere |
+
+`skipped_phones` counts the values that hold a valid phone number the narrower reading does not read,
+by a fixed field category. A number written without its country is counted only when it is valid as a
+US or a UK number, so other countries' national numbers are missing from that count. No event or log holds a value, a key of the answer or a team.
 
 ## Known limits
 

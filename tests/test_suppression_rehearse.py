@@ -1,0 +1,355 @@
+"""Rehearse mode: the answer cut tried on a sample, counted and nothing else. Every person is made up."""
+from __future__ import annotations
+
+import asyncio
+import gzip
+import json
+import random
+import threading
+
+import pytest
+from httpx import AsyncClient
+
+from treg import analytics, archive
+from treg.application import suppression as staff_suppression
+from treg.application.call import service as call_service
+from treg.application.call import suppression_rehearse as rehearsal
+from treg.application.call.types import UpstreamResponse
+from treg.config import get_settings
+from treg.domain.catalog import store as catalog_store
+from treg.domain.suppression import answers
+
+from test_archive import _own_key, _rows, serve  # noqa: F401
+from test_marketplace_call import EP, _balance, _fake_relay, platform_on  # noqa: F401
+from test_suppression_call import _own_tool
+
+PEOPLE = {"people": [{"full_name": "Jane Example", "email": "jane@example.com"},
+                     {"full_name": "Omar Example", "email": "omar@example.com"}]}
+ANSWER = json.dumps(PEOPLE, indent=1).encode()
+CALL = f"/call/{EP}?aweme_id=7&count=5"
+
+
+@pytest.fixture
+def people_tool(platform_on, monkeypatch):
+    monkeypatch.setitem(catalog_store.load().by_id[EP], "people_data", True)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, ANSWER))
+
+
+@pytest.fixture
+def rehearse(people_tool, monkeypatch):
+    monkeypatch.setattr(get_settings(), "suppression_answer_mode", "rehearse")
+    monkeypatch.setattr(get_settings(), "suppression_rehearse_percent", 100)
+
+
+@pytest.fixture
+def events(monkeypatch):
+    """Every analytics event, as (distinct id, event, properties, groups)."""
+    seen: list[tuple] = []
+    monkeypatch.setattr(analytics, "capture",
+                        lambda who, event, props=None, **kw: seen.append((who, event, props, kw)))
+    return seen
+
+
+async def _drain() -> None:
+    """Wait for the rehearsals in progress."""
+    await asyncio.gather(*(task for task in asyncio.all_tasks() if task.get_name() == rehearsal.TASK))
+
+
+async def _rehearsed(events) -> list[dict]:
+    await _drain()
+    return [props for _, event, props, _ in events if event == "optout_answer_rehearsed"]
+
+
+def _try(answer, *, phone_tool: bool = False) -> dict:
+    body = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+    return rehearsal.rehearse(body, "", frozenset(), phone_tool)
+
+
+async def test_a_metered_answer_is_rehearsed_with_no_list_no_key_and_the_switch_off(
+        clients: AsyncClient, rehearse, events):
+    assert not get_settings().suppression_enabled and not get_settings().suppression_key
+    r = await clients.get(CALL)
+    assert r.status_code == 200 and r.content == ANSWER
+    (event,) = await _rehearsed(events)
+    assert event.pop("ms") >= 0
+    assert event == {"endpoint_id": EP, "result": "would_cut", "rows": 1, "skipped_shared": {}, "skipped_phones": {},
+                     "answer_bytes": len(ANSWER), "sample_percent": 100}
+
+
+async def test_the_answer_the_charge_and_the_archive_are_the_same_as_with_the_mode_off(
+        clients: AsyncClient, serve, people_tool, monkeypatch, events):
+    seen = []
+    for n, mode in enumerate(("off", "rehearse")):
+        monkeypatch.setattr(get_settings(), "suppression_answer_mode", mode)
+        monkeypatch.setattr(get_settings(), "suppression_rehearse_percent", 100)
+        before = await _balance(clients)
+        r = await clients.get(f"/call/{EP}?aweme_id={n}")
+        _, snaps = await _rows()
+        headers = {k: v for k, v in r.headers.items() if k != "x-treg-call-id"}
+        seen.append((r.content, headers, before - await _balance(clients), snaps[-1].content_hash, len(snaps) - n))
+    assert seen[0] == seen[1]
+    assert len(await _rehearsed(events)) == 1
+
+
+async def test_an_archive_hit_is_rehearsed_too(clients: AsyncClient, serve, rehearse, events):
+    await clients.get(CALL)
+    await archive.drain()
+    r = await clients.get(CALL)
+    assert r.headers["X-Treg-Cache"] == "hit" and r.content == ANSWER
+    assert [e["result"] for e in await _rehearsed(events)] == ["would_cut"] * 2
+
+
+async def test_an_own_key_answer_held_whole_is_rehearsed(
+        clients: AsyncClient, serve, rehearse, events):
+    await _own_key(clients)
+    live = await clients.get(CALL)
+    await archive.drain()
+    hit = await clients.get(CALL)
+    assert hit.headers["X-Treg-Cache"] == "hit" and live.content == hit.content == ANSWER
+    assert [e["result"] for e in await _rehearsed(events)] == ["would_cut"] * 2
+
+
+async def test_an_own_key_answer_still_streams_and_is_counted(clients: AsyncClient, rehearse, events, monkeypatch):
+    started, finish = [], asyncio.Event()
+
+    async def relay(*a, **kw):
+        async def chunks():
+            started.append(1)
+            yield ANSWER[:20]
+            await finish.wait()
+            yield ANSWER[20:]
+
+        async def close():
+            return None
+
+        return UpstreamResponse(200, (), chunks(), close)
+
+    monkeypatch.setattr(call_service, "relay", relay)
+    await _own_key(clients)
+    call = asyncio.create_task(clients.get(CALL))
+    while not started:
+        await asyncio.sleep(0)
+    (event,) = await _rehearsed(events)
+    assert event == {"endpoint_id": EP, "result": "not_whole", "over_limit": "unknown", "sample_percent": 100}
+    finish.set()
+    assert (await call).content == ANSWER
+
+
+def _answered(body: bytes | None) -> rehearsal.Answered:
+    return rehearsal.Answered(EP, "https://vendor.example/x", "GET", None, body)
+
+
+def _response(*headers: tuple[bytes, bytes], status: int = 200) -> UpstreamResponse:
+    return UpstreamResponse(status, headers, None, None)
+
+
+@pytest.mark.parametrize("length, encoding, over", [
+    (b"9000000", b"", "yes"), (b"9000", b"identity", "no"), (b"x", b"", "unknown"), (b"9000", b"gzip", "unknown")])
+async def test_a_streamed_answer_says_if_it_declares_more_than_the_limit(rehearse, events, length, encoding, over):
+    rehearsal.sample(_answered(None), _response((b"Content-Length", length), (b"Content-Encoding", encoding)))
+    assert [e["over_limit"] for e in await _rehearsed(events)] == [over]
+
+
+async def test_a_request_naming_a_listed_person_is_still_not_refused(clients: AsyncClient, rehearse, monkeypatch):
+    monkeypatch.setattr(get_settings(), "suppression_key", "test-key")
+    await staff_suppression.add("email", "jane@example.com", note="test", added_by="test")
+    r = await clients.get(CALL + "&email=jane@example.com")
+    assert r.status_code == 200 and r.content == ANSWER
+
+
+async def test_only_a_2xx_answer_of_a_people_tool_is_rehearsed(clients: AsyncClient, rehearse, events, monkeypatch):
+    rehearsal.sample(_answered(ANSWER), _response(status=404))
+    rehearsal.sample(_answered(ANSWER), _response((b"content-type", b"image/png")))
+    rehearsal.sample(None, _response())
+    monkeypatch.setitem(catalog_store.load().by_id[EP], "people_data", False)
+    await clients.get(CALL)
+    assert await _rehearsed(events) == []
+
+
+async def test_mode_off_and_a_zero_sample_start_no_task(clients: AsyncClient, people_tool, events, monkeypatch):
+    def never(*a, **kw):
+        raise AssertionError("started")
+
+    monkeypatch.setattr(rehearsal, "rehearse", never)
+    assert get_settings().suppression_answer_mode == "off"
+    monkeypatch.setattr(get_settings(), "suppression_rehearse_percent", 100)
+    assert (await clients.get(CALL)).status_code == 200
+    before = asyncio.all_tasks()
+    rehearsal.sample(_answered(ANSWER), _response())
+    assert asyncio.all_tasks() == before
+    monkeypatch.setattr(get_settings(), "suppression_answer_mode", "rehearse")
+    monkeypatch.setattr(get_settings(), "suppression_rehearse_percent", 0)
+    assert (await clients.get(CALL)).status_code == 200
+    before = asyncio.all_tasks()
+    rehearsal.sample(_answered(ANSWER), _response())
+    assert asyncio.all_tasks() == before and await _rehearsed(events) == []
+
+
+async def test_one_scan_runs_at_a_time_and_the_others_are_skipped_and_counted(rehearse, events, monkeypatch):
+    go, threads = threading.Event(), set()
+
+    def slow(*a):
+        threads.add(threading.current_thread())
+        go.wait(10)
+        return {"result": "no_identifier"}
+
+    monkeypatch.setattr(rehearsal, "rehearse", slow)
+    for _ in range(3):
+        rehearsal.sample(_answered(ANSWER), _response())
+    go.set()
+    assert sorted(e["result"] for e in await _rehearsed(events)) == ["no_identifier", "skipped", "skipped"]
+    assert len(threads) == 1 and threading.current_thread() not in threads
+
+
+async def test_an_answer_over_the_scan_limit_is_counted_with_its_size(rehearse, events):
+    size = rehearsal.SCAN_MAX + 1
+    rehearsal.sample(_answered(b" " * size), _response())
+    rehearsal.sample(_answered(gzip.compress(b" " * size)), _response((b"content-encoding", b"gzip")))
+    assert [(e["result"], e["answer_bytes"]) for e in await _rehearsed(events)] == [("too_large", size)] * 2
+
+
+async def test_an_empty_answer_is_not_a_streamed_one(clients: AsyncClient, rehearse, events, monkeypatch):
+    for answer in (_response(status=204), _response((b"content-length", b"0"))):
+        rehearsal.sample(_answered(None), answer)
+        await _drain()
+    assert [e["result"] for e in await _rehearsed(events)] == ["no_identifier"] * 2
+
+
+async def test_a_teams_own_tool_on_a_people_row_is_counted(clients: AsyncClient, rehearse, events):
+    await _own_tool(clients, "myhunter", "https://api.hunter.io/v2")
+    r = await clients.get("/call/myhunter/email-finder?domain=example.com")
+    assert r.status_code == 200 and r.content == ANSWER
+    (event,) = await _rehearsed(events)
+    assert event["result"] == "not_whole" and event["endpoint_id"].startswith("hunter.")
+
+
+@pytest.fixture
+def scanned(monkeypatch):
+    """The bytes each rehearsal was given."""
+    bodies = []
+    monkeypatch.setattr(rehearsal, "rehearse", lambda body, *a: bodies.append(body) or {"result": "no_identifier"})
+    return bodies
+
+
+async def test_a_charge_stripped_answer_is_rehearsed_as_the_caller_gets_it(
+        clients: AsyncClient, rehearse, events, monkeypatch, scanned):
+    monkeypatch.setattr(get_settings(), "strip_reported_charge", True)
+    monkeypatch.setattr(call_service.reported_charge, "path_of", lambda ep: "response.credits")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, json.dumps(PEOPLE | {"credits": 1}).encode()))
+    r = await clients.get(CALL)
+    await _drain()
+    assert r.json() == PEOPLE and scanned == [r.content]
+
+
+async def test_a_masked_own_key_answer_is_rehearsed_as_the_caller_gets_it(
+        clients: AsyncClient, serve, rehearse, events, monkeypatch, scanned):
+    monkeypatch.setitem(catalog_store.load().by_id[EP], "echoes_credential", True)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, json.dumps(PEOPLE | {"key": "OWN-TEST-KEY-123456"}).encode()))
+    await clients.post("/secrets", json={"name": "tikhub", "value": "OWN-TEST-KEY-123456"})
+    r = await clients.get(CALL)
+    await _drain()
+    assert r.json() == PEOPLE | {"key": "***"} and scanned == [r.content]
+
+
+async def test_a_scan_error_changes_nothing_and_is_logged_by_type(
+        clients: AsyncClient, rehearse, events, monkeypatch, caplog):
+    def broken(*a, **kw):
+        raise ValueError("jane@example.com")
+
+    monkeypatch.setattr(answers, "sure_identifiers", broken)
+    r = await clients.get(CALL)
+    assert r.status_code == 200 and r.content == ANSWER
+    (event,) = await _rehearsed(events)
+    assert event.pop("ms") >= 0
+    assert event == {"endpoint_id": EP, "result": "error", "answer_bytes": len(ANSWER), "sample_percent": 100}
+    monkeypatch.setattr(rehearsal.rules, "applies", broken)
+    assert (await clients.get(CALL)).content == ANSWER
+    said = [r.getMessage() for r in caplog.records if "rehearse" in r.getMessage()]
+    assert said == ["suppression rehearse failed: ValueError"] * 2
+
+
+async def test_no_value_answer_key_or_team_in_any_event_or_log(
+        clients: AsyncClient, rehearse, events, monkeypatch, caplog):
+    caplog.set_level("DEBUG", logger="treg.suppression")
+    odd = {"zzvendorkey": [{"full_name": "Jane Example", "email": "jane@example.com", "zzother": 4155550100,
+                            "jane@example.com": 4155552671}, {"full_name": "Omar Example", "zzother": 1}]}
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, json.dumps(odd).encode()))
+    await clients.get(CALL)
+    await _drain()
+    (who, _, props, extra), = [e for e in events if e[1] == "optout_answer_rehearsed"]
+    assert who == analytics.SERVER_DISTINCT_ID and extra == {}
+    assert props["skipped_phones"]["other"] >= 1
+    written = json.dumps(props) + " ".join(r.getMessage() for r in caplog.records if r.name == "treg.suppression")
+    for secret in ("jane", "Jane", "Omar", "zz", "4155"):
+        assert secret not in written
+    assert set(props) == {"endpoint_id", "result", "rows", "skipped_shared", "skipped_phones", "answer_bytes", "ms", "sample_percent"}
+
+
+def test_a_one_word_name_is_its_own_reason():
+    people = [{"name": "Jane", "email": "jane@example.com"}, {"name": "Omar", "email": "omar@example.com"}]
+    assert _try(people) == {"result": "would_withhold", "reason": "no_name", "skipped_phones": {}}
+
+
+def test_one_person_would_be_withheld_and_an_answer_naming_nobody_has_no_identifier():
+    assert _try(PEOPLE["people"][0])["reason"] == "no_row"
+    assert _try({"results": [], "total": 0})["result"] == "no_identifier"
+
+
+def _phones(*numbers) -> list[dict]:
+    names = ("Jane Example", "Omar Sample", "Lin Third", "Ana Fourth")
+    return [{"full_name": name, "phone": number} for name, number in zip(names, numbers)]
+
+
+@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize("written", [
+    ("+1 415 555 2671", "(415) 555-2671", 4155552671),
+    ("+33 6 12 34 56 78", "+33612345678", "0033612345678"),
+    ("+7 912 345 67 89", "+79123456789", "89123456789"),
+])
+def test_the_listed_phone_has_every_key_staff_add_gives_it(written, seed):
+    """The same phone is written three ways: with one key the other rows would stay, and the second
+    scan would call the cut clean."""
+    random.seed(seed)
+    keys = staff_suppression.phone_keys(written[0])
+    assert "".join(filter(str.isdigit, str(written[2]))).removeprefix("00") in keys
+    assert _try(_phones(*written, None)) == {"result": "would_cut", "rows": 3, "skipped_shared": {}, "skipped_phones": {}}
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_a_number_valid_nowhere_is_listed_as_it_was_read(seed):
+    random.seed(seed)
+    assert _try(_phones("0000 123 4567", None))["result"] == "would_cut"
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_date_many_rows_share_is_never_the_listed_phone(seed):
+    random.seed(seed)
+    people = [{**person, "joined": "15-01-2024", "photo": "avatar@2x.png"} for person in PEOPLE["people"]]
+    assert _try(people)["result"] == "would_cut"  # `every_row` if the date or the file name were picked
+
+
+@pytest.mark.parametrize("shared, expected", [
+    ({"company": {"id": 4155550100, "phone": "+1 212 555 0100"}},
+     {"result": "would_cut", "rows": 1, "skipped_shared": {"phone": 1}}),
+    ({"company": {"id": 4155550100}, "hq": 4155550188, "office": "info@acme.example"},
+     {"result": "would_withhold", "reason": "left_over", "left_over": ["email"], "skipped_shared": {}}),
+])
+def test_each_reason_of_the_second_check_is_reported_and_what_it_skipped(shared, expected, monkeypatch):
+    people = [{**person, **shared} for person in PEOPLE["people"]]
+    monkeypatch.setattr(answers, "sure_identifiers", lambda *a: {("email", "jane@example.com")})
+    found = _try(people)
+    assert {key: value for key, value in found.items() if key != "skipped_phones"} == expected
+
+
+def test_a_compressed_answer_is_opened_and_an_unreadable_one_is_counted():
+    assert rehearsal.rehearse(gzip.compress(ANSWER), "gzip", frozenset(), False)["result"] == "would_cut"
+    for body, encoding in ((ANSWER, "br"), (b"\xff\xfe\x00", ""),
+                           (gzip.compress(b" " * (8 * 1024 * 1024 + 1)), "gzip")):
+        assert rehearsal.rehearse(body, encoding, frozenset(), False) == {"result": "unreadable"}
+
+
+def test_a_phone_tools_answer_skips_no_phone():
+    answer = [{"full_name": "Jane Example", "email": "jane@example.com", "value": 4155552671},
+              {"full_name": "Omar Example", "value": 1}]
+    assert _try(answer, phone_tool=True) == {"result": "would_cut", "rows": 1, "skipped_shared": {}}
+    assert _try(answer)["skipped_phones"] == {"other": 1}
