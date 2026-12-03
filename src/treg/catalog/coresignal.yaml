@@ -47,7 +47,7 @@ endpoints:
     input:
       queryParams:
         website: {type: string, required: true, note: "the company's website — this endpoint is keyed on the domain and nothing else", example: "coresignal.com"}
-        fields: {type: string, required: false, note: "a field to return; repeat the parameter to request several. Omit for the full record. Does not change the price"}
+        fields: {type: array, items: {type: string}, required: false, note: "a field to return; repeat the parameter to request several. Omit for the full record. Does not change the price"}
       note: "the cheap path when you already know the domain — it skips the search step entirely. For a LinkedIn URL instead, use coresignal.companies.collect, whose id segment also accepts a company shorthand name"
     price:
       value: '20'
