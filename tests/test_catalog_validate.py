@@ -919,14 +919,19 @@ def test_contactout_person_routes_cannot_recapture_pii():
             "contactout.companies.search", "contactout.companies.enrich"}
     structural = {"contactout.people.contact.work", "contactout.people.contact.phone",
                   "contactout.people.contact.personal", "contactout.people.audience.email-hash",
-                  "contactout.people.email.verify.batch", "contactout.people.contact.batch"}
+                  "contactout.people.email.verify.batch", "contactout.people.contact.batch",
+                  "contactout.people.search", "contactout.people.search.reveal",
+                  "contactout.people.decision-makers", "contactout.people.decision-makers.reveal",
+                  "contactout.people.linkedin.enrich", "contactout.people.email.enrich"}
+    shared = {"contactout.people.enrich.work_email": "contactout.people.enrich",
+              "contactout.people.enrich.personal_email": "contactout.people.enrich"}
     for ep in endpoints:
         if ep["id"] in safe:
             continue
         assert ep["untestable"]
         assert not any(key in ep for key in ("test_request", "verified"))
-        example = path.parent / "examples" / (ep["id"] + ".json")
-        if ep["id"] in structural:
+        example = path.parent / "examples" / (shared.get(ep["id"], ep["id"]) + ".json")
+        if ep["id"] in structural or ep["id"] in shared or ep["id"] in shared.values():
             assert ep["example_response"] == "examples/" + example.name
             payload = example.read_text()
             if ep.get("terminal_example_response"):

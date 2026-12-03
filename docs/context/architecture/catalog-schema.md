@@ -112,11 +112,14 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   tells them apart. The validator refuses a row's own `ceiling_param` until non-negotiable 4 names
   that key; the file header's applies to v2 rows as to today's.
 - A v2 row also serves `cost` in today's shape, derived from its price, provenance, reserve and
-  settle: a `type` label (free; per_result when a reserve, count or plugin decides the bill;
+  settle: a `type` label (free; per_success for a call-priced row whose settle is a plugin, which
+  bills what each answer returned; per_result when a reserve, count or plugin decides the bill;
   per_call when a miss is charged; else per_success), a price table as today's equality maps
   (omitted when a condition is not one equality; its floor `table_min` is served either way),
   `reserve.rows` (its `platform_max` included) with its parameter back in
-  `queryParams`/`pathParams`, `reserve.entities` as `{entities: {}}`, `price.base` as `call_fee`
+  `queryParams`/`pathParams`, `reserve.entities` as `{entities: {}}`, `price.rates` at the most one
+  call is held at (`reserve.max`) unless a `display.value` not marked `maximum` names the price it
+  quotes, `price.base` as `call_fee`
   (the per-call fee routing's ranking adds), `settle.count` and a
   `settle.reported` path (`reported_charge`) with answer-relative paths, and `settle: usage` with its
   meters; `round` is not shown. Every view, eligibility check and price display that reads `cost`
