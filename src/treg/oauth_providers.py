@@ -2178,6 +2178,38 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+# Orshot renders a saved template (image, PDF or video) with the values an agent passes, and can
+# post the render to the workspace's connected social accounts. Templates belong to the key's
+# workspace, so the template rows act on the caller's own account.
+ORSHOT = OAuthProvider(
+    service="orshot",
+    display_name="Orshot",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Orshot API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://orshot.com/workspaces/~/api-keys",
+    setup_action_label="Get your Orshot API key",
+    setup_steps=(
+        "Sign in to Orshot, pick a workspace and open API Keys.",
+        "Create a key and copy it. The key acts on that one workspace.",
+    ),
+    setup_note=(
+        "Renders spend the workspace's credits: 1 credit per image or PDF page, 1 per second of "
+        "video. Reading templates, posts and accounts and publishing a post cost no credits. "
+        "The workspace check is free."
+    ),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Generate images, PDFs and videos from your saved templates, and post them to your social accounts.",
+    base_url="https://api.orshot.com/v1",
+    docs_url="https://orshot.com/docs/api-reference",
+    # Free; a bad key answers 401 {"error": "Access Forbidden"}, a missing header 403.
+    probe_path="/workspace",
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -4727,7 +4759,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, GOOGLE_AI, ORSHOT, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
