@@ -277,3 +277,25 @@ async def test_the_watermark_bound_selects_exactly_the_entries_after_it(clients)
             want = (await db.execute(ids(old))).scalars().all()
             got = (await db.execute(ids(rollup._after(at, entry_id)))).scalars().all()
             assert got == want
+
+
+async def test_a_lagging_replica_stops_the_fold_before_it_moves(clients, monkeypatch):
+    """The keys are read on the read session; one trailing the primary by more than
+    `MAX_READ_LAG` would key late charges as not attributed, so the run stops, folds nothing,
+    keeps its place, and the next run folds the same entries."""
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
+    lag = rollup.MAX_READ_LAG + timedelta(seconds=1)
+
+    async def trailing(db):
+        return lag
+    monkeypatch.setattr(rollup, "_read_lag", trailing)
+    stopped = await rollup.refresh(session_maker, now=NOW)
+    assert stopped["replica_behind"] and not stopped["caught_up"] and stopped["rows"] == 0
+    assert await _rows(org_id) == {}
+
+    lag = rollup.MAX_READ_LAG
+    resumed = await rollup.refresh(session_maker, now=NOW)
+    assert not resumed["replica_behind"] and resumed["caught_up"]
+    assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}

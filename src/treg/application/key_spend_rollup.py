@@ -26,6 +26,12 @@ on the cursor row, resumable team by team and capped per run (see `recount`). Th
 settle that committed after the fold had passed its timestamp, and an audit row that arrived after
 the lag. A recount that differs from the fold is logged as a warning.
 
+The key lookups (`call_ref IN (...)` over `callrecord`, a random read per ref) go to the read
+session, the replica when one is configured. Each one first checks that the replica has replayed
+to within `MAX_READ_LAG` of the primary, the same view of late audit rows the fold has on the
+primary; a replica further behind stops the run before anything is folded (`replica_behind`),
+and the next run retries.
+
 This module is the only writer of `apikeyspendday` and `apikeyspendcursor` (team deletion clears a
 team's rows with the team). It reads `ledgerentry` and `callrecord`, never holds a session longer
 than one batch, and commits once per batch.
@@ -38,10 +44,10 @@ import time
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, literal_column, or_, select
+from sqlalchemy import delete, func, literal_column, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..infra.db import session_maker
+from ..infra.db import read_session_maker, session_maker
 from ..models import ApiKeySpendCursor, ApiKeySpendDay, CallRecord, LedgerEntry
 from ..timeutil import utcnow_naive
 
@@ -54,6 +60,7 @@ REF_BATCH = 500            # call refs per `call_ref IN (...)` lookup, over its 
 RECOUNT_DAYS = 2
 RECOUNT_SECONDS = 60.0                  # one run's time on the recount; the next run resumes
 RECOUNT_LEASE = timedelta(minutes=15)   # a run that dies holds the recount no longer than this
+MAX_READ_LAG = timedelta(minutes=1)     # how far the replica the keys are read on may trail
 log = logging.getLogger("treg.spend")
 # Postgres matches the partial settle index only when the predicate is a constant in the
 # statement; a bound `kind` lets a cached generic plan read every kind of a team's entries.
@@ -82,25 +89,50 @@ def _parent(ref: str) -> str:
     return ref.split(":", 1)[0]
 
 
-async def _keys_of(db: AsyncSession, refs: set[tuple[int, str]]) -> dict[tuple[int, str], int]:
+class ReplicaBehind(Exception):
+    """The read session trails the primary by more than `MAX_READ_LAG`."""
+
+
+async def _read_lag(db: AsyncSession) -> timedelta | None:
+    """How far the read session's database trails its primary: None on a primary (or SQLite). On a
+    replica, the age of the last transaction it replayed; the primary commits every few seconds,
+    so this overstates the lag only on a primary that writes nothing, and a replica that has
+    replayed nothing yet counts as behind."""
+    if db.get_bind().dialect.name != "postgresql":
+        return None
+    in_recovery, lag = (await db.execute(text(
+        "SELECT pg_is_in_recovery(), now() - pg_last_xact_replay_timestamp()"))).one()
+    if not in_recovery:
+        return None
+    return lag if lag is not None else timedelta.max
+
+
+async def _keys_of(read_factory, refs: set[tuple[int, str]]) -> dict[tuple[int, str], int]:
     """`(org_id, call_ref) -> api_key_id` for exactly these refs and their parents, in small
-    `call_ref IN (...)` lookups. Several audit rows can share a ref; the first one keys it."""
+    `call_ref IN (...)` lookups on the read session. Several audit rows can share a ref; the first
+    one keys it. Raises `ReplicaBehind` before reading when that session trails too far."""
     wanted = sorted({ref for _, ref in refs if ref} | {_parent(ref) for _, ref in refs if ref})
     found: dict[tuple[int, str], int] = {}
-    for i in range(0, len(wanted), REF_BATCH):
-        rows = (await db.execute(
-            select(CallRecord.org_id, CallRecord.call_ref, CallRecord.api_key_id)
-            .where(CallRecord.call_ref.in_(wanted[i:i + REF_BATCH]), CallRecord.api_key_id.is_not(None))
-            .order_by(CallRecord.id))).all()
-        for org_id, call_ref, key_id in rows:
-            found.setdefault((int(org_id), call_ref), int(key_id))
+    if not wanted:
+        return found
+    async with read_factory() as db:
+        lag = await _read_lag(db)
+        if lag is not None and lag > MAX_READ_LAG:
+            raise ReplicaBehind(lag)
+        for i in range(0, len(wanted), REF_BATCH):
+            rows = (await db.execute(
+                select(CallRecord.org_id, CallRecord.call_ref, CallRecord.api_key_id)
+                .where(CallRecord.call_ref.in_(wanted[i:i + REF_BATCH]), CallRecord.api_key_id.is_not(None))
+                .order_by(CallRecord.id))).all()
+            for org_id, call_ref, key_id in rows:
+                found.setdefault((int(org_id), call_ref), int(key_id))
     return found
 
 
-async def _fold_into(db: AsyncSession, rows, buckets: dict[Bucket, list[int]]) -> None:
+async def _fold_into(read_factory, rows, buckets: dict[Bucket, list[int]]) -> None:
     """Add settle rows `(org_id, call_id, endpoint_id, amount_micro, created_at)` to `buckets`."""
     charged = [row for row in rows if row[3]]   # a zero settle moved no money and is no charge
-    keys = await _keys_of(db, {(int(org_id), call_id or "") for org_id, call_id, *_ in charged})
+    keys = await _keys_of(read_factory, {(int(org_id), call_id or "") for org_id, call_id, *_ in charged})
     for org_id, call_id, endpoint_id, amount, created_at in charged:
         ref = call_id or ""
         key_id = keys.get((org_id, ref), keys.get((org_id, _parent(ref)), NOT_ATTRIBUTED)) if ref else NOT_ATTRIBUTED
@@ -138,9 +170,11 @@ async def _cursor(db: AsyncSession, at: datetime) -> ApiKeySpendCursor:
 
 async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
                   batch_rows: int = BATCH_ROWS, now: datetime | None = None,
-                  max_recount_seconds: float = RECOUNT_SECONDS) -> dict:
+                  max_recount_seconds: float = RECOUNT_SECONDS,
+                  read_session_factory=read_session_maker) -> dict:
     """One scheduled pass: fold up to `max_rows` new settle entries, then the daily recount once
-    the fold has caught up. Returns `{rows, buckets, caught_up, watermark, recounted}`.
+    the fold has caught up. Returns `{rows, buckets, caught_up, watermark, recounted,
+    replica_behind}`; a run stopped by a lagging replica folds nothing past its last batch.
 
     Each batch is its own short transaction: lock the cursor row, read the next settle entries
     after the watermark, look their keys up, add them to their day rows, move the watermark,
@@ -154,6 +188,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
     caught_up = False
     watermark = None
     insert_for = None
+    behind = False
     while consumed < max_rows and not caught_up:
         async with session_factory() as db:
             insert_for = insert_for or _insert(db)
@@ -166,7 +201,12 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
                        *_after(state.watermark_at, state.watermark_id))
                 .order_by(LedgerEntry.created_at, LedgerEntry.id).limit(limit))).all()
             buckets: dict[Bucket, list[int]] = {}
-            await _fold_into(db, [row[:5] for row in rows], buckets)
+            try:
+                await _fold_into(read_session_factory, [row[:5] for row in rows], buckets)
+            except ReplicaBehind as exc:
+                log.warning("spend rollup stopped: the read replica trails by %s", exc.args[0])
+                behind = True
+                break
             if buckets:
                 stmt = insert_for(ApiKeySpendDay).values(_values(buckets, at))
                 table = ApiKeySpendDay.__table__
@@ -186,13 +226,16 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
             db.add(state)
             watermark = state.watermark_at
             await db.commit()
-    recounted = await recount(session_factory, now=at, max_seconds=max_recount_seconds) if caught_up else []
+    recounted = await recount(session_factory, now=at, max_seconds=max_recount_seconds,
+                              read_session_factory=read_session_factory) if caught_up else []
     return {"rows": consumed, "buckets": len(touched), "caught_up": caught_up,
-            "watermark": watermark.isoformat() if watermark else None, "recounted": len(recounted)}
+            "watermark": watermark.isoformat() if watermark else None, "recounted": len(recounted),
+            "replica_behind": behind}
 
 
 async def recount(session_factory=session_maker, *, now: datetime | None = None,
-                  batch_rows: int = BATCH_ROWS, max_seconds: float = RECOUNT_SECONDS) -> list[dict]:
+                  batch_rows: int = BATCH_ROWS, max_seconds: float = RECOUNT_SECONDS,
+                  read_session_factory=read_session_maker) -> list[dict]:
     """The daily safety net: recompute the last `RECOUNT_DAYS` complete UTC days of every team
     that spent in them, from the ledger, and replace the folded rows. Runs once per UTC day, after
     a fold that caught up past midnight. Returns the teams and days whose recount differed from
@@ -246,8 +289,12 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
     for org_id in orgs:
         if done and time.monotonic() - started >= max_seconds:
             break
-        result = await _recount_team(session_factory, int(org_id), first, today, days, at, batch_rows,
-                                     owner=owner, clock=clock)
+        try:
+            result = await _recount_team(session_factory, int(org_id), first, today, days, at, batch_rows,
+                                         owner=owner, clock=clock, read_factory=read_session_factory)
+        except ReplicaBehind as exc:
+            log.warning("spend rollup recount paused: the read replica trails by %s", exc.args[0])
+            break
         if result is None:
             return differed       # the lease was lost (expired and taken): that run carries on
         differed += result
@@ -267,7 +314,7 @@ async def recount(session_factory=session_maker, *, now: datetime | None = None,
 
 async def _recount_team(session_factory, org_id: int, first: datetime, until: datetime,
                         days: list[str], at: datetime, batch_rows: int, *, owner: str,
-                        clock) -> list[dict] | None:
+                        clock, read_factory) -> list[dict] | None:
     """One team's recount: read its settle entries over `(org_id, created_at)` in batches, each in
     its own session, then replace its rows for `days` in one short transaction that holds the
     cursor row, checks this run still owns the lease, and marks the team done. None if the lease
@@ -282,7 +329,7 @@ async def _recount_team(session_factory, org_id: int, first: datetime, until: da
                 .where(LedgerEntry.org_id == org_id, LedgerEntry.kind == _SETTLE,
                        LedgerEntry.created_at < until, *_after(*after))
                 .order_by(LedgerEntry.created_at, LedgerEntry.id).limit(batch_rows))).all()
-            await _fold_into(db, [row[:5] for row in rows], buckets)
+        await _fold_into(read_factory, [row[:5] for row in rows], buckets)
         if len(rows) < batch_rows:
             break
         after = (rows[-1][4], rows[-1][5])
