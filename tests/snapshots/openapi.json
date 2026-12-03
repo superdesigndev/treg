@@ -6408,7 +6408,7 @@
     },
     "/calls": {
       "get": {
-        "description": "This team's recent calls. `days` windows it and `before_id` pages backwards — a builder\nreconciling a month cannot do it through a newest-first limit alone.\n\nAnalytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under\nload. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger.",
+        "description": "This team's recent calls. `days` windows it and `before_id` pages backwards — a builder\nreconciling a month cannot do it through a newest-first limit alone.\n\nAnalytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under\nload. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger. A page is up to 500\nwhole rows scattered over the audit table, so it reads like a dashboard report: on the replica\nwhen one is configured, behind the report gate (`429 report_busy` with `Retry-After`).",
         "operationId": "list_calls_calls_get",
         "parameters": [
           {

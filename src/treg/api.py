@@ -35,7 +35,7 @@ from .caller_metadata import _client_of
 from .config import get_settings
 from .domain.catalog import store as catalog_store
 from .infra import team_guard
-from .infra.db import get_session, session_maker
+from .infra.db import get_report_session, get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
 from .domain.governance.teams import _unique_slug
 from .domain.identity.access import (
@@ -700,13 +700,15 @@ router.routes.extend(resources_routes.skill_router.routes)
 async def list_calls(
     limit: int = 50, days: int | None = None, before_id: int | None = None,
     api_key_id: int | None = None,
-    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
+    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_report_session)
 ) -> list[dict]:
     """This team's recent calls. `days` windows it and `before_id` pages backwards — a builder
     reconciling a month cannot do it through a newest-first limit alone.
 
     Analytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under
-    load. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger.
+    load. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger. A page is up to 500
+    whole rows scattered over the audit table, so it reads like a dashboard report: on the replica
+    when one is configured, behind the report gate (`429 report_busy` with `Retry-After`).
     """
     limit = max(1, min(limit, 500))
     # The failure-evidence columns are not in the response below and are not fetched either: they are
