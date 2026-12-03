@@ -1319,6 +1319,8 @@ def _replicate_schema(model: dict) -> dict:
                             key=lambda item: (item[1].get("x-order", 9999), item[0])):
         field = {key: raw[key] for key in ("type", "description", "default", "minimum", "maximum", "enum")
                  if key in raw}
+        if "description" in field:
+            field["note"] = field.pop("description")
         if "minimum" in field:
             field["min"] = field.pop("minimum")
         if "maximum" in field:

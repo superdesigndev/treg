@@ -384,6 +384,8 @@ def test_ingesters_are_byte_deterministic(tmp_path, monkeypatch):
     generated = doc["endpoints"][0]
     input_spec = generated["input"]["body"]["input"]
     assert input_spec["properties"]["prompt"]["required"] is True
+    assert input_spec["properties"]["prompt"]["note"] == "What to show"
+    assert "description" not in input_spec["properties"]["prompt"]
     assert generated["price"]["value"] is None and generated["provenance"]["confidence"] == "unknown"
     assert generated["provenance"]["source_url"] == "https://replicate.com/vendor/video-model"
     assert "cost" not in generated and "tier" not in generated and "async" not in doc
