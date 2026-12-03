@@ -264,8 +264,7 @@ idempotent replay, a task record or the archive sees it:
 What the archive keeps from treg's key is masked with treg's own credentials for the provider,
 every account's (`platform_answer_mask`): on a marked row the call path records the masked answer
 and terminal task evidence is stored masked (`asynctasks._finish_terminal`, whose settlement
-still reads the provider's bytes; any other row's is stored as received); off the call path the
-refresh worker masks every row's refreshed answer before it records (`archive._refresh_call`).
+still reads the provider's bytes; any other row's is stored as received).
 Every reader that shows stored bytes masks them on the way out as well, on every row, which
 covers copies kept before this: `GET /calls/{id}/result` (`service.stored_answer_for_caller`,
 then the reported-charge strip for a metered row), the activity feed's task view

@@ -1082,8 +1082,7 @@ class Settings(BaseSettings):
     # the archive is for API JSON answers, not downloads. Statistics still record size_bytes.
     archive_max_body_bytes: int = 2_000_000
     # A request body above this size is kept on its archive key as a sha256 and a size only. The
-    # key hash is taken from the caller's body, so a hit still answers; the refresh worker cannot
-    # re-ask such a question and skips it.
+    # key hash is taken from the caller's body, so a hit still answers.
     archive_max_request_body_bytes: int = Field(default=64 * 1024, ge=0)
     # What happens to an endpoint WITHOUT a judged `cache:` field: "transient" keeps every answer
     # body as short-lived cache; "forbidden" is the keep-nothing posture. A judged forbidden (a
@@ -1094,11 +1093,6 @@ class Settings(BaseSettings):
     # endpoints loads as `cache: forbidden` and `response_retention: forbidden`, whatever its
     # catalog row says. Read when the catalog loads, so a change takes a restart.
     no_cache_providers: str = ""
-    # The refresh worker (serve mode only): how often it scans for due keys, and how many
-    # refresh calls ONE provider may spend per UTC day. A refresh is treg's own vendor spend with
-    # no caller attached, so the cap is the brake — 0 disables refreshing without touching serving.
-    archive_refresh_interval_s: int = 300
-    archive_refresh_daily_cap: int = 0
     # The pruner (profit-shaped: a stored body is inventory, and inventory that cannot sell goes
     # first). Runs whenever the archive records (shadow or serve); 0 batch disables it.
     archive_prune_interval_s: int = 3600
