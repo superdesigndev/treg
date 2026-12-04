@@ -247,6 +247,8 @@ curl "{BASE}/call/google-search-console.sites" \
   reaches every end user, so it must never leave the server.
 - **Search and data tools work as usual**, on the team's own key first. Tools that work on the team's
   own account, such as Slack, are refused for an end user (`end_user_own_account`, `403`).
+- **Start and read a job as the same end user.** One end user cannot read a job that another one, or the
+  team, started (`async_resource_not_owned`, `404`).
 - **Keep sending `X-Treg-Meta`.** `X-Treg-End-User` chooses the account; it does not tag the call. Without
   the tag, spend is unattributed and the customer's limits do not apply.
 

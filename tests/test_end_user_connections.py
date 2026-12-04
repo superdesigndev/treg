@@ -10,7 +10,7 @@ from sqlmodel import select
 from treg.application import connect as connect_use_cases
 from treg.application.call.resolve import _marketplace_secret
 from treg.infra.db import session_maker
-from treg.models import CallRecord, EndUser, Membership, Org, Secret
+from treg.models import CallRecord, EndUser, EndUserJob, Membership, Org, Secret, User
 
 from test_capacity_overflow import overflow_on  # noqa: F401
 from test_marketplace_call import platform_on  # noqa: F401
@@ -615,7 +615,6 @@ async def test_an_end_user_never_reaches_the_teams_own_account(
 ):
     from test_marketplace_call import _fake_relay
     from treg.application.call import service as call_service
-    from treg.domain.catalog import store as catalog_store
 
     sent: list[str] = []
     answer = _fake_relay(200, b'{"ok":true}')
@@ -649,16 +648,152 @@ async def test_an_end_user_never_reaches_the_teams_own_account(
     assert len(sent) == 2
 
     data = await clients.get("/call/hunter.companies.emails?domain=example.com", headers=_as("cust_a"))
-    job = await clients.get("/call/findymail.intellimatch.data?hash=abc", headers=_as("cust_a"))
-    assert (data.status_code, job.status_code, len(sent)) == (200, 200, 4), data.text + job.text
+    assert data.status_code == 200, data.text
     async with session_maker() as db:
         from treg import audit
         await audit.drain()
         tiers = (await db.execute(select(CallRecord.credential_tier).where(
-            CallRecord.endpoint_id.in_(["hunter.companies.emails", "findymail.intellimatch.data"])))).scalars().all()
-    assert tiers == ["credential", "credential"]
-    for endpoint_id in rules.JOB_RESULT_READS:
-        assert catalog_store.load().by_id[endpoint_id]["scope"] == "own_account"
+            CallRecord.endpoint_id == "hunter.companies.emails"))).scalars().all()
+    assert tiers == ["credential"]
+
+
+@pytest.mark.parametrize("endpoint_id, refused", [
+    ("crawl4ai.watch.get", True), ("diffbot.x.crawl-data", True), ("fishaudio.voices.delete", True),
+    ("hunter.x.leads-list", True), ("lusha.x.webhook-secret-get", True), ("slack.slack.messages.history", True),
+    ("fishaudio.tts.s2-1-pro", False), ("findymail.intellimatch.data", False), ("hunter.companies.emails", False),
+])
+def test_which_tools_act_on_the_teams_own_account(endpoint_id, refused):
+    from treg import oauth_providers
+    from treg.domain.catalog import store as catalog_store
+
+    ep = catalog_store.load().by_id[endpoint_id]
+    assert rules.reads_team_account(ep, oauth_providers.get(ep["provider"]).auth_kind) is refused
+
+
+@pytest.mark.parametrize("provider, start, answer, reads", [
+    ("findymail", ("POST", "findymail.intellimatch.search", {"query": "fintech", "limit": 1}), b'{"hash":"job-1"}',
+     ["findymail.intellimatch.status?hash=job-1", "findymail.intellimatch.data?hash=job-1"]),
+    ("litescrape", ("GET", "litescrape.web.screenshot?url=https://example.com", None),
+     b'{"screenshot_url":"https://api.litescrape.com/api/artifacts/web/screenshot?id=job-1&bucket=20261204"}',
+     ["litescrape.web.screenshot.download?id=job-1&bucket=20261204"]),
+])
+async def test_an_end_user_reads_only_the_jobs_they_started(
+    clients: AsyncClient, treg_google_app, monkeypatch, provider, start, answer, reads,
+):
+    from test_marketplace_call import _fake_relay
+    from treg.application.call import service as call_service
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, answer))
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    assert (await clients.post("/secrets", json={
+        "name": provider, "value": "team-key", "provider": provider})).status_code == 200
+    method, target, body = start
+    for _ in range(2):
+        started = await clients.request(method, f"/call/{target}", json=body, headers=_as("cust_a"))
+        assert started.status_code == 200 and started.content == answer, started.text
+    for read in reads:
+        assert (await clients.get(f"/call/{read}", headers=_as("cust_a"))).status_code == 200
+        assert (await clients.get(f"/call/{read}")).status_code == 200
+        other = await clients.get(f"/call/{read}", headers=_as("cust_b"))
+        assert other.status_code == 404 and other.json()["detail"]["error"] == "async_resource_not_owned"
+    assert (await clients.delete("/end-users/cust_a")).status_code == 200
+    async with session_maker() as db:
+        assert (await db.execute(select(EndUserJob))).first() is None
+
+
+async def test_the_owner_check_holds_on_tregs_key(clients: AsyncClient, treg_google_app, monkeypatch):
+    from test_marketplace_call import _fake_relay
+    from treg.application.call import service as call_service
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "test-platform-token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
+    get_settings.cache_clear()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(
+        200, b'{"success":true,"item":{"_id":"search-1","status":"NONE"},"items":[]}'))
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    started = await clients.post("/call/icypeas.people.email.find", headers=_as("cust_a"), json={
+        "firstname": "A", "lastname": "B", "domainOrCompany": "example.com"})
+    assert started.status_code == 200 and started.json()["item"]["_id"] == "search-1", started.text
+
+    async def _read(headers: dict) -> int:
+        return (await clients.post(
+            "/call/icypeas.search.results.read", json={"id": "search-1"}, headers=headers)).status_code
+
+    assert [await _read(h) for h in (_as("cust_a"), _as("cust_b"), {})] == [200, 404, 200]
+
+
+def test_every_job_reader_has_a_tool_that_gives_its_id():
+    """Otherwise no end user could ever read that job: the owner check knows only ids it saw."""
+    from treg import oauth_providers
+    from treg.application.call.resolve import _async_resource_refs
+    from treg.domain.catalog import store as catalog_store
+
+    given, read = set(), {}
+    for ep in catalog_store.load().endpoints:
+        provider, rule = ep["provider"], ep.get("resource_ownership") or {}
+        given |= {(provider, item["kind"]) for item in (rule.get("produces") or []) + (rule.get("returns") or [])}
+        descriptor = ep.get("async") or {}
+        given |= {(provider, f"poll:{(descriptor.get('poll') or {}).get('endpoint')}"),
+                  (provider, f"fetch:{(descriptor.get('result') or {}).get('fetch')}")}
+        if oauth_providers.get(provider) and oauth_providers.get(provider).auth_kind != "oauth":
+            kinds = {(provider, f"{kind}:{ep['id']}") for kind, _ in _async_resource_refs(ep)}
+            if rule.get("requires"):
+                kinds.add((provider, rule["requires"]["kind"]))
+            if kinds:
+                read[ep["id"]] = kinds
+    assert [i for i, kinds in read.items() if not kinds & given] == []
+
+
+async def test_an_end_user_polls_their_own_task_and_fetches_its_result(clients: AsyncClient, treg_google_app):
+    from types import SimpleNamespace
+
+    from treg.application import asynctasks
+    from treg.domain.catalog import store as catalog_store
+
+    def _mk(endpoint_id: str):
+        ep = catalog_store.load().by_id[endpoint_id]
+        return SimpleNamespace(endpoint_id=endpoint_id, provider=ep["provider"],
+                               async_descriptor=ep.get("async"), resource_ownership=ep.get("resource_ownership"))
+
+    poll = _mk("minimax.video-gen.task.status")
+    assert asynctasks.names_jobs(poll)
+    assert asynctasks.jobs_named(poll, {"status": "Success", "file_id": "f-1"}) == {
+        ("fetch:minimax.video-gen.result.retrieve", "f-1")}
+    assert not asynctasks.names_jobs(_mk("hunter.companies.emails"))
+
+
+async def test_an_end_users_mcp_session_never_shows_the_teams_account(
+    clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
+):
+    from test_marketplace_call import EP, _fake_relay
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    from treg import audit
+    from treg.application.call import service as call_service
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data":{"items":[]}}'))
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    called = await clients.get(f"/call/{EP}?aweme_id=1", headers=_as("cust_a"))
+    await audit.drain()
+    call_id, token = called.headers["X-Treg-Call-Id"], clients.headers["X-Treg-Token"]
+    review = {"call_id": call_id, "usefulness": "useful"}
+    mark = {"call_id": call_id, "basis": "impression", "items": [{"verdict": "correct"}]}
+    async with paired_mcp_session() as session:
+        for tool in ("balance", "my_tools", "resources_list", "hub_mine"):
+            out = await _call_tool(session, tool, {}, token, _as("cust_a"), path="/mcp/")
+            assert out["error"] == "end_user_unsupported", (tool, out)
+        assert "balance_usd" in await _call_tool(session, "balance", {}, token, {}, path="/mcp/")
+        other = await _call_tool(session, "review", review, token, _as("cust_b"), path="/mcp/")
+        assert "not found" in other["detail"]
+    for path, body in (("/reviews", review), ("/marks", mark)):
+        assert (await clients.post(path, json=body, headers=_as("cust_b"))).status_code == 404
+        sent = await clients.post(path, json=body, headers=_as("cust_a"))
+        assert sent.status_code == 201, sent.text
+    for headers, shown in (({}, True), (_as("cust_a"), False)):
+        detail = await clients.get("/catalog/endpoints/crawl4ai.watch.create", headers=headers)
+        assert ("your_values" in detail.text) is shown
 
 
 async def test_a_request_for_an_end_user_shows_no_comparison(
@@ -759,6 +894,19 @@ async def test_one_retry_label_never_replays_another_end_users_answer(
     assert second.status_code == 200
     assert second.headers.get("X-Treg-Idempotent-Replay") is None
     assert used[-1] == {cust_43}
+
+
+async def test_a_reused_end_user_id_never_replays_the_removed_ones_answer(
+    clients: AsyncClient, treg_google_app, used,
+):
+    await _end_user_connects(clients, "cust_42")
+    await _end_user_connects(clients, "cust_43")  # sqlite would give a deleted last row's id again
+    label = {**_as("cust_42"), "Idempotency-Key": "k1"}
+    assert (await clients.get(f"/call/{GSC}.sites", headers=label)).status_code == 200
+    assert (await clients.delete("/end-users/cust_42")).status_code == 200
+    await _end_user_connects(clients, "cust_42")
+    again = await clients.get(f"/call/{GSC}.sites", headers=label)
+    assert again.status_code == 200 and again.headers.get("X-Treg-Idempotent-Replay") is None
 
 
 async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
@@ -1072,6 +1220,84 @@ async def test_a_consent_finished_during_an_older_choice_keeps_its_own_choice(cl
     assert (await clients.post("/oauth/pick", data={"t": newer[0], "resource": "PAGE-DIRECT"})).status_code == 200
     [secret] = await _end_user_secrets("cust_fb")
     assert secret.resource_ref == "PAGE-DIRECT" and secret.health_status == "ok"
+
+
+async def _facebook_connect(clients: AsyncClient):
+    state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+    return await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+
+
+async def test_a_consent_replaced_while_it_finishes_gets_no_picker(clients: AsyncClient, monkeypatch):
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    token = (await _facebook_connect(clients)).headers["location"].split("t=", 1)[1]
+    assert (await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})).status_code == 200
+    real, newer = connect_use_cases._reselect_after_reconnect, []
+
+    async def _newer_consent_lands_first(*args, **kwargs):
+        newer.append(await _facebook_connect(clients))
+        await real(*args, **kwargs)
+
+    monkeypatch.setattr(connect_use_cases, "_reselect_after_reconnect", _newer_consent_lands_first)
+    late = await _facebook_connect(clients)
+    assert late.status_code == 400 and "You have not chosen an account" in late.text
+    [secret] = await _end_user_secrets("cust_fb")
+    assert not secret.resource_ref and "has not chosen" in secret.health_detail
+    token = newer[0].headers["location"].split("t=", 1)[1]
+    assert (await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})).status_code == 200
+
+
+async def test_an_older_picker_never_lists_a_newer_consents_pages(clients: AsyncClient, monkeypatch):
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    token = (await _facebook_connect(clients)).headers["location"].split("t=", 1)[1]
+    real = connect_use_cases._connection_for_upstream
+
+    async def _newer_consent_lands_first(**kwargs):
+        monkeypatch.setattr(connect_use_cases, "_connection_for_upstream", real)
+        await _facebook_connect(clients)
+        return await real(**kwargs)
+
+    monkeypatch.setattr(connect_use_cases, "_connection_for_upstream", _newer_consent_lands_first)
+    page = await clients.get(f"/oauth/pick?t={token}")
+    assert page.status_code == 404 and "PAGE-DIRECT" not in page.text
+
+
+async def test_a_link_stops_working_when_its_maker_leaves_the_team(clients: AsyncClient, treg_google_app):
+    state = (await _link(clients)).json()["state"]
+    async with session_maker() as db:
+        await db.execute(update(User).values(email="someone-else@example.com"))
+        await db.commit()
+    assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).status_code == 400
+    assert await _end_user_secrets("cust_42") == []
+
+
+async def test_a_reconnect_with_no_identity_drops_the_old_account_name(clients: AsyncClient, monkeypatch):
+    monkeypatch.setenv("TREG_X_CLIENT_ID", "treg-x-cid")
+    monkeypatch.setenv("TREG_X_CLIENT_SECRET", "treg-x-csec")
+    get_settings.cache_clear()
+
+    async def _exchange(*_args):
+        return {"access_token": "token"}
+
+    monkeypatch.setattr(connect_use_cases.HTTPXOAuthExchangePort, "exchange_code", _exchange)
+    names = []
+    for identity in (("id-1", "first"), None):
+        async def _identity(*_args, found=identity):
+            return found
+
+        monkeypatch.setattr(connect_use_cases, "_record_connected_identity", _identity)
+        state = (await _link(clients, "cust_x", provider="x")).json()["state"]
+        assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).status_code == 200
+        [secret] = await _end_user_secrets("cust_x")
+        names.append((secret.resource_ref, secret.resource_name))
+    assert names == [("id-1", "first"), ("", "")]
 
 
 async def test_a_failed_page_binding_keeps_the_picker_usable(clients: AsyncClient, monkeypatch):

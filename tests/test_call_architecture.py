@@ -106,6 +106,10 @@ _DATAPLANE_DERIVED_WRITES = {
     "async_resource_ownership": (
         (service._execute_call, "async_task_app.remember_platform_resources"),
     ),
+    # Which end user a job id was given to, on every tier: only they may read the job.
+    "end_user_job_ownership": (
+        (service._remember_end_user_jobs, "async_task_app.remember_end_user_jobs"),
+    ),
     # `/tasks/{call_id}` follows the task an async answer names for the team that made the call, on
     # every tier: a team's own key has no hold and no AsyncTaskRecord, and a routed caller holds
     # the parent's id. One row per root async answer, written after the answer is read whole.
@@ -266,6 +270,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "overflow_budget_reservation",
     "async_result_ownership",
     "async_resource_ownership",
+    "end_user_job_ownership",
     "call_task_record",
     "provider_resource_ownership",
     "member_daily_cap_slot",

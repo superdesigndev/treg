@@ -1167,7 +1167,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             enforce_tag_budgets=_enforce_tag_budgets,
             call_ref=call_ref,
             surface=request.context.input.surface,
-            end_user=end_user[1] if end_user else "",
+            end_user=str(end_user[0]) if end_user else "",
         )
     except CallFailure:
         raise
@@ -2281,6 +2281,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 response, task_answer = await _read_whole_if_small(response, _TASK_ANSWER_MAX)
                 if task_answer is not None:
                     response, task_answer = _mask_answer(response, task_answer, answer_masks)
+            if (end_user is not None and mk is not None and 200 <= response.status < 300
+                    and spooled_bytes is None and not streaming_free_result
+                    and async_task_app.names_jobs(mk)):
+                response = await _remember_end_user_jobs(mk, caller.org_id, end_user[0], response)
         except GatewayFailed:
             raise
         except httpx.RequestError as exc:  # upstream down/timeout is a gateway fault, not treg's 500
@@ -2771,6 +2775,19 @@ async def _remember_task(mk, org_id: int, tags: dict | None, call_ref: str, answ
     except Exception:
         logging.getLogger("treg.asynctasks").warning(
             "could not record the task of call %s on %s", call_ref, mk.endpoint_id, exc_info=True)
+
+
+async def _remember_end_user_jobs(mk, org_id: int, end_user_id: int,
+                                  response: UpstreamResponse) -> UpstreamResponse:
+    response, whole = await _read_whole_if_small(response, _ERROR_SCAN_MAX)
+    identity = whole and _decompress_for_scan(whole, _response_header(response, "content-encoding") or "")
+    if identity:
+        try:
+            await async_task_app.remember_end_user_jobs(mk, org_id, end_user_id, identity)
+        except Exception:
+            logging.getLogger("treg.asynctasks").warning(
+                "could not record an end user's job on %s", mk.endpoint_id, exc_info=True)
+    return response
 
 
 def _unfinished_submission(mk, body: bytes) -> bool:

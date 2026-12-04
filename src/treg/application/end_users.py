@@ -11,7 +11,7 @@ from .. import health, oauth
 from ..domain.connections.refresh import EXPIRING_SOON_DAYS
 from ..domain.connections import end_users as end_user_rules
 from ..infra.db import session_maker
-from ..models import CallRecord, EndUser, PendingOAuth, Secret
+from ..models import CallRecord, EndUser, EndUserJob, PendingOAuth, Secret
 from ..timeutil import utcnow_naive
 
 MAX_PAGE = 100
@@ -180,6 +180,7 @@ async def remove_end_user(*, org_id: int, external_id: str) -> dict:
             Secret.org_id == org_id, Secret.end_user_id == end_user.id))).rowcount
         await db.execute(delete(PendingOAuth).where(
             PendingOAuth.org_id == org_id, PendingOAuth.end_user_id == end_user.id))
+        await db.execute(delete(EndUserJob).where(EndUserJob.end_user_id == end_user.id))
         await db.delete(end_user)
         await db.commit()
         return {"end_user": external_id, "removed_connections": removed}

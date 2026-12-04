@@ -239,7 +239,8 @@ agents then built against a constitution that was wrong.
   allowlists (the ledger entries, the allowance counter, its refills and queued call charges,
   idempotency claims, OAuth refresh, audit and telemetry, first-call
   markers, tag budgets, capacity marks, overflow spend, the member's daily-cap slot, the per-team
-  archive-question marks, durable provider-resource ownership, the task an async answer names,
+  archive-question marks, durable provider-resource ownership, the job ids given to an end user,
+  the task an async answer names,
   Redis org/endpoint quota admission counters, the shared provider rate window's members, a
   throttled team's shared in-flight places (money.md "Team backpressure"), a
   sampled routed call's short-lived pairwise-comparison marker, and the short-lived per-team

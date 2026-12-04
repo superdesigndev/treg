@@ -502,6 +502,7 @@ endpoints:
 
   - id: diffbot.x.crawl-data
     added: '2026-07-28'
+    kind: account
     tier: extended
     capability: web.scrape.job.results
     platform: web
@@ -560,6 +561,7 @@ endpoints:
 
   - id: diffbot.x.bulk-data
     added: '2026-07-28'
+    kind: account
     tier: extended
     capability: web.scrape.job.results
     platform: web

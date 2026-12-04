@@ -6,6 +6,7 @@ sources:
   - src/treg/application/end_users.py
   - src/treg/domain/connections/team_secrets.py
   - src/treg/alembic/versions/0146_end_user.py
+  - src/treg/alembic/versions/0147_enduserjob.py
 related:
   - architecture/auth-secrets.md
   - architecture/proxy-model.md
@@ -27,6 +28,8 @@ them**. An end user never signs in to treg; the team names them with its own id 
 - `secret.end_user_id` (indexed): set on an end user's connection, null on every team connection.
 - `pendingoauth.end_user_id` and `return_url` carry the link's end user and return address to the
   callback.
+- `enduserjob`: the job, task and result ids an answer gave to an end user ("Jobs" below). Deleted
+  with the end user.
 - `org.connect_return_hosts`: the hosts a connect may send an end user back to (team settings,
   admin).
 - `org.end_users_enabled`: the feature is on for this team. Off by default; only
@@ -65,6 +68,9 @@ The pages an end user sees name the team ("Acme uses treg to connect your accoun
 the wrong person can be noticed: whoever consents connects their own account to that customer id. A
 team still called by its owner's email is shown as "This app".
 
+A link stops working when the member who made it leaves the team. A reconnect whose account lookup
+fails drops the old account name, because the new grant may be another account.
+
 ## Choosing the account (Facebook Pages, Instagram via a Page)
 
 `connect.needs_end_user_pick`: a provider that derives a per-resource token (`resource_token_path`,
@@ -77,7 +83,10 @@ returns, binds it (`select_connection_resource`), marks the connection ok, ends 
 to the return URL. Listing the choices leaves `setup_required` in place; only a choice clears it.
 A reconnect re-derives the chosen Page's token; when the new grant no longer reaches it, the picker
 opens again. A pick token belongs to the consent that made it: it carries a mark of that grant, and
-once a newer consent replaced the grant the older picker has expired. The commit that binds the choice checks the mark again. A binding that fails (the provider is
+once a newer consent replaced the grant the older picker has expired: it lists no account
+(`list_connection_resources` checks the credential it is about to use), and the commit that binds the
+choice checks the mark again. A callback whose grant was replaced before it finished gets no picker
+(`choice_unfinished`), and its reselection leaves the newer connection alone. A binding that fails (the provider is
 down) gives the token back, so the end user retries without a new consent. A callback opened again
 before the choice answers `failed` (`choice_unfinished`) and never reopens the picker: whoever holds the
 link holds its state. One connection holds one Page; a second Page needs its own end user id.
@@ -127,11 +136,16 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   the end user's connection is the only candidate. It skips the team's tool, the team's connection
   and treg's own key, and refuses with `end_user_not_connected` (404) when there is none. On any
   other provider a data call is the team's, on the team's own key first and then its balance. A tool
-  with `scope: own_account` there (Slack) would act on the team's account, so it is refused before
-  anything is sent (`end_user_own_account`, 403; `end_users.reads_team_account`), except the few
-  that only read a job's result by its id (`JOB_RESULT_READS`).
-  Such a call is never sent again on treg's key (the own-key fallback, `proxy-model.md`): the
-  fallback child refuses an end user's call before anything is sent.
+  there that would act on the team's account is refused before anything is sent
+  (`end_user_own_account`, 403; `end_users.reads_team_account`): `scope: own_account` (Slack),
+  `kind: account`, a row with `team_label`, and a `managed_resource` whose operation is not `use`.
+- **Jobs.** On those providers an end user reads a job, task or result only when an earlier answer
+  gave them its id, whichever key the call runs on; any other id answers `async_resource_not_owned`
+  (404). An end user's 2xx answer writes the ids it names to `enduserjob`
+  (`asynctasks.remember_end_user_jobs`), as the row's `async` descriptor and `resource_ownership`
+  (`produces`, `returns`) declare them; `_enforce_end_user_job` checks them.
+- **No fallback.** A call on an end user's connection is never sent again on treg's key (the own-key
+  fallback, `proxy-model.md`): the fallback child refuses it before anything is sent.
 - **Own tools** refuse the header (`end_user_unsupported`, 422), as hub tools do, and publishing or
   test-running one. A provider path
   (`/call/facebook/...`) is the team's own tool when the team has one, so call the catalog id.
@@ -144,8 +158,9 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
 - **The archive** neither serves nor records a call on an end user's connection: a key is scoped to the
   team or to the secret id, and a reconnect may put another account behind that id.
   `cache_outcome` reads `end_user`.
-- **Idempotency labels** are scoped by the end user under a control-character prefix no tag value
-  can carry, so one label never replays another end user's answer or a tagged team call's.
+- **Idempotency labels** are scoped by the end user's row under a control-character prefix no tag
+  value can carry, so one label never replays another end user's answer, a removed one's whose id was
+  given again, or a tagged team call's.
 - **MCP** takes the end user from the transport header (team surface only) and strips it from
   model-filled tool arguments, as it does `X-Treg-Meta`: the model cannot pick or switch the
   account. `/mcp/v2/` refuses a connection that carries the header.
@@ -157,6 +172,10 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
 - **Comparisons** hold the team's past input and answers, so a request with the header gets none: a
   call carries no compare invitation, `GET /comparisons/next` answers 204 and a verdict 404. The MCP
   `compare` sends the session's header.
+- **MCP sessions** forward the header on every internal request (`mcp._api`). `balance`, `my_tools`,
+  `resources_list` and `hub_mine` show the team's own account, so they refuse
+  (`end_user_unsupported`). `review` and `mark` accept only that end user's calls, and `catalog_get`
+  leaves out `your_values`.
 
 Token-refresh locks are per secret id, so each end user is separate there with no extra code.
 

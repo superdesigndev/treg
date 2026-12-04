@@ -119,7 +119,8 @@ async def submit_review(
             org_id=caller.org_id, user_email=caller.email,
             client=_client_of(request),
             shows_compare="compare" in hints.accepted_kinds(hints.hints_header(request.headers)),
-            pinned_tags=caller.membership.pinned_tags, **values,
+            pinned_tags=caller.membership.pinned_tags,
+            end_user=request.headers.get(END_USER_HEADER), **values,
         )
     except feedback_app.ReviewCallNotFound:
         raise HTTPException(404, "Call record not found in this team; it may not be written yet. Retry shortly.") from None
@@ -175,7 +176,8 @@ async def submit_mark(
         mark_id, inserted = await feedback_app.submit_mark(
             org_id=caller.org_id, user_email=caller.email,
             client=_client_of(request),
-            pinned_tags=caller.membership.pinned_tags, **values,
+            pinned_tags=caller.membership.pinned_tags,
+            end_user=request.headers.get(END_USER_HEADER), **values,
         )
     except feedback_app.FeedbackRateLimited:
         raise HTTPException(429, "Too many marks. Try again later.") from None
