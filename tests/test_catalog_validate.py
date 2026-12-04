@@ -1040,6 +1040,18 @@ def test_formerly_names_old_top_level_keys_once(formerly, body_allowlist, valid)
     assert bool(errors) is not valid
 
 
+@pytest.mark.parametrize('ep', [
+    {'method': 'GET', 'path': '/search', 'input': {'queryParams': {'formerly': {'type': 'string'}}}},
+    {'method': 'POST', 'path': '/search', 'input': {'body': {
+        'company': {'type': 'object', 'example': {'formerly': 'OldCo'},
+                    'properties': {'formerly': {'type': 'string', 'enum': ['formerly']}}}}}},
+])
+def test_an_upstream_field_or_value_named_formerly_is_not_a_declaration(ep):
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert not errors
+
+
 def test_formerly_is_refused_outside_a_nested_body_property():
     ep = {'body_allowlist': True, 'method': 'POST', 'path': '/search',
           'input': {'body': {'country': {'type': 'array', 'formerly': ['countries']}}}}

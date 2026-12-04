@@ -439,50 +439,68 @@ def check_body_allowlist(ep: dict, where: str, errors: list[str]) -> None:
                 fail(errors, where, f"body.{name}.{rule} requires distinct field names on an array of objects")
 
 
+def _schema_nodes(input_schema: object):
+    """(spec, path) for every parameter declaration in an input schema: each query, path, header
+    and body field, then their `properties` and `items`, never values (examples, defaults,
+    enums), which keep the upstream's own words."""
+    def walk(spec: object, path: str):
+        if not isinstance(spec, dict):
+            return
+        yield spec, path
+        properties = spec.get("properties")
+        for name, child in (properties if isinstance(properties, dict) else {}).items():
+            yield from walk(child, f"{path}.properties.{name}")
+        yield from walk(spec.get("items"), f"{path}.items")
+
+    if not isinstance(input_schema, dict):
+        return
+    for section in ("queryParams", "pathParams", "headers"):
+        fields = input_schema.get(section)
+        for name, spec in (fields if isinstance(fields, dict) else {}).items():
+            yield from walk(spec, f"input.{section}.{name}")
+    body = input_schema.get("body")
+    if not isinstance(body, dict):
+        return
+    if isinstance(body.get("properties"), dict) or not all(isinstance(v, dict) for v in body.values()):
+        yield from walk(body, "input.body")
+        return
+    for name, spec in body.items():
+        yield from walk(spec, f"input.body.{name}")
+
+
 def check_formerly(ep: dict, where: str, errors: list[str]) -> None:
     """`formerly` names top-level body keys an earlier version of the tool took with the same
     meaning, so a body_allowlist refusal can say where each one goes now. Only a property of a
     declared body field on a body_allowlist row carries it, and each old key goes to one place."""
     fields = (ep.get("input") or {}).get("body")
     fields = fields if isinstance(fields, dict) else {}
-    allowed: dict[int, str] = {}
+    allowed: set[int] = set()
     if ep.get("body_allowlist") is True:
-        for name, spec in fields.items():
+        for spec in fields.values():
             properties = spec.get("properties") if isinstance(spec, dict) else None
-            for prop, prop_spec in (properties if isinstance(properties, dict) else {}).items():
+            for prop_spec in (properties if isinstance(properties, dict) else {}).values():
                 if isinstance(prop_spec, dict):
-                    allowed[id(prop_spec)] = f"body.{name}.{prop}"
+                    allowed.add(id(prop_spec))
     claimed: dict[str, str] = {}
-
-    def walk(spec: object, path: str) -> None:
-        if isinstance(spec, list):
-            for item in spec:
-                walk(item, path)
-            return
-        if not isinstance(spec, dict):
-            return
-        if "formerly" in spec:
-            values = spec["formerly"]
-            if id(spec) not in allowed:
-                fail(errors, where, f"{path}.formerly belongs only on a property of a body field "
-                                    "of a body_allowlist row")
-            elif (not isinstance(values, list) or not values
-                  or any(not isinstance(value, str) or not value.strip() for value in values)
-                  or len(values) != len(set(values))):
-                fail(errors, where, f"{path}.formerly must list distinct key names")
-            else:
-                for value in values:
-                    if value in fields:
-                        fail(errors, where, f"{path}.formerly names {value}, a declared body field")
-                    elif value in claimed:
-                        fail(errors, where, f"{path}.formerly names {value}, already {claimed[value]}")
-                    else:
-                        claimed[value] = path
-        for key, value in spec.items():
-            if key != "formerly":
-                walk(value, f"{path}.{key}")
-
-    walk(ep.get("input") or {}, "input")
+    for spec, path in _schema_nodes(ep.get("input")):
+        if "formerly" not in spec:
+            continue
+        values = spec["formerly"]
+        if id(spec) not in allowed:
+            fail(errors, where, f"{path}.formerly belongs only on a property of a body field "
+                                "of a body_allowlist row")
+        elif (not isinstance(values, list) or not values
+              or any(not isinstance(value, str) or not value.strip() for value in values)
+              or len(values) != len(set(values))):
+            fail(errors, where, f"{path}.formerly must list distinct key names")
+        else:
+            for value in values:
+                if value in fields:
+                    fail(errors, where, f"{path}.formerly names {value}, a declared body field")
+                elif value in claimed:
+                    fail(errors, where, f"{path}.formerly names {value}, already {claimed[value]}")
+                else:
+                    claimed[value] = path
 
 
 def check_platform_request(rule: object, input_schema: object, where: str,
