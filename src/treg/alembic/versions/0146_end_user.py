@@ -9,7 +9,8 @@ holds one row per (team, the team's own id for that customer). `secret.end_user_
 connection as that end user's; null keeps it a team connection. `pendingoauth` carries the end user
 and the return URL from the connect link to the callback. `org.connect_return_hosts` lists the hosts
 an end user may be sent back to. `org.end_users_enabled` turns the feature on for a team; off for
-every team until a super-admin sets it. `callrecord.end_user_id` is the end user a call named:
+every team until a super-admin sets it, and `org.end_user_providers` lists the providers those
+customers may connect (null: none). `callrecord.end_user_id` is the end user a call named:
 nullable, no default, no index, so adding it rewrites nothing; it comes last to hold that table's
 lock the shortest.
 
@@ -53,12 +54,14 @@ def upgrade() -> None:
     op.add_column("org", sa.Column("connect_return_hosts", sa.JSON(), nullable=True))
     op.add_column("org", sa.Column("end_users_enabled", sa.Boolean(), nullable=False,
                                    server_default=sa.text("false")))
+    op.add_column("org", sa.Column("end_user_providers", sa.JSON(), nullable=True))
     op.add_column("callrecord", sa.Column("end_user_id", sa.Integer(), nullable=True))
 
 
 def downgrade() -> None:
     op.drop_column("callrecord", "end_user_id")
     with op.batch_alter_table("org") as batch:
+        batch.drop_column("end_user_providers")
         batch.drop_column("end_users_enabled")
         batch.drop_column("connect_return_hosts")
     with op.batch_alter_table("pendingoauth") as batch:

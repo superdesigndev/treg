@@ -107,6 +107,7 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "end_user_not_connected": ("org_connection", "caller_provider_account"),
     "end_user_invalid": ("caller", "caller_input"),
     "end_users_disabled": ("caller", "treg_policy"),
+    "end_user_provider_off": ("caller", "treg_policy"),
     "end_user_unsupported": ("caller", "caller_input"),
     "db_pool": ("treg", "treg_capacity"),
     "unexpected_exception": ("treg", "treg_error"),
@@ -259,6 +260,7 @@ class OrgSnapshot:
     member_daily_spend_cap_micro: int | None = None
     own_key_fallback_disabled: bool = False
     end_users_enabled: bool = False
+    end_user_providers: list[str] | None = None
     stripe_customer_id: str | None = None
 
 
@@ -326,6 +328,7 @@ class CallerSnapshot:
                 member_daily_spend_cap_micro=org.member_daily_spend_cap_micro,
                 own_key_fallback_disabled=bool(getattr(org, "own_key_fallback_disabled", False)),
                 end_users_enabled=bool(getattr(org, "end_users_enabled", False)),
+                end_user_providers=list(getattr(org, "end_user_providers", None) or []),
                 stripe_customer_id=org.stripe_customer_id,
             ),
             api_key_id=key.id if key else None,

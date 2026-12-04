@@ -558,6 +558,10 @@ async def start_oauth_connection(
         end_user_id = None
         if end_user_external_id:
             org = await db.get(Org, org_id)
+            if off := end_user_rules.provider_off(
+                    provider_name or "", org.end_user_providers if org else None,
+                    get_settings().end_user_paused_set):
+                raise ConnectError("end_user_provider_off", off)
             try:
                 return_url = end_user_rules.valid_return_url(
                     return_url, org.connect_return_hosts if org else None)

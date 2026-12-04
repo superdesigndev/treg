@@ -1176,6 +1176,9 @@ class Settings(BaseSettings):
     agent_payments_max_quotes_per_ip_minute: int = Field(default=120, ge=1)
     # A team's end users (docs/context/architecture/end-user-connections.md): how many one team may
     # hold, and how many connect links one team may make per minute.
+    # `end_user_paused_providers`: comma-separated provider ids no team's end users may connect or be
+    # called through, whatever the team's own list says. Teams' own connections are unaffected.
+    end_user_paused_providers: str = ""
     end_users_max_per_team: int = Field(default=10_000, ge=1)
     end_user_links_per_team_minute: int = Field(default=60, ge=1)
 
@@ -1729,6 +1732,10 @@ class Settings(BaseSettings):
         """OAuth providers whose registry-connect calls are metered (comma-separated
         `TREG_OAUTH_BILLED_PROVIDERS`). Empty = the current free behavior."""
         return frozenset(p.strip().lower() for p in self.oauth_billed_providers.split(",") if p.strip())
+
+    @property
+    def end_user_paused_set(self) -> frozenset[str]:
+        return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
 
     @property
     def oauth_review_pending_set(self) -> frozenset[str]:

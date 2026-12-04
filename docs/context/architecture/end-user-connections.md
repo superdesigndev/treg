@@ -32,6 +32,11 @@ them**. An end user never signs in to treg; the team names them with its own id 
   `POST /admin/orgs/{id}/end-users` sets it, because these customers consent to treg's own apps. Off
   refuses new connect links and calls with the header (`end_users_disabled`, 403) and keeps every
   connection; reads and removals still work. The dashboard shows the tab only when it is on.
+- `org.end_user_providers`: the providers this team's end users may connect, set by the same route
+  (`providers`). Null or empty means none. `TREG_END_USER_PAUSED_PROVIDERS` (comma-separated ids) turns
+  a provider off for every team's end users and wins over the list. Either one refuses new connect
+  links and calls as an end user (`end_user_provider_off`, 403), keeps the connections, and leaves the
+  team's own connections alone.
 - `callrecord.end_user_id` (no index): the end user a call named, on every audit row of that call.
 
 ## Who may act for an end user

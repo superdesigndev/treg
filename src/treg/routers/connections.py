@@ -87,6 +87,7 @@ _CONNECT_HTTP_ERRORS = {
     "invalid_end_user": 422,
     "invalid_return_url": 422,
     "end_users_disabled": 403,
+    "end_user_provider_off": 403,
     "end_user_limit": 409,
     "end_user_rate_limited": 429,
 }

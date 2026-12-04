@@ -15,7 +15,7 @@ from sqlalchemy.orm import defer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import reconcile
+from .. import oauth_providers, reconcile
 from ..application import enterprise_sso, evidence_retention, referrals as referral_app
 from ..config import get_settings
 from ..infra import kv
@@ -168,7 +168,7 @@ async def admin_org_detail(
     ).scalars().all()
     return {
         "id": org.id, "slug": org.slug, "name": org.name, "suspended": org.suspended,
-        "end_users_enabled": org.end_users_enabled,
+        "end_users_enabled": org.end_users_enabled, "end_user_providers": org.end_user_providers or [],
         "members": members,
         "tools": [{"id": t.id, "name": t.name, "host": t.host, "owner": t.owner,
                    "injectors": [b.get("injector") for b in t.bindings]} for t in tools],
@@ -796,6 +796,12 @@ class BoolIn(BaseModel):
     value: bool = True
 
 
+class EndUsersIn(BaseModel):
+    value: bool = True
+    # The providers the team's customers may connect; omit to keep the current list.
+    providers: list[str] | None = None
+
+
 app = APIRouter()
 mutations_router = app
 
@@ -910,16 +916,25 @@ async def admin_suspend_org(
 
 @app.post("/admin/orgs/{org_id}/end-users")
 async def admin_set_end_users(
-    org_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    org_id: int, body: EndUsersIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
-    """Turn connecting the team's own customers on or off. Off refuses new connect links and calls as
-    them and keeps every connection, so turning it on again needs no new consent."""
+    """Turn connecting the team's own customers on or off, and choose the providers they may connect.
+    Off refuses new connect links and calls as them and keeps every connection, so turning it on
+    again needs no new consent."""
+    providers = sorted(set(body.providers or []))
+    for service in providers:
+        provider = oauth_providers.get(service)
+        if provider is None or provider.auth_kind != "oauth":
+            raise HTTPException(status_code=422, detail=f"{service!r} is not a provider customers can connect")
     org = await db.get(Org, org_id)
     if org is None:
         raise HTTPException(status_code=404, detail="org not found")
     org.end_users_enabled = body.value
+    if body.providers is not None:
+        org.end_user_providers = providers
     await db.commit()
-    return {"org_id": org_id, "end_users_enabled": org.end_users_enabled}
+    return {"org_id": org_id, "end_users_enabled": org.end_users_enabled,
+            "end_user_providers": org.end_user_providers or []}
 
 
 @app.delete("/admin/orgs/{org_id}")

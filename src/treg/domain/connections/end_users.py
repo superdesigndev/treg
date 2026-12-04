@@ -9,6 +9,18 @@ MAX_RETURN_HOSTS = 20
 
 DISABLED = "connecting your customers' accounts is not turned on for this team; ask treg to turn it on"
 
+
+def provider_off(service: str, allowed: list[str] | None, paused: frozenset[str]) -> str:
+    """Why a team's end users may not use this provider, or "". `paused` is off for every team and
+    wins over the team's own list (`allowed`); a provider the list does not name is off."""
+    if service in paused:
+        return f"{service} is turned off for customer connections on treg"
+    if service not in (allowed or []):
+        on = ", ".join(p for p in allowed or [] if p not in paused) or "none"
+        return f"{service} is not turned on for this team's customers (on: {on}); ask treg to turn it on"
+    return ""
+
+
 _EXTERNAL_ID = re.compile(r"[A-Za-z0-9._:@+=-]{1,128}")
 _HOST = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 

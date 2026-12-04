@@ -17,7 +17,8 @@ from treg.models import CallRecord, EndUser, Membership, Org, Secret
 async def clients(clients: AsyncClient):
     """The signed-up team, with customers turned on for it."""
     async with session_maker() as db:
-        await db.execute(update(Org).values(end_users_enabled=True))
+        await db.execute(update(Org).values(end_users_enabled=True, end_user_providers=[
+            "facebook", "google-analytics", "google-search-console", "instagram", "x"]))
         await db.commit()
     return clients
 
@@ -434,6 +435,38 @@ async def test_turned_off_refuses_links_and_calls_and_keeps_the_connections(
     assert used == [{cust_42}]
     await clients.post(switch, headers=staff, json={"value": False})
     assert (await clients.delete("/end-users/cust_42")).status_code == 200
+
+
+async def test_each_provider_is_turned_on_per_team_and_off_for_every_team(
+    clients: AsyncClient, treg_google_app, used, monkeypatch,
+):
+    cust_42 = await _end_user_connects(clients, "cust_42")
+    team = await _team_connects(clients)
+    monkeypatch.setattr(get_settings(), "admin_token", "test-admin")
+
+    async def _allow(*providers: str) -> int:
+        r = await clients.post(f"/admin/orgs/{await _org_id()}/end-users",
+                               headers={"X-Treg-Token": "test-admin"}, json={"providers": providers})
+        return r.status_code
+
+    async def _statuses() -> tuple[int, int]:
+        call = await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))
+        link = await _link(clients)
+        assert call.status_code == 200 or "end_user_provider_off" in call.text
+        return call.status_code, link.status_code
+
+    assert await _allow("apollo") == 422  # connects with a pasted key, not a consent
+    assert await _allow() == 200
+    assert await _statuses() == (403, 403)
+    assert await _allow("x") == 200
+    assert await _statuses() == (403, 403)
+    assert await _allow(GSC) == 200
+    assert await _statuses() == (200, 200)
+    monkeypatch.setattr(get_settings(), "end_user_paused_providers", f"x, {GSC}")
+    assert await _statuses() == (403, 403)
+    assert (await clients.get(f"/call/{GSC}.sites")).status_code == 200  # the team's own account
+    assert used == [{cust_42}, {team}]
+    assert len(await _end_user_secrets("cust_42")) == 1
 
 
 async def test_the_audit_row_names_the_end_user(clients: AsyncClient, treg_google_app):

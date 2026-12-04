@@ -2631,6 +2631,10 @@ async def _resolve_catalog_tier(
         raise ResolutionFailed("authorization_required", status_code=403,
                                detail=f"{ep['id']} is served only on the team's own authorization")
     if as_end_user:
+        if off := end_user_rules.provider_off(
+                service, caller.org.end_user_providers, get_settings().end_user_paused_set):
+            raise AuthorizationFailed("end_user_provider_off", status_code=403, detail={
+                "error": "end_user_provider_off", "provider": service, "message": off})
         chosen_secret = await end_user_secret(service, caller.org_id, end_user[0], db, methods)
         if chosen_secret is None:
             raise end_user_not_connected(end_user[1], provider.display_name)

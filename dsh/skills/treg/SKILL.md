@@ -457,7 +457,7 @@ to that provider use its key and are never billed.
 
 **Acting for your own customers.** A product built on treg can let each of its customers connect
 their own account (Instagram, Search Console, ...) through treg's app, then call tools as that
-customer. treg turns this on per team (`end_users_disabled` means it is off); it works on catalog
+customer. treg turns this on per team (`end_users_disabled` means it is off) and per provider (`end_user_provider_off`); it works on catalog
 tools, not on your own. Get a one-time consent link for them with
 `POST https://treg.to/end-users/<your-customer-id>/connect` and `{"provider": "instagram"}`; add
 `"return_url"` to send them back to your site after consent (its host must first be in the team's

@@ -177,6 +177,9 @@ class Org(SQLModel, table=True):
     # Only a super-admin sets it: those customers consent to treg's own apps. Appended last.
     end_users_enabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    # The providers those customers may connect. Null or empty: none. Only a super-admin sets it.
+    end_user_providers: list | None = Field(
+        default=None, sa_column=Column("end_user_providers", JSON, nullable=True))
 
 
 class OrgFlowControlVersion(SQLModel, table=True):

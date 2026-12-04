@@ -642,6 +642,31 @@
         "title": "EndUserConnectIn",
         "type": "object"
       },
+      "EndUsersIn": {
+        "properties": {
+          "providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providers"
+          },
+          "value": {
+            "default": true,
+            "title": "Value",
+            "type": "boolean"
+          }
+        },
+        "title": "EndUsersIn",
+        "type": "object"
+      },
       "EnforceIn": {
         "properties": {
           "enabled": {
@@ -3311,7 +3336,7 @@
     },
     "/admin/orgs/{org_id}/end-users": {
       "post": {
-        "description": "Turn connecting the team's own customers on or off. Off refuses new connect links and calls as\nthem and keeps every connection, so turning it on again needs no new consent.",
+        "description": "Turn connecting the team's own customers on or off, and choose the providers they may connect.\nOff refuses new connect links and calls as them and keeps every connection, so turning it on\nagain needs no new consent.",
         "operationId": "admin_set_end_users_admin_orgs__org_id__end_users_post",
         "parameters": [
           {
@@ -3338,7 +3363,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BoolIn"
+                "$ref": "#/components/schemas/EndUsersIn"
               }
             }
           },
