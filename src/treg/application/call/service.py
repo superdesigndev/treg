@@ -242,6 +242,13 @@ def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
         pass
 
 
+def _settled_free_failure(request, upstream_failed: str | None, charged: int) -> bool:
+    """A 2xx failing `expect` whose settlement committed at zero. An unconfirmed settlement (its
+    commit raised after the ledger may have written) is not known to be free."""
+    return (upstream_failed is not None and charged == 0
+            and request.context.finalization is FinalizationState.FINALIZED)
+
+
 def _replay_endpoint(rest: str, request) -> dict | None:
     """The catalog row a replayed target names, by id or by `<provider>/<path>`; None otherwise."""
     if (ep := _catalog_endpoint_for(rest)) is not None:
@@ -2558,7 +2565,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                         metered=not streaming_free_result and spooled_bytes is None,
                                         call_ref=call_ref,
                                         response_retention_forbidden=_retention_forbidden(),
-                                        upstream_failed=upstream_failed is not None)
+                                        free_failure=_settled_free_failure(
+                                            request, upstream_failed, charged))
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise

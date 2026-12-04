@@ -14,6 +14,7 @@ from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.results import classify, fails_expect
 from test_routing import _relay_by_provider
+from test_wiza import _balance
 
 EP = "dataforseo.google.serp.organic"
 
@@ -103,6 +104,29 @@ async def test_a_charged_task_failure_is_replayed_under_its_idempotency_key(clie
     assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true", \
         "the provider charged for the failure, so a retry under the same key must not pay again"
     assert again.json() == FAILED
+
+
+
+async def test_an_unconfirmed_settlement_keeps_the_failure_under_its_key(clients, dfs_platform, monkeypatch):
+    """The settle commit lands but its acknowledgement is lost: the call reads zero and the ledger
+    holds the charge. The label must stay, or a retry pays the provider a second time."""
+    real = call_service._platform_settle
+
+    async def lost_ack(mk, *args, finalized=None, **kwargs):
+        await real(mk, *args, **kwargs)
+        return 0, None
+
+    monkeypatch.setattr(call_service, "_platform_settle", lost_ack)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"dataforseo": [(200, FAILED), (200, FOUND)]}, seen))
+    body = [{"keyword": "coffee", "location_code": 2840, "language_code": "en"}]
+    before = await _balance(clients)
+    for _ in range(2):
+        r = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
+        assert r.json() == FAILED
+    assert len(seen) == 1 and r.headers["x-treg-idempotent-replay"] == "true"
+    assert before - await _balance(clients) == 2000, "the provider's charge lands once"
 
 
 JOA = "justoneapi.x.xiaohongshu-search-note-v2"
