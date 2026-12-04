@@ -83,4 +83,6 @@ Any non-2xx answer throws `TregError` with `status`, `code` (treg's error kind, 
 `maxCostUsd` (refuse the call when its hold would pass this many USD), `idempotencyKey`, `headers`,
 `signal`.
 
+Leave `endUser` out for a call on your team's own account. A missing id (`undefined`) raises an error.
+
 The full guide: https://treg.to/integrate.md

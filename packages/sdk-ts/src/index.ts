@@ -28,7 +28,10 @@ export interface CallOptions {
   body?: unknown;
   rawBody?: BodyInit;
   headers?: Record<string, string>;
-  /** Act as one of your customers: their connection serves the call, never your team's. */
+  /**
+   * Act as one of your customers: their connection serves the call, never your team's. Leave it out
+   * for a team call; `undefined` throws.
+   */
   endUser?: string;
   /** Up to 5 tags for your own records, for example `{ customer: "cust_42" }`. */
   meta?: Record<string, string>;
@@ -185,13 +188,31 @@ function trimSlashes(text: string, side: "start" | "end"): string {
 }
 
 /** A missing id must not turn a customer's call into a call on the team's own account. */
-function endUserId(id: string): string {
+function endUserId(id: string | undefined): string {
   if (typeof id !== "string" || !id.trim()) throw new TypeError("endUser must be your customer's id, not blank");
   return id;
 }
 
+/** One id as one path segment. `.` and `..` would name another path, a missing id another customer. */
 function enc(segment: string): string {
+  if (typeof segment !== "string" || /^\.{0,2}$/.test(segment)) throw new TypeError(`not an id: ${segment}`);
   return encodeURIComponent(segment);
+}
+
+/**
+ * `/call/<target>`, refusing a `.` or `..` segment at any depth of percent-encoding: it would send the
+ * token to another route. URL parsing reads `\` as `/` and drops tabs, newlines and outer spaces.
+ */
+function callPath(target: string): string {
+  const rest = trimSlashes(target, "start");
+  let path = rest.split(/[?#]/, 1)[0];
+  for (let round = 0; path && round < 4; round++) {
+    if (path.split(/[/\\]/).some((s) => /^\.{1,2}$/.test(s.replace(/[\x00-\x20]/g, "")))) break;
+    const decoded = path.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    if (decoded === path) return `/call/${rest}`;
+    path = decoded;
+  }
+  throw new TypeError(`not a tool or path: ${target}`);
 }
 
 function appendQuery(url: URL, params?: Query): void {
@@ -245,13 +266,12 @@ export class Treg {
   async call<T = unknown>(target: string, options: CallOptions = {}): Promise<CallResult<T>> {
     // Case-insensitive, so a header the caller spelled another way is replaced, never sent beside.
     const headers = new Headers(options.headers);
-    if (options.endUser !== undefined) headers.set("X-Treg-End-User", endUserId(options.endUser));
+    if ("endUser" in options) headers.set("X-Treg-End-User", endUserId(options.endUser));
     if (options.meta && Object.keys(options.meta).length) headers.set("X-Treg-Meta", metaHeader(options.meta));
     if (options.maxCostUsd !== undefined) headers.set("X-Treg-Route-Max-Cost", String(options.maxCostUsd));
     if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
     const method = (options.method ?? (options.body !== undefined || options.rawBody !== undefined ? "POST" : "GET")).toUpperCase();
-    const path = `/call/${trimSlashes(target, "start")}`;
-    const response = await this.send(method, path, {
+    const response = await this.send(method, callPath(target), {
       params: options.params, body: options.body, rawBody: options.rawBody, headers, signal: options.signal,
     });
     return {
@@ -275,7 +295,7 @@ export class Treg {
   mcpConfig(options: { endUser?: string } = {}): { url: string; headers: Record<string, string> } {
     const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` };
     if (this.org) headers["X-Treg-Org"] = this.org;
-    if (options.endUser !== undefined) headers["X-Treg-End-User"] = endUserId(options.endUser);
+    if ("endUser" in options) headers["X-Treg-End-User"] = endUserId(options.endUser);
     return { url: `${this.baseUrl}/mcp/`, headers };
   }
 
