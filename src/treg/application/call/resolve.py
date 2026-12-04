@@ -1593,19 +1593,17 @@ def _enforce_catalog_body(ep: dict, body: bytes) -> tuple[str, str] | None:
 def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing: list[str]) -> dict:
     """The refusal names each refused key, the body fields the row takes (with their notes), and,
     for a refused key that a declared object field lists among its properties, where it goes."""
-    accepted = {name: (spec.get("note") or "") if isinstance(spec, dict) else ""
-                for name, spec in sorted(fields.items())}
-    moves = {
-        key: f"{name}.{key}"
-        for key in unknown
-        for name, spec in sorted(fields.items())
-        if isinstance(spec, dict) and key in (spec.get("properties") or {})
-    }
-    nested = {
-        name: sorted(spec["properties"])
-        for name, spec in sorted(fields.items())
-        if isinstance(spec, dict) and isinstance(spec.get("properties"), dict)
-    }
+    declared = sorted(fields.items())
+    accepted = {name: (spec.get("note") or "") if isinstance(spec, dict) else "" for name, spec in declared}
+    nested: dict[str, list[str]] = {}
+    paths: dict[str, str] = {}
+    for name, spec in declared:
+        properties = spec.get("properties") if isinstance(spec, dict) else None
+        if isinstance(properties, dict):
+            nested[name] = sorted(properties)
+            for prop in nested[name]:
+                paths.setdefault(prop, f"{name}.{prop}")
+    moves = {key: paths[key] for key in unknown if key in paths}
     parts = []
     if unknown:
         parts.append(f"{ep_id} does not take body field{'s' if len(unknown) > 1 else ''} "
@@ -1617,7 +1615,7 @@ def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing
     if unknown:
         parts.extend(f"body.{name} takes: {', '.join(props)}." for name, props in nested.items())
         parts.extend(
-            f"body.{name}: {spec['note']}." for name, spec in sorted(fields.items())
+            f"body.{name}: {spec['note']}." for name, spec in declared
             if isinstance(spec, dict) and spec.get("type") == "object" and spec.get("note")
             and name not in nested
         )
