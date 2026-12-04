@@ -3,18 +3,18 @@ source:
   docs: https://www.fokals.com/docs/connect
   openapi: https://api.fokals.com/v1/openapi.json
   curated: 2026-12-04
-limits: "60 calls a minute per account, a similar_companies or find_companies_by_description call counting as 5; 2,000 calls a day, of which 300 to the free endpoints (the account check, counting, identifying); at most 100 companies an answer; $1,000 of spending a calendar month unless the account sets its own limit"
+limits: "60 calls a minute per account, a similar_companies, market_breakdown or find_companies_by_description call counting as 5; 2,000 calls a day, of which 300 to the free endpoints (the account check, counting, identifying); at most 100 companies an answer; $1,000 of spending a calendar month unless the account sets its own limit"
 pricing_url: https://www.fokals.com/pricing
 # Company-level data: every answer is about companies.
 #
 # Billing: a prepaid US dollar balance, charged per company returned. Entry-level prices, from the
 # rate card GET https://api.fokals.com/v1/prices (no key): $0.04 a company in a search or a list,
 # $0.08 a company found by buying topic, $0.10 a full profile. The three company prices are lower
-# past 10,000 of a kind in a calendar month. A market trends question costs $0.05 for up to 25
-# figures and $0.10 for each figure past 25. A company that is not held costs nothing, and a company
-# the same account paid for in the last 30 days is free to it again in an answer of the same kind
-# or a cheaper one (a profile covers a list row; a list row does not cover a profile or a
-# buying-topic row).
+# past 10,000 of a kind in a calendar month. A market breakdown question costs $0.05 whatever its
+# size; a market trends question costs $0.05 for up to 25 figures and $0.10 for each figure past
+# 25. A company that is not held costs nothing, and a company the same account paid for in the
+# last 30 days is free to it again in an answer of the same kind or a cheaper one (a profile covers
+# a list row; a list row does not cover a profile or a buying-topic row).
 #
 # Every answer that charges goes through one meter and carries data.charged_usd (0 when every
 # company in it is free again); an answer with nothing to return carries no charged_usd. So `settle` reads
@@ -34,6 +34,7 @@ proposed_capabilities:
   companies.connections: "Partners, customers, vendors and investors a company is linked to"
   # New.
   companies.intent.search: "Find companies showing buying intent in a topic"
+  companies.market.breakdown: "Count how the companies matching a search divide by one attribute: industry, country, customer size, technology or buying topic"
   companies.market.trends: "How a measure of the market moved over time: hiring, pay, technology adoption, announcements and listings, by industry, country, size or exchange"
   # As Fundable and PredictLeads proposed it.
   companies.funding: "A company's funding rounds & financing events"
@@ -411,3 +412,27 @@ endpoints:
     price: {value: '0.05', currency: USD, per: 1, unit: call, note: "a question of up to 25 figures; $0.10 for each figure past 25; a question nothing matches is free"}
     miss: {when: {path: response.data.charged_usd, op: absent}}
     docs_url: https://www.fokals.com/docs/connect#market-trends-over-time
+
+  - id: fokals.companies.market.breakdown
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.market.breakdown
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /market_breakdown
+    name: "Market breakdown"
+    summary: "Count how the companies matching a set of filters divide by one attribute, such as industry, country, customer size, technology or buying topic, with the total"
+    input:
+      body:
+        by: {type: string, required: true, enum: [industry, business_model, country, growth_stage, customer_size, price_tier, sales_motion, pricing_model, region, sic, technology, buying_topic], example: "industry"}
+        technology: {type: string, required: false, note: "a technology the company's website runs, by name; the same filters as find_companies apply", example: "Webflow"}
+        hiring: {type: boolean, required: false, note: "true keeps companies with a role still open that was first seen in the last 30 days", example: true}
+        country: {type: string, required: false, note: "two-letter country code", example: "CA"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 15, note: "values to return, largest first", example: 15}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {by: "industry", technology: "Webflow", hiring: true, country: "CA"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "a question, whatever its size; a question nothing matches is free"}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#market-breakdown
