@@ -89,6 +89,7 @@ import json
 import re
 import logging
 import unicodedata
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from decimal import Decimal
 from dataclasses import dataclass, field, replace
@@ -871,31 +872,31 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
     own: set[str] = set()
     own_tools: set[str] = set()
     tool_hosts: set[str] = set()  # hosts the team registered a tool for (a row on another host is not covered)
-    if ids:
+    if ids and caller.org_id is not None:
         from sqlalchemy import select as _select
         from ...models import Tool
-        async with session_maker() as db:
+        # Reuse preloaded credentials without checking out a DB session in batch previews.
+        async with (nullcontext() if credentials is not None else session_maker()) as db:
             services = {e["provider"] for e, _, _ in raw}
-            if caller.org_id is not None:
-                # tier 1: a tool the team REGISTERED for the provider's host (their credential,
-                # their ACLs) — the ladder would pick it anyway; the ranking must know it is free.
-                hosts = {}
-                for service in services:
-                    prov = oauth_providers.get(service)
-                    if prov is not None and prov.base_url:
-                        hosts.setdefault(_host_of(prov.base_url), service)
-                if hosts or any(e.get("host") for e, _, _ in raw):
-                    tool_hosts = ({t.host for t in credentials.tools} if credentials is not None else
-                                  set((await db.execute(
-                                      _select(Tool.host).where(Tool.org_id == caller.org_id))).scalars().all()))
-                    own_tools = {hosts[h] for h in tool_hosts if h in hosts}
+            # tier 1: a tool the team REGISTERED for the provider's host (their credential,
+            # their ACLs) — the ladder would pick it anyway; the ranking must know it is free.
+            hosts = {}
+            for service in services:
+                prov = oauth_providers.get(service)
+                if prov is not None and prov.base_url:
+                    hosts.setdefault(_host_of(prov.base_url), service)
+            if hosts or any(e.get("host") for e, _, _ in raw):
+                tool_hosts = ({t.host for t in credentials.tools} if credentials is not None else
+                              set((await db.execute(
+                                  _select(Tool.host).where(Tool.org_id == caller.org_id))).scalars().all()))
+                own_tools = {hosts[h] for h in tool_hosts if h in hosts}
             for service in services:
                 # no skip for a provider with a team tool: a row on another of its hosts is not
                 # covered by that tool, so the team's own key must still be found for it
                 registered = oauth_providers.get(service)
                 if registered is not None and registered.auth_kind == "public":
                     continue  # nothing to connect: a same-named secret is not its credential
-                if caller.org_id is not None and await _marketplace_secret(
+                if await _marketplace_secret(
                     service, caller.org_id, db, credentials=credentials,
                 ) is not None:
                     own.add(service)

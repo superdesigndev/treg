@@ -382,6 +382,8 @@ class CallContext:
     finalization: FinalizationState = FinalizationState.NONE
     # The settle decided the provider was paid nothing (`MarketplaceCall.settled_free`).
     settled_free: bool = False
+    # Classified 2xx body error (`results.classify` state == "error"), used to withhold invitations.
+    result_error: bool = False
     audited: bool = False
     cached: bool = False
     cost_micro: int | None = None

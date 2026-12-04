@@ -545,6 +545,7 @@ async def _relay_answer(request: Request, context, upstream: UpstreamResponse, r
         kind = None
         served_via = response.headers.get("X-Treg-Served-Via") or ""
         if (not response.headers.get("X-Treg-Upstream-Failed")
+                and not context.result_error
                 and not served_via.startswith("overflow:")):
             kind = await invitation(
                 context, response.status_code,
