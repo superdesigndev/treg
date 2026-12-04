@@ -120,11 +120,12 @@ its unused connect links; `removed` is 0 when there were only links) and
 here; it does not revoke the grant at the platform. Team connection lists never show these rows.
 
 The dashboard shows them on **Team > Managed Auth** (`frontend/src/pages/team/ManagedAuth.vue`, state in
-`frontend/src/state/endUsers.js`, address `/app#orgs/auth`; the old `/app#customers` opens it too): each
+`frontend/src/state/endUsers.js`, address `/app#orgs/managed-auth`; the old `/app#customers` opens it too): each
 end user with its providers, expandable to its connections, with Remove and Disconnect for members who
-may register. Admins also get the team's rules there (platforms, limits, return domains) and each end
-user's own limits. Connect links are never made there; the team's backend makes them. A team switch clears
-the list, open rows and armed removes and drops the previous team's late answers (`resetEndUsers`).
+may register, each behind a dialog that names the end user and the accounts. Admins also get the team's rules there, on a Settings pane (platforms, limits, allowed
+redirect domains; each saves alone), and each end user's own limits. The list shows 20 at a time; Previous uses the
+cursors the browser kept. Connect links are never made there; the team's backend makes them. A team switch clears
+the list, open rows and the dialog and drops the previous team's late answers (`resetEndUsers`).
 
 A connect link may carry `label`, the team's readable name for the end user; a later link with a
 label replaces it. `created_by` is the email of the member or agent key whose link created the end
