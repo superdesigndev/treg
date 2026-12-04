@@ -3693,6 +3693,35 @@ def test_body_allowlist_requires_declared_fields_within_each_object():
         assert caught.value.kind == "catalog_parameter_invalid"
 
 
+def test_body_allowlist_refusal_names_the_key_and_the_shape_the_row_takes():
+    """A caller still sending the provider's old flat body (filters at the top level) to a row
+    whose body nests them under `filter` learns which keys were refused and where they go."""
+    ep = {"id": "sample.companies.search", "body_allowlist": True,
+          "input": {"body": {
+              "pageSize": {"type": "integer", "required": False},
+              "filter": {"type": "object", "required": False, "properties": {
+                  "technologies": {"type": "array", "required": False},
+                  "country": {"type": "array", "required": False}}},
+              "semantic": {"type": "object", "required": False, "note": "{query}"}}}}
+    call_resolution._enforce_catalog_body(ep, b'{"filter":{"technologies":["stripe"]}}')
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(
+            ep, b'{"pageSize":1,"technologies":["stripe"],"countries":["US"]}')
+    failure = caught.value
+    assert failure.status_code == 400 and failure.kind == "catalog_parameter_invalid"
+    assert (failure.parameter, failure.rule) == ("body.countries", "undeclared")
+    detail = failure.detail
+    assert detail["undeclared"] == ["countries", "technologies"]
+    assert list(detail["accepted"]) == ["filter", "pageSize", "semantic"]
+    assert detail["move"] == {"technologies": "filter.technologies"}
+    message = detail["message"]
+    assert "does not take body fields countries, technologies" in message
+    assert "Send technologies as body.filter.technologies." in message
+    assert "body.filter takes: country, technologies." in message
+    assert "body.semantic: {query}." in message
+    assert "stripe" not in json.dumps(detail)
+
+
 async def test_an_answer_over_the_size_limit_is_not_kept_and_a_retry_never_runs_again(
         clients: AsyncClient, platform_on, monkeypatch):
     """Finding 5 (2026-09-21): retry rows kept every body whole for 24 h, up to 7.9 MB, while the
