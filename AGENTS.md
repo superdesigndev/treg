@@ -241,7 +241,7 @@ agents then built against a constitution that was wrong.
   `tests/test_call_architecture.py`
   allowlists (the ledger entries, the allowance counter, its refills and queued call charges,
   idempotency claims, OAuth refresh, audit and telemetry, first-call
-  markers, tag budgets, capacity marks, overflow spend, the member's daily-cap slot, the per-team
+  markers, tag budgets, capacity marks, overflow spend, the member's and the end user's daily-cap slots, the per-team
   archive-question marks, durable provider-resource ownership, the job ids given to an end user,
   the task an async answer names,
   Redis org/endpoint quota admission counters, the shared provider rate window's members, a
@@ -400,6 +400,8 @@ One concept, one word. Settled deliberately - mixed vocabulary is how the old fr
 | the public half | **the catalog** |
 | the team's half | **your own tools** (your keys and skills) |
 | the server itself | **registry**, and only for that |
+| connecting accounts of the people who use a team's product | **Managed Auth** |
+| those people | **end users**, never the team's *customers* |
 
 **Do not** call either half a *vault*, a *marketplace*, or *the registry*. Say what the agent can
 now do, not what we store. Never use a count of endpoints or providers in this file; the catalog

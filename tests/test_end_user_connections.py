@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import update
@@ -20,7 +22,7 @@ from test_routing import enrichment_on  # noqa: F401
 
 @pytest.fixture
 async def clients(clients: AsyncClient):
-    """The signed-up team, with customers turned on for it."""
+    """The signed-up team, with Managed Auth turned on for it."""
     async with session_maker() as db:
         await db.execute(update(Org).values(end_users_enabled=True, end_user_providers=[
             "facebook", "google-analytics", "google-search-console", "instagram", "x"]))
@@ -1653,3 +1655,85 @@ async def test_a_refusal_names_its_kind_in_a_header(clients: AsyncClient, treg_g
     ):
         r = await clients.get(path, headers=headers)
         assert r.status_code >= 400 and r.headers["X-Treg-Error-Code"] == code, r.text
+
+
+# ---- limits and the team's own choices --------------------------------------------------------
+async def _settings(clients: AsyncClient, **values) -> dict:
+    r = await clients.patch(f"/orgs/{await _org_id()}/settings", json=values)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def _limit(clients: AsyncClient, eid: str, **values) -> None:
+    r = await clients.put(f"/end-users/{eid}/limits", json=values)
+    assert r.status_code == 200, r.text
+
+
+async def test_a_daily_call_limit_counts_free_calls_on_the_end_users_own_account(
+    clients: AsyncClient, treg_google_app, used,
+):
+    for eid in ("cust_a", "cust_b", "cust_c"):
+        await _end_user_connects(clients, eid)
+    await _settings(clients, end_user_calls_per_day=2)
+    await _limit(clients, "cust_b", calls_per_day=-1)
+    await _limit(clients, "cust_c", calls_per_day=0)
+    for eid, expected in (("cust_a", [200, 200, 429]), ("cust_b", [200] * 3), ("cust_c", [429])):
+        answers = [await clients.get(f"/call/{GSC}.sites", headers=_as(eid)) for _ in expected]
+        assert [r.status_code for r in answers] == expected, eid
+        if expected[-1] == 429:
+            assert answers[-1].headers["X-Treg-Error-Code"] == "end_user_call_cap_reached"
+            assert 0 < int(answers[-1].headers["Retry-After"]) <= 86400
+    await _limit(clients, "cust_c", calls_per_day=None)  # back on the team's limit
+    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_c"))).status_code == 200
+    async with session_maker() as db:  # a new day starts again from zero
+        await db.execute(update(EndUser).values(calls_today_day=date(2020, 1, 1)))
+        await db.commit()
+    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_a"))).status_code == 200
+
+
+async def test_a_daily_spend_limit_holds_one_end_user_and_never_the_team(
+    clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
+):
+    from test_marketplace_call import EP, _fake_relay
+    from treg.application.call import service as call_service
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data":{"items":[]}}'))
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    call = f"/call/{EP}?aweme_id="
+    cost = int((await clients.get(call + "1", headers=_as("cust_a"))).headers["X-Treg-Cost-Micro"])
+    assert cost > 0
+    await _settings(clients, end_user_daily_cap_micro=cost * 2)
+    assert (await clients.get(call + "2", headers=_as("cust_a"))).status_code == 200
+    refused = await clients.get(call + "3", headers=_as("cust_a"))
+    assert refused.status_code == 429 and refused.json()["detail"]["error"] == "end_user_spend_cap_reached"
+    assert int(refused.headers["Retry-After"]) > 0
+    assert [(await clients.get(call + "4", headers=h)).status_code for h in (_as("cust_b"), {})] == [200, 200]
+    await _limit(clients, "cust_a", daily_cap_micro=-1)
+    assert (await clients.get(call + "5", headers=_as("cust_a"))).status_code == 200
+    keys = (await clients.get(f"/orgs/{await _org_id()}/tag-keys")).json()
+    assert "end-user" not in keys["seen"]
+
+
+async def test_a_team_turns_off_its_own_platforms_only_from_the_ones_treg_allows(
+    clients: AsyncClient, treg_google_app, used,
+):
+    await _end_user_connects(clients, "cust_42")
+    before = await _settings(clients)
+    assert before["end_user_providers"] == before["end_user_providers_allowed"] and GSC in before["end_user_providers"]
+    org = await _org_id()
+    assert (await clients.patch(f"/orgs/{org}/settings", json={"end_user_providers": ["tiktok"]})).status_code == 422
+    for chosen, status in ((["facebook"], 403), ([GSC], 200)):
+        assert (await _settings(clients, end_user_providers=chosen))["end_user_providers"] == chosen
+        assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == status
+        assert (await _link(clients)).status_code == status
+
+
+async def test_a_save_keeps_the_teams_choice_for_a_platform_treg_paused(clients: AsyncClient, monkeypatch):
+    from treg.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "end_user_paused_providers", "x")
+    saved = await _settings(clients, end_user_providers=["facebook"])
+    assert saved["end_user_providers"] == ["facebook"] and "x" not in saved["end_user_providers_allowed"]
+    monkeypatch.setattr(get_settings(), "end_user_paused_providers", "")
+    assert (await _settings(clients))["end_user_providers"] == ["facebook", "x"]

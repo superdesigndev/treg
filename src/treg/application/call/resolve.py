@@ -11,6 +11,7 @@ from email import policy
 from email.parser import BytesParser
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
 
 from sqlalchemy import and_, or_
@@ -396,9 +397,16 @@ async def _marketplace_secret(
     )).scalars().first()
 
 
-async def resolve_end_user(external_id: str, caller: Caller) -> tuple[int, str]:
-    """The team's end user a call names, as (id, the team's own id). A blank id is refused: it must
-    never run the call on the team's own account."""
+class EndUserRef(NamedTuple):
+    id: int
+    external_id: str
+    daily_cap_micro: int | None = None  # effective limits; None = no limit
+    calls_per_day: int | None = None
+
+
+async def resolve_end_user(external_id: str, caller: Caller) -> EndUserRef:
+    """The team's end user a call names. A blank id is refused: it must never run the call on the
+    team's own account."""
     org_id = caller.org_id
     if not caller.org.end_users_enabled:
         raise AuthorizationFailed("end_users_disabled", status_code=403, detail={
@@ -412,15 +420,18 @@ async def resolve_end_user(external_id: str, caller: Caller) -> tuple[int, str]:
     except end_user_rules.EndUserRuleError as exc:
         raise ResolutionFailed("end_user_invalid", status_code=422, detail=str(exc)) from None
     async with session_maker() as db:
-        found = (await db.execute(select(EndUser.id).where(
-            EndUser.org_id == org_id, EndUser.external_id == external_id))).scalars().first()
+        found = (await db.execute(select(EndUser.id, EndUser.daily_cap_micro, EndUser.calls_per_day).where(
+            EndUser.org_id == org_id, EndUser.external_id == external_id))).first()
     if found is None:
         raise ResolutionFailed("end_user_not_connected", status_code=404, detail={
             "error": "end_user_not_connected", "end_user": external_id,
             "message": (f"end user {external_id!r} has no connections in this team: send them a "
                         "connect link (POST /end-users/{id}/connect)"),
         })
-    return found, external_id
+    return EndUserRef(
+        found.id, external_id,
+        end_user_rules.effective_limit(found.daily_cap_micro, caller.org.end_user_daily_cap_micro),
+        end_user_rules.effective_limit(found.calls_per_day, caller.org.end_user_calls_per_day))
 
 
 def end_user_not_connected(external_id: str, display_name: str) -> ResolutionFailed:
@@ -2712,7 +2723,8 @@ async def _resolve_catalog_tier(
                                detail=f"{ep['id']} is served only on the team's own authorization")
     if as_end_user:
         if off := end_user_rules.provider_off(
-                service, caller.org.end_user_providers, get_settings().end_user_paused_set):
+                service, caller.org.end_user_providers, get_settings().end_user_paused_set,
+                caller.org.end_user_providers_off):
             raise AuthorizationFailed("end_user_provider_off", status_code=403, detail={
                 "error": "end_user_provider_off", "provider": service, "message": off})
         chosen_secret = await end_user_secret(service, caller.org_id, end_user[0], db, methods)

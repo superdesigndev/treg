@@ -570,7 +570,7 @@ async def start_oauth_connection(
             org = await db.get(Org, org_id)
             if off := end_user_rules.provider_off(
                     provider_name or "", org.end_user_providers if org else None,
-                    get_settings().end_user_paused_set):
+                    get_settings().end_user_paused_set, org.end_user_providers_off if org else None):
                 raise ConnectError("end_user_provider_off", off)
             try:
                 return_url = end_user_rules.valid_return_url(
@@ -619,12 +619,13 @@ async def _end_user_off(pending: PendingOAuth, db: AsyncSession) -> str:
     """Why this link may not connect its end user now, or "". A team's own link always may."""
     if pending.end_user_id is None:
         return ""
-    enabled, allowed = (await db.execute(
-        select(Org.end_users_enabled, Org.end_user_providers).where(Org.id == pending.org_id))).one()
+    enabled, allowed, team_off = (await db.execute(
+        select(Org.end_users_enabled, Org.end_user_providers, Org.end_user_providers_off)
+        .where(Org.id == pending.org_id))).one()
     if not enabled:
         return end_user_rules.DISABLED
     return end_user_rules.provider_off(
-        pending.provider or "", allowed, get_settings().end_user_paused_set)
+        pending.provider or "", allowed, get_settings().end_user_paused_set, team_off)
 
 
 async def complete_oauth_connection(

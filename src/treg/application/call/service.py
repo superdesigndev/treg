@@ -46,7 +46,7 @@ from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
 from . import admission, call_errors, keyslots, suppression, suppression_rehearse, trial
-from .authorize import authorize_call, return_daily_slot
+from .authorize import authorize_call, return_daily_slot, take_end_user_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
     _ERROR_CALLER_BODY_MAX,
@@ -67,7 +67,7 @@ from .evidence import (
     redact_error_response,
 )
 from .idempotency import IDEMPOTENCY_HEADER, _hold_claim_lease, _store_idempotent
-from .intake import META_HEADER, _parse_call_meta, _tag_telemetry, prepare_call_intake
+from .intake import META_HEADER, _parse_call_meta, _tag_telemetry, for_end_user, prepare_call_intake
 from .reserve import (
     LIMIT_CHECK_UNAVAILABLE,
     _enforce_tag_budgets,
@@ -1163,7 +1163,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     end_user = None
     if end_user_ref is not None:
         end_user = await resolve_end_user(end_user_ref.strip(), caller)
-        meta = request.context.meta = dataclasses.replace(meta, end_user_id=end_user[0])
+        meta = request.context.meta = for_end_user(meta, end_user.id, end_user.daily_cap_micro)
     read_body = request.body
     if (suppression.enabled() and request.has_body and request.headers.get(IDEMPOTENCY_HEADER)
             and suppression.watches(_intake_endpoint(rest, request))):
@@ -1217,6 +1217,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.claim:
         # Keeps the claim's lease fresh while this call runs; `execute_call` cancels it on exit.
         request.lease = asyncio.create_task(_hold_claim_lease(request.state))
+    if end_user is not None and end_user.calls_per_day is not None and ":" not in call_ref:
+        await take_end_user_slot(end_user)
 
     drop_params: set[str] = set()
     streaming_free_result = False

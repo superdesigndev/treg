@@ -28,7 +28,7 @@ class EndUserError(Exception):
 
 def _renewal_failed(s: Secret) -> bool:
     """treg's last renewal of this token failed (`refresh.ensure_fresh` keeps the reason until a
-    renewal succeeds): the customer revoked access or the grant is gone. The health run skips
+    renewal succeeds): the end user revoked access or the grant is gone. The health run skips
     end-user connections, so this is the only place it shows."""
     return s.kind == "oauth" and bool(s.last_error)
 
@@ -145,6 +145,7 @@ async def list_end_users(*, org_id: int, after: int = 0, limit: int = 50, q: str
                 "created_by": e.created_by or None,
                 "created_at": e.created_at.isoformat(),
                 "providers": sorted({s.provider for s in by_user.get(e.id, [])}),
+                "limits": _limits(e),
                 "needs_attention": _needs_attention(by_user.get(e.id, [])),
             } for e in page],
             "total": total,
@@ -163,8 +164,23 @@ async def get_end_user(*, org_id: int, external_id: str) -> dict:
             "label": end_user.label,
             "created_by": end_user.created_by or None,
             "created_at": end_user.created_at.isoformat(),
+            "limits": _limits(end_user),
             "connections": [_connection_view(s) for s in secrets],
         }
+
+
+def _limits(end_user: EndUser) -> dict:
+    """The end user's own limits per UTC day: None follows the team's, -1 is no limit."""
+    return {"daily_cap_micro": end_user.daily_cap_micro, "calls_per_day": end_user.calls_per_day}
+
+
+async def set_end_user_limits(*, org_id: int, external_id: str, limits: dict) -> dict:
+    async with session_maker() as db:
+        end_user = await _find(db, org_id, external_id)
+        for name, value in limits.items():
+            setattr(end_user, name, value)
+        await db.commit()
+        return {"end_user": end_user.external_id, "limits": _limits(end_user)}
 
 
 async def remove_end_user_connection(*, org_id: int, external_id: str, provider: str) -> dict:

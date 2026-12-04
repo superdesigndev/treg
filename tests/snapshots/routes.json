@@ -2824,6 +2824,14 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "PUT"
+    ],
+    "name": "end_user_limits",
+    "path": "/end-users/{external_id}/limits"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "DELETE"
     ],
     "name": "end_user_connection_remove",

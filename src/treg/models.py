@@ -180,6 +180,12 @@ class Org(SQLModel, table=True):
     # The providers those customers may connect. Null or empty: none. Only a super-admin sets it.
     end_user_providers: list | None = Field(
         default=None, sa_column=Column("end_user_providers", JSON, nullable=True))
+    # Of those, the ones the team turned off itself.
+    end_user_providers_off: list | None = Field(
+        default=None, sa_column=Column("end_user_providers_off", JSON, nullable=True))
+    # What every end user gets per UTC day, unless their own row says otherwise. NULL = no limit.
+    end_user_daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
+    end_user_calls_per_day: int | None = Field(default=None)
 
 
 class OrgFlowControlVersion(SQLModel, table=True):
@@ -939,6 +945,12 @@ class EndUser(SQLModel, table=True):
     # Who made the first connect link for them: the member's or agent key's email.
     created_by: str = Field(default="")
     created_at: NaiveUTC = Field(default_factory=_now)
+    # Their own limits. NULL = the team's (`Org.end_user_*`), -1 = no limit.
+    daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
+    calls_per_day: int | None = Field(default=None)
+    # Counted only while a call limit applies to them.
+    calls_today: int = Field(default=0, sa_column=Column("calls_today", Integer, nullable=False, server_default="0"))
+    calls_today_day: date | None = Field(default=None)
 
 
 class EndUserJob(SQLModel, table=True):

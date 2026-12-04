@@ -3,23 +3,49 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from urllib.parse import urlencode, urlsplit, urlunsplit
+
+from sqlalchemy import case, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...models import EndUser
 
 MAX_RETURN_HOSTS = 20
 
 ASK = "ask treg (dev@treg.to) to turn it on"
-DISABLED = f"connecting your customers' accounts is not turned on for this team; {ASK}"
+DISABLED = f"Managed Auth (connecting your end users' accounts) is not turned on for this team; {ASK}"
 
 
-def provider_off(service: str, allowed: list[str] | None, paused: frozenset[str]) -> str:
+def provider_off(service: str, allowed: list[str] | None, paused: frozenset[str],
+                 team_off: list[str] | None = None) -> str:
     """Why a team's end users may not use this provider, or "". `paused` is off for every team and
-    wins over the team's own list (`allowed`); a provider the list does not name is off."""
+    wins over the list treg allows the team (`allowed`); a provider that list does not name is off.
+    `team_off` is what the team itself turned off."""
     if service in paused:
-        return f"{service} is turned off for customer connections on treg"
+        return f"{service} is turned off for Managed Auth on treg"
     if service not in (allowed or []):
         on = ", ".join(p for p in allowed or [] if p not in paused) or "none"
-        return f"{service} is not turned on for this team's customers (on: {on}); {ASK}"
+        return f"{service} is not turned on for this team's end users (on: {on}); {ASK}"
+    if service in (team_off or []):
+        return f"{service} is turned off for this team's end users; a team admin can turn it on in Team > Managed Auth"
     return ""
+
+
+def effective_limit(own: int | None, team: int | None) -> int | None:
+    """One end user's limit: their own figure, else the team's. None = no limit."""
+    limit = team if own is None else own
+    return None if limit is None or limit < 0 else limit
+
+
+async def take_call_slot(db: AsyncSession, end_user_id: int, cap: int, today: date) -> bool:
+    """Count one call against the end user's daily limit, or say no. One conditional UPDATE, so
+    calls at the same moment cannot pass the limit together. Does not commit."""
+    used = case((EndUser.calls_today_day == today, EndUser.calls_today), else_=0)
+    result = await db.execute(
+        update(EndUser).where(EndUser.id == end_user_id, used < cap)
+        .values(calls_today=used + 1, calls_today_day=today))
+    return result.rowcount == 1
 
 
 def reads_team_account(ep: dict, auth_kind: str) -> bool:
