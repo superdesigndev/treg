@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import hints
 from ..application import compare as compare_app
 from ..application import feedback as feedback_app
+from ..application.call.resolve import END_USER_HEADER
 from ..caller_metadata import _client_of
 from ..domain import feedback
 from ..domain.feedback import marks, reviews
@@ -200,11 +201,12 @@ async def admin_marks(
 
 
 @app.get("/comparisons/next")
-async def next_comparison(caller: Caller = Depends(require_member), compact: bool = False):
+async def next_comparison(request: Request, caller: Caller = Depends(require_member), compact: bool = False):
     """The team's newest comparison waiting for a verdict, blinded: answer 1 and 2, no vendor.
     `compact`: the pair as a CLI prints it beside a call (`compare_app.compact_pair`), with the
-    words that ask for the verdict (`how_to_vote`), so they change without a CLI release."""
-    pair = await compare_app.next_for(caller)
+    words that ask for the verdict (`how_to_vote`), so they change without a CLI release.
+    None with `X-Treg-End-User`: a comparison holds the team's past input and answers."""
+    pair = None if END_USER_HEADER in request.headers else await compare_app.next_for(caller)
     if pair is None:
         return Response(status_code=204)
     if not compact:
@@ -229,6 +231,8 @@ async def submit_comparison(
     caller: Caller = Depends(require_member),
 ) -> dict:
     try:
+        if END_USER_HEADER in request.headers:
+            raise compare_app.ComparisonNotFound
         choice, inserted = await compare_app.submit(
             caller,
             comparison_id=body.comparison_id, choice=body.choice, reason=body.reason,

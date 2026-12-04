@@ -150,6 +150,9 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   none, and another's call answers as an unknown id does. The list covers the last 7 days
   (`CALL_LIST_DAYS`, because `callrecord.end_user_id` has no index); a read by id has no limit. The MCP
   `call_result` sends the session's header.
+- **Comparisons** hold the team's past input and answers, so a request with the header gets none: a
+  call carries no compare invitation, `GET /comparisons/next` answers 204 and a verdict 404. The MCP
+  `compare` sends the session's header.
 
 Token-refresh locks are per secret id, so each end user is separate there with no extra code.
 

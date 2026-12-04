@@ -1449,6 +1449,8 @@ async def compare(
             return {"status": "error", "detail": problem}
         if slug:
             client.headers["X-Treg-Org"] = slug
+        if (end_user := _inbound_end_user(ctx)) is not None:
+            client.headers["X-Treg-End-User"] = end_user
         if choice is None:
             response = await client.get("/comparisons/next")
             if response.status_code == 204:
