@@ -3144,7 +3144,7 @@ adapters:
       # `size` is the lower bound of LinkedIn's size bucket; `employees` counts members on LinkedIn.
       employees: "linkedin_size(get(values(companies), '[0].size'))"
       founded: "year(get(values(companies), '[0].founded_at'))"
-      location: "place(get(values(companies), '[0].headquarter'), get(values(companies), '[0].country'))"
+      location: "address_country(get(values(companies), '[0].headquarter'), get(values(companies), '[0].country'))"
       linkedin_url: "get(values(companies), '[0].li_vanity')"
     miss: "at_least(status_code != 200, get(values(companies), '[0].name') == null)"
 

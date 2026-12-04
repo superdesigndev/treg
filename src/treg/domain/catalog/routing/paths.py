@@ -400,6 +400,24 @@ def _country_code(v: Any) -> str | None:
     return next((code for code, name in names.items() if name.lower() == key), None)
 
 
+def address_country(address: Any, country: Any) -> str | None:
+    """`address_country('San Francisco, 94041, US', 'United States')` → 'San Francisco, 94041, United
+    States': an address with its country named once. A last part that is the country's code becomes
+    its name; an address that already names the country stays as it is; otherwise the country is
+    appended. Either part alone passes through."""
+    addr = address.strip() if isinstance(address, str) and address.strip() else None
+    land = country.strip() if isinstance(country, str) and country.strip() else None
+    if addr is None or land is None:
+        return addr or land
+    parts = [p.strip() for p in addr.split(",")]
+    code = _country_code(land)
+    if code and parts[-1].lower() == code:
+        return ", ".join(parts[:-1] + [land])
+    if _says(addr, land):
+        return addr
+    return f"{addr}, {land}"
+
+
 def iso_country(v: Any) -> str | None:
     """`TH`, `th`, `Thailand` or `uk` -> `th`/`gb`; None when the value names no ISO country."""
     return _country_code(v)
@@ -923,7 +941,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "address_country": address_country, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
