@@ -1244,8 +1244,9 @@ adapters:
     out: {full_name: person.name, first_name: person.first_name, last_name: person.last_name, title: person.title,
           company: person.organization.name, company_domain: person.organization.primary_domain,
           linkedin_url: person.linkedin_url, location: "join(person.city, person.country)"}
-    # a no-match is a 200 stub echoing the input with match_confidence "none"; Apollo draws no credit
-    miss: "coalesce(null_if(person.match_confidence, 'none'), person.email, null) == null"
+    # a no-match is a 200 stub at match_confidence "none"; Apollo draws no credit, including when
+    # the stub echoes the query email, so the miss rule ignores person.email on that stub
+    miss: "choose(person.match_confidence, null_if(person.match_confidence, 'none'), coalesce(person.email, null)) == null"
 
   # ---- Bright Data datasets: a URL-array body built from the identity (routing debt, 2026-08-28)
   brightdata.instagram.user.profile:
