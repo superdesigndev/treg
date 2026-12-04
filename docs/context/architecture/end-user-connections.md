@@ -68,7 +68,9 @@ The pages an end user sees name the team ("Acme uses treg to connect your accoun
 the wrong person can be noticed: whoever consents connects their own account to that customer id. A
 team still called by its owner's email is shown as "This app".
 
-A link stops working when the member who made it leaves the team. A reconnect whose account lookup
+A link stops working when the member who made it leaves the team. It also stops when the team disconnects that
+end user's provider, or when customer connections are turned off for the team or the provider: the callback
+checks before the code exchange and again just before it saves (`_end_user_off`). A reconnect whose account lookup
 fails drops the old account name, because the new grant may be another account.
 
 ## Choosing the account (Facebook Pages, Instagram via a Page)
@@ -103,7 +105,8 @@ label (case-insensitive, `%` and `_` literal); `provider` keeps end users connec
 `refresh.ensure_fresh` until a renewal succeeds; such a connection also reads `needs_reconnect`), or
 a token treg cannot renew that expires
 within `EXPIRING_SOON_DAYS` (the SQL twin of `health.needs_reconnect`). Also `GET /end-users/{id}` (connections with status and expiry, no token
-material), `DELETE /end-users/{id}/connections/{provider}` (every grant method of that provider) and
+material), `DELETE /end-users/{id}/connections/{provider}` (every grant method of that provider, and
+its unused connect links; `removed` is 0 when there were only links) and
 `DELETE /end-users/{id}` (all connections, unfinished links, the row). Deleting forgets the token
 here; it does not revoke the grant at the platform. Team connection lists never show these rows.
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import and_, delete, exists, func, or_
+from sqlalchemy import and_, delete, exists, func, or_, update
 from sqlmodel import select
 
 from .. import health, oauth
@@ -160,13 +160,19 @@ async def get_end_user(*, org_id: int, external_id: str) -> dict:
 
 
 async def remove_end_user_connection(*, org_id: int, external_id: str, provider: str) -> dict:
-    """Forget the end user's connection(s) to one provider. Every grant method goes."""
+    """Forget the end user's connection(s) to one provider, and cancel its unused connect links.
+    Every grant method goes. Links first: the update waits for a callback that is saving, so the
+    delete sees the connection it saved."""
     async with session_maker() as db:
         end_user = await _find(db, org_id, external_id)
+        cancelled = (await db.execute(update(PendingOAuth).where(
+            PendingOAuth.org_id == org_id, PendingOAuth.end_user_id == end_user.id,
+            PendingOAuth.provider == provider, PendingOAuth.status == "pending",
+        ).values(status="error", detail="the team disconnected this provider"))).rowcount
         removed = (await db.execute(delete(Secret).where(
             Secret.org_id == org_id, Secret.end_user_id == end_user.id, Secret.provider == provider,
         ))).rowcount
-        if not removed:
+        if not removed and not cancelled:
             raise EndUserError("unknown_connection", f"{external_id!r} has no {provider} connection")
         await db.commit()
         return {"end_user": external_id, "provider": provider, "removed": removed}
@@ -176,10 +182,10 @@ async def remove_end_user(*, org_id: int, external_id: str) -> dict:
     """Forget the end user: every connection, every unfinished connect link, and the end user."""
     async with session_maker() as db:
         end_user = await _find(db, org_id, external_id)
-        removed = (await db.execute(delete(Secret).where(
-            Secret.org_id == org_id, Secret.end_user_id == end_user.id))).rowcount
         await db.execute(delete(PendingOAuth).where(
             PendingOAuth.org_id == org_id, PendingOAuth.end_user_id == end_user.id))
+        removed = (await db.execute(delete(Secret).where(
+            Secret.org_id == org_id, Secret.end_user_id == end_user.id))).rowcount
         await db.execute(delete(EndUserJob).where(EndUserJob.end_user_id == end_user.id))
         await db.delete(end_user)
         await db.commit()
