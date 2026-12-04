@@ -1608,12 +1608,20 @@ def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing
                 for key in (prop_spec.get("formerly") or []) if isinstance(prop_spec, dict) else []:
                     paths.setdefault(key, f"{name}.{prop}")
     moves = {key: paths[key] for key in unknown if key in paths}
+    children = {
+        name: [prop for prop, prop_spec in sorted(fields[name]["properties"].items())
+               if isinstance(prop_spec, dict) and prop_spec.get("required") is True]
+        for name in missing
+        if isinstance(fields.get(name), dict) and isinstance(fields[name].get("properties"), dict)
+    }
+    children = {name: props for name, props in children.items() if props}
     parts = []
     if unknown:
         parts.append(f"{ep_id} does not take body field{'s' if len(unknown) > 1 else ''} "
                      f"{', '.join(unknown)}.")
     if missing:
         parts.append(f"It requires body field{'s' if len(missing) > 1 else ''} {', '.join(missing)}.")
+    parts.extend(f"body.{name} requires: {', '.join(props)}." for name, props in children.items())
     parts.append(f"Its body takes only: {', '.join(accepted)}.")
     parts.extend(f"Send {key} as body.{path}." for key, path in moves.items())
     if unknown:
@@ -1631,6 +1639,8 @@ def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing
         **({"missing": missing} if missing else {}),
         "accepted": accepted,
         **({"move": moves} if moves else {}),
+        **({"requires": {name: [f"{name}.{prop}" for prop in props] for name, props in children.items()}}
+           if children else {}),
     }
 
 

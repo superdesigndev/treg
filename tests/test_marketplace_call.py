@@ -3726,6 +3726,22 @@ def test_body_allowlist_refusal_names_the_key_and_the_shape_the_row_takes():
     assert "stripe" not in json.dumps(detail) and "Acme" not in json.dumps(detail)
 
 
+def test_body_allowlist_refusal_names_the_required_children_of_a_missing_object():
+    ep = {"id": "sample.companies.similar", "body_allowlist": True,
+          "input": {"body": {
+              "lookalike": {"type": "object", "required": True, "note": "the seed companies",
+                            "properties": {"domains": {"type": "array", "required": True},
+                                           "minScore": {"type": "number", "required": False}}},
+              "pageSize": {"type": "integer", "required": False}}}}
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(ep, b'{}')
+    detail = caught.value.detail
+    assert (caught.value.parameter, caught.value.rule) == ("body.lookalike", "required")
+    assert detail["missing"] == ["lookalike"]
+    assert detail["requires"] == {"lookalike": ["lookalike.domains"]}
+    assert "body.lookalike requires: domains." in detail["message"]
+
+
 async def test_an_answer_over_the_size_limit_is_not_kept_and_a_retry_never_runs_again(
         clients: AsyncClient, platform_on, monkeypatch):
     """Finding 5 (2026-09-21): retry rows kept every body whole for 24 h, up to 7.9 MB, while the
