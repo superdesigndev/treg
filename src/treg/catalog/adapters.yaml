@@ -4378,6 +4378,8 @@ adapters:
           website: data.company_data.company_web_address.url, description: data.company_data.company_description,
           industry: "coalesce(data.company_data.company_industries[0].name3, data.company_data.company_industries[0].name2)",
           employees: "coalesce(data.company_data.company_employees.number_of_employees, data.company_data.company_employees.number_of_employees_code)",
+          founded: "year(data.company_data.company_profile.date_founded)",
+          linkedin_url: data.company_data.company_social_links.linkedin.url,
           location: "join(data.company_data.company_primary_address.city, data.company_data.company_primary_address.country)"}
     miss: "data.company_data.company_name == null"
   leadocean.people.search:
