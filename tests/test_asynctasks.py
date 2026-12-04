@@ -2267,6 +2267,36 @@ async def test_shared_key_calls_carry_the_deployments_partner_name(
     assert _upstream_header(relayed[-1:], b"x-partner-name") == ["someone-else"], "a team's own key is relayed as sent"
 
 
+async def test_the_partner_name_follows_the_account_the_call_is_given(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """With several accounts the serving one is chosen per call, after resolution: the name sent is
+    that account's, so the provider attributes the call to the credential it arrived on."""
+    from dataclasses import replace
+
+    from treg.config import Settings
+    from treg.domain.catalog import store as catalog_store
+
+    cat = catalog_store.load()
+    monkeypatch.setattr(catalog_store, "load",
+                        lambda: replace(cat, partner_headers={"replicate": "x-partner-name"}))
+    monkeypatch.setattr(Settings, "platform_partner_replicate", "first-partner", raising=False)
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"replicate": {"second": {
+        "platform_key_replicate": "second-token", "platform_partner_replicate": "second-partner"}}}))
+    get_settings.cache_clear()
+    sent = set()
+
+    async def fake_relay(request, url, tool, *args, **kwargs):
+        account = next(b.get("account") for b in tool.bindings if b.get("platform_setting"))
+        sent.add((account, *_upstream_header([request], b"x-partner-name")))
+        return _response(201, {"id": f"prediction-{len(sent)}", "status": "starting"})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    for _ in range(4):
+        assert (await clients.post(f"/call/{EP}", json={"input": {"prompt": "a"}})).status_code == 201
+    assert sent == {(None, "first-partner"), ("replicate/second", "second-partner")}
+
+
 def test_an_extra_account_sends_only_its_own_partner_name(monkeypatch):
     """The partner name belongs to one account: a call on an extra account carries that account's
     name, or none, never the primary's."""

@@ -1956,9 +1956,6 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 raw_headers = tag_shared_client(
                     raw_headers, catalog_store.load().client_headers.get(mk.provider),
                     mk.provider, caller.org_id)
-                raw_headers = tag_partner(
-                    raw_headers, catalog_store.load().partner_headers.get(mk.provider),
-                    mk.provider, tool)
             query_items = tuple(request.query_params.multi_items())
             query_items += _ceiling_query(mk, query_items)
             upstream_request = UpstreamRequest(
@@ -1976,6 +1973,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 # when resolution left it open, is picked here and its token taken below with no await
                 # between: a burst arriving together spreads over the accounts.
                 keyslots.assign(mk)
+                upstream_request = dataclasses.replace(upstream_request, raw_headers=tag_partner(
+                    upstream_request.raw_headers, catalog_store.load().partner_headers.get(mk.provider),
+                    mk.provider, mk.tool))
                 rl = keyslots.rate_bucket(mk.provider, mk.endpoint_id, mk.key_slot)
                 if rl is not None:
                     waited = await provider_limiter.acquire(*rl)
