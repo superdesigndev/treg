@@ -782,6 +782,7 @@ async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, c
         await response.close()
         return None
     request.state.call_cost_micro = charged
+    parent.result_error = child.result_error
     if idem_key:
         # A free answer the child streamed (a large utility list) is not buffered here either:
         # the replay keeps a body-free receipt, as on the direct path.
@@ -2618,6 +2619,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         empty = (not served_via and not deferred and not partial and spooled_bytes is None
                  and result is not None and result.hit is False)
         _set_response_header(response, "X-Treg-Result-State", "empty" if empty else None)
+        request.context.result_error = (
+            not served_via and not deferred and not partial and spooled_bytes is None
+            and result is not None and result.state == "error"
+        )
         if not served_via and spooled_bytes is None:
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:

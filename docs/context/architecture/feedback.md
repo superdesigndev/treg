@@ -177,7 +177,8 @@ the whole answer), optional `checked`, `evidence_call_id`, a private `note` and 
 
 `application.call.invite.invitation(context, status, replayed, accepts)` runs in
 `routers.call._relay_answer` before the response streams. The router skips invitation selection
-on `X-Treg-Upstream-Failed` and `X-Treg-Served-Via: overflow:*` responses, so failed upstream
+on `X-Treg-Upstream-Failed`, classified 2xx error responses (`context.result_error`), and
+`X-Treg-Served-Via: overflow:*` responses, so failed upstream
 envelopes and overflow-relayed calls spend no invitation budget and never collide with MCP's
 single hint slot.
 `hints.accepted_kinds` parses the invitation kinds a client displays from `X-Treg-Hints`.

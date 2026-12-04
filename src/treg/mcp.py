@@ -1198,12 +1198,26 @@ async def _whose_grant(client: httpx.AsyncClient, slug: str | None, *, oauth: bo
 
 # The catalog - read straight from memory. Still credentialed: the transport challenges first.
 
+# Bounded fail-open budget for team BYOK/connected-account access annotation on catalog_search.
+ACCESS_LOOKUP_TIMEOUT_S = 2.0
+
+
+def _needs_org_header(token: str) -> bool:
+    """Only an unpinned identity token needs X-Treg-Org before calling require_member; per-org
+    tokens resolve their org natively and OAuth/org-pinned tokens set X-Treg-Org in _internal_auth."""
+    from .domain.identity import session as _session
+
+    claims = _session.read_identity_claims(token)
+    return claims is not None and not claims.get("org")
+
+
 async def _mark_connected_rows(out: TeamSearchOut, token: str) -> None:
     if not token:
         return
     from .domain.identity import mcp_oauth
 
-    if mcp_oauth.looks_like_access_token(token):
+    is_oauth = mcp_oauth.looks_like_access_token(token)
+    if is_oauth:
         claims = mcp_oauth.read_access_token_any(token, "v1")
         if claims is None or "treg:read" not in mcp_oauth.mcp_permissions(claims.get("scope", "")):
             return
@@ -1212,15 +1226,17 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str) -> None:
     if not rows:
         return
     try:
-        async with asyncio.timeout(0.75), _api(token) as client:
+        async with asyncio.timeout(ACCESS_LOOKUP_TIMEOUT_S), _api(token) as client:
             slug = client.headers.get("X-Treg-Org")
-            if not slug:
-                _, slug, _ = await _resolve_org(client)
-            if not slug:
+            if not slug and is_oauth:
                 return
+            if not slug and _needs_org_header(token):
+                _, slug, _ = await _resolve_org(client)
+                if not slug:
+                    return
             response = await client.post(
                 "/catalog/endpoints/access",
-                headers={"X-Treg-Org": slug},
+                headers={"X-Treg-Org": slug} if slug else None,
                 json={"endpoint_ids": [row["endpoint_id"] for row in rows]},
             )
         if not response.is_success:

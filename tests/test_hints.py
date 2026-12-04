@@ -134,6 +134,62 @@ async def test_upstream_failure_or_overflow_skips_invitation(clients, monkeypatc
     assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
 
 
+@pytest.mark.parametrize('kind', ['compare', 'review', 'mark', 'feedback'])
+async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypatch, kind):
+    from treg import analytics
+    from treg.application import compare, review_targets
+    from treg.application.call import service as call_service
+    from treg.infra import kv
+    from test_marketplace_call import _fake_relay
+
+    monkeypatch.setenv('TREG_PLATFORM_KEY_TINYFISH', 'platform-tinyfish-key')
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tinyfish')
+    get_settings.cache_clear()
+    try:
+        org_id = (await clients.get('/orgs')).json()[0]['org_id']
+        monkeypatch.setattr(
+            call_service, 'relay',
+            _fake_relay(200, b'{"errors":[{"error":"upstream_timeout"}]}'),
+        )
+        monkeypatch.setattr(compare, 'configured', lambda: True)
+        monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
+        monkeypatch.setattr(hints, 'sampled', lambda *_: True)
+        store = kv.store()
+        await store.set_flag(compare.ready_key(org_id), 60)
+        take = AsyncMock(wraps=store.take)
+        monkeypatch.setattr(store, 'take', take)
+        capture = MagicMock()
+        monkeypatch.setattr(analytics, 'capture', capture)
+
+        response = await clients.post(
+            '/call/tinyfish.web.fetch',
+            json={'urls': ['https://example.com']},
+            headers={'X-Treg-Hints': kind},
+        )
+
+        assert response.status_code == 200
+        assert 'X-Treg-Upstream-Failed' not in response.headers
+        assert all(name not in response.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
+        take.assert_not_awaited()
+        assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
+
+        monkeypatch.setattr(
+            call_service, 'relay',
+            _fake_relay(200, b'{"results":[{"url":"https://example.com","final_url":"https://example.com","text":"hello"}]}'),
+        )
+        ok_response = await clients.post(
+            '/call/tinyfish.web.fetch',
+            json={'urls': ['https://example.com']},
+            headers={'X-Treg-Hints': kind},
+        )
+        assert ok_response.status_code == 200
+        assert ok_response.headers.get('X-Treg-Hint') == kind
+    finally:
+        monkeypatch.delenv('TREG_PLATFORM_KEY_TINYFISH', raising=False)
+        monkeypatch.delenv('TREG_PLATFORM_PROVIDERS', raising=False)
+        get_settings.cache_clear()
+
+
 async def test_review_budget_caps_a_team_per_hour_and_every_invitation_is_an_event(clients, monkeypatch):
     from treg import analytics
 

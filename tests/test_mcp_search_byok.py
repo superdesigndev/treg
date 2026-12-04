@@ -623,3 +623,48 @@ async def test_mcp_search_fails_open_when_batch_is_unavailable(clients, monkeypa
         out = await _search(client, token, "google search console", limit=4)
     assert all("own_key" not in row for row in out["results"])
     assert _NOTE not in out.get("hint", "")
+
+
+async def test_per_org_token_skips_org_resolution_in_catalog_search(clients, monkeypatch):
+    _, org_id = await _org_and_user(clients)
+    token = clients.headers["X-Treg-Token"]
+    gsc = oauth_providers.REGISTRY[_GSC]
+    await _add_connected_tool(org_id, name=_GSC, base_url=gsc.base_url, provider=_GSC)
+
+    async def fail_resolve(_client):
+        raise AssertionError("per-org token should not resolve org before /catalog/endpoints/access")
+
+    monkeypatch.setattr(mcp, "_resolve_org", fail_resolve)
+    async with mcp_session(clients) as client:
+        out = await _search(client, token, "google search console", limit=4)
+    assert any(row.get("own_key") for row in out["results"] if row["provider"] == _GSC)
+
+
+async def test_routed_batch_access_skips_extra_route_db_sessions(clients, monkeypatch):
+    from treg.application.call import route as route_mod
+
+    def fail_session_maker():
+        raise AssertionError("build_plan should reuse preloaded credentials without opening a DB session")
+
+    monkeypatch.setattr(route_mod, "session_maker", fail_session_maker)
+    assert set(await _batch(clients, _ROUTED, _HUNTER)) == {_ROUTED, _HUNTER}
+
+
+async def test_mcp_search_fails_open_on_access_lookup_timeout(clients, monkeypatch):
+    import asyncio
+
+    _, org_id = await _org_and_user(clients)
+    token = clients.headers["X-Treg-Token"]
+    gsc = oauth_providers.REGISTRY[_GSC]
+    await _add_connected_tool(org_id, name=_GSC, base_url=gsc.base_url, provider=_GSC)
+
+    async def slow(**kwargs):
+        await asyncio.sleep(0.2)
+        return {}
+
+    monkeypatch.setattr(mcp, "ACCESS_LOOKUP_TIMEOUT_S", 0.02)
+    monkeypatch.setattr(call_router, "get_catalog_endpoints_access", slow)
+    async with mcp_session(clients) as client:
+        out = await _search(client, token, "google search console", limit=4)
+    assert all("own_key" not in row for row in out["results"])
+    assert _NOTE not in out.get("hint", "")

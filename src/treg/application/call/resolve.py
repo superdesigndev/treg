@@ -365,7 +365,7 @@ def _authorization_method(secret: Secret) -> str:
 
 
 async def _marketplace_secret(
-    service: str, org_id: int, db: AsyncSession, methods: tuple[str, ...] = (),
+    service: str, org_id: int, db: AsyncSession | None, methods: tuple[str, ...] = (),
     *, credentials: CatalogCredentials | None = None,
 ) -> Secret | None:
     """Tier 2's credential: an org secret tagged with this provider (registry connects), else one
