@@ -145,6 +145,25 @@ def has_type(items: Any, kind: Any) -> bool:
     return isinstance(items, list) and any(isinstance(i, dict) and i.get("type") == kind for i in items)
 
 
+def of_type(items: Any, kind: Any) -> dict | None:
+    """`of_type(socials, 'linkedin')` — the first object in a list whose `type` is `kind`."""
+    if not isinstance(items, list):
+        return None
+    return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
+
+
+_YEAR = re.compile(r"\s*(\d{4})(?:$|[-/T\s])")
+
+
+def year(v: Any) -> int | None:
+    """`year('2016-01-01T00:00:00Z')` → 2016: a four-digit year from a number, a year written as text,
+    or a date that starts with its year. None for anything else, a provider's `0` included."""
+    if isinstance(v, int) and not isinstance(v, bool):
+        return v if 1000 <= v <= 9999 else None
+    m = _YEAR.match(v) if isinstance(v, str) else None
+    return int(m.group(1)) if m else None
+
+
 def length(items: Any) -> int | None:
     return len(items) if isinstance(items, (list, dict, str)) else None
 
@@ -882,7 +901,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
