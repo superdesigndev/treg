@@ -1,0 +1,284 @@
+# Every endpoint acts on the connected Upload-Post account, so it needs a treg connection with the
+# account's own API key before it can be called.
+#
+# One Upload-Post account holds profiles; each profile holds the social accounts connected to it
+# (TikTok, Instagram, YouTube, LinkedIn, Facebook, X, Threads, Pinterest, Reddit, Bluesky, Google
+# Business and more). A profile's `username` from uploadpost.profiles.list is the `user` every
+# upload takes. The usual flow: list profiles, upload or schedule, then poll the status.
+#
+# DELIBERATELY ABSENT: deleting a profile or disconnecting a social account (they remove the
+# account's connections), per-platform management routes (comments, DMs, ads, YouTube live,
+# Telegram, WhatsApp), webhooks and the FFmpeg jobs.
+provider: uploadpost
+source:
+  docs: https://docs.upload-post.com/api/reference
+  openapi: https://docs.upload-post.com/openapi.json
+  curated: 2026-12-03
+
+pricing_url: https://www.upload-post.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.upload-post.com/pricing', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Upload-Post plan"}
+
+proposed_capabilities:
+  uploadpost.account.detail: "Get the connected account and its plan"
+  uploadpost.profiles.list: "List your profiles and their connected social accounts"
+  uploadpost.profile.connect: "Create a link to connect social accounts to a profile"
+  uploadpost.video.publish: "Publish or schedule a video to your social accounts"
+  uploadpost.photos.publish: "Publish or schedule photos or a carousel to your social accounts"
+  uploadpost.text.publish: "Publish or schedule a text post to your social accounts"
+  uploadpost.document.publish: "Publish or schedule a document post to your social accounts"
+  uploadpost.upload.status: "Get the status of an upload or a scheduled post"
+  uploadpost.uploads.history: "List your past uploads and their results"
+  uploadpost.scheduled.list: "List your scheduled posts"
+  uploadpost.scheduled.cancel: "Cancel a scheduled post"
+  uploadpost.profile.insights: "Get a profile's analytics per social account"
+  uploadpost.post.insights: "List per-post analytics for a profile"
+
+endpoints:
+  - id: uploadpost.uploadpost.account.detail
+    added: '2026-12-03'
+    capability: uploadpost.account.detail
+    platform: uploadpost
+    scope: own_account
+    kind: account
+    method: GET
+    path: /uploadposts/me
+    name: "Your Upload-Post account — email, plan"
+    summary: "Get the Upload-Post account this key belongs to, with its email and plan"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.upload-post.com/api/current-user
+
+  - id: uploadpost.uploadpost.profiles.list
+    added: '2026-12-03'
+    capability: uploadpost.profiles.list
+    platform: uploadpost
+    scope: own_account
+    method: GET
+    path: /uploadposts/users
+    name: "Your Upload-Post profiles — username, social accounts"
+    summary: "List the profiles in your Upload-Post account, each with its username and the social accounts connected to it"
+    note: "a profile's `username` is the `user` every upload takes; a platform missing from `social_accounts` cannot be posted to until it is connected"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.upload-post.com/api/user-profiles
+
+  - id: uploadpost.uploadpost.profile.connect
+    added: '2026-12-03'
+    kind: action
+    capability: uploadpost.profile.connect
+    platform: uploadpost
+    scope: own_account
+    method: POST
+    path: /uploadposts/users/generate-jwt
+    name: "Upload-Post link to connect social accounts to a profile"
+    summary: "Create a hosted link where the profile's owner connects social accounts to an Upload-Post profile"
+    input:
+      body:
+        username: {type: string, required: true, note: "a profile username from uploadpost.profiles.list", example: "my-brand"}
+        redirect_url: {type: string, required: false, note: "where the page sends the user after connecting"}
+        platforms: {type: array, required: false, items: {type: string}, note: "platforms to offer, default every publishing platform", example: ["tiktok", "instagram"]}
+    unverified: "creates a connect link for a profile of the connected account"
+    docs_url: https://docs.upload-post.com/api/user-profiles
+
+  - id: uploadpost.uploadpost.video.publish
+    added: '2026-12-03'
+    kind: action
+    capability: uploadpost.video.publish
+    platform: uploadpost
+    scope: own_account
+    method: POST
+    path: /upload
+    name: "Publish or schedule a video with Upload-Post"
+    summary: "Publish a video from a public URL to one or more of a profile's social accounts now, at a scheduled time or in the next queue slot"
+    input:
+      bodyType: form
+      body:
+        user: {type: string, required: true, note: "a profile username from uploadpost.profiles.list", example: "my-brand"}
+        "platform[]": {type: array, required: true, items: {type: string}, note: "tiktok, instagram, youtube, linkedin, facebook, x, threads, pinterest, reddit, bluesky", example: ["tiktok"]}
+        video: {type: string, required: true, note: "a public HTTPS URL of the video file", example: "https://example.com/clip.mp4"}
+        title: {type: string, required: true, note: "the caption; YouTube and Reddit use it as the title", example: "Our new release"}
+        description: {type: string, required: false, note: "longer text for YouTube, LinkedIn and Facebook"}
+        scheduled_date: {type: string, required: false, note: "ISO 8601 date-time up to 365 days ahead; the answer then carries a `job_id`", example: "2026-12-14T10:00:00Z"}
+        timezone: {type: string, required: false, note: "IANA timezone for scheduled_date, default UTC", example: "Europe/Madrid"}
+        add_to_queue: {type: boolean, required: false, note: "true takes the profile's next queue slot; not with scheduled_date"}
+        async_upload: {type: boolean, required: false, note: "true answers at once with a `request_id` for uploadpost.upload.status"}
+      note: "each platform has more optional fields (privacy, first comment, Pages, boards, subreddits), named in the docs with a platform prefix"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Upload-Post plan; counts against the plan's monthly uploads"}
+    docs_url: https://docs.upload-post.com/api/upload-video
+
+  - id: uploadpost.uploadpost.photos.publish
+    added: '2026-12-03'
+    kind: action
+    capability: uploadpost.photos.publish
+    platform: uploadpost
+    scope: own_account
+    method: POST
+    path: /upload_photos
+    name: "Publish or schedule photos or a carousel with Upload-Post"
+    summary: "Publish one photo or a carousel from public URLs to one or more of a profile's social accounts now, at a scheduled time or in the next queue slot"
+    input:
+      bodyType: form
+      body:
+        user: {type: string, required: true, note: "a profile username from uploadpost.profiles.list", example: "my-brand"}
+        "platform[]": {type: array, required: true, items: {type: string}, note: "instagram, tiktok, linkedin, facebook, x, threads, pinterest, reddit, bluesky", example: ["instagram"]}
+        "photos[]": {type: array, required: true, items: {type: string}, note: "public HTTPS URLs of the images, in carousel order", example: ["https://example.com/photo.jpg"]}
+        title: {type: string, required: false, note: "the caption; required for Reddit", example: "Behind the scenes"}
+        description: {type: string, required: false}
+        scheduled_date: {type: string, required: false, note: "ISO 8601 date-time up to 365 days ahead", example: "2026-12-14T10:00:00Z"}
+        timezone: {type: string, required: false, note: "IANA timezone for scheduled_date, default UTC"}
+        add_to_queue: {type: boolean, required: false}
+        async_upload: {type: boolean, required: false}
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Upload-Post plan; counts against the plan's monthly uploads"}
+    docs_url: https://docs.upload-post.com/api/upload-photo
+
+  - id: uploadpost.uploadpost.text.publish
+    added: '2026-12-03'
+    kind: action
+    capability: uploadpost.text.publish
+    platform: uploadpost
+    scope: own_account
+    method: POST
+    path: /upload_text
+    name: "Publish or schedule a text post with Upload-Post"
+    summary: "Publish a text post to one or more of a profile's social accounts now, at a scheduled time or in the next queue slot"
+    input:
+      bodyType: form
+      body:
+        user: {type: string, required: true, note: "a profile username from uploadpost.profiles.list", example: "my-brand"}
+        "platform[]": {type: array, required: true, items: {type: string}, note: "x, linkedin, facebook, threads, reddit, bluesky, telegram, google_business", example: ["linkedin"]}
+        title: {type: string, required: true, note: "the post text", example: "We just shipped a new release."}
+        description: {type: string, required: false, note: "the post body on Reddit; ignored elsewhere"}
+        scheduled_date: {type: string, required: false, note: "ISO 8601 date-time up to 365 days ahead", example: "2026-12-14T10:00:00Z"}
+        timezone: {type: string, required: false, note: "IANA timezone for scheduled_date, default UTC"}
+        add_to_queue: {type: boolean, required: false}
+        first_comment: {type: string, required: false, note: "posted as the first comment after publishing"}
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Upload-Post plan; counts against the plan's monthly uploads"}
+    docs_url: https://docs.upload-post.com/api/upload-text
+
+  - id: uploadpost.uploadpost.document.publish
+    added: '2026-12-03'
+    kind: action
+    capability: uploadpost.document.publish
+    platform: uploadpost
+    scope: own_account
+    method: POST
+    path: /upload_document
+    name: "Publish or schedule a document post with Upload-Post"
+    summary: "Publish a PDF, PPT or DOC document from a public URL as a LinkedIn document post or a Telegram file"
+    input:
+      bodyType: form
+      body:
+        user: {type: string, required: true, note: "a profile username from uploadpost.profiles.list", example: "my-brand"}
+        "platform[]": {type: array, required: true, items: {type: string, enum: [linkedin, telegram]}, example: ["linkedin"]}
+        document: {type: string, required: true, note: "a public HTTPS URL of the document", example: "https://example.com/deck.pdf"}
+        title: {type: string, required: true, note: "the document title", example: "Q4 report"}
+        description: {type: string, required: false, note: "the post text"}
+        scheduled_date: {type: string, required: false, note: "ISO 8601 date-time up to 365 days ahead"}
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Upload-Post plan; counts against the plan's monthly uploads"}
+    docs_url: https://docs.upload-post.com/api/upload-document
+
+  - id: uploadpost.uploadpost.upload.status
+    added: '2026-12-03'
+    kind: utility
+    capability: uploadpost.upload.status
+    platform: uploadpost
+    scope: own_account
+    method: GET
+    path: /uploadposts/status
+    name: "Upload-Post upload status by request_id or job_id"
+    summary: "Get the per-platform status of an upload or scheduled post, with each published post's URL once it is live"
+    input:
+      queryParams:
+        request_id: {type: string, required: false, note: "from an upload sent with async_upload"}
+        job_id: {type: string, required: false, note: "from an upload sent with scheduled_date or add_to_queue"}
+      note: "send one of request_id or job_id"
+    unverified: "the query takes an id from the connected account"
+    docs_url: https://docs.upload-post.com/api/upload-status
+
+  - id: uploadpost.uploadpost.uploads.history
+    added: '2026-12-03'
+    capability: uploadpost.uploads.history
+    platform: uploadpost
+    scope: own_account
+    method: GET
+    path: /uploadposts/history
+    name: "Your Upload-Post upload history — platform, result, post URL"
+    summary: "List your past uploads, newest first, with profile, platform, result, post URL and error"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, note: "items per page", example: 10}
+    test_request:
+      queryParams: {page: 1, limit: 1}
+    docs_url: https://docs.upload-post.com/api/upload-history
+
+  - id: uploadpost.uploadpost.scheduled.list
+    added: '2026-12-03'
+    capability: uploadpost.scheduled.list
+    platform: uploadpost
+    scope: own_account
+    method: GET
+    path: /uploadposts/schedule
+    name: "Your Upload-Post scheduled posts — job id, date, platforms"
+    summary: "List the posts waiting to publish, with job id, scheduled date, profile, platforms and caption"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.upload-post.com/api/schedule-posts
+
+  - id: uploadpost.uploadpost.scheduled.cancel
+    added: '2026-12-03'
+    kind: action
+    capability: uploadpost.scheduled.cancel
+    platform: uploadpost
+    scope: own_account
+    method: DELETE
+    path: /uploadposts/schedule/{job_id}
+    name: "Cancel an Upload-Post scheduled post by job id"
+    summary: "Cancel a scheduled post before it publishes"
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "a job id from uploadpost.scheduled.list"}
+    unverified: "write action: cancels a post in the connected account"
+    docs_url: https://docs.upload-post.com/api/schedule-posts
+
+  - id: uploadpost.uploadpost.profile.insights
+    added: '2026-12-03'
+    capability: uploadpost.profile.insights
+    platform: uploadpost
+    scope: own_account
+    method: GET
+    path: /analytics/{profile_username}
+    name: "Upload-Post profile analytics — followers, reach, views"
+    summary: "Get a profile's analytics for each requested social account, such as followers, impressions, reach and views, per the platform's own metrics"
+    input:
+      pathParams:
+        profile_username: {type: string, required: true, note: "a profile username from uploadpost.profiles.list"}
+      queryParams:
+        platforms: {type: string, required: true, note: "comma-separated: instagram, tiktok, linkedin, facebook, x, youtube, threads, pinterest, reddit, bluesky", example: "instagram,tiktok"}
+        page_id: {type: string, required: false, note: "the Facebook Page id; required for facebook"}
+        page_urn: {type: string, required: false, note: "a LinkedIn company Page URN or id; default the personal profile"}
+    unverified: "the path takes a profile from the connected account"
+    docs_url: https://docs.upload-post.com/api/get-analytics
+
+  - id: uploadpost.uploadpost.post.insights
+    added: '2026-12-03'
+    capability: uploadpost.post.insights
+    platform: uploadpost
+    scope: own_account
+    method: GET
+    path: /uploadposts/post-analytics/cached
+    name: "Upload-Post per-post analytics — views, likes, comments"
+    summary: "List a profile's posts with their views, likes, comments and shares over a date range, newest first"
+    input:
+      queryParams:
+        user: {type: string, required: true, note: "a profile username from uploadpost.profiles.list"}
+        platform: {type: string, required: false, note: "one platform; default all"}
+        since: {type: string, required: false, note: "YYYY-MM-DD, default 30 days ago"}
+        until: {type: string, required: false, note: "YYYY-MM-DD, default today"}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 50}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page"}
+    unverified: "the query takes a profile from the connected account"
+    docs_url: https://docs.upload-post.com/api/get-analytics
