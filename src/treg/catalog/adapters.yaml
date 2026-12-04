@@ -1450,7 +1450,8 @@ adapters:
     out: {name: brand.title, domain: brand.domain, description: brand.description,
           industry: "brand.industries.eic[0].industry",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
-          location: "join(brand.address.city, brand.address.country)"}
+          location: "join(brand.address.city, brand.address.country)",
+          linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
     miss: "brand.title == null"
   branddev.brand.retrieve-by-name:
     accepts: [[name]]
@@ -1458,7 +1459,8 @@ adapters:
     out: {name: brand.title, domain: brand.domain, description: brand.description,
           industry: "brand.industries.eic[0].industry",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
-          location: "join(brand.address.city, brand.address.country)"}
+          location: "join(brand.address.city, brand.address.country)",
+          linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
     miss: "brand.title == null"
   branddev.brand.retrieve-by-email:
     accepts: [[email]]
@@ -1466,7 +1468,8 @@ adapters:
     out: {name: brand.title, domain: brand.domain, description: brand.description,
           industry: "brand.industries.eic[0].industry",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
-          location: "join(brand.address.city, brand.address.country)"}
+          location: "join(brand.address.city, brand.address.country)",
+          linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
     miss: "brand.title == null"
   pdl.companies.enrich:
     accepts: [[domain]]
