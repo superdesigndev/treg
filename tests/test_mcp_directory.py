@@ -248,6 +248,31 @@ async def test_v2_does_not_advertise_or_serve_change_subscriptions():
     }
 
 
+async def test_v2_does_not_expose_team_skills(monkeypatch):
+    monkeypatch.setenv("TREG_MCP_SKILLS_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().mcp_skills_enabled
+        async with directory_session() as client:
+            requests = (
+                (_modern_rpc, "server/discover", None),
+                (_rpc, "initialize", {
+                    "protocolVersion": "2025-11-25", "capabilities": {},
+                    "clientInfo": {"name": "directory-test", "version": "1"},
+                }),
+            )
+            for rpc, handshake, params in requests:
+                token = "opaque-test-token"
+                hello = await rpc(client, handshake, params, token=token)
+                assert "extensions" not in hello.json()["result"]["capabilities"]
+                listed = await rpc(client, "resources/list", token=token)
+                assert listed.json()["result"]["resources"] == []
+                refused = await rpc(client, "skills/list", token=token)
+                assert refused.json()["error"]["code"] == -32601
+    finally:
+        get_settings.cache_clear()
+
+
 async def test_v2_annotations_separate_safe_and_unsafe_calls():
     tools = {tool.name: tool for tool in await mcp.directory_mcp.list_tools()}
     read = tools["catalog_call_read"].annotations
