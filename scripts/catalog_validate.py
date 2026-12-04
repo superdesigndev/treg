@@ -471,13 +471,16 @@ def _schema_nodes(input_schema: object):
 def check_formerly(ep: dict, where: str, errors: list[str]) -> None:
     """`formerly` names top-level body keys an earlier version of the tool took with the same
     meaning, so a body_allowlist refusal can say where each one goes now. Only a property of a
-    declared body field on a body_allowlist row carries it, and each old key goes to one place."""
+    declared body field that takes an object, on a body_allowlist row, carries it, so the move it
+    suggests is a body the row accepts; each old key goes to one place."""
     fields = (ep.get("input") or {}).get("body")
     fields = fields if isinstance(fields, dict) else {}
     allowed: set[int] = set()
     if ep.get("body_allowlist") is True:
         for spec in fields.values():
             properties = spec.get("properties") if isinstance(spec, dict) else None
+            if "object" not in params.types_of(spec if isinstance(spec, dict) else None):
+                continue
             for prop_spec in (properties if isinstance(properties, dict) else {}).values():
                 if isinstance(prop_spec, dict):
                     allowed.add(id(prop_spec))

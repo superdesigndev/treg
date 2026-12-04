@@ -1040,6 +1040,19 @@ def test_formerly_names_old_top_level_keys_once(formerly, body_allowlist, valid)
     assert bool(errors) is not valid
 
 
+@pytest.mark.parametrize('parent_type,valid', [
+    ('object', True), (['object', 'string'], True), ('string', False), (None, False),
+])
+def test_formerly_needs_a_parent_that_takes_an_object(parent_type, valid):
+    term = {'properties': {'entity': {'type': 'string', 'formerly': ['old']}}}
+    if parent_type is not None:
+        term['type'] = parent_type
+    ep = {'body_allowlist': True, 'method': 'POST', 'path': '/search', 'input': {'body': {'term': term}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert bool(errors) is not valid
+
+
 @pytest.mark.parametrize('ep', [
     {'method': 'GET', 'path': '/search', 'input': {'queryParams': {'formerly': {'type': 'string'}}}},
     {'method': 'POST', 'path': '/search', 'input': {'body': {
