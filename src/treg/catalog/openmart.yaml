@@ -158,7 +158,7 @@ endpoints:
       - {any: [{path: response.0.content.store_name, op: absent}, {path: response.0.content.store_name, op: empty}]}
       - {any: [{path: response.data.0.content.business_name, op: absent}, {path: response.data.0.content.business_name, op: empty}]}
       - {any: [{path: response.data.0.content.store_name, op: absent}, {path: response.data.0.content.store_name, op: empty}]}
-    means: "no business record for this website; costs nothing"
+    means: "the first record has no usable business or store name"
   price:
     value: '1'
     currency: credit
