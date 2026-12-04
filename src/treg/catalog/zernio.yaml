@@ -1,0 +1,353 @@
+# Every endpoint acts on the caller's own Zernio workspace and the social, messaging and ad
+# accounts connected to it, so every row is scope own_account on the caller's own Zernio key.
+#
+# One Zernio workspace holds the accounts a team connects: 16 social platforms for posting (X,
+# Instagram, Facebook, LinkedIn, TikTok, YouTube, Pinterest, Reddit, Bluesky, Threads, Google
+# Business, Snapchat, Telegram, Discord, Slack, WhatsApp), messaging inboxes (WhatsApp, Instagram,
+# Facebook, X, Bluesky, Reddit, Telegram and more) and ad accounts. An account's `_id` from
+# zernio.accounts.list is what posting, messaging and comment rows take. The usual flow: list
+# accounts, validate the post, then create it.
+#
+# DELIBERATELY ABSENT: connecting and disconnecting accounts (an OAuth flow a person completes in
+# a browser), deleting and unpublishing posts, ad creation and budget changes (they spend real ad
+# money), phone number purchases, and workspace administration. The full surface is in the OpenAPI
+# spec below.
+provider: zernio
+source:
+  docs: https://docs.zernio.com
+  openapi: https://zernio.com/openapi.yaml
+  curated: 2026-12-03
+
+limits: "60 requests a minute per workspace with 0 to 2 connected accounts, 600 with 3 to 2,000, 1,200 above; X-RateLimit headers on every response"
+pricing_url: https://zernio.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://zernio.com/pricing.md', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "no per-call fee: included with the Zernio workspace, billed per connected account per month (first 2 free, $6 each for accounts 3 to 10, $3 for 11 to 100, $1 from 101)"}
+
+proposed_capabilities:
+  zernio.accounts.list: "List the social, messaging and ad accounts connected to your workspace"
+  zernio.accounts.health: "Check which of your connected accounts need attention or a reconnect"
+  zernio.post.validate: "Check a post against each platform's rules before publishing"
+  zernio.post.create: "Publish, schedule or draft a post on your own social accounts"
+  zernio.posts.list: "List your scheduled, draft and published posts"
+  zernio.post.insights: "Get engagement analytics for your published posts"
+  zernio.conversations.list: "List the direct message conversations of your accounts"
+  zernio.conversation.start: "Start a direct message or WhatsApp conversation with someone"
+  zernio.message.send: "Send a message in one of your conversations"
+  zernio.comments.list: "List your posts that have comments"
+  zernio.comment.reply: "Reply to a comment on one of your own posts"
+  zernio.whatsapp.templates.list: "List the message templates of your WhatsApp account"
+  zernio.ads.campaigns.list: "List your ad campaigns with spend, status and results"
+  zernio.conversions.send: "Send conversion events to your connected ad platforms"
+
+endpoints:
+  - id: zernio.account.usage
+    added: '2026-12-03'
+    kind: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/usage
+    name: "Your Zernio plan, limits and usage"
+    summary: "Get the workspace's plan, billing period, limits and usage counts, such as connected accounts"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.zernio.com/usage/get-usage
+
+  - id: zernio.zernio.accounts.list
+    added: '2026-12-03'
+    capability: zernio.accounts.list
+    platform: zernio
+    scope: own_account
+    method: GET
+    path: /v1/accounts
+    name: "Your Zernio connected accounts — id, platform, status"
+    summary: "List the accounts connected to your workspace, with account id, platform, username and connection status"
+    input:
+      queryParams:
+        platform: {type: string, required: false, note: "a platform value such as instagram, twitter, linkedin, whatsapp", example: "instagram"}
+        status: {type: string, required: false, enum: [connected, disconnected], note: "disconnected lists the accounts that need a reconnect", example: "connected"}
+        profileId: {type: string, required: false, note: "only the accounts in this profile"}
+        search: {type: string, required: false, note: "matches username, display name or platform user id"}
+        limit: {type: integer, required: false, min: 1, max: 500, example: 10}
+        cursor: {type: string, required: false, note: "pagination.nextCursor from the previous page"}
+      note: "an account's `_id` is the accountId every posting, messaging and comment row takes"
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.zernio.com/accounts/list-accounts
+
+  - id: zernio.zernio.accounts.health
+    added: '2026-12-03'
+    kind: utility
+    capability: zernio.accounts.health
+    platform: zernio
+    scope: own_account
+    method: GET
+    path: /v1/accounts/health
+    name: "Zernio account health — expired tokens, reconnects"
+    summary: "Check the health of every connected account: a summary count of healthy, warning and error accounts, and each account's issues such as an expired token"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.zernio.com/accounts/get-all-accounts-health
+
+  - id: zernio.zernio.post.validate
+    added: '2026-12-03'
+    kind: utility
+    capability: zernio.post.validate
+    platform: zernio
+    scope: own_account
+    method: POST
+    path: /v1/tools/validate/post
+    name: "Check a Zernio post against platform rules"
+    summary: "Check a post's text and media against each target platform's rules without publishing, and get the errors it would meet"
+    input:
+      body:
+        content: {type: string, required: false, note: "post text", example: "Check out this video"}
+        platforms: {type: array, required: true, items: {type: object}, note: "targets as {platform, accountId}, the same shape as zernio.post.create; accountId is optional here", example: [{platform: "youtube"}, {platform: "twitter"}]}
+        mediaItems: {type: array, required: false, items: {type: object}, note: "media as {type, url} with a public URL"}
+      note: "publishes nothing. An answer of {valid: false} lists the platform and the rule each error breaks"
+    test_request:
+      body: {content: "Check out this video", platforms: [{platform: "youtube"}, {platform: "twitter"}]}
+    docs_url: https://docs.zernio.com/validate/validate-post
+
+  - id: zernio.zernio.post.create
+    added: '2026-12-03'
+    kind: action
+    capability: zernio.post.create
+    platform: zernio
+    scope: own_account
+    method: POST
+    path: /v1/posts
+    name: "Publish, schedule or draft a Zernio post"
+    summary: "Create one post for one or more of your connected accounts and publish it now, schedule it, add it to a queue or save it as a draft"
+    input:
+      body:
+        content: {type: string, required: false, note: "post text; optional when media is attached", example: "Hello from the Zernio API"}
+        platforms: {type: array, required: false, items: {type: object}, note: "targets as {platform, accountId}, accountId from zernio.accounts.list; required unless the post is a draft", example: [{platform: "bluesky", accountId: "your-account-id"}]}
+        mediaItems: {type: array, required: false, items: {type: object}, note: "media as {type, url} with a public URL"}
+        publishNow: {type: boolean, required: false, note: "true publishes in this request", example: false}
+        scheduledFor: {type: string, required: false, note: "ISO 8601 date-time to publish at", example: "2026-12-14T10:00:00Z"}
+        timezone: {type: string, required: false, note: "IANA timezone for a scheduledFor without an offset", example: "Europe/Madrid"}
+        isDraft: {type: boolean, required: false, note: "true saves a draft and publishes nothing", example: true}
+        queuedFromProfile: {type: string, required: false, note: "a profile id: takes the profile's next queue slot"}
+      note: "with none of publishNow, scheduledFor or queuedFromProfile the post is saved as a draft. Run zernio.post.validate first: a post that breaks a platform's rules fails on that platform"
+    test_request:
+      body: {content: "Draft created by a catalog verification run", isDraft: true}
+    price: {value: '0', currency: USD, unit: call, note: "no per-call fee except X, whose API cost passes through at X's rate with no markup ($0.015 a post, $0.200 a post with a URL), paid from the workspace's prepaid balance"}
+    docs_url: https://docs.zernio.com/posts/create-post
+
+  - id: zernio.zernio.posts.list
+    added: '2026-12-03'
+    capability: zernio.posts.list
+    platform: zernio
+    scope: own_account
+    method: GET
+    path: /v1/posts
+    name: "Your Zernio posts — status, schedule, platform URLs"
+    summary: "List your posts with status, scheduled time, target platforms and, once published, the public URL on each platform"
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [draft, pending_approval, scheduled, publishing, published, partial, failed, cancelled], example: "scheduled"}
+        platform: {type: string, required: false, example: "bluesky"}
+        profileId: {type: string, required: false}
+        fromDate: {type: string, required: false, note: "YYYY-MM-DD or ISO 8601"}
+        toDate: {type: string, required: false, note: "YYYY-MM-DD or ISO 8601"}
+        sortBy: {type: string, required: false, enum: [scheduled-desc, scheduled-asc, created-desc, created-asc, status, platform], default: scheduled-desc}
+        limit: {type: integer, required: false, min: 1, max: 500, default: 10, example: 10}
+        cursor: {type: string, required: false, note: "pagination.nextCursor from the previous page"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.zernio.com/posts/list-posts
+
+  - id: zernio.zernio.post.insights
+    added: '2026-12-03'
+    capability: zernio.post.insights
+    platform: zernio
+    scope: own_account
+    method: GET
+    path: /v1/analytics
+    name: "Zernio post analytics — impressions, likes, comments"
+    summary: "Get engagement analytics for your published posts across platforms, such as impressions, reach, likes, comments and shares, as a list or for one post"
+    input:
+      queryParams:
+        postId: {type: string, required: false, note: "one post: a Zernio post id or the platform's post id"}
+        platform: {type: string, required: false, example: "instagram"}
+        accountId: {type: string, required: false}
+        profileId: {type: string, required: false}
+        fromDate: {type: string, required: false, note: "YYYY-MM-DD"}
+        toDate: {type: string, required: false, note: "YYYY-MM-DD"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
+      note: "analytics endpoints are limited per second, not per minute: 6 a second for workspaces with up to 2 accounts"
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.zernio.com/analytics/get-analytics
+
+  - id: zernio.zernio.conversations.list
+    added: '2026-12-03'
+    capability: zernio.conversations.list
+    platform: zernio
+    scope: own_account
+    method: GET
+    path: /v1/inbox/conversations
+    name: "Your Zernio DM conversations across platforms"
+    summary: "List the direct message conversations of your connected accounts in one inbox, with participant, platform, last message and unread state"
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [facebook, instagram, twitter, bluesky, reddit, telegram, whatsapp, imessage, sms, line, wechat], example: "whatsapp"}
+        accountId: {type: string, required: false}
+        status: {type: string, required: false, enum: [active, archived], example: "active"}
+        updatedSince: {type: string, required: false, note: "ISO 8601 with a timezone; only conversations with activity since then"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
+        cursor: {type: string, required: false}
+      note: "a conversation's `id` is what zernio.message.send takes"
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.zernio.com/messages/list-inbox-conversations
+
+  - id: zernio.zernio.conversation.start
+    added: '2026-12-03'
+    kind: action
+    capability: zernio.conversation.start
+    platform: zernio
+    scope: own_account
+    method: POST
+    path: /v1/inbox/conversations
+    name: "Start a Zernio DM or WhatsApp conversation"
+    summary: "Send the first message to someone from one of your accounts, on X, Bluesky, Reddit, WhatsApp, SMS, Slack or iMessage, opening a new conversation"
+    input:
+      body:
+        accountId: {type: string, required: true, note: "the account to send from, from zernio.accounts.list"}
+        participantId: {type: string, required: false, note: "the recipient: a phone number in international format for WhatsApp and SMS, the numeric user id on X. Send this or participantUsername", example: "+14155550123"}
+        participantUsername: {type: string, required: false, note: "an X or Bluesky handle or a Reddit username"}
+        message: {type: string, required: false, note: "message text", example: "Hi, thanks for your order"}
+        templateName: {type: string, required: false, note: "WhatsApp: an approved template from zernio.whatsapp.templates.list; WhatsApp needs a template to open a conversation"}
+        templateLanguage: {type: string, required: false, note: "WhatsApp template language code", example: "en_US"}
+        templateParams: {type: array, required: false, items: {type: string}, note: "WhatsApp template variable values, in order"}
+      note: "if a conversation with the recipient exists, the message is added to it"
+    people_data: true
+    unverified: "write action: sends a real message to a real person, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "the first 10,000 messages sent a month are free, then $1 per 10,000; X DMs pass through at X's rate ($0.015) from the prepaid balance"}
+    docs_url: https://docs.zernio.com/messages/create-inbox-conversation
+
+  - id: zernio.zernio.message.send
+    added: '2026-12-03'
+    kind: action
+    capability: zernio.message.send
+    platform: zernio
+    scope: own_account
+    method: POST
+    path: /v1/inbox/conversations/{conversationId}/messages
+    name: "Send a message in a Zernio conversation by id"
+    summary: "Send a text, media or WhatsApp template message in one of your conversations, on any messaging platform the account supports"
+    input:
+      pathParams:
+        conversationId: {type: string, required: true, note: "a conversation id from zernio.conversations.list"}
+      body:
+        accountId: {type: string, required: true, note: "the account that owns the conversation"}
+        message: {type: string, required: false, note: "message text", example: "Thanks for reaching out"}
+        attachmentUrl: {type: string, required: false, note: "public URL of an image, video, audio or file"}
+        attachmentType: {type: string, required: false, enum: [image, video, audio, file]}
+        replyTo: {type: string, required: false, note: "a platform message id to reply to"}
+      note: "send an Idempotency-Key header to make a retry safe"
+    people_data: true
+    unverified: "write action: sends a real message, and the path takes an id from the connected workspace"
+    price: {value: '0', currency: USD, unit: call, note: "the first 10,000 messages sent a month are free, then $1 per 10,000; X DMs pass through at X's rate ($0.015) from the prepaid balance"}
+    docs_url: https://docs.zernio.com/messages/send-inbox-message
+
+  - id: zernio.zernio.comments.list
+    added: '2026-12-03'
+    capability: zernio.comments.list
+    platform: zernio
+    scope: own_account
+    method: GET
+    path: /v1/inbox/comments
+    name: "Your Zernio posts with comments, across platforms"
+    summary: "List your posts that have comments across your connected accounts, with comment counts and the post id zernio.comment.reply takes"
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [facebook, instagram, twitter, bluesky, threads, youtube, linkedin, reddit, tiktok, metaads], example: "instagram"}
+        accountId: {type: string, required: false}
+        minComments: {type: integer, required: false, min: 0, example: 1}
+        sortBy: {type: string, required: false, enum: [date, comments], default: date}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 1}
+        cursor: {type: string, required: false}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.zernio.com/comments/list-inbox-comments
+
+  - id: zernio.zernio.comment.reply
+    added: '2026-12-03'
+    kind: action
+    capability: zernio.comment.reply
+    platform: zernio
+    scope: own_account
+    method: POST
+    path: /v1/inbox/comments/{postId}
+    name: "Reply to a comment on your post by post id"
+    summary: "Reply to one of your posts or to a comment on it, as the connected account"
+    input:
+      pathParams:
+        postId: {type: string, required: true, note: "a post id from zernio.comments.list"}
+      body:
+        accountId: {type: string, required: true, note: "the account that owns the post"}
+        message: {type: string, required: true, note: "reply text", example: "Thank you!"}
+        commentId: {type: string, required: false, note: "the comment to reply to; without it the reply goes on the post"}
+      note: "send an Idempotency-Key header to make a retry safe"
+    unverified: "write action: posts a public reply, and the path takes an id from the connected workspace"
+    docs_url: https://docs.zernio.com/comments/reply-to-inbox-post
+
+  - id: zernio.zernio.whatsapp.templates.list
+    added: '2026-12-03'
+    capability: zernio.whatsapp.templates.list
+    platform: zernio
+    scope: own_account
+    method: GET
+    path: /v1/whatsapp/templates
+    name: "Your WhatsApp message templates by account id"
+    summary: "List the message templates of a connected WhatsApp Business account, with name, language, category and approval status"
+    input:
+      queryParams:
+        accountId: {type: string, required: true, note: "a connected WhatsApp account id from zernio.accounts.list"}
+        name: {type: string, required: false, note: "exact template name"}
+        language: {type: string, required: false, example: "en_US"}
+        status: {type: string, required: false, enum: [APPROVED, REJECTED, PENDING, PAUSED, DISABLED, IN_APPEAL, PENDING_DELETION], example: "APPROVED"}
+      note: "a template with several languages appears once per language"
+    unverified: "the query takes an account id from the connected workspace"
+    docs_url: https://docs.zernio.com/whatsapp/get-whatsapp-templates
+
+  - id: zernio.zernio.ads.campaigns.list
+    added: '2026-12-03'
+    capability: zernio.ads.campaigns.list
+    platform: zernio
+    scope: own_account
+    method: GET
+    path: /v1/ads/campaigns
+    name: "Your ad campaigns across ad platforms — spend, results"
+    summary: "List your ad campaigns across connected ad accounts (Meta, Google, TikTok, LinkedIn, X, Pinterest, Reddit and more), with status, budget, spend, impressions and clicks"
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [facebook, instagram, tiktok, linkedin, pinterest, google, twitter, openai, reddit, microsoft, amazon, tradedesk, snapchat], example: "google"}
+        adAccountId: {type: string, required: false, note: "a platform ad account id"}
+        accountId: {type: string, required: false}
+        fromDate: {type: string, required: false, note: "YYYY-MM-DD; metrics default to the last 90 days"}
+        toDate: {type: string, required: false, note: "YYYY-MM-DD"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 1}
+    people_data: false
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://docs.zernio.com/ad-campaigns/list-ad-campaigns
+
+  - id: zernio.zernio.conversions.send
+    added: '2026-12-03'
+    kind: action
+    capability: zernio.conversions.send
+    platform: zernio
+    scope: own_account
+    method: POST
+    path: /v1/events
+    name: "Send conversion events to your ad platforms"
+    summary: "Send conversion events such as purchases and leads once, and forward them to every ad platform destination saved for a profile"
+    input:
+      body:
+        profileId: {type: string, required: true, note: "the profile whose saved destinations receive the events"}
+        events: {type: array, required: true, items: {type: object}, note: "events with eventName, eventTime, eventId and user identifiers"}
+        testCode: {type: string, required: false, note: "forwarded as each platform's test event code"}
+        mode: {type: string, required: false, enum: [sync, async], note: "sync answers with each destination's result", example: "sync"}
+      note: "one destination failing does not block the others. For visitors in the EEA, the UK and Switzerland, a missing consent signal counts as denied"
+    people_data: true
+    unverified: "write action: sends events to real ad accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included, no per-event fee"}
+    docs_url: https://docs.zernio.com/conversions/send-events
