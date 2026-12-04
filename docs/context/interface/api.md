@@ -8,6 +8,7 @@ sources:
   - src/treg/web/media-videos.json
   - src/treg/web/sitetrack.js
   - src/treg/api.py
+  - src/treg/mcp_output.py
   - src/treg/bootstrap_handlers.py
   - src/treg/bootstrap_http.py
   - tests/test_csp_report_only.py
@@ -320,6 +321,30 @@ object with its keys in another order or other whitespace is the same request
 call in `detail.call_id`. Over MCP it is the `idempotency_key` argument and a replay carries
 `replayed: true`; `call_result` lists the team's recent calls and reads one's stored answer
 (`GET /calls`, `GET /calls/{id}/result`). Storage rules: [money](../architecture/money.md).
+
+### MCP output limits on `/mcp/`
+
+On the team MCP surface, `call` and `call_media` cap text or compact JSON at 2 MiB in a
+4.5 MiB combined JSON result (counting both the JSON-escaped text block and
+`structuredContent`). ChatGPT and Claude.ai hosted connectors use 96 KiB of text and a
+224 KiB combined JSON result to fit their tool result limits. The envelope includes the call id and
+charge, and text-only results carry the same compact JSON in their text block and
+`structuredContent`. The capture limits apply before compaction: 2 MiB for standard clients
+and 192 KiB for hosted chat.
+
+Oversized text returns a receipt with a bounded UTF-8 head and tail when available. It suggests
+`call_result` when the catalog policy, response size and runtime mode permit retention. The actual
+copy depends on team retention and archive availability. Spooled inline media and errors
+carry different recovery guidance. Unsupported binary bodies are drained and counted without
+buffering. The receipt includes the provider's HTTP(S) content location when supplied and valid.
+
+Successful PNG, JPEG, GIF, WebP and audio responses use native MCP content up to 3.75 MiB
+raw (5 MiB in base64), or 720 KiB raw for hosted chat. Standard clients receive the media block
+followed by a JSON receipt, with the receipt also in `structuredContent` where supported.
+Hosted chat keeps the receipt only in `structuredContent`. SVG uses the text limit.
+
+When a stored page exceeds the MCP envelope, `_fit_result_page` sends fewer characters
+and updates `page.next_offset` to the first character still unread.
 
 ### `X-Treg-Keep-Reported-Charge` on `/call/`
 
