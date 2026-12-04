@@ -702,7 +702,9 @@ dropped the three from the first archive tables): no query searched by them, eac
 on every insert, and an index on `ArchiveKey.fetched_at` kept the update `_store_locked` makes on
 every recording from being heap-only. A new query that filters or orders a whole table by one of
 these columns needs its own index first; `refresh_once` orders its candidates by `fetched_at`
-after reading them all, and has to be bounded before the worker is switched on.
+after reading them all, so the worker must be off (or removed) when 0146 is released, and bounded
+before it is ever switched on. A manual rebuild of one dropped index leaves 0146 applied; the
+Alembic downgrade runs only once all three are rebuilt and valid.
 
 ## Change observation
 

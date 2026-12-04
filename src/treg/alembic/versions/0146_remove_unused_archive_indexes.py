@@ -20,15 +20,24 @@ timeout drops nothing more and a second run continues, and the same statement re
 index an interrupted drop left behind. Where an index is already gone, nothing is run for it.
 SQLite: plain DROP INDEX IF EXISTS.
 
+Release prerequisite: `archive.refresh_once` orders every key with a TTL by `fetched_at` with no
+LIMIT, so without `ix_archivekey_fetched_at` an active refresh worker would sort them all. Release
+the revision that removes the refresh worker first. Until that one is released, confirm before
+upgrading that the worker is off (`archive_refresh_daily_cap` is 0); this is a hard prerequisite.
+
 Rollback floor: 0146 is a contract revision because it removes indexes. Application queries remain
 compatible with or without them. Downgrade recreates the three concurrently on PostgreSQL, but a
 rebuild reads the whole table, and on a large one that is too slow for the 600 s statement
 timeout. There, a rollback is the manual statements, one at a time, at a quiet hour, and only for
-an index a reader really needs; the downgrade then finds it valid and only records itself:
+an index a reader really needs:
 
     CREATE INDEX CONCURRENTLY ix_archivekey_fetched_at ON archivekey (fetched_at);
     CREATE INDEX CONCURRENTLY ix_archivekey_provider ON archivekey (provider);
     CREATE INDEX CONCURRENTLY ix_archivesnapshot_fetched_at ON archivesnapshot (fetched_at);
+
+Partial rollback: the downgrade rebuilds every one of the three that is missing or INVALID. After
+rebuilding only the index a reader needs, stop there and leave 0146 applied. Run the Alembic
+downgrade only once all three are rebuilt and valid; it then runs no DDL and only records itself.
 """
 from collections.abc import Sequence
 from contextlib import contextmanager
