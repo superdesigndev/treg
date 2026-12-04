@@ -50,7 +50,9 @@ Two response headers matter on every call:
 
 - **`X-Treg-Cost-Micro`** — what this call cost, in integer micro-USD (1e-6 USD). Present only on a
   metered call; absent means it ran on the team's own key and was not billed. An idempotent replay
-  reports `0` and puts the first call's charge in `X-Treg-Original-Cost-Micro`.
+  reports `0` and puts the first call's charge in `X-Treg-Original-Cost-Micro`. On a call that starts a
+  slow job it is the amount treg reserved, and the final charge can be higher or lower: when the job is
+  done, read `charged_micro` from `GET {BASE}/calls/<id>`.
 - **`X-Treg-Call-Id`** — a stable id for this call. **Store it on your side.** It is how you join
   treg's records to yours later, and it resolves via `GET {BASE}/calls/<id>`.
   `GET {BASE}/calls/<id>/result` returns the stored response of a successful catalog call, so an
@@ -271,7 +273,8 @@ curl -X PUT "{BASE}/end-users/cust_8123/limits" ... -d '{"calls_per_day": 5000, 
 ```
 
 Past a limit the call is refused with `429` (`end_user_call_cap_reached`, `end_user_spend_cap_reached`) and
-`Retry-After`, the seconds until midnight UTC. The same settings hold `end_user_providers`, the platforms
+`Retry-After`, the seconds until midnight UTC. treg reserves the most a call can cost before it runs, so the
+dollar limit can refuse a call a little before the limit is used up. The same settings hold `end_user_providers`, the platforms
 end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
 
 ---

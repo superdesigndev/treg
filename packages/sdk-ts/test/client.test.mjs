@@ -220,6 +220,30 @@ test("a provider's error has no code, and a text refusal takes it from the heade
   }
 });
 
+test("a refusal gives a short code and a clear sentence", async () => {
+  const cases = [
+    ["target_not_found", { error: "no tool 'a.b' in this org", hint: "your org has tool 'a'" },
+      "no tool 'a.b' in this org (your org has tool 'a')"],
+    ["end_user_not_connected", { error: { error: "end_user_not_connected", message: "Ana has not connected A" }, hint: "h" },
+      "Ana has not connected A"],
+  ];
+  for (const [code, detail, text] of cases) {
+    const { fetch } = fake({
+      status: 404, body: { detail }, headers: { "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": code },
+    });
+    await assert.rejects(new Treg({ token: "t", fetch }).call("a.b"),
+      (err) => err.code === code && err.message === `treg 404 ${code}: ${text}`);
+  }
+});
+
+test("the code in the body wins over the header's broader one", async () => {
+  const { fetch } = fake({
+    status: 503, body: { detail: { error: "provider_capacity_unavailable", message: "busy" } },
+    headers: { "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": "provider_capacity" },
+  });
+  await assert.rejects(new Treg({ token: "t", fetch }).call("a.b"), (err) => err.code === "provider_capacity_unavailable");
+});
+
 test("a failure inside a success is shown", async () => {
   const { fetch } = fake({ status: 200, body: {}, headers: { "x-treg-upstream-failed": "ok=false" } });
   assert.equal((await new Treg({ token: "t", fetch }).call("a.b")).upstreamFailed, "ok=false");

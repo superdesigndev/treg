@@ -1708,6 +1708,10 @@ async def test_a_daily_spend_limit_holds_one_end_user_and_never_the_team(
     refused = await clients.get(call + "3", headers=_as("cust_a"))
     assert refused.status_code == 429 and refused.json()["detail"]["error"] == "end_user_spend_cap_reached"
     assert int(refused.headers["Retry-After"]) > 0
+    await _settings(clients, end_user_daily_cap_micro=1)
+    tiny = (await clients.get(call + "3", headers=_as("cust_a"))).json()["detail"]["message"]
+    assert tiny.startswith("this call can cost up to $") and "of $0.000001 used" in tiny
+    await _settings(clients, end_user_daily_cap_micro=cost * 2)
     assert [(await clients.get(call + "4", headers=h)).status_code for h in (_as("cust_b"), {})] == [200, 200]
     await _limit(clients, "cust_a", daily_cap_micro=-1)
     assert (await clients.get(call + "5", headers=_as("cust_a"))).status_code == 200

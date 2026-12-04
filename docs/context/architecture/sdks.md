@@ -29,7 +29,9 @@ Only the public HTTP API, never server code: `/call/<target>` with the request h
 `Idempotency-Key`), `/end-users` (connect, list with filters and paging, read, limits, disconnect, remove),
 `/catalog/search`, `/catalog/endpoints/<id>`, `/calls/<id>` and its `/result`. Each call result
 carries the parsed body, `X-Treg-Call-Id` and `X-Treg-Cost-Micro`. A non-2xx answer raises
-`TregError` with treg's error kind (`error`, or `detail.error`) or none for a provider's own error.
+`TregError` with treg's error kind (`error` or `detail.error` when it is one word, else
+`X-Treg-Error-Code`: some refusals put a sentence there) or none for a provider's own error. The body comes
+first because it is often more exact than the header.
 An answer that is neither JSON nor text stays bytes.
 Neither client follows a redirect (it would resend `X-Treg-Token` to wherever an upstream points):
 a relayed 3xx is returned as the answer.

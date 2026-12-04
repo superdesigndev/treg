@@ -321,8 +321,13 @@ async def _enforce_end_user_spend(caller: Caller, meta: CallMeta, db: AsyncSessi
             retry_after_s=seconds_to_midnight(utcnow_naive()), detail={
                 "error": "end_user_spend_cap_reached", "spent_micro": spent, "cap_micro": cap,
                 "estimated_cost_micro": add_micro,
-                "message": (f"this end user has reached their spend limit for today "
-                            f"(${ledger.usd(spent):g} of ${ledger.usd(cap):g})")})
+                "message": (f"this call can cost up to {_exact_usd(add_micro)}, which would pass this end "
+                            f"user's spend limit for today ({_exact_usd(spent)} of {_exact_usd(cap)} used)")})
+
+
+def _exact_usd(micro: int) -> str:
+    """Every digit, never an exponent: an end user's limit can be a few micro-dollars."""
+    return "$" + f"{micro / 1_000_000:.6f}".rstrip("0").rstrip(".")
 
 
 async def _tag_usage(read, db: AsyncSession, caller: Caller, dim: str, val: str,

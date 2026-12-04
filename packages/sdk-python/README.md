@@ -22,6 +22,9 @@ r = treg.call("google-search-console.sites")
 print(r.data, r.call_id, r.cost_micro)
 ```
 
+For a call that starts a slow job, `cost_micro` is the amount treg reserved, not the final charge. When the job
+is done, read `charged_micro` from `treg.calls.get(call_id)`.
+
 ## Managed Auth: your end users' accounts
 
 **1. Once:** ask treg to turn this on for your team. Then a team admin opens
