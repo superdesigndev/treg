@@ -784,6 +784,38 @@ async def test_an_older_picker_cannot_change_a_newer_consent(clients: AsyncClien
     assert secret.resource_ref == "PAGE-DIRECT"
 
 
+async def test_a_consent_finished_during_an_older_choice_keeps_its_own_choice(clients: AsyncClient, monkeypatch):
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+
+    async def _connect() -> str:
+        state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+        cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+        return cb.headers["location"].split("t=", 1)[1]
+
+    old, newer = await _connect(), []
+    real = connect_use_cases.list_connection_resources
+
+    async def _second_consent_lands_while_listing(**kwargs):
+        listing = await real(**kwargs)
+        if not newer:
+            newer.append("")
+            newer[0] = await _connect()
+        return listing
+
+    monkeypatch.setattr(connect_use_cases, "list_connection_resources", _second_consent_lands_while_listing)
+    late = await clients.post("/oauth/pick", data={"t": old, "resource": "PAGE-DIRECT"})
+    assert late.status_code == 404
+    [secret] = await _end_user_secrets("cust_fb")
+    assert not secret.resource_ref and secret.health_status == "setup_required"
+    assert (await clients.post("/oauth/pick", data={"t": newer[0], "resource": "PAGE-DIRECT"})).status_code == 200
+    [secret] = await _end_user_secrets("cust_fb")
+    assert secret.resource_ref == "PAGE-DIRECT" and secret.health_status == "ok"
+
+
 async def test_a_failed_page_binding_keeps_the_picker_usable(clients: AsyncClient, monkeypatch):
     from test_connections import _meta_test_provider
     monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")

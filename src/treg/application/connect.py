@@ -806,7 +806,7 @@ async def end_user_pick(*, token: str, resource_ref: str, client_factory) -> OAu
         await select_connection_resource(
             secret_id=held["secret_id"], resource_ref=resource_ref,
             resource_name=str(match.get("label") or ""), org_id=held["org_id"],
-            client_factory=client_factory, end_user=True)
+            client_factory=client_factory, end_user=True, picked_grant=held["grant"])
     except Exception:
         # Taking the token kept two submits from both binding; a failed binding gives it back, so
         # a retry needs no new consent.
@@ -814,12 +814,6 @@ async def end_user_pick(*, token: str, resource_ref: str, client_factory) -> OAu
             await ratestore.kv_put(db, END_USER_PICK_NS, token, held, END_USER_PICK_TTL_S)
             await db.commit()
         raise
-    async with session_maker() as db:
-        row = await db.get(Secret, held["secret_id"])
-        if row is not None and row.health_status == "setup_required":
-            row.health_status, row.health_detail = "ok", f"{listing['resource_label']} chosen"
-            row.health_checked_at = _utcnow_naive()
-        await db.commit()
     if not held.get("return_url"):
         return OAuthCallbackOutcome("connected", for_end_user=True, org_id=held["org_id"])
     return OAuthCallbackOutcome("connected", end_user_rules.return_redirect(
@@ -1289,8 +1283,10 @@ async def list_connection_resources(
 
 async def select_connection_resource(
     *, secret_id: int, resource_ref: str, resource_name: str, org_id: int, client_factory,
-    end_user: bool = False,
+    end_user: bool = False, picked_grant: str = "",
 ) -> dict:
+    """`picked_grant`: the grant an end user's picker belongs to. Their choice binds only that grant
+    and marks the connection ready in the same commit."""
     provider = None
     source_value = ""
     setup_fields: dict[str, str] | None = None
@@ -1319,6 +1315,12 @@ async def select_connection_resource(
 
     async with session_maker() as db:
         secret = await _owned_connection(secret_id, org_id, db, end_user=end_user)
+        if picked_grant:
+            if _grant_mark(secret.value) != picked_grant:
+                raise ConnectError("unknown_state", "this choice has expired; start the connect again")
+            if secret.health_status == "setup_required":
+                secret.health_status, secret.health_detail = "ok", f"{provider.resource_label} chosen"
+                secret.health_checked_at = _utcnow_naive()
         if setup_fields is not None:
             # A reconnect can replace the OAuth blob while the provider call is in flight. Do not
             # combine a derived credential from the old grant with the new root credential.
