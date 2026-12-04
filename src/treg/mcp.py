@@ -549,6 +549,14 @@ class SearchOut(TypedDict, total=False):
     detail: str | None
 
 
+class TeamSearchResult(SearchResult, total=False):
+    own_key: bool | None         # True when the team's connected account or key serves this row
+
+
+class TeamSearchOut(SearchOut, total=False):
+    results: list[TeamSearchResult] | None
+
+
 class RequestOut(TypedDict, total=False):
     id: int | None
     status: str | None      # "received"
@@ -1176,6 +1184,60 @@ async def _whose_grant(client: httpx.AsyncClient, slug: str | None, *, oauth: bo
 
 # The catalog - read straight from memory. Still credentialed: the transport challenges first.
 
+async def _mark_connected_rows(out: TeamSearchOut, token: str) -> None:
+    if not token:
+        return
+    from .domain.identity import mcp_oauth
+
+    if mcp_oauth.looks_like_access_token(token):
+        claims = mcp_oauth.read_access_token_any(token, "v1")
+        if claims is None or "treg:read" not in mcp_oauth.mcp_permissions(claims.get("scope", "")):
+            return
+
+    rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
+    if not rows:
+        return
+    try:
+        async with asyncio.timeout(0.75), _api(token) as client:
+            slug = client.headers.get("X-Treg-Org")
+            if not slug:
+                _, slug, _ = await _resolve_org(client)
+            if not slug:
+                return
+            response = await client.post(
+                "/catalog/endpoints/access",
+                headers={"X-Treg-Org": slug},
+                json={"endpoint_ids": [row["endpoint_id"] for row in rows]},
+            )
+        if not response.is_success:
+            return
+        results = response.json()["results"]
+    except Exception:
+        logging.getLogger("treg.mcp").warning("catalog search access unavailable", exc_info=True)
+        return
+    if not isinstance(results, dict):
+        return
+
+    marked = False
+    for row in rows:
+        access = results.get(row["endpoint_id"])
+        if not isinstance(access, dict):
+            continue
+        tier = access.get("tier")
+        if tier in ("tool", "credential"):
+            if access.get("metered") is False and not access.get("fallback"):
+                row["usd_per_call"] = 0.0
+        elif tier != "routed" or access.get("own_key") is not True:
+            continue
+        row["own_key"] = True
+        row["no_key_needed"] = True
+        marked = True
+    if marked:
+        note = "Rows marked own_key can use your team's connected account or key automatically."
+        existing = (out.get("hint") or "").rstrip(". ")
+        out["hint"] = f"{existing}. {note}" if existing else note
+
+
 @mcp.tool(
     description=(
         f"Search {_ENDPOINTS} API endpoints by WHAT YOU WANT TO DO. Use plain task words: "
@@ -1191,9 +1253,13 @@ async def _whose_grant(client: httpx.AsyncClient, slug: str | None, *, oauth: bo
     structured_output=True
 )
 async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_days: int | None = None,
-                         sort: str | None = None) -> SearchOut:
-    return await _catalog_search_impl(query, limit, ctx=ctx, surface=_TEAM_SURFACE,
-                                      added_within_days=added_within_days, sort=sort)
+                         sort: str | None = None) -> TeamSearchOut:
+    out = await _catalog_search_impl(query, limit, ctx=ctx, surface=_TEAM_SURFACE,
+                                     added_within_days=added_within_days, sort=sort)
+    if out.get("error") or not out.get("results") or _inbound_end_user(ctx) is not None:
+        return out
+    await _mark_connected_rows(out, _bearer(ctx))
+    return out
 
 
 async def _search_identity(ctx: Context | None) -> tuple[str | None, int | None, str | None]:

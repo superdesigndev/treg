@@ -15,6 +15,7 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
   - tests/test_mcp_oauth.py
   - tests/test_m365_oauth.py
@@ -64,7 +65,7 @@ behavior.
 
 | Area | Must stay shared | Intentional difference |
 |---|---|---|
-| catalog search | loading, ranking, price view, near misses, the process observation cache and refresh Task used by HTTP | next-call guidance and event source; V2 drops rows on its hidden platforms |
+| catalog search | loading, ranking, price view, near misses, the process observation cache and refresh Task used by HTTP | team MCP marks rows served by the caller's connected accounts or keys (`own_key`) and updates `no_key_needed`; V2 drops rows on its hidden platforms |
 | endpoint details | the `/catalog/endpoints/{id}` route, error shape, MCP call arguments, provider auth and overflow notices, and compact siblings in the route's evidence order | client attribution and hints for the available call tool and ceiling options; the directory surface refuses endpoints on its hidden platforms and leaves out the row's `note` (`_SurfacePolicy.endpoint_note`) |
 | calls | request assembly, credentials, policy, limits, idempotency, relay, errors, metering, audit; neither carries a purchase link on a 402 | team MCP accepts team tools and exposes `call.max_cost_usd`; V2 accepts catalog ids only, splits read/write methods, refuses its hidden platforms and shows no invitation; a balance refusal's hint names where an admin adds funds on team MCP only (`_SurfacePolicy.balance_hint`) |
 | balance | team selection, grant labels, balance route, error shape | client attribution |
@@ -158,7 +159,18 @@ carrying the caller's address as `_bearer` resolved it (`client_ip.py`, never cl
 the team surface only; V2 drops them, keeping its submitted output schema.
 `catalog_search` reads the catalog in-process, so it logs its own `SearchMiss` (`source="mcp"` or
 `"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
-`Context`; the anonymous HTTP route is not part of that experiment.
+`Context`; the anonymous HTTP route is not part of that experiment. On the team surface only,
+`catalog_search` sends the returned catalog IDs to `POST /catalog/endpoints/access` in process
+with the caller's team and credential, unless the session names an end user (`X-Treg-End-User`),
+which omits team-connected annotations. MCP OAuth grants need `treg:read` for this check. Search
+returns its catalog results without team annotations when access lookup is unavailable or times out.
+
+A direct row whose resolved tier is `tool` or `credential` sets `own_key: true` and
+`no_key_needed: true`. It shows `usd_per_call: 0.0` only when the selected bindings are unmetered
+and no metered own-key fallback is offered; otherwise it retains its catalog price. A routed row
+gets the same flags when its plan includes a child that can use the team's credential and keeps
+its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps the shared
+`SearchOut` schema.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command

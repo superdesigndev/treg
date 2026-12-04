@@ -134,7 +134,7 @@ from . import route_health
 from . import route_rules as route_rules_app
 from . import cost as call_cost
 from .intake import _tag_telemetry
-from .resolve import (QueryValues, _anonymous_offer, _anonymous_refusal, _body_refusal, _host_of,
+from .resolve import (CatalogCredentials, QueryValues, _anonymous_offer, _anonymous_refusal, _body_refusal, _host_of,
                       _marketplace_secret, _parameter_refused, _query_refusal, param_check_refuses,
                       would_refuse)
 from .settle import close_deferred
@@ -817,7 +817,7 @@ def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
 
 
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
-                     probe: bool = False) -> Plan:
+                     probe: bool = False, credentials: CatalogCredentials | None = None) -> Plan:
     """Candidates for this org: adapters that accept the identity, own keys first, exhausted
     providers dropped, ranked by expected cost per hit. Reads only; nothing reserved. `probe`: this
     plan will be run, so it may take a failing child's probe turn (`route_health.probe`); a
@@ -885,8 +885,9 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                     if prov is not None and prov.base_url:
                         hosts.setdefault(_host_of(prov.base_url), service)
                 if hosts or any(e.get("host") for e, _, _ in raw):
-                    tool_hosts = set((await db.execute(
-                        _select(Tool.host).where(Tool.org_id == caller.org_id))).scalars().all())
+                    tool_hosts = ({t.host for t in credentials.tools} if credentials is not None else
+                                  set((await db.execute(
+                                      _select(Tool.host).where(Tool.org_id == caller.org_id))).scalars().all()))
                     own_tools = {hosts[h] for h in tool_hosts if h in hosts}
             for service in services:
                 # no skip for a provider with a team tool: a row on another of its hosts is not
@@ -894,7 +895,9 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                 registered = oauth_providers.get(service)
                 if registered is not None and registered.auth_kind == "public":
                     continue  # nothing to connect: a same-named secret is not its credential
-                if caller.org_id is not None and await _marketplace_secret(service, caller.org_id, db) is not None:
+                if caller.org_id is not None and await _marketplace_secret(
+                    service, caller.org_id, db, credentials=credentials,
+                ) is not None:
                     own.add(service)
     # A `false` flag asks for nothing (`contents: false` is the default answer), so it is not sent.
     given = {k for k, v in (identity_given or {}).items() if v not in (None, "") and v is not False}

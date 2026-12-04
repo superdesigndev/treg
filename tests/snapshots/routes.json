@@ -3221,6 +3221,14 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "catalog_endpoints_access",
+    "path": "/catalog/endpoints/access"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "DELETE",
       "GET",
       "HEAD",

@@ -217,8 +217,24 @@ one indexed row.
 - `POST /tools/{name}/grant`: returning a secret the caller does not own requires `X-Treg-Run-Proof`
   matching `TREG_RUN_PROOF`, held only by the isolated runner; a refusal writes a `DENY` audit row.
   See [local-run](../architecture/local-run.md).
-- `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports
-  `server_runnable: false`.
+- `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports `server_runnable: false`.
+
+## Catalog endpoint access
+
+`GET /catalog/endpoints/{id}/access` previews which service tier would serve a catalog endpoint
+for the caller's team. It accepts an optional `authorization_method`. The shared access use case
+checks team capability pins (`tier: "restricted"` when pinned to another provider), the selected
+binding's grant readiness, whether treg meters that credential, and whether a metered own-key
+fallback is offered (`fallback: true`). Team deny rules remain evaluated at call time.
+
+`POST /catalog/endpoints/access` checks the default authorization for up to 50 IDs in
+`{"endpoint_ids": [...]}` for an authenticated team member (public-demo non-admins receive 403
+under the POST lockdown). It deduplicates IDs and returns
+`{"results": {endpoint_id: {"tier": ..., "metered": ...}}}` plus `fallback: true` on unmetered
+direct own-key rows that can fall back to a metered platform call, and `own_key` on routed rows
+when a planned child can use the team's credential. Unknown, paused and ambiguous endpoints
+receive `{"tier": "none", "metered": false}` while other IDs resolve normally. Team MCP
+`catalog_search` uses this batch route to mark search rows.
 
 ## Connections and OAuth
 
