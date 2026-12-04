@@ -96,6 +96,10 @@ tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` rai
   (`DELETE FROM callcharge WHERE EXISTS (SELECT 1 FROM ledgerentry WHERE ledgerentry.call_id =
   callcharge.call_id AND ledgerentry.org_id = callcharge.org_id AND ledgerentry.kind =
   'settle')`).
+- **Rolling back past `0146` (end-user connections).** Older code takes a customer's connection for
+  the team's own. Once a team has the feature on, never run a build older than `0146` on that schema:
+  run the downgrade first, which deletes those connections. Turn the feature on for a first team only
+  when every service and worker runs `0146` or later.
 - **Rolling back past a revision.** A build cannot downgrade a revision it does not ship, and its
   `python -m treg upgrade` refuses a newer stamp, so a rollback deploy whose release phase runs
   `upgrade` fails there until the schema is back at that build's head. Downgrade first, with the

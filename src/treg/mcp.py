@@ -1589,7 +1589,9 @@ async def hub_update(
 async def _hub_publish_impl(ctx: Context, method: str, path: str, body: dict) -> HubPublishOut:
     token = _bearer(ctx)
     async with _api(token) as client:
-        r = await client.request(method, path, json=body, timeout=240.0)
+        end_user = _inbound_end_user(ctx)
+        r = await client.request(method, path, json=body, timeout=240.0,
+                                 headers={} if end_user is None else {"X-Treg-End-User": end_user})
     payload = _body(r)
     if r.status_code in (200, 201):
         return {"tool_id": payload.get("tool_id"), "version": payload.get("version"),

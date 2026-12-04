@@ -17,8 +17,8 @@ lock the shortest.
 Additive: one new empty table, nullable or defaulted columns, no foreign key (AGENTS.md), no
 backfill. Team deletion removes `enduser` rows in code (ORG_SCOPED_MODELS).
 
-Rollback: `downgrade` drops all of it; a build without this revision has no end-user connections,
-so it must run only once no end-user connection exists.
+Rollback: a build without this revision would take an end user's connection for the team's own, so
+`downgrade` deletes those connections and unfinished links before it drops the marker.
 """
 from collections.abc import Sequence
 
@@ -59,6 +59,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DELETE FROM pendingoauth WHERE end_user_id IS NOT NULL")
+    op.execute("DELETE FROM secret WHERE end_user_id IS NOT NULL")
     op.drop_column("callrecord", "end_user_id")
     with op.batch_alter_table("org") as batch:
         batch.drop_column("end_user_providers")

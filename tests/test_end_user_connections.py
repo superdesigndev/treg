@@ -381,19 +381,50 @@ async def _member(**fields) -> None:
         await db.commit()
 
 
-async def test_a_pinned_key_reaches_only_its_own_end_user(clients: AsyncClient, treg_google_app, used):
-    cust_42 = await _end_user_connects(clients, "cust_42")
-    await _end_user_connects(clients, "cust_43")
+async def test_a_pinned_key_acts_for_no_end_user(clients: AsyncClient, treg_google_app, used):
+    await _end_user_connects(clients, "cust_42")
     await _member(pinned_tags={"customer": "cust_42"})
-    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_43"))).status_code == 403
-    assert used == []
-    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 200
-    assert used == [{cust_42}]
+    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 403
     assert (await clients.get("/end-users")).status_code == 403
-    assert (await clients.get("/end-users/cust_43")).status_code == 403
-    assert (await _link(clients, "cust_43")).status_code == 403
-    assert (await clients.delete("/end-users/cust_43")).status_code == 403
-    assert (await clients.get("/end-users/cust_42")).status_code == 200
+    assert (await clients.get("/end-users/cust_42")).status_code == 403
+    assert (await _link(clients, "cust_42")).status_code == 403
+    assert (await clients.delete("/end-users/cust_42")).status_code == 403
+    assert used == []
+
+
+@pytest.mark.parametrize("method, path", [
+    ("POST", "/hub/tools"), ("PUT", "/hub/tools/acme.x"), ("POST", "/hub/run")])
+async def test_hub_publishing_and_test_runs_refuse_an_end_user(
+    clients: AsyncClient, monkeypatch, method, path,
+):
+    monkeypatch.setenv("TREG_HUB_ENABLED", "1")
+    get_settings.cache_clear()
+    body = {"manifest": {"name": "x"}, "check": {}, "readme": "x"}
+    r = await clients.request(method, path, json=body, headers=_as("cust_42"))
+    assert r.status_code == 422 and "end_user_unsupported" in r.text
+    assert "end_user_unsupported" not in (await clients.request(method, path, json=body)).text
+
+
+@pytest.mark.parametrize("port", ["exchange", "refresh"])
+async def test_a_refused_token_request_names_only_its_status(port, monkeypatch):
+    import httpx
+
+    from treg.infra import oauth_exchange, oauth_refresh
+
+    async def _public(url):
+        return None
+
+    monkeypatch.setattr(oauth_refresh, "require_public_token_uri", _public)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(400)))
+    blob = {"access_token": "IG-TOKEN", "client_secret": "IG-SECRET", "client_id": "cid",
+            "refresh_token": "IG-TOKEN", "refresh_token_param": "access_token", "refresh_method": "GET",
+            "refresh_include_client": False, "token_uri": "https://graph.instagram.com/refresh_access_token"}
+    with pytest.raises(ValueError) as refused:
+        if port == "exchange":
+            await oauth_exchange.HTTPXOAuthExchangePort(client)._extend_instagram_token(blob)
+        else:
+            await oauth_refresh.HTTPXOAuthRefreshPort(client).exchange(blob)
+    assert str(refused.value) == "token endpoint answered 400"
 
 
 async def test_a_members_tool_limits_hold_for_end_user_calls(clients: AsyncClient, treg_google_app, used):
@@ -543,7 +574,7 @@ async def test_one_retry_label_never_replays_another_end_users_answer(
 
 
 async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
-    clients: AsyncClient, treg_google_app, used,
+    clients: AsyncClient, treg_google_app, used, monkeypatch,
 ):
     from test_mcp_directory import _call_tool, paired_mcp_session
 
@@ -567,6 +598,12 @@ async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
         out = await _call_tool(session, "catalog_call_read", {"endpoint_id": f"{GSC}.sites"},
                                token, _as("cust_42"), path="/mcp/v2/")
         assert "/mcp/" in out["error"]
+        monkeypatch.setenv("TREG_HUB_ENABLED", "1")
+        get_settings.cache_clear()
+        for tool, extra in (("hub_create", {}), ("hub_update", {"tool_id": "acme.x"})):
+            out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
+                                   token, _as("cust_42"), path="/mcp/")
+            assert out["detail"]["error"] == "end_user_unsupported", out
         assert len(used) == calls
 
 

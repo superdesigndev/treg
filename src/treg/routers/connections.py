@@ -131,9 +131,9 @@ async def oauth_start(
         raise _connect_http_error(exc) from exc
 
 
-def _require_end_user(caller: Caller, external_id: str | None = None, provider: str = "") -> None:
+def _require_end_user(caller: Caller, provider: str = "") -> None:
     try:
-        access_policy.require_end_user(caller, external_id)
+        access_policy.require_end_user(caller)
         if provider:
             access_policy._require_tool_access(caller, provider)
     except access_policy.AccessPolicyError as exc:
@@ -147,7 +147,7 @@ async def end_user_connect(
     """A consent link for one of the team's end users to connect their own account through treg's
     app. Give `consent_url` to that end user; it works once, for a limited time."""
     _require_can_register(caller)
-    _require_end_user(caller, external_id, body.provider)
+    _require_end_user(caller, body.provider)
     try:
         return await connect_use_cases.start_oauth_connection(
             name="", provider_name=body.provider, capability=body.capability,
@@ -182,7 +182,7 @@ async def end_users_list(
 @oauth_router.get("/end-users/{external_id}")
 async def end_user_detail(external_id: str, caller: Caller = Depends(require_member)) -> dict:
     """One end user's connections, with status and expiry. No token material."""
-    _require_end_user(caller, external_id)
+    _require_end_user(caller)
     try:
         return await end_user_use_cases.get_end_user(org_id=caller.org_id, external_id=external_id)
     except end_user_use_cases.EndUserError as exc:
@@ -194,7 +194,7 @@ async def end_user_connection_remove(
     external_id: str, provider: str, caller: Caller = Depends(require_member),
 ) -> dict:
     _require_can_register(caller)
-    _require_end_user(caller, external_id, provider)
+    _require_end_user(caller, provider)
     try:
         return await end_user_use_cases.remove_end_user_connection(
             org_id=caller.org_id, external_id=external_id, provider=provider)
@@ -206,11 +206,11 @@ async def end_user_connection_remove(
 async def end_user_remove(external_id: str, caller: Caller = Depends(require_member)) -> dict:
     """Forget the end user and every connection they made."""
     _require_can_register(caller)
-    _require_end_user(caller, external_id)
+    _require_end_user(caller)
     try:
         held = await end_user_use_cases.get_end_user(org_id=caller.org_id, external_id=external_id)
         for connection in held["connections"]:
-            _require_end_user(caller, external_id, connection["provider"])
+            _require_end_user(caller, connection["provider"])
         return await end_user_use_cases.remove_end_user(org_id=caller.org_id, external_id=external_id)
     except end_user_use_cases.EndUserError as exc:
         raise _end_user_http_error(exc) from exc

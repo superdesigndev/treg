@@ -377,7 +377,7 @@ async def resolve_end_user(external_id: str, caller: Caller) -> tuple[int, str]:
         raise AuthorizationFailed("end_users_disabled", status_code=403, detail={
             "error": "end_users_disabled", "message": end_user_rules.DISABLED})
     try:
-        access_policy.require_end_user(caller, external_id)
+        access_policy.require_end_user(caller)
     except access_policy.AccessPolicyError as exc:
         raise AuthorizationFailed("tool_access_denied", status_code=403, detail=exc.detail) from None
     try:

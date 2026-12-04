@@ -42,8 +42,8 @@ them**. An end user never signs in to treg; the team names them with its own id 
 ## Who may act for an end user
 
 `governance/access.require_end_user`, on every `/end-users` route and every call with the header:
-a pinned key (`Membership.pinned_tags`) reaches only an end user one of its pins names and never the
-list, and a public demo team reaches none. A member's tool list (`tool_access`) must name the provider
+a key with pinned tags (`Membership.pinned_tags`) and a public demo team reach none; the team's server
+uses a key without pins. A member's tool list (`tool_access`) must name the provider
 for a connect link or a disconnect (every connected provider, to remove the end user), and the catalog tool's id for a call (`authorize.py`).
 
 ## Connect
@@ -128,7 +128,8 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   providers ignore the header: a data call is the team's, on the team's key or balance.
   Such a call is never sent again on treg's key (the own-key fallback, `proxy-model.md`): the
   fallback child refuses an end user's call before anything is sent.
-- **Own tools** refuse the header (`end_user_unsupported`, 422), as hub tools do. A provider path
+- **Own tools** refuse the header (`end_user_unsupported`, 422), as hub tools do, and publishing or
+  test-running one. A provider path
   (`/call/facebook/...`) is the team's own tool when the team has one, so call the catalog id.
 - **A blank header** is refused (`end_user_invalid`): it never runs on the team's own account.
 - **Isolation, without the header:** team code reads `secret` through
