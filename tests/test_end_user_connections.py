@@ -563,6 +563,35 @@ async def test_call_result_shows_an_end_user_only_their_own_calls(clients: Async
         assert (await _read(_as("cust_a"), call_id=refs["cust_a"]))["result"]["call_ref"] == refs["cust_a"]
 
 
+async def test_one_call_record_shows_only_to_its_own_end_user(
+    clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
+):
+    from sqlalchemy import delete
+    from test_marketplace_call import EP, _fake_relay
+    from treg import audit
+    from treg.application.call import service as call_service
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data":{"items":[]}}'))
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    ref = (await clients.get(f"/call/{EP}?aweme_id=1", headers=_as("cust_a"))).headers["X-Treg-Call-Id"]
+    await audit.drain()
+
+    async def _get(call_ref: str, headers: dict) -> tuple[int, dict]:
+        r = await clients.get(f"/calls/{call_ref}", headers=headers)
+        return r.status_code, r.json()
+
+    status, mine = await _get(ref, _as("cust_a"))
+    assert status == 200 and mine["call"]["call_ref"] == ref and mine["ledger"]
+    unknown = await _get("f" * 32, _as("cust_b"))
+    assert unknown[0] == 404 and await _get(ref, _as("cust_b")) == unknown
+    async with session_maker() as db:  # the audit row was lost: only money names the call now
+        await db.execute(delete(CallRecord))
+        await db.commit()
+    assert await _get(ref, _as("cust_b")) == unknown
+    assert (await _get(ref, {}))[1]["ledger"] == mine["ledger"]
+
+
 async def test_an_end_user_reads_the_child_calls_of_their_own_routed_call(
     clients: AsyncClient, treg_google_app, enrichment_on, monkeypatch,
 ):

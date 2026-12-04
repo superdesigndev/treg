@@ -6796,7 +6796,7 @@
     },
     "/calls/{call_ref}": {
       "get": {
-        "description": "One call by the `X-Treg-Call-Id` it returned — the join key for a builder's own records.\n\nAlso reports the LEDGER's view of the same reference, because that is the durable one: the audit\nrow is fire-and-forget and may have been shed, while the money entries were written synchronously.\nA 404 here therefore means \"no audit row\", not \"this call never happened\" — check `ledger` in the\nbody before concluding anything about money.",
+        "description": "One call by the `X-Treg-Call-Id` it returned — the join key for a builder's own records.\n\nAlso reports the LEDGER's view of the same reference, because that is the durable one: the audit\nrow is fire-and-forget and may have been shed, while the money entries were written synchronously.\nA 404 here therefore means \"no audit row\", not \"this call never happened\" — check `ledger` in the\nbody before concluding anything about money.\n\nWith `X-Treg-End-User`, only a call made as that end user. Only the audit row names the end user,\nso without it the answer is a 404, ledger included.",
         "operationId": "get_call_calls__call_ref__get",
         "parameters": [
           {
