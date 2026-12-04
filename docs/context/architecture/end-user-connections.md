@@ -150,6 +150,9 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   (`produces`, `returns`) declare them; `_enforce_end_user_job` checks them. A result that the
   background worker found belongs to the end user who started its task. `/tasks/{call_id}` with the
   header answers `task_not_found` (404) for a task that no answer gave to that end user.
+- **Platform tokens.** An answer on an end user's connection never carries an access token the
+  platform writes into it (`issued_token` on the provider; `proxy-model.md`, "Answers that quote a
+  credential").
 - **No fallback.** A call on an end user's connection is never sent again on treg's key (the own-key
   fallback, `proxy-model.md`): the fallback child refuses it before anything is sent.
 - **Own tools** refuse the header (`end_user_unsupported`, 422), as hub tools do, and publishing or

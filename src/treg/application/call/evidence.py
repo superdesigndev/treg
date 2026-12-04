@@ -445,6 +445,20 @@ def _platform_spellings(provider: str) -> list[str]:
     return list(_safe_secret_renderings(tool, {}) or ())
 
 
+_TOKEN_FIELD = re.compile(rb'(\\*"access_token\\*"\s*:\s*\\*")[^"\\]+')
+
+
+def hide_issued_tokens(body: bytes, shape: str, *, content_encoding: str = "") -> bytes | None:
+    """`body` without the access tokens the platform wrote into it; None when it cannot be read."""
+    plain = _decompress_for_scan(body, content_encoding)
+    if plain is None:
+        return None
+    # A token may follow `=` written as `%3D` or `\\u003d`, whose last character is a letter.
+    start = rb"(?:(?<![A-Za-z0-9])|(?<=%[0-9A-Fa-f]{2})|(?<=\\u[0-9A-Fa-f]{4}))"
+    hidden = re.sub(start + shape.encode(), b"***", _TOKEN_FIELD.sub(rb"\1***", plain))
+    return body if hidden == plain else hidden
+
+
 def redact_answer(
     body: bytes, tool: Tool, secrets: dict[int, Secret], *, content_encoding: str = "",
 ) -> bytes:

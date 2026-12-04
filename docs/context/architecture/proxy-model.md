@@ -299,6 +299,12 @@ be rendered. A marked row's free answer on treg's key never streams unread
 metered one. Meta's Graph read rows are own-key catalog rows, so their pages are held and masked
 on every archive setting.
 
+**An end user's connection** has one rule more. A provider that declares `issued_token` (the shape of
+the access tokens it issues) has each of them, and every `access_token` value, replaced with `***` in
+every answer of any status (`service._without_issued_tokens`, before anything else reads the answer).
+The answer is asked for as identity and read whole, up to 8 MiB; one that cannot be read fails the
+call (`response_buffer_limit`, 502) and is never relayed.
+
 A keyless agent-payments call is the one case where treg removes a non-`x-treg-` header the caller
 sent: its payment credential or wallet proof (`Authorization: Payment …`, `PAYMENT-SIGNATURE`,
 `X-PAYMENT`, `SIGN-IN-WITH-X`), through

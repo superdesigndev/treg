@@ -190,6 +190,9 @@ class OAuthProvider:
     # `appsecret_proof` = HMAC-SHA256(app secret, token). Declared on the profiles that ride treg's
     # Meta app; `appsecret_proof()` below decides when one is owed.
     appsecret_proof: bool = False
+    # The shape of the access tokens this platform writes into its own answers. A call on an end
+    # user's connection never returns one (`evidence.hide_issued_tokens`).
+    issued_token: str = ""
     # One logical catalog provider can expose explicit, separate grants. Each method selects a
     # protocol profile without changing the provider id or duplicating its endpoint catalog.
     authorization_methods: tuple[OAuthAuthorizationMethod, ...] = ()
@@ -1000,6 +1003,9 @@ _META_BIZ_PAGE_LISTS = ("owned_pages.data", "client_pages.data")
 # holds. https://developers.facebook.com/docs/graph-api/guides/error-handling
 _META_PERMISSION_REFUSAL = ("error.code", (10, 200))
 
+# https://developers.facebook.com/docs/facebook-login/guides/access-tokens
+_META_ISSUED_TOKEN = r"(?:EAA|IGA|IGQ)[A-Za-z0-9_-]{30,}"
+
 FACEBOOK = OAuthProvider(
     service="facebook",
     display_name="Facebook Pages",
@@ -1026,6 +1032,7 @@ FACEBOOK = OAuthProvider(
     client_id_setting="meta_client_id",
     client_secret_setting="meta_client_secret",
     appsecret_proof=True,
+    issued_token=_META_ISSUED_TOKEN,
     review_scopes=(
         ("page-engagement", ("pages_manage_engagement", "pages_read_user_content")),
         ("page-messages", ("pages_messaging",)),
@@ -1100,6 +1107,7 @@ INSTAGRAM = OAuthProvider(
     },
     client_id_setting="instagram_client_id",
     client_secret_setting="instagram_client_secret",
+    issued_token=_META_ISSUED_TOKEN,
     category="Social media",
     summary=(
         "Your Instagram media, comments and insights, plus publishing to your account."
@@ -1258,6 +1266,7 @@ META_ADS = OAuthProvider(
     client_id_setting="meta_client_id",
     client_secret_setting="meta_client_secret",
     appsecret_proof=True,
+    issued_token=_META_ISSUED_TOKEN,
     category="Advertising",
     summary=(
         "Ad accounts, campaigns and performance across Facebook and Instagram, with full campaign management."

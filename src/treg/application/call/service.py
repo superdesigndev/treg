@@ -62,6 +62,7 @@ from .evidence import (
     AnswerMask,
     READABLE_ENCODINGS,
     answer_mask,
+    hide_issued_tokens,
     platform_answer_mask,
     redact_error_response,
 )
@@ -843,6 +844,20 @@ def _mask_answer(
     if masked is body:
         return response, body
     return _with_body(response, masked), masked
+
+
+async def _without_issued_tokens(response: UpstreamResponse, shape: str) -> UpstreamResponse:
+    """`response` without the access tokens the platform wrote into it. One that cannot be read
+    whole fails the call: never relayed unread."""
+    response, whole = await _read_whole_if_small(response, _ERROR_SCAN_MAX)
+    hidden = None if whole is None else hide_issued_tokens(
+        whole, shape, content_encoding=_response_header(response, "content-encoding") or "")
+    if hidden is None:
+        await response.close()
+        raise GatewayFailed(
+            "response_buffer_limit", status_code=502,
+            detail="the provider's answer is too large or cannot be read; ask for fewer fields or rows")
+    return response if hidden is whole else _with_body(response, hidden)
 
 
 async def _verify_public_managed_resources(
@@ -1994,6 +2009,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             echoes = mk is not None and bool(
                 (catalog_store.load().by_id.get(mk.endpoint_id) or {}).get("echoes_credential"))
             answer_masks = answer_mask(tool, secrets) if echoes else AnswerMask(())
+            issued_token = (getattr(oauth_providers.get(mk.provider), "issued_token", "")
+                            if on_end_user and mk is not None else "")
             own_key_masked = (
                 mk is not None and not mk.metered and mk.tier in ("tool", "credential")
                 and not mk.free_owned_poll and bool(answer_masks))
@@ -2136,13 +2153,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         # Identity encoding wherever the body will be READ: the settle's cost
                         # evidence, and the archive's recording of an own-key answer.
                         force_identity=mk is not None and (
-                            mk.metered or mk.free_owned_poll or own_key_archivable or gives_end_user_job),
+                            mk.metered or mk.free_owned_poll or own_key_archivable or gives_end_user_job
+                            or bool(issued_token)),
                         **relay_options,
                     )
                 finally:
                     relay_module.ON_SEND.reset(reached)
                     relay_module.ON_WRITE.reset(wrote)
                     rate_observe.record(rate_seen, response.status if response is not None else None)
+                if issued_token:
+                    response = await _without_issued_tokens(response, issued_token)
                 upstream_ms = _now_ms() - upstream_started
             streaming_free_result = (mk is not None and mk.streamable_free_result
                                      and request.method == "GET" and 200 <= response.status < 300)

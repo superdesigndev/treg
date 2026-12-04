@@ -1444,6 +1444,91 @@ async def test_a_google_connection_needs_no_choice(clients: AsyncClient, treg_go
     assert cb.status_code == 200 and "pick" not in cb.headers.get("location", "")
 
 
+# ---- access tokens a platform writes into its own answers -------------------------------------
+ISSUED = "EAA" + "FakeTokenForTests0" * 4
+
+
+def test_every_profile_on_tregs_meta_app_declares_the_tokens_it_issues():
+    from treg import oauth_providers
+
+    profiles = [p.profile_for_authorization(m.name) for p in oauth_providers.REGISTRY.values()
+                for m in p.authorization_methods] + list(oauth_providers.REGISTRY.values())
+    on_meta = {p.service: bool(p.issued_token) for p in profiles if p.appsecret_proof}
+    assert on_meta == {"facebook": True, "instagram": True, "meta-ads": True}
+
+
+@pytest.mark.parametrize("body", [
+    '{"data":[{"id":"1","access_token":"%s"}]}',
+    '{"data":[{"id":"1","access_token" : "a-shape-no-one-knows"}]}',
+    '{"data":[{"id":"1","note":"%s"}]}',
+    '[{"code":200,"body":"{\\"access_token\\":\\"%s\\",\\"note\\":\\"%s\\"}"}]',
+    '{"paging":{"next":"https:\\/\\/graph.facebook.com\\/1?access_token=%s&after=c"}}',
+    '{"next":"https://example.com/?u=x%%3Faccess_token%%3D%s"}',
+    '{"next":"https://example.com/?access_token\\u003d%s"}',
+])
+def test_an_issued_token_is_hidden_wherever_it_stands(body):
+    import json
+
+    from treg import oauth_providers
+    from treg.application.call.evidence import hide_issued_tokens
+
+    body = body.replace("%s", ISSUED).replace("%%", "%")
+    hidden = hide_issued_tokens(body.encode(), oauth_providers.get("facebook").issued_token).decode()
+    assert ISSUED not in hidden and "a-shape-no-one-knows" not in hidden and "***" in hidden
+    json.loads(hidden)
+
+
+async def _facebook_connected(clients: AsyncClient, monkeypatch) -> None:
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+    cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    token = cb.headers["location"].split("t=", 1)[1]
+    assert (await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})).status_code == 200
+
+
+async def _team_facebook(clients: AsyncClient) -> None:
+    from test_connections import _connect_byo
+    team = await _connect_byo(clients, provider="facebook", name="facebook")
+    r = await clients.post(f"/connections/{team['secret_id']}/resource", json={"resource_ref": "PAGE-DIRECT"})
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("status", [200, 400])
+@pytest.mark.parametrize("target", [
+    "facebook/PAGE-DIRECT/posts?fields=id", "facebook.facebook.page.posts?page_id=PAGE-DIRECT&fields=id"])
+async def test_an_end_users_answer_carries_no_issued_token(clients: AsyncClient, monkeypatch, status, target):
+    from test_marketplace_call import _fake_relay
+    from treg import audit
+
+    await _facebook_connected(clients, monkeypatch)
+    answer = f'{{"data":[{{"id":"1","name":"Page","note":"{ISSUED}"}}]}}'.encode()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(status, answer))
+    mine = await clients.get(f"/call/{target}", headers=_as("cust_fb"))
+    assert mine.status_code == status, mine.text
+    assert mine.json() == {"data": [{"id": "1", "name": "Page", "note": "***"}]}
+    await _team_facebook(clients)
+    team = await clients.get(f"/call/{target}")
+    assert (team.status_code, team.content) == (status, answer)
+    await audit.drain()
+    async with session_maker() as db:
+        [row] = (await db.execute(select(CallRecord).where(CallRecord.end_user_id.is_not(None)))).scalars()
+    assert ISSUED not in row.model_dump_json()
+
+
+async def test_an_end_users_answer_that_cannot_be_read_is_not_relayed(clients: AsyncClient, monkeypatch):
+    from test_marketplace_call import _fake_relay
+
+    await _facebook_connected(clients, monkeypatch)
+    monkeypatch.setattr(call_service, "_ERROR_SCAN_MAX", 10)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"note":"' + ISSUED.encode() + b'"}'))
+    r = await clients.get("/call/facebook/PAGE-DIRECT/posts?fields=id", headers=_as("cust_fb"))
+    assert r.status_code == 502 and ISSUED not in r.text and "ask for fewer" in r.text
+
+
 # ---- tasks and jobs of another end user --------------------------------------------------------
 async def test_an_end_user_follows_only_their_own_task(
     clients: AsyncClient, treg_google_app, minimax_platform, monkeypatch,
