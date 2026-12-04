@@ -246,8 +246,8 @@ endpoints:
             foundedYear: {type: object, required: false, note: "year range", formerly: [foundedYear]}
             fundingAmount: {type: object, required: false, note: "range in USD", formerly: [fundingAmount]}
             fundingYear: {type: object, required: false, note: "year range of the latest round", formerly: [fundingYear]}
-            workforceSize: {type: array, items: {type: object}, required: false, note: "headcount ranges by department", formerly: [workforceSize]}
-            workforceGrowth: {type: object, required: false, note: "headcount growth range", formerly: [workforceGrowth]}
+            workforceSize: {type: array, items: {type: object}, required: false, note: "headcount ranges by department"}
+            workforceGrowth: {type: object, required: false, note: "headcount growth range"}
             require: {type: [array, string, object], items: {type: string}, required: false, note: "features the company record must have", formerly: [require]}
         semantic: {type: object, required: false, note: "{query, weight, autoFilter}: describe the companies in words; 2 credits a company"}
         lookalike: {type: object, required: false, note: "{domains, weight, minScore}: companies like up to 10 seed domains; 5 credits a company. Not with semantic"}
