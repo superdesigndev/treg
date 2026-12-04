@@ -166,3 +166,55 @@ def test_a_binary_answer_keeps_its_bytes():
     r = _client(lambda request: httpx.Response(
         200, content=audio, headers={"content-type": "audio/mpeg"})).call("x.tts")
     assert r.data == audio
+
+
+def test_a_missing_end_user_raises_instead_of_calling_as_the_team():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={})
+
+    treg = _client(handler)
+    for end_user in (None, "", " "):
+        with pytest.raises(ValueError):
+            treg.call("a.b", end_user=end_user)
+        with pytest.raises(ValueError):
+            treg.mcp_config(end_user=end_user)
+    assert seen == []
+    treg.call("a.b")
+    assert "x-treg-end-user" not in seen[0].headers
+    assert "X-Treg-End-User" not in treg.mcp_config()["headers"]
+
+
+@pytest.mark.parametrize("target", [
+    "", "/", "?x=1", ".", "..", "../orgs", "a/../../orgs", "a/./b", "%2e%2e/orgs", "a/%2E./../b",
+    "%252e%252e/orgs", "a%2f..%2f..%2forgs", "..\\orgs", "a\\..\\..\\orgs", ".\t./orgs", ".\n./orgs",
+    "a/.. ", "%2525252525252e",
+])
+def test_a_call_never_leaves_its_route(target):
+    with pytest.raises(ValueError):
+        _client(lambda request: pytest.fail("sent")).call(target)
+
+
+@pytest.mark.parametrize("target", [
+    "google-search-console.sites", "acme/items/", "acme/a..b/...", "gsc/sites/https%3A%2F%2Fa.com%2F", "acme/x?up=../y",
+])
+def test_a_plain_target_is_sent_as_written(target):
+    sent = _client(lambda request: httpx.Response(200, text=request.url.raw_path.decode())).call(target)
+    assert sent.data == "/call/" + target
+
+
+def test_a_query_in_the_target_is_kept():
+    treg = _client(lambda request: httpx.Response(200, json=request.url.params.multi_items()))
+    assert treg.call("tool?x=1").data == [["x", "1"]]
+    assert treg.call("tool?x=1#top", params={"x": "a b", "y": 2}).data == [["x", "1"], ["x", "a b"], ["y", "2"]]
+
+
+@pytest.mark.parametrize("bad", [".", "..", ""])
+def test_an_id_of_dots_or_no_id_is_refused(bad):
+    treg = _client(lambda request: pytest.fail("sent"))
+    for use in (treg.end_users.get, treg.end_users.remove, lambda i: treg.end_users.connect(i, "x"),
+                lambda i: treg.end_users.disconnect("cust_1", i), treg.catalog.get, treg.calls.get, treg.calls.result):
+        with pytest.raises(ValueError):
+            use(bad)

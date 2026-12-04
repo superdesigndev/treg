@@ -5,7 +5,7 @@ import os
 import re
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Iterator, Mapping, Optional, Sequence, Union
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import httpx
 
@@ -83,7 +83,26 @@ def parse_connect_return(url: str) -> Optional[ConnectReturn]:
 
 
 def _seg(value: str) -> str:
+    """One id as one path segment: ``.`` and ``..`` would name another path."""
+    if value in ("", ".", ".."):
+        raise ValueError(f"not an id: {value!r}")
     return quote(value, safe="")
+
+
+def _call_path(target: str) -> str:
+    """``/call/<target>``, refusing a ``.`` or ``..`` segment at any depth of percent-encoding: it
+    would send the token to another route. URL parsing may read ``\\`` as ``/`` and drop tabs,
+    newlines and outer spaces."""
+    rest = target.lstrip("/")
+    path = re.split(r"[?#]", rest, maxsplit=1)[0]
+    for _ in range(4):
+        if not path or any(re.sub(r"[\x00-\x20]", "", s) in (".", "..") for s in re.split(r"[/\\]", path)):
+            break
+        decoded = unquote(path)
+        if decoded == path:
+            return "/call/" + rest
+        path = decoded
+    raise ValueError(f"not a tool or path: {target!r}")
 
 
 def _query(params: Optional[Mapping[str, QueryValue]]) -> list[tuple[str, str]]:
@@ -112,6 +131,10 @@ def _parse(response: httpx.Response) -> Any:
     return response.text if _TEXT.search(content_type) else response.content
 
 
+# The default of ``end_user``: a team call. None is a missing id, and raises.
+_TEAM: Any = object()
+
+
 def _end_user_id(value: str) -> str:
     """A missing id must not turn a customer's call into a call on the team's own account."""
     if not isinstance(value, str) or not value.strip():
@@ -122,7 +145,7 @@ def _end_user_id(value: str) -> str:
 def _call_headers(end_user, meta, max_cost_usd, idempotency_key, headers) -> httpx.Headers:
     # Case-insensitive, so a header the caller spelled another way is replaced, never sent beside.
     out = httpx.Headers(dict(headers or {}))
-    if end_user is not None:
+    if end_user is not _TEAM:
         out["X-Treg-End-User"] = _end_user_id(end_user)
     if meta:
         out["X-Treg-Meta"] = ", ".join(f"{k}={v}" for k, v in meta.items())
@@ -162,13 +185,13 @@ class _Base:
         if org:
             self._headers["X-Treg-Org"] = org
 
-    def mcp_config(self, end_user: Optional[str] = None) -> dict:
+    def mcp_config(self, end_user: str = _TEAM) -> dict:
         """The MCP server address and headers for an agent runtime. With ``end_user``, every tool
         call acts as that customer; the model cannot pick or change the account."""
         headers = {"Authorization": f"Bearer {self.token}"}
         if self.org:
             headers["X-Treg-Org"] = self.org
-        if end_user is not None:
+        if end_user is not _TEAM:
             headers["X-Treg-End-User"] = _end_user_id(end_user)
         return {"url": f"{self.base_url}/mcp/", "headers": headers}
 
@@ -176,9 +199,12 @@ class _Base:
                headers=None) -> dict:
         merged = self._headers.copy()
         merged.update(headers)
+        # httpx's own `params` would replace a query already in the path.
+        url = self.base_url + path.partition("#")[0]
+        if query := str(httpx.QueryParams(_query(params))):
+            url += ("&" if "?" in url else "?") + query
         # Never follow a redirect: it would resend X-Treg-Token to wherever an upstream points.
-        kwargs: dict[str, Any] = {"method": method, "url": self.base_url + path,
-                                  "params": _query(params), "headers": merged,
+        kwargs: dict[str, Any] = {"method": method, "url": url, "headers": merged,
                                   "follow_redirects": False}
         if content is not None:
             kwargs["content"] = content
@@ -225,16 +251,17 @@ class Treg(_Base):
 
     def call(self, target: str, *, method: Optional[str] = None,
              params: Optional[Mapping[str, QueryValue]] = None, json: Any = None,
-             content: Optional[bytes] = None, end_user: Optional[str] = None,
+             content: Optional[bytes] = None, end_user: str = _TEAM,
              meta: Optional[Mapping[str, str]] = None, max_cost_usd: Optional[float] = None,
              idempotency_key: Optional[str] = None,
              headers: Optional[Mapping[str, str]] = None) -> CallResult:
         """Call a catalog tool by id (``google-search-console.sites``), a provider path or one of
-        your own tools. ``end_user`` acts as one of your customers. Raises ``TregError`` on any
+        your own tools. ``end_user`` acts as one of your customers; leave it out for a team call
+        (None raises). Raises ``TregError`` on any
         non-2xx answer, the provider's errors included."""
         verb = method or ("POST" if json is not None or content is not None else "GET")
         return _result(self._request(
-            verb.upper(), "/call/" + target.lstrip("/"), params=params, json_body=json,
+            verb.upper(), _call_path(target), params=params, json_body=json,
             content=content,
             headers=_call_headers(end_user, meta, max_cost_usd, idempotency_key, headers)))
 
@@ -368,13 +395,13 @@ class AsyncTreg(_Base):
 
     async def call(self, target: str, *, method: Optional[str] = None,
                    params: Optional[Mapping[str, QueryValue]] = None, json: Any = None,
-                   content: Optional[bytes] = None, end_user: Optional[str] = None,
+                   content: Optional[bytes] = None, end_user: str = _TEAM,
                    meta: Optional[Mapping[str, str]] = None, max_cost_usd: Optional[float] = None,
                    idempotency_key: Optional[str] = None,
                    headers: Optional[Mapping[str, str]] = None) -> CallResult:
         verb = method or ("POST" if json is not None or content is not None else "GET")
         return _result(await self._request(
-            verb.upper(), "/call/" + target.lstrip("/"), params=params, json_body=json,
+            verb.upper(), _call_path(target), params=params, json_body=json,
             content=content,
             headers=_call_headers(end_user, meta, max_cost_usd, idempotency_key, headers)))
 

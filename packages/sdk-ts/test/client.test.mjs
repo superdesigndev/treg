@@ -151,3 +151,42 @@ test("a binary answer keeps its bytes", async () => {
   const fetch = async () => new Response(audio, { headers: { "content-type": "audio/mpeg" } });
   assert.deepEqual((await new Treg({ token: "t", fetch }).call("x.tts")).data, audio);
 });
+
+test("a missing end user throws instead of calling as the team", async () => {
+  const { fetch, sent } = fake();
+  const treg = new Treg({ token: "t", fetch });
+  for (const endUser of [undefined, null, "", " "]) {
+    await assert.rejects(treg.call("a.b", { endUser }), TypeError);
+    assert.throws(() => treg.mcpConfig({ endUser }), TypeError);
+  }
+  assert.equal(sent.length, 0);
+  await treg.call("a.b", {});
+  assert.equal(sent[0].headers.has("X-Treg-End-User"), false);
+  assert.equal("X-Treg-End-User" in treg.mcpConfig().headers, false);
+});
+
+test("a call never leaves /call/", async () => {
+  const { fetch, sent } = fake();
+  const treg = new Treg({ token: "t", fetch });
+  for (const target of [
+    "", "/", "?x=1", ".", "..", "../orgs", "a/../../orgs", "a/./b", "%2e%2e/orgs", "a/%2E./../b", "%252e%252e/orgs",
+    "a%2f..%2f..%2forgs", "..\\orgs", "a\\..\\..\\orgs", ".\t./orgs", ".\n./orgs", "a/.. ", "%2525252525252e",
+  ]) await assert.rejects(treg.call(target), TypeError, JSON.stringify(target));
+  assert.equal(sent.length, 0);
+  for (const target of [
+    "google-search-console.sites", "acme/items/", "acme/a..b/...", "acme/%ff/100%", "gsc/sites/https%3A%2F%2Fa.com%2F", "acme/x?up=../y",
+  ]) {
+    await treg.call(target);
+    assert.equal(sent.at(-1).url.pathname, `/call/${target.split("?")[0]}`);
+  }
+});
+
+test("an id of dots or no id is refused", () => {
+  const treg = new Treg({ token: "t", fetch: fake().fetch });
+  for (const id of [".", "..", "", undefined]) {
+    for (const use of [
+      () => treg.endUsers.get(id), () => treg.endUsers.remove(id), () => treg.endUsers.connect(id, { provider: "x" }),
+      () => treg.endUsers.disconnect("cust_1", id), () => treg.catalog.get(id), () => treg.calls.get(id), () => treg.calls.result(id),
+    ]) assert.throws(use, TypeError);
+  }
+});

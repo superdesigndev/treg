@@ -93,4 +93,6 @@ Any non-2xx answer raises `TregError` with `status`, `code` (treg's error kind, 
 `max_cost_usd` (refuse the call when its hold would pass this many USD), `idempotency_key`,
 `headers`.
 
+Leave `end_user` out for a call on your team's own account. A missing id (`None`) raises an error.
+
 The full guide: https://treg.to/integrate.md
