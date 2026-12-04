@@ -54,7 +54,8 @@ out either way and `/tasks/` will not find it. Team deletion deletes the rows; n
 ## Reading it
 
 Both methods find the row by call id within the caller's team and pin (`pinned_tag_predicates`);
-anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets.
+anyone else gets 404 `task_not_found` with `X-Treg-Error: 1`, the answer an unknown id gets. A
+request with `X-Treg-End-User` finds only a task that an answer gave to that end user.
 
 - **`POST /tasks/{call_id}`**, body the call's answer as received: no provider call. The body must
   hash to the recorded digest (409 `submission_mismatch`), so what is read is what treg relayed. It

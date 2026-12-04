@@ -26968,6 +26968,7 @@ endpoints:
 - id: tikhub.x.youtube-web-v2-get-video-captions-result
   added: '2026-07-28'
   platform_blocked: "No shared-key job producer is available for this legacy result route; connect your own TikHub key."
+  scope: own_account
   platform: youtube
   method: GET
   path: /api/v1/youtube/web_v2/get_video_captions_result

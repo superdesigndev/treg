@@ -691,6 +691,7 @@ async def test_an_end_user_never_reaches_the_teams_own_account(
 
 @pytest.mark.parametrize("endpoint_id, refused", [
     ("crawl4ai.watch.get", True), ("diffbot.x.crawl-data", True), ("fishaudio.voices.delete", True),
+    ("akta.x.request-status", True), ("tikhub.x.youtube-web-v2-get-video-captions-result", True),
     ("hunter.x.leads-list", True), ("lusha.x.webhook-secret-get", True), ("slack.slack.messages.history", True),
     ("fishaudio.tts.s2-1-pro", False), ("findymail.intellimatch.data", False), ("hunter.companies.emails", False),
 ])
@@ -1441,3 +1442,46 @@ async def test_a_google_connection_needs_no_choice(clients: AsyncClient, treg_go
     state = (await _link(clients)).json()["state"]
     cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
     assert cb.status_code == 200 and "pick" not in cb.headers.get("location", "")
+
+
+# ---- tasks and jobs of another end user --------------------------------------------------------
+async def test_an_end_user_follows_only_their_own_task(
+    clients: AsyncClient, treg_google_app, minimax_platform, monkeypatch,
+):
+    from test_asynctasks import _submit_minimax
+    from test_marketplace_call import _fake_relay
+
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    clients.headers.update(_as("cust_a"))
+    call_id = await _submit_minimax(clients, monkeypatch, "task-1")
+    del clients.headers["X-Treg-End-User"]
+    monkeypatch.setattr(call_service, "relay", _fake_relay(
+        200, b'{"task_id":"task-1","status":"Processing","base_resp":{"status_code":0}}'))
+    for headers in (_as("cust_a"), {}):
+        r = await clients.get(f"/tasks/{call_id}", headers=headers)
+        assert r.status_code == 200 and r.json()["task_id"] == "task-1", r.text
+        assert r.json()["state"] == "pending"
+        assert (await clients.post(f"/tasks/{call_id}", content=b"x", headers=headers)).status_code == 409
+    for eid in ("cust_b", "nobody"):
+        for r in (await clients.get(f"/tasks/{call_id}", headers=_as(eid)),
+                  await clients.post(f"/tasks/{call_id}", content=b"x", headers=_as(eid))):
+            assert r.status_code == 404 and r.json()["detail"]["error"] == "task_not_found"
+            assert "task-1" not in r.text
+
+
+async def test_an_end_user_polls_only_their_own_lookup(clients: AsyncClient, treg_google_app, monkeypatch):
+    from test_marketplace_call import _fake_relay
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"output":{"githubAgentRunId":"run-1"}}'))
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    assert (await clients.post("/secrets", json={
+        "name": "fiber-ai", "value": "team-key", "provider": "fiber-ai"})).status_code == 200
+    started = await clients.post("/call/fiber-ai.people.github.to_linkedin.trigger", headers=_as("cust_a"),
+                                 json={"people": [{"githubUsername": "someone"}]})
+    assert started.status_code == 200, started.text
+    statuses = [(await clients.post("/call/fiber-ai.people.github.to_linkedin.poll", headers=headers,
+                                    json={"githubAgentRunId": "run-1"})).status_code
+                for headers in (_as("cust_a"), _as("cust_b"), {})]
+    assert statuses == [200, 404, 200]
