@@ -151,7 +151,13 @@ endpoints:
       limit: {type: integer, min: 1, max: 50}
       estimate_total: {type: boolean}
   test_request: {body: {website: example.invalid, limit: 1}}
-  miss: {when: {path: response.0.content.business_name, op: absent}, means: "no business record for this website; costs nothing"}
+  miss:
+    when:
+      - {path: response.0.content.business_name, op: absent}
+      - {path: response.0.content.store_name, op: absent}
+      - {path: response.data.0.content.business_name, op: absent}
+      - {path: response.data.0.content.store_name, op: absent}
+    means: "no business record for this website; costs nothing"
   price:
     value: '1'
     currency: credit

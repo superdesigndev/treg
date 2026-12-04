@@ -235,7 +235,7 @@ endpoints:
       status: [404]
       # The same answer as a 2xx naming no company: still the error rule's free answer for
       # billing, and a miss for the hit verdict.
-      ok_when: *hunter-no-company
+      ok_when: [{path: response, op: present}, {path: response.data.name, op: absent}, {path: response.name, op: absent}]
       means: "no company on record for this domain — an expected outcome and free (the cost note: a 404 is never billed); do not retry the same domain"
     verified: 2026-07-31
     added: '2026-07-28'
