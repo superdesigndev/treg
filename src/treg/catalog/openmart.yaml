@@ -152,11 +152,12 @@ endpoints:
       estimate_total: {type: boolean}
   test_request: {body: {website: example.invalid, limit: 1}}
   miss:
+    # The first record names nothing: blank business_name and store_name, bare list or wrapper.
     when:
-      - {path: response.0.content.business_name, op: absent}
-      - {path: response.0.content.store_name, op: absent}
-      - {path: response.data.0.content.business_name, op: absent}
-      - {path: response.data.0.content.store_name, op: absent}
+      - {any: [{path: response.0.content.business_name, op: absent}, {path: response.0.content.business_name, op: empty}]}
+      - {any: [{path: response.0.content.store_name, op: absent}, {path: response.0.content.store_name, op: empty}]}
+      - {any: [{path: response.data.0.content.business_name, op: absent}, {path: response.data.0.content.business_name, op: empty}]}
+      - {any: [{path: response.data.0.content.store_name, op: absent}, {path: response.data.0.content.store_name, op: empty}]}
     means: "no business record for this website; costs nothing"
   price:
     value: '1'
