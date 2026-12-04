@@ -1488,7 +1488,8 @@ adapters:
     in:  {domain: queryParams.website}
     # The catalog example is a preview answer (name and URLs); the full record adds the rest.
     out: {name: name, website: URLs.website, linkedin_url: URLs.linkedin, description: description,
-          industry: "industryList[0]", employees: headcount, location: "join(locality, country)"}
+          industry: "industryList[0]", employees: headcount, founded: "year(founded)",
+          location: "join(locality, country)"}
     miss: "name == null"
   fiber-ai.companies.enrich:
     accepts: [[domain]]
