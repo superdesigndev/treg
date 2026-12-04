@@ -222,3 +222,26 @@ def test_treg_call_says_the_provider_reported_a_failure(monkeypatch, capsys, jso
     else:
         assert json.loads(out.out) == FAILED, "stdout stays the exact body"
         assert "reported this request as failed (tasks.0.status_code=40101)" in out.err
+
+
+async def test_a_declared_miss_replays_under_its_idempotency_key(clients, monkeypatch):
+    """A value `expect` lists in `misses` is the answer, not a failure: it settles free and a
+    same-key retry gets it back rather than a fresh, possibly paid, lookup."""
+    row = catalog_store.load().by_id["icypeas.companies.profile.url"]
+    monkeypatch.setitem(row, "expect", {"json_path": "status", "equals": "FOUND", "misses": ["NOT_FOUND"]})
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
+    get_settings.cache_clear()
+    miss, found = {"status": "NOT_FOUND", "result": None}, {"status": "FOUND", "result": "https://x"}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"icypeas": [(200, miss), (200, found)]}, seen))
+    body, headers = {"companyOrDomain": "example.com"}, {"Idempotency-Key": "icy-1"}
+    before = await _balance(clients)
+    first = await clients.post("/call/icypeas.companies.profile.url", json=body, headers=headers)
+    again = await clients.post("/call/icypeas.companies.profile.url", json=body, headers=headers)
+    get_settings.cache_clear()
+    assert first.json() == miss and "x-treg-upstream-failed" not in first.headers
+    assert first.headers["x-treg-cost-micro"] == "0" and await _balance(clients) == before
+    assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true"
+    assert again.json() == miss
