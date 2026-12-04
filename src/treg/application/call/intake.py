@@ -55,6 +55,8 @@ class CallMeta:
     # One of those limits counts calls (`calls_per_day`). False only once the pre-flight pass found
     # none: only then may a tagged call take from the allowance.
     tag_counted: bool = True
+    # The end user the call names (`EndUser.id`), for the audit row.
+    end_user_id: int | None = None
 
     @property
     def primary_val(self) -> str:
@@ -65,7 +67,7 @@ _NO_META = CallMeta(tags={})
 
 
 def _tag_telemetry(meta: CallMeta) -> dict:
-    """The tag columns of an audit row, built the one way — the refusal path and the success path
+    """The tag and end-user columns of an audit row, built the one way — the refusal path and the success path
     both write them and had drifted apart once already.
 
     `budget_dim` stays blank unless the PRIMARY dimension actually carries a value: a call tagged
@@ -74,7 +76,8 @@ def _tag_telemetry(meta: CallMeta) -> dict:
     """
     return {"budget_dim": meta.primary_dim if meta.primary_val else "",
             "budget_val": meta.primary_val,
-            "tags": dict(meta.tags) or None}
+            "tags": dict(meta.tags) or None,
+            "end_user_id": meta.end_user_id}
 
 
 def _parse_call_meta(raw_header: str | None, caller: Caller | None = None) -> CallMeta:
@@ -157,6 +160,7 @@ async def prepare_call_intake(
     enforce_tag_budgets: Callable[[Caller, CallMeta, AsyncSession], Awaitable[TagLimits]],
     call_ref: str,
     surface: str | None = None,
+    end_user: str = "",
 ) -> IntakeResult:
     """Run the pre-resolve gates in their frozen order using bounded transactions."""
     # Blocked status and the per-tag call count, BEFORE the replay below: a blocked user must neither
@@ -173,7 +177,8 @@ async def prepare_call_intake(
     # Scoped by the primary tag: two of a builder's users WILL both send `retry-1`, and without
     # this the second would be served the first's stored response.
     key = _scoped_idempotency_key(
-        _idempotency_key(idempotency_header), meta, pinned_tags=caller.membership.pinned_tags)
+        _idempotency_key(idempotency_header), meta, pinned_tags=caller.membership.pinned_tags,
+        end_user=end_user)
     if not key:
         return IntakeResult("", "", None, None, meta)
 

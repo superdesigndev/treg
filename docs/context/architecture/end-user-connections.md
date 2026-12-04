@@ -1,0 +1,165 @@
+---
+title: End-user connections - a team's own customers connect accounts, calls act as one of them
+status: shipped
+sources:
+  - src/treg/domain/connections/end_users.py
+  - src/treg/application/end_users.py
+  - src/treg/domain/connections/team_secrets.py
+  - src/treg/alembic/versions/0146_end_user.py
+related:
+  - architecture/auth-secrets.md
+  - architecture/proxy-model.md
+  - architecture/data-model.md
+---
+
+# End-user connections
+
+A team that builds a product can let **its own customers** ("end users") connect their accounts
+(Instagram, Search Console, ...) through treg's approved OAuth apps, then call tools **as one of
+them**. An end user never signs in to treg; the team names them with its own id (`cust_42`).
+
+## Model
+
+- `enduser`: one row per (team, the team's own id). Created by the first connect link for that id.
+  Unique on `(org_id, external_id)`. No foreign key; team deletion removes the rows
+  (`ORG_SCOPED_MODELS`).
+- `secret.end_user_id` (indexed): set on an end user's connection, null on every team connection.
+- `pendingoauth.end_user_id` and `return_url` carry the link's end user and return address to the
+  callback.
+- `org.connect_return_hosts`: the hosts a connect may send an end user back to (team settings,
+  admin).
+- `org.end_users_enabled`: the feature is on for this team. Off by default; only
+  `POST /admin/orgs/{id}/end-users` sets it, because these customers consent to treg's own apps. Off
+  refuses new connect links and calls with the header (`end_users_disabled`, 403) and keeps every
+  connection; reads and removals still work. The dashboard shows the tab only when it is on.
+- `org.end_user_providers`: the providers this team's end users may connect, set by the same route
+  (`providers`). Null or empty means none. `TREG_END_USER_PAUSED_PROVIDERS` (comma-separated ids) turns
+  a provider off for every team's end users and wins over the list. Either one refuses new connect
+  links and calls as an end user (`end_user_provider_off`, 403), keeps the connections, and leaves the
+  team's own connections alone.
+- `callrecord.end_user_id` (no index): the end user a call named, on every audit row of that call.
+
+## Who may act for an end user
+
+`governance/access.require_end_user`, on every `/end-users` route and every call with the header:
+a key with pinned tags (`Membership.pinned_tags`) and a public demo team reach none; the team's server
+uses a key without pins. A member's tool list (`tool_access`) must name the provider
+for a connect link or a disconnect (every connected provider, to remove the end user), and the catalog tool's id for a call (`authorize.py`).
+
+## Connect
+
+`POST /end-users/{external_id}/connect {provider, capability?, return_url?}` reuses
+`start_oauth_connection`: treg's own client only (no bring-your-own app), registry providers only,
+no name and no `connection_id`. One connection per (end user, provider, grant method): connecting
+again replaces it. The callback finds that connection when the consent completes, not when the link
+was made, so two links consented in turn leave one connection with the newest grant. The callback stores the connection with `end_user_id` and **provisions no tool**;
+an end user's connection is reached through the catalog, never a tool of its own.
+
+With `return_url`, the callback answers 303 to it with `treg_connect=connected|failed`, `provider`
+and, on failure, `reason`; never the code or the state. `domain/connections/end_users.py` holds the
+rules: https only, host exactly on the team's list, no user info, no fragment, no backslash or
+control character.
+
+The pages an end user sees name the team ("Acme uses treg to connect your account"), so a link sent to
+the wrong person can be noticed: whoever consents connects their own account to that customer id. A
+team still called by its owner's email is shown as "This app".
+
+## Choosing the account (Facebook Pages, Instagram via a Page)
+
+`connect.needs_end_user_pick`: a provider that derives a per-resource token (`resource_token_path`,
+Facebook Pages) or requires discovery (`discovery_required`, Instagram's facebook-page grant) cannot
+serve calls until one account is chosen. For those, the callback stores the connection, marks it
+`setup_required` (so it shows under Needs attention), keeps a single-use token in `ratestore`
+(15 minutes, `end_user_pick`) and sends the browser to `GET /oauth/pick?t=`. That page lists the
+accounts live (`list_connection_resources`); `POST /oauth/pick` accepts only an id the live listing
+returns, binds it (`select_connection_resource`), marks the connection ok, ends the token and goes on
+to the return URL. Listing the choices leaves `setup_required` in place; only a choice clears it.
+A reconnect re-derives the chosen Page's token; when the new grant no longer reaches it, the picker
+opens again. A pick token belongs to the consent that made it: it carries a mark of that grant, and
+once a newer consent replaced the grant the older picker has expired. The commit that binds the choice checks the mark again. A binding that fails (the provider is
+down) gives the token back, so the end user retries without a new consent. A callback opened again
+before the choice answers `failed` (`choice_unfinished`) and never reopens the picker: whoever holds the
+link holds its state. One connection holds one Page; a second Page needs its own end user id.
+Google sites, GA4 properties, ad accounts and YouTube channels are never asked for: those calls name
+the resource themselves, and the agent lists them as the end user.
+
+## Manage
+
+`application/end_users.py`: `GET /end-users` (oldest first, paged by an opaque `next` cursor, each
+with its connected providers, `label`, `created_by` and `needs_attention`; `total` counts every match).
+Filters run in SQL, never in the browser: `q` matches the start of the team's id or any part of the
+label (case-insensitive, `%` and `_` literal); `provider` keeps end users connected to it;
+`attention=true` keeps those with a broken connection, a failed renewal (`last_error`, kept by
+`refresh.ensure_fresh` until a renewal succeeds; such a connection also reads `needs_reconnect`), or
+a token treg cannot renew that expires
+within `EXPIRING_SOON_DAYS` (the SQL twin of `health.needs_reconnect`). Also `GET /end-users/{id}` (connections with status and expiry, no token
+material), `DELETE /end-users/{id}/connections/{provider}` (every grant method of that provider) and
+`DELETE /end-users/{id}` (all connections, unfinished links, the row). Deleting forgets the token
+here; it does not revoke the grant at the platform. Team connection lists never show these rows.
+
+The dashboard shows them on **Your customers** (`frontend/src/pages/CustomersPage.vue`, state in
+`frontend/src/state/endUsers.js`, address `/app#customers`), the second tab of Connections
+(`ConnectionsHeader.vue`): each end user
+with its providers, expandable to its connections, with Remove and Disconnect for members who may
+register. Connect links are never made there; the team's backend makes them. A team switch clears
+the list, open rows and armed removes and drops the previous team's late answers (`resetEndUsers`).
+
+A connect link may carry `label`, the team's readable name for the end user; a later link with a
+label replaces it. `created_by` is the email of the member or agent key whose link created the end
+user; each connection's `added_by` is its `secret.owner`.
+
+## Limits
+
+- `end_users_max_per_team` (default 10,000): a link for a new end user beyond it is refused (409);
+  an existing end user may always reconnect.
+- `end_user_links_per_team_minute` (default 60): connect links per team per minute, a sliding window
+  in `ratestore` (429).
+- Deleting never revokes the grant at the platform. treg's apps are shared: a Google or Meta revoke
+  withdraws treg's access for that person everywhere, including their connections in other teams.
+
+## Calling as an end user
+
+The header `X-Treg-End-User: <external_id>` names the end user. The relay never sends it upstream
+(the `x-treg-` prefix rule).
+
+- **Catalog calls** (`_resolve_catalog_tier`): for an account provider (`auth_kind == "oauth"`),
+  the end user's connection is the only candidate. It skips the team's tool, the team's connection
+  and treg's own key, and refuses with `end_user_not_connected` (404) when there is none. On any
+  other provider a data call is the team's, on the team's own key first and then its balance. A tool
+  with `scope: own_account` there (Slack) would act on the team's account, so it is refused before
+  anything is sent (`end_user_own_account`, 403; `end_users.reads_team_account`), except the few
+  that only read a job's result by its id (`JOB_RESULT_READS`).
+  Such a call is never sent again on treg's key (the own-key fallback, `proxy-model.md`): the
+  fallback child refuses an end user's call before anything is sent.
+- **Own tools** refuse the header (`end_user_unsupported`, 422), as hub tools do, and publishing or
+  test-running one. A provider path
+  (`/call/facebook/...`) is the team's own tool when the team has one, so call the catalog id.
+- **A blank header** is refused (`end_user_invalid`): it never runs on the team's own account.
+- **Isolation, without the header:** team code reads `secret` through
+  `domain/connections/team_secrets.py`, by query or by id, which leaves end users' connections out, so
+  none can be bound to a tool, released to `treg run`, renamed or removed as the team's own.
+  `tests/test_team_secret_reads.py` lists every other read. The call path also refuses a loaded secret
+  of an end user other than the one named.
+- **The archive** neither serves nor records a call on an end user's connection: a key is scoped to the
+  team or to the secret id, and a reconnect may put another account behind that id.
+  `cache_outcome` reads `end_user`.
+- **Idempotency labels** are scoped by the end user under a control-character prefix no tag value
+  can carry, so one label never replays another end user's answer or a tagged team call's.
+- **MCP** takes the end user from the transport header (team surface only) and strips it from
+  model-filled tool arguments, as it does `X-Treg-Meta`: the model cannot pick or switch the
+  account. `/mcp/v2/` refuses a connection that carries the header.
+- **Reading calls back.** `GET /calls` and `GET /calls/{id}/result` with the header keep only the calls
+  made as that end user (`end_users.call_predicates`), child calls included; an unknown end user has
+  none, and another's call answers as an unknown id does. The list covers the last 7 days
+  (`CALL_LIST_DAYS`, because `callrecord.end_user_id` has no index); a read by id has no limit. The MCP
+  `call_result` sends the session's header.
+- **Comparisons** hold the team's past input and answers, so a request with the header gets none: a
+  call carries no compare invitation, `GET /comparisons/next` answers 204 and a verdict 404. The MCP
+  `compare` sends the session's header.
+
+Token-refresh locks are per secret id, so each end user is separate there with no extra code.
+
+## Health
+
+The team health run leaves end-user connections out: no probe, no reset, no line in the team's
+report. They refresh when used (`oauth.ensure_fresh`).

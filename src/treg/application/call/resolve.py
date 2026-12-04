@@ -24,7 +24,9 @@ from ...domain.capacity.routes_view import view as overflow_routes_view
 from ...domain.capacity.view import view as capacity_view
 from ...domain.catalog import params, schema, store as catalog_store
 from ...domain.connections import authorization as connection_authorization
+from ...domain.connections import end_users as end_user_rules
 from ...domain.connections.refresh import expiry_state
+from ...domain.connections.team_secrets import get_team_secret, select_team_secrets
 from ...domain.governance import access as access_policy
 from ...domain.identity.access import Caller
 from ...domain.money import settlement as settlement_basis
@@ -33,16 +35,19 @@ from ...infra.db import session_maker
 from ...infra.upstream import pathsegment
 from ...domain.governance.access import pinned_tag_predicates
 from ...timeutil import utcnow_naive
-from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, Org, Secret, Tool
+from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, EndUser, Org, Secret, Tool
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
-from .types import ResolutionFailed, ResolvedTarget, TrialPlace
+from .types import AuthorizationFailed, ResolutionFailed, ResolvedTarget, TrialPlace
 
 _param_log = logging.getLogger("treg.param_check")
 
 
 AUTHORIZATION_METHOD_HEADER = "X-Treg-Authorization-Method"
+# Public contract: the team's own id for one of its end users. A call naming one uses only that end
+# user's connection for an account provider, never the team's own.
+END_USER_HEADER = "X-Treg-End-User"
 
 
 @dataclass(frozen=True)
@@ -75,7 +80,7 @@ class CatalogCredentials:
     @classmethod
     async def load(cls, db: AsyncSession, org_id: int) -> CatalogCredentials:
         tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
-        secrets = (await db.execute(select(Secret).where(Secret.org_id == org_id)
+        secrets = (await db.execute(select_team_secrets().where(Secret.org_id == org_id)
                                     .order_by(Secret.id.desc()))).scalars().all()
         pin_rows = (await db.execute(select(CapabilityPin).where(CapabilityPin.org_id == org_id)
                                      .order_by(CapabilityPin.id))).scalars().all()
@@ -153,7 +158,7 @@ async def _resolve_call(
             for t in top:
                 sids = {b.get("secret_id") for b in (t.bindings or []) if b.get("secret_id") is not None}
                 for sid in sids:
-                    s = credentials.secrets.get(sid) if credentials is not None else await db.get(Secret, sid)
+                    s = credentials.secrets.get(sid) if credentials is not None else await get_team_secret(db, sid)
                     if s is not None and s.org_id == org_id and s.provider:
                         provider_owned.append(t)
                         break
@@ -368,7 +373,7 @@ async def _marketplace_secret(
     if credentials is not None:
         tagged_rows = [s for s in credentials.secrets.values() if s.provider == service]
     else:
-        tagged_query = (select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
+        tagged_query = (select_team_secrets().where(Secret.org_id == org_id, Secret.provider == service)
                         .order_by(Secret.id.desc()))
         tagged_rows = (await db.execute(tagged_query if methods else tagged_query.limit(1))).scalars().all()
     if methods:
@@ -386,9 +391,61 @@ async def _marketplace_secret(
     if credentials is not None:
         return next((s for s in credentials.secrets.values() if s.name == service), None)
     return (await db.execute(
-        select(Secret).where(Secret.org_id == org_id, Secret.name == service)
+        select_team_secrets().where(Secret.org_id == org_id, Secret.name == service)
         .order_by(Secret.id.desc())
     )).scalars().first()
+
+
+async def resolve_end_user(external_id: str, caller: Caller) -> tuple[int, str]:
+    """The team's end user a call names, as (id, the team's own id). A blank id is refused: it must
+    never run the call on the team's own account."""
+    org_id = caller.org_id
+    if not caller.org.end_users_enabled:
+        raise AuthorizationFailed("end_users_disabled", status_code=403, detail={
+            "error": "end_users_disabled", "message": end_user_rules.DISABLED})
+    try:
+        access_policy.require_end_user(caller)
+    except access_policy.AccessPolicyError as exc:
+        raise AuthorizationFailed("tool_access_denied", status_code=403, detail=exc.detail) from None
+    try:
+        end_user_rules.valid_external_id(external_id)
+    except end_user_rules.EndUserRuleError as exc:
+        raise ResolutionFailed("end_user_invalid", status_code=422, detail=str(exc)) from None
+    async with session_maker() as db:
+        found = (await db.execute(select(EndUser.id).where(
+            EndUser.org_id == org_id, EndUser.external_id == external_id))).scalars().first()
+    if found is None:
+        raise ResolutionFailed("end_user_not_connected", status_code=404, detail={
+            "error": "end_user_not_connected", "end_user": external_id,
+            "message": (f"end user {external_id!r} has no connections in this team: send them a "
+                        "connect link (POST /end-users/{id}/connect)"),
+        })
+    return found, external_id
+
+
+def end_user_not_connected(external_id: str, display_name: str) -> ResolutionFailed:
+    return ResolutionFailed("end_user_not_connected", status_code=404, detail={
+        "error": "end_user_not_connected", "end_user": external_id,
+        "message": (f"end user {external_id!r} has not connected {display_name}: send them a "
+                    "connect link (POST /end-users/{id}/connect)"),
+    })
+
+
+async def end_user_secret(
+    service: str, org_id: int, end_user_id: int, db: AsyncSession, methods: tuple[str, ...] = (),
+) -> Secret | None:
+    """The end user's connection for this provider: the newest, in the first grant method that has one."""
+    rows = (await db.execute(
+        select(Secret).where(Secret.org_id == org_id, Secret.end_user_id == end_user_id,
+                             Secret.provider == service)
+        .order_by(Secret.id.desc())
+    )).scalars().all()
+    if not methods:
+        return rows[0] if rows else None
+    by_method: dict[str, Secret] = {}
+    for row in rows:
+        by_method.setdefault(_authorization_method(row), row)
+    return next((by_method[m] for m in methods if m in by_method), None)
 
 
 @dataclass
@@ -2337,7 +2394,7 @@ async def _provider_tool_grant(
         secrets = [secret for secret in credentials.secrets.values() if secret.provider == service]
     else:
         tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
-        secrets = (await db.execute(select(Secret).where(
+        secrets = (await db.execute(select_team_secrets().where(
             Secret.org_id == caller.org_id, Secret.provider == service,
         ))).scalars().all()
     secrets_by_id = {secret.id: secret for secret in secrets}
@@ -2571,6 +2628,7 @@ async def _resolve_catalog_tier(
     request_headers=None,
     authorization_method: str = "",
     skip_own_key: bool = False,
+    end_user: tuple[int, str] | None = None,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
@@ -2613,11 +2671,31 @@ async def _resolve_catalog_tier(
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
-    if methods and skip_own_key:
-        # Only the team's own grant can serve an annotated endpoint; treg's key has nothing to add.
+    # An end user's call to an account provider runs on that end user's connection or not at all:
+    # never the team's tool, the team's connection, or a key of treg's.
+    as_end_user = end_user is not None and provider.auth_kind == "oauth"
+    if end_user is not None and end_user_rules.reads_team_account(ep, provider.auth_kind):
+        raise AuthorizationFailed("end_user_own_account", status_code=403, detail={
+            "error": "end_user_own_account", "endpoint_id": ep["id"],
+            "message": (f"{ep['id']} works on the team's own {provider.display_name} account, so it cannot "
+                        "run for an end user; call it without X-Treg-End-User to use the team's account")})
+    if (methods or as_end_user) and skip_own_key:
+        # Only the team's own grant (or its end user's) can serve this call; treg's key has nothing to add.
         raise ResolutionFailed("authorization_required", status_code=403,
                                detail=f"{ep['id']} is served only on the team's own authorization")
-    if methods:
+    if as_end_user:
+        if off := end_user_rules.provider_off(
+                service, caller.org.end_user_providers, get_settings().end_user_paused_set):
+            raise AuthorizationFailed("end_user_provider_off", status_code=403, detail={
+                "error": "end_user_provider_off", "provider": service, "message": off})
+        chosen_secret = await end_user_secret(service, caller.org_id, end_user[0], db, methods)
+        if chosen_secret is None:
+            raise end_user_not_connected(end_user[1], provider.display_name)
+        chosen_method = _authorization_method(chosen_secret)
+        authorization = connection_authorization.method_spec(provider, chosen_method)
+        _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
+        provider = provider.profile_for_authorization(chosen_method)
+    elif methods:
         authorization = None
         grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep)
         if grant is not None:
@@ -2674,7 +2752,7 @@ async def _resolve_catalog_tier(
     if chosen_tool is not None:
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
-    if not methods and not skip_own_key:
+    if not methods and not skip_own_key and not as_end_user:
         for candidate in provider.tool_lookup_urls(written):
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db)
@@ -2906,6 +2984,7 @@ async def resolve_marketplace_target(
     authorization_method: str = "",
     log_would_refuse: bool = True,
     skip_own_key: bool = False,
+    end_user: tuple[int, str] | None = None,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -2929,6 +3008,7 @@ async def resolve_marketplace_target(
             authorization_method=authorization_method,
             log_would_refuse=log_would_refuse,
             skip_own_key=skip_own_key,
+            end_user=end_user,
         )
 
 

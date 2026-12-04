@@ -28,6 +28,10 @@ holds those accounts and bills a fraction of a cent per call.
   team's own key fails a catalog call (rejected, out of credit, rate-limited), treg sends the call
   once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
   a team can turn this off in its settings.
+- **Your customers' accounts**: a product built on treg can let each of its own customers connect
+  an account through treg's app (`POST {BASE}/end-users/<customer-id>/connect`) and then call tools
+  as that customer with the `X-Treg-End-User: <customer-id>` header. Such a call uses only that
+  customer's connection, never the team's. It works on catalog tools, and treg turns it on per team.
 
 **Set up: first identify where you run.** The setups differ, and the wrong one cannot work.
 

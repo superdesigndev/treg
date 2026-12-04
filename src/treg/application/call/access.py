@@ -18,6 +18,7 @@ from ...domain import money as ledger
 from ...domain.capacity.marks import spends_balance
 from ...domain.catalog import schema, store as catalog_store
 from ...domain.connections import authorization as connection_authorization
+from ...domain.connections.team_secrets import select_team_secrets
 from ...domain.identity.access import Caller
 from ...models import CapabilityPin, Secret, Tool
 from .resolve import (
@@ -328,7 +329,7 @@ async def _own_key_access(
         if credentials is not None:
             secrets = {sid: credentials.secrets[sid] for sid in ids if sid in credentials.secrets}
         elif ids:
-            rows = (await db.execute(select(Secret).where(
+            rows = (await db.execute(select_team_secrets().where(
                 Secret.org_id == caller.org_id, Secret.id.in_(ids),
             ))).scalars()
             secrets = {row.id: row for row in rows}
