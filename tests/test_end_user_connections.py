@@ -691,7 +691,7 @@ async def test_an_end_user_never_reaches_the_teams_own_account(
 
 @pytest.mark.parametrize("endpoint_id, refused", [
     ("crawl4ai.watch.get", True), ("diffbot.x.crawl-data", True), ("fishaudio.voices.delete", True),
-    ("akta.x.request-status", True), ("tikhub.x.youtube-web-v2-get-video-captions-result", True),
+    ("akta.x.request-status", True), ("akta.x.company-addition", True),
     ("hunter.x.leads-list", True), ("lusha.x.webhook-secret-get", True), ("slack.slack.messages.history", True),
     ("fishaudio.tts.s2-1-pro", False), ("findymail.intellimatch.data", False), ("hunter.companies.emails", False),
 ])
@@ -1570,3 +1570,45 @@ async def test_an_end_user_polls_only_their_own_lookup(clients: AsyncClient, tre
                                     json={"githubAgentRunId": "run-1"})).status_code
                 for headers in (_as("cust_a"), _as("cust_b"), {})]
     assert statuses == [200, 404, 200]
+
+
+CAPTIONS = "tikhub.x.youtube-web-v2-get-video-captions"
+
+
+async def _captions(clients: AsyncClient, monkeypatch, answer: bytes, **kw):
+    from test_marketplace_call import _fake_relay
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, answer))
+    return await clients.get(f"/call/{CAPTIONS}?video_id=v1&language_code=en", **kw)
+
+
+async def test_a_captions_job_is_read_by_whoever_paid_for_it(
+    clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
+):
+    from conftest import verified_signup
+
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    started = await _captions(
+        clients, monkeypatch, b'{"data":{"status":"processing","job_id":"job-1"}}', headers=_as("cust_a"))
+    assert started.status_code == 200 and started.headers["X-Treg-Cost-Micro"] != "0", started.text
+
+    async def _read(**kw):
+        return await clients.get(f"/call/{CAPTIONS}-result?job_id=job-1", **kw)
+
+    assert [(await _read(headers=h)).status_code for h in (_as("cust_a"), _as("cust_b"), {})] == [200, 404, 200]
+    other = await verified_signup(clients, json={"email": "other-team@example.com"})
+    refused = await _read(headers={"X-Treg-Token": other.json()["token"]})
+    assert refused.status_code == 403 and "async_resource_not_owned" in refused.text
+
+
+async def test_only_a_finished_captions_answer_is_served_again(clients: AsyncClient, platform_on, monkeypatch):
+    from treg import archive
+
+    for name, value in (("MODE", "serve"), ("SERVE_ENDPOINTS", "*"), ("SERVE_PERCENT", "100")):
+        monkeypatch.setenv(f"TREG_ARCHIVE_{name}", value)
+    get_settings.cache_clear()
+    job, done = b'{"data":{"status":"processing","job_id":"job-1"}}', b'{"data":{"content":"words"}}'
+    for answer, expected in ((job, job), (done, done), (job, done)):
+        r = await _captions(clients, monkeypatch, answer)
+        assert r.content == expected, r.text
+        await archive.drain()

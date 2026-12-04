@@ -687,7 +687,9 @@ the same org owns that provider/kind/id. Ownership is only as trustworthy as the
 that dedupes on `Idempotency-Key` could hand one org another's job, which is why the relay
 re-scopes that header per org on treg's key ([proxy-model](proxy-model.md)). BYOK ignores this
 metadata, except in an end user's call ([end-user connections](end-user-connections.md)). `returns`
-names ids the same way (`query` takes one out of a returned URL) and is read only there. Formal descriptors also materialize poll/fetch ids under endpoint-namespaced kinds, and
+names ids the same way (`query` takes one out of a returned URL) and is read only there. `optional:
+true` on a `produces` item marks a tool that only sometimes answers with a job: its finished answers
+are archived as usual, an answer naming a job is neither archived nor served from the archive. Formal descriptors also materialize poll/fetch ids under endpoint-namespaced kinds, and
 their utility rows declare matching `requires`, so a later catalog edit cannot silently turn a
 protected endpoint fail-open; `AsyncTaskRecord` stays the authority for older tasks. A catalog test
 rejects platform-eligible task/status/result reads that take a required id without this metadata

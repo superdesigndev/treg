@@ -1114,7 +1114,7 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                          else (f"pathParams.{name}", f"queryParams.{name}"))
             if not any(field in fields for field in locations):
                 fail(errors, where, f"resource_ownership requires undeclared parameter '{name}'")
-    for field, optional in (("produces", set()), ("returns", {"query"})):
+    for field, optional in (("produces", {"optional"}), ("returns", {"query"})):
         items = rule.get(field)
         if items is None:
             continue
@@ -1123,10 +1123,11 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
             continue
         for item in items:
             if (not isinstance(item, dict) or set(item) - optional != {"kind", "path"}
-                    or not all(isinstance(v, str) and v.strip() for v in item.values())
+                    or item.get("optional", True) is not True
+                    or not all(isinstance(v, str) and v.strip() for k, v in item.items() if k != "optional")
                     or not PRODUCES_PATH.fullmatch(item["path"])):
                 fail(errors, where, f"each resource_ownership.{field} item needs exactly kind and JSON path"
-                     + (", and optional query" if optional else ""))
+                     f", and may have {' or '.join(optional)}")
 
 
 def check_managed_resource(rule: object, where: str, input_schema: object,

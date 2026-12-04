@@ -2040,6 +2040,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         caller_body=caller_body, request_headers=request.headers,
                         cohort=str(audit_org_id), diagnostics=cache_diagnostics,
                         org_id=caller.org_id, price_repeat=mk.metered, scopes=cache_scopes)
+                    if served is not None and _hands_over_job(mk, served["body"]):
+                        served = None  # another caller's job id, which this one could not read
+                        cache_diagnostics["cache_outcome"] = "unfinished_job"
                 except Exception:  # noqa: BLE001 — lookup swallows internally; this catches even a
                     served = None  # fault in its own plumbing. Cache trouble must cost a vendor
                     #              call, never a 500.
@@ -2786,7 +2789,19 @@ def _finished_on_submission(mk, body: bytes) -> bool:
 def _submits(mk) -> bool:
     """A row whose answer may be a job or task id rather than an answer: it creates something the
     caller owns (`resource_ownership.produces`: a job, a snapshot, a crawl) or it is async."""
-    return bool((mk.resource_ownership or {}).get("produces") or mk.async_descriptor)
+    produces = (mk.resource_ownership or {}).get("produces") or []
+    return bool(mk.async_descriptor or any(not item.get("optional") for item in produces))
+
+
+def _hands_over_job(mk, body: bytes) -> bool:
+    """Whether this answer of a row that only sometimes starts a job (`optional`) names one."""
+    produces = (mk.resource_ownership or {}).get("produces") or []
+    if not any(item.get("optional") for item in produces):
+        return False
+    try:
+        return bool(async_task_app.jobs_named(mk, json.loads(body)))
+    except ValueError:
+        return False
 
 
 def _names_task(mk, call_ref: str) -> bool:
@@ -2821,7 +2836,7 @@ def _unfinished_submission(mk, body: bytes) -> bool:
     """A submitting row's answer that is not a finished answer: the archive keeps nothing a later
     identical question could replay, or it would be sold another team's job or task id instead of
     one of its own. A `terminal_on_submission` row's finished answer is an answer, so it may stay."""
-    return _submits(mk) and not _finished_on_submission(mk, body)
+    return (_submits(mk) and not _finished_on_submission(mk, body)) or _hands_over_job(mk, body)
 
 
 def _only_submits(mk) -> bool:
