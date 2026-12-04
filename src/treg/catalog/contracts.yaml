@@ -1043,6 +1043,7 @@ contracts:
       description: {type: string}
       website: {type: string, analytics: key}
       followers: {type: integer}
+      industry: {type: string, analytics: value}
       employees: {type: string, analytics: value}
       location: {type: string, analytics: value}
       linkedin_url: {type: string}
