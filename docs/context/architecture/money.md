@@ -2080,8 +2080,7 @@ still pay the provider twice.
   rule), other BYOK calls and owned free polls release the label at once. A 2xx failing `expect`
   that the provider charged for is kept, so a retry cannot pay twice.
 - Replays return `X-Treg-Idempotent-Replay: true`, `X-Treg-Cost-Micro: 0` and the first figure in
-  `X-Treg-Original-Cost-Micro`, plus `X-Treg-Upstream-Failed` when the stored 2xx fails `expect` and the call named a catalog id;
-  MCP returns `replayed: true`.
+  `X-Treg-Original-Cost-Micro`; MCP returns `replayed: true`.
 - Refusal and cancellation cleanup return an acquired label, except a cancelled call whose
   allowance charge was already handed to the charge writer (`allowance_charged`): that charge is
   written whatever happens to the request, so the label stays pending for the stale check.

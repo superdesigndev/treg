@@ -103,8 +103,6 @@ async def test_a_charged_task_failure_is_replayed_under_its_idempotency_key(clie
     assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true", \
         "the provider charged for the failure, so a retry under the same key must not pay again"
     assert again.json() == FAILED
-    assert again.headers["x-treg-upstream-failed"] == "tasks.0.status_code=40101", \
-        "a replayed failure says so, as the first answer did"
 
 
 JOA = "justoneapi.x.xiaohongshu-search-note-v2"
@@ -135,7 +133,7 @@ async def test_a_free_task_failure_is_not_replayed_under_its_idempotency_key(cli
     assert again.json() == JOA_FOUND
     third = await clients.get(f"/call/{JOA}", params=params, headers=headers)
     assert len(seen) == 2 and third.headers["x-treg-idempotent-replay"] == "true"
-    assert third.json() == JOA_FOUND and "x-treg-upstream-failed" not in third.headers
+    assert third.json() == JOA_FOUND
 
 
 async def test_the_router_treats_a_task_failure_as_a_miss_and_asks_the_next_provider(clients, dfs_platform, monkeypatch):

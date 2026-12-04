@@ -1159,9 +1159,6 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         replay_ep = _replay_endpoint(rest, request) if suppression.enabled() else None
         if suppression.watches(replay_ep):
             await _check_suppression(request, replay_ep, await _scan_read(request))
-        replay_row = _catalog_endpoint_for(rest) if 200 <= replayed.status_code < 300 else None
-        replay_failed = (catalog_results.fails_expect(replay_row["id"], replayed.body)
-                         if replay_row is not None else None)
         return _bytes_response(
             replayed.body,
             status_code=replayed.status_code,
@@ -1175,7 +1172,6 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                      **({} if replayed.status_code == 410 and not replayed.charged_micro
                         else {"X-Treg-Original-Cost-Micro": str(replayed.charged_micro)}),
                      **({"X-Treg-Error": "1"} if replayed.status_code >= 400 else {}),
-                     **({"X-Treg-Upstream-Failed": replay_failed} if replay_failed else {}),
                      **({"X-Treg-Call-Id": replayed.call_ref} if replayed.call_ref else {})},
         )
     # Park it so a failure anywhere below can give the label back. Set AFTER the claim succeeds,

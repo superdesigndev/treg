@@ -323,7 +323,7 @@ settlement, capacity signals, classification, the audit row, overflow and creden
 the idempotent store and the task record (`POST /tasks/{call_id}` compares the answer the caller
 holds). A served archive hit and an overflow answer pass the same point; the archive recorded the
 provider's bytes earlier, so a repeat hit settles from the charge it carries. `X-Treg-Upstream-Failed`
-reads the provider's bytes; on an idempotent replay it reads the stored answer, after the strip. `X-Treg-Keep-Reported-Charge` (truthy) keeps the member; `X-Treg-*`
+reads the provider's bytes. `X-Treg-Keep-Reported-Charge` (truthy) keeps the member; `X-Treg-*`
 headers are never relayed, and a routed child inherits it with the rest of its parent's headers.
 Non-2xx, encoded, streamed free fetches and spooled answers are never rewritten. `GET
 /calls/{id}/result` applies `answer_for_caller` to a metered row's archived bytes.
