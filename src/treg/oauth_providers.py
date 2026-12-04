@@ -3684,15 +3684,15 @@ FOKALS = OAuthProvider(
     setup_url="https://www.fokals.com/account",
     setup_action_label="Get your Fokals API key",
     setup_steps=(
-        "Create an account at https://www.fokals.com/signup. It opens with $1 of credit.",
+        "Create an account at https://www.fokals.com/signup.",
         "On your account page, create a key and copy it.",
     ),
-    setup_note="Billed per company returned, from a prepaid balance. Counting, identifying a company and the account check are free. A call priced above $0.25 runs only with max_usd set to at least its price.",
+    setup_note="Billed per company returned (a market question per question), from a prepaid balance. Counting, identifying a company and the account check are free. A call priced above $0.25 runs only with max_usd set to at least its price.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
-    summary="Find, enrich and profile companies: classification, tech stack, AI readiness, hiring, buying intent, health, funding and filings, corporate structure, lookalikes, market trends.",
+    summary="Find, enrich and profile companies: classification, tech stack, AI readiness, hiring, buying intent, health, announcements, corporate structure, lookalikes and market breakdowns.",
     base_url="https://api.fokals.com/v1",
     docs_url="https://www.fokals.com/docs/connect",
     probe_path="/account",  # free; an invalid key gets a 401 here

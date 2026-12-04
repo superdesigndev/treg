@@ -3,23 +3,26 @@ source:
   docs: https://www.fokals.com/docs/connect
   openapi: https://api.fokals.com/v1/openapi.json
   curated: 2026-12-04
-limits: "60 calls a minute per account, a similar_companies or market_breakdown call counting as 5; 2,000 calls a day; at most 100 companies an answer; $1,000 of spending a calendar month unless the account sets its own limit"
+limits: "60 calls a minute per account, a similar_companies or market_breakdown call counting as 5; 2,000 calls a day, of which 300 to the free endpoints (the account check, counting, identifying); at most 100 companies an answer; $1,000 of spending a calendar month unless the account sets its own limit"
 pricing_url: https://www.fokals.com/pricing
-# Company data only: no person records, emails or phones.
+# Company-level data: every answer is about companies.
 #
 # Billing: a prepaid US dollar balance, charged per company returned. Entry-level prices, from the
 # rate card GET https://api.fokals.com/v1/prices (no key): $0.04 a company in a search or a list,
 # $0.08 a company found by buying topic, $0.10 a full profile, $0.05 a question about a market as a
-# whole. Each kind is lower past 10,000 in a calendar month. A company that is not held costs
-# nothing, and a company the same account paid for in the last 30 days is free to it again in an
-# answer of the same kind or a cheaper one.
+# whole. The three company prices are lower past 10,000 of a kind in a calendar month; the market
+# question has one price. A company that is not held costs nothing, and a company the same account
+# paid for in the last 30 days is free to it again in an answer of the same kind or a cheaper one
+# (a profile covers a list row; a list row does not cover a profile or a buying-topic row).
 #
 # Every answer that charges goes through one meter and carries data.charged_usd (0 for a company
 # free again); an answer with nothing to return carries no charged_usd. So `settle` reads
-# charged_usd, and the `miss` of each paid row is charged_usd being absent.
+# charged_usd, and the `miss` of each paid row except the market breakdown is charged_usd being
+# absent (a market question nothing matches answers total 0, uncharged).
 #
 # A call priced above $0.25 does not run: it answers 402 payment_required with its price, and runs
-# when it is sent again with max_usd at least that price.
+# when it is sent again with max_usd at least that price. A call sent with max_usd runs when its
+# price is at most max_usd, whatever the $0.25.
 defaults:
   provenance: {source: rate_card_api, source_url: 'https://api.fokals.com/v1/prices', checked: '2026-12-04', confidence: documented}
   settle: {reported: {path: response.data.charged_usd, unit: usd}}
@@ -30,7 +33,7 @@ proposed_capabilities:
   companies.connections: "Partners, customers, vendors and investors a company is linked to"
   # New.
   companies.intent.search: "Find companies showing buying intent in a topic"
-  companies.market.breakdown: "Count the companies matching a search by industry, country, size, technology or buying topic"
+  companies.market.breakdown: "Count the companies matching a search by industry, country, customer size, technology or buying topic"
 
 endpoints:
   - id: fokals.account.usage
@@ -60,7 +63,7 @@ endpoints:
     path: /count_companies
     name: "Count companies"
     summary: "Count the companies matching a set of filters, with what getting them would cost"
-    note: "A count under 10 answers as fewer than 10."
+    note: "A count of 1 to 9 answers as fewer than 10; a count of 0 is exact."
     input:
       body:
         technology: {type: string, required: false, note: "a technology the company's website runs, by name", example: "Webflow"}
@@ -91,11 +94,11 @@ endpoints:
         industry: {type: string, required: false, note: "an industry id; list_filters kind industries lists them", example: "software_saas"}
         business_model: {type: string, required: false, enum: [b2b, b2c, both], example: "b2b"}
         country: {type: string, required: false, note: "two-letter country code", example: "CA"}
-        announcement: {type: string, required: false, note: "an announcement type such as funding; list_filters kind announcement_types lists them", example: "funding"}
+        announcement: {type: string, required: false, enum: [product_launch, partnership, acquisition_made, acquired_or_merged, funding_round, leadership_change, layoffs_restructuring, expansion, incident, financial_results, award_or_recognition, regulatory_or_legal], example: "funding_round"}
         announced_since: {type: string, required: false, note: "YYYY-MM-DD, with announcement", example: "2026-11-01"}
         changed_since: {type: string, required: false, note: "YYYY-MM-DD: the website's latest change on or after this day", example: "2026-11-01"}
         limit: {type: integer, required: false, min: 1, max: 100, default: 25, note: "companies to return; the charge is per company returned", example: 1}
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {technology: "Webflow", hiring: true, country: "CA", limit: 1}
     price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company returned; free again to the same account for 30 days"}
@@ -119,7 +122,7 @@ endpoints:
         changed_since: {type: string, required: false, note: "YYYY-MM-DD: the website's latest change on or after this day", example: "2026-11-01"}
         country: {type: string, required: false, note: "two-letter country code", example: "AU"}
         limit: {type: integer, required: false, min: 1, max: 100, default: 25, note: "companies to return; the charge is per company returned", example: 1}
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {technology: "Klaviyo", country: "AU", limit: 1}
     price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company returned; free again to the same account for 30 days"}
@@ -136,16 +139,16 @@ endpoints:
     method: POST
     path: /find_companies
     name: "Find companies by buying intent"
-    summary: "Find the companies showing signs of buying in a topic, strongest first, each with its weekly intent score and the signals behind it"
+    summary: "Find the companies showing signs of buying in a topic, each with its top buying topic, that topic's weekly score and its surging topics"
     input:
       body:
         buying_topic: {type: string, required: true, note: "by name or id; list_filters kind buying_topics lists them", example: "Customer data platform"}
         country: {type: string, required: false, note: "two-letter country code", example: "DE"}
         limit: {type: integer, required: false, min: 1, max: 100, default: 25, note: "companies to return; the charge is per company returned", example: 1}
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {buying_topic: "Customer data platform", limit: 1}
-    price: {value: '0.08', currency: USD, per: 1, unit: record, note: "per company found by buying topic; free again to the same account for 30 days"}
+    price: {value: '0.08', currency: USD, per: 1, unit: record, note: "per company found by buying topic; free again to the same account for 30 days once paid at this price or as a profile"}
     reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
     miss: {when: {path: response.data.charged_usd, op: absent}}
     docs_url: https://www.fokals.com/docs/connect#find-companies-by-signal
@@ -159,11 +162,11 @@ endpoints:
     method: POST
     path: /enrich_companies
     name: "Enrich a list of companies"
-    summary: "Enrich the caller's own companies by website or name: industry and business model, the technologies each website runs, open roles, buying topics, health and when the website last changed"
+    summary: "Enrich a list of companies by website or name: industry and business model, the technologies each website runs, open roles, buying topics, health and when the website last changed"
     input:
       body:
         companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "website addresses, names or ids; a website address finds a company more surely than a name", example: ["zendesk.com"]}
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {companies: ["zendesk.com"]}
     price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company found; a company not held is free"}
@@ -191,10 +194,10 @@ endpoints:
           minItems: 1
           note: "the parts to return, all unless given; the price is the same"
           example: ["technology"]
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {company: "airtable.com", sections: ["technology"]}
-    price: {value: '0.10', currency: USD, per: 1, unit: record, note: "per profile, whatever the sections; free again to the same account for 30 days"}
+    price: {value: '0.10', currency: USD, per: 1, unit: record, note: "per profile, whatever the sections; free again to the same account for 30 days once profiled"}
     miss: {when: {path: response.data.charged_usd, op: absent}}
     docs_url: https://www.fokals.com/docs/connect#company-profile
 
@@ -212,7 +215,7 @@ endpoints:
       body:
         companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "website addresses, names or ids", example: ["walmart.com"]}
         since: {type: string, required: false, note: "YYYY-MM-DD; 7 days ago unless given, at most 90 days back", example: "2026-11-27"}
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {companies: ["walmart.com"]}
     price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company with something new; a company with nothing new is free"}
@@ -233,12 +236,12 @@ endpoints:
     input:
       body:
         title: {type: string, required: false, note: "words in the job title", example: "data engineer"}
-        technology: {type: string, required: false, note: "a technology the posting asks for, by name; list_filters kind technologies lists them", example: "Snowflake"}
+        technology: {type: string, required: false, note: "a technology the posting asks for, by name; list_filters kind technologies lists them", example: "Salesforce"}
         country: {type: string, required: false, note: "two-letter country code", example: "CA"}
         work_mode: {type: string, required: false, enum: [onsite, hybrid, remote], example: "remote"}
         seen_since: {type: string, required: false, note: "YYYY-MM-DD: postings first seen on or after this day", example: "2026-11-01"}
         limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "postings to return", example: 1}
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {title: "data engineer", country: "CA", work_mode: "remote", limit: 1}
     price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company the postings belong to; a posting itself is not charged"}
@@ -261,7 +264,7 @@ endpoints:
         company: {type: string, required: true, note: "a website address, a name or an id; it is not charged", example: "notion.so"}
         kind: {type: string, required: false, enum: [lookalikes, competitors], default: lookalikes, example: "lookalikes"}
         limit: {type: integer, required: false, min: 1, max: 100, default: 10, note: "companies to return; the charge is per company returned", example: 1}
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {company: "notion.so", kind: "lookalikes", limit: 1}
     price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company returned; the company given is not charged"}
@@ -283,7 +286,7 @@ endpoints:
       body:
         company: {type: string, required: true, note: "a website address, a name or an id", example: "brainchip.com"}
         as_of: {type: string, required: false, note: "YYYY-MM-DD: the connections current at the end of that day; today's unless given; a day before the history begins is refused with its first day", example: "2026-11-15"}
-        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; a call priced over $0.25 is refused with its price unless this covers it", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {company: "brainchip.com"}
     price: {value: '0.04', currency: USD, per: 1, unit: record, note: "for the company asked about; free again to the same account for 30 days"}
@@ -326,6 +329,7 @@ endpoints:
         by: {type: string, required: true, enum: [industry, business_model, country, growth_stage, customer_size, price_tier, sales_motion, pricing_model, region, sic, technology, buying_topic], example: "industry"}
         technology: {type: string, required: false, note: "a technology the company's website runs, by name; the same filters as find_companies apply", example: "Klaviyo"}
         limit: {type: integer, required: false, min: 1, max: 50, default: 15, note: "values to return, largest first", example: 15}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
       body: {by: "industry", technology: "Klaviyo"}
     price: {value: '0.05', currency: USD, per: 1, unit: call, note: "a question, whatever its size; a question nothing matches is free"}
