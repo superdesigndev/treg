@@ -1499,6 +1499,16 @@ adapters:
           employees: "results[0].employeeCount.exact", founded: "results[0].yearFounded",
           location: "join(results[0].location.city, results[0].location.country)",
           linkedin_url: "results[0].socialLinks.linkedin"}
+  openmart.companies.enrich:
+    # A local-business index: the record is one store of the brand, so its place is that store's.
+    # Hit/miss evidence only until it is admitted to routing.
+    route: false
+    accepts: [[domain]]
+    in: {domain: body.website}
+    const: {body.limit: 1}
+    out: {name: "[0].content.business_name", domain: "[0].content.root_domain",
+          description: "[0].content.brand_description", industry: "[0].content.business_type",
+          location: "join([0].content.city, [0].content.state, [0].content.country)"}
   # diffbot.companies.enrich: no adapter — its captured example truncates the entity, so `out`
   # cannot be fixture-verified. akta.companies.enrich: example carries location only (no name).
   # coresignal.companies.enrich: no example (402 at capture, empty account).
