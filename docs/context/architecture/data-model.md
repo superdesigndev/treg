@@ -46,6 +46,7 @@ sources:
   - src/treg/maintenance.py
   - src/treg/web/sitetrack.js
   - src/treg/models.py
+  - src/treg/ids.py
   - src/treg/alembic/versions/0052_async_task_hit.py
   - src/treg/alembic/versions/0031_archive_result_admission.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -370,6 +371,16 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   signature verifies, `unrecognized` for any other string, and null when no token was sent.
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
+- Id shape: `ids.new_id` mints the call id (`create_call_context`, and `_stamp_call_exit` for a
+  request refused early) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
+  characters, a random UUID (version 4) by default. With the deploy switch `time_ordered_ids`
+  (`TREG_TIME_ORDERED_IDS`, off by default) a new id is an RFC 9562 version 7 UUID
+  (`ids.uuid7_hex`): 48 bits of Unix milliseconds first, then random bits, so new rows land at the
+  right edge of the id indexes, not on a random leaf page. Rows written before keep their ids and
+  both kinds share the columns (unbounded text, no format check); the version digit keeps a new
+  id from equalling an old one. A child ref keeps its parent's prefix (`<ref>:r1`). Nothing reads
+  order from an id: it only breaks a tie after `created_at`, and ids inside one millisecond are
+  not ordered. Turning the switch off returns new ids to version 4.
 - `upstream_ms`: from sending the request until the answer is read (or headers arrive, when it
   streams on); excludes token refresh, archive lookup, retry sleeps and treg's work.
 - `verdict`: one word from the contract's closed list, never content ([catalog](catalog.md)).

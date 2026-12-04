@@ -1825,7 +1825,7 @@ per-key lines plus that line equal the ledger.
 attributed, + tool + UTC day: `spent_micro`, `charges`, where `charges` counts settle entries, not
 calls). The fold:
 
-- walks the ledger in `(created_at, id)` order from `ApiKeySpendCursor` (ledger ids are random), with
+- walks the ledger in `(created_at, id)` order from `ApiKeySpendCursor` (a ledger id only breaks a tie inside one `created_at`: random, or time-ordered to the millisecond under `time_ordered_ids`, never a sequence), with
   the watermark as the scan's lower bound (`created_at >= watermark AND (created_at > watermark OR
   id > watermark_id)`), never inside one OR the planner cannot bound;
 - leaves entries younger than a few minutes, because the audit row naming the key is queued after

@@ -375,6 +375,9 @@ meaning is not obvious from the field:
   mode relays a catalog request that breaks a declared type, enum or range as before and logs a
   `catalog_parameter_would_refuse` line; read those lines before turning on `refuse`, which answers
   them 400 ([proxy model](../architecture/proxy-model.md#catalog-request-checks)).
+- `TREG_TIME_ORDERED_IDS` (off by default) makes new ledger entry, credit block and call ids
+  time-ordered (UUID version 7) instead of random; old rows keep their ids, and turning it off
+  returns new ids to random ([data model](../architecture/data-model.md#callrecord-and-ledgerentry-indexes-are-throughput)).
 
 Credentials stay in the deployment secret store.
 
