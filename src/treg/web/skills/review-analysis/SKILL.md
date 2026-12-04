@@ -2,7 +2,7 @@
 name: review-analysis
 description: Use when someone wants to read, group and count customer reviews across 2.5B+ public reviews on 16 live treg platforms — default fast stack App Store, Google Play and Trustpilot, plus Google Maps, Amazon, Tripadvisor, Yelp, Apple Maps, Walmart, TikTok Shop, Steam, Taobao/Tmall, Xiaohongshu, IMDb/Douban, Reddit and YouTube — including release regression checks by app version ("which release broke it?"), finding unshipped feature requests across a category ("what to build"), or quarterly competitor complaint tracking — judged by Jev and counted in code with linked short excerpts.
 metadata:
-  summary: Pulls public customer reviews across 16 live platforms (App Store, Google Play, Trustpilot by default; plus Google Maps, Amazon, Tripadvisor, Yelp, Walmart, TikTok Shop, Apple Maps, Steam, Reddit and YouTube), strips reviewer PII, de-duplicates across sources, sorts each review with Jev, and returns counts by source, app version and month with linked excerpts.
+  summary: Pulls public customer reviews across 16 live platforms (App Store, Google Play, Trustpilot by default; plus Google Maps, Amazon, Tripadvisor, Yelp, Walmart, TikTok Shop, Apple Maps, Steam, Reddit and YouTube), strips reviewer PII, de-duplicates across sources, sorts each review with Jev in its original language, and returns counts by source, app version and month with linked excerpts, translating any non-English excerpt it quotes and keeping the original beside it.
 ---
 
 # Review analysis
@@ -83,7 +83,8 @@ Run `catalog_get` once per endpoint before its first call to confirm live parame
 2. **Counts of claims, never verdicts.** Write *"N reviewers say..."* or *"M reviews describe..."*,
    never *"Company X is broken"* or *"Product Y scams users"*.
 3. **Short linked excerpts only.** Max 3 excerpts per theme (≤ 220 chars), with original `url` when
-   the source provides one. Never republish full reviews in bulk.
+   the source provides one. Never republish full reviews in bulk. A non-English excerpt keeps its
+   original text; any translation sits beside it, labelled as yours (Step 6 & 7).
 4. **Always state selection bias & duplicates removed.** Written reviews skew sharply negative vs
    tap-only store ratings (e.g. 4.77★ App Store vs 2.1★ Trustpilot). Always report selection bias plus
    exact within-source and cross-source duplicate counts.
@@ -193,6 +194,25 @@ Writes `out/report.html`, `out/themes.md`, and PII-free `out/reviews.csv`
 Close in chat with: (1) top 3 actionable findings phrased as *"N reviewers say..."*, (2) selection
 bias, duplicates removed & languages, and (3) exact bill from `ledger.jsonl` (fetch + Jev separately).
 
+**Translate what you quote.** Jev judges every review in its original language and `count` keeps
+excerpts in the original, so a theme can rest on reviews the user cannot read. For every excerpt you
+show whose `language` is not the user's (English unless they wrote in another), translate it yourself
+and put the translation under the original:
+
+```text
+- `google_play` · 2★ · 2026-12-02 (pt): "bom porém os créditos acabam muito rápido infelizmente"
+  en, agent's translation: "Good, but the credits run out very fast, sadly."
+```
+
+- Translate only the excerpts you show (at most 3 per theme), never the whole corpus. It costs no
+  API calls.
+- Never change the original, and never translate before judging or counting: Jev and the counts
+  always work on the original text.
+- Label each line as your translation, never as Jev output or the reviewer's words. For `undetermined`
+  text you cannot read, say the language is unknown instead of guessing.
+- When you hand over `themes.md` or quote excerpts from `report.html`, add the same line under each
+  non-English excerpt.
+
 ### Follow-up questions (zero extra API cost)
 
 Answer follow-ups locally without re-pulling or re-judging:
@@ -201,6 +221,8 @@ Answer follow-ups locally without re-pulling or re-judging:
 # Drill into a theme, high-churn rows, one source/product, non-English reviews, or a shorter window
 python3 review_analysis.py query --clean clean_reviews.jsonl --judged judged.jsonl \
   --theme billing_and_refunds --min-leaving 0.5 --limit 15
+# Non-English drill-down: translate each excerpt you show, as in Step 6 & 7
+python3 review_analysis.py query --clean clean_reviews.jsonl --judged judged.jsonl --lang ru --limit 10
 
 # Add a new competitor or extra pages without re-judging existing rids
 python3 review_analysis.py build-jev --in merged_clean.jsonl --themes themes_schema.json \
