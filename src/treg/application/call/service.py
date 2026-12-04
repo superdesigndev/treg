@@ -242,11 +242,11 @@ def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
         pass
 
 
-def _settled_free_failure(request, upstream_failed: str | None, charged: int) -> bool:
+def _settled_free_failure(context: CallContext, upstream_failed: str | None, charged: int) -> bool:
     """A 2xx failing `expect` whose settlement committed at zero. An unconfirmed settlement (its
     commit raised after the ledger may have written) is not known to be free."""
-    return (upstream_failed is not None and charged == 0
-            and request.context.finalization is FinalizationState.FINALIZED)
+    return (bool(upstream_failed) and charged == 0
+            and context.finalization is FinalizationState.FINALIZED)
 
 
 def _replay_endpoint(rest: str, request) -> dict | None:
@@ -794,7 +794,10 @@ async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, c
                                     charged_micro=charged, metered=buffered,
                                     call_ref=parent.call_ref,
                                     response_retention_forbidden=_response_retention_forbidden(
-                                        mk.endpoint_id))
+                                        mk.endpoint_id),
+                                    free_failure=_settled_free_failure(
+                                        child, _response_header(response, "x-treg-upstream-failed"),
+                                        charged))
         except asyncio.CancelledError:
             await _cancelled()
             raise
@@ -2566,7 +2569,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                         call_ref=call_ref,
                                         response_retention_forbidden=_retention_forbidden(),
                                         free_failure=_settled_free_failure(
-                                            request, upstream_failed, charged))
+                                            request.context, upstream_failed, charged))
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
