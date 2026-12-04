@@ -1,6 +1,8 @@
-# Upspring public API listing for treg. Prices are a flat $0.10 per call
-# (the same partner rate given to Firecrawl). Do not write `added:`, `verified:`,
-# or example_response; maintainers add those.
+# Upspring public API listing for treg. Prices are in Upspring credits at the
+# treg partner rate of $0.05 per credit (see fx.yaml). The catalog hold is 1
+# credit per call; most calls cost 1 to 5 credits, but a public per-endpoint
+# table is not published. Failed or empty responses are not charged.
+# Do not write `added:`, `verified:`, or example_response; maintainers add those.
 provider: upspring
 source:
   docs: https://public-api.upspring.ai/v1/docs/ui
@@ -27,7 +29,7 @@ proposed_capabilities:
   ads.taxonomy.categories: "Get one vertical's categories and dimension vocabularies"
 defaults:
   provenance: {source: docs, source_url: 'https://www.upspring.ai/pricing', checked: '2026-12-04', confidence: documented}
-  price: {value: '0.10', currency: USD, per: 1, unit: call, note: "Flat $0.10 per call for treg, the same partner rate as Firecrawl."}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit per call at the treg partner rate of $0.05 per credit. Most calls cost 1 to 5 credits; a public per-endpoint credit table is not published, so the catalog uses 1 credit as the base. Failed or empty responses are not charged."}
 endpoints:
   - id: upspring.ads.taxonomy.verticals
     added: '2026-12-04'
