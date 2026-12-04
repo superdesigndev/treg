@@ -40,7 +40,7 @@ Faithfulness contract — it alters ONLY these, everything else is relayed verba
      the provider writes into it: a caller offering br gets gzip there, or no compression from a
      provider that offers only br. Every other request carries the caller's value as sent.
   8. on treg's SHARED key only, when the provider's catalog file names a `partner_header` and the
-     deployment holds a partner name for the account the call uses (`platform_partner_<provider>`),
+     deployment holds a partner name for the account the call uses (`TREG_PLATFORM_PARTNERS`),
      that header carries the name (`tag_partner`): the provider attributes the account's traffic to
      the deployment. The name is the deployment's, never the catalog's, so another deployment of
      this code sends none. Any value the caller sent under that name is replaced. A team's own key
@@ -66,7 +66,7 @@ import httpx
 from ... import jsontext, oauth_providers
 from .. import credential_cipher
 from ...application.call.types import GatewayFailed, UpstreamRequest, UpstreamResponse
-from ...config import TREG_USER_AGENT, get_settings, platform_partner_setting_name
+from ...config import TREG_USER_AGENT, get_settings
 from ...models import Secret, Tool
 from . import injectors, pathsegment
 from .ssrf import AddressLookupTimedOut
@@ -167,7 +167,7 @@ def tag_partner(
     if not header:
         return raw_headers
     account = next((b.get("account") for b in tool.bindings if b.get("platform_setting")), None)
-    value = get_settings().platform_credential(platform_partner_setting_name(provider), account)
+    value = get_settings().platform_partner(provider, account)
     if not value:
         return raw_headers
     name = header.lower().encode()

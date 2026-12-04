@@ -74,7 +74,6 @@ CATALOG = ROOT / "src" / "treg" / "catalog"
 sys.path.insert(0, str(ROOT / "src"))
 # The enums the SERVER reads the same files with. Imported, never re-typed: a validator that
 # accepts a unit `cost_view` cannot price is worse than no validator.
-from treg.config import Settings, platform_partner_setting_name  # noqa: E402
 from treg.domain.catalog.store import COST_SOURCES as _SOURCES  # noqa: E402
 from treg.domain.catalog.store import COST_UNITS as _UNITS  # noqa: E402
 from treg.domain.catalog.store import CONFIDENCES as _CONFIDENCES  # noqa: E402
@@ -1945,9 +1944,6 @@ def main(argv: list[str]) -> int:
             check_client_header(data.get("partner_header"), name, errors, key="partner_header")
             if data.get("partner_header") == data.get("client_header"):
                 fail(errors, name, "partner_header and client_header must name different headers")
-            setting = platform_partner_setting_name(str(data.get("provider")))
-            if setting not in Settings.model_fields:
-                fail(errors, name, f"partner_header needs a Settings field {setting} to hold the name")
         proposed = set(data.get("proposed_capabilities") or {})
         known = capabilities | proposed
 

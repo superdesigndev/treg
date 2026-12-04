@@ -2238,7 +2238,6 @@ async def test_shared_key_calls_carry_the_deployments_partner_name(
     replacing any caller value. No name configured, and a team's own key, add nothing."""
     from dataclasses import replace
 
-    from treg.config import Settings
     from treg.domain.catalog import store as catalog_store
 
     cat = catalog_store.load()
@@ -2257,7 +2256,8 @@ async def test_shared_key_calls_carry_the_deployments_partner_name(
     assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
     assert _upstream_header(relayed, b"x-partner-name") == ["someone-else"], "no name set: header untouched"
 
-    monkeypatch.setattr(Settings, "platform_partner_replicate", "partner-of-record", raising=False)
+    monkeypatch.setenv("TREG_PLATFORM_PARTNERS", json.dumps({"replicate": "partner-of-record"}))
+    get_settings.cache_clear()
     assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
     assert (await clients.post(f"/call/{EP}", json=body)).status_code == 201
     assert _upstream_header(relayed[1:], b"x-partner-name") == ["partner-of-record"] * 2
@@ -2274,15 +2274,14 @@ async def test_the_partner_name_follows_the_account_the_call_is_given(
     that account's, so the provider attributes the call to the credential it arrived on."""
     from dataclasses import replace
 
-    from treg.config import Settings
     from treg.domain.catalog import store as catalog_store
 
     cat = catalog_store.load()
     monkeypatch.setattr(catalog_store, "load",
                         lambda: replace(cat, partner_headers={"replicate": "x-partner-name"}))
-    monkeypatch.setattr(Settings, "platform_partner_replicate", "first-partner", raising=False)
+    monkeypatch.setenv("TREG_PLATFORM_PARTNERS", json.dumps({"replicate": "first-partner"}))
     monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"replicate": {"second": {
-        "platform_key_replicate": "second-token", "platform_partner_replicate": "second-partner"}}}))
+        "platform_key_replicate": "second-token", "platform_partner": "second-partner"}}}))
     get_settings.cache_clear()
     sent = set()
 
@@ -2304,9 +2303,9 @@ def test_an_extra_account_sends_only_its_own_partner_name(monkeypatch):
     from treg.models import Tool
 
     monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "primary-key")
-    monkeypatch.setenv("TREG_PLATFORM_PARTNER_LUSHA", "primary-partner")
+    monkeypatch.setenv("TREG_PLATFORM_PARTNERS", json.dumps({"lusha": "primary-partner", "moz": "other"}))
     monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"lusha": {
-        "named": {"platform_key_lusha": "k2", "platform_partner_lusha": "second-partner"},
+        "named": {"platform_key_lusha": "k2", "platform_partner": "second-partner"},
         "bare": {"platform_key_lusha": "k3"}}}))
     get_settings.cache_clear()
 
@@ -2325,12 +2324,18 @@ def test_an_extra_account_sends_only_its_own_partner_name(monkeypatch):
         get_settings.cache_clear()
 
 
-def test_a_partner_name_that_is_not_a_plain_token_stops_startup(monkeypatch):
+@pytest.mark.parametrize("env,value", [
+    ("TREG_PLATFORM_PARTNERS", json.dumps({"lusha": "a\r\nx-injected: 1"})),
+    ("TREG_PLATFORM_PARTNERS", json.dumps(["lusha"])),
+    ("TREG_PLATFORM_PARTNERS", json.dumps({"Lusha": "name"})),
+    ("TREG_PLATFORM_ACCOUNTS", json.dumps({"lusha": {"second": {
+        "platform_key_lusha": "k2", "platform_partner": "a b"}}})),
+])
+def test_a_partner_setting_that_is_not_plain_names_stops_startup(monkeypatch, env, value):
     from pydantic import ValidationError
 
     from treg.config import Settings
 
-    monkeypatch.setenv("TREG_PLATFORM_PARTNER_LUSHA", "a\r\nx-injected: 1")
+    monkeypatch.setenv(env, value)
     with pytest.raises(ValidationError):
         Settings()
-

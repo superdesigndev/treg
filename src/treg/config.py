@@ -83,7 +83,7 @@ def _parse_platform_pools(raw: str) -> dict[str, dict[str, dict[str, str]]]:
                                    for label, a in accounts.items()}
         for label, account in pools[provider.lower()].items():
             for name, value in account.items():
-                if name.startswith("platform_partner_"):
+                if name == PARTNER_SETTING:
                     _partner_name(value, f"platform_accounts[{provider!r}][{label!r}].{name}")
     return pools
 
@@ -94,12 +94,8 @@ def platform_setting_name(provider: str) -> str:
     return "platform_key_" + (provider or "").lower().replace("-", "_")
 
 
-def platform_partner_setting_name(provider: str) -> str:
-    """The Settings attribute holding the name `provider` knows this deployment's account by: what
-    the relay sends in the header the provider file names in `partner_header`."""
-    return "platform_partner_" + (provider or "").lower().replace("-", "_")
-
-
+# An extra account's own partner name, in its `platform_accounts` entry.
+PARTNER_SETTING = "platform_partner"
 _PARTNER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
@@ -107,6 +103,23 @@ def _partner_name(value: str, where: str) -> str:
     if value and not _PARTNER_NAME.fullmatch(value):
         raise ValueError(f"{where} must be a partner name of letters, digits, '.', '_' and '-'")
     return value
+
+
+@lru_cache
+def _parse_platform_partners(raw: str) -> dict[str, str]:
+    """`TREG_PLATFORM_PARTNERS` parsed: {provider: the name that provider knows the primary account by}."""
+    if not raw.strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        raise ValueError("platform_partners must be a JSON object") from None
+    if not isinstance(parsed, dict) or not all(
+            re.fullmatch(r"[a-z0-9][a-z0-9-]*", provider) and isinstance(name, str) and name
+            for provider, name in parsed.items()):
+        raise ValueError("platform_partners must map lowercase providers to partner names")
+    return {provider: _partner_name(name, f"platform_partners[{provider!r}]")
+            for provider, name in parsed.items()}
 
 
 @lru_cache
@@ -817,10 +830,11 @@ class Settings(BaseSettings):
     # usage per customer without learning who the customer is. Empty = the header is never sent;
     # rotating it gives every team a new code.
     client_id_secret: str = ""
-    # The name a provider knows this deployment's account by, sent in the header its catalog file
-    # names in `partner_header` (relay rewrite 8). One field per provider, beside its platform key;
-    # an extra account names its own in `platform_accounts`. Empty = the header is never sent.
-    platform_partner_lusha: str = ""
+    # The names providers know this deployment's accounts by, as JSON {provider: name}: what the
+    # relay sends in the header a provider's catalog file names in `partner_header` (rewrite 8). An
+    # extra account names its own as `platform_partner` in `platform_accounts`. A provider absent
+    # here gets no header.
+    platform_partners: str = ""
     shadow_salt: str = ""
     # Candidate calls at once, per second, and the per-call time limit.
     shadow_concurrency: int = 16
@@ -1568,10 +1582,11 @@ class Settings(BaseSettings):
                 raise ValueError("paused_provider_messages must map service ids to non-empty strings")
         return v
 
-    @field_validator("platform_partner_lusha")
+    @field_validator("platform_partners")
     @classmethod
-    def _platform_partner_shape(cls, v: str, info) -> str:
-        return _partner_name(v.strip(), info.field_name)
+    def _platform_partners_shape(cls, v: str) -> str:
+        _parse_platform_partners(v)
+        return v
 
     @field_validator("platform_accounts")
     @classmethod
@@ -1727,6 +1742,14 @@ class Settings(BaseSettings):
         provider, _, label = account.partition("/")
         values = _parse_platform_pools(self.platform_accounts).get(provider, {}).get(label, {})
         return values.get(setting, "")
+
+    def platform_partner(self, provider: str, account: str | None) -> str:
+        """The partner name `provider` knows an account by: the primary's without an account, the
+        named account's own otherwise, and "" when that one holds none. The primary's name on
+        another account would attribute its traffic to the wrong account."""
+        if account is None:
+            return _parse_platform_partners(self.platform_partners).get((provider or "").lower(), "")
+        return self.platform_credential(PARTNER_SETTING, account)
 
     def platform_credential_values(self, setting: str) -> tuple[str, ...]:
         """Every value `setting` holds across treg's accounts: what error-body masking hides."""
