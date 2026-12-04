@@ -470,8 +470,8 @@ cost:
   relay fills it only on treg's shared key ([proxy-model](proxy-model.md)).
 - **`partner_header: x-<name>`**: the header the provider reads a partner's name from, to
   attribute an account's traffic to the deployment that owns it. The file names only the header;
-  the name is a setting (`platform_partner_<provider>`, which the validator requires on
-  `Settings`), because it identifies one deployment's account. Same name rule as `client_header`,
+  the name is one entry of the `TREG_PLATFORM_PARTNERS` setting, because it identifies one
+  deployment's account, so a provider's row is all a new one adds here. Same name rule as `client_header`,
   and the two must differ. The loader keeps it on `Catalog.partner_headers`; the relay fills it
   only on treg's shared key ([proxy-model](proxy-model.md)).
 - **Header `queryParams`**: optional query parameters every endpoint of the provider accepts. The
