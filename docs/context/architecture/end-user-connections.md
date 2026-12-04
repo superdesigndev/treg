@@ -124,8 +124,11 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
 
 - **Catalog calls** (`_resolve_catalog_tier`): for an account provider (`auth_kind == "oauth"`),
   the end user's connection is the only candidate. It skips the team's tool, the team's connection
-  and treg's own key, and refuses with `end_user_not_connected` (404) when there is none. Other
-  providers ignore the header: a data call is the team's, on the team's key or balance.
+  and treg's own key, and refuses with `end_user_not_connected` (404) when there is none. On any
+  other provider a data call is the team's, on the team's own key first and then its balance. A tool
+  with `scope: own_account` there (Slack) would act on the team's account, so it is refused before
+  anything is sent (`end_user_own_account`, 403; `end_users.reads_team_account`), except the few
+  that only read a job's result by its id (`JOB_RESULT_READS`).
   Such a call is never sent again on treg's key (the own-key fallback, `proxy-model.md`): the
   fallback child refuses an end user's call before anything is sent.
 - **Own tools** refuse the header (`end_user_unsupported`, 422), as hub tools do, and publishing or

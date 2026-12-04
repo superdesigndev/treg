@@ -107,6 +107,7 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "end_user_not_connected": ("org_connection", "caller_provider_account"),
     "end_user_invalid": ("caller", "caller_input"),
     "end_users_disabled": ("caller", "treg_policy"),
+    "end_user_own_account": ("caller", "treg_policy"),
     "end_user_provider_off": ("caller", "treg_policy"),
     "end_user_unsupported": ("caller", "caller_input"),
     "db_pool": ("treg", "treg_capacity"),

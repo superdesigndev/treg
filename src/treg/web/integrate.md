@@ -245,6 +245,8 @@ curl "{BASE}/call/google-search-console.sites" \
 
 - **Call from the team's server, with an unpinned key.** Pinned keys are refused, and an unpinned key
   reaches every end user, so it must never leave the server.
+- **Search and data tools work as usual**, on the team's own key first. Tools that work on the team's
+  own account, such as Slack, are refused for an end user (`end_user_own_account`, `403`).
 - **Keep sending `X-Treg-Meta`.** `X-Treg-End-User` chooses the account; it does not tag the call. Without
   the tag, spend is unattributed and the customer's limits do not apply.
 

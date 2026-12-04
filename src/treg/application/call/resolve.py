@@ -2626,6 +2626,11 @@ async def _resolve_catalog_tier(
     # An end user's call to an account provider runs on that end user's connection or not at all:
     # never the team's tool, the team's connection, or a key of treg's.
     as_end_user = end_user is not None and provider.auth_kind == "oauth"
+    if end_user is not None and end_user_rules.reads_team_account(ep, provider.auth_kind):
+        raise AuthorizationFailed("end_user_own_account", status_code=403, detail={
+            "error": "end_user_own_account", "endpoint_id": ep["id"],
+            "message": (f"{ep['id']} works on the team's own {provider.display_name} account, so it cannot "
+                        "run for an end user; call it without X-Treg-End-User to use the team's account")})
     if (methods or as_end_user) and skip_own_key:
         # Only the team's own grant (or its end user's) can serve this call; treg's key has nothing to add.
         raise ResolutionFailed("authorization_required", status_code=403,

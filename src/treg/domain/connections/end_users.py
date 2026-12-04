@@ -21,6 +21,18 @@ def provider_off(service: str, allowed: list[str] | None, paused: frozenset[str]
     return ""
 
 
+# `own_account` tools that only read the result of a job whose id the caller holds.
+JOB_RESULT_READS = frozenset({
+    "findymail.intellimatch.data", "findymail.intellimatch.status", "litescrape.web.screenshot.download"})
+
+
+def reads_team_account(ep: dict, auth_kind: str) -> bool:
+    """Whether this catalog tool would act on the team's own account in an end user's call. An OAuth
+    provider never does: its call runs on the end user's connection."""
+    return (auth_kind != "oauth" and ep.get("scope") == "own_account"
+            and ep["id"] not in JOB_RESULT_READS)
+
+
 _EXTERNAL_ID = re.compile(r"[A-Za-z0-9._:@+=-]{1,128}")
 _HOST = re.compile(r"(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 

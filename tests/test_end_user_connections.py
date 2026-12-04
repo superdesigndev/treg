@@ -610,6 +610,57 @@ async def test_an_end_user_sees_the_overflow_child_of_their_own_call(
     assert (await clients.get("/calls", headers=_as("cust_b"))).json() == []
 
 
+async def test_an_end_user_never_reaches_the_teams_own_account(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    from test_marketplace_call import _fake_relay
+    from treg.application.call import service as call_service
+    from treg.domain.catalog import store as catalog_store
+
+    sent: list[str] = []
+    answer = _fake_relay(200, b'{"ok":true}')
+
+    async def relay(*args, **kwargs):
+        sent.append("sent")
+        return await answer(*args, **kwargs)
+
+    monkeypatch.setattr(call_service, "relay", relay)
+    assert (await _link(clients, "cust_a")).status_code == 200
+    for provider in ("slack", "hunter", "findymail"):
+        assert (await clients.post("/secrets", json={
+            "name": provider, "value": "team-key", "provider": provider})).status_code == 200
+
+    async def _read(**kw):
+        return await clients.get("/call/slack.slack.messages.history?channel=C1", **kw)
+
+    async def _post(**kw):
+        return await clients.post("/call/slack.slack.message.send", json={"channel": "C1", "text": "hi"}, **kw)
+
+    for call in (_read, _post):
+        refused = await call(headers=_as("cust_a"))
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["detail"]["error"] == "end_user_own_account"
+    for path in ("slack/conversations.history?channel=C1", "https://slack.com/api/conversations.history?channel=C1"):
+        assert (await clients.get(f"/call/{path}", headers=_as("cust_a"))).status_code >= 400
+    assert sent == []
+
+    for call in (_read, _post):
+        assert (await call()).status_code == 200
+    assert len(sent) == 2
+
+    data = await clients.get("/call/hunter.companies.emails?domain=example.com", headers=_as("cust_a"))
+    job = await clients.get("/call/findymail.intellimatch.data?hash=abc", headers=_as("cust_a"))
+    assert (data.status_code, job.status_code, len(sent)) == (200, 200, 4), data.text + job.text
+    async with session_maker() as db:
+        from treg import audit
+        await audit.drain()
+        tiers = (await db.execute(select(CallRecord.credential_tier).where(
+            CallRecord.endpoint_id.in_(["hunter.companies.emails", "findymail.intellimatch.data"])))).scalars().all()
+    assert tiers == ["credential", "credential"]
+    for endpoint_id in rules.JOB_RESULT_READS:
+        assert catalog_store.load().by_id[endpoint_id]["scope"] == "own_account"
+
+
 async def test_a_request_for_an_end_user_shows_no_comparison(
     clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
 ):
