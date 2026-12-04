@@ -17,6 +17,9 @@ proposed_capabilities:
   linkedin.profile.search: Find professional profiles by name and company
   people.audiences.maid: Convert an email to mobile advertising IDs
   companies.identify.ip: Identify companies associated with an IP address
+proposed_people_data:
+  linkedin.profile.search: true
+  people.audiences.maid: true
 endpoints:
 - id: moltsets.people.search
   domain: contacts

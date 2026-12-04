@@ -4342,11 +4342,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-bing-organic-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: bing.serp.organic
 - id: dataforseo.x.serp-bing-organic-live-regular
   platform: bing
@@ -4442,11 +4445,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-bing-organic-live-regular.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: bing.serp.organic
 - id: dataforseo.x.ai-optimization-chat-gpt-llm-responses-live
   platform: ai-search
@@ -6266,7 +6272,13 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.x.dataforseo-labs-google-bulk-keyword-difficulty-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
+  price:
+    value: '0.01236'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: '$0.012 per request + $0.00012 per requested keyword, so the quoted $0.01236 is the floor (the catalog example''s 3 keywords). A 200-keyword call is $0.036 and the 1000-keyword maximum is $0.132. The response `cost` is the exact charge and settles the call.'
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.dataforseo-labs-google-bulk-traffic-estimation-live
   platform: google
@@ -7385,7 +7397,13 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.x.dataforseo-labs-google-keyword-suggestions-live.json
-  price: {value: '0.01212', currency: USD, per: 1, unit: call}
+  price:
+    value: '0.01212'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: '$0.012 per request + $0.00012 per returned keyword, so the quoted $0.01212 is the floor: a full default page (limit 100) is $0.024 and limit 1000 is $0.132. The response `cost` is the exact charge and settles the call.'
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.x.dataforseo-labs-google-keywords-for-app-live
   platform: google
@@ -10424,11 +10442,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-google-local-finder-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.x.serp-google-locations-country
   added: '2026-07-28'
   kind: utility
@@ -10534,11 +10555,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-google-maps-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.x.serp-google-maps-task-get-advanced
   added: '2026-11-16'
   platform: google
@@ -10801,11 +10825,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-google-news-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.x.serp-google-organic-live-advanced
   capability: google.serp.organic
   platform: google
@@ -10954,11 +10981,14 @@ endpoints:
   note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
   price: {value: '0.004', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.x.serp-google-organic-task-get-advanced
   added: '2026-11-16'
   platform: google
@@ -15528,9 +15558,8 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
-    when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+    when: {path: response.tasks.0.result.0.items, op: empty}
+    means: "no items (null or empty list): an empty answer the provider still bills"
 - id: dataforseo.x.keywords-data-dataforseo-trends-locations-country
   added: '2026-07-28'
   kind: utility
@@ -15980,6 +16009,7 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/on_page/lighthouse/audits/
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.x.on-page-lighthouse-live-json
+  people_data: false
   verified: '2026-11-16'
   example_response: examples/dataforseo.x.on-page-lighthouse-live-json.json
   added: '2026-07-28'
@@ -17032,11 +17062,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-yahoo-organic-live-advanced.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: yahoo.serp.organic
 - id: dataforseo.x.serp-yahoo-organic-live-regular
   platform: yahoo
@@ -17136,11 +17169,14 @@ endpoints:
   example_response: examples/dataforseo.x.serp-yahoo-organic-live-regular.json
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
-      - {path: response.tasks.0.result.0.items, op: present}
-      - {path: response.tasks.0.result.0.items, op: empty}
+      any:
+        - {path: response.tasks.0.status_code, op: equals, value: 40102}
+        - {path: response.tasks.0.result.0.items, op: empty}
+    means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: yahoo.serp.organic
 - id: dataforseo.x.serp-youtube-locations-country
   added: '2026-07-28'

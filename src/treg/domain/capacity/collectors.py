@@ -38,6 +38,19 @@ async def _orbisearch(c, key):
     return {"value": balance, "unit": "credits", "note": "prepaid credit balance"}
 
 
+async def _airscale(c, key):
+    # The balance route is a free POST; a library User-Agent is refused by Airscale's firewall.
+    r = await c.post("https://api.airscale.io/v1/credits", json={},
+                     headers={"Authorization": f"Bearer {key}", "User-Agent": TREG_USER_AGENT})
+    r.raise_for_status()
+    d = r.json()
+    body = d.get("response") if isinstance(d, dict) else None
+    balance = _finite(body.get("credits")) if isinstance(body, dict) else None
+    if balance is None or balance < 0:
+        raise ValueError("Airscale returned no valid credit balance")
+    return {"value": balance, "unit": "credits", "note": "plan credit balance"}
+
+
 def _finite(raw):
     """A finite JSON number, sign kept; None for anything else (Booleans and strings included)."""
     return raw if type(raw) in (int, float) and math.isfinite(raw) else None
@@ -791,7 +804,7 @@ async def _apollo(c, key):
 
 
 async def _companyenrich(c, key):
-    d = await _get(c, "https://api.companyenrich.com/me",
+    d = await _get(c, "https://api.companyenrich.com/v2/me",
                    headers={"Authorization": f"Bearer {key}"})
     cr = d.get("credits", {})
     used, total = cr.get("used"), cr.get("total")
@@ -892,6 +905,16 @@ async def _descovo(c, key):
     if credits is None:
         raise ValueError("Descovo returned no credit balance")
     return {"value": credits, "unit": "credits", "note": f"resets {data.get('resetsOn') or '?'}"}
+
+
+async def _surfe(c, key):
+    # Free. Mobile, email and search credits are separate pools; the phone finder spends mobile.
+    d = await _get(c, "https://api.surfe.com/v1/credits", headers={"Authorization": f"Bearer {key}"})
+    raw = d.get("totalMobile") if isinstance(d, dict) else None
+    credits = _finite(raw)
+    if credits is None:
+        raise ValueError("Surfe returned no mobile credit balance")
+    return {"value": credits, "unit": "credits", "note": "mobile credits"}
 
 
 async def _upcell(c, key):
@@ -1187,6 +1210,7 @@ async def _piapi(c, key):
 
 BALANCE_ROUTES = {
     "orbisearch": _orbisearch,
+    "airscale": _airscale,
     "dropcontact": _dropcontact,
     "theirstack": _theirstack,
     "jobspipe": _jobspipe,
@@ -1226,6 +1250,7 @@ BALANCE_ROUTES = {
     "millionphones": _millionphones,
     "descovo": _descovo,
     "upcell": _upcell,
+    "surfe": _surfe,
     "dataforseo": _dataforseo,
     "tikhub": _tikhub,
     "tinyfish": _tinyfish,
@@ -1262,6 +1287,7 @@ BALANCE_ROUTES = {
     "fundable": _fundable,
     "trykitt": _trykitt,
     "contactout": _contactout,
+    "contactout_hashed": _contactout,
     "millionverifier": _millionverifier,
     "bounceban": _bounceban,
     "zerobounce": _zerobounce,
@@ -1344,7 +1370,7 @@ AUX_SLOTS = {"tomba_secret", "hlrlookup_secret", "forager_account"}
 # `EMPTY_BELOW` from one of them is `_overdrawn`, never exact: exact, it would refuse calls the
 # account still serves. Each needs a balance or quota signature for its eventual refusal
 # (`test_every_overdraft_vendor_has_a_refusal_signature`). Every other collector's negative is exact.
-OVERDRAFT_SERVED = frozenset({"cloro", "firecrawl", "hlrlookup"})
+OVERDRAFT_SERVED = frozenset({"cloro", "firecrawl", "hlrlookup", "upcell"})
 
 _READS_PAIRED_SETTING = frozenset({"fishaudio", "tomba", "hlrlookup", "openrouter"})
 

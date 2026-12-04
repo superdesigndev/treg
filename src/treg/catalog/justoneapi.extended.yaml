@@ -5539,6 +5539,7 @@ endpoints:
         note: The unique identifier of the Toutiao user.
   untestable: no test value for required param(s) userId — none of the verified responses in this provider carries one
 - id: justoneapi.x.toutiao-get-user-id-v1
+  people_data: false
   added: '2026-07-28'
   kind: utility
   platform: toutiao

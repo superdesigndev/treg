@@ -4,7 +4,7 @@ A comparison is shown blinded: answer 1 and answer 2 in the stored `first` order
 name. A verdict names 1, 2, tie or both_bad and is mapped back to a and b here."""
 from datetime import datetime
 
-from sqlalchemy import func, or_, update
+from sqlalchemy import delete, func, or_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,6 +20,11 @@ def add(db: AsyncSession, **values) -> CallComparison:
     row = CallComparison(**values)
     db.add(row)
     return row
+
+
+async def delete_for_org(db: AsyncSession, org_id: int) -> int:
+    result = await db.execute(delete(CallComparison).where(CallComparison.org_id == org_id))
+    return result.rowcount or 0
 
 
 async def take_attempt(db: AsyncSession, day: str, limit: int, *, price_micro: int = 0,
@@ -84,11 +89,11 @@ async def get(db: AsyncSession, comparison_id: int, org_id: int) -> CallComparis
 
 
 async def next_ready(db: AsyncSession, org_id: int, since: datetime) -> CallComparison | None:
-    """The team's oldest comparison still waiting for a verdict, created at or after `since`."""
+    """The team's newest comparison still waiting for a verdict, created at or after `since`."""
     return (await db.execute(select(CallComparison).where(
         CallComparison.org_id == org_id, CallComparison.status == READY,
         CallComparison.created_at >= since,
-    ).order_by(CallComparison.created_at.asc(), CallComparison.id.asc()).limit(1))).scalar_one_or_none()
+    ).order_by(CallComparison.created_at.desc(), CallComparison.id.desc()).limit(1))).scalar_one_or_none()
 
 
 async def counted(db: AsyncSession, org_id: int, capability: str, pair: tuple[str, str], *,

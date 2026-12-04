@@ -152,6 +152,60 @@ async def test_a_question_no_one_asked_for_goes_whole_and_everything_still_neede
     assert await archive.resolve_result(_h("asked-lately"), _h("a")) is not None
 
 
+async def test_a_paid_call_whose_recording_was_shed_keeps_its_older_answer_through_retention(
+        clients: AsyncClient, serve, retention_on, monkeypatch):
+    """Off the serving allowlist a paid call is not marked, but a recording the recorder sheds
+    leaves the key's timestamps old; the mark is then what keeps the older identical answer the
+    call's result points at."""
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", "some.other.endpoint")
+    first = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert first.status_code == 200
+    await archive.drain()
+    old = utcnow_naive() - timedelta(days=40)
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalar_one()
+        key.created_at = key.fetched_at = key.last_requested_at = old
+        snap = (await s.execute(select(ArchiveSnapshot))).scalar_one()
+        await s.commit()
+        key_hash, content_hash = key.key_hash, snap.content_hash
+        assert (await s.execute(select(ArchiveKeyOrg))).scalars().all() == []
+
+    monkeypatch.setattr(archive, "_MAX_PENDING", 0)
+    again = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert again.status_code == 200 and int(again.headers["X-Treg-Cost-Micro"]) > 0
+    assert again.content == first.content
+
+    await archive_retention.run()
+    assert await archive.resolve_result(key_hash, content_hash) is not None
+
+
+async def test_a_paid_call_whose_recording_failed_later_keeps_its_older_answer_through_retention(
+        clients: AsyncClient, serve, retention_on, monkeypatch):
+    """A recording admitted to the queue that then fails leaves no mark off the allowlist; it
+    touches the key instead, so retention still sees the question asked."""
+    monkeypatch.setattr(get_settings(), "archive_serve_endpoints", "some.other.endpoint")
+    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 200
+    await archive.drain()
+    old = utcnow_naive() - timedelta(days=40)
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalar_one()
+        key.created_at = key.fetched_at = key.last_requested_at = old
+        snap = (await s.execute(select(ArchiveSnapshot))).scalar_one()
+        await s.commit()
+        key_hash, content_hash = key.key_hash, snap.content_hash
+
+    async def fails(**_):
+        raise RuntimeError("database went away")
+    monkeypatch.setattr(archive, "_store_locked", fails)
+    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 200
+    await archive.drain()
+    async with session_maker() as s:
+        assert (await s.execute(select(ArchiveKeyOrg))).scalars().all() == []
+
+    await archive_retention.run()
+    assert await archive.resolve_result(key_hash, content_hash) is not None
+
+
 async def test_off_by_default_and_a_dry_run_counts_without_deleting(clients: AsyncClient, monkeypatch):
     await _key("dormant", age_days=40, bodies=(("a", "r2"), ("b", None)))
     await _mark("dormant")
@@ -669,6 +723,82 @@ async def test_the_trim_holds_keys_only_for_its_updates(clients: AsyncClient, pl
     assert trimmed.trimmed == 1
     first_lock = steps.index("lock")
     assert "hash" in steps[:first_lock] and "hash" not in steps[first_lock:]
+
+
+async def test_the_trim_finds_archive_answers_on_the_read_session(clients: AsyncClient, platform_on,
+                                                                  monkeypatch):
+    """The call's archive link and whether its bytes are on file are read on the read session (the
+    replica when configured); the update re-checks both on the primary."""
+    from contextlib import asynccontextmanager
+
+    from treg.application.call import idempotency
+    from treg.models import CallRecord
+    from tests.test_marketplace_call import _seed_answer
+
+    body = b'{"rows":[3]}'
+    row_id = await _seed_answer(clients, "idem-3", body=body)
+    await _key("k3", age_days=1, bodies=((body.decode(), "db"),))
+    async with session_maker() as s:
+        row = await s.get(IdempotentCall, row_id)
+        row.call_ref = "call-3"
+        row.created_at = utcnow_naive() - timedelta(hours=1)
+        s.add(CallRecord(org_id=row.org_id, user_email="t@x.dev", tool_name="t", call_ref="call-3",
+                         endpoint_id=EP, method="GET", path="/x", status_code=200,
+                         archive_key_hash=_h("k3"), archive_content_hash=archive.content_hash(body)))
+        await s.commit()
+    read_sessions, on_file_reads = [], []
+
+    @asynccontextmanager
+    async def read_session():
+        async with session_maker() as db_:
+            read_sessions.append(db_)
+            yield db_
+    real = archive.bytes_on_file
+
+    async def on_file(db_, pairs):
+        on_file_reads.append(db_)
+        return await real(db_, pairs)
+    monkeypatch.setattr(archive, "bytes_on_file", on_file)
+    trimmed = await idempotency.trim_archived_answers(pause_s=0, make_read_session=read_session)
+    assert trimmed.trimmed == 1
+    assert on_file_reads and all(any(db_ is r for r in read_sessions) for db_ in on_file_reads)
+
+
+async def test_with_no_replica_the_trim_reads_on_its_page_session(clients: AsyncClient, platform_on):
+    """No replica configured: the read session is the primary's pool, so the trim reads the links
+    on the page's own session and a one-connection pool never waits on itself."""
+    from contextlib import asynccontextmanager
+
+    from treg.application.call import idempotency
+    from treg.models import CallRecord
+    from tests.test_marketplace_call import _seed_answer
+
+    body = b'{"rows":[4]}'
+    row_id = await _seed_answer(clients, "idem-4", body=body)
+    await _key("k4", age_days=1, bodies=((body.decode(), "db"),))
+    async with session_maker() as s:
+        row = await s.get(IdempotentCall, row_id)
+        row.call_ref = "call-4"
+        row.created_at = utcnow_naive() - timedelta(hours=1)
+        s.add(CallRecord(org_id=row.org_id, user_email="t@x.dev", tool_name="t", call_ref="call-4",
+                         endpoint_id=EP, method="GET", path="/x", status_code=200,
+                         archive_key_hash=_h("k4"), archive_content_hash=archive.content_hash(body)))
+        await s.commit()
+    open_now, most = 0, 0
+
+    @asynccontextmanager
+    async def one_pool():
+        nonlocal open_now, most
+        open_now += 1
+        most = max(most, open_now)
+        try:
+            async with session_maker() as db_:
+                yield db_
+        finally:
+            open_now -= 1
+    trimmed = await idempotency.trim_archived_answers(pause_s=0, make_session=one_pool,
+                                                      make_read_session=one_pool)
+    assert trimmed.trimmed == 1 and most == 1
 
 
 async def test_a_held_pending_row_never_stops_the_run(clients: AsyncClient, retention_on, store):

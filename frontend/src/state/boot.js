@@ -39,7 +39,7 @@ export default async function boot(){
       const tabbed=parseTabHash(location.hash);
       if(tabbed){ this._tabRoute=tabbed; v=tabbed.view; }
       if(v==='billing'){ this.orgTab='billing'; v='orgs'; }
-      if(['tools','orgs','activity','usage','admin','help','secrets','start','resources','catalog','connections','referrals','hub'].includes(v)) this.go(v, true);
+      if(['tools','orgs','activity','usage','help','secrets','start','resources','catalog','connections','referrals','customers','hub'].includes(v)) this.go(v, true);
     });
     // Catalog data does not depend on the session, so a view that shows it starts fetching now,
     // alongside /meta and /auth/me, instead of after them.
@@ -100,7 +100,7 @@ export default async function boot(){
         if(/^[a-z0-9][a-z0-9-]*$/.test(pendingSso)){
           location.replace('/auth/sso/'+encodeURIComponent(pendingSso)+'/start'); return;
         } }
-      this.sessionMode=true; this.me=me.email; this.isAdmin=!!me.is_superadmin; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
+      this.sessionMode=true; this.me=me.email; this.onboarded=!!me.onboarded; this.icHash=me.intercom_user_hash||''; this.meAvatar=me.avatar_url||null; this.uploadsOn=!!me.uploads; await this.loadAll(); this.followStripeReturn(stripeReturn); this.analyticsIdentify(); this.initIntercom();
       if(welcomeReplay && (this.onboarded || !this.inviteFirstRun)){ this.welcome.replay=true; this.welcome.on=true; }
       // Share-born arrival (/app/skills/x?invite_org=N from the invite email): accept silently and
       // enter that team — the emailed "Sign in & accept" click was the consent. Otherwise the normal

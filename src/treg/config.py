@@ -235,6 +235,11 @@ class Settings(BaseSettings):
     compare_max_answer_bytes: int = Field(default=65536, ge=1024)
     # The shared key-value store (Redis protocol). Empty = an in-process fallback; see infra/kv.py.
     kv_url: str = ""
+    # Per process: connections the store may hold, how long an operation waits for a free one
+    # (inside its own deadline), and how long one may sit unused before it is closed.
+    kv_max_connections: int = Field(default=100, ge=1, le=1000)
+    kv_pool_wait_s: float = Field(default=0.5, gt=0, le=5)
+    kv_idle_close_s: float = Field(default=60.0, ge=1, le=3600)
 
     org_endpoint_quota_enabled: bool = False
     org_endpoint_quota_redis_url: str = ""
@@ -279,6 +284,14 @@ class Settings(BaseSettings):
                 raise ValueError("enabled org flow control requires a valid Redis kv_url")
         return self
 
+    # A new suppression_key means emptying the list and adding it again (docs/context/architecture/suppression.md).
+    suppression_enabled: bool = False
+    suppression_key: str = ""
+    suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
+    suppression_answer_mode: Literal["off", "rehearse"] = "off"
+    suppression_rehearse_percent: int = Field(default=1, ge=0, le=100)
+
     # Published route rules (docs/context/architecture/route-rules.md); off keeps the YAML order.
     route_rules_enabled: bool = False
     route_rules_refresh_s: float = Field(default=30.0, ge=1, le=300)
@@ -312,6 +325,15 @@ class Settings(BaseSettings):
     # Seconds a team refused for its balance is refused again from a mark in the key-value
     # store, before any money queue or database work (money.md "The balance-empty mark"); 0 = off.
     money_empty_mark_ttl_s: int = Field(default=0, ge=0, le=10)
+    # Seconds treg answers a team's calls to one catalog endpoint on its own key itself, without
+    # sending them, after that key drew `own_key_credit_streak` out-of-credit answers in a row
+    # (proxy-model.md "An own key out of credit"); 0 = off.
+    own_key_credit_hold_s: int = Field(default=0, ge=0, le=300)
+    own_key_credit_streak: int = Field(default=10, ge=2, le=1000)
+    # A catalog call whose team's own key answered 401, 402, 403 or 429 (or was held out of credit)
+    # is sent once more on treg's key, metered as any call there (proxy-model.md "Own-key
+    # fallback"). A team turns it off in its settings (`own_key_fallback`); false = off for all.
+    own_key_fallback: bool = True
 
     # Orgs whose eligible metered calls spend from a standing allowance instead of one hold per
     # call (money.md "Allowance"); [] = none. Needs the shared key-value store. Every listed
@@ -327,7 +349,7 @@ class Settings(BaseSettings):
     money_allowance_routed_org_ids: list[PositiveInt] = Field(default_factory=list)
     money_allowance_routed_all_orgs: bool = False
     # A tagged call (`X-Treg-Meta` or a pinned token) may take from the allowance too when no tag
-    # budget limits any of its tags: for these teams, or every team on the allowance.
+    # budget counts its calls (`calls_per_day`): for these teams, or every team on the allowance.
     money_allowance_tagged_org_ids: list[PositiveInt] = Field(default_factory=list)
     money_allowance_tagged_all_orgs: bool = False
     # What a refill brings the allowance counter up to, in micro-USD.
@@ -347,6 +369,25 @@ class Settings(BaseSettings):
     # How many processes may fold queued charges at once, each for its own share of the teams
     # (money.md "One place folds the queue"). 1 = one process folds for every team.
     money_allowance_fold_shards: int = Field(default=4, ge=1, le=64)
+    # Per-team backpressure (money.md "Team backpressure"): a team whose queued charges the fold
+    # is behind on gets at most `money_backpressure_max_in_flight` metered calls at once, the rest
+    # a fast 429 `team_backpressure`, until the fold catches up. Off while every trigger is None.
+    # A team's oldest queued charge has waited at least this many seconds:
+    money_backpressure_oldest_s: PositiveInt | None = Field(default=None, le=86400)
+    # Or the fold found a starved team's lease held by another process this many times in a row:
+    money_backpressure_lease_held_skips: PositiveInt | None = Field(default=None, le=10000)
+    # Or the money admission queue turned away this many of the team's reserves (its own call's
+    # or its allowance refill's) inside `money_backpressure_admission_window_s`:
+    money_backpressure_admission_timeouts: PositiveInt | None = Field(default=None, le=100000)
+    money_backpressure_admission_window_s: int = Field(default=10, ge=1, le=600)
+    # The places a team throttled by that trigger alone gets; None = `money_backpressure_max_in_flight`.
+    # A team a fold list also names keeps `money_backpressure_max_in_flight`.
+    money_backpressure_admission_max_in_flight: PositiveInt | None = Field(default=None, le=100000)
+    money_backpressure_max_in_flight: PositiveInt = Field(default=10, le=100000)
+    # How long a published list of throttled teams lives unless the fold publishes it again.
+    money_backpressure_mark_ttl_s: int = Field(default=15, ge=2, le=600)
+    # How often a request process reads that list, joined by every call of the process.
+    money_backpressure_refresh_s: float = Field(default=2.0, ge=0.2, le=10)
 
     # Orgs whose untagged free platform calls take no $0 hold (money.md "holdless"); [] = none.
     holdless_free_org_ids: list[PositiveInt] = Field(default_factory=list)
@@ -440,9 +481,8 @@ class Settings(BaseSettings):
 
     api_token: str = "dev-token"
 
-    # Cross-tenant super-admin bearer (env TREG_ADMIN_TOKEN). Presenting it authorizes every
-    # /admin/* endpoint regardless of org. Empty = the env key is disabled (only is_superadmin
-    # users can reach /admin). Keep it long + secret; it sees ALL orgs.
+    # Cross-tenant super-admin bearer (env TREG_ADMIN_TOKEN), the only credential /admin/* accepts.
+    # Empty = /admin/* is closed. Keep it long + secret; it sees ALL orgs.
     admin_token: str = ""
 
     # Isolated-runner proof for `treg run --local` (env TREG_RUN_PROOF). A grant that would return a
@@ -493,6 +533,10 @@ class Settings(BaseSettings):
     # provider's own charge from (domain/catalog/reported_charge.py), after settlement and outcome;
     # a call sending X-Treg-Keep-Reported-Charge keeps it. The archive keeps the answer whole.
     strip_reported_charge: bool = False
+    # On, new ledger entry ids, credit block ids and call ids are RFC 9562 version 7 (time-ordered)
+    # instead of version 4 (random), still 32 hex characters (ids.py). Rows written before keep
+    # their ids; both kinds live in the same columns.
+    time_ordered_ids: bool = False
     # The parameter check (domain/catalog/params.py) on catalog calls and routed calls: `log` (the
     # default) relays a request that breaks a declared type, enum or range as before and logs one
     # `catalog_parameter_would_refuse` line; `refuse` answers 400 catalog_parameter_invalid before
@@ -566,8 +610,10 @@ class Settings(BaseSettings):
     platform_key_seranking: str = ""
     platform_key_trykitt: str = ""  # x-api-key; credits.jobCredits reports USD
     platform_key_contactout: str = ""  # raw API token; injected into the token header
+    platform_key_contactout_hashed: str = ""  # raw API token; ContactOut's hashed emails, its own account
     platform_key_millionverifier: str = ""  # raw key; injected as ?api=…
     platform_key_orbisearch: str = ""  # X-API-Key; prepaid validation and enrichment credits
+    platform_key_airscale: str = ""  # Bearer; monthly plan credits, charged per found contact, free POST /credits
     platform_key_bounceban: str = ""  # raw key in Authorization; prepaid verification credits
     platform_key_hunter: str = ""
     platform_key_sumble: str = ""  # Bearer; Pro monthly credits, optional vendor auto-top-up
@@ -606,10 +652,10 @@ class Settings(BaseSettings):
     platform_key_thecompaniesapi: str = ""  # raw token — injected as "Basic {secret}" un-encoded
     platform_key_apollo: str = ""   # raw key (X-Api-Key); billed at the Basic-plan $/credit rate in fx.yaml
     # Market data. Two PAID plans billed per call, three FREE-tier keys serving capped trial pools
-    # at $0 (fx.yaml kind: treg_trial - application/call/reserve.py `_enforce_trial_allowance` is the
+    # at $0 (fx.yaml kind: treg_trial - application/call/trial.py `take_place` is the
     # brake).
     platform_key_coingecko: str = ""    # PRO key (x-cg-pro-api-key); Basic $29/mo, $0.00029/credit
-    platform_key_marketstack: str = ""  # access_key; Basic $9.99/mo, $0.000999/call vs the 10k/mo cap
+    platform_key_marketstack: str = ""  # access_key; the vendor counts one request per ticker, priced in fx.yaml
     platform_key_finnhub: str = ""      # FREE-tier key — trial pool, 50 calls/team/day
     platform_key_twelvedata: str = ""   # FREE Basic key (800/day TOTAL) — trial pool, 20 calls/team/day
     platform_key_tiingo: str = ""       # FREE Starter key (1,000/day total) — trial pool, 20 calls/team/day
@@ -636,6 +682,7 @@ class Settings(BaseSettings):
     platform_key_hlrlookup: str = ""         # JSON body api_key; prepaid lookup credits, 1 per mobile lookup
     platform_key_hlrlookup_secret: str = ""  # JSON body api_secret paired with it — BOTH must be set
     platform_key_descovo: str = ""  # Bearer key; monthly plan credits, free balance on /v1/credits
+    platform_key_surfe: str = ""  # Bearer key; free balance on GET /v1/credits (totalMobile)
     platform_key_upcell: str = ""  # raw Authorization header; free balance on /v1/enrich/usageStats
     platform_key_millionphones: str = ""  # x-api-key header; plan credits, free balance on /v1/credits
     platform_key_forager: str = ""          # X-API-KEY header; monthly plan credits, free balance on /api/users/current/
@@ -1128,6 +1175,13 @@ class Settings(BaseSettings):
     agent_payments_max_verifications_minute: int = Field(default=600, ge=1)
     # Keyless requests with no payment, per client IP per minute: each one is priced.
     agent_payments_max_quotes_per_ip_minute: int = Field(default=120, ge=1)
+    # A team's end users (docs/context/architecture/end-user-connections.md): how many one team may
+    # hold, and how many connect links one team may make per minute.
+    # `end_user_paused_providers`: comma-separated provider ids no team's end users may connect or be
+    # called through, whatever the team's own list says. Teams' own connections are unaffected.
+    end_user_paused_providers: str = ""
+    end_users_max_per_team: int = Field(default=10_000, ge=1)
+    end_user_links_per_team_minute: int = Field(default=60, ge=1)
 
     @property
     def agent_payments_stripe_key(self) -> str:
@@ -1200,6 +1254,7 @@ class Settings(BaseSettings):
     # Additive Claude directory MCP. Default OFF so deploying code cannot publish a new connector
     # surface before its production Inspector and custom-connector gates have passed.
     claude_connector_enabled: bool = False
+    mcp_skills_enabled: bool = False
 
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
     # and staging deployments, not on the public product surface. Explicitly enable it where an
@@ -1210,6 +1265,10 @@ class Settings(BaseSettings):
     # provider's OAuth app). Self-hosting? Set TREG_PUBLIC_URL to your deployment's URL.
     public_url: str = "https://treg.to"
     public_host_aliases: tuple[str, ...] = ()
+    # A second port the server also listens on. Set, the super-admin routes (`/admin/...`) answer
+    # only on connections accepted there, so a deployment that never publishes it keeps them off
+    # the internet. Unset, they answer on the one port.
+    admin_port: int | None = Field(default=None, ge=1, le=65535)
 
     @field_validator("public_host_aliases")
     @classmethod
@@ -1256,6 +1315,10 @@ class Settings(BaseSettings):
     # talks to them directly loses its blocker-using visitors. Server-side capture and the install
     # script keep `posthog_host`; nothing blocks them. Empty = browsers use `posthog_host`.
     posthog_browser_host: str = ""
+
+    # Share of browser Content-Security-Policy violation reports sent to PostHog's CSP endpoint
+    # (`sample_rate`); each report is an ingested event. Reports go only where `posthog_key` is set.
+    csp_report_sample_rate: float = Field(default=0.05, ge=0, le=1, allow_inf_nan=False)
 
     @property
     def posthog_page_host(self) -> str:
@@ -1405,6 +1468,11 @@ class Settings(BaseSettings):
     # the Facebook Login app credentials above.
     instagram_client_id: str = ""
     instagram_client_secret: str = ""
+    # A Postiz OAuth app (pca_ client id, pcs_ secret), created under Developers on
+    # platform.postiz.com with the redirect URL {public_url}/oauth/callback. The Developers link is
+    # on the plan page too, so the app can be made before choosing a plan.
+    postiz_client_id: str = ""
+    postiz_client_secret: str = ""
     # Comma-separated registry review keys that do not yet have production access. Remove one key
     # when its review is approved; set an explicit empty value when all reviews are complete.
     oauth_review_pending: str = "instagram-login,page-messages,page-engagement"
@@ -1668,6 +1736,10 @@ class Settings(BaseSettings):
         return frozenset(p.strip().lower() for p in self.oauth_billed_providers.split(",") if p.strip())
 
     @property
+    def end_user_paused_set(self) -> frozenset[str]:
+        return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
+
+    @property
     def oauth_review_pending_set(self) -> frozenset[str]:
         """Provider-registry review keys awaiting production access."""
         return frozenset(
@@ -1708,6 +1780,19 @@ class Settings(BaseSettings):
     # be a Resend-verified domain.
     resend_api_key: str = ""
     email_from: str = "treg <no-reply@treg.to>"
+    # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
+    # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
+    # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the
+    # shared `resend_api_key` is used only for a From on treg.to itself.
+    autotopup_blocked_email_from: str = ""
+    autotopup_blocked_email_reply_to: str = ""
+    autotopup_blocked_resend_api_key: str = ""
+    # Lifecycle email (application/lifecycle_email.py): its own From and Reply-To. An empty From
+    # sends none. `updates_resend_api_key` is a Resend key allowed to send from the From's domain; the
+    # shared `resend_api_key` is used only for a From on treg.to itself.
+    lifecycle_email_from: str = ""
+    lifecycle_email_reply_to: str = ""
+    updates_resend_api_key: str = ""
 
 
 @lru_cache

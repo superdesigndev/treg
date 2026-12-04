@@ -138,6 +138,19 @@ def test_expression_language():
     jobs = {"jobs": [{"n": "a", "now": True}, {"n": "b", "hit": True}]}
     assert P.evaluate("get(flagged(jobs, 'hit', 'now'), 'n')", jobs) == "b"
     assert P.evaluate("get(flagged(jobs, 'missing', 'now'), 'n')", jobs) == "a"
+    socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
+    assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
+    assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
+    assert [P.evaluate("year(v)", {"v": v}) for v in (2016, "1958", "2016-01-01T00:00:00.000Z", "2016-03-05", 0, "999",
+                                                       "0000-00-00", "2000 or 2001", "2016-13-01", "n/a", True)] \
+        == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
+    assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
+        == ["51-200", "10001+", "47", None, None, None]
+    places = [("San Francisco, 94041, US", "United States"), ("Gava, Barcelona, ES", "Spain"), ("Madrid, Spain", "Spain"),
+              ("New York, NY", "United States"), (None, "Brazil"), ("", "Brazil"), ("Paris", None)]
+    assert [P.evaluate("address_country(a, c)", {"a": a, "c": c}) for a, c in places] == [
+        "San Francisco, 94041, United States", "Gava, Barcelona, Spain", "Madrid, Spain",
+        "New York, NY, United States", "Brazil", "Brazil", "Paris"]
     assert P.evaluate("one_place(location)", {"location": " Dublin "}) == "Dublin"
     assert P.evaluate("one_place(location)", {"location": "London, United Kingdom"}) is None
     assert P.evaluate("choose(unlocked, email, null)", {"unlocked": False, "email": "j***@x.io"}) is None
@@ -147,6 +160,22 @@ def test_expression_language():
     assert P.evaluate("at_least(limit, 10)", {"limit": 25}) == 25
     with pytest.raises(ValueError):
         P.evaluate("nope(a)", doc)
+
+
+def test_equality_never_matches_booleans_with_numbers():
+    from treg.domain.catalog.routing import paths as P
+
+    assert P.evaluate("n == 0", {"n": 0}) is True and P.evaluate("n == 0", {"n": 0.0}) is True
+    assert P.evaluate("n == 0", {"n": False}) is False and P.evaluate("n != 0", {"n": False}) is True
+    assert P.evaluate("n == 1", {"n": True}) is False and P.evaluate("n == false", {"n": False}) is True
+
+    expr = "choose(coalesce(data.web, []) == [], creditsUsed == 0, false)"
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 0}) is True
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 0.0}) is True
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": False}) is False
+    assert P.evaluate(expr, {"data": {"web": []}}) is False
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 2}) is False
+    assert P.evaluate(expr, {"data": {"web": [{"url": "https://example.com"}]}, "creditsUsed": 0}) is False
 
 
 def test_a_route_false_adapter_is_never_routed():
@@ -740,6 +769,67 @@ def test_every_adapter_const_passes_its_child_body_allowlist():
         except ResolutionFailed as exc:
             failures[endpoint_id] = exc.detail
     assert failures == {}, failures
+
+
+def _fixture_identity(cat, adapter, ep):
+    """The identity the endpoint's own test_request stands for, read back the way `verify` reads it."""
+    tr = ep.get("test_request") or {}
+    body = tr.get("body") or {}
+    doc = {"queryParams": tr.get("queryParams") or {}, "body": body[0] if isinstance(body, list) else body,
+           "pathParams": tr.get("pathParams") or {}}
+    ident = {k: v[0] if isinstance(v, list) and len(v) == 1 else v
+             for k, t in adapter.in_map.items() if (v := P.get_path(doc, t)) not in (None, "")}
+    return canonical_identity(cat.contracts[ep["capability"]], dict(adapter.test_identity) or ident)
+
+
+def test_every_routed_list_adapter_pages_through_a_treg_cursor():
+    """Page one's provider token leaves a routed call only inside a `trg1.` cursor, and that cursor,
+    sent back to the same routed tool, puts the token where the provider row says it takes it."""
+    cat = catalog_store.load()
+    routed = {ep["capability"]: ep for ep in cat.by_id.values() if ep.get("kind") == "routed"}
+    checked, failures = 0, {}
+    for eid, adapter in sorted(cat.adapters.items()):
+        ep = cat.by_id[eid]
+        caps = [c for c in (ep["capability"], *adapter.verified_capabilities) if c in routed]
+        if not adapter.route or not adapter.verified or "next_cursor" not in adapter.out_map or not caps:
+            continue
+        if not adapter.paging:
+            failures[eid] = "maps out.next_cursor without paging: the provider's own token leaks"
+            continue
+        path = adapter.paging["cursor"]
+        loc, name = path.split(".", 1)
+        params = (ep.get("input") or {}).get(loc) or {}
+        params = params.get("properties", params) if params.get("type") == "object" else params
+        if name.split(".")[0] not in params or adapter.body_array:
+            failures[eid] = f"paging.cursor {path} is not a parameter of the provider row"
+            continue
+        token = f"tok-{eid}"
+        example = deepcopy(json.loads(catalog_store.example_path(eid).read_text()))
+        out_path = adapter.out_map["next_cursor"].removeprefix("coalesce(").split(",")[0].rstrip(")")
+        P.set_path(example, out_path, token)
+        if adapter.from_upstream(example).get("next_cursor") != token:
+            failures[eid] = f"out.next_cursor {out_path} does not read the token back"
+            continue
+        identity, variant = _fixture_identity(cat, adapter, ep)
+        for cap in caps:
+            given = {**identity, "limit": 2}
+            cursor = call_route._next_cursor(SimpleNamespace(endpoint=ep), token, given)
+            if not cursor or not cursor.startswith("trg1.") or token in cursor:
+                failures[eid] = f"{cap}: page one did not carry a treg cursor"
+                continue
+            try:
+                served, value = call_route._read_cursor(routed[cap], cursor, dict(given))
+            except ResolutionFailed as exc:
+                failures[eid] = f"{cap}: its own cursor was refused: {exc.detail}"
+                continue
+            query, body = adapter.to_upstream(identity, variant)
+            call_route._resume_at(adapter, query, body, value)
+            sent = P.get_path({"queryParams": query, "body": body}, path)
+            if served != eid or sent != token:
+                failures[eid] = f"{cap}: page two went to {served} with {path}={sent!r}"
+            checked += 1
+    assert failures == {}, failures
+    assert checked >= 90
 
 
 def test_every_routed_adapter_sends_its_rows_platform_request_pins():
@@ -1541,7 +1631,7 @@ def _money_queue_busy_after(monkeypatch, admitted: int) -> None:
 
 
 async def test_routed_busy_money_queue_is_treg_refusal_not_a_provider_failure(
-    clients: AsyncClient, enrichment_on, monkeypatch,
+    clients: AsyncClient, enrichment_on, monkeypatch, posthog_events,
 ):
     _money_queue_busy_after(monkeypatch, 0)
     seen = []
@@ -1561,6 +1651,9 @@ async def test_routed_busy_money_queue_is_treg_refusal_not_a_provider_failure(
     assert int(response.headers["Retry-After"]) >= 1
     assert seen == [], "no provider is asked against the same busy queue"
     assert await _balance(clients) == before
+    children = [e["properties"] for e in await posthog_events()]
+    assert children and {(p["refused_by"], p["failure_kind"]) for p in children} == {
+        ("cap", "money_admission_timeout")}
 
 
 async def test_routed_refusal_after_a_paid_hit_keeps_the_answer(
@@ -1738,10 +1831,12 @@ async def test_the_routed_quote_prices_and_orders_children_as_the_router_does(cl
     held = call_route.const_table_price(cat, cat.by_id[kid], ad, dict(ad.test_identity), ad.accepts[0])
     row = next(c for c in plan if c["endpoint_id"] == kid)
     assert held is not None and row["usd"] == held / 1_000_000, row
+    last = set(cat.contracts["people.phone.find"].ask_last)
+    assert "leadocean" in last
     for group in ([c for c in plan if "skipped" not in c], [c for c in plan if "skipped" in c]):
         ids = [c["endpoint_id"].split(".")[0] for c in group]
-        if "leadocean" in ids:
-            assert ids[-1] == "leadocean", ids
+        tail = [i for i, p in enumerate(ids) if p in last]
+        assert not tail or all(p in last for p in ids[tail[0]:]), ids
 
 
 async def test_idempotent_replay_of_a_routed_call_never_calls_a_provider_twice(clients: AsyncClient, enrichment_on, monkeypatch):
@@ -2319,6 +2414,117 @@ def test_a_wall_page_is_a_miss_the_extract_route_moves_on_from_and_a_per_success
     assert firecrawl.is_miss({"success": True, "data": {"markdown": "Recaptcha requires verification. I'm not a robot",
                                                         "metadata": {"statusCode": 200}}})
     assert not firecrawl.is_miss({"success": True, "data": {"markdown": _ARTICLE, "metadata": {"statusCode": 200}}})
+
+    with_desc = json.dumps({"results": [{"url": ident["url"], "final_url": ident["url"], "title": "Profile",
+                                         "description": "Senior distributed systems engineer in Berlin building data "
+                                                        "pipelines, observability tooling, streaming storage engines, "
+                                                        "and open source libraries for production teams.",
+                                         "text": "Please sign in to continue", "links": []}], "errors": []}).encode()
+    desc_out = call_route.child_outcome(ep, contract, adapter, 200, with_desc, tier="platform", identity=ident)
+    assert desc_out.kind == "hit"
+
+
+def test_wall_miss_keeps_reported_and_usage_based_charges():
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+
+    cat = catalog_store.load()
+    url = "https://shop.example/p/251"
+    wall_text = "Checking your browser before accessing shop.example. Please verify you are human."
+
+    serper_ep, serper = cat.by_id["serper.web.extract"], cat.adapters["serper.web.extract"]
+    serper_wall = {"text": wall_text, "credits": 2}
+    serper_page = {"text": _ARTICLE, "credits": 2}
+    assert serper.is_miss(serper_wall) and not serper.is_miss(serper_page)
+    mk = platform_call(
+        serper_ep, QueryValues(()), json.dumps({"url": url, "includeMarkdown": True}).encode(),
+        set(), routed_child=False,
+    )
+    wall_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_wall).encode()).actual_micro
+    page_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_page).encode()).actual_micro
+    assert wall_charge == page_charge > 0
+
+    octen_ep, octen = cat.by_id["octen.web.extract"], cat.adapters["octen.web.extract"]
+    octen_wall_item = {"url": url, "status": "success", "resolved_mode": "standard", "full_content": wall_text}
+    octen_real_item = {"url": url, "status": "success", "resolved_mode": "standard", "full_content": _ARTICLE}
+    octen_wall_usage = {
+        "code": 0, "msg": "success",
+        "data": {"results": [octen_wall_item]},
+        "meta": {"usage": {"total_urls": 1, "successful_urls": 1,
+                           "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}},
+    }
+    octen_wall_no_usage = {"code": 0, "msg": "success", "data": {"results": [octen_wall_item]}}
+    assert octen.is_miss(octen_wall_usage) and not octen.is_miss({"data": {"results": [octen_real_item]}})
+    octen_mk = platform_call(
+        octen_ep, QueryValues(()), json.dumps({"urls": [url]}).encode(), set(), routed_child=False,
+    )
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_usage).encode()).actual_micro == 1000
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_no_usage).encode()).actual_micro == octen_mk.estimate_micro == 2500
+
+
+@pytest.mark.parametrize(("expr", "items", "expected"), [
+    ("pages_miss(results, 'text')", ["wall", "real"], False),
+    ("pages_miss(results, 'text')", ["real", "wall"], False),
+    ("pages_miss(results, 'text')", ["blank", "real"], False),
+    ("pages_miss(results, 'text')", ["wall", "wall"], True),
+    ("pages_miss(results, 'text')", ["blank", "blank"], True),
+    ("pages_miss(results, 'text')", ["blank", "wall"], True),
+    ("pages_miss(results, 'text')", ["wall"], True),
+    ("pages_miss(results, 'text')", [], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "lost"], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "wall"], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "kept"], False),
+    ("pages_miss(results, 'text', 'url->final_url')", ["kept", "lost"], False),
+])
+def test_pages_miss_marks_batches_empty_only_when_every_page_is_unusable(expr, items, expected):
+    rows = {
+        "wall": {"url": "https://shop.example/p/251",
+                 "text": "Checking your browser before accessing shop.example. Please verify you are human."},
+        "blank": {"url": "https://docs.example/empty", "text": ""},
+        "real": {"url": "https://docs.example/a", "text": _ARTICLE},
+        "lost": {"url": "https://shop.example/p/251", "final_url": "https://shop.example/", "text": _ARTICLE},
+        "kept": {"url": "https://docs.example/a", "final_url": "https://docs.example/a", "text": _ARTICLE},
+    }
+    doc = {"results": [rows[name] for name in items]}
+    assert P.evaluate(expr, doc) is expected
+
+
+def test_wall_page_on_a_list_requires_every_item_to_be_a_wall():
+    wall = {"url": "https://shop.example/p/251",
+            "text": "Checking your browser before accessing shop.example. Please verify you are human."}
+    real = {"url": "https://docs.example/a", "text": _ARTICLE}
+    assert P.wall_page([]) is False
+    assert P.wall_page([wall, real]) is False
+    assert P.wall_page([real, wall]) is False
+    assert P.wall_page([wall, wall]) is True
+
+
+def test_choose_short_circuits_and_avoids_duplicate_wall_page_scans(monkeypatch):
+    calls = 0
+    orig_wall_one = P._wall_page_one
+
+    def counted_wall(item, budget):
+        nonlocal calls
+        calls += 1
+        return orig_wall_one(item, budget)
+
+    monkeypatch.setattr(P, "_wall_page_one", counted_wall)
+    single_expr = (
+        "choose([1] == null, "
+        "choose(coalesce([0].markdown, [0].html, '') == '', true, wall_page(.)), "
+        "pages_miss(., 'markdown', 'html'))"
+    )
+    assert P.evaluate(single_expr, [{"url": "https://docs.example/a", "markdown": _ARTICLE}]) is False
+    assert calls == 1
+
+    calls = 0
+    assert P.evaluate(single_expr, [{"url": "https://docs.example/empty", "markdown": ""}]) is True
+    assert calls == 0
+
+    calls = 0
+    assert P.evaluate("pages_miss(results, 'text')", {"results": [{"url": "https://docs.example/a", "text": _ARTICLE}]}) is False
+    assert calls == 1
 
 
 async def test_the_geo_aware_child_wins_a_filtered_search_and_the_answer_says_what_was_dropped(
@@ -3335,7 +3541,7 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
         "lusha": [(200, {"results": [{"name": "Some CEO"}], "pagination": {"total": 1}})],
-        "companyenrich": [(200, {"items": [], "totalItems": 0})]}, seen))
+        "companyenrich": [(200, {"items": []})]}, seen))
     r = await clients.post("/call/treg.people.search", json={"company_domain": "example.com", "title": "CEO"})
     assert [s[0] for s in seen] == ["companyenrich"], seen
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "miss", r.text
@@ -3706,6 +3912,11 @@ _RANGED_LIMIT = {
                        "lusha": {"results": [{"firstName": "A", "lastName": "B", "jobTitle": {"title": "CEO"},
                                               "company": {"name": "Acme"}}],
                                  "pagination": {"total": 1}}}),
+    "companies.search": ("theirstack", {"domain": "stripe.com"},
+                         {"theirstack": {"data": [{"name": "Stripe", "domain": "stripe.com"}]}}),
+    "companies.jobs.search": ("theirstack", {"domain": "stripe.com"},
+                              {"theirstack": {"data": [{"job_title": "Engineer", "company_domain": "stripe.com"}]}}),
+    "companies.jobs": ("theirstack", {"ats": "greenhouse", "board": "discord"}, {}),
 }
 
 
@@ -3724,11 +3935,12 @@ async def _post_ranged_limit(clients, monkeypatch, capability, limit):
 
 @pytest.mark.parametrize("capability, limit", [
     *(("people.search", limit) for limit in (5.5, "abc", True, 0, -1, " 5")), ("web.map", 0),
+    ("companies.search", 0), ("companies.jobs.search", -1), ("companies.jobs", 0),
 ])
 async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_hold(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,
 ):
-    """web.map and people.search declare `limit` with min 1: a value that is not a whole number of
+    """web.map, people.search and the company searches declare `limit` with min 1: a value that is not a whole number of
     at least 1, read as a count is read, is refused naming the routed call's own body.limit before
     anything is planned, held or called."""
     r, seen = await _post_ranged_limit(clients, monkeypatch, capability, limit)
@@ -3743,6 +3955,7 @@ async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_h
 
 @pytest.mark.parametrize("capability, limit", [
     *(("people.search", limit) for limit in (10, "0005", 5000, "1" + "0" * 30)), ("web.map", 10),
+    ("companies.search", 10), ("companies.jobs.search", 10),
 ])
 async def test_a_routed_limit_inside_its_declared_range_is_served(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,
@@ -3815,6 +4028,9 @@ def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one()
     # The start fee is in the hit price too: 1,000 + 200 a hit, 200 for each of three misses.
     fee = cand({"type": "per_result", "call_fee": 0.0002})
     assert fee.price_micro == 1_200 and fee.miss_micro == 200 and fee.expected_cost_per_hit == 1_800
+    # A fee in provider credits is converted at the rate of the unit price, never read as USD.
+    credit = cand({"type": "per_result", "currency": "credit", "value": 0.25, "call_fee": 0.25}, limit=10)
+    assert credit.price_micro == 11_000 and credit.miss_micro == 1_000
     # A one-row minimum on an empty page bills one row, not the twenty asked for.
     floor = cand({"type": "per_result", "bills_miss": True, "miss_units": 1}, limit=20)
     assert floor.price_micro == 20_000 and floor.miss_micro == 1_000
@@ -4860,3 +5076,24 @@ async def test_a_failed_route_charges_nothing_from_the_allowance(
     assert closed == [(False, [True])], "the hit's take reached the close, and was given back"
     async with session_maker() as db:
         assert (await db.execute(select(CallCharge))).scalars().all() == []
+
+
+def test_harvest_company_posts_sends_a_page_it_cannot_name_as_its_url():
+    """A /company/ URL is sent as the universal name; a /showcase/ or /school/ page has none, so its
+    whole URL goes to `company` rather than a request that names no company at all."""
+    cat = catalog_store.load()
+    contract = cat.contracts["linkedin.company.posts"]
+    ad = cat.adapters["harvestapi.linkedin.company.posts"]
+    assert ad.verified and ad.route
+    for url, sent in [
+        ("https://www.linkedin.com/company/google/", {"companyUniversalName": "google"}),
+        ("https://www.linkedin.com/showcase/aws-startups/", {"company": "https://www.linkedin.com/showcase/aws-startups/"}),
+        ("https://www.linkedin.com/school/stanford-university/",
+         {"company": "https://www.linkedin.com/school/stanford-university/"}),
+    ]:
+        ident, variant = canonical_identity(contract, {"linkedin_url": url})
+        query, _ = ad.to_upstream(ident, variant)
+        assert {k: v for k, v in query.items() if k != "page"} == sent, url
+    ident, variant = canonical_identity(contract, {"linkedin_id": "1441"})
+    query, _ = ad.to_upstream(ident, variant)
+    assert {k: v for k, v in query.items() if k != "page"} == {"companyId": "1441"}

@@ -6,7 +6,8 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 import json
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
+from unittest.mock import AsyncMock
 from urllib.parse import urlencode
 
 import httpx
@@ -15,7 +16,7 @@ from sqlalchemy import delete
 from sqlmodel import select
 
 from treg import archive, hints
-from treg.application import compare
+from treg.application import archive_erasure, compare
 from treg.application.call import service as call_service
 from treg.application.call.types import UpstreamResponse
 from treg.config import Settings, get_settings
@@ -32,6 +33,9 @@ from treg.timeutil import utcnow_naive
 
 TAVILY_HIT = {"results": [{"title": "Tavily says", "url": "https://example.com/t"}], "usage": {"credits": 1}}
 EXA_HIT = {"results": [{"title": "Exa says", "url": "https://example.com/e"}], "costDollars": {"total": 0.007}}
+COMPARE_HINTS = "review,mark,feedback,compare"
+COMPARE_HEADER = {"X-Treg-Hints": COMPARE_HINTS}
+COMPARE_RAW_HEADERS = [(b"x-treg-hints", COMPARE_HINTS.encode())]
 
 
 @pytest.fixture
@@ -526,6 +530,92 @@ async def test_a_team_deleted_during_the_run_gets_no_row(clients, search_on, mon
     assert len(sent) == 1 and await _rows() == []
 
 
+async def test_a_worker_cannot_claim_a_pair_after_archive_erasure(clients, search_on, monkeypatch):
+    _compare_on(monkeypatch)
+    org_id = await _org_id(clients)
+    sent = _relay_b(monkeypatch)
+    await _routed_call(org_id, "erase before claim")
+    claim = compare._claim
+
+    async def erase_then_claim(*args, **kwargs):
+        opted_out = await clients.patch(f"/orgs/{org_id}/settings", json={"archive": False})
+        assert opted_out.status_code == 200, opted_out.text
+        await archive_erasure.erase_org(org_id)
+        return await claim(*args, **kwargs)
+
+    monkeypatch.setattr(compare, "_claim", erase_then_claim)
+    result = await _collect()
+    assert "claim_opted_out" in result["skip_reasons"], result
+    assert sent == [] and await _rows() == []
+    async with session_maker() as db:
+        assert not await comparisons.attempts(db, compare._day())
+
+
+@pytest.mark.parametrize("erase", [True, False])
+async def test_opt_out_after_claim_and_before_dispatch_skips_b(clients, search_on, monkeypatch, erase):
+    _compare_on(monkeypatch)
+    org_id = await _org_id(clients)
+    sent = _relay_b(monkeypatch)
+    await _routed_call(org_id, "opt out after claim")
+    claim = compare._claim
+
+    async def claim_then_opt_out(*args, **kwargs):
+        outcome = await claim(*args, **kwargs)
+        assert outcome == "claimed"
+        opted_out = await clients.patch(f"/orgs/{org_id}/settings", json={"archive": False})
+        assert opted_out.status_code == 200, opted_out.text
+        if erase:
+            await archive_erasure.erase_org(org_id)
+        return outcome
+
+    monkeypatch.setattr(compare, "_claim", claim_then_opt_out)
+    result = await _collect()
+    assert result["called"] == 0 and result["skip_reasons"] == {"opted_out_before_dispatch": 1}, result
+    assert sent == [] and await _rows() == []
+    assert not await kv.store().has_flag(compare.ready_key(org_id))
+
+
+async def test_pacing_wait_runs_before_final_eligibility_check_and_claim(clients, search_on, monkeypatch):
+    _compare_on(monkeypatch)
+    org_id = await _org_id(clients)
+    sent = _relay_b(monkeypatch)
+    await _routed_call(org_id, "first call")
+    await _routed_call(org_id, "second call")
+    monkeypatch.setattr(compare, "CALL_GAP_S", 0.5)
+    slept: list[float] = []
+
+    async def sleep_and_opt_out(delay: float):
+        slept.append(delay)
+        opted_out = await clients.patch(f"/orgs/{org_id}/settings", json={"archive": False})
+        assert opted_out.status_code == 200, opted_out.text
+        await archive_erasure.erase_org(org_id)
+
+    monkeypatch.setattr(compare.asyncio, "sleep", sleep_and_opt_out)
+    result = await _collect()
+    assert slept == [0.5]
+    assert result["called"] == 1 and len(sent) == 1, result
+    assert result["skip_reasons"] == {"team_no_longer_eligible": 1}, result
+    assert await _rows() == []
+    async with session_maker() as db:
+        assert await comparisons.attempts(db, compare._day()) == 1
+
+
+async def test_opt_out_while_b_is_in_flight_drops_the_result(clients, search_on, monkeypatch):
+    _compare_on(monkeypatch)
+    org_id = await _org_id(clients)
+
+    async def opt_out_in_flight():
+        opted_out = await clients.patch(f"/orgs/{org_id}/settings", json={"archive": False})
+        assert opted_out.status_code == 200, opted_out.text
+
+    sent = _relay_b(monkeypatch, before=opt_out_in_flight)
+    await _routed_call(org_id, "opt out in flight")
+    result = await _collect()
+    assert len(sent) == 1 and result["ready"] == 0, result
+    assert await _rows() == []
+    assert not await kv.store().has_flag(compare.ready_key(org_id))
+
+
 async def test_a_row_settled_as_the_team_goes_is_taken_back(clients, monkeypatch):
     from contextlib import asynccontextmanager
     from treg.domain.governance import teams
@@ -617,6 +707,15 @@ def test_blinding_keeps_the_text_and_hides_the_vendor():
     assert cut and len(text.encode()) == 1024
 
 
+def test_blinding_redacts_vendor_labels_in_sibling_subdomains():
+    providers = ["exa", "anyapi", "dataforseo"]
+    pattern = compare._vendor_pattern(providers, [])
+    text = "An example: https://cdn.exa.ai/x https://docs.anyapi.io/ref https://storage.dataforseo.com/"
+    assert compare._blind(text, pattern, set(providers)) == (
+        "An example: https://cdn.[vendor].ai/x https://docs.[vendor].io/ref https://storage.[vendor].com/"
+    )
+
+
 # The invitation
 
 def _flagged_call(monkeypatch):
@@ -650,6 +749,94 @@ async def test_compare_invitations_are_rationed_and_review_falls_through(clients
     kinds = [(await clients.get("/call/example.search", headers={"X-Treg-Hints": "review,compare"})
               ).headers.get("X-Treg-Hint") for _ in range(2)]
     assert kinds == ["compare", "review"]
+
+
+@pytest.mark.parametrize("tool,path,ua,scope,expect_kind", [
+    ("call", "/mcp/", "openai-mcp/test", None, None),
+    ("call", "/mcp/", "Codex-MCP-Client/test", None, None),
+    ("catalog_call_read", "/mcp/v2/", None, None, None),
+    ("call_media", "/mcp/", None, None, None),
+    ("call", "/mcp/", None, "treg:call", None),
+    ("call", "/mcp/", None, "treg:catalog treg:call", "review"),
+    ("call", "/mcp/", None, "treg:call treg:read", "compare"),
+])
+async def test_mcp_spends_only_the_invitation_budget_it_can_show(
+        clients, monkeypatch, tool, path, ua, scope, expect_kind):
+    from treg import analytics
+    from treg.application import review_targets
+    from treg.application.call import invite
+    from test_hints import _platform_call
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    from test_mcp_oauth import _grant
+
+    if scope:
+        token, org_id = await _grant(clients, "compare-scope@example.test", scope=scope)
+    else:
+        token, org_id = clients.headers["X-Treg-Token"], await _org_id(clients)
+    _compare_on(monkeypatch)
+    _platform_call(monkeypatch)
+    monkeypatch.setattr(review_targets, "sampled", lambda *_: True)
+    monkeypatch.setattr(hints, "sampled", lambda *_: True)
+    store = kv.store()
+    await store.set_flag(compare.ready_key(org_id), 60)
+    cid = await _seed(org_id, first="a", call_ref="waiting-pair")
+    take = AsyncMock(wraps=store.take)
+    monkeypatch.setattr(store, "take", take)
+    attached = []
+
+    def capture(_distinct_id, event, props, **_):
+        if event == "hint_attached":
+            attached.append(props["kind"])
+
+    monkeypatch.setattr(analytics, "capture", capture)
+    args = {"endpoint_id": "example.search", "headers": {"x-TrEg-HiNtS": COMPARE_HINTS}}
+    if tool == "call_media":
+        args["body"] = {}
+    async with paired_mcp_session() as client:
+        result = await _call_tool(client, tool, args, token,
+                                  {"User-Agent": ua} if ua else None, path=path)
+
+    assert result["status"] == 200, result
+    review_budget = invite.budget_key(org_id)
+    compare_budget = compare.hint_budget_key(org_id)
+    budgets = {compare_budget, review_budget, invite.mark_budget_key(org_id)}
+    spent = [entry.args[0] for entry in take.await_args_list if entry.args[0] in budgets]
+    if expect_kind == "review":
+        assert "compare" not in result
+        assert result["hint"] == hints.review_hint(result["call_id"])
+        assert attached == ["review"]
+        assert spent == [review_budget]
+    elif expect_kind == "compare":
+        assert result["compare"]["comparison_id"] == cid
+        assert result["hint"] == hints.compare_inline_hint(cid)
+        assert attached == ["compare"]
+        assert spent == [compare_budget]
+    else:
+        assert "compare" not in result
+        assert "hint" not in result
+        assert not attached
+        assert not spent
+
+
+async def test_repeated_hints_headers_are_joined(clients, monkeypatch):
+    _compare_on(monkeypatch, compare_rate=1)
+    assert compare._mark_reason(
+        "web.search",
+        [(b"x-treg-hints", b"review"), (b"X-Treg-Hints", b"compare")],
+        {"identity": {"query": "ada"}},
+        False,
+        "call-multi-hints",
+    ) is None
+
+    _flagged_call(monkeypatch)
+    await kv.store().set_flag(compare.ready_key(await _org_id(clients)), 60)
+    resp = await clients.get(
+        "/call/example.search",
+        headers=[("x-treg-hints", "review"), ("X-Treg-Hints", "compare")],
+    )
+    assert resp.status_code == 200
+    assert resp.headers.get("X-Treg-Hint") == "compare"
+    assert resp.headers.get("X-Treg-Hint-Text") == hints.COMPARE_CLI_HINT
 
 
 async def test_team_mcp_renders_the_compare_hint_and_the_directory_never_asks(clients, monkeypatch):
@@ -781,7 +968,7 @@ async def test_a_slow_comparison_read_never_holds_the_call(clients, monkeypatch)
 
 # The API and the MCP tool
 
-async def _seed(org_id: int, *, first: str, call_ref: str, age_days: float = 0, status: str = "ready",
+async def _seed(org_id: int, *, first: str, call_ref: str, created_at: datetime | None = None, status: str = "ready",
                 truncated: str = ""):
     async with session_maker() as db:
         row = CallComparison(org_id=org_id, user_email="tim@superdesign.dev", call_ref=call_ref,
@@ -789,7 +976,7 @@ async def _seed(org_id: int, *, first: str, call_ref: str, age_days: float = 0, 
                              a_provider="provider-a", b_endpoint="provider-b.web.search",
                              b_provider="provider-b", input='{"q":"x"}', a_body='"answer A"',
                              b_body='"answer B"', first=first, status=status, truncated=truncated,
-                             created_at=utcnow_naive() - timedelta(days=age_days))
+                             created_at=created_at or utcnow_naive())
         db.add(row)
         await db.commit()
         return row.id
@@ -798,10 +985,9 @@ async def _seed(org_id: int, *, first: str, call_ref: str, age_days: float = 0, 
 async def test_next_is_blinded_and_a_verdict_maps_back(clients, monkeypatch):
     _compare_on(monkeypatch)
     org_id = await _org_id(clients)
-    await _seed(org_id, first="a", call_ref="too-old", age_days=4)
-    await _seed(org_id, first="b", call_ref="failed", status="failed")
-    one = await _seed(org_id, first="b", call_ref="first-b")
     two = await _seed(org_id, first="a", call_ref="first-a")
+    one = await _seed(org_id, first="b", call_ref="first-b")
+    await _seed(org_id, first="b", call_ref="failed", status="failed")
     await kv.store().set_flag(compare.ready_key(org_id), 60)
 
     got = await clients.get("/comparisons/next")
@@ -811,7 +997,7 @@ async def test_next_is_blinded_and_a_verdict_maps_back(clients, monkeypatch):
     assert "provider" not in got.text and "_treg" not in got.text
 
     sent = await clients.post("/comparisons", json={"comparison_id": one, "choice": "1", "reason": "B is right"},
-                              headers={"X-Treg-Client": "compare-test"})
+                              headers={"X-Treg-Client": "Claude-Code/2.1.0"})
     assert sent.status_code == 201 and sent.json() == {"comparison_id": one, "choice": "1", "status": "received"}
     again = await clients.post("/comparisons", json={"comparison_id": one, "choice": "2"})
     assert again.status_code == 200 and again.json() == {"comparison_id": one, "choice": "1",
@@ -824,9 +1010,34 @@ async def test_next_is_blinded_and_a_verdict_maps_back(clients, monkeypatch):
     assert not await kv.store().has_flag(compare.ready_key(org_id))
 
     rows = {r.call_ref: r for r in await _rows()}
-    assert (rows["first-b"].choice, rows["first-b"].reason, rows["first-b"].client) == ("b", "B is right", "compare-test")
+    assert (rows["first-b"].choice, rows["first-b"].reason, rows["first-b"].client) == ("b", "B is right", "claude-code")
     assert rows["first-a"].choice == "a" and rows["first-a"].status == "decided"
-    assert rows["first-b"].decided_at is not None and rows["too-old"].status == "ready"
+    assert rows["first-b"].decided_at is not None
+
+
+async def test_next_offers_the_newest_waiting_pair(clients, monkeypatch):
+    _compare_on(monkeypatch)
+    org_id = await _org_id(clients)
+    now = utcnow_naive()
+    tied_lower_id = await _seed(org_id, first="a", call_ref="tied-lower-id", created_at=now)
+    older = await _seed(org_id, first="a", call_ref="older", created_at=now - timedelta(hours=1))
+    tied_higher_id = await _seed(org_id, first="a", call_ref="tied-higher-id", created_at=now)
+    await _seed(org_id, first="a", call_ref="expired",
+                created_at=now - timedelta(days=compare.READY_DAYS, hours=1))
+    store = kv.store()
+    ready_key = compare.ready_key(org_id)
+    await store.set_flag(ready_key, compare.READY_TTL_S)
+
+    for comparison_id in (tied_higher_id, tied_lower_id, older):
+        assert await store.has_flag(ready_key)
+        got = await clients.get("/comparisons/next")
+        assert got.status_code == 200 and got.json()["comparison_id"] == comparison_id
+        sent = await clients.post("/comparisons", json={"comparison_id": comparison_id, "choice": "tie"})
+        assert sent.status_code == 201, sent.text
+
+    assert (await clients.get("/comparisons/next")).status_code == 204
+    assert not await store.has_flag(ready_key)
+    assert {r.call_ref: r.status for r in await _rows()}["expired"] == "ready"
 
 
 async def test_tie_and_both_bad_are_kept_as_said(clients, monkeypatch):
@@ -852,6 +1063,60 @@ async def test_another_team_can_neither_read_nor_answer(clients, monkeypatch):
                                headers=headers)).status_code == 404
     assert (await clients.post("/comparisons", json={"comparison_id": failed, "choice": "1"})).status_code == 404
     assert (await _rows())[0].status == "ready"
+
+
+@pytest.mark.parametrize(("scope", "value"), [
+    ("tool_access", ["example.search"]),
+    ("tool_access", []),
+    ("project_access", [1]),
+    ("project_access", []),
+    ("pinned_tags", {"scope": "example"}),
+])
+async def test_a_scoped_member_cannot_receive_or_answer_a_waiting_pair(clients, monkeypatch, scope, value):
+    _compare_on(monkeypatch)
+    org_id = await _org_id(clients)
+    pair = await _seed(org_id, first="a", call_ref="before-member-scope")
+    key = compare.ready_key(org_id)
+    await kv.store().set_flag(key, compare.READY_TTL_S)
+    created = await clients.post(f"/orgs/{org_id}/agents", json={"name": "Scoped reviewer"})
+    assert created.status_code == 200, created.text
+    agent = created.json()
+    async with session_maker() as db:
+        member = (await db.execute(select(Membership).where(
+            Membership.org_id == org_id, Membership.user_id == agent["user_id"],
+        ))).scalar_one()
+        assert member.role == "member" and member.pinned_tags is None
+        setattr(member, scope, value)
+        await db.commit()
+    _flagged_call(monkeypatch)
+
+    headers = {"X-Treg-Token": agent["token"], "X-Treg-Hints": "compare"}
+    called = await clients.get("/call/example.search", headers=headers)
+    assert called.status_code == 200 and "X-Treg-Hint" not in called.headers
+    assert (await clients.get("/comparisons/next", headers=headers)).status_code == 204
+    vote = await clients.post("/comparisons", headers=headers, json={"comparison_id": pair, "choice": "1"})
+    assert vote.status_code == 404
+    assert await kv.store().has_flag(key)
+    assert (await clients.get("/comparisons/next")).json()["comparison_id"] == pair
+
+
+async def test_archive_opt_out_blocks_an_existing_pair(clients, monkeypatch):
+    _compare_on(monkeypatch)
+    org_id = await _org_id(clients)
+    pair = await _seed(org_id, first="a", call_ref="before-archive-opt-out")
+    key = compare.ready_key(org_id)
+    await kv.store().set_flag(key, compare.READY_TTL_S)
+    assert (await clients.get("/comparisons/next")).json()["comparison_id"] == pair
+    opted_out = await clients.patch(f"/orgs/{org_id}/settings", json={"archive": False})
+    assert opted_out.status_code == 200 and opted_out.json()["archive"] is False
+    _flagged_call(monkeypatch)
+
+    called = await clients.get("/call/example.search", headers={"X-Treg-Hints": "compare"})
+    assert called.status_code == 200 and "X-Treg-Hint" not in called.headers
+    assert (await clients.get("/comparisons/next")).status_code == 204
+    assert (await clients.post("/comparisons", json={"comparison_id": pair, "choice": "1"})).status_code == 404
+    assert await kv.store().has_flag(key)
+    assert (await _rows())[0].status == comparisons.READY
 
 
 async def test_mcp_compare_tool_round_trip(clients, monkeypatch):
@@ -942,7 +1207,7 @@ async def test_a_routed_call_is_marked_only_without_route_headers(clients, searc
         {"tavily": [(200, TAVILY_HIT)] * 3, "exa": [(200, EXA_HIT)] * 3}, []))
     value = "0.5" if header == "X-Treg-Route-Max-Cost" else "x"
     response = await clients.post("/call/treg.web.search", json={"q": f"marked {header}"},
-                                  headers={header: value} if header else {})
+                                  headers=COMPARE_HEADER | ({header: value} if header else {}))
     assert response.status_code == 200, response.text
     assert "compare" not in response.text
     marker = await kv.store().get_text(compare.marker_key(response.headers["X-Treg-Call-Id"]))
@@ -1075,11 +1340,12 @@ async def test_every_marker_decision_is_counted_by_reason_and_client(monkeypatch
     monkeypatch.setattr(compare, "_mark_counts", {})
     monkeypatch.setattr(compare, "MARK_LOG_EVERY_S", 3600)
     monkeypatch.setattr(hints, "sampled_at", lambda *_: True)
-    mcp = [(b"x-treg-client", b"mcp")]
+    mcp = [(b"x-treg-client", b"mcp"), *COMPARE_RAW_HEADERS]
     await compare.mark_eligible("m1", "web.search", mcp, {"identity": {"q": "a"}})
     await compare.mark_eligible("m2", "web.search", mcp + [(b"X-Treg-Route-Max-Cost", b"1")],
                                 {"identity": {"q": "b"}})
-    await compare.mark_eligible("m3", "web.search", [], {"identity": {"q": "c"}, "cursor": "p2"})
+    await compare.mark_eligible("m3", "web.search", COMPARE_RAW_HEADERS,
+                                {"identity": {"q": "c"}, "cursor": "p2"})
     await compare.mark_eligible("m4", "people.email.find", mcp, {"identity": {"q": "d"}})
     await compare.mark_eligible("m5", "web.search", mcp, {"identity": {"q": "e"}}, archive_opted_out=True)
     assert compare._mark_counts == {"marked/mcp": 1, "route_header/mcp": 1, "page_continuation/-": 1,
@@ -1090,6 +1356,39 @@ async def test_every_marker_decision_is_counted_by_reason_and_client(monkeypatch
     line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("compare markers"))
     assert '"marked/mcp": 2' in line and "q" not in line.replace("compare markers", "")
     assert compare._mark_counts == {}
+
+
+@pytest.mark.parametrize("declaration,expected_reason", [
+    (None, "client_no_compare"),
+    (b"", "client_no_compare"),
+    (b"review,mark,feedback", "client_no_compare"),
+    (b"review, CoMpArE ,feedback", "marked"),
+])
+async def test_marker_requires_a_compare_declaration(monkeypatch, declaration, expected_reason):
+    _compare_on(monkeypatch)
+    monkeypatch.setattr(compare, "_mark_counts", {})
+    monkeypatch.setattr(compare, "_mark_logged_at", compare.time.monotonic())
+    samples = []
+
+    def sampled(*args):
+        samples.append(args)
+        return True
+
+    monkeypatch.setattr(hints, "sampled_at", sampled)
+    raw_headers = [(b"x-treg-client", b"mcp")]
+    if declaration is not None:
+        raw_headers.append((b"X-Treg-Hints", declaration))
+    identity = {"q": "example"}
+    await compare.mark_eligible("sample", "web.search", raw_headers, {"identity": identity})
+
+    assert compare._mark_counts == {f"{expected_reason}/mcp": 1}
+    marker = await kv.store().get_text(compare.marker_key("sample"))
+    if expected_reason == "marked":
+        assert json.loads(marker) == identity
+        assert samples == [("compare", "sample", get_settings().compare_rate)]
+    else:
+        assert marker is None
+        assert not samples
 
 
 async def test_a_rejected_marker_write_is_counted_as_store_failed(monkeypatch):
@@ -1103,7 +1402,7 @@ async def test_a_rejected_marker_write_is_counted_as_store_failed(monkeypatch):
         return False
 
     monkeypatch.setattr(kv.store(), "set_text", refuse)
-    await compare.mark_eligible("lost", "web.search", [(b"x-treg-client", b"mcp")],
+    await compare.mark_eligible("lost", "web.search", [(b"x-treg-client", b"mcp"), *COMPARE_RAW_HEADERS],
                                 {"identity": {"q": "a"}})
     assert compare._mark_counts == {"store_failed/mcp": 1}
 
@@ -1112,9 +1411,9 @@ async def test_a_page_continuation_gets_no_marker(monkeypatch):
     """A continuation resumes a later page; B would be asked page one, so it is never marked."""
     _compare_on(monkeypatch)
     monkeypatch.setattr(hints, "sampled_at", lambda *_: True)
-    await compare.mark_eligible("page-two", "web.search", [],
+    await compare.mark_eligible("page-two", "web.search", COMPARE_RAW_HEADERS,
                                 {"identity": {"q": "paged"}, "cursor": "c2"})
-    await compare.mark_eligible("page-one", "web.search", [], {"identity": {"q": "paged"}})
+    await compare.mark_eligible("page-one", "web.search", COMPARE_RAW_HEADERS, {"identity": {"q": "paged"}})
     assert await kv.store().get_text(compare.marker_key("page-two")) is None
     assert json.loads(await kv.store().get_text(compare.marker_key("page-one"))) == {"q": "paged"}
 
@@ -1131,7 +1430,7 @@ async def test_an_archive_opted_out_team_gets_no_marker(clients, search_on, monk
         org = await db.get(Org, org_id)
         org.archive_opt_out_at = utcnow_naive()
         await db.commit()
-    response = await clients.post("/call/treg.web.search", json={"q": "opted out"})
+    response = await clients.post("/call/treg.web.search", json={"q": "opted out"}, headers=COMPARE_HEADER)
     assert response.status_code == 200, response.text
     assert await kv.store().get_text(compare.marker_key(response.headers["X-Treg-Call-Id"])) is None
 
@@ -1154,10 +1453,10 @@ async def test_the_marker_is_off_with_the_feature_and_follows_the_sample(clients
 
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
         {"tavily": [(200, TAVILY_HIT)] * 3, "exa": [(200, EXA_HIT)] * 3}, []))
-    off = await clients.post("/call/treg.web.search", json={"q": "feature off"})
+    off = await clients.post("/call/treg.web.search", json={"q": "feature off"}, headers=COMPARE_HEADER)
     assert await kv.store().get_text(compare.marker_key(off.headers["X-Treg-Call-Id"])) is None
     _compare_on(monkeypatch, compare_rate=0.0)
-    unsampled = await clients.post("/call/treg.web.search", json={"q": "not sampled"})
+    unsampled = await clients.post("/call/treg.web.search", json={"q": "not sampled"}, headers=COMPARE_HEADER)
     assert await kv.store().get_text(compare.marker_key(unsampled.headers["X-Treg-Call-Id"])) is None
 
 
@@ -1177,7 +1476,7 @@ async def test_a_store_fault_on_the_marker_never_touches_the_answer(clients, sea
         return await real_set_text(key, *a, **kw)
     real_set_text = kv.store().set_text
     monkeypatch.setattr(kv.store(), "set_text", broken)
-    response = await clients.post("/call/treg.web.search", json={"q": "store down"})
+    response = await clients.post("/call/treg.web.search", json={"q": "store down"}, headers=COMPARE_HEADER)
     assert response.status_code == 200 and response.json()["output"]["results"]
     assert faults, "the marker write was attempted and failed"
 
@@ -1614,7 +1913,7 @@ async def test_a_merged_answer_is_never_marked(monkeypatch):
     _compare_on(monkeypatch)
     monkeypatch.setattr(compare, "_mark_counts", {})
     monkeypatch.setattr(hints, "sampled_at", lambda *_: True)
-    await compare.mark_eligible("merged-1", "web.search", [(b"x-treg-client", b"mcp")],
+    await compare.mark_eligible("merged-1", "web.search", [(b"x-treg-client", b"mcp"), *COMPARE_RAW_HEADERS],
                                 {"identity": {"q": "a"}, "merged_from": ["parallel.web.search", "exa.web.search"]})
     assert compare._mark_counts == {"merged/mcp": 1}
     assert await kv.store().get_text(compare.marker_key("merged-1")) is None

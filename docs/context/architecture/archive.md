@@ -211,18 +211,37 @@ hit touches demand and marks the team against the question, and the promise is "
 what you asked". `cache_outcome` reads `org_opt_out`. A call in flight at the switch may still
 land a recording; erasure removes the rest.
 
+A call on an end user's connection takes the same bypass (`cache_outcome` `end_user`): see
+[end-user-connections](end-user-connections.md).
+
 **Erasure is a separate act, never a side effect of the switch.** Team deletion and
 `treg-worker admin erase-archive --org <id>` run `application/archive_erasure.erase_org`. Both
 refuse a team still in the archive: with the gate shut nothing new is recorded while rows go, so
-there is no sweep, pending state or recorder coordination. What is "the team's" is decided in
+there is no sweep, pending state or call-recorder coordination. What is "the team's" is decided in
 governance (`teams.private_archive_key_ids`, `teams.erase_archive_rows`): every key under the
 team's `org:`/`conn:` scopes with its snapshots and request shape, plus every `ArchiveKeyOrg`
-mark. Platform-key answers are public questions and stay by default. Once the marks go, the
-archive no longer names the team; `callrecord` still keeps the team's `params_hash` per call.
+mark. Erasure also deletes the team's `CallComparison` rows (`domain/feedback/comparisons.py`,
+`delete_for_org`, in the final cleanup transaction) and best-effort clears `compare-ready:<org_id>`
+after commit; `compare._claim` takes a short `FOR SHARE` lock on `Org` against `archive_opt_out_at`
+so no new comparison is claimed after opt-out, the worker waits `CALL_GAP_S` before the final
+eligibility check and claim, and `compare._ready_to_dispatch` rechecks team eligibility and the
+pending row immediately before calling provider B. Because no database lock is held across
+outbound HTTP (non-negotiable 3), an opt-out landing between that pre-dispatch recheck and the HTTP
+send — or while provider B's request is already in flight — cannot cancel the outbound request;
+`compare._finish` drops the answer without storing a `ready` row or setting `compare-ready:<org_id>`.
+Platform-key answers are public questions and stay
+by default. Once the marks go, the archive no longer names the team; `callrecord` still keeps the
+team's `params_hash` per call.
 
 On request (`erase-archive --include-sole-public`), erasure also takes the public keys only this
 team paid for (`teams.sole_public_archive_key_ids`: marked by it and by no other team). A question
-another team also paid for stays. These keys are found through the team's marks, so this phase
+another team also paid for stays. Marks are the only record of who paid for a public answer, so
+the phase acts on whether a mark exists, never on the endpoint: a public key the team has a mark
+on and no other team does goes, whether or not its endpoint serves today (a mark written while it
+served, or before marks followed the allowlist, still counts). Since a paid call is marked only
+where the archive serves ("Pricing a hit"), a public answer the team paid for without a mark is not
+found and stays, as every public answer does by default, and another team's payment that left no
+mark is not counted, so that answer can go with this team's. These keys are found through the team's marks, so this phase
 runs first, before the private phase deletes the marks. It reads every candidate before anything
 is deleted, a page of marks (`teams.archive_mark_hashes`, by `key_hash` from a cursor) per capped
 statement, so the read fits the cap however many questions the team paid for. An erasure of the
@@ -255,8 +274,9 @@ instead, and what earlier passes committed stays erased. That is why `body_of` i
 key (alembic 0094): with no index on it, Postgres checked each deleted snapshot with a scan of
 the whole table, and no batch fit the cap. `erase-archive --dry-run`
 (`archive_erasure.count_org`, with the same `--include-sole-public` switch) reads the same
-passes and deletes nothing. It reports keys, snapshots, marks and distinct bodies; the bodies
-count is an upper bound, because a shared body stays.
+archive passes and deletes nothing. It reports keys, snapshots, marks and distinct bodies (the
+bodies count is an upper bound, because a shared body stays); `CallComparison` rows are not
+included in the dry-run summary.
 
 Endpoint running totals subtract what each DELETE returned, so two erasers subtract once, and
 move in endpoint order, the order `archive.flush_stats` visits the same rows in (it holds at most
@@ -288,7 +308,16 @@ The evidence is `ArchiveKeyOrg`, one row per (org, key_hash), written by
 `archive.note_org_use(s)_in_transaction` inside `_platform_settle` (the allowlisted write
 `archive_org_use_in_settle`), so the mark lands with the charge or not at all. It is an atomic
 upsert against the pair's primary key (the key, not any lookup, arbitrates concurrent counting); batches go in `(org_id, key_hash)` order and a write error propagates so
-charge and marks roll back together. Only a storable question is marked. `lookup` reports
+charge and marks roll back together. Only a question that can be a hit is marked: a storable
+endpoint on the serving allowlist (`archive.markable`). Most recordings are one-off questions on
+endpoints that never serve, and each mark is an insert into two large indexes inside the settle
+transaction. One exception: a call whose recording the recorder shed (its queue full) is marked
+wherever it is, because its key's timestamps did not move and the mark is then row retention's
+only sign that the question was just paid for. The price reads whether the team has a mark, not
+how it got one: a mark written before marks followed the allowlist, or while the endpoint served,
+still makes the team's next hit a repeat. A team with no mark on a question pays full price on its
+first hit, so on an endpoint newly added to the allowlist a team's first hit on a question it paid
+for while the endpoint was off is billed at full price once, then repeats as usual. `lookup` reports
 `repeat_for_org`; the settle scales the raw amount (floor division) before the ledger applies the
 margin. `tool_called` carries `cache_price` (`full` | `repeat` | `free`). 100 restores "a hit
 bills like a live call"; 0 makes repeats free.
@@ -433,7 +462,11 @@ semaphore so duplicates do not consume both slots. Once admitted, the writer loc
 the `ArchiveKey` row before reading the newest snapshot and allocating version N+1 (the refresh
 matters because the earlier unlocked lookup filled the identity map); the row lock serializes
 processes on Postgres, and version conflicts go to the bounded retry for SQLite and first-key
-races.
+races. A caller's recording, a touch and a running-total flush commit without waiting for the
+WAL flush ([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's
+terminal answer, a refresh snapshot (counted against the daily refresh cap), a private
+recording whose body went to object storage (erasure finds the object only through its row) and
+the pruner commit durably.
 
 **Counted vs kept.** Statistics and the raw `content_hash` are recorded for every observed answer.
 Bytes are kept only under a `transient`/`archive` policy and within `archive_max_body_bytes`
@@ -450,12 +483,19 @@ hashes depend on.
 snapshot with that content hash, `body_of` carrier, and returns the pre-injection request shape
 plus the answer; a hash-only version reports `stored: false`, and a key or answer no longer on
 file (erasure, row retention) returns None, which the route reports as `expired`. `GET /calls/{id}/result` exposes it
-to members of the row's org; what makes it safe is that the row belongs to the team and names
+to members of the row's org, whole: the route reads the pointer, closes its session, and the bytes
+come from object storage or the row with no connection held. `offset`/`limit` (`_page_result`) cut
+a page of characters after masking, so pages join into the masked whole; MCP clients cut long
+tool replies, so the MCP `call_result` always pages and puts `page` (total, next offset) before
+the body; what makes it safe is that the row belongs to the team and names
 bytes that team already received. A metered answer is returned as its caller received it: with
 `strip_reported_charge` on, without the provider's reported charge unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
 provider's bytes, which repeat hits settle from. A routed parent has no link of its own and lists its
-`children`, audited before the parent, so the lookup reads the hour before the parent's row. Its
+`children`, audited before the parent, so the lookup reads from the start of the first attempt
+(`<ref>:r0`, its row less its `duration_ms`, read by exact ref) to the parent's row, at most the hour
+before it (`audit.child_rows_since`): a prefix `LIKE` cannot use the `call_ref` index under the
+database's collation, so this window is what keeps a busy team's read to a few rows. Its
 `served_call_ref` names the one child whose answer the caller received and `served_content_hash`
 the sha256 of the bytes it returned as `raw` ([data-model](data-model.md)). The reader, with no
 scan of the team's history: read the child row by that exact ref; its own archived answer counts
@@ -571,7 +611,10 @@ snapshots, marks and objects.
 
 A key may go when, at the cutoff (now minus `TREG_ARCHIVE_RETENTION_DAYS`, default 30), it was
 created and last fetched before it, nobody asked for it since (`last_requested_at` NULL or older),
-no team paid for it since (`ArchiveKeyOrg.last_call_at`), its recorded policy and its endpoint's
+no team paid for it since (`ArchiveKeyOrg.last_call_at`; a paid call leaves a mark where the
+archive serves and where its recording was shed, see "Pricing a hit"; elsewhere the recording
+itself moves `fetched_at`, and a caller's recording that fails after it was queued moves
+`last_requested_at` instead, one such update in flight per key), its recorded policy and its endpoint's
 current policy are not `archive`, its request URL is not `treg://` (async terminal evidence,
 which Activity reads), and no unexpired trimmed `IdempotentCall` replays from it. A snapshot is
 referenced only from inside its key (`body_of` carriers and `result_snapshot_id` are chosen under
@@ -615,7 +658,14 @@ reports `stopped: "error"`. A hash recorded again restarts its grace period and 
 `trim_archived_answers` (the idempotency pruner dropping a retry row's own copy) reads and hashes a
 page's bodies first, then locks the keys it trims `FOR SHARE SKIP LOCKED` for its updates only (`archive.lock_keys_for_share`) and re-checks in its UPDATE
 that the answer is still on file (`archive.answer_on_file`): retention deletes a key only under
-`FOR UPDATE SKIP LOCKED`, so a trimmed retry row never points at an answer retention removed.
+`FOR UPDATE SKIP LOCKED`, so a trimmed retry row never points at an answer retention removed. Its
+`archive.bytes_on_file` check reads the keys by `key_hash`, then their snapshots by `key_id`, and
+compares the content hash in Python: a common answer is shared by snapshots of a great many keys,
+so a `content_hash IN` filter lets the planner walk all of them past the page's statement timeout.
+The call link (`CallRecord` by `call_ref`) and this check run on the read session, the replica when
+one is configured (with none, the page's own session, so a one-connection pool never waits on
+itself): both are random reads over large tables, and the UPDATE re-checks both, so a replica
+behind the primary only leaves a row for a later pass.
 
 The marks go last, just before the commit. A settle locks its team's `org` row and then upserts
 the mark, so a mark lock held across the slow deletes would queue that team's payments behind the
@@ -651,11 +701,8 @@ admission, learning, storage or serving, and is disabled by
 ## Admin surfaces
 
 `GET /admin/archive` reports totals and per-endpoint rows from the running totals.
-`GET /admin/archive/panel` serves a data-free page shell, deliberately unauthenticated: every
-number arrives by fetch with the admin token the operator pastes, kept in `sessionStorage` for that
-tab only. Every stored value it shows (the question, endpoint ids, versions) is escaped as text, never
-inserted as markup, since a question holds caller-chosen URL text. `/admin/archive/keys` reads
-versions in one columns-only query (`body IS NOT NULL`), never loading bodies.
+`/admin/archive/keys` reads versions in one columns-only query (`body IS NOT NULL`), never loading
+bodies.
 
 ## What the archive must never touch
 

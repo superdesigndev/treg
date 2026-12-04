@@ -13,6 +13,7 @@ sources:
   - src/treg/domain/catalog/routing/paths.py
   - src/treg/domain/catalog/routing/plan.py
   - src/treg/domain/catalog/routing/quality.py
+  - src/treg/domain/catalog/routing/row_filters.py
   - src/treg/domain/catalog/routing/health.py
   - src/treg/domain/catalog/routing/synthetic.py
   - src/treg/application/rankings.py
@@ -201,8 +202,8 @@ conflict on. It is not `verified` and not `source.curated`.
   date.
 - `carry_verification` carries `added` by id from every catalog file BEFORE its method/path check,
   so a moved route keeps its date and only a never-seen id gets today. For a route that still
-  matches it also carries `cost` (under a freshly generated `cost.note`), `observed_cost`, `expect`, `untestable`, `status` and a reviewer's
-  row `note` (no ingest writes one), and from a
+  matches it also carries `cost` (under a freshly generated `cost.note`), `observed_cost`, `expect`, `untestable`, `status`, a reviewer's
+  row `note` (no ingest writes one) and the row's `people_data` decision, `false` included, and from a
   row in the v2 spelling its `reserve`, `settle`, `bill`, `error`, `miss` and `not_found`, a
   priced row's `price` (a freshly generated `price.note` replaces the carried one only for an
   ingester that opts in, AnyAPI) together with its `provenance` (an absent one stays absent and
@@ -348,7 +349,7 @@ billing side:
   must be present (`check_fx`). Reviewed monthly against `reconcile.shared_plan_recovery`.
 - **`kind: treg_trial`**: exactly $0 with `trial_calls_per_team_day` beside it, served on treg's
   free-tier key. At zero the price gives no brake, so the allowance is the congestion control
-  (`_enforce_trial_allowance`, per team per UTC day, successful platform calls with a non-free
+  (`application.call.trial`, per team per UTC day, successful platform calls with a non-free
   catalog cost only, fail-closed). `cost_view` attaches the allowance to every $0 it serves. The
   validator refuses a non-zero trial and a zero with no allowance.
 
@@ -398,6 +399,15 @@ cost:
   beside `usd` (still the ceiling reserve and eligibility read), so every surface shows `$low-$high`.
   A table whose every row multiplies by a recognized meter field (`duration` in seconds, `max_steps`
   in steps) is also quoted as a unit rate (`rate_usd_min`, `rate_usd`, `rate_unit`).
+- Quote: at load a table is priced for its default request (`store.default_request`: each field's
+  declared `default`, a required field's `test_request` value, else the one value its enum admits)
+  by the pricer the hold uses (`call.cost.table_price`, wired in through
+  `store.configure_table_price`) into `cost.table_default`, served as `usd_default`.
+  `usd_per_call` in search and get, the sibling ranking's price and search's equal-score tie-break
+  (`store.rerank`) read it (`Catalog.advertised_usd`) unless the row declares a `display`; a
+  default request no row prices quotes the fallback, as before. Hold, settle and eligibility never
+  read it, and a call's frozen basis never carries it. A size or tier field the provider documents
+  as optional declares the provider's default, so the quote is the provider's own default call.
 
 ### Request- and response-derived billing declarations
 
@@ -437,8 +447,9 @@ cost:
   shared key cannot buy several results under one hold.
 - **`cost.display`** flags (`unit`, `grouped`, `round_up`, `variable`, `value`, `maximum`) change only
   the advertised figure (`Catalog.advertised_usd`, `usd_per_call` in search and get); `usd` and
-  settlement are untouched. A grouped price needs a positive integer `per`; a table display must
-  describe its maximum.
+  settlement are untouched. A grouped price needs a positive integer `per`; a table display
+  describes its maximum or names the price of one unit (`value`), the quote for a table the caller
+  sizes (pages, rows, seconds) when the provider documents no default size inside the row's range.
 - A scalar `unit: character` is request-priced: `_body_text_characters` counts the top-level JSON
   `text` string; invalid or empty input reserves one character, never zero.
 - A provider-specific rate table (`octen_rates`) has an exact mode-key contract: validation rejects
@@ -675,7 +686,8 @@ takes every list item); `requires` binds a path/query parameter to a kind. On tr
 the same org owns that provider/kind/id. Ownership is only as trustworthy as the producer: a provider
 that dedupes on `Idempotency-Key` could hand one org another's job, which is why the relay
 re-scopes that header per org on treg's key ([proxy-model](proxy-model.md)). BYOK ignores this
-metadata. Formal descriptors also materialize poll/fetch ids under endpoint-namespaced kinds, and
+metadata, except in an end user's call ([end-user connections](end-user-connections.md)). `returns`
+names ids the same way (`query` takes one out of a returned URL) and is read only there. Formal descriptors also materialize poll/fetch ids under endpoint-namespaced kinds, and
 their utility rows declare matching `requires`, so a later catalog edit cannot silently turn a
 protected endpoint fail-open; `AsyncTaskRecord` stays the authority for older tasks. A catalog test
 rejects platform-eligible task/status/result reads that take a required id without this metadata
@@ -848,8 +860,9 @@ price when the deployment can relay it (`routers.catalog._overflow_disclosure`: 
 `overflow_price_unit`, `overflow_via`; MCP `catalog_get` lifts them) - the price a free endpoint can
 bill when treg's own account is out.
 
-Endpoint detail ranks siblings available on treg's key and approved hub tools together, followed by
-catalog siblings that require another credential. Within each group, the sort uses the Wilson
+Endpoint detail for catalog and hub tools lists the routed sibling first when routed discovery is
+enabled. The route selects a provider and can fall back automatically. Remaining siblings available
+on treg's key and approved hub tools rank together, ahead of catalog siblings that require another credential. Within each group, the sort uses the Wilson
 reliability band, then lower p50 latency, lower advertised USD price, and ascending endpoint ID.
 Reviews are displayed separately from the ranking. The HTTP detail's `siblings_ranked` flag lets
 the CLI use that order while still sorting responses from older servers.
@@ -1092,10 +1105,17 @@ hands back the nested call's own), so the archived answer can be read later by e
   being short ("OK", an address, a price), nor is a blank page (the row's own miss rule) or a
   structured answer (text starting with `{` or `[`). The rule runs on the event loop up to three
   times per child, so a page past 20,000 characters of text, 256,000 characters in all or 50,000
-  values is left unjudged without being read further. The contract rule does not change a child's
-  charge; a `per_success` child stops billing such a page only where its own adapter `miss` also
-  calls `wall_page` on its text field, and only those adapters count a wall against measured
-  reliability. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
+  values is left unjudged without being read further; on a list of pages it holds only when the
+  list is non-empty and every item is a wall (within the same total budget), and `pages_miss`
+  combines per-item emptiness, optional `lost_path` redirects, and `wall_page` across a batch so a
+  multi-URL response stays eligible for the archive whenever at least one page is usable. The contract rule does not change a child's
+  charge; an adapter's own `miss` calling `wall_page` or `pages_miss` on the same page object or
+  list counts a wall against measured reliability, keeps it out of the archive as found, and stays
+  aligned with `question_miss_bound`. Under `per_success`, an adapter miss also stops billing the page when
+  settlement reaches the generic adapter check, so a `per_success` adapter without an earlier
+  usage settlement calls it only where its provider does not bill a wall, while one whose charge
+  settlement reads elsewhere (per call, per result, a reported charge, or provider-specific usage
+  settlement) calls it and keeps the charge. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
   same effect on reliability, but a row settled by `settle.reported` still bills the charge the
   provider reported for the wall (Context.dev consumes a credit), once the route answers.
 - `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter
@@ -1197,7 +1217,11 @@ to a mapped word. `cost_units` gives an upper bound in catalog-priced units, use
 and the plan through `routing/plan.py::cost_at`. `max` (`{limit: 8}`) drops the child for a larger
 request (a number, or a string of ASCII digits) rather than letting it answer less than asked.
 `paging: {cursor: <body. or queryParams. path>}` (beside `out.next_cursor`) lets a routed answer
-continue on this child ([proxy-model](proxy-model.md) § Routed endpoints). A
+continue on this child ([proxy-model](proxy-model.md) § Routed endpoints). A routed adapter maps
+`out.next_cursor` only with `paging` naming a parameter of its provider row: without it the
+provider's own token reaches the caller and is refused when sent back
+(`test_every_routed_list_adapter_pages_through_a_treg_cursor` holds every routed list adapter to
+it). A
 routed call's own filter that a remaining v2 child maps into its `reserve.rows` count must be a
 whole number from 1 to that child's max: otherwise the routed call is refused (400
 `catalog_parameter_invalid`, naming its own parameter, never the child) when the route is planned,
@@ -1254,7 +1278,8 @@ an invalid extra never disables the primary.
   charge); one that settles an empty answer at a charge carries `cost.bills_miss`, and a test
   replays every routed child's miss fixture to hold ranking's miss charge equal to settlement's. A
   billed miss costs the whole request, `miss_units` rows of it (a minimum charge settlement floors
-  at), or an Apify `call_fee` alone, which `cost_at` also adds to the hit price. Through overflow, a
+  at), or an Apify `call_fee` alone, which `cost_at` also adds to the hit price (a v2 row's
+  `price.base`, converted from the price's currency at the rate of its unit price). Through overflow, a
   miss pays the route's price when it bills per call and nothing when it bills per result. An
   unmeasured per-call child leads only below half a
   measured sibling's cost per hit, which still lets a much cheaper newcomer be tried and measured.
@@ -1285,7 +1310,8 @@ an invalid extra never disables the primary.
     child's `tool_access_denied`, `policy_denied` or `capability_pinned` refusal, and a platform
     child's vendor 401/403 (treg's credential), fall back the same way. Balance and spend-cap
     refusals (`_GLOBAL_REFUSALS`) are terminal. treg's own team-level transient refusals
-    (`_TEAM_BUSY`: a busy money queue, an unreadable daily-cap or tag budget) are `skipped`, spend
+    (`_TEAM_BUSY`: a busy money queue, a throttled team (`team_backpressure`), an unreadable
+    daily-cap or tag budget) are `skipped`, spend
     no error allowance, and are tried on at most `MAX_TEAM_BUSY_TRIES` candidates; when only they
     stopped the call the caller gets treg's refusal with its `Retry-After`, never `route_failed`.
     Provider-level ones (`share_busy`, `provider_rate_limited`, `trial_allowance_unavailable`)
@@ -1406,6 +1432,52 @@ an invalid extra never disables the primary.
   `X-Treg-Route-Strict-Filters: 1` drops candidates that cannot express a sent filter
   (`strict: true` in `dropped`) and answers 422 `route_no_candidate`, unbilled, when none is left; a
   503 stays reserved for capacity/key drops.
+- **Strict filters judge rows too** (`row_filters`, `routing/row_filters.py`): a contract maps a
+  caller key to a test (`place`, `domain`, `site`, `within_days`) and the row path(s) it reads, the
+  first one present (a field of the contract's `row` when it has one; the loader refuses any other
+  key, test or field). Under the strict header `_strict_rows` judges each list row of a hit against
+  the filters the caller sent: a row whose field breaks one leaves `output`, a row that carries no
+  comparable field stays and counts as unchecked, and `_treg.strict_filtered` /
+  `X-Treg-Strict-Filtered` say `{removed, kept, by, unchecked, in_raw}` (summed over a merge).
+  `raw` is the child's body, whole, and `count` follows the kept rows only where it counted the
+  rows. The child settles at its own price: it answered. A hit left with no row is an attempt
+  `miss` and counts in `weak_hits` (one bound with the weak answers, later plain misses included:
+  at most `MAX_WEAK_FALLBACKS` more providers); when nothing better turns up, the first such answer
+  is returned as the miss with its rows in `raw` (`strict_emptied`). The filtered rows are what
+  `min_results`, fill and merge count. `place` reads a city, a US state (name or code) and a
+  country from both places. The same folded text always matches. Within the US a row is removed
+  only when it names another state or country, abroad only when it names another country; another
+  city is never judged, since plain text cannot tell it from a borough, a county, a metro area, an
+  address or another-language name (München, Köln). The asked city matches the row's city part
+  only. Abroad, a row is removed only when it names another country, or a US state, in full; a two-letter code never removes a row outside a US ask. In a row (`_read_row`) only a full name, or the names
+  `UK` and `US`, settles a state or a country; any other two-letter code ("Regina, SK", "Perth,
+  WA", "Munich, BY") stays a code, a US state only before "United States". A code removes a row
+  only for an ask in a US state, and only as a US state code other than the one asked ("Perth, WA"
+  for Texas); otherwise it can only confirm the place asked, and a code that is both a state and
+  a country confirms only a US ask. A country in another language ("Kanada") is not read. A lone
+  "Washington" in a row, or one followed by no state ("Washington, United States"), is the state
+  or the district ("Columbia District" names DC). A one-part row that names the asked
+  place's first part is a match ("Lebanon" for "Lebanon, PA"). A US territory (`pr`, `vi`, `gu`,
+  `as`, `mp`) is no other country than the US but is in no US state, and the two Congos are not
+  told apart (`_other_country`). A value naming several places (a list, or parts joined by `;` or `|`) is removed only
+  when every place is; the ask is read once per answer (`_asked`). The first part is a state only when
+  no later part names one, and "city" stays in a state reading ("Kansas City" is no state), so a
+  bare "Washington" is the state and "Washington, D.C." the district. A code that is both a state
+  and a country (`IN`, `CA`) in the ask is the state when a country follows it, else either, and
+  the name "Georgia" is always either. An ask that reads two ways ("Toronto, CA", "Mumbai, IN") is judged
+  under each reading and removes a row only when both do. In a row an either name never counts as
+  a match and removes the row only when neither reading is the place asked. A row naming only a
+  larger place than asked, a city asked with nothing around it ("Berlin" against "Toronto,
+  Canada"), or nothing comparable is unchecked. Noise words go first ("Greater … Area", "New York
+  City" is "New York").
+  `domain` takes the domain or a subdomain, the part after `@` of an address, a port and a
+  trailing dot aside; `site` reads `site:`
+  from `q` (`on_site`, as `no_result_on_site`) and judges nothing it cannot read (`site:.edu`,
+  `site:*.a.com`, a `/url?` redirect link, a percent-encoded address); `within_days` compares the
+  row's date as a UTC day. For a contract without a `row` the loader refuses a field no verified
+  adapter's example row carries (`row_filter_fields_unread`). Declared on
+  `people.search` (place, company domain), `companies.jobs.search` (place, posting date) and the
+  `site:` searches (`web.search`, `google.serp.organic`). A call without the header is unchanged.
 - **A filter applied only as a hint is named too**: an adapter's `soft:` list names caller keys its
   provider receives but does not enforce (exa and parallel people.search read the place and the
   company as words), and an endpoint parameter marked `applied: soft` makes every contract filter

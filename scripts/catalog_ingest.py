@@ -230,6 +230,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "cost", "observed_cost", "expect", "untestable", "status",
             # A caller-facing caveat about the whole tool, written by a reviewer: no ingest writes one.
             "note",
+            # Whether the row handles a person's data: a reviewed decision, true or false.
+            "people_data",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
             "authorization_method", "authorization_methods", "authorization_paths",

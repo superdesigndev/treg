@@ -83,7 +83,7 @@ from treg.application.call.resolve import _ENTITY_UNITS  # noqa: E402
 from treg.domain.asynctasks import json_path  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
-from treg.domain.catalog import params, schema  # noqa: E402
+from treg.domain.catalog import params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
 from treg.domain.catalog.schema.paths import leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import _legacy_location  # noqa: E402
@@ -437,6 +437,73 @@ def check_body_allowlist(ep: dict, where: str, errors: list[str]) -> None:
                     or any(not isinstance(value, str) or not value.strip() for value in values)
                     or len(values) != len(set(values))):
                 fail(errors, where, f"body.{name}.{rule} requires distinct field names on an array of objects")
+
+
+def _schema_nodes(input_schema: object):
+    """(spec, path) for every parameter declaration in an input schema: each query, path, header
+    and body field, then their `properties` and `items`, never values (examples, defaults,
+    enums), which keep the upstream's own words."""
+    def walk(spec: object, path: str):
+        if not isinstance(spec, dict):
+            return
+        yield spec, path
+        properties = spec.get("properties")
+        for name, child in (properties if isinstance(properties, dict) else {}).items():
+            yield from walk(child, f"{path}.properties.{name}")
+        yield from walk(spec.get("items"), f"{path}.items")
+
+    if not isinstance(input_schema, dict):
+        return
+    for section in ("queryParams", "pathParams", "headers"):
+        fields = input_schema.get(section)
+        for name, spec in (fields if isinstance(fields, dict) else {}).items():
+            yield from walk(spec, f"input.{section}.{name}")
+    body = input_schema.get("body")
+    if not isinstance(body, dict):
+        return
+    if isinstance(body.get("properties"), dict) or not all(isinstance(v, dict) for v in body.values()):
+        yield from walk(body, "input.body")
+        return
+    for name, spec in body.items():
+        yield from walk(spec, f"input.body.{name}")
+
+
+def check_formerly(ep: dict, where: str, errors: list[str]) -> None:
+    """`formerly` names top-level body keys an earlier version of the tool took with the same
+    meaning, so a body_allowlist refusal can say where each one goes now. Only a property of a
+    declared body field that takes an object, on a body_allowlist row, carries it, so the move it
+    suggests is a body the row accepts; each old key goes to one place."""
+    fields = (ep.get("input") or {}).get("body")
+    fields = fields if isinstance(fields, dict) else {}
+    allowed: set[int] = set()
+    if ep.get("body_allowlist") is True:
+        for spec in fields.values():
+            properties = spec.get("properties") if isinstance(spec, dict) else None
+            if "object" not in params.types_of(spec if isinstance(spec, dict) else None):
+                continue
+            for prop_spec in (properties if isinstance(properties, dict) else {}).values():
+                if isinstance(prop_spec, dict):
+                    allowed.add(id(prop_spec))
+    claimed: dict[str, str] = {}
+    for spec, path in _schema_nodes(ep.get("input")):
+        if "formerly" not in spec:
+            continue
+        values = spec["formerly"]
+        if id(spec) not in allowed:
+            fail(errors, where, f"{path}.formerly belongs only on a property of a body field "
+                                "of a body_allowlist row")
+        elif (not isinstance(values, list) or not values
+              or any(not isinstance(value, str) or not value.strip() for value in values)
+              or len(values) != len(set(values))):
+            fail(errors, where, f"{path}.formerly must list distinct key names")
+        else:
+            for value in values:
+                if value in fields:
+                    fail(errors, where, f"{path}.formerly names {value}, a declared body field")
+                elif value in claimed:
+                    fail(errors, where, f"{path}.formerly names {value}, already {claimed[value]}")
+                else:
+                    claimed[value] = path
 
 
 def check_platform_request(rule: object, input_schema: object, where: str,
@@ -1028,9 +1095,10 @@ def check_spooled_response(ep: dict, effective_async: object, where: str,
 
 def check_resource_ownership(rule: object, where: str, input_schema: object,
                              errors: list[str]) -> None:
-    """Validate declarative ownership of opaque ids on treg's shared provider account."""
-    if not isinstance(rule, dict) or not rule or set(rule) - {"requires", "produces"}:
-        fail(errors, where, "resource_ownership must contain only requires and/or produces")
+    """Validate declarative ownership of opaque ids. `produces` names ids a team owns on treg's shared
+    provider account; `returns` names ids kept only for the end user they were given to."""
+    if not isinstance(rule, dict) or not rule or set(rule) - {"requires", "produces", "returns"}:
+        fail(errors, where, "resource_ownership must contain only requires, produces and/or returns")
         return
     required = rule.get("requires")
     if required is not None:
@@ -1046,17 +1114,19 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                          else (f"pathParams.{name}", f"queryParams.{name}"))
             if not any(field in fields for field in locations):
                 fail(errors, where, f"resource_ownership requires undeclared parameter '{name}'")
-    produced = rule.get("produces")
-    if produced is not None:
-        if not isinstance(produced, list) or not produced:
-            fail(errors, where, "resource_ownership.produces must be a non-empty list")
-        else:
-            for item in produced:
-                if (not isinstance(item, dict) or set(item) != {"kind", "path"}
-                        or not isinstance(item.get("kind"), str) or not item["kind"].strip()
-                        or not isinstance(item.get("path"), str)
-                        or not PRODUCES_PATH.fullmatch(item["path"])):
-                    fail(errors, where, "each resource_ownership.produces item needs exactly kind and JSON path")
+    for field, optional in (("produces", set()), ("returns", {"query"})):
+        items = rule.get(field)
+        if items is None:
+            continue
+        if not isinstance(items, list) or not items:
+            fail(errors, where, f"resource_ownership.{field} must be a non-empty list")
+            continue
+        for item in items:
+            if (not isinstance(item, dict) or set(item) - optional != {"kind", "path"}
+                    or not all(isinstance(v, str) and v.strip() for v in item.values())
+                    or not PRODUCES_PATH.fullmatch(item["path"])):
+                fail(errors, where, f"each resource_ownership.{field} item needs exactly kind and JSON path"
+                     + (", and optional query" if optional else ""))
 
 
 def check_managed_resource(rule: object, where: str, input_schema: object,
@@ -1176,6 +1246,8 @@ def check_provider_query_params(block, where: str, errors: list[str]) -> None:
         else:
             for message in params.declaration_errors(spec, f"queryParams.{pname}"):
                 fail(errors, where, message)
+    # a query parameter is never a body property, so no `formerly` here can give a body hint
+    check_formerly({"input": {"queryParams": block}}, where, errors)
 
 
 def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
@@ -1257,8 +1329,9 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
                 fail(errors, where, "cost.display.round_up requires grouped")
             if display.get("grouped") and (type(cost.get("per")) is not int or cost["per"] <= 0):
                 fail(errors, where, "cost.display.grouped requires positive integer cost.per")
-        if cost.get("type") == "free" or ("table" in cost and not display.get("maximum")):
-            fail(errors, where, "cost.display requires a scalar paid price unless it labels a table maximum")
+        if cost.get("type") == "free" or ("table" in cost and not (display.get("maximum") or "value" in display)):
+            fail(errors, where, "cost.display requires a scalar paid price unless it labels a table maximum "
+                                "or the price of one unit")
     if "contactout" in cost:
         rule = cost["contactout"]
         jobs = {"contact", "person", "email", "linkedin", "search", "decision",
@@ -1506,6 +1579,54 @@ def _description_key(description: object) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", str(description or "").lower()).split())
 
 
+PEOPLE_INPUT_WORDS = ("email", "phone", "mobile", "linkedin", "firstname", "lastname", "fullname", "profileurl")
+
+
+def _people_input_names(input_schema: object) -> list[str]:
+    if not isinstance(input_schema, dict):
+        return []
+    names: list[str] = []
+    for location in ("queryParams", "pathParams", "body"):
+        specs = input_schema.get(location)
+        if location == "body" and isinstance(specs, dict) and isinstance(specs.get("properties"), dict):
+            specs = specs["properties"]
+        for name in specs if isinstance(specs, dict) else ():
+            if any(w in str(name).lower().replace("-", "").replace("_", "") for w in PEOPLE_INPUT_WORDS):
+                names.append(str(name))
+    return names
+
+
+PEOPLE_PLATFORMS = ("people", "linkedin")
+
+
+def _people_data_trigger(row: dict) -> str | None:
+    if names := _people_input_names(row.get("input")):
+        return f"takes {names[0]}"
+    if row.get("platform") in PEOPLE_PLATFORMS:
+        return f"platform {row['platform']}"
+    return None
+
+
+def people_data_errors(row: dict) -> list[str]:
+    """`row` is a loaded catalog row: `people_data_set` and `platform` are the store's resolved values."""
+    if row.get("people_data_set") or (trigger := _people_data_trigger(row)) is None:
+        return []
+    return [f"{row.get('id')}: {trigger}; set people_data: true or false on the row or its capability"]
+
+
+def routed_people_data_errors(cat) -> list[str]:
+    from treg.domain.catalog.routing.synthetic import ROUTED_PROVIDER
+
+    errors = []
+    for row in cat.endpoints:
+        if row["provider"] != ROUTED_PROVIDER or row["capability"] in cat.capability_people_data:
+            continue
+        kids = [e for e in cat.for_capability(row["capability"]) if e["provider"] != ROUTED_PROVIDER]
+        if any(_people_data_trigger(e) or e.get("people_data_set") for e in kids):
+            errors.append(f"{row['id']}: routed capability {row['capability']} has no capability_people_data decision")
+    return errors
+
+
 def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, dict]],
                                 errors: list[str], warnings: list[str]) -> None:
     """Keep `proposed_capabilities` a staging area, not a second taxonomy.
@@ -1534,6 +1655,9 @@ def check_proposed_capabilities(taxonomy: dict[str, str], docs: list[tuple[str, 
                                 "agree on one (or promote it to capabilities.yaml)")
         if len(users.get(cap, ())) >= 2:
             warnings.append(f"{where}: used by {sorted(users[cap])}; promote it to capabilities.yaml")
+        if cap.split(".")[0] == "people" and any(
+                cap not in (data.get("proposed_people_data") or {}) for name, data in docs if name in by_file):
+            fail(errors, where, "set people_data on it in proposed_people_data")
     same: dict[tuple[str, str], set[str]] = {}
     described = [(cap, desc) for cap, desc in taxonomy.items()]
     described += [(cap, desc) for cap, by_file in proposals.items() if cap not in taxonomy
@@ -1768,6 +1892,11 @@ def main(argv: list[str]) -> int:
                 endpoint_index[endpoint_id] = {**schema.merge(ep, defaults.get(doc.provider)),
                                                "provider": doc.provider}
     check_proposed_capabilities(taxonomy, docs, errors, warnings)
+    try:
+        loaded = store.load(directory=CATALOG)
+    except (ValueError, schema.CatalogSchemaError) as exc:
+        loaded = None
+        errors.append(f"people_data checks skipped, the catalog does not load: {exc}")
     adapter_rows = ((schema.read_yaml(CATALOG / "adapters.yaml") or {}).get("adapters") or {}
                     if (CATALOG / "adapters.yaml").is_file() else {})
     files = [p for p in all_files if p in parsed]
@@ -1823,6 +1952,8 @@ def main(argv: list[str]) -> int:
                 fail(errors, name, str(exc))
                 continue
             uses.append(violations.Use(str(eid), str(service), ep))
+            if loaded is not None and str(eid) in loaded.by_id:
+                errors += people_data_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
             if not legacy:
@@ -1906,6 +2037,7 @@ def main(argv: list[str]) -> int:
             check_strict_query(ep, where, errors)
             check_strict_body(ep, where, errors)
             check_body_allowlist(ep, where, errors)
+            check_formerly(ep, where, errors)
             check_platform_auth(ep, where, errors)
             check_public_provider_row(ep, REGISTRY.get(service), where, errors)
             if "platform_request" in ep:
@@ -2026,6 +2158,8 @@ def main(argv: list[str]) -> int:
         fail(errors, eid, "in UNDECLARED_RESERVE but not in the catalog")
     if not only:
         errors += violations.audit(uses, docs, hits)
+        if loaded is not None:
+            errors += routed_people_data_errors(loaded)
         check_routing(errors, endpoint_index, warnings)
         check_manifests(errors)
 

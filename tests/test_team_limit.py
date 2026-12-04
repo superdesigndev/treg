@@ -105,3 +105,75 @@ async def test_promotion_and_creation_compete_for_same_slot(clients):
     )
     assert sorted(r.status_code for r in results) == [200, 403]
     assert sum(t['role'] == 'owner' for t in (await clients.get('/orgs')).json()) == 10
+
+
+async def test_popular_name_gets_a_random_suffix_after_nine_numbered_slugs(clients):
+    import re
+
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    async with session_maker() as db:
+        db.add(Org(name="Popular", slug="popular"))
+        db.add(Org(name="Popular", slug="popular-renamed", previous_slug="popular-2"))
+        for i in range(3, 10):
+            db.add(Org(name="Popular", slug=f"popular-{i}"))
+        await db.commit()
+    r = await clients.post('/orgs', json={'name': 'Popular'})
+    assert r.status_code == 200, r.text
+    assert re.fullmatch(r"popular-[a-z0-9]{6}", r.json()['org']), r.json()['org']
+
+
+async def test_a_random_slug_fits_the_rename_limit_so_the_team_can_switch_back(clients):
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    name, base = "Northwood International Studio Group", "northwood-international-studio-group"
+    async with session_maker() as db:
+        db.add(Org(name=name, slug=base))
+        for i in range(2, 10):
+            db.add(Org(name=name, slug=f"{base}-{i}"))
+        await db.commit()
+    created = (await clients.post('/orgs', json={'name': name})).json()
+    generated = created['org']
+    assert len(generated) <= 40 and not generated.startswith(f"{base}-"), generated
+    headers = {'X-Treg-Token': created['token']}
+    away = await clients.patch(f"/orgs/{created['org_id']}", headers=headers, json={'slug': 'northwood-elsewhere'})
+    assert away.status_code == 200, away.text
+    back = await clients.patch(f"/orgs/{created['org_id']}", headers=headers, json={'slug': generated})
+    assert back.status_code == 200, back.text
+
+
+async def test_slug_is_chosen_before_the_user_lock(clients, monkeypatch):
+    from treg.domain.governance import teams
+
+    order = []
+    real_lock, real_slug = teams.lock_user, teams._unique_slug
+
+    async def lock(db, user_id):
+        order.append("lock")
+        await real_lock(db, user_id)
+
+    async def slug(base, db):
+        order.append("slug")
+        return await real_slug(base, db)
+
+    monkeypatch.setattr(teams, "lock_user", lock)
+    monkeypatch.setattr(teams, "_unique_slug", slug)
+    assert (await clients.post('/orgs', json={'name': 'ordered'})).status_code == 200
+    assert order == ["slug", "lock"]
+
+
+async def test_a_slug_claimed_after_the_lookup_retries_instead_of_failing(clients, monkeypatch):
+    from treg.domain.governance import teams
+
+    assert (await clients.post('/orgs', json={'name': 'claimed'})).status_code == 200
+    real_slug, stale = teams._unique_slug, ["claimed"]
+
+    async def slug(base, db):
+        return stale.pop() if stale else await real_slug(base, db)
+
+    monkeypatch.setattr(teams, "_unique_slug", slug)
+    r = await clients.post('/orgs', json={'name': 'claimed'})
+    assert r.status_code == 200, r.text
+    assert r.json()['org'] == 'claimed-2'

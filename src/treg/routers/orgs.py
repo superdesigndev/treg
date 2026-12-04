@@ -35,6 +35,7 @@ from ..domain.governance.budgets import (
     _primary_dim_of,
 )
 from ..domain.governance.publicdemo import PUBLIC_DEMO_RATE_MAX, PUBLIC_DEMO_RATE_WINDOW_S
+from ..domain.connections import end_users as end_user_rules
 from ..domain.governance import teams
 from ..domain.governance.teams import _slugify
 from ..domain.identity.access import (
@@ -52,6 +53,7 @@ from ..domain.identity.access import (
 )
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity import session as identity_session
+from ..infra import team_guard
 from ..infra.db import get_report_session, get_session
 from ..models import (
     ROLE_RANK,
@@ -338,8 +340,11 @@ class OrgSettingsIn(BaseModel):
     member_daily_spend_cap_micro: int | None = None
     platform_overflow: bool | None = None  # False = opt out of the overflow relay
     archive: bool | None = None  # False = opt out of the archive (archive.md, "Opting out")
+    own_key_fallback: bool | None = None  # False = never send a failed own-key call on treg's key
     budget_dims: list[str] | None = None
     primary_dim: str | None = None
+    # Hosts an end user's connect link may send them back to (exact host names, https only).
+    connect_return_hosts: list[str] | None = None
 
 
 class TagBudgetIn(BaseModel):
@@ -1311,6 +1316,10 @@ async def agent_checkin(
     token landed in the right environment. Audited synchronously (not fire-and-forget) so the
     dashboard's poll sees `connected` flip the moment this returns. Works for any member token —
     for a human it is just a no-op ping."""
+    # `callrecord` has no foreign key to `org` (data-model.md): the guard keeps a team's deletion
+    # from leaving this row behind.
+    if not await team_guard.share_if_there(db, caller.org_id, guard=team_guard.AUDIT_GUARD):
+        raise HTTPException(404, "team not found")
     rec = CallRecord(org_id=caller.org_id, user_email=caller.email, tool_name="—",
                      method="CHECKIN", path="agent connected", status_code=200, kind="checkin",
                      client=_client_of(request),
@@ -1588,10 +1597,12 @@ async def get_org_settings(
             "platform_default_micro": get_settings().platform_daily_cap_micro,  # 0 = none
             "member_daily_spend_cap_micro": org.member_daily_spend_cap_micro,  # None = none
             "platform_overflow": not org.platform_overflow_disabled,
+            "own_key_fallback": not org.own_key_fallback_disabled,
             # The archive opt-out (archive.md, "Opting out"): the moment the team objected, or None.
             "archive": org.archive_opt_out_at is None,
             "archive_opt_out_at": org.archive_opt_out_at.isoformat() if org.archive_opt_out_at else None,
-            "budget_dims": _budget_dims_of(org), "primary_dim": _primary_dim_of(caller)}
+            "budget_dims": _budget_dims_of(org), "primary_dim": _primary_dim_of(caller),
+            "connect_return_hosts": list(org.connect_return_hosts or [])}
 
 
 @app.patch("/orgs/{org_id}/settings")
@@ -1619,6 +1630,8 @@ async def set_org_settings(
         await budget_policy.reset_member_spend_caps(db, org_id)
     if "platform_overflow" in sent and body.platform_overflow is not None:
         org.platform_overflow_disabled = not body.platform_overflow
+    if "own_key_fallback" in sent and body.own_key_fallback is not None:
+        org.own_key_fallback_disabled = not body.own_key_fallback
     if "archive" in sent and body.archive is not None:
         if not body.archive and org.archive_opt_out_at is None:
             org.archive_opt_out_at = _utcnow_naive()   # the moment of objection is the record
@@ -1638,6 +1651,12 @@ async def set_org_settings(
         if not _META_KEY_RE.match(body.primary_dim):
             raise HTTPException(status_code=422, detail=f"{body.primary_dim!r} is not a valid tag key")
         org.primary_dim = body.primary_dim
+    if "connect_return_hosts" in sent:
+        try:
+            hosts = end_user_rules.valid_return_hosts(body.connect_return_hosts or [])
+        except end_user_rules.EndUserRuleError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        org.connect_return_hosts = hosts or None
     await db.commit()
     return await get_org_settings(org_id, caller, db)
 

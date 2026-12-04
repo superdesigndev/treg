@@ -10,6 +10,9 @@ proposed_capabilities:
   companies.linkedin.find: Resolve a company's website domain to its LinkedIn page
   companies.email_domain.find: Find the domain a company uses for work email
   companies.employees.distribution: Count a company's employees by country or department
+proposed_people_data:
+  companies.email_domain.find: false
+  companies.employees.distribution: false
 
 endpoints:
   - id: blitzapi.people.search

@@ -68,7 +68,7 @@ BACKGROUND_CONSUMERS: dict[str, int] = {
     "archive.refresh_worker": 1,
     "catalog observation refresh": 1,   # singleflight, one task per process
     "api_keys last used": 1,      # throttled best-effort managed-key display metadata
-    "allowance_sweep.worker": 1,  # one fold or one idle close at a time
+    "allowance_sweep.worker": 2,  # one fold or idle close, and the lane beside it (_fold_behind)
     "affiliates.worker": 1,       # one short read or write; never held while Dub is called
 }
 
@@ -309,6 +309,25 @@ background_session_maker = async_sessionmaker(
 # replica failing to connect/query raises normally and must never silently load the primary.
 read_session_maker = (async_sessionmaker(_read_engine, class_=AsyncSession, expire_on_commit=False)
                       if _read_db_url else session_maker)
+
+
+_NO_WAL_FLUSH_WAIT = text("SET LOCAL synchronous_commit = off")
+
+
+async def commit_loss_tolerant(session: AsyncSession) -> None:
+    """Commit a transaction that writes only rows a primary crash may lose, without waiting for
+    the WAL flush.
+
+    PostgreSQL reads `synchronous_commit` when the transaction commits, so `SET LOCAL` just before
+    `COMMIT` covers exactly this transaction. The commit is atomic and visible at once; what a
+    crash can take back is the last few WAL-writer cycles of such commits, never part of one. A
+    later synchronous commit flushes the WAL up to its own record, so a transaction that read one
+    of these rows and committed durably carries it with it. Never for a transaction that writes
+    money, an idempotency claim or anything a caller is promised (data-model.md, "Commits that do
+    not wait for the WAL"). SQLite: a plain commit."""
+    if session.get_bind().dialect.name == "postgresql":
+        await session.execute(_NO_WAL_FLUSH_WAIT)
+    await session.commit()
 
 
 @asynccontextmanager

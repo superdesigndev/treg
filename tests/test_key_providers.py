@@ -772,15 +772,16 @@ async def test_the_routed_access_preview_tries_each_child_s_own_test_identity(mo
     sample = {"ats": "board-system", "board": "acme"}
     route = {"id": "treg.x", "capability": "x.y", "routed_children": ["board.list"], "test_request": {"body": {}}}
 
-    async def fake_plan(ep, identity, caller, options):
+    async def fake_plan(ep, identity, caller, options, *, credentials=None):
         hit = identity == sample
         cand = SimpleNamespace(tier="anonymous", endpoint={"id": "board.list", "provider": "board"}, price_micro=0,
-                               variant=("ats", "board"), view=lambda: {"endpoint_id": "board.list", "tier": "anonymous"})
+                               exhausted=False, variant=("ats", "board"),
+                               view=lambda: {"endpoint_id": "board.list", "tier": "anonymous"})
         return SimpleNamespace(candidates=[cand] if hit else [], dropped=[], variant=("ats", "board"))
     monkeypatch.setattr(A, "build_plan", fake_plan)
     catalog = SimpleNamespace(contracts={"x.y": SimpleNamespace(identity=[["ats", "board"]])},
                               adapters={"board.list": SimpleNamespace(test_identity=sample)})
-    out = await A._routed_access(route, SimpleNamespace(org_id=1, org=None), catalog)
+    out = await A._routed_access(route, SimpleNamespace(org_id=1, org=None), catalog, db=None, credentials=None)
     assert out["tier"] == "routed" and "board.list" in out["detail"], out
 
 

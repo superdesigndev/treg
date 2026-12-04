@@ -44,7 +44,7 @@ export default {
       </div>
       <nav class="rd-navs" aria-label="Primary navigation"><button v-if="authed" class="rd-nav" :class="{active:view==='start'}" :aria-current="(view==='start')?'page':null" @click="go('start')">Getting started</button>
 <button v-if="canRegister" class="rd-nav" :class="{active:view==='catalog'}" :aria-current="(view==='catalog')?'page':null" @click="go('catalog')">Catalog</button>
-<button v-if="authed" class="rd-nav" :class="{active:view==='connections'||view==='provider'}" :aria-current="(view==='connections'||view==='provider')?'page':null" @click="go('connections')">Connections</button>
+<button v-if="authed" class="rd-nav" :class="{active:view==='connections'||view==='provider'||view==='customers'}" :aria-current="(view==='connections'||view==='provider'||view==='customers')?'page':null" @click="go('connections')">Connections</button>
 <button v-if="authed" class="rd-nav" :class="{active:view==='tools'||view==='secrets'||view==='resources'}" :aria-current="(view==='tools'||view==='secrets'||view==='resources')?'page':null" @click="go('tools')">Your own tools</button>
 <button v-if="authed" class="rd-nav" :class="{active:view==='activity'}" :aria-current="(view==='activity')?'page':null" @click="go('activity')">Activity</button>
 <button v-if="authed && hubOn" class="rd-nav" :class="{active:view==='hub'||view==='run'}" :aria-current="(view==='hub'||view==='run')?'page':null" @click="go('hub')">Hub</button>
@@ -59,7 +59,6 @@ export default {
             <button @click="avatarDialog=true; elements.accountMenu.open=false">Your avatar</button>
             <button @click="toggleTheme">{{theme==='dark'?'Light appearance':'Dark appearance'}}</button>
             <button v-if="billing" @click="orgTab='billing'; go('orgs'); elements.accountMenu.open=false">Billing</button>
-            <button v-if="isAdmin" @click="go('admin'); elements.accountMenu.open=false">Admin</button>
             <a href="/tutorial">Tutorial</a>
             <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub</a>
             <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord</a>

@@ -1236,6 +1236,9 @@ endpoints:
   settle: {plugin: contactout.profiles_matched}
   miss: {status: [404], means: "No profile in the batch has a hashed personal email; free"}
   docs_url: https://api.contactout.com/
+  status: retired
+  status_note: "ContactOut's hashed emails moved to their own account and key: use contactout-hashed.people.audience.email-hash."
+  superseded_by: contactout-hashed.people.audience.email-hash
 - id: contactout.people.contact.batch
   added: '2026-11-27'
   domain: contacts
@@ -1327,3 +1330,9 @@ proposed_capabilities:
     profile
   people.email.work.availability: Check work email availability for a LinkedIn profile
   people.phone.availability: Check phone availability for a LinkedIn profile
+proposed_people_data:
+  people.enrich.bulk: true
+  people.job.results: true
+  people.email.personal.availability: true
+  people.email.work.availability: true
+  people.phone.availability: true

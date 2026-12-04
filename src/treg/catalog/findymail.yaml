@@ -245,21 +245,23 @@ endpoints:
     input:
       body:
         email: {type: string, required: true, note: "the email address to resolve", example: "patrick@stripe.com"}
-        with_profile: {type: boolean, required: false, note: "true returns the enriched profile instead of just the profile URL — and DOUBLES the price to 2 credits", example: false}
+        with_profile: {type: boolean, required: false, default: false, note: "true returns the enriched profile instead of just the profile URL — and DOUBLES the price to 2 credits", example: false}
       note: "returns {linkedin_url} by default, or an extended profile object when with_profile is true"
     test_request:
       body: {email: "patrick@stripe.com"}
     cost:
       type: per_success
-      value: 1
+      table:
+        - {when: {body.with_profile: false}, value: 1}
+      fallback: {value: 2, note: "with the full profile"}
       currency: credit
       per: 1
       unit: call
       source: docs
       source_url: https://app.findymail.com/docs/
-      checked: '2026-08-20'
+      checked: '2026-11-28'
       confidence: documented
-      note: "1 finder credit for the profile URL, 2 when with_profile=true. Nothing on a miss. The 1-vs-2 split is stated in the API docs, not on the pricing page (which only publishes the flat 1 credit = 1 verified email rate)."
+      note: "1 finder credit for the profile URL, 2 with with_profile=true; a miss is free."
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.verify
@@ -382,6 +384,7 @@ endpoints:
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.search
+    people_data: true
     added: '2026-08-20'
     domain: companies
     capability: companies.search
@@ -391,6 +394,9 @@ endpoints:
     path: /intellimatch/search
     name: "Start a natural-language company/contact search (async)"
     summary: "Describe the companies or contacts you want in plain language and start a background job that builds the list"
+    resource_ownership:
+      returns:
+        - {kind: intellimatch, path: hash}
     input:
       body:
         query: {type: string, required: true, note: "plain-language description of the target list", example: "Series A fintech startups in the US using Stripe"}
@@ -421,6 +427,8 @@ endpoints:
     path: /intellimatch/status
     name: "Check an async search job's progress"
     summary: "Progress of a natural-language search job — status plus processed, pending and failed job counts"
+    resource_ownership:
+      requires: {kind: intellimatch, param: hash}
     input:
       queryParams:
         hash: {type: string, required: true, note: "the hash returned by findymail.intellimatch.search", example: "doesnotexist"}
@@ -434,6 +442,7 @@ endpoints:
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.data
+    people_data: true
     added: '2026-08-20'
     domain: companies
     capability: companies.search.results
@@ -443,6 +452,8 @@ endpoints:
     path: /intellimatch/data
     name: "Read an async search job's results"
     summary: "Paginated records produced by a completed natural-language search job"
+    resource_ownership:
+      requires: {kind: intellimatch, param: hash}
     input:
       queryParams:
         hash: {type: string, required: true, note: "the hash returned by findymail.intellimatch.search", example: "abc123"}
@@ -548,3 +559,5 @@ proposed_capabilities:
   companies.signals: "Buying and intent signals detected for companies"
   account.lists: "List the saved lists in your own account"
   account.contacts: "Read the contacts saved in your own account"
+proposed_people_data:
+  account.contacts: true

@@ -216,9 +216,45 @@ treg org agent-new cust-8123-bot --pin customer=cust_8123
 That token can only ever bill `cust_8123`; naming another customer is a `403`. **Tag for counting,
 token for control.** Start everyone on tags and upgrade the few who need real separation.
 
+A pinned key cannot use end-user connections (section 6): treg refuses it there.
+
 ---
 
-## 6. Before you ship
+## 6. End-user connections
+
+A team can let its **end users** (the team's own customers) connect their accounts, such as Google
+Search Console, through treg's apps, and then call tools as one of them. treg must turn this on for the
+team first, and chooses which providers it covers.
+
+**Connect.** The team's server asks for a one-time link and sends the end user to its `consent_url`:
+
+```bash
+curl -X POST "{BASE}/end-users/cust_8123/connect" \
+  -H "X-Treg-Token: $TREG_TOKEN" -H 'content-type: application/json' \
+  -d '{"provider": "google-search-console"}'
+```
+
+**Call.** `X-Treg-End-User` runs the call on that end user's account, never on the team's:
+
+```bash
+curl "{BASE}/call/google-search-console.sites" \
+  -H "X-Treg-Token: $TREG_TOKEN" \
+  -H "X-Treg-End-User: cust_8123" \
+  -H "X-Treg-Meta: customer=cust_8123"
+```
+
+- **Call from the team's server, with an unpinned key.** Pinned keys are refused, and an unpinned key
+  reaches every end user, so it must never leave the server.
+- **Search and data tools work as usual**, on the team's own key first. Tools that work on the team's
+  own account, such as Slack, are refused for an end user (`end_user_own_account`, `403`).
+- **Start and read a job as the same end user.** One end user cannot read a job that another one, or the
+  team, started (`async_resource_not_owned`, `404`).
+- **Keep sending `X-Treg-Meta`.** `X-Treg-End-User` chooses the account; it does not tag the call. Without
+  the tag, spend is unattributed and the customer's limits do not apply.
+
+---
+
+## 7. Before you ship
 
 - [ ] One function wraps every treg call, and it sets `X-Treg-Meta` from request context.
 - [ ] `X-Treg-Call-Id` is stored on your usage rows.

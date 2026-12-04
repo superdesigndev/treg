@@ -1,0 +1,60 @@
+# ContactOut's Hashed Email API on its own ContactOut account and key, apart from contactout.yaml:
+# LinkedIn profiles in, SHA-256 hashes of their personal emails out, for ad platform audiences.
+provider: contactout-hashed
+source:
+  docs: https://api.contactout.com/
+  openapi: null
+  curated: '2026-11-30'
+pricing_url: https://api.contactout.com/
+endpoints:
+- id: contactout-hashed.people.audience.email-hash
+  added: '2026-11-30'
+  domain: contacts
+  capability: people.audience.email_hash
+  platform: people
+  scope: any_account
+  method: POST
+  path: /v1/people/identifiers
+  name: Get hashed personal emails for a batch of LinkedIn profiles
+  summary: SHA-256 hashes of the personal emails of 5 to 100 LinkedIn profiles, for ad platform audience uploads
+  input:
+    bodyType: json
+    body:
+      profiles:
+        type: array
+        items: {type: string}
+        required: true
+        note: 5 to 100 unique LinkedIn profile URLs (linkedin.com/in/ or linkedin.com/pub/).
+          Fewer than 5 is refused with a 400.
+        example:
+        - https://www.linkedin.com/in/satyanadella
+        - https://www.linkedin.com/in/williamhgates
+        - https://www.linkedin.com/in/reidhoffman
+        - https://www.linkedin.com/in/jeffweiner08
+        - https://www.linkedin.com/in/sundarpichai
+    note: Returns matches.emails, one SHA-256 hex hash per personal email found across
+      the whole batch, in no particular order, so a hash cannot be tied back to one profile.
+      ContactOut trims each email before hashing and does not say it lowercases it. Work
+      emails are not included. matches_found counts the profiles with at least one hash;
+      unmatched lists the rest. A batch with no hashes answers 404.
+  untestable: Requires real LinkedIn profiles and returns hashes of their private addresses;
+    no automated verification request is stored under the catalog PII rule. The example is a
+    structural fixture hashed from reserved fake addresses.
+  example_response: examples/contactout-hashed.people.audience.email-hash.json
+  price:
+    value: '0.02'
+    currency: USD
+    per: 1
+    unit: result
+    note: One hashed-email credit per profile that returns at least one hash, not per hash. A
+      profile with no hash is free; the hold is one credit per profile sent.
+  provenance:
+    source: vendor_email
+    source_url: https://api.contactout.com/
+    checked: '2026-11-30'
+    confidence: documented
+  expect: {path: response.status_code, op: equals, value: 200}
+  reserve: {entities: {from: body.profiles, max: 100}}
+  settle: {plugin: contactout_hashed.profiles_matched}
+  miss: {status: [404], means: "No profile in the batch has a hashed personal email; free"}
+  docs_url: https://api.contactout.com/

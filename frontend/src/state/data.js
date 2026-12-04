@@ -61,6 +61,8 @@ export default function data(){
            terms:{referrer_micro:0,referred_micro:0,min_topup_micro:0,hold_days:0},
            totals:{signed_up:0,topped_up:0,earned_micro:0,pending_micro:0},cap:{paid:0,limit:0,standard_limit:0,affiliate:false}},
       refCopied:false,
+      // The team's end users (state/endUsers.js): open = id -> its connections, once expanded.
+      endUsers:{list:[], next:null, total:0, loading:false, loaded:false, err:'', open:{}, confirm:null, q:'', provider:'', attention:false},
       confirmDel:'', confirmLeave:false, confirmRemove:null,
       showJoin:false, joinCode:'', joinBusy:false, joinErr:'',
       secrets:[], showSecrets:false, secretRows:[{name:'',value:'',kind:'env'}], secretBusy:false, secretErr:'', runNote:'',
@@ -117,15 +119,13 @@ export default function data(){
       detail:null, detailData:null, detailErr:'', detailLoading:false, detailFile:'SKILL.md', detailCopied:'', detailNote:'',
       shareGate:null,  // logged-out arrival at a shared detail link: {kind,name} → focused sign-in page (no tour)
       share:{on:false, email:'', role:'viewer', full:true, busy:false, err:'', sent:null, member:null},  // detail-page "Share…" (invite + land on this page)
-      me:'', icHash:'', myOrgs:[], isAdmin:false,
+      me:'', icHash:'', myOrgs:[],
       meAvatar:null, uploadsOn:false, avatarDialog:false,  // /auth/me: your avatar, whether this registry takes uploads; the Your avatar dialog
       onboarded:true,  // first-run onboarding done (server flag; gates autoTeam)
       welcome:{on:false, step:1, agent:'claude-code', replay:false},  // first-run modal: pick your agent → setup line → try it; agent is also what Getting started shows
       firstTeam:{busy:false, name:'', err:''},  // first-run: the team the server made (named on Getting started) or why it could not
       emptyTab:'agent',
-      tools:[], health:{}, calls:[], runs:[], callsLoaded:false, activityNext:null, activityOlderBusy:false, adminStats:null, adminOrgs:[], adminUsers:[],
-      admHub:{on:false, state:'requested', rows:[], reason:{}, cap:{}, busy:null, updates:[]},  // hub listing review (superadmin)
-      adminBusy:false, confirmAdmUser:null, confirmAdmOrg:null,
+      tools:[], health:{}, calls:[], runs:[], callsLoaded:false, activityNext:null, activityOlderBusy:false,
       proxy: location.origin, copyTool:null, snippetTab:'cURL', snippetTabs:['cURL','CLI','Claude Code','Python','Node'], copied:false,
       exPath:'<PATH>', exMethod:'GET',
       tryTool:null, tryMethod:'GET', tryPath:'', tryBody:'', trying:false, tryResp:null, tryStatus:0, tryMs:0,

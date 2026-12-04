@@ -10,6 +10,8 @@ pricing_url: https://bounceban.com/pricing
 limits: "Live account limits on 2026-09-16: single and single-status 100/second, bulk create 5/second, bulk reads 25/second, account 5/second. Results remain available for 90 days."
 proposed_capabilities:
   people.email.verify.status: Poll a single email-verification task
+proposed_people_data:
+  people.email.verify.status: true
 
 endpoints:
   - id: bounceban.people.email.verify

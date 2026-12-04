@@ -2,6 +2,7 @@
 
 import logging
 import re
+import secrets
 import sys
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -11,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlmodel import select
 
-from ...infra import kv
+from ...infra import kv, team_guard
 from ...models import (
     AgentPayer,
     AgentPayment,
@@ -38,6 +39,8 @@ from ...models import (
     Bundle,
     CallRecord,
     CallTask,
+    EndUser,
+    EndUserJob,
     CapabilityPin,
     CreditBlock,
     DenyRule,
@@ -74,10 +77,12 @@ from ...models import (
     Secret,
     TagBudget,
     TagSpend,
+    TagSpendDay,
     TableDoc,
     TeamDatabase,
     Tool,
     ToolRequest,
+    TrialUsage,
     User,
     WebArenaRun,
 )
@@ -113,11 +118,27 @@ async def _slug_taken(slug: str, db: AsyncSession) -> bool:
         (Org.slug == slug) | (Org.previous_slug == slug)).limit(1))).first() is not None
 
 
+SLUG_NUMBERED_TRIES = 9
+_SLUG_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def _random_slug(base: str) -> str:
+    suffix = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(6))
+    return f"{base[:SLUG_LEN[1] - len(suffix) - 1].rstrip('-')}-{suffix}"
+
+
 async def _unique_slug(base: str, db: AsyncSession) -> str:
-    slug, i = base, 2
-    while await _slug_taken(slug, db):
-        slug, i = f"{base}-{i}", i + 1
-    return slug
+    """A free slug in two queries: the base, then base-2 .. base-9, else a random suffix.
+
+    A popular name never costs one query per team that already took it. A slug claimed between
+    this check and the insert fails on the unique index, and the caller retries."""
+    candidates = [base] + [f"{base}-{i}" for i in range(2, SLUG_NUMBERED_TRIES + 1)]
+    taken = set((await db.execute(select(Org.slug).where(Org.slug.in_(candidates)))).scalars()) | set(
+        (await db.execute(select(Org.previous_slug).where(Org.previous_slug.in_(candidates)))).scalars())
+    for slug in candidates:
+        if slug not in taken:
+            return slug
+    return _random_slug(base)
 
 
 MAX_ORG_NAME = 80
@@ -199,9 +220,10 @@ async def _make_org_membership(
     identity token preserves the existing create-org response contract without manufacturing a
     second, hash-backed ``legacy_human`` key for a brand-new membership. Caller commits.
     """
+    slug = await _unique_slug(slug_base, db)
     if role == "owner":
         await require_owned_team_slot(db, user.id)
-    org = Org(name=name, slug=await _unique_slug(slug_base, db))
+    org = Org(name=name, slug=slug)
     db.add(org)
     await db.flush()
     membership = Membership(
@@ -282,6 +304,7 @@ async def list_user_orgs(
             "role": membership.role,
             "active": org.id == current,
             "demo": org.demo,
+            "end_users_enabled": org.end_users_enabled,
             "tool_count": tool_counts.get(org.id, 0),
             "avatar_key": org.avatar_key,
         })
@@ -293,7 +316,7 @@ async def list_user_orgs(
 ORG_SCOPED_MODELS = (
     ArenaEvaluation, ArenaRun, WebArenaRun,
     TableDoc, TeamDatabase,
-    Tool, Secret, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
+    Tool, Secret, EndUserJob, EndUser, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
     ApiKeyEvent, ApiKey,
     ApiKeySpendDay,  # the spend rollup: a deleted team's history goes with it
     CallUsageDay,  # the call usage rollup, likewise
@@ -303,6 +326,7 @@ ORG_SCOPED_MODELS = (
     TagBudget,
     MemberSpend,  # likewise: its rows reference a Hold
     TagSpend,  # before the money tables it attributes: its rows reference a Hold that is about to go
+    TagSpendDay,  # the tag spend rollup: a deleted team's history goes with it
     CallCharge,  # calls not yet applied to the blocks that are about to go
     CallTask, AsyncResourceRecord, ProviderResource, AsyncTaskRecord, LedgerEntry, Hold, CreditBlock,
     OAuthCode, OAuthRefresh,   # grants naming a team that no longer exists
@@ -327,7 +351,12 @@ ORG_SCOPED_MODELS = (
 # Tables that name their team with no foreign key (data-model.md, "Call-path tables have no
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
-ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, LedgerEntry)
+ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
+                                TrialUsage)
+# Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
+# the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
+# would take the two locks in the opposite order and could deadlock with them.
+ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")
@@ -518,18 +547,19 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
 
 
 async def lock_allowance_holds(db: AsyncSession, org_ids: Sequence[int]) -> dict:
-    """Lock the allowance holds of teams about to be deleted, before any of their queued call
-    charges is deleted: the order the charge writer uses. Deleting a charge first, a writer that
-    holds the hold and is writing that charge again would wait on the delete while the deletion
-    waits on the hold.
+    """Take the hold guards of teams about to be deleted exclusive, then lock their allowance
+    holds, before any of their queued call charges is deleted: the guard is the first thing the
+    charge writer takes. Deleting a charge first, a writer that holds the guard and is writing
+    that charge again would wait on the delete while the deletion waits on the guard.
 
-    One statement, in the order of the holds' ids, which is the writer's order too. A caller
-    that deletes several teams in one transaction calls this once for all of them, first:
-    locking team by team could take two holds in the opposite order to a writer's batch.
+    Guards in the order of the teams' ids, then one statement in the order of the holds' ids.
+    A caller that deletes several teams in one transaction calls this once for all of them,
+    first: another deletion of several teams takes them in the same orders.
     Returns each locked hold's `created_at` by team."""
     ids = sorted({f"allowance:{org_id}" for org_id in org_ids})
     if not ids:
         return {}
+    await team_guard.exclusive_all(db, org_ids, guard=team_guard.HOLD_GUARD)
     return {org_id: created_at for org_id, created_at in (await db.execute(
         select(Hold.org_id, Hold.created_at).where(Hold.id.in_(ids)).order_by(Hold.id)
         .with_for_update())).all()}
@@ -555,6 +585,9 @@ async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
     THE one way a team leaves the database - owner delete, admin force-delete and the onboarding
     demo reset all come through here. Do not grow a private copy of this
     list."""
+    # Before any row of the walk is locked: a `callrecord` writer holding this guard commits
+    # first, and the walk and the last pass take its rows; a later one leaves them out.
+    await team_guard.exclusive(db, org.id, guard=team_guard.AUDIT_GUARD)
     # OAuthGrant names its mutable team `current_org_id` to distinguish family authority from the
     # immutable `OAuthRefresh.org_id` provenance. A family can name this team on EITHER side: after
     # a move, only a retired provenance row still names the former team. Deleting just that row
@@ -609,6 +642,9 @@ async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
     # the FK walk in the guard test never sees these rows; they are the team's all the same. A
     # deletion that should also clear the object store runs `archive_erasure.erase_org` first.
     await erase_archive_rows(db, org.id)
+    # Waits for every fold past its team check and keeps new ones out, so the last pass below
+    # takes what they wrote.
+    await team_guard.exclusive(db, org.id)
     await db.delete(org)
     await db.flush()
     # PostgreSQL's DELETE of the team row waits for every transaction that updated it (a reserve,

@@ -141,7 +141,8 @@ Fernet token and still opens locally, so the two formats coexist until every row
   (all of them without KMS) under the first key with a compare-and-set write. Demo
   seeds are not rotated; they stop opening once the old key is dropped.
   Without `TREG_SESSION_SECRET` the session signature falls back to the whole setting, so a
-  rotation signs everyone out; set a session secret first.
+  rotation signs everyone out; set a session secret first. Rotating the session secret also voids
+  every lifecycle email unsubscribe link already sent (`session.derived_key`).
 
 ## OAuth freshness (`domain/connections/refresh.py`)
 
@@ -250,6 +251,9 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
   since a registry connect's member is never the app owner. A BYO connect is never metered: the
   callback stamps `secret.provider` only in registry mode, and that attribution is the whole
   detection.
+- **End users.** A team's own customers can connect through the registry apps, and a call acts as
+  one of them with `X-Treg-End-User`; their connections carry `secret.end_user_id` and never serve
+  a team call. See [end-user-connections](end-user-connections.md).
 - **Connecting persists the provider's `base_url` and `host` on the team's tool.** Changing the
   registry's base URL affects new connections and direct catalog calls only; a host migration must
   find provider-created tools through their connection binding and leave manually registered tools
@@ -362,9 +366,10 @@ member call cannot read someone else's key.
 
 A tool's `base_url` is checked against the internal-address block-list (including numeric IP
 encodings) at registration, and the proxy re-resolves the host at call time
-(`infra.upstream.ssrf.host_is_public_async`, off the event loop, gated by `proxy_ssrf_check`), so DNS rebinding does not
-bypass it. The health probe and the OAuth token endpoint (refresh and code exchange) get the same
-resolve check before sending; a token answer without `access_token` is reported without its body,
+(`infra.upstream.ssrf.host_is_public_async`, off the event loop, gated by `proxy_ssrf_check`) and
+connects only to an address that lookup accepted (proxy-model.md "Call-time SSRF guard"), so DNS
+rebinding does not bypass it. The health probe and the OAuth token endpoint (refresh and code
+exchange) get the same resolve check before sending, on the same pinned client; a token answer without `access_token` is reported without its body,
 naming only a standard OAuth error code (`invalid_grant`) when the answer carries one.
 `routers.resources._require_public_base_url` also rejects a `base_url` pointing back at
 treg itself, so a team uses treg's tools by id instead of proxying treg through treg.

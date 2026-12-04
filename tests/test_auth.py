@@ -298,14 +298,11 @@ async def test_browser_session_securely_exchanges_for_the_selected_default(gc):
     assert (await gc.get("/tools", headers={"X-Treg-Token": token})).status_code == 200
 
 
-async def test_session_superadmin_reaches_admin(gc):
+async def test_a_superadmin_users_session_and_token_never_reach_admin(gc):
     uid, _, _ = await _seed(email="root@x.dev", superadmin=True)
     gc.cookies.set("treg_session", sess.make_session(uid))
-    assert (await gc.get("/admin/stats")).status_code == 200
-    # a non-superadmin session is refused
-    uid2, _, _ = await _seed(email="plain@x.dev", superadmin=False)
-    gc.cookies.set("treg_session", sess.make_session(uid2))
-    assert (await gc.get("/admin/stats")).status_code == 403
+    assert (await gc.get("/admin/stats")).status_code == 401
+    assert (await gc.get("/admin/stats", headers={"X-Treg-Token": "tok-root@x.dev"})).status_code == 403
 
 
 async def test_cli_token_without_a_team_mints_a_restricted_bootstrap(clients):
@@ -353,6 +350,32 @@ async def test_cli_token_bakes_the_active_org_and_works_as_a_BARE_bearer(clients
         "this key belongs to another team — use this team's Default key; "
         "if you use the treg CLI, run `treg update`, then `treg login`"
     )
+
+
+async def test_team_key_with_its_own_team_header_reads_the_team_by_slug_once(clients):
+    """A team-scoped key that also sends its own team as X-Treg-Org names one team twice; the
+    request resolves it with one read of the team row, not one per mention."""
+    from sqlalchemy import event
+
+    from treg.infra.db import _engine
+
+    slug = (await clients.get("/orgs")).json()[0]["slug"]
+    baked = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": slug})).json()["token"]
+    slug_reads = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        flat = " ".join(statement.split())
+        if " FROM org WHERE org.slug = " in flat:
+            slug_reads.append(flat)
+
+    engine = _engine.sync_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        ok = await clients.get("/tools", headers={"X-Treg-Token": baked, "X-Treg-Org": slug})
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert ok.status_code == 200, ok.text
+    assert len(slug_reads) == 1
 
 
 async def test_orgs_marks_the_team_pinned_tokens_org_active(gc):

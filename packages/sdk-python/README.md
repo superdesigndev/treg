@@ -1,0 +1,98 @@
+# treg-sdk
+
+The treg SDK for Python 3.9+, sync (`Treg`) and async (`AsyncTreg`).
+
+- Call any catalog tool or one of your team's own tools, with no provider key in your code.
+- Let **your customers** connect their own accounts (Instagram, Facebook Pages, Search Console,
+  Google Analytics, Meta Ads, ...) through treg's approved apps, then call tools **as one of them**.
+
+```bash
+pip install treg-sdk
+```
+
+Use an org-scoped token (`treg org agent-new <name>`), on your backend only. A token pinned to a tag
+cannot act for your customers. `Treg()` reads
+`TREG_TOKEN` and `TREG_URL` from the environment.
+
+```python
+from treg_sdk import Treg
+
+treg = Treg()
+r = treg.call("google-search-console.sites")
+print(r.data, r.call_id, r.cost_micro)
+```
+
+## Your customers' accounts
+
+**1. Once:** ask treg to turn this on for your team. Then a team admin lists the hosts treg may send customers back to:
+`PATCH /orgs/<team id>/settings {"connect_return_hosts": ["app.example.com"]}`.
+
+**2. Make a consent link on your backend** and send the customer to it. Use your own id for them.
+
+```python
+link = treg.end_users.connect(
+    "cust_42", "instagram",
+    return_url="https://app.example.com/integrations/done",
+    label="Ana's bakery",
+)
+# redirect the customer to link["consent_url"] (it works once, for link["expires_in_seconds"])
+```
+
+**3. Read the outcome** when treg sends the customer back:
+
+```python
+from treg_sdk import parse_connect_return
+
+parse_connect_return(request_url)  # ConnectReturn(status="connected" | "failed", provider, reason)
+```
+
+**4. Call a catalog tool as that customer.** On an account provider only their
+connection serves the call, never your team's. Search and data tools run on your team's key or balance.
+Send `meta` too (`{"customer": "cust_42"}`): spend and limits per customer read only these tags.
+
+```python
+ana = treg.for_end_user("cust_42")
+sites = ana.call("google-search-console.sites")
+```
+
+**Manage them:**
+
+```python
+treg.end_users.list(q="cust", provider="instagram", attention=True)
+for c in treg.end_users.iterate():
+    print(c["end_user"], c["providers"])
+treg.end_users.get("cust_42")                     # connections, status, expiry
+treg.end_users.disconnect("cust_42", "instagram")
+treg.end_users.remove("cust_42")
+```
+
+**An agent with MCP:** give the runtime this config. The model cannot choose or change the account.
+
+```python
+cfg = treg.for_end_user("cust_42").mcp_config()  # {"url": ..., "headers": {...}}
+```
+
+## Async
+
+```python
+from treg_sdk import AsyncTreg
+
+async with AsyncTreg() as treg:
+    r = await treg.for_end_user("cust_42").call("google-search-console.sites")
+```
+
+## Errors
+
+Any non-2xx answer raises `TregError` with `status`, `code` (treg's error kind, for example
+`end_user_not_connected` or `route_max_cost`; `None` for the provider's own error), `body` and
+`call_id`.
+
+## Call options
+
+`params`, `json` or `content`, `method`, `end_user`, `meta` (tags for spend and limits per customer),
+`max_cost_usd` (refuse the call when its hold would pass this many USD), `idempotency_key`,
+`headers`.
+
+Leave `end_user` out for a call on your team's own account. A missing id (`None`) raises an error.
+
+The full guide: https://treg.to/integrate.md

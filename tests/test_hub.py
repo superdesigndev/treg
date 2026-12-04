@@ -1425,6 +1425,22 @@ async def _approved_with_capability(clients, monkeypatch, capability=None):
     return tool_id
 
 
+async def test_routed_siblings_respect_discovery_for_catalog_and_hub_tools(clients, hub_on, platform_on, monkeypatch):
+    tool_id = await _approved_with_capability(clients, monkeypatch)
+    assert (await _decide(clients, monkeypatch, tool_id, "approve")).status_code == 200
+    route = f"treg.{CAP}"
+
+    for endpoint_id in (EP, tool_id):
+        on = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
+        assert on["siblings"][0]["id"] == route
+        assert "falls back automatically" in on["hints"][-1]
+        with monkeypatch.context() as disabled:
+            disabled.setattr(catalog_store, "routed_discovery_on", lambda: False)
+            off = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
+        assert [s["id"] for s in off["siblings"]] == [s["id"] for s in on["siblings"][1:]]
+        assert all(route not in hint for hint in off.get("hints", []))
+
+
 async def test_an_approved_capability_puts_the_tool_beside_the_providers(clients: AsyncClient, hub_on, platform_on, monkeypatch):
     from tests.test_mcp import _call_tool, mcp_session
 

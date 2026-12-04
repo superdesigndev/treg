@@ -562,3 +562,6 @@ endpoints:
 proposed_capabilities:
   people.search.natural_language: "Search people or companies from a natural-language sentence"
   people.github.to_linkedin: "Resolve a GitHub username to a LinkedIn profile"
+proposed_people_data:
+  people.search.natural_language: true
+  people.github.to_linkedin: true

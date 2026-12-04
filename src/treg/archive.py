@@ -147,6 +147,14 @@ def storable(entry: dict[str, Any] | None) -> bool:
     return policy(entry) in _STORABLE
 
 
+def markable(entry: dict[str, Any] | None, endpoint_id: str) -> bool:
+    """Whether a paid call on this endpoint marks the team's question (`ArchiveKeyOrg`): only
+    where a hit can happen, a storable endpoint on the serving allowlist. A mark only ever
+    changes the price of a hit."""
+    return storable(entry) and endpoint_served(
+        endpoint_id, str((entry or {}).get("capability") or ""))
+
+
 # Sharing: whose question is it? (orthogonal to the licence, which says whether bytes are kept)
 
 SHARING_PUBLIC = "public"          # the same answer for everyone: treg's platform key asked
@@ -760,8 +768,10 @@ async def _land_and_commit(s, endpoint_id: str, d: dict, *, postgres: bool,
     """True once the endpoint's transaction committed, False when its row stayed locked past the
     lock timeout (rolled back); any other failure rolls back and raises."""
     try:
+        from .infra.db import commit_loss_tolerant
+
         await _land_stat(s, endpoint_id, d, postgres=postgres, lock_timeout_ms=lock_timeout_ms)
-        await s.commit()
+        await commit_loss_tolerant(s)
     except Exception as exc:
         await s.rollback()
         if not _is_lock_timeout(exc):
@@ -903,6 +913,7 @@ async def _store(
 
     observation = observation or archive_bodies.StorageReport()
     stored, reason = None, "record_failed"
+    kh, landed = key_hash, False
     try:
         kh = key_hash or cache_key(method, endpoint_id, url, caller_body, headers, scope=scope)
         ch = body_hash or content_hash(body)
@@ -953,7 +964,7 @@ async def _store(
                                 key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
                                 initial_results=initial_results, origin_org_id=origin_org_id, scope=scope,
                                 reported_headers=reported_headers)
-                            stored, reason = plan.storage, plan.reason
+                            stored, reason, landed = plan.storage, plan.reason, True
                             break
                         except (IntegrityError, NoResultFound):
                             if attempt == 3:
@@ -975,6 +986,10 @@ async def _store(
         _log.error("archive recording dropped for %s", endpoint_id, exc_info=True)
     finally:
         observation.finish(storage=stored, reason=reason)
+    if not landed and reason != "cancelled" and kh and origin == "caller":
+        # A caller's answer that never landed still asked the question now: row retention must
+        # not judge the key dormant from timestamps this recording failed to move.
+        _touch(kh, force=True)
 
 
 def _change_json(body: bytes):
@@ -1247,9 +1262,13 @@ async def _store_locked(
 
     from .domain.catalog import store as catalog_store
     from .domain.catalog.results import classify, has_result_rules
-    from .infra.db import background_session_maker
+    from .infra.db import background_session_maker, commit_loss_tolerant
     from .models import ArchiveKey, ArchiveSnapshot
 
+    # Only a caller's answer is a cache entry a later call can make again. A task's terminal answer
+    # is the copy `GET /calls/{id}/result` serves after the poll, and a refresh snapshot is what
+    # `refresh_once` counts against treg's daily paid-refresh cap.
+    commit = commit_loss_tolerant if origin == "caller" else (lambda s: s.commit())
     result_aware = has_result_rules(endpoint_id)
     result = classify(endpoint_id, status_code, body) if result_aware else None
     entry = catalog_store.load().by_id.get(endpoint_id)
@@ -1281,7 +1300,7 @@ async def _store_locked(
                              scope=scope.split(":", 1)[0] if scope else None)
             s.add(key)
             try:
-                await s.commit()
+                await commit(s)
             except IntegrityError:  # two first-calls raced; the winner's row is the key
                 await s.rollback()
                 key = (await s.execute(
@@ -1383,7 +1402,11 @@ async def _store_locked(
             s.add(key)
         stable_d, changed_d = key.stable_seen - seen_before[0], key.change_seen - seen_before[1]
         await _ensure_stat_row(s, endpoint_id=endpoint_id, provider=provider, pol=pol)
-        await s.commit()
+        if scope and plan.storage in ("r2", "both"):
+            # A private body already uploaded: erasure finds the object only through this row.
+            await s.commit()
+        else:
+            await commit(s)
         _stat_rows.add(endpoint_id)
         _count_stats(endpoint_id=endpoint_id, provider=provider, pol=pol, new_key=new_key,
                      stable_d=stable_d, changed_d=changed_d, kept=plan.storage is not None,
@@ -1576,24 +1599,45 @@ async def resolve_result(key_hash: str, content_hash: str, *, prefer_bytes: bool
     }
 
 
+_ON_FILE_CHUNK = 200
+
+
 async def bytes_on_file(session, pairs: set[tuple[str, str]]) -> set[tuple[str, str]]:
     """Which `(key_hash, content_hash)` answers still carry their bytes: in object storage, in the
     row, or through a `body_of` carrier. A hash-only version (licence or size refused the bytes) is
-    not on file. Metadata only: no body is read. For retry rows dropping their own copy."""
+    not on file. Metadata only: no body is read. For retry rows dropping their own copy.
+
+    Keys first, then their snapshots by `key_id`; the content hash is compared here, never in SQL.
+    A common answer (an empty result) is shared by a large part of `archivesnapshot`, and a
+    `content_hash IN` filter lets the planner walk every snapshot of it. Each statement names at
+    most `_ON_FILE_CHUNK` keys, so one page's lookup is several short statements under the trim's
+    per-statement timeout, not one long one, and keeps only the asked pairs it returned, so a
+    key's long history is not carried from one chunk to the next."""
     from sqlalchemy import or_, select
 
     from .models import ArchiveKey, ArchiveSnapshot
 
     if not pairs:
         return set()
-    rows = (await session.execute(
-        select(ArchiveKey.key_hash, ArchiveSnapshot.content_hash)
-        .join(ArchiveSnapshot, ArchiveSnapshot.key_id == ArchiveKey.id)
-        .where(ArchiveKey.key_hash.in_({k for k, _ in pairs}),
-               ArchiveSnapshot.content_hash.in_({c for _, c in pairs}),
-               or_(ArchiveSnapshot.body_storage.in_(("r2", "both")), ArchiveSnapshot.body.is_not(None),
-                   ArchiveSnapshot.body_of.is_not(None))))).all()
-    return {(k, c) for k, c in rows} & pairs
+    key_hashes = sorted({k for k, _ in pairs})
+    keys: dict[int, str] = {}
+    for start in range(0, len(key_hashes), _ON_FILE_CHUNK):
+        keys.update((await session.execute(
+            select(ArchiveKey.id, ArchiveKey.key_hash)
+            .where(ArchiveKey.key_hash.in_(key_hashes[start:start + _ON_FILE_CHUNK])))).tuples().all())
+    key_ids = sorted(keys)
+    found: set[tuple[str, str]] = set()
+    for start in range(0, len(key_ids), _ON_FILE_CHUNK):
+        rows = await session.stream(
+            select(ArchiveSnapshot.key_id, ArchiveSnapshot.content_hash)
+            .where(ArchiveSnapshot.key_id.in_(key_ids[start:start + _ON_FILE_CHUNK]),
+                   or_(ArchiveSnapshot.body_storage.in_(("r2", "both")), ArchiveSnapshot.body.is_not(None),
+                       ArchiveSnapshot.body_of.is_not(None)))
+            .execution_options(yield_per=1000))
+        async for key_id, content in rows:
+            if (pair := (keys[key_id], content)) in pairs:
+                found.add(pair)
+    return found
 
 
 def answer_on_file(key_hash: str, body_hash: str):
@@ -1936,17 +1980,22 @@ async def _object_may_be_gone(s, content_hash: str) -> bool:
 _TOUCH_EVERY_S = 60.0
 _MAX_TOUCHED = 4096
 _touched: dict[str, float] = {}
+_forced_touches: set[str] = set()   # keys with a forced touch in flight
 _clock = time.monotonic
 
 
-def _touch(key_hash: str) -> None:
+def _touch(key_hash: str, *, force: bool = False) -> None:
     """Note that a stored answer was actually wanted (last_requested_at) — fire-and-forget, the
     demand signal the refresh worker (PR 5) will read. A served hit is NOT a recording: it adds
-    no snapshot and no change statistics, because nothing new was observed."""
-    now = _clock()
-    if now - _touched.get(key_hash, float("-inf")) < _TOUCH_EVERY_S:
+    no snapshot and no change statistics, because nothing new was observed. `force` (a failed
+    recording) skips the per-key throttle and the pending cap, but keeps one in flight per key:
+    failures piling up on one key must not take every write slot waiting on its row."""
+    if force and key_hash in _forced_touches:
         return
-    if len(_pending) >= _MAX_PENDING:
+    now = _clock()
+    if not force and now - _touched.get(key_hash, float("-inf")) < _TOUCH_EVERY_S:
+        return
+    if not force and len(_pending) >= _MAX_PENDING:
         return
     _touched.pop(key_hash, None)
     if len(_touched) >= _MAX_TOUCHED:
@@ -1958,13 +2007,16 @@ def _touch(key_hash: str) -> None:
     task = asyncio.create_task(asyncio.wait_for(_touch_write(key_hash), timeout=_STORE_TIMEOUT_S))
     _pending.add(task)
     task.add_done_callback(_pending.discard)
+    if force:
+        _forced_touches.add(key_hash)
+        task.add_done_callback(lambda _: _forced_touches.discard(key_hash))
 
 
 async def _touch_write(key_hash: str) -> None:
     try:
         from sqlalchemy import update
 
-        from .infra.db import background_session_maker
+        from .infra.db import background_session_maker, commit_loss_tolerant
         from .models import ArchiveKey
 
         # The SAME semaphore `_store` takes. A touch is a smaller write, not a freer one: `_touch`
@@ -1975,7 +2027,7 @@ async def _touch_write(key_hash: str) -> None:
         async with _get_sem(), background_session_maker() as s:
             await s.execute(update(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
                             .values(last_requested_at=_utcnow()))
-            await s.commit()
+            await commit_loss_tolerant(s)
     except asyncio.CancelledError:
         _touched.pop(key_hash, None)
         raise

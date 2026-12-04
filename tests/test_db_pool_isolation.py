@@ -38,6 +38,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # A view's reads of its caller: a short session opened after the route's own answer is complete.
     "routers/view.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
+    "application/end_users.py": {API},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use
     # short API-pool transactions on the request path.
     "application/enterprise_sso.py": {API},
@@ -69,6 +70,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/compare.py": {API},
     # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
     "application/review_targets.py": {API},
+    "application/suppression.py": {ADMIN},  # staff adds and reads of the opt-out list
+    "application/call/suppression.py": {API},  # the opt-out digests, one short read per worker a minute
     "application/media.py": {API},  # `treg host`: one short write, one short read, no upstream wait
     "application/catalog_find.py": {API},  # one rate-limit write, committed before the judge call
     "application/catalog_search.py": {API},  # the hub read and the per-caller judge cap, each closed before the judge
@@ -78,12 +81,13 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/onboard/__init__.py": {API},
     # The first-run lookup: a short write per finished step, never across a GitHub, LLM or call wait.
     "application/onboard/first_run.py": {API},
-    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API},
+    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, "read_session_maker"},
     "application/call/intake.py": {API}, "application/call/overflow.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
     "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
+    "application/call/trial.py": {API},  # a trial place is taken and returned by the call itself
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},
@@ -93,6 +97,15 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "worker.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker catalog stats`; same reasoning as `worker.py`.
     "application/catalog_stats.py": {API},
+    # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.
+    "application/autotopup_watch.py": {"read_session_maker"},
+    # Runs only inside the same command, after the read: one short mark read and write per email,
+    # neither held across the send.
+    "application/autotopup_notice.py": {API},
+    # `treg-worker lifecycle`: the scan and the usage figures read the replica when configured; the
+    # claim and the send-time check are short API-pool sessions, never held across the send. The
+    # unsubscribe route's one UPDATE uses the API pool too.
+    "application/lifecycle_email.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
     # across a Jev request.
     "application/review_judge.py": {API},
@@ -106,9 +119,11 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
-    "application/key_spend_rollup.py": {API},
+    "application/key_spend_rollup.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker usage rollup`; same reasoning as `worker.py`.
     "application/call_usage_rollup.py": {API},
+    # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
+    "application/tag_spend_rollup.py": {API},
     # `refresh` runs only inside `treg-worker rankings refresh`; the page reads one saved row.
     "application/rankings.py": {API},
     # Short reads and single writes per request, each closed before any picture storage I/O; the

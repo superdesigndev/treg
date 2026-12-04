@@ -1,7 +1,22 @@
 {
-  "job_id": "01a01ca3-32df-70c8-bb03-8060f181e9fc",
+  "id": "e6a5929b-f657-4288-909d-e9a17c569595",
+  "kind": "person-search",
   "status": "pending",
-  "requested_count": 1,
-  "total_matching": 40,
-  "estimated_credits": 2
+  "progress": {
+    "total": 1,
+    "pending": 1,
+    "running": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "unknown": 0,
+    "cancelled": 0
+  },
+  "creditsCharged": 0,
+  "recordCount": 0,
+  "recordLimit": 1,
+  "createdAt": "2026-12-03T12:09:23.6549278Z",
+  "completedAt": null,
+  "statusUrl": "https://api.companyenrich.com/v2/batches/e6a5929b-f657-4288-909d-e9a17c569595",
+  "resultsUrl": "https://api.companyenrich.com/v2/people/search/export/e6a5929b-f657-4288-909d-e9a17c569595/results?sig=<signed-token-elided>",
+  "rawResultsUrl": "https://api.companyenrich.com/v2/batches/e6a5929b-f657-4288-909d-e9a17c569595/results?sig=<signed-token-elided>"
 }

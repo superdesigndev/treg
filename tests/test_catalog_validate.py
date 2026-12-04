@@ -956,7 +956,7 @@ def test_generic_price_display_metadata(display, valid):
     assert (not errors) == valid
 
 
-def test_price_table_may_disclose_its_validated_maximum_only():
+def test_price_table_may_disclose_its_validated_maximum_or_its_unit_price_only():
     base = {'type':'per_success', 'table':[{'when':{'body.mode':'basic'}, 'value':1}],
             'fallback':{'value':2, 'note':'documented upper bound'}, 'currency':'USD', 'unit':'call',
             'source':'docs', 'source_url':'https://example.com', 'checked':'2026-09-21',
@@ -964,6 +964,9 @@ def test_price_table_may_disclose_its_validated_maximum_only():
     input_schema = {'body': {'mode': {'type':'string', 'required':True, 'enum':['basic']}}}
     errors = []
     validator.check_cost(base | {'display':{'unit':'call', 'maximum':True}}, 'test', errors, [], input_schema)
+    assert not errors
+    errors = []
+    validator.check_cost(base | {'display':{'unit':'page', 'value':1}}, 'test', errors, [], input_schema)
     assert not errors
     errors = []
     validator.check_cost(base | {'display':{'unit':'call'}}, 'test', errors, [], input_schema)
@@ -1018,6 +1021,66 @@ def test_strict_body_contract_validation(patch, valid):
     errors = []
     validator.check_strict_body(ep | patch, 'example', errors)
     assert bool(errors) is not valid
+
+
+@pytest.mark.parametrize('formerly,body_allowlist,valid', [
+    (['countries'], True, True),
+    (['countries'], False, False),
+    (['pageSize'], True, False),
+    ([], True, False),
+    (['countries', 'countries'], True, False),
+])
+def test_formerly_names_old_top_level_keys_once(formerly, body_allowlist, valid):
+    ep = {'body_allowlist': body_allowlist, 'method': 'POST', 'path': '/search',
+          'input': {'body': {'pageSize': {'type': 'integer'},
+                             'filter': {'type': 'object', 'properties': {
+                                 'country': {'type': 'array', 'formerly': formerly}}}}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert bool(errors) is not valid
+
+
+@pytest.mark.parametrize('parent_type,valid', [
+    ('object', True), (['object', 'string'], True), ('string', False), (None, False),
+])
+def test_formerly_needs_a_parent_that_takes_an_object(parent_type, valid):
+    term = {'properties': {'entity': {'type': 'string', 'formerly': ['old']}}}
+    if parent_type is not None:
+        term['type'] = parent_type
+    ep = {'body_allowlist': True, 'method': 'POST', 'path': '/search', 'input': {'body': {'term': term}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert bool(errors) is not valid
+
+
+@pytest.mark.parametrize('ep', [
+    {'method': 'GET', 'path': '/search', 'input': {'queryParams': {'formerly': {'type': 'string'}}}},
+    {'method': 'POST', 'path': '/search', 'input': {'body': {
+        'company': {'type': 'object', 'example': {'formerly': 'OldCo'},
+                    'properties': {'formerly': {'type': 'string', 'enum': ['formerly']}}}}}},
+])
+def test_an_upstream_field_or_value_named_formerly_is_not_a_declaration(ep):
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert not errors
+
+
+def test_formerly_is_refused_on_a_provider_shared_query_parameter():
+    errors = []
+    validator.check_provider_query_params(
+        {'pageProbe': {'type': 'string', 'formerly': ['oldPage']}}, 'example', errors)
+    assert any('formerly' in error for error in errors)
+    errors = []
+    validator.check_provider_query_params({'formerly': {'type': 'string'}}, 'example', errors)
+    assert not errors
+
+
+def test_formerly_is_refused_outside_a_nested_body_property():
+    ep = {'body_allowlist': True, 'method': 'POST', 'path': '/search',
+          'input': {'body': {'country': {'type': 'array', 'formerly': ['countries']}}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert errors
 
 
 @pytest.mark.parametrize('patch,valid', [
@@ -1103,8 +1166,8 @@ def test_proposed_capability_already_in_the_taxonomy_is_an_error():
 
 def test_one_proposed_id_with_two_descriptions_is_an_error_but_punctuation_is_not():
     errors, _ = _proposal_findings({}, [
-        _provider("tomba", {"people.phone.verify": "Validate & format a phone number"}),
-        _provider("trestleiq", {"people.phone.verify": "Validate and format a phone number"}),
+        _provider("tomba", {"phones.verify": "Validate & format a phone number"}),
+        _provider("trestleiq", {"phones.verify": "Validate and format a phone number"}),
     ])
     assert len(errors) == 1 and "different descriptions" in errors[0]
 

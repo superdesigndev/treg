@@ -14,6 +14,7 @@ platform key must never appear in a response, an error, or an audit row.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
@@ -548,7 +549,7 @@ async def test_deny_rules_cover_marketplace_calls(clients: AsyncClient, caplog):
         "diffbot.x.extract-article",
         {"url": "https://news.example/article"},
         ("api.diffbot.com", "/v3/article"),
-        1_196,
+        2_392,
     ),
     (
         "diffbot.companies.enrich",
@@ -734,16 +735,31 @@ async def test_a_balance_refusal_is_a_treg_refused_event_not_a_vendor_402(
         await ledger.reserve(db, org_id, "drain", 1_000_000)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402, r.text
-    # The team refilling by hand every hour is the one that should hear auto top-up exists.
     d = r.json()["detail"]
     assert d["autotopup_enabled"] is False
-    assert "treg topup --auto on" in d["message"]
     (e,) = await posthog_events()
     p = e["properties"]
     assert p["status_code"] == 402
     assert p["outcome"] == "treg_refused" and p["refused_by"] == "balance"
     assert p["duration_ms"] is None and p["capacity_signal"] is None and p["smoothed"] is None
     assert p["provider"] == "tikhub" and p["tier"] == "platform" and p["call_ref"]
+
+
+async def test_402_offers_a_first_top_up_until_the_team_has_paid_then_auto_top_up(clients: AsyncClient, platform_on):
+    """A team that never bought credit is told to add some, with a command the MCP surface keeps; a
+    team that has paid and refills by hand is told auto top-up exists."""
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        await ledger.reserve(db, org_id, "drain", 1_000_000)
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert "first top-up:   this team has not bought credit yet" in d["message"]
+    assert "treg topup --auto on" not in d["message"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.stripe_customer_id = "cus_paid"
+        await db.commit()
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert "treg topup --auto on" in d["message"] and "first top-up" not in d["message"]
 
 
 async def test_402_with_autotopup_on_names_the_policy_not_a_missing_card(clients: AsyncClient, platform_on):
@@ -859,36 +875,65 @@ def _mk(provider: str, **kw) -> call_resolution.MarketplaceCall:
     return call_resolution.MarketplaceCall(tool=None, upstream="", consumed=set(), provider=provider, **kw)
 
 
-@pytest.mark.parametrize(("endpoint", "body", "expected"), [
-    ("theirstack.jobs.search", b'{"data":[{},{}]}', 40_000),
-    ("theirstack.companies.search", b'{"data":[{}]}', 60_000),
-    ("theirstack.companies.search", b'{"data":[]}', 0),
-    ("theirstack.companies.technologies", b'{"data":[{},{}]}', 60_000),
-    ("theirstack.companies.buying_intents", b'{"data":[]}', 0),
-    ("theirstack.jobs.search", b'{"data":{}}', None),
-])
-def test_theirstack_settles_returned_records_or_one_company_lookup(endpoint, body, expected):
-    mk = _mk("theirstack", endpoint_id=endpoint, cost_type=(
-        "per_result" if endpoint.endswith("search") else "per_success"),
-        unit_micro=20_000, estimate_micro=(200_000 if endpoint.endswith("search") else 60_000))
-    assert call_settle._observed_cost_micro(mk, body) == expected
+@pytest.fixture
+def theirstack_platform_on(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_THEIRSTACK", "PLATFORM-THEIRSTACK")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "theirstack")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
-@pytest.mark.parametrize(("endpoint", "body", "valid"), [
-    ("theirstack.jobs.search", {"limit": 2}, True),
-    ("theirstack.jobs.search", {}, False),
-    ("theirstack.companies.search", {"limit": 101}, False),
-    ("theirstack.jobs.search", {"limit": 1, "blur_company_data": True}, False),
-    ("theirstack.companies.technologies", {"company_domain": "stripe.com"}, True),
-    ("theirstack.companies.buying_intents", {"company_name_or": ["Stripe", "Google"]}, False),
+async def _platform_call(clients, monkeypatch, endpoint, body, answer, status=200):
+    """One call on treg's key with the upstream answering `answer`: (response, balance drawn, the
+    upstream requests seen)."""
+    seen = []
+
+    def upstream(request):
+        seen.append(request.url.path)
+        if answer is None:
+            return httpx.Response(status, stream=httpx.ByteStream(b""))
+        return _dropleads_response(status, answer)
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        before = await _balance(clients)
+        response = await clients.request(
+            catalog_store.load().by_id[endpoint]["method"], f"/call/{endpoint}",
+            content=json.dumps(body), headers={"content-type": "application/json"})
+        return response, before - await _balance(clients), seen
+
+
+@pytest.mark.parametrize(("endpoint", "body", "answer", "charged"), [
+    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": [{}, {}]}, 40_000),
+    ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": [{}]}, 60_000),
+    ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": []}, 0),
+    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": {}}, 40_000),
+    ("theirstack.companies.technologies", {"company_domain": "a.com"}, {"data": [{}, {}]}, 60_000),
+    ("theirstack.companies.buying_intents", {"company_domain": "a.com"}, {"data": []}, 0),
 ])
-def test_theirstack_platform_requests_bound_credits(endpoint, body, valid):
-    ep = {"id": endpoint, "provider": "theirstack"}
-    if valid:
-        call_resolution._enforce_platform_request(ep, json.dumps(body).encode())
-    else:
-        with pytest.raises(call_resolution.ResolutionFailed):
-            call_resolution._enforce_platform_request(ep, json.dumps(body).encode())
+async def test_theirstack_settles_returned_rows_or_one_company_lookup(
+    clients, monkeypatch, theirstack_platform_on, endpoint, body, answer, charged,
+):
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, answer)
+    assert response.status_code == 200, response.text
+    assert drawn == charged and len(seen) == 1
+
+
+@pytest.mark.parametrize(("endpoint", "body"), [
+    ("theirstack.jobs.search", {"posted_at_max_age_days": 30}),
+    ("theirstack.companies.search", {"limit": 101}),
+    ("theirstack.jobs.search", {"limit": 1, "blur_company_data": True}),
+    ("theirstack.companies.buying_intents", {"company_name_or": ["Stripe", "Google"]}),
+    ("theirstack.companies.technologies", {"company_domain": "a.com", "company_name": "A"}),
+])
+async def test_theirstack_platform_requests_bound_credits(
+    clients, monkeypatch, theirstack_platform_on, endpoint, body,
+):
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, {"data": [{}]})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["error"] == "catalog_parameter_invalid"
+    assert drawn == 0 and seen == []
 
 
 def test_a_null_platform_request_body_field_must_be_absent_on_treg_key():
@@ -1003,31 +1048,25 @@ def test_theirstack_platform_holds_match_the_credit_prices():
     assert not catalog.platform_eligible(catalog.by_id["theirstack.account.credits_consumption"])
 
 
-def test_litescrape_ai_overview_unserved_is_free():
-    mk = _mk("litescrape", endpoint_id="litescrape.google.serp.ai_overview",
-             cost_type="per_success", estimate_micro=150)
-    assert call_settle._observed_cost_micro(
-        mk, b'{"ai_overview":null,"search_metadata":{"ai_overview_state":"not_served"}}') == 0
-    assert call_settle._observed_cost_micro(
-        mk, b'{"ai_overview":{"text":"answer"},"search_metadata":{"ai_overview_state":"served"}}') is None
-    assert call_settle._observed_cost_micro(mk, b'{"ai_overview":null}') is None
-
-
-@pytest.mark.parametrize(("endpoint", "body", "credits"), [
-    ("openmart.businesses.search", b'[]', 0),
-    ("openmart.businesses.search", b'[{"id":"1"}]', 1),
-    ("openmart.businesses.search", b'[{},{},{},{}]', 2),
-    ("openmart.businesses.search", b'{"data":[{},{},{},{},{},{},{},{},{},{}]}', 3),
-    ("openmart.companies.search", b'{"data":[{},{}]}', 1),
-    ("openmart.businesses.lookup.openmart", b'{"a":{},"b":{}}', 1),
-    # undocumented response shapes settle at the estimate
-    ("openmart.businesses.search", b'{"data":{}}', None),
-    ("openmart.businesses.lookup.openmart", b'[]', None),
+@pytest.mark.parametrize(("endpoint", "body", "answer", "credits"), [
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [], 0),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [{"id": "1"}], 1),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [{}, {}, {}, {}], 2),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, {"data": [{}] * 10}, 3),
+    ("openmart.companies.search", {"pagination": {"limit": 5}}, {"data": [{}, {}]}, 1),
+    ("openmart.businesses.lookup.openmart", ["a", "b"], {"a": {}, "b": {}}, 1),
+    # undocumented answer shapes, and an answer without a body, settle at the hold
+    ("openmart.businesses.search", {"query": "coffee", "limit": 4}, {"data": {}}, 2),
+    ("openmart.businesses.lookup.openmart", ["a", "b"], [], 1),
+    ("openmart.companies.enrich", {"website": "a.com", "limit": 25}, None, 8),
 ])
-def test_openmart_settlement_rounds_three_credits_per_ten_records(endpoint, body, credits):
-    mk = _mk("openmart", endpoint_id=endpoint, cost_type="per_result", unit_micro=29_800)
-    expected = None if credits is None else credits * 29_800
-    assert call_settle._observed_cost_micro(mk, body) == expected
+async def test_openmart_settlement_rounds_three_credits_per_ten_records(
+    clients, monkeypatch, openmart_platform_on, endpoint, body, answer, credits,
+):
+    status = 204 if answer is None else 200
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, answer, status)
+    assert response.status_code == status, response.text
+    assert drawn == credits * 29_800 and len(seen) == 1
 
 
 @pytest.mark.parametrize(('items', 'hold'), [
@@ -1101,6 +1140,10 @@ def test_openmart_reservations_use_the_same_whole_credit_rounding(endpoint, body
 @pytest.mark.parametrize(("endpoint", "body"), [
     ("openmart.businesses.search", {"query": "coffee"}),
     ("openmart.businesses.search", {"query": "coffee", "limit": 26}),
+    ("openmart.companies.search", {"pagination": {"limit": 26}}),
+    ("openmart.businesses.lookup.openmart", ["a"] * 26),
+    ("openmart.businesses.lookup.google-place", []),
+    ("openmart.businesses.lookup.google-place", {"ids": ["a"]}),
 ])
 async def test_openmart_platform_calls_require_an_explicit_one_to_25_cap(
     clients, openmart_platform_on, endpoint, body,
@@ -1415,7 +1458,7 @@ async def test_daily_cap_refuses_when_it_cannot_be_verified(clients: AsyncClient
     get_settings.cache_clear()
     try:
         r = await clients.get(f"/call/{EP}?aweme_id=7")
-        assert r.status_code == 429
+        assert r.status_code == 503 and int(r.headers["Retry-After"]) >= 1
         assert "refusing to spend" in r.json()["detail"]
         assert await _balance(clients) == 1_000_000
     finally:
@@ -2365,111 +2408,160 @@ async def test_a_trial_call_is_served_keyless_and_charges_NOTHING(clients: Async
     assert await _balance(clients) == before, "a $0 trial call must not move money"
 
 
-async def test_the_trial_allowance_bites_at_the_fx_number(clients: AsyncClient, trial_on,
-                                                          monkeypatch):
-    """Seed today's audit at the allowance (50 for finnhub, from fx.yaml) — the next call must be
-    refused with the connect-your-own-key hint, unbilled. Failed calls are seeded too and must NOT
-    count: a 4xx produced nothing, the same line billability draws."""
-    from treg.models import CallRecord
+async def _trial_used(org_id: int = 1, provider: str = "finnhub") -> int:
+    from treg.domain.governance import trial_usage
+    from treg.timeutil import utcnow_naive
 
     async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        for _ in range(10):  # failures do not consume the allowance
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=502))
+        return await trial_usage.used(db, org_id, provider, utcnow_naive().date().isoformat())
+
+
+async def _seed_trial(used: int, org_id: int = 1, provider: str = "finnhub") -> None:
+    from treg.models import TrialUsage
+    from treg.timeutil import utcnow_naive
+
+    async with session_maker() as db:
+        db.add(TrialUsage(org_id=org_id, provider=provider,
+                          day=utcnow_naive().date().isoformat(), used=used))
         await db.commit()
+
+
+async def test_the_trial_allowance_bites_at_the_fx_number(clients: AsyncClient, trial_on,
+                                                          monkeypatch):
+    """A team at the allowance (50 for finnhub, from fx.yaml) is refused with the
+    connect-your-own-key hint, unbilled, and the refusal takes no place."""
+    await _seed_trial(50)
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     before = await _balance(clients)
     r = await clients.get("/call/finnhub.quote?symbol=AAPL")
     assert r.status_code == 429, r.text
     d = r.json()["detail"]
     assert d["error"] == "trial_allowance_reached" and d["allowance_per_day"] == 50
-    assert "connect" in d["message"]
+    assert d["used_today"] == 50 and "connect" in d["message"]
     assert await _balance(clients) == before
+    assert await _trial_used() == 50
 
 
-async def test_a_team_at_its_trial_allowance_is_refused_without_counting_its_day_again(
-        clients: AsyncClient, trial_on, monkeypatch):
-    from sqlalchemy import event
-    from treg.models import CallRecord
-
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        await db.commit()
+async def test_concurrent_trial_calls_never_exceed_the_allowance(clients: AsyncClient, trial_on,
+                                                                 monkeypatch):
+    """Calls sent together each take a place before any goes upstream: the ones past the
+    allowance are refused, however many are in flight when they arrive."""
+    await _seed_trial(45)
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
-    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 429
-    counts = []
-
-    def capture(conn, cursor, statement, parameters, context, executemany):
-        if "count(callrecord.id)" in statement:
-            counts.append(statement)
-
-    engine = session_maker.kw["bind"].sync_engine
-    event.listen(engine, "before_cursor_execute", capture)
-    try:
-        r = await clients.get("/call/finnhub.quote?symbol=AAPL")
-    finally:
-        event.remove(engine, "before_cursor_execute", capture)
-    assert r.status_code == 429 and r.json()["detail"]["used_today"] == 50
-    assert counts == []
+    responses = await asyncio.gather(
+        *(clients.get("/call/finnhub.quote?symbol=AAPL") for _ in range(14)))
+    assert sorted(r.status_code for r in responses) == [200] * 5 + [429] * 9
+    assert await _trial_used() == 50
 
 
-async def test_a_new_team_on_a_deleted_teams_id_starts_with_its_own_trial(clients: AsyncClient, trial_on):
-    """SQLite gives a deleted team's id to the next team created."""
-    from datetime import datetime
-    from types import SimpleNamespace
-
-    from sqlalchemy import delete
-    from treg.application.call import reserve as call_reserve
-    from treg.application.call.types import ReservationFailed
-    from treg.models import CallRecord
-
-    old = SimpleNamespace(org_id=1, org=SimpleNamespace(created_at=datetime(2026, 1, 1)))
-    new = SimpleNamespace(org_id=1, org=SimpleNamespace(created_at=datetime(2026, 1, 2)))
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        await db.commit()
-        with pytest.raises(ReservationFailed):
-            await call_reserve._enforce_trial_allowance(old, "finnhub", "finnhub.quote", db)
-        await db.execute(delete(CallRecord).where(CallRecord.org_id == 1))
-        await db.commit()
-        await call_reserve._enforce_trial_allowance(new, "finnhub", "finnhub.quote", db)
-
-
-async def test_failures_alone_never_exhaust_a_trial(clients: AsyncClient, trial_on, monkeypatch):
-    from treg.models import CallRecord
-
-    async with session_maker() as db:
-        for _ in range(60):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=429))
-        await db.commit()
+async def test_a_trial_call_the_provider_did_not_answer_2xx_gives_its_place_back(
+        clients: AsyncClient, trial_on, monkeypatch):
+    for status in (429, 502):
+        monkeypatch.setattr(call_service, "relay", _fake_relay(status, b'{"error": "x"}'))
+        assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == status
+    assert await _trial_used() == 0
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
+    assert await _trial_used() == 1
 
 
-async def test_own_key_history_never_consumes_a_later_platform_trial(
+async def test_a_trial_call_refused_after_its_place_gives_it_back(clients: AsyncClient, trial_on,
+                                                                  monkeypatch):
+    """A reserve refusal after the place was taken (here the platform daily cap) returns it."""
+    from treg.application.call.types import ReservationFailed
+
+    async def _refuse(*_args, **_kwargs):
+        raise ReservationFailed("platform_daily_cap_reached", status_code=429, detail={
+            "error": "platform_daily_cap_reached", "message": "cap"})
+
+    monkeypatch.setattr(call_service, "_platform_reserve", _refuse)
+    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 429
+    assert await _trial_used() == 0
+
+
+async def test_a_member_cap_refusal_cancelled_mid_refund_still_returns_both(
         clients: AsyncClient, trial_on, monkeypatch):
-    from treg.models import CallRecord
+    """The member's call slot and the trial place are both owed back; a cancellation during the
+    first refund must not skip the second."""
+    from treg.application.call.types import ReservationFailed
 
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(
-                org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                method="GET", path="/quote", status_code=200,
-                credential_tier="credential",
-            ))
-        await db.commit()
+    async def _refuse(*_args, **_kwargs):
+        raise ReservationFailed("member_spend_cap_reached", status_code=429, detail={
+            "error": "member_spend_cap_reached", "message": "cap"})
+
+    slot_started, slot_returned = asyncio.Event(), asyncio.Event()
+
+    async def slow_slot_return(*_args, **_kwargs):
+        slot_started.set()
+        await asyncio.sleep(0.05)
+        slot_returned.set()
+
+    monkeypatch.setattr(call_service, "_platform_reserve", _refuse)
+    monkeypatch.setattr(call_service, "return_daily_slot", slow_slot_return)
+    task = asyncio.create_task(clients.get("/call/finnhub.quote?symbol=AAPL"))
+    await asyncio.wait_for(slot_started.wait(), 10)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    while call_service._compensations:
+        await asyncio.gather(*call_service._compensations, return_exceptions=True)
+    assert slot_returned.is_set()
+    assert await _trial_used() == 0
+
+
+async def test_a_trial_call_whose_reserve_crashes_gives_its_place_back(clients: AsyncClient,
+                                                                       trial_on, monkeypatch):
+    """Not only a refusal: any error between the take and the dispatch returns the place."""
+    async def _crash(*_args, **_kwargs):
+        raise TimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(call_service, "_platform_reserve", _crash)
+    with pytest.raises(TimeoutError):
+        await clients.get("/call/finnhub.quote?symbol=AAPL")
+    assert await _trial_used() == 0
+
+
+@pytest.mark.parametrize("dispatched", [False, True], ids=["waiting-for-a-connection", "written"])
+async def test_a_cancelled_trial_call_keeps_its_place_only_once_it_was_sent(
+        clients: AsyncClient, trial_on, monkeypatch, dispatched: bool):
+    """Passing admission, or even the relay's last local check, is not reaching the provider:
+    only a request the transport started writing may have spent the provider's credit."""
+    from treg.infra.upstream import relay as relay_module
+
+    waiting = asyncio.Event()
+
+    async def blocking_relay(*_args, before_outbound=None, **_kwargs):
+        if before_outbound is not None:
+            await before_outbound()
+        relay_module.ON_SEND.get()()
+        if dispatched:
+            relay_module.ON_WRITE.get()()
+        waiting.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(call_service, "relay", blocking_relay)
+    task = asyncio.create_task(clients.get("/call/finnhub.quote?symbol=AAPL"))
+    await asyncio.wait_for(waiting.wait(), 10)
+    assert await _trial_used() == 1
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert await _trial_used() == (1 if dispatched else 0)
+
+
+async def test_a_trial_take_waits_its_turn_only_briefly_then_refuses_unavailable(
+        clients: AsyncClient, trial_on, monkeypatch):
+    """One take per team and provider holds a connection at a time; a call that cannot get its
+    turn within the budget is refused before it checks out a connection, and takes no place."""
+    from treg.application.call import trial
+
+    monkeypatch.setattr(trial, "_TURN_WAIT_S", 0.05)
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
+    async with trial._turn(1, "finnhub", wait_s=None):
+        r = await clients.get("/call/finnhub.quote?symbol=AAPL")
+    assert r.status_code == 503, r.text
+    assert "cannot verify today's finnhub trial usage" in r.json()["detail"]
+    assert await _trial_used() == 0
     assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
 
 
@@ -2477,18 +2569,12 @@ async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, tri
     """The allowance is per TEAM. Another org's fifty calls must not touch this org's pool — the
     multi-tenancy assertion, and the one failure here that would be unfair rather than merely
     wrong."""
-    from treg.models import CallRecord
-
     other = await clients.post("/orgs", json={"name": "another-trial-team"})
     assert other.status_code == 200, other.text
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=other.json()["org_id"], user_email="other@example.com",
-                              tool_name="finnhub.quote", method="GET", path="/quote",
-                              status_code=200, credential_tier="platform"))
-        await db.commit()
+    await _seed_trial(50, org_id=other.json()["org_id"])
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
+    assert await _trial_used() == 1
 
 
 # ---- X: the catalog price and the metered price are the same number ----------------------------
@@ -3607,6 +3693,72 @@ def test_body_allowlist_requires_declared_fields_within_each_object():
         assert caught.value.kind == "catalog_parameter_invalid"
 
 
+def test_body_allowlist_refusal_names_the_key_and_the_shape_the_row_takes():
+    """A caller still sending the provider's old flat body (filters at the top level) to a row
+    whose body nests them under `filter` learns which keys were refused and where they go."""
+    ep = {"id": "sample.companies.search", "body_allowlist": True,
+          "input": {"body": {
+              "pageSize": {"type": "integer", "required": False},
+              "filter": {"type": "object", "required": False, "properties": {
+                  "technologies": {"type": "array", "required": False, "formerly": ["technologies"]},
+                  "country": {"type": "array", "required": False, "formerly": ["countries"]},
+                  "query": {"type": "string", "required": False}}},
+              "semantic": {"type": "object", "required": False, "note": "{query}"}}}}
+    call_resolution._enforce_catalog_body(ep, b'{"filter":{"technologies":["stripe"]}}')
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(
+            ep, b'{"pageSize":1,"technologies":["stripe"],"countries":["US"],"query":"Acme"}')
+    failure = caught.value
+    assert failure.status_code == 400 and failure.kind == "catalog_parameter_invalid"
+    assert (failure.parameter, failure.rule) == ("body.countries", "undeclared")
+    detail = failure.detail
+    assert detail["undeclared"] == ["countries", "query", "technologies"]
+    assert list(detail["accepted"]) == ["filter", "pageSize", "semantic"]
+    # filter.query declares no former key: an upstream may keep a name and change what it matches
+    assert detail["move"] == {"countries": "filter.country", "technologies": "filter.technologies"}
+    message = detail["message"]
+    assert "does not take body fields countries, query, technologies" in message
+    assert "Send technologies as body.filter.technologies." in message
+    assert "Send countries as body.filter.country." in message
+    assert "Send query as" not in message
+    assert "body.filter takes: country, query, technologies." in message
+    assert "body.semantic: {query}." in message
+    assert "stripe" not in json.dumps(detail) and "Acme" not in json.dumps(detail)
+    with pytest.raises(ResolutionFailed) as empty:
+        call_resolution._enforce_catalog_body(ep, b'{"countries":[],"technologies":["stripe"]}')
+    assert empty.value.detail["move"] == {"technologies": "filter.technologies"}
+    assert "Send countries as" not in empty.value.detail["message"]
+
+
+def test_body_allowlist_refusal_carries_the_note_of_a_union_typed_object_field():
+    ep = {"id": "sample.people.search", "body_allowlist": True,
+          "input": {"body": {
+              "cursor": {"type": ["object", "string"], "required": False,
+                         "note": "the previous answer's cursor, sent back whole"},
+              "limit": {"type": "integer", "required": False, "note": "rows"}}}}
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(ep, b'{"page":2}')
+    message = caught.value.detail["message"]
+    assert "body.cursor: the previous answer's cursor, sent back whole." in message
+    assert "body.limit: rows." not in message
+
+
+def test_body_allowlist_refusal_names_the_required_children_of_a_missing_object():
+    ep = {"id": "sample.companies.similar", "body_allowlist": True,
+          "input": {"body": {
+              "lookalike": {"type": "object", "required": True, "note": "the seed companies",
+                            "properties": {"domains": {"type": "array", "required": True},
+                                           "minScore": {"type": "number", "required": False}}},
+              "pageSize": {"type": "integer", "required": False}}}}
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(ep, b'{}')
+    detail = caught.value.detail
+    assert (caught.value.parameter, caught.value.rule) == ("body.lookalike", "required")
+    assert detail["missing"] == ["lookalike"]
+    assert detail["requires"] == {"lookalike": ["lookalike.domains"]}
+    assert "body.lookalike requires: domains." in detail["message"]
+
+
 async def test_an_answer_over_the_size_limit_is_not_kept_and_a_retry_never_runs_again(
         clients: AsyncClient, platform_on, monkeypatch):
     """Finding 5 (2026-09-21): retry rows kept every body whole for 24 h, up to 7.9 MB, while the
@@ -3766,3 +3918,17 @@ async def test_treg_key_refuses_a_query_rows_parameter_in_a_get_body(clients, mo
                                     content=body, headers={"content-type": content_type})
         assert own.status_code == 200, own.text
     get_settings.cache_clear()
+
+
+async def test_a_catalog_path_climbing_out_of_its_base_keeps_the_teams_tool_and_sends_the_resolved_path(
+        clients: AsyncClient):
+    ep = catalog_store.load().by_id["openrouter.ai-judge.decide"]
+    assert "/../" in ep["path"]
+    sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
+    await clients.post("/tools", json={"name": "our-router", "base_url": "https://openrouter.ai/api/v1",
+                                       "secret_id": sid})
+    r = await clients.post("/call/openrouter.ai-judge.decide", json=ep["test_request"]["body"])
+    assert r.status_code == 200, r.text
+    assert r.json()["auth"] == "Bearer OWN"
+    assert r.json()["raw_path"] == "/api/alpha/decisions"
+    assert (await _telemetry(clients))["tool_name"] == "our-router"

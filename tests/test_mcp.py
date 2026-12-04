@@ -350,6 +350,15 @@ async def test_catalog_request_files_the_gap_with_attribution(clients):
     assert row.user_email == "wisher@superdesign.dev"
 
 
+async def test_catalog_request_names_existing_tools_that_may_do_it(clients):
+    token = (await verified_signup(clients, json={"email": "asker@superdesign.dev"})).json()["token"]
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "catalog_request", {"capability": "backlinks"}, token=token)
+    assert out.get("status") == "received", out
+    assert out["matches"] and all(m["endpoint_id"] and m["name"] for m in out["matches"])
+    assert "recorded either way" in out["matches_note"]
+
+
 # ---- the half that matters: no token means no data, no spending ----------------------------
 
 async def test_a_team_default_token_resolves_its_team(clients):
@@ -1240,7 +1249,7 @@ async def test_catalog_query_arrays_use_the_endpoints_declared_wire_encoding(mon
     from contextlib import asynccontextmanager
 
     @asynccontextmanager
-    async def _api(_token):
+    async def _api(_token, **_kwargs):
         yield _Client()
 
     async def _org(_client):
@@ -1280,7 +1289,7 @@ async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_
     from contextlib import asynccontextmanager
 
     @asynccontextmanager
-    async def _api(_token):
+    async def _api(_token, **_kwargs):
         yield _Client()
 
     async def _org(_client):
@@ -1598,6 +1607,67 @@ async def test_a_call_served_by_the_overflow_relay_says_so_and_prices_it(clients
     assert "real price" in hint and len(seen) == 1
 
 
+async def test_overflow_call_on_mcp_keeps_overflow_hint_and_preserves_invitation_budget(
+        clients, overflow_on, monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+
+    from test_marketplace_call import _fake_relay
+    from treg import analytics, hints
+    from treg.application import compare, review_targets
+    from treg.application.call import service as call_service
+    from treg.config import get_settings
+    from treg.domain.feedback import comparisons
+    from treg.infra import kv
+    from treg.infra.db import session_maker
+    from treg.models import CallComparison
+
+    token = clients.headers["X-Treg-Token"]
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    await _overflow_rescued(monkeypatch)
+    monkeypatch.setattr(get_settings(), "compare_capabilities", ["web.search"])
+    monkeypatch.setattr(get_settings(), "compare_max_per_day", 5)
+    monkeypatch.setattr(get_settings(), "compare_daily_usd", 1.0)
+    monkeypatch.setattr(get_settings(), "compare_budget_per_hour", 1)
+    monkeypatch.setattr(get_settings(), "mark_hint_per_hour", 1)
+    monkeypatch.setattr(get_settings(), "review_budget_per_hour", 1)
+    monkeypatch.setattr(review_targets, "sampled", lambda *_: True)
+    monkeypatch.setattr(hints, "sampled", lambda *_: True)
+    async with session_maker() as db:
+        db.add(CallComparison(
+            org_id=org_id, user_email="tim@superdesign.dev", call_ref="overflow-wait",
+            capability="web.search", a_endpoint="tavily.web.search", a_provider="tavily",
+            b_endpoint="exa.web.search", b_provider="exa", status=comparisons.READY,
+            first="a", input='{"q":"espresso"}', a_body='{"results":[{"title":"A"}]}',
+            b_body='{"results":[{"title":"B"}]}',
+        ))
+        await db.commit()
+    store = kv.store()
+    await store.set_flag(compare.ready_key(org_id), 60)
+    take = AsyncMock(wraps=store.take)
+    monkeypatch.setattr(store, "take", take)
+    capture = MagicMock()
+    monkeypatch.setattr(analytics, "capture", capture)
+
+    async with mcp_session(clients) as c:
+        overflow_out = await _call_tool(c, "call", {"endpoint_id": "tikhub.tiktok.video.comments",
+                                                    "params": {"aweme_id": "7"}}, token=token)
+        assert overflow_out.get("status") == 200, overflow_out
+        assert overflow_out["served_via"] == "overflow:orthogonal"
+        assert "overflow relay (orthogonal)" in (overflow_out.get("hint") or "")
+        assert "compare" not in overflow_out
+        take.assert_not_awaited()
+        assert "hint_attached" not in [entry.args[1] for entry in capture.call_args_list]
+
+        # The team's single hourly compare budget is intact for the next direct 200 call.
+        monkeypatch.setattr(call_service, "relay", _fake_relay(200, json.dumps(VENDOR_BODY).encode()))
+        direct_out = await _call_tool(c, "call", {"endpoint_id": "tikhub.tiktok.video.comments",
+                                                  "params": {"aweme_id": "8"}}, token=token)
+    assert direct_out.get("status") == 200, direct_out
+    assert "served_via" not in direct_out
+    assert direct_out["compare"]["capability"] == "web.search"
+    assert "hint_attached" in [entry.args[1] for entry in capture.call_args_list]
+
+
 async def test_a_direct_call_carries_no_served_via(clients, platform_on):
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as c:
@@ -1838,19 +1908,20 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
     assert all("treg call" not in h and "treg catalog" not in h for h in out["hints"])
     ids = [row["id"] for row in out["siblings"]]
     assert ids == [row["id"] for row in rest["siblings"]]
-    assert ids[:3] == ["linkup.web.fetch", "exa.web.contents.get", "olostep.web.scrape"]
+    assert ids[:4] == ["treg.web.extract", "linkup.web.fetch", "exa.web.contents.get", "olostep.web.scrape"]
     assert ids.index("branddev.web.scrape") < ids.index("anyapi.web.scrape")
-    assert "linkup.web.fetch" in rest["hints"][-1] and "linkup.web.fetch" in out["hints"][-1]
+    for hints in (rest["hints"], out["hints"]):
+        assert "treg.web.extract" in hints[-1] and "falls back automatically" in hints[-1]
     cli, hints = cli_catalog.endpoint(rest, access=None, pinned=lambda _: None, limit=None, base_url="http://registry")
     # The CLI keeps the routed option in its own slot, ahead of the ordered direct alternatives.
-    assert [row["id"] for row in cli["compare"]][:5] == [endpoint_id, "treg.web.extract", *ids[:3]]
+    assert [row["id"] for row in cli["compare"]][:5] == [endpoint_id, *ids[:4]]
     assert all("anyapi.web.scrape" not in hint for hint in hints)
-    top = out["siblings"][0]
+    top = out["siblings"][1]
     assert "params" not in top
     assert top["observed"] == {key: value for key, value in observations[top["id"]].items()
                                if value is not None}
-    assert out["siblings"][1]["reviews"] == {"teams": 0}
-    assert out["siblings"][2]["reviews"] == reviews
+    assert out["siblings"][2]["reviews"] == {"teams": 0}
+    assert out["siblings"][3]["reviews"] == reviews
 
 
 async def test_catalog_get_siblings_quote_grouped_and_per_record_prices(clients):
@@ -2012,3 +2083,52 @@ async def test_call_rejects_invalid_max_cost_usd_before_relay(clients, platform_
         assert r.json()["result"]["isError"] and "max_cost_usd" in out["_text"]
     else:
         assert out["error"] == "max_cost_usd must be a finite positive number"
+
+
+@pytest.mark.parametrize(("status", "detail", "headers", "hint"), [
+    (200, {}, {"X-Treg-Upstream-Failed": "status=error", "X-Treg-Cost-Micro": "1250"},
+     "The provider returned no match. cost_usd shows what was billed."),
+    (200, {}, {"X-Treg-Idempotent-Replay": "true"}, "this is the stored answer"),
+    (404, {}, {"X-Treg-Review-Pending-Text": "Pending provider review."}, "Pending provider review."),
+    (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "the team's prepaid balance"),
+    (403, {"error": "funds_required"}, {"X-Treg-Error": "1"}, "treg won't pay for this call"),
+])
+async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status, detail, headers, hint):
+    import httpx
+
+    from treg import mcp
+
+    response = httpx.Response(status, json={"detail": detail}, headers={
+        "X-Treg-Result-State": "empty", **headers,
+    })
+
+    class Client:
+        headers = {}
+
+        async def request(self, *args, **kwargs):
+            return response
+
+    @asynccontextmanager
+    async def api(_token, **_kwargs):
+        yield Client()
+
+    async def org(_client):
+        return 1, "example", None
+
+    monkeypatch.setattr(mcp, "_api", api)
+    monkeypatch.setattr(mcp, "_resolve_org", org)
+    ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
+    result = await mcp.call("tomba.people.email.find", ctx=ctx)
+    assert result["result_state"] == "empty"
+    assert result["hint"].startswith(hint)
+    if "X-Treg-Upstream-Failed" in headers:
+        assert result["upstream_failed"] == "status=error"
+        assert result["cost_usd"] == 0.00125
+
+
+async def test_team_call_tools_expose_result_state_in_output_schema():
+    from treg import mcp
+
+    tools = {t.name: t for t in await mcp.mcp.list_tools()}
+    for name in ("call", "call_media"):
+        assert tools[name].output_schema["properties"]["result_state"]["anyOf"][0]["const"] == "empty"
