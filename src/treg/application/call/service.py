@@ -62,6 +62,7 @@ from .evidence import (
     AnswerMask,
     READABLE_ENCODINGS,
     answer_mask,
+    hide_issued_tokens,
     platform_answer_mask,
     redact_error_response,
 )
@@ -843,6 +844,20 @@ def _mask_answer(
     if masked is body:
         return response, body
     return _with_body(response, masked), masked
+
+
+async def _without_issued_tokens(response: UpstreamResponse, shape: str) -> UpstreamResponse:
+    """`response` without the access tokens the platform wrote into it. One that cannot be read
+    whole fails the call: never relayed unread."""
+    response, whole = await _read_whole_if_small(response, _ERROR_SCAN_MAX)
+    hidden = None if whole is None else hide_issued_tokens(
+        whole, shape, content_encoding=_response_header(response, "content-encoding") or "")
+    if hidden is None:
+        await response.close()
+        raise GatewayFailed(
+            "response_buffer_limit", status_code=502,
+            detail="the provider's answer is too large or cannot be read; ask for fewer fields or rows")
+    return response if hidden is whole else _with_body(response, hidden)
 
 
 async def _verify_public_managed_resources(
@@ -1994,6 +2009,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             echoes = mk is not None and bool(
                 (catalog_store.load().by_id.get(mk.endpoint_id) or {}).get("echoes_credential"))
             answer_masks = answer_mask(tool, secrets) if echoes else AnswerMask(())
+            issued_token = (getattr(oauth_providers.get(mk.provider), "issued_token", "")
+                            if on_end_user and mk is not None else "")
             own_key_masked = (
                 mk is not None and not mk.metered and mk.tier in ("tool", "credential")
                 and not mk.free_owned_poll and bool(answer_masks))
@@ -2023,6 +2040,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         caller_body=caller_body, request_headers=request.headers,
                         cohort=str(audit_org_id), diagnostics=cache_diagnostics,
                         org_id=caller.org_id, price_repeat=mk.metered, scopes=cache_scopes)
+                    if served is not None and _hands_over_job(mk, served["body"]):
+                        served = None  # another caller's job id, which this one could not read
+                        cache_diagnostics["cache_outcome"] = "unfinished_job"
                 except Exception:  # noqa: BLE001 — lookup swallows internally; this catches even a
                     served = None  # fault in its own plumbing. Cache trouble must cost a vendor
                     #              call, never a 500.
@@ -2136,13 +2156,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         # Identity encoding wherever the body will be READ: the settle's cost
                         # evidence, and the archive's recording of an own-key answer.
                         force_identity=mk is not None and (
-                            mk.metered or mk.free_owned_poll or own_key_archivable or gives_end_user_job),
+                            mk.metered or mk.free_owned_poll or own_key_archivable or gives_end_user_job
+                            or bool(issued_token)),
                         **relay_options,
                     )
                 finally:
                     relay_module.ON_SEND.reset(reached)
                     relay_module.ON_WRITE.reset(wrote)
                     rate_observe.record(rate_seen, response.status if response is not None else None)
+                if issued_token:
+                    response = await _without_issued_tokens(response, issued_token)
                 upstream_ms = _now_ms() - upstream_started
             streaming_free_result = (mk is not None and mk.streamable_free_result
                                      and request.method == "GET" and 200 <= response.status < 300)
@@ -2766,7 +2789,19 @@ def _finished_on_submission(mk, body: bytes) -> bool:
 def _submits(mk) -> bool:
     """A row whose answer may be a job or task id rather than an answer: it creates something the
     caller owns (`resource_ownership.produces`: a job, a snapshot, a crawl) or it is async."""
-    return bool((mk.resource_ownership or {}).get("produces") or mk.async_descriptor)
+    produces = (mk.resource_ownership or {}).get("produces") or []
+    return bool(mk.async_descriptor or any(not item.get("optional") for item in produces))
+
+
+def _hands_over_job(mk, body: bytes) -> bool:
+    """Whether this answer of a row that only sometimes starts a job (`optional`) names one."""
+    produces = (mk.resource_ownership or {}).get("produces") or []
+    if not any(item.get("optional") for item in produces):
+        return False
+    try:
+        return bool(async_task_app.jobs_named(mk, json.loads(body)))
+    except ValueError:
+        return False
 
 
 def _names_task(mk, call_ref: str) -> bool:
@@ -2801,7 +2836,7 @@ def _unfinished_submission(mk, body: bytes) -> bool:
     """A submitting row's answer that is not a finished answer: the archive keeps nothing a later
     identical question could replay, or it would be sold another team's job or task id instead of
     one of its own. A `terminal_on_submission` row's finished answer is an answer, so it may stay."""
-    return _submits(mk) and not _finished_on_submission(mk, body)
+    return (_submits(mk) and not _finished_on_submission(mk, body)) or _hands_over_job(mk, body)
 
 
 def _only_submits(mk) -> bool:

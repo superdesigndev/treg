@@ -691,6 +691,7 @@ async def test_an_end_user_never_reaches_the_teams_own_account(
 
 @pytest.mark.parametrize("endpoint_id, refused", [
     ("crawl4ai.watch.get", True), ("diffbot.x.crawl-data", True), ("fishaudio.voices.delete", True),
+    ("akta.x.request-status", True), ("akta.x.company-addition", True),
     ("hunter.x.leads-list", True), ("lusha.x.webhook-secret-get", True), ("slack.slack.messages.history", True),
     ("fishaudio.tts.s2-1-pro", False), ("findymail.intellimatch.data", False), ("hunter.companies.emails", False),
 ])
@@ -1441,3 +1442,173 @@ async def test_a_google_connection_needs_no_choice(clients: AsyncClient, treg_go
     state = (await _link(clients)).json()["state"]
     cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
     assert cb.status_code == 200 and "pick" not in cb.headers.get("location", "")
+
+
+# ---- access tokens a platform writes into its own answers -------------------------------------
+ISSUED = "EAA" + "FakeTokenForTests0" * 4
+
+
+def test_every_profile_on_tregs_meta_app_declares_the_tokens_it_issues():
+    from treg import oauth_providers
+
+    profiles = [p.profile_for_authorization(m.name) for p in oauth_providers.REGISTRY.values()
+                for m in p.authorization_methods] + list(oauth_providers.REGISTRY.values())
+    on_meta = {p.service: bool(p.issued_token) for p in profiles if p.appsecret_proof}
+    assert on_meta == {"facebook": True, "instagram": True, "meta-ads": True}
+
+
+@pytest.mark.parametrize("body", [
+    '{"data":[{"id":"1","access_token":"%s"}]}',
+    '{"data":[{"id":"1","access_token" : "a-shape-no-one-knows"}]}',
+    '{"data":[{"id":"1","note":"%s"}]}',
+    '[{"code":200,"body":"{\\"access_token\\":\\"%s\\",\\"note\\":\\"%s\\"}"}]',
+    '{"paging":{"next":"https:\\/\\/graph.facebook.com\\/1?access_token=%s&after=c"}}',
+    '{"next":"https://example.com/?u=x%%3Faccess_token%%3D%s"}',
+    '{"next":"https://example.com/?access_token\\u003d%s"}',
+])
+def test_an_issued_token_is_hidden_wherever_it_stands(body):
+    import json
+
+    from treg import oauth_providers
+    from treg.application.call.evidence import hide_issued_tokens
+
+    body = body.replace("%s", ISSUED).replace("%%", "%")
+    hidden = hide_issued_tokens(body.encode(), oauth_providers.get("facebook").issued_token).decode()
+    assert ISSUED not in hidden and "a-shape-no-one-knows" not in hidden and "***" in hidden
+    json.loads(hidden)
+
+
+async def _facebook_connected(clients: AsyncClient, monkeypatch) -> None:
+    from test_connections import _meta_test_provider
+    monkeypatch.setenv("TREG_META_CLIENT_ID", "treg-meta-cid")
+    monkeypatch.setenv("TREG_META_CLIENT_SECRET", "treg-meta-csec")
+    get_settings.cache_clear()
+    _meta_test_provider(monkeypatch, "facebook", base_url="http://upstream/v25.0")
+    state = (await _link(clients, "cust_fb", provider="facebook")).json()["state"]
+    cb = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    token = cb.headers["location"].split("t=", 1)[1]
+    assert (await clients.post("/oauth/pick", data={"t": token, "resource": "PAGE-DIRECT"})).status_code == 200
+
+
+async def _team_facebook(clients: AsyncClient) -> None:
+    from test_connections import _connect_byo
+    team = await _connect_byo(clients, provider="facebook", name="facebook")
+    r = await clients.post(f"/connections/{team['secret_id']}/resource", json={"resource_ref": "PAGE-DIRECT"})
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("status", [200, 400])
+@pytest.mark.parametrize("target", [
+    "facebook/PAGE-DIRECT/posts?fields=id", "facebook.facebook.page.posts?page_id=PAGE-DIRECT&fields=id"])
+async def test_an_end_users_answer_carries_no_issued_token(clients: AsyncClient, monkeypatch, status, target):
+    from test_marketplace_call import _fake_relay
+    from treg import audit
+
+    await _facebook_connected(clients, monkeypatch)
+    answer = f'{{"data":[{{"id":"1","name":"Page","note":"{ISSUED}"}}]}}'.encode()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(status, answer))
+    mine = await clients.get(f"/call/{target}", headers=_as("cust_fb"))
+    assert mine.status_code == status, mine.text
+    assert mine.json() == {"data": [{"id": "1", "name": "Page", "note": "***"}]}
+    await _team_facebook(clients)
+    team = await clients.get(f"/call/{target}")
+    assert (team.status_code, team.content) == (status, answer)
+    await audit.drain()
+    async with session_maker() as db:
+        [row] = (await db.execute(select(CallRecord).where(CallRecord.end_user_id.is_not(None)))).scalars()
+    assert ISSUED not in row.model_dump_json()
+
+
+async def test_an_end_users_answer_that_cannot_be_read_is_not_relayed(clients: AsyncClient, monkeypatch):
+    from test_marketplace_call import _fake_relay
+
+    await _facebook_connected(clients, monkeypatch)
+    monkeypatch.setattr(call_service, "_ERROR_SCAN_MAX", 10)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"note":"' + ISSUED.encode() + b'"}'))
+    r = await clients.get("/call/facebook/PAGE-DIRECT/posts?fields=id", headers=_as("cust_fb"))
+    assert r.status_code == 502 and ISSUED not in r.text and "ask for fewer" in r.text
+
+
+# ---- tasks and jobs of another end user --------------------------------------------------------
+async def test_an_end_user_follows_only_their_own_task(
+    clients: AsyncClient, treg_google_app, minimax_platform, monkeypatch,
+):
+    from test_asynctasks import _submit_minimax
+    from test_marketplace_call import _fake_relay
+
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    clients.headers.update(_as("cust_a"))
+    call_id = await _submit_minimax(clients, monkeypatch, "task-1")
+    del clients.headers["X-Treg-End-User"]
+    monkeypatch.setattr(call_service, "relay", _fake_relay(
+        200, b'{"task_id":"task-1","status":"Processing","base_resp":{"status_code":0}}'))
+    for headers in (_as("cust_a"), {}):
+        r = await clients.get(f"/tasks/{call_id}", headers=headers)
+        assert r.status_code == 200 and r.json()["task_id"] == "task-1", r.text
+        assert r.json()["state"] == "pending"
+        assert (await clients.post(f"/tasks/{call_id}", content=b"x", headers=headers)).status_code == 409
+    for eid in ("cust_b", "nobody"):
+        for r in (await clients.get(f"/tasks/{call_id}", headers=_as(eid)),
+                  await clients.post(f"/tasks/{call_id}", content=b"x", headers=_as(eid))):
+            assert r.status_code == 404 and r.json()["detail"]["error"] == "task_not_found"
+            assert "task-1" not in r.text
+
+
+async def test_an_end_user_polls_only_their_own_lookup(clients: AsyncClient, treg_google_app, monkeypatch):
+    from test_marketplace_call import _fake_relay
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"output":{"githubAgentRunId":"run-1"}}'))
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    assert (await clients.post("/secrets", json={
+        "name": "fiber-ai", "value": "team-key", "provider": "fiber-ai"})).status_code == 200
+    started = await clients.post("/call/fiber-ai.people.github.to_linkedin.trigger", headers=_as("cust_a"),
+                                 json={"people": [{"githubUsername": "someone"}]})
+    assert started.status_code == 200, started.text
+    statuses = [(await clients.post("/call/fiber-ai.people.github.to_linkedin.poll", headers=headers,
+                                    json={"githubAgentRunId": "run-1"})).status_code
+                for headers in (_as("cust_a"), _as("cust_b"), {})]
+    assert statuses == [200, 404, 200]
+
+
+CAPTIONS = "tikhub.x.youtube-web-v2-get-video-captions"
+
+
+async def _captions(clients: AsyncClient, monkeypatch, answer: bytes, **kw):
+    from test_marketplace_call import _fake_relay
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, answer))
+    return await clients.get(f"/call/{CAPTIONS}?video_id=v1&language_code=en", **kw)
+
+
+async def test_a_captions_job_is_read_by_whoever_paid_for_it(
+    clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
+):
+    from conftest import verified_signup
+
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    started = await _captions(
+        clients, monkeypatch, b'{"data":{"status":"processing","job_id":"job-1"}}', headers=_as("cust_a"))
+    assert started.status_code == 200 and started.headers["X-Treg-Cost-Micro"] != "0", started.text
+
+    async def _read(**kw):
+        return await clients.get(f"/call/{CAPTIONS}-result?job_id=job-1", **kw)
+
+    assert [(await _read(headers=h)).status_code for h in (_as("cust_a"), _as("cust_b"), {})] == [200, 404, 200]
+    other = await verified_signup(clients, json={"email": "other-team@example.com"})
+    refused = await _read(headers={"X-Treg-Token": other.json()["token"]})
+    assert refused.status_code == 403 and "async_resource_not_owned" in refused.text
+
+
+async def test_only_a_finished_captions_answer_is_served_again(clients: AsyncClient, platform_on, monkeypatch):
+    from treg import archive
+
+    for name, value in (("MODE", "serve"), ("SERVE_ENDPOINTS", "*"), ("SERVE_PERCENT", "100")):
+        monkeypatch.setenv(f"TREG_ARCHIVE_{name}", value)
+    get_settings.cache_clear()
+    job, done = b'{"data":{"status":"processing","job_id":"job-1"}}', b'{"data":{"content":"words"}}'
+    for answer, expected in ((job, job), (done, done), (job, done)):
+        r = await _captions(clients, monkeypatch, answer)
+        assert r.content == expected, r.text
+        await archive.drain()

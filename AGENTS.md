@@ -118,6 +118,9 @@ Everything else in this file is guidance; these are the contract, and they win o
    uncharged, as the typed 503 `provider_capacity_unavailable` with `Retry-After`; a masked copy of
    the provider's answer stays in the call's error evidence, and a routed call skips that provider.
    A team's own key is relayed unchanged.
+   On an end user's connection, access tokens the platform issues in its answer (`issued_token` on
+   the provider) are masked too, on every status; an answer that cannot be read whole within 8 MiB
+   fails the call.
    A live-verified free catalog endpoint may declare an anonymous fallback; its empty binding list
    omits credential injection but does not strip or rewrite caller headers.
    Routed endpoints and overflow wrap the child's answer and say so; they never alter it. With
