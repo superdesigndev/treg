@@ -126,6 +126,13 @@ export interface ConnectLink {
   [key: string]: unknown;
 }
 
+/** One end user's own limits per UTC day. null follows the team's limit, -1 is no limit. */
+export interface EndUserLimits {
+  /** From your team's treg balance, in micro-USD (1e-6 USD). */
+  daily_cap_micro: number | null;
+  calls_per_day: number | null;
+}
+
 export interface EndUserSummary {
   end_user: string;
   label: string | null;
@@ -133,6 +140,7 @@ export interface EndUserSummary {
   created_at: string;
   providers: string[];
   needs_attention: boolean;
+  limits: EndUserLimits;
 }
 
 export interface EndUserPage {
@@ -164,6 +172,7 @@ export interface EndUser {
   created_by: string | null;
   created_at: string;
   connections: EndUserConnection[];
+  limits: EndUserLimits;
 }
 
 export interface EndUserListOptions {
@@ -388,6 +397,10 @@ export class EndUserClient {
     return this.client.endUsers.get(this.endUser);
   }
 
+  setLimits(limits: Partial<EndUserLimits>) {
+    return this.client.endUsers.setLimits(this.endUser, limits);
+  }
+
   disconnect(provider: string) {
     return this.client.endUsers.disconnect(this.endUser, provider);
   }
@@ -443,6 +456,11 @@ export class EndUsers {
   /** The end user's connections, with status and expiry. No token material. */
   get(endUser: string): Promise<EndUser> {
     return this.client.request("GET", `/end-users/${enc(endUser)}`);
+  }
+
+  /** Give one end user their own daily limits. One you leave out stays. Needs an admin's token. */
+  setLimits(endUser: string, limits: Partial<EndUserLimits>): Promise<{ end_user: string; limits: EndUserLimits }> {
+    return this.client.request("PUT", `/end-users/${enc(endUser)}/limits`, { body: limits });
   }
 
   /** Forget the end user's connection to one provider. It is not revoked at the platform. */

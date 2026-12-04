@@ -179,6 +179,15 @@ def _list_params(after, limit, q, provider, attention) -> dict:
             "attention": "true" if attention else None}
 
 
+# The default of a limit: leave it as it is. None follows the team's limit.
+_KEEP: Any = object()
+
+
+def _limits_body(daily_cap_micro, calls_per_day) -> dict:
+    body = {"daily_cap_micro": daily_cap_micro, "calls_per_day": calls_per_day}
+    return {k: v for k, v in body.items() if v is not _KEEP}
+
+
 class _Base:
     def __init__(self, token: Optional[str], base_url: Optional[str], org: Optional[str],
                  headers: Optional[Mapping[str, str]]):
@@ -293,6 +302,9 @@ class EndUserClient:
     def get(self) -> dict:
         return self._client.end_users.get(self.end_user)
 
+    def set_limits(self, **kwargs) -> dict:
+        return self._client.end_users.set_limits(self.end_user, **kwargs)
+
     def disconnect(self, provider: str) -> dict:
         return self._client.end_users.disconnect(self.end_user, provider)
 
@@ -338,6 +350,14 @@ class EndUsers:
         """The end user's connections: ``account``, ``account_id``, granted ``capabilities``, status and
         expiry. No token material."""
         return self._client._json("GET", f"/end-users/{_seg(end_user)}")
+
+    def set_limits(self, end_user: str, *, daily_cap_micro: Optional[int] = _KEEP,
+                   calls_per_day: Optional[int] = _KEEP) -> dict:
+        """Give one end user their own limits per UTC day: micro-USD (1e-6 USD) from your team's treg
+        balance, and calls. None follows the team's limit, -1 is no limit, one you leave out stays.
+        Needs an admin's token."""
+        return self._client._json("PUT", f"/end-users/{_seg(end_user)}/limits",
+                                  json_body=_limits_body(daily_cap_micro, calls_per_day))
 
     def disconnect(self, end_user: str, provider: str) -> dict:
         """Forget the end user's connection to one provider. It is not revoked at the platform."""
@@ -439,6 +459,9 @@ class AsyncEndUserClient:
     async def get(self) -> dict:
         return await self._client.end_users.get(self.end_user)
 
+    async def set_limits(self, **kwargs) -> dict:
+        return await self._client.end_users.set_limits(self.end_user, **kwargs)
+
     async def disconnect(self, provider: str) -> dict:
         return await self._client.end_users.disconnect(self.end_user, provider)
 
@@ -478,6 +501,11 @@ class AsyncEndUsers:
 
     async def get(self, end_user: str) -> dict:
         return await self._client._json("GET", f"/end-users/{_seg(end_user)}")
+
+    async def set_limits(self, end_user: str, *, daily_cap_micro: Optional[int] = _KEEP,
+                         calls_per_day: Optional[int] = _KEEP) -> dict:
+        return await self._client._json("PUT", f"/end-users/{_seg(end_user)}/limits",
+                                        json_body=_limits_body(daily_cap_micro, calls_per_day))
 
     async def disconnect(self, end_user: str, provider: str) -> dict:
         return await self._client._json(

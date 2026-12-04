@@ -66,6 +66,8 @@ await ana.calls.get(sites.callId!); // that end user's calls only
 await treg.endUsers.list({ q: "cust", provider: "instagram", attention: true });
 for await (const c of treg.endUsers.iterate()) console.log(c.end_user, c.providers);
 await treg.endUsers.get("cust_42");                     // connections, status, expiry
+// their own limits per day: $2 from your balance, any number of calls (needs an admin's token)
+await treg.endUsers.setLimits("cust_42", { daily_cap_micro: 2_000_000, calls_per_day: -1 });
 await treg.endUsers.disconnect("cust_42", "instagram");
 await treg.endUsers.remove("cust_42");
 ```

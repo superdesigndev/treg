@@ -5,6 +5,11 @@ sources:
   - packages/sdk-ts/src/index.ts
   - packages/sdk-python/src/treg_sdk/_client.py
   - .github/workflows/sdk-release.yml
+  - src/treg/api.py
+  - src/treg/application/end_users.py
+  - src/treg/routers/call.py
+  - src/treg/routers/catalog.py
+  - src/treg/routers/connections.py
 related:
   - architecture/end-user-connections.md
 ---
@@ -17,9 +22,11 @@ Two client libraries for a product that builds on treg, on its backend:
 
 ## What they wrap
 
+The server files in `sources` serve these routes: a change there asks whether both clients change too.
+
 Only the public HTTP API, never server code: `/call/<target>` with the request headers
 (`X-Treg-Token`, `X-Treg-Org`, `X-Treg-End-User`, `X-Treg-Meta`, `X-Treg-Route-Max-Cost`,
-`Idempotency-Key`), `/end-users` (connect, list with filters and paging, read, disconnect, remove),
+`Idempotency-Key`), `/end-users` (connect, list with filters and paging, read, limits, disconnect, remove),
 `/catalog/search`, `/catalog/endpoints/<id>`, `/calls/<id>` and its `/result`. Each call result
 carries the parsed body, `X-Treg-Call-Id` and `X-Treg-Cost-Micro`. A non-2xx answer raises
 `TregError` with treg's error kind (`error`, or `detail.error`) or none for a provider's own error.

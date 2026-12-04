@@ -40,6 +40,10 @@ async def test_the_sdk_connects_calls_lists_and_removes_an_end_user(
     assert (row["end_user"], row["label"], row["providers"]) == ("cust_42", "Ana", [GSC])
     assert [c["provider"] for c in (await treg.end_users.get("cust_42"))["connections"]] == [GSC]
 
+    await treg.for_end_user("cust_42").set_limits(calls_per_day=5, daily_cap_micro=-1)
+    kept = await treg.end_users.set_limits("cust_42", calls_per_day=None)
+    assert kept["limits"] == {"daily_cap_micro": -1, "calls_per_day": None}
+
     assert (await treg.end_users.remove("cust_42"))["removed_connections"] == 1
     with pytest.raises(TregError) as info:
         await treg.end_users.get("cust_42")

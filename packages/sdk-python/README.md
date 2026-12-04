@@ -66,6 +66,8 @@ treg.end_users.list(q="cust", provider="instagram", attention=True)
 for c in treg.end_users.iterate():
     print(c["end_user"], c["providers"])
 treg.end_users.get("cust_42")                     # connections, status, expiry
+# their own limits per day: $2 from your balance, any number of calls (needs an admin's token)
+treg.end_users.set_limits("cust_42", daily_cap_micro=2_000_000, calls_per_day=-1)
 treg.end_users.disconnect("cust_42", "instagram")
 treg.end_users.remove("cust_42")
 ```

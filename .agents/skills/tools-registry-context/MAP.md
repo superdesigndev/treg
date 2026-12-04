@@ -332,7 +332,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/alembic/versions/0147_enduserjob.py` | architecture/end-user-connections.md |
 | `src/treg/alembic/versions/0148_end_user_limits.py` | architecture/end-user-connections.md |
 | `src/treg/analytics.py` | architecture/data-model.md, architecture/org-endpoint-quota.md |
-| `src/treg/api.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/super-admin.md, interface/api.md, interface/seo.md |
+| `src/treg/api.py` | architecture/archive.md, architecture/money.md, architecture/multi-tenancy.md, architecture/proxy-model.md, architecture/sdks.md, architecture/super-admin.md, interface/api.md, interface/seo.md |
 | `src/treg/application/__init__.py` | architecture/import-boundaries.md |
 | `src/treg/application/affiliate_bonus.py` | architecture/affiliates.md |
 | `src/treg/application/affiliates.py` | architecture/affiliates.md |
@@ -387,7 +387,7 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/application/compare_judge.py` | architecture/feedback.md |
 | `src/treg/application/connect.py` | architecture/auth-secrets.md, architecture/composition.md, architecture/multi-tenancy.md, interface/api.md |
 | `src/treg/application/credential_reencrypt.py` | architecture/auth-secrets.md |
-| `src/treg/application/end_users.py` | architecture/end-user-connections.md |
+| `src/treg/application/end_users.py` | architecture/end-user-connections.md, architecture/sdks.md |
 | `src/treg/application/enterprise_billing.py` | architecture/money.md |
 | `src/treg/application/enterprise_sso.py` | architecture/multi-tenancy.md |
 | `src/treg/application/evidence_retention.py` | architecture/data-model.md, architecture/super-admin.md |
@@ -664,11 +664,11 @@ Regenerate via `scripts/build-map.py`.
 | `src/treg/routers/auth.py` | architecture/ads-conversions.md, architecture/composition.md, architecture/mcp-oauth.md, architecture/multi-tenancy.md, architecture/table.md, interface/api.md, interface/enrich-arena.md, interface/onboarding.md |
 | `src/treg/routers/auth_helpers.py` | interface/api.md, interface/cli.md |
 | `src/treg/routers/billing.py` | architecture/composition.md, architecture/money.md, interface/api.md |
-| `src/treg/routers/call.py` | architecture/agent-payments.md, architecture/composition.md, architecture/feedback.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-flow-control.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/suppression.md, architecture/table.md, interface/api.md |
-| `src/treg/routers/catalog.py` | architecture/agent-payments.md, architecture/catalog.md, architecture/hub.md, interface/api.md |
+| `src/treg/routers/call.py` | architecture/agent-payments.md, architecture/composition.md, architecture/feedback.md, architecture/instagram-oauth.md, architecture/money.md, architecture/org-flow-control.md, architecture/org-traffic.md, architecture/proxy-model.md, architecture/sdks.md, architecture/suppression.md, architecture/table.md, interface/api.md |
+| `src/treg/routers/catalog.py` | architecture/agent-payments.md, architecture/catalog.md, architecture/hub.md, architecture/sdks.md, interface/api.md |
 | `src/treg/routers/cli_client.py` | interface/cli-binary.md |
 | `src/treg/routers/compare.py` | interface/seo.md |
-| `src/treg/routers/connections.py` | architecture/auth-secrets.md, architecture/composition.md, interface/api.md |
+| `src/treg/routers/connections.py` | architecture/auth-secrets.md, architecture/composition.md, architecture/sdks.md, interface/api.md |
 | `src/treg/routers/enterprise_sso.py` | architecture/money.md, architecture/multi-tenancy.md, interface/web-arena.md |
 | `src/treg/routers/feedback.py` | architecture/feedback.md |
 | `src/treg/routers/hub.py` | architecture/hub.md |
@@ -1042,7 +1042,7 @@ Regenerate via `scripts/build-map.py`.
 | `architecture/proxy-model.md` | `relay.py`, `own_key_credit.py`, `test_own_key_credit.py`, `test_own_key_fallback.py`, `0143_org_own_key_fallback_disabled.py`, `pathsegment.py`, `jsontext.py`, `ssrf.py`, `api.py`, `bootstrap_http.py`, `authorize.py`, `idempotency.py`, `intake.py`, `resolve.py`, `reserve.py`, `settle.py`, `evidence.py`, `service.py`, `types.py`, `suppression.py`, `asynctasks.py`, `keyslots.py`, `reported_charge.py`, `jsonspans.py`, `test_reported_charge.py`, `0069_platform_key_slot.py`, `test_platform_accounts.py`, `client_identity.py`, `call_surface.py`, `access.py`, `publicdemo.py`, `usage.py`, `call.py`, `limits.py`, `test_ssrf_public_addresses.py`, `test_ssrf_pinned_connection.py`, `test_call_application_contract.py`, `test_caller_response_redaction.py`, `test_call_cancellation.py`, `test_call_response_limits.py`, `test_error_capture.py`, `test_marketplace_call.py`, `test_oauth_billed.py`, `test_passthrough.py`, `test_tag_billing.py`, `test_tag_billing_adversarial.py`, `test_call_architecture.py`, `test_deny_rules.py`, `test_asynctasks.py`, `test_relay_content_length.py` |
 | `architecture/replay.md` | `__init__.py`, `__main__.py`, `records.py`, `engine.py`, `fixtures.py`, `differ.py`, `test_replay.py`, `catalog_dump.py`, `test_catalog_dump.py` |
 | `architecture/route-rules.md` | `rules.py`, `route_rules.py`, `route.py`, `call_events.py`, `segments.py`, `service.py`, `types.py`, `relay.py`, `kv.py`, `config.py`, `models.py`, `0096_route_rule_version.py`, `test_route_rules.py` |
-| `architecture/sdks.md` | `index.ts`, `_client.py`, `sdk-release.yml` |
+| `architecture/sdks.md` | `index.ts`, `_client.py`, `sdk-release.yml`, `api.py`, `end_users.py`, `call.py`, `catalog.py`, `connections.py` |
 | `architecture/shadow.md` | `shadow.py`, `shadow.py`, `0086_shadow_pairs.py`, `test_shadow.py` |
 | `architecture/showcase.md` | `__init__.py`, `showcase.py`, `showcase.py`, `__init__.py`, `images.py`, `images.py`, `imaging.py`, `media_store.py`, `0076_showcase_and_avatars.py`, `showcase.html`, `test_showcase_leaderboard.py`, `test_images.py` |
 | `architecture/super-admin.md` | `api.py`, `admin.py`, `evidence_retention.py`, `access.py`, `config.py`, `bootstrap_http.py` |

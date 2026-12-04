@@ -371,6 +371,10 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
 - **Comments only for external constraints and public contracts**: behavior a vendor, platform
   or protocol forces on us, or a public API contract. History goes in the commit message, an
   invariant goes in a test, design goes in `docs/context` (`.agents/skills/code-quality`).
+- **The SDKs follow the API.** A change to what they wrap (a `/call/` header or error, `/end-users`,
+  `/catalog/*`, `/calls/*`) updates both `packages/sdk-ts` and `packages/sdk-python`, with tests and
+  readmes, in the same PR, or the PR says why not. Published versions keep working. See
+  `docs/context/architecture/sdks.md`.
 - `/mcp/` and `/mcp/v2/` differ on purpose. A change to either or to shared MCP code is reviewed
   against both; do not unify them in passing. `/mcp/v2/`'s tools and hidden platforms match the
   Claude directory submission: change them only with a resubmission. New features go to `/mcp/`.
