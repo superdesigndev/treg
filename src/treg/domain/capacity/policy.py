@@ -244,7 +244,7 @@ _RATE_LIMITS: dict[str, dict] = {
     # GetLeads.io's per-account allowance (documented default: 100 a minute), shared by the
     # account's keys; a batch of items is one request. Change this and the GetLeads.io line in
     # `_CONCURRENCY` together when the account's allowance changes.
-    "getleadsio": {"limit": 300, "window_s": 60, "source": "policy"},
+    "getleadsio": {"limit": 500, "window_s": 60, "source": "policy"},
 }
 # Defaults `_RATE_LIMITS` used to carry. A stored policy still holding one of these exactly was
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
@@ -255,7 +255,8 @@ _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
                 {"limit": 1200, "window_s": 60, "source": "docs"}),
     "filtrat-finder": ({"limit": 110, "window_s": 60, "source": "docs"},
                        {"limit": 250, "window_s": 60, "source": "docs"}),
-    "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},),
+    "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},
+                   {"limit": 300, "window_s": 60, "source": "policy"}),
     "tinyfish": ({"limit": 30, "window_s": 60, "source": "docs"},
                  {"limit": 100, "window_s": 60, "source": "account"}),
 }
