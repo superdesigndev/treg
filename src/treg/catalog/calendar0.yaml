@@ -13,6 +13,7 @@ source:
   curated: '2026-12-04'
 limits: '120 units a minute per person: a read costs 1, a write 2, a meeting-notes search 5'
 pricing_url: https://www.calendar0.app/pricing
+cache: forbidden
 defaults:
   price:
     value: '0'
@@ -877,6 +878,7 @@ endpoints:
   capability: calendar0.event.create
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Create an event
@@ -996,6 +998,7 @@ endpoints:
   capability: calendar0.event.create_recurring
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Create a recurring event
@@ -1156,6 +1159,7 @@ endpoints:
   capability: calendar0.event.update
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Update an event
@@ -1312,6 +1316,7 @@ endpoints:
   capability: calendar0.event.reschedule
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Reschedule an event
@@ -1390,6 +1395,7 @@ endpoints:
   capability: calendar0.event.delete
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Delete an event
@@ -1457,6 +1463,7 @@ endpoints:
   capability: calendar0.event.guests.add
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Add guests to an event
@@ -1540,6 +1547,7 @@ endpoints:
   capability: calendar0.focus_time.block
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Block focus time
@@ -1636,6 +1644,7 @@ endpoints:
   capability: calendar0.task.create
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Create a task
@@ -1746,6 +1755,7 @@ endpoints:
   capability: calendar0.task.update
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Update a task
@@ -1883,6 +1893,7 @@ endpoints:
   capability: calendar0.task.plan
   platform: calendar0
   scope: own_account
+  kind: action
   method: POST
   path: /mcp
   name: Plan time for a task
