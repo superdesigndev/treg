@@ -1,4 +1,4 @@
-"""treg SDK: call the tool catalog and your own tools, and let your customers connect their own
+"""treg SDK: call the tool catalog and your own tools, and let your end users connect their own
 accounts through treg's apps, then call tools as one of them."""
 
 from ._client import (
