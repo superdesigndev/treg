@@ -589,6 +589,26 @@ async def test_capability_pin_marks_pinned_away_own_key_endpoint_restricted(clie
         assert "own_key" not in pinned_away and pinned_away["no_key_needed"] is False
 
 
+async def test_end_user_session_omits_team_connected_annotations(clients):
+    _, org_id = await _org_and_user(clients)
+    token = clients.headers["X-Treg-Token"]
+    gsc = oauth_providers.REGISTRY[_GSC]
+    await _add_connected_tool(org_id, name=_GSC, base_url=gsc.base_url, provider=_GSC)
+    async with mcp_session(clients) as client:
+        team_out = await _search(client, token, "google search console", limit=4)
+        assert any(row.get("own_key") for row in team_out["results"] if row["provider"] == _GSC)
+
+        for header_val in ("cust_42", ""):
+            client.headers["X-Treg-End-User"] = header_val
+            try:
+                end_user_out = await _search(client, token, "google search console", limit=4)
+            finally:
+                client.headers.pop("X-Treg-End-User", None)
+            gsc_rows = [row for row in end_user_out["results"] if row["provider"] == _GSC]
+            assert gsc_rows and all("own_key" not in row and not row["no_key_needed"] for row in gsc_rows)
+            assert _NOTE not in end_user_out.get("hint", "")
+
+
 async def test_mcp_search_fails_open_when_batch_is_unavailable(clients, monkeypatch):
     _, org_id = await _org_and_user(clients)
     token = clients.headers["X-Treg-Token"]

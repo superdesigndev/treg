@@ -1256,7 +1256,7 @@ async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_
                          sort: str | None = None) -> TeamSearchOut:
     out = await _catalog_search_impl(query, limit, ctx=ctx, surface=_TEAM_SURFACE,
                                      added_within_days=added_within_days, sort=sort)
-    if out.get("error") or not out.get("results"):
+    if out.get("error") or not out.get("results") or _inbound_end_user(ctx) is not None:
         return out
     await _mark_connected_rows(out, _bearer(ctx))
     return out

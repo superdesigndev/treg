@@ -161,7 +161,8 @@ the team surface only; V2 drops them, keeping its submitted output schema.
 `"claude-connector"`) and runs the [discovery experiment](find.md) with the caller's
 `Context`; the anonymous HTTP route is not part of that experiment. On the team surface only,
 `catalog_search` sends the returned catalog IDs to `POST /catalog/endpoints/access` in process
-with the caller's team and credential. MCP OAuth grants need `treg:read` for this check. Search
+with the caller's team and credential, unless the session names an end user (`X-Treg-End-User`),
+which omits team-connected annotations. MCP OAuth grants need `treg:read` for this check. Search
 returns its catalog results without team annotations when access lookup is unavailable or times out.
 
 A direct row whose resolved tier is `tool` or `credential` sets `own_key: true` and
