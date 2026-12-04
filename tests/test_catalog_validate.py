@@ -670,6 +670,22 @@ def test_a_usage_row_declares_the_worst_case_its_hold_covers(mutate, error, warn
     assert any("worst_case" in w for w in warnings) is warned
 
 
+
+def test_a_header_settled_row_may_declare_worst_case_without_reported_charge():
+    """Crawl4AI (and the other _CREDIT_HEADERS providers) settle from a response header, not from
+    a body path, so worst_case is allowed beside that existing settlement form."""
+    cost = {"type": "per_success", "value": 0.25, "currency": "credit", "unit": "page",
+            "worst_case": 3.70, "source": "docs", "source_url": "https://example.com/pricing",
+            "checked": "2026-09-23", "confidence": "documented"}
+    errors: list[str] = []
+    warnings: list[str] = []
+    validator.check_cost(cost, "x", errors, warnings, provider="crawl4ai")
+    assert errors == []
+    errors = []
+    validator.check_cost(cost, "x", errors, warnings, provider="openrouter")
+    assert any("belongs beside settle: usage or reported_charge" in e for e in errors)
+
+
 def test_flat_price_usage_settlement_is_accepted():
     """A synchronous per-call price may settle the reply's own charge (`_platform_settle` hands
     the buffered body to the usage basis), so no async descriptor or table is required."""

@@ -1372,7 +1372,7 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
             # the reserve, the reply's `usage.path` the charge (sync body or async terminal document).
             check_cost_fallback(cost, "cost.settle 'usage'", where, errors)
         check_usage_block(cost, settle, where, errors, provider)
-    check_cost_worst_case(cost, where, errors, warnings)
+    check_cost_worst_case(cost, where, errors, warnings, provider)
     modifiers = cost.get("modifiers")
     if modifiers is not None:
         if not isinstance(modifiers, dict) or not modifiers:
@@ -1448,18 +1448,27 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
         check_fresh(day, "cost.checked", where, warnings)
 
 
-def check_cost_worst_case(cost: dict, where: str, errors: list[str], warnings: list[str]) -> None:
+# Providers whose exact charge rides a response header (settle._CREDIT_HEADERS). A worst_case
+# on those rows raises the hold the same way it does beside settle: usage or reported_charge.
+HEADER_CREDIT_PROVIDERS = frozenset({"crustdata", "cloro", "aiark", "crawl4ai"})
+
+
+def check_cost_worst_case(cost: dict, where: str, errors: list[str], warnings: list[str],
+                          provider: str | None = None) -> None:
     """`cost.worst_case` raises the hold of a row whose provider-reported figure settles the call
-    (`settle: usage`, `reported_charge`) to the most one call can cost; without it the hold is the
-    estimate, and calls in flight together may settle above what the team holds."""
+    (`settle: usage`, `reported_charge`, or a provider in HEADER_CREDIT_PROVIDERS) to the most one
+    call can cost; without it the hold is the estimate, and calls in flight together may settle
+    above what the team holds."""
     settle, worst = cost.get("settle"), cost.get("worst_case")
     if worst is None:
         if settle == "usage" and cost.get("type") != "free":
             warnings.append(f"{where}: settle: usage without cost.worst_case holds only the estimate; "
                             "declare the most one call can cost")
         return
-    if settle != "usage" and "reported_charge" not in cost:
-        fail(errors, where, "cost.worst_case belongs beside settle: usage or reported_charge")
+    if (settle != "usage" and "reported_charge" not in cost
+            and provider not in HEADER_CREDIT_PROVIDERS):
+        fail(errors, where, "cost.worst_case belongs beside settle: usage or reported_charge, "
+                            "or on a provider whose charge rides a response header")
         return
     if not _finite_number(worst) or worst <= 0:
         fail(errors, where, "cost.worst_case must be a positive number in the cost's currency")
