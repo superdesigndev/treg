@@ -2620,7 +2620,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                  and result is not None and result.hit is False)
         _set_response_header(response, "X-Treg-Result-State", "empty" if empty else None)
         request.context.result_error = (
-            not served_via and not deferred and not partial and spooled_bytes is None
+            not served_via and not deferred and not partial
+            and 200 <= response.status < 300
             and result is not None and result.state == "error"
         )
         if not served_via and spooled_bytes is None:

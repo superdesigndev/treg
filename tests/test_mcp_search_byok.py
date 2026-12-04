@@ -627,7 +627,10 @@ async def test_mcp_search_fails_open_when_batch_is_unavailable(clients, monkeypa
 
 async def test_per_org_token_skips_org_resolution_in_catalog_search(clients, monkeypatch):
     _, org_id = await _org_and_user(clients)
-    token = clients.headers["X-Treg-Token"]
+    created = await clients.post(f"/orgs/{org_id}/agents", json={"name": "Per-org search agent"})
+    assert created.status_code == 200, created.text
+    token = created.json()["token"]
+    assert session.read_identity_claims(token) is None
     gsc = oauth_providers.REGISTRY[_GSC]
     await _add_connected_tool(org_id, name=_GSC, base_url=gsc.base_url, provider=_GSC)
 

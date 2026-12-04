@@ -168,10 +168,29 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
         )
 
         assert response.status_code == 200
+        assert response.headers.get('X-Treg-Result-State') == 'empty'
         assert 'X-Treg-Upstream-Failed' not in response.headers
         assert all(name not in response.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
         take.assert_not_awaited()
         assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
+
+        monkeypatch.setattr(
+            call_service, 'relay',
+            _fake_relay(
+                200,
+                b'{"results":[{"url":"https://example.com","final_url":"https://example.com","text":"hello"}],'
+                b'"errors":[{"url":"https://b.example","error":"page_not_found"}]}',
+            ),
+        )
+        partial_err = await clients.post(
+            '/call/tinyfish.web.fetch',
+            json={'urls': ['https://example.com']},
+            headers={'X-Treg-Hints': kind},
+        )
+        assert partial_err.status_code == 200
+        assert 'X-Treg-Result-State' not in partial_err.headers
+        assert all(name not in partial_err.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
+        take.assert_not_awaited()
 
         monkeypatch.setattr(
             call_service, 'relay',
@@ -184,6 +203,50 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
         )
         assert ok_response.status_code == 200
         assert ok_response.headers.get('X-Treg-Hint') == kind
+    finally:
+        monkeypatch.delenv('TREG_PLATFORM_KEY_TINYFISH', raising=False)
+        monkeypatch.delenv('TREG_PLATFORM_PROVIDERS', raising=False)
+        get_settings.cache_clear()
+
+
+async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, monkeypatch):
+    from treg import analytics
+    from treg.application import compare
+    from treg.application.call import service as call_service
+    from treg.infra import kv
+    from test_own_key_fallback import Provider
+
+    monkeypatch.setenv('TREG_PLATFORM_KEY_TINYFISH', 'platform-tinyfish-key')
+    monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tinyfish')
+    get_settings.cache_clear()
+    try:
+        org_id = (await clients.get('/orgs')).json()[0]['org_id']
+        created = await clients.post('/secrets', json={'name': 'tinyfish', 'value': 'own-tinyfish-key'})
+        assert created.status_code in (200, 201), created.text
+        provider = Provider(
+            (401, b'{"detail":"expired key"}'),
+            (200, b'{"errors":[{"error":"upstream_timeout"}]}'),
+        )
+        monkeypatch.setattr(call_service, 'relay', provider.relay)
+        monkeypatch.setattr(compare, 'configured', lambda: True)
+        store = kv.store()
+        await store.set_flag(compare.ready_key(org_id), 60)
+        take = AsyncMock(wraps=store.take)
+        monkeypatch.setattr(store, 'take', take)
+        capture = MagicMock()
+        monkeypatch.setattr(analytics, 'capture', capture)
+
+        response = await clients.post(
+            '/call/tinyfish.web.fetch',
+            json={'urls': ['https://example.com']},
+            headers={'X-Treg-Hints': 'compare'},
+        )
+
+        assert response.status_code == 200
+        assert response.headers.get('X-Treg-Served-Via') == 'own-key-fallback'
+        assert all(name not in response.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
+        take.assert_not_awaited()
+        assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
     finally:
         monkeypatch.delenv('TREG_PLATFORM_KEY_TINYFISH', raising=False)
         monkeypatch.delenv('TREG_PLATFORM_PROVIDERS', raising=False)
