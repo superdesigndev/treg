@@ -2077,9 +2077,10 @@ still pay the provider twice.
 - Metered successes keep status, body, charge and call id for 24 hours.
   `response_retention: forbidden` keeps a body-free 410 receipt instead, for BYOK too. Uncharged
   failures (including every routed failure and a 2xx that fails the endpoint's `expect` rule and
-  whose settlement committed at zero), other BYOK calls and owned free polls release the label at
-  once. A 2xx failing `expect` that was charged, or whose settlement is unconfirmed, is kept, so a
-  retry cannot pay twice.
+  whose settlement committed at zero with no provider-reported or billable cost), other BYOK calls
+  and owned free polls release the label at once. A 2xx failing `expect` that was charged, whose
+  provider reported a cost the team's balance did not cover, or whose settlement is unconfirmed, is
+  kept, so a retry cannot pay the provider twice.
 - Replays return `X-Treg-Idempotent-Replay: true`, `X-Treg-Cost-Micro: 0` and the first figure in
   `X-Treg-Original-Cost-Micro`; MCP returns `replayed: true`.
 - Refusal and cancellation cleanup return an acquired label, except a cancelled call whose

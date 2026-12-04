@@ -129,6 +129,29 @@ async def test_an_unconfirmed_settlement_keeps_the_failure_under_its_key(clients
     assert before - await _balance(clients) == 2000, "the provider's charge lands once"
 
 
+
+async def test_a_reported_cost_the_balance_did_not_cover_keeps_the_key(clients, dfs_platform, monkeypatch):
+    """The provider reported a charge for the failed task, but the team's balance covered none of
+    it: the call cost the provider account all the same, so a retry must not pay it again."""
+    from treg.application.call import settle as call_settle
+    real = call_settle.ledger.settle_in_transaction
+
+    async def shortfall(db, call_id, actual_micro, *args, **kwargs):
+        return await real(db, call_id, 0, *args, **kwargs)
+
+    monkeypatch.setattr(call_settle.ledger, "settle_in_transaction", shortfall)
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"dataforseo": [(200, FAILED), (200, FOUND)]}, seen))
+    body = [{"keyword": "coffee", "location_code": 2840, "language_code": "en"}]
+    before = await _balance(clients)
+    first = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
+    assert first.headers["x-treg-cost-micro"] == "0"
+    again = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
+    assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true"
+    assert again.json() == FAILED and await _balance(clients) == before
+
+
 JOA = "justoneapi.x.xiaohongshu-search-note-v2"
 JOA_FAILED = {"code": 301, "message": "COLLECT FAILED, SEND REQUEST AGAIN", "data": None}
 JOA_FOUND = {"code": 0, "message": None, "data": {"items": [{"id": "n1"}]}}

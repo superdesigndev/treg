@@ -243,9 +243,10 @@ def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
 
 
 def _settled_free_failure(context: CallContext, upstream_failed: str | None, charged: int) -> bool:
-    """A 2xx failing `expect` whose settlement committed at zero. An unconfirmed settlement (its
-    commit raised after the ledger may have written) is not known to be free."""
-    return (bool(upstream_failed) and charged == 0
+    """A 2xx failing `expect` whose settlement committed at zero and paid the provider nothing. An
+    unconfirmed settlement (its commit raised after the ledger may have written) is not known to be
+    free, and a provider-reported cost the team's balance could not cover still cost the provider."""
+    return (bool(upstream_failed) and charged == 0 and context.settled_free
             and context.finalization is FinalizationState.FINALIZED)
 
 
@@ -2552,6 +2553,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         answer = body
         if spooled_bytes is None and not streaming_free_result:
             response, body = _without_reported_charge(request, mk, response, body)
+        request.context.settled_free = mk.settled_free
         upstream_failed = (catalog_results.fails_expect(mk.endpoint_id, answer)
                            if (not served_via and 200 <= response.status < 300
                                and spooled_bytes is None and not deferred) else None)
