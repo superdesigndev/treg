@@ -440,6 +440,11 @@ removes orphaned rows, which removing the cron would stop.
 ready to read the header, and keep the secret stable: changing it gives every team a new code at
 every provider.
 
+**Provider partner names.** A provider file's `partner_header` is filled only once
+`TREG_PLATFORM_PARTNER_<PROVIDER>` holds the name that provider issued for the deployment's
+account. An extra account in `TREG_PLATFORM_ACCOUNTS` names its own `platform_partner_<provider>`
+or sends none. A name that is not letters, digits, `.`, `_` and `-` stops startup.
+
 **Agent payments.** `TREG_AGENT_PAYMENTS_ENABLED` lets a caller with no treg credential pay a
 catalog call with MPP or x402. It needs `TREG_AGENT_PAYMENTS_SECRET` (32+ characters), at least one
 of `TREG_AGENT_PAYMENTS_MPP_ENABLED` / `TREG_AGENT_PAYMENTS_X402_ENABLED`, and each enabled rail's

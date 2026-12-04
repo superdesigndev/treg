@@ -81,6 +81,10 @@ def _parse_platform_pools(raw: str) -> dict[str, dict[str, dict[str, str]]]:
                 "platform_* settings")
         pools[provider.lower()] = {label: {k: v.strip() for k, v in a.items()}
                                    for label, a in accounts.items()}
+        for label, account in pools[provider.lower()].items():
+            for name, value in account.items():
+                if name.startswith("platform_partner_"):
+                    _partner_name(value, f"platform_accounts[{provider!r}][{label!r}].{name}")
     return pools
 
 
@@ -88,6 +92,21 @@ def platform_setting_name(provider: str) -> str:
     """The Settings attribute holding treg's own key for `provider` — the string a `platform_setting`
     binding carries, and the only form of a platform credential that ever leaves this module."""
     return "platform_key_" + (provider or "").lower().replace("-", "_")
+
+
+def platform_partner_setting_name(provider: str) -> str:
+    """The Settings attribute holding the name `provider` knows this deployment's account by: what
+    the relay sends in the header the provider file names in `partner_header`."""
+    return "platform_partner_" + (provider or "").lower().replace("-", "_")
+
+
+_PARTNER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def _partner_name(value: str, where: str) -> str:
+    if value and not _PARTNER_NAME.fullmatch(value):
+        raise ValueError(f"{where} must be a partner name of letters, digits, '.', '_' and '-'")
+    return value
 
 
 @lru_cache
@@ -798,6 +817,10 @@ class Settings(BaseSettings):
     # usage per customer without learning who the customer is. Empty = the header is never sent;
     # rotating it gives every team a new code.
     client_id_secret: str = ""
+    # The name a provider knows this deployment's account by, sent in the header its catalog file
+    # names in `partner_header` (relay rewrite 8). One field per provider, beside its platform key;
+    # an extra account names its own in `platform_accounts`. Empty = the header is never sent.
+    platform_partner_lusha: str = ""
     shadow_salt: str = ""
     # Candidate calls at once, per second, and the per-call time limit.
     shadow_concurrency: int = 16
@@ -1544,6 +1567,11 @@ class Settings(BaseSettings):
                     isinstance(k, str) and isinstance(m, str) and m.strip() for k, m in parsed.items()):
                 raise ValueError("paused_provider_messages must map service ids to non-empty strings")
         return v
+
+    @field_validator("platform_partner_lusha")
+    @classmethod
+    def _platform_partner_shape(cls, v: str, info) -> str:
+        return _partner_name(v.strip(), info.field_name)
 
     @field_validator("platform_accounts")
     @classmethod

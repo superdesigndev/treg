@@ -39,7 +39,7 @@ from ...infra.upstream.inflight import RETRY_AFTER_S as RETRY_AFTER_INFLIGHT_S
 from ...infra.upstream.inflight import UpstreamBusy, inflight as upstream_inflight
 from ...infra.upstream.limiter import limiter as provider_limiter
 from ...infra.upstream.relay import (
-    identify_as_treg, readable_encodings_only, relay, scope_shared_idempotency_key, tag_shared_client)
+    identify_as_treg, readable_encodings_only, relay, scope_shared_idempotency_key, tag_partner, tag_shared_client)
 from ...infra.upstream import relay as relay_module
 from ...infra import org_traffic
 from .. import asynctasks as async_task_app
@@ -1956,6 +1956,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 raw_headers = tag_shared_client(
                     raw_headers, catalog_store.load().client_headers.get(mk.provider),
                     mk.provider, caller.org_id)
+                raw_headers = tag_partner(
+                    raw_headers, catalog_store.load().partner_headers.get(mk.provider),
+                    mk.provider, tool)
             query_items = tuple(request.query_params.multi_items())
             query_items += _ceiling_query(mk, query_items)
             upstream_request = UpstreamRequest(

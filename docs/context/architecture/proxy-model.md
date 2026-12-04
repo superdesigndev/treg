@@ -146,7 +146,14 @@ Before `relay()`, on the platform tier only (`service`):
    HMAC-SHA256(`TREG_CLIENT_ID_SECRET`, provider + team id), replacing a caller value under that
    name. The provider can split usage per customer on treg's account without learning the team, and
    two providers' codes for one team differ. Unset secret or no declaration: nothing changes.
-9. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
+9. `relay.tag_partner` sets the header the provider file names in `partner_header` to the
+   deployment's partner name for the account the call uses, replacing a caller value under that
+   name: `TREG_PLATFORM_PARTNER_<PROVIDER>` on the primary account, the account's own
+   `platform_partner_<provider>` in `TREG_PLATFORM_ACCOUNTS` on an extra one, and never the
+   primary's name on another account. The provider attributes that account's traffic to the
+   deployment. The name is configuration, not catalog data, so a deployment without it sends
+   nothing. No name or no declaration: nothing changes.
+10. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
    `relay()` forwards it like any other pair.
 
 A team's own key relays `Idempotency-Key`, `User-Agent` and the client header verbatim.
