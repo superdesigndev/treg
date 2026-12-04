@@ -610,7 +610,7 @@ class CallRecord(SQLModel, table=True):
     # No foreign key (revision 0140): data-model.md, "Call-path tables have no foreign key to `org`".
     org_id: int | None = Field(default=None)
     user_email: str = Field(index=True)
-    tool_name: str = Field(index=True)
+    tool_name: str
     method: str
     path: str
     status_code: int
@@ -2718,8 +2718,7 @@ class ArchiveEndpointStat(SQLModel, table=True):
 
 class ArenaObservation(SQLModel, table=True):
     """Derived, non-content call evidence; written only by application.arena_insights."""
-    __table_args__ = (Index("ix_arenaobservation_window", "version", "created_at"),
-                      Index("ix_arenaobservation_request", "version", "endpoint", "input", "request_hash", "created_at"),)
+    __table_args__ = (Index("ix_arenaobservation_window", "version", "created_at"),)
     id: int = Field(primary_key=True)  # audit ID, deliberately no FK into lossy audit retention
     version: str
     endpoint: str

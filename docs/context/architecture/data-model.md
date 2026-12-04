@@ -64,6 +64,8 @@ sources:
   - src/treg/alembic/versions/0116_stamped_baseline_indexes.py
   - tests/test_stamped_baseline_indexes_migration.py
   - src/treg/alembic/versions/0117_callrecord_drop_unused_indexes.py
+  - src/treg/alembic/versions/0146_callrecord_drop_unused_indexes.py
+  - src/treg/alembic/versions/0147_arenaobservation_drop_request_index.py
   - src/treg/alembic/versions/0070_api_key_spend_rollup.py
   - src/treg/alembic/versions/0141_tagspend_day_rollup.py
   - src/treg/alembic/versions/0072_callrecord_call_ref_index.py
@@ -346,6 +348,12 @@ such scan queues every other query and the API pool empties into `503 treg_satur
   matches the stamped ones. Check `pg_indexes` before relying on one.
 - A covering index on `callrecord` for reports was rejected: it would copy wide string columns and
   slow every audit insert. Reports read rollups instead.
+- On the insert-heavy tables (`callrecord`, `ledgerentry`, `tagspend`, `arenaobservation`) every
+  index is a leaf write, often a full-page image, on every insert, so an index stays only while a
+  query needs it: `0146` drops `callrecord`'s `tool_name` index, `0147` the `arenaobservation` request index the aggregate never reads through. Read the primary's `pg_stat_user_indexes` before
+  dropping one, not the replica's, which counts only replica reads: an index that looks redundant
+  by its columns (a low-cardinality `kind`, a `user_email` beside a composite) can still be the
+  planner's pick on the primary.
 
 **Rollups** (`EndpointDayStat`, `ApiKeySpendDay`, `CallUsageDay`) walk their source by primary key
 or a `(created_at, id)` watermark and move counts and cursor in one transaction. The cursor lock is
