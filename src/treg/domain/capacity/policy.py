@@ -164,10 +164,9 @@ _RATE_LIMITS: dict[str, dict] = {
     # network, answering 429 (unbilled) above about 200 requests/s. It publishes no per-second
     # quota, so the shared key keeps a conservative pace; BYOK calls bypass this limiter.
     "hlrlookup": {"limit": 50, "window_s": 1, "source": "policy"},
-    # Search's documented burst allowance is the strictest request-count limit shared by these
-    # hosts. Fetch additionally meters URLs and Agent limits concurrency; upstream remains the
-    # authority for those differently-shaped limits.
-    "tinyfish": {"limit": 30, "window_s": 60, "source": "docs"},
+    # The account's allowance for Search requests. Fetch counts URLs and Agent limits concurrency;
+    # upstream remains the authority for those differently-shaped limits.
+    "tinyfish": {"limit": 1000, "window_s": 60, "source": "policy"},
     # The only platform-served tool is standard single verification, documented at 100/s. Keep
     # the shared key at one quarter of that allowance; BYOK calls bypass this limiter.
     "bounceban": {"limit": 25, "window_s": 1, "source": "docs"},
@@ -257,6 +256,8 @@ _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
     "filtrat-finder": ({"limit": 110, "window_s": 60, "source": "docs"},
                        {"limit": 250, "window_s": 60, "source": "docs"}),
     "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},),
+    "tinyfish": ({"limit": 30, "window_s": 60, "source": "docs"},
+                 {"limit": 100, "window_s": 60, "source": "account"}),
 }
 # An endpoint whose upstream allowance differs from its provider's has its own bucket here. It
 # replaces the provider entry for that endpoint and does not draw from the provider's bucket.
