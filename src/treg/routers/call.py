@@ -308,7 +308,8 @@ async def _stamp_call_exit(
             method=request.method, path=path, status_code=status_code,
             client=_client_of(request), refused_by=refused_by,
             api_key_id=key_id, api_key_name=key_name, api_key_prefix=key_prefix,
-            telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None)})
+            telemetry={"call_ref": call_ref, "tags": getattr(request.state, "call_pins", None),
+                       "end_user_id": getattr(getattr(context, "meta", None), "end_user_id", None)})
         marketplace = getattr(context, "marketplace", None)
         call_errors.emit(
             status_code, org_id=org_id, call_ref=call_ref,

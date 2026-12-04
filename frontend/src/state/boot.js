@@ -39,7 +39,7 @@ export default async function boot(){
       const tabbed=parseTabHash(location.hash);
       if(tabbed){ this._tabRoute=tabbed; v=tabbed.view; }
       if(v==='billing'){ this.orgTab='billing'; v='orgs'; }
-      if(['tools','orgs','activity','usage','help','secrets','start','resources','catalog','connections','referrals','hub'].includes(v)) this.go(v, true);
+      if(['tools','orgs','activity','usage','help','secrets','start','resources','catalog','connections','referrals','customers','hub'].includes(v)) this.go(v, true);
     });
     // Catalog data does not depend on the session, so a view that shows it starts fetching now,
     // alongside /meta and /auth/me, instead of after them.

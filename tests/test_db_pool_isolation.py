@@ -38,6 +38,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # A view's reads of its caller: a short session opened after the route's own answer is complete.
     "routers/view.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
+    "application/end_users.py": {API},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use
     # short API-pool transactions on the request path.
     "application/enterprise_sso.py": {API},
