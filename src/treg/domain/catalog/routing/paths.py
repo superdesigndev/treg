@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import re
+from datetime import datetime
 from typing import Any
 from urllib.parse import unquote_plus
 
@@ -143,6 +144,46 @@ def texts(v: Any) -> str | None:
 
 def has_type(items: Any, kind: Any) -> bool:
     return isinstance(items, list) and any(isinstance(i, dict) and i.get("type") == kind for i in items)
+
+
+def of_type(items: Any, kind: Any) -> dict | None:
+    """`of_type(socials, 'linkedin')` — the first object in a list whose `type` is `kind`."""
+    if not isinstance(items, list):
+        return None
+    return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
+
+
+def year(v: Any) -> int | None:
+    """`year('2016-01-01T00:00:00Z')` → 2016: the year of a number, of text that is only a four-digit
+    year, or of an ISO date or date-time. A year outside 1000-9999 (a provider's `0`, `0000-00-00`) and
+    any other text (`2000 or 2001`) give None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        y = v
+    elif isinstance(v, str) and re.fullmatch(r"\d{4}", v.strip()):
+        y = int(v.strip())
+    elif isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v.strip()):
+        try:
+            y = datetime.fromisoformat(v.strip()).year
+        except ValueError:
+            return None
+    else:
+        return None
+    return y if 1000 <= y <= 9999 else None
+
+
+# LinkedIn's company size buckets, by their lower bound.
+_LINKEDIN_SIZES = {1: "1-10", 2: "2-10", 11: "11-50", 51: "51-200", 201: "201-500", 501: "501-1000",
+                   1001: "1001-5000", 5001: "5001-10000", 10001: "10001+"}
+
+
+def linkedin_size(v: Any) -> str | None:
+    """`linkedin_size(51)` → '51-200': a LinkedIn company size bucket from its lower bound, as some
+    providers send it. Any other number passes through as text; 0 and anything else give None."""
+    if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+        return None
+    return _LINKEDIN_SIZES.get(v, str(v))
 
 
 def length(items: Any) -> int | None:
@@ -357,6 +398,24 @@ def _country_code(v: Any) -> str | None:
     if key in names:
         return key
     return next((code for code, name in names.items() if name.lower() == key), None)
+
+
+def address_country(address: Any, country: Any) -> str | None:
+    """`address_country('San Francisco, 94041, US', 'United States')` → 'San Francisco, 94041, United
+    States': an address with its country named once. A last part that is the country's code becomes
+    its name; an address that already names the country stays as it is; otherwise the country is
+    appended. Either part alone passes through."""
+    addr = address.strip() if isinstance(address, str) and address.strip() else None
+    land = country.strip() if isinstance(country, str) and country.strip() else None
+    if addr is None or land is None:
+        return addr or land
+    parts = [p.strip() for p in addr.split(",")]
+    code = _country_code(land)
+    if code and parts[-1].lower() == code:
+        return ", ".join(parts[:-1] + [land])
+    if _says(addr, land):
+        return addr
+    return f"{addr}, {land}"
 
 
 def iso_country(v: Any) -> str | None:
@@ -882,7 +941,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "address_country": address_country, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,

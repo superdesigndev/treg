@@ -138,6 +138,19 @@ def test_expression_language():
     jobs = {"jobs": [{"n": "a", "now": True}, {"n": "b", "hit": True}]}
     assert P.evaluate("get(flagged(jobs, 'hit', 'now'), 'n')", jobs) == "b"
     assert P.evaluate("get(flagged(jobs, 'missing', 'now'), 'n')", jobs) == "a"
+    socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
+    assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
+    assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
+    assert [P.evaluate("year(v)", {"v": v}) for v in (2016, "1958", "2016-01-01T00:00:00.000Z", "2016-03-05", 0, "999",
+                                                       "0000-00-00", "2000 or 2001", "2016-13-01", "n/a", True)] \
+        == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
+    assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
+        == ["51-200", "10001+", "47", None, None, None]
+    places = [("San Francisco, 94041, US", "United States"), ("Gava, Barcelona, ES", "Spain"), ("Madrid, Spain", "Spain"),
+              ("New York, NY", "United States"), (None, "Brazil"), ("", "Brazil"), ("Paris", None)]
+    assert [P.evaluate("address_country(a, c)", {"a": a, "c": c}) for a, c in places] == [
+        "San Francisco, 94041, United States", "Gava, Barcelona, Spain", "Madrid, Spain",
+        "New York, NY, United States", "Brazil", "Brazil", "Paris"]
     assert P.evaluate("one_place(location)", {"location": " Dublin "}) == "Dublin"
     assert P.evaluate("one_place(location)", {"location": "London, United Kingdom"}) is None
     assert P.evaluate("choose(unlocked, email, null)", {"unlocked": False, "email": "j***@x.io"}) is None

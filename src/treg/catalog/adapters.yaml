@@ -1347,8 +1347,10 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: company.name, domain: company.domain, website: company.website,
-          description: company.description, employees: company.employees.max,
-          founded: company.founded_year, linkedin_url: company.linkedin.url}
+          description: company.description, industry: company.categories.industry,
+          employees: "coalesce(fmt('{}', company.employees.employee_count), company.employees.employee_range, fmt('{}', company.employees.max))",
+          founded: company.founded_year, linkedin_url: company.linkedin.url,
+          location: "place(get(flagged(company.locations, 'is_hq'), 'city'), get(flagged(company.locations, 'is_hq'), 'country'))"}
     miss: "company == null"
   thecompaniesapi.companies.enrich:
     accepts: [[domain]]
@@ -1381,7 +1383,8 @@ adapters:
     accepts: [[domain], [linkedin_url], [linkedin_handle], [name]]
     in:  {domain: queryParams.domain, linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin, name: queryParams.name}
     out: {name: data.name, domain: data.domain, description: data.description, industry: data.industry,
-          employees: data.people_count, linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)"}
+          employees: data.people_count, location: "place(coalesce(data.address, data.city), data.country)",
+          linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)"}
     miss: "data == null"
   hunter.companies.enrich:
     accepts: [[domain]]
@@ -1398,7 +1401,7 @@ adapters:
     in:  {domain: queryParams.domain}
     out: {name: data.name, domain: data.domain, description: data.description,
           industry: "coalesce(data.category.industry, data.category.sector)", employees: data.metrics.employees,
-          location: "coalesce(join(data.geo.city, data.geo.country), data.location)",
+          founded: "year(data.foundedYear)", location: "coalesce(join(data.geo.city, data.geo.country), data.location)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin.handle)"}
     miss: "data.name == null"
   companyenrich.companies.enrich:
@@ -1447,7 +1450,8 @@ adapters:
     out: {name: brand.title, domain: brand.domain, description: brand.description,
           industry: "brand.industries.eic[0].industry",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
-          location: "join(brand.address.city, brand.address.country)"}
+          location: "join(brand.address.city, brand.address.country)",
+          linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
     miss: "brand.title == null"
   branddev.brand.retrieve-by-name:
     accepts: [[name]]
@@ -1455,7 +1459,8 @@ adapters:
     out: {name: brand.title, domain: brand.domain, description: brand.description,
           industry: "brand.industries.eic[0].industry",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
-          location: "join(brand.address.city, brand.address.country)"}
+          location: "join(brand.address.city, brand.address.country)",
+          linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
     miss: "brand.title == null"
   branddev.brand.retrieve-by-email:
     accepts: [[email]]
@@ -1463,7 +1468,8 @@ adapters:
     out: {name: brand.title, domain: brand.domain, description: brand.description,
           industry: "brand.industries.eic[0].industry",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
-          location: "join(brand.address.city, brand.address.country)"}
+          location: "join(brand.address.city, brand.address.country)",
+          linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
     miss: "brand.title == null"
   pdl.companies.enrich:
     accepts: [[domain]]
@@ -1482,7 +1488,8 @@ adapters:
     in:  {domain: queryParams.website}
     # The catalog example is a preview answer (name and URLs); the full record adds the rest.
     out: {name: name, website: URLs.website, linkedin_url: URLs.linkedin, description: description,
-          industry: "industryList[0]", employees: headcount, location: "join(locality, country)"}
+          industry: "industryList[0]", employees: headcount, founded: "year(founded)",
+          location: "join(locality, country)"}
     miss: "name == null"
   fiber-ai.companies.enrich:
     accepts: [[domain]]
@@ -3134,9 +3141,10 @@ adapters:
       website: "get(values(companies), '[0].website')"
       description: "get(values(companies), '[0].description')"
       industry: "get(values(companies), '[0].industry')"
-      employees: "fmt('{0}', get(values(companies), '[0].size'))"
-      founded: "get(values(companies), '[0].founded_at')"
-      location: "get(values(companies), '[0].headquarter')"
+      # `size` is the lower bound of LinkedIn's size bucket; `employees` counts members on LinkedIn.
+      employees: "linkedin_size(get(values(companies), '[0].size'))"
+      founded: "year(get(values(companies), '[0].founded_at'))"
+      location: "address_country(get(values(companies), '[0].headquarter'), get(values(companies), '[0].country'))"
       linkedin_url: "get(values(companies), '[0].li_vanity')"
     miss: "at_least(status_code != 200, get(values(companies), '[0].name') == null)"
 
@@ -4371,6 +4379,8 @@ adapters:
           website: data.company_data.company_web_address.url, description: data.company_data.company_description,
           industry: "coalesce(data.company_data.company_industries[0].name3, data.company_data.company_industries[0].name2)",
           employees: "coalesce(data.company_data.company_employees.number_of_employees, data.company_data.company_employees.number_of_employees_code)",
+          founded: "year(data.company_data.company_profile.date_founded)",
+          linkedin_url: data.company_data.company_social_links.linkedin.url,
           location: "join(data.company_data.company_primary_address.city, data.company_data.company_primary_address.country)"}
     miss: "data.company_data.company_name == null"
   leadocean.people.search:
