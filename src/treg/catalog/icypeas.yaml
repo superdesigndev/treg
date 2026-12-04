@@ -1,7 +1,7 @@
 provider: icypeas
 source:
   docs: https://api-doc.icypeas.com/
-  openapi: null # Icypeas documents its API on a Docusaurus site; no fetchable OpenAPI document is published
+  openapi: https://api-doc.icypeas.com/openapi.json
   curated: '2026-08-20'
 # VERIFIED 2026-08-20 — every endpoint below was live-called with a real key and returned 2xx with
 # real data. Params and prices were transcribed from the official docs the same day.
@@ -15,7 +15,9 @@ source:
 #   - Terminal statuses seen on the read route: FOUND (result ready) and DEBITED (ready and billed).
 #     Both carry the payload in `results`.
 # The other routes are SYNCHRONOUS and answer with the data inline: /url-search/*, /scrape/*,
-# /find-people, /find-companies, /reverse-email-lookup* all return the result in the first response.
+# /find-people, /find-companies, /reverse-email-lookup*, /sync/phone-search and
+# /sync/bulk-search all return the result in the first response. Phone search is not the email
+# bulk route: /sync/bulk-search takes type "phone-search" and up to 50 emails or profile URLs.
 # Because of that split, the two poll routes are modelled as their own endpoints below; both are
 # free, and an agent that calls a *-search route without them gets nothing but an id.
 #
@@ -23,8 +25,8 @@ source:
 # (agreeing exactly). Nearly everything is billed ON A HIT: a domain scan that finds no address, a
 # profile URL that is not found and a scrape that misses cost nothing. The two exceptions worth
 # budgeting for: /email-verification is charged per address TESTED (0.1 credit, hit or miss), and
-# /reverse-email-lookup is 10 credits per found profile — 500x the cheapest route here and by far
-# the most expensive thing in this file. Both /find-people/count and /find-companies/count are
+# /reverse-email-lookup is 10 credits per found profile. Phone search is 20 credits per person
+# found and nothing when no number comes back, which makes it the most expensive route in this file. Both /find-people/count and /find-companies/count are
 # explicitly free, so an agent should ALWAYS size a lead-database query with a count first: the
 # search itself is 0.02 credit per row returned, and `pagination.size` (max 200) is the price dial.
 #
@@ -682,3 +684,102 @@ endpoints:
     added: '2026-08-20'
     example_response: examples/icypeas.scrape.bulk.json
     docs_url: https://api-doc.icypeas.com/scrape/scrape-profile-scraper
+
+  - id: icypeas.people.phone.find
+    added: '2026-12-04'
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    method: POST
+    path: /sync/phone-search
+    name: "Find a person's phone number"
+    summary: "Find a person's phone numbers from an email address or a profile URL."
+    body_allowlist: true
+    input:
+      body:
+        email:
+          type: string
+          required: false
+          note: "Send this or profileUrl, not both. Spaces are removed and the address is lowercased."
+          example: "patrick@stripe.com"
+        profileUrl:
+          type: string
+          required: false
+          note: "A person's profile URL. https:// is optional. A company page or a Sales Navigator URL is refused."
+          example: "https://www.linkedin.com/in/reidhoffman"
+      note: "Send exactly one of email or profileUrl. The answer is immediate. status is FOUND or NOT_FOUND, and phones lists the numbers, best candidate first. A number is E.164 when it can be converted, and otherwise stays in its local form."
+    test_request:
+      body: {profileUrl: "https://www.linkedin.com/in/reidhoffman"}
+    price:
+      value: '20'
+      currency: credit
+      per: 1
+      unit: call
+      note: "20 credits when a phone number is found. A miss is free."
+    provenance:
+      source: docs
+      source_url: https://api-doc.icypeas.com/credits
+      checked: '2026-12-04'
+      confidence: documented
+    error:
+      when: {path: response.success, op: equals, value: false}
+      means: "The search did not run, or the input was refused. Nothing is charged."
+    miss:
+      when:
+        any:
+          - {path: response.status, op: equals, value: NOT_FOUND}
+          - {path: response.phones, op: empty}
+      means: "No phone number for this person. Nothing is charged."
+    docs_url: https://api-doc.icypeas.com/reference/phone-search
+
+  - id: icypeas.people.phone.find.bulk
+    added: '2026-12-04'
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    method: POST
+    path: /sync/bulk-search
+    name: "Find phone numbers for up to 50 people"
+    summary: "Find phone numbers for up to 50 people in one call, from emails and profile URLs."
+    body_allowlist: true
+    input:
+      body:
+        type:
+          type: string
+          required: true
+          enum: ["phone-search"]
+          example: "phone-search"
+          note: "The only accepted value. This is not the email bulk search on /bulk-search."
+        data:
+          type: array
+          items: {type: string}
+          required: true
+          minItems: 1
+          maxItems: 50
+          example: ["https://www.linkedin.com/in/reidhoffman"]
+          note: "Each item is an email address or a profile URL. Emails and profile URLs can be mixed. One invalid item rejects the whole call."
+      note: "Synchronous. data comes back in the same order as the input. Each row is FOUND or NOT_FOUND. A row with no number is free."
+    test_request:
+      body: {type: "phone-search", data: ["https://www.linkedin.com/in/reidhoffman"]}
+    price:
+      value: '20'
+      currency: credit
+      per: 1
+      unit: result
+      note: "20 credits per person with status FOUND. A row that misses is free. One invalid item rejects the call before any search."
+    provenance:
+      source: docs
+      source_url: https://api-doc.icypeas.com/credits
+      checked: '2026-12-04'
+      confidence: documented
+    reserve: {entities: {from: body.data, max: 50}}
+    settle: {count: {path: "response.data[status=FOUND]"}}
+    error:
+      when: {path: response.success, op: equals, value: false}
+      means: "The search did not run. Nothing is charged, including for the valid items."
+    miss:
+      when: {path: "response.data[status=FOUND]", op: absent}
+      means: "No phone number for anyone in the call. Nothing is charged."
+    docs_url: https://api-doc.icypeas.com/reference/phone-search
