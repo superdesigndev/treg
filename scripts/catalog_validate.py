@@ -74,6 +74,7 @@ CATALOG = ROOT / "src" / "treg" / "catalog"
 sys.path.insert(0, str(ROOT / "src"))
 # The enums the SERVER reads the same files with. Imported, never re-typed: a validator that
 # accepts a unit `cost_view` cannot price is worse than no validator.
+from treg.config import Settings, platform_partner_setting_name  # noqa: E402
 from treg.domain.catalog.store import COST_SOURCES as _SOURCES  # noqa: E402
 from treg.domain.catalog.store import COST_UNITS as _UNITS  # noqa: E402
 from treg.domain.catalog.store import CONFIDENCES as _CONFIDENCES  # noqa: E402
@@ -1222,12 +1223,12 @@ def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str) -> 
 _CLIENT_HEADER_NAME = re.compile(r"x-[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
-def check_client_header(name, where: str, errors: list[str]) -> None:
-    """The header a provider reads treg's per-team code from: a lower-case `x-` name that cannot
-    collide with treg's own headers or a credential."""
+def check_client_header(name, where: str, errors: list[str], key: str = "client_header") -> None:
+    """A header treg fills on its own key (`client_header`, `partner_header`): a lower-case `x-`
+    name that cannot collide with treg's own headers or a credential."""
     if (not isinstance(name, str) or not _CLIENT_HEADER_NAME.fullmatch(name)
             or name.startswith("x-treg-") or name in {"x-api-key", "x-forwarded-for", "x-real-ip"}):
-        fail(errors, where, "client_header must be a lower-case x- header name, not x-treg-* or a credential header")
+        fail(errors, where, f"{key} must be a lower-case x- header name, not x-treg-* or a credential header")
 
 
 def check_provider_query_params(block, where: str, errors: list[str]) -> None:
@@ -1940,6 +1941,13 @@ def main(argv: list[str]) -> int:
             check_provider_query_params(data.get("queryParams"), name, errors)
         if "client_header" in data:
             check_client_header(data.get("client_header"), name, errors)
+        if "partner_header" in data:
+            check_client_header(data.get("partner_header"), name, errors, key="partner_header")
+            if data.get("partner_header") == data.get("client_header"):
+                fail(errors, name, "partner_header and client_header must name different headers")
+            setting = platform_partner_setting_name(str(data.get("provider")))
+            if setting not in Settings.model_fields:
+                fail(errors, name, f"partner_header needs a Settings field {setting} to hold the name")
         proposed = set(data.get("proposed_capabilities") or {})
         known = capabilities | proposed
 

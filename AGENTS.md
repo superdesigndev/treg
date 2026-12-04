@@ -65,7 +65,9 @@ Everything else in this file is guidance; these are the contract, and they win o
    agents, per-pin re-scoping of the caller's `Idempotency-Key`, treg's own `User-Agent` in place
    of the caller's, and, where the provider file names a `client_header`, treg's opaque per-team code
    in that header (HMAC of `TREG_CLIENT_ID_SECRET` over provider and team, never a team id, name or
-   email) are the only rewrites of what the caller sent. One addition is allowed: when the
+   email), and, where the provider file names a `partner_header` and the deployment holds a partner
+   name for the account the call uses, that name in that header are the only rewrites of what the
+   caller sent. One addition is allowed: when the
    catalog declares `ceiling_param` (`{in: query, name, unit: usd}` on the provider file or on that
    endpoint's `cost`), the call carries a caller ceiling, and the caller did not already send that
    query name, the call application appends `name=<remaining ceiling in USD>` to the outbound query

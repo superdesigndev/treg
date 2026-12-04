@@ -451,7 +451,7 @@ cron. A listed capability short of two verified vendors is logged and skipped. E
     team's question. The adapter's values go to the relay unformatted (a `false` reaches the vendor
     as `false`), the body as `route._child_body`, path parameters dropped as the call path drops
     them, with the call path's rewrites: treg's User-Agent, the provider's client header for the
-    team (`tag_shared_client`) and its ceiling parameter at the router's default ceiling
+    team (`tag_shared_client`), its partner header (`tag_partner`) and its ceiling parameter at the router's default ceiling
     (`service.ceiling_query`). `body_read` is offered as the call path offers it (a key that goes in
     the JSON body is injected from it). No router, no fallback, no overflow, no hold, no ledger
     entry, no archive record, no capacity mark. Calls are `CALL_GAP_S` apart. The catalog price of

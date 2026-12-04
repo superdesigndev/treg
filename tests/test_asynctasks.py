@@ -2229,3 +2229,108 @@ async def test_shared_key_calls_carry_an_opaque_per_team_client_code(
     await clients.post("/secrets", json={"name": "replicate", "value": "own-token"})
     assert (await clients.post(f"/call/{EP}", json=body)).status_code == 201
     assert _upstream_header(relayed[-1:], b"x-client-id") == [], "a team's own key carries no code"
+
+
+async def test_shared_key_calls_carry_the_deployments_partner_name(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """A provider that names a `partner_header` gets the deployment's partner name on treg's key,
+    replacing any caller value. No name configured, and a team's own key, add nothing."""
+    from dataclasses import replace
+
+    from treg.config import Settings
+    from treg.domain.catalog import store as catalog_store
+
+    cat = catalog_store.load()
+    monkeypatch.setattr(catalog_store, "load",
+                        lambda: replace(cat, partner_headers={"replicate": "x-partner-name"}))
+    relayed = []
+
+    async def fake_relay(request, *args, **kwargs):
+        relayed.append(request)
+        return _response(201, {"id": f"prediction-{len(relayed)}", "status": "starting"})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    body = {"input": {"prompt": "a"}}
+    forged = {"X-Partner-Name": "someone-else"}
+
+    assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
+    assert _upstream_header(relayed, b"x-partner-name") == ["someone-else"], "no name set: header untouched"
+
+    monkeypatch.setattr(Settings, "platform_partner_replicate", "partner-of-record", raising=False)
+    assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
+    assert (await clients.post(f"/call/{EP}", json=body)).status_code == 201
+    assert _upstream_header(relayed[1:], b"x-partner-name") == ["partner-of-record"] * 2
+
+    await clients.post("/secrets", json={"name": "replicate", "value": "own-token"})
+    assert (await clients.post(f"/call/{EP}", json=body, headers=forged)).status_code == 201
+    assert _upstream_header(relayed[-1:], b"x-partner-name") == ["someone-else"], "a team's own key is relayed as sent"
+
+
+async def test_the_partner_name_follows_the_account_the_call_is_given(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    """With several accounts the serving one is chosen per call, after resolution: the name sent is
+    that account's, so the provider attributes the call to the credential it arrived on."""
+    from dataclasses import replace
+
+    from treg.config import Settings
+    from treg.domain.catalog import store as catalog_store
+
+    cat = catalog_store.load()
+    monkeypatch.setattr(catalog_store, "load",
+                        lambda: replace(cat, partner_headers={"replicate": "x-partner-name"}))
+    monkeypatch.setattr(Settings, "platform_partner_replicate", "first-partner", raising=False)
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"replicate": {"second": {
+        "platform_key_replicate": "second-token", "platform_partner_replicate": "second-partner"}}}))
+    get_settings.cache_clear()
+    sent = set()
+
+    async def fake_relay(request, url, tool, *args, **kwargs):
+        account = next(b.get("account") for b in tool.bindings if b.get("platform_setting"))
+        sent.add((account, *_upstream_header([request], b"x-partner-name")))
+        return _response(201, {"id": f"prediction-{len(sent)}", "status": "starting"})
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    for _ in range(4):
+        assert (await clients.post(f"/call/{EP}", json={"input": {"prompt": "a"}})).status_code == 201
+    assert sent == {(None, "first-partner"), ("replicate/second", "second-partner")}
+
+
+def test_an_extra_account_sends_only_its_own_partner_name(monkeypatch):
+    """The partner name belongs to one account: a call on an extra account carries that account's
+    name, or none, never the primary's."""
+    from treg.infra.upstream.relay import tag_partner
+    from treg.models import Tool
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LUSHA", "primary-key")
+    monkeypatch.setenv("TREG_PLATFORM_PARTNER_LUSHA", "primary-partner")
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({"lusha": {
+        "named": {"platform_key_lusha": "k2", "platform_partner_lusha": "second-partner"},
+        "bare": {"platform_key_lusha": "k3"}}}))
+    get_settings.cache_clear()
+
+    def sent(account):
+        binding = {"platform_setting": "platform_key_lusha", **({"account": account} if account else {})}
+        tool = Tool(org_id=1, name="t", owner="o", base_url="https://api.lusha.com", host="api.lusha.com",
+                    bindings=[binding])
+        return dict(tag_partner((), "x-partner-name", "lusha", tool)).get(b"x-partner-name")
+
+    try:
+        assert sent(None) == b"primary-partner"
+        assert sent("lusha/named") == b"second-partner"
+        assert sent("lusha/bare") is None
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
+def test_a_partner_name_that_is_not_a_plain_token_stops_startup(monkeypatch):
+    from pydantic import ValidationError
+
+    from treg.config import Settings
+
+    monkeypatch.setenv("TREG_PLATFORM_PARTNER_LUSHA", "a\r\nx-injected: 1")
+    with pytest.raises(ValidationError):
+        Settings()
+

@@ -39,7 +39,7 @@ from ...infra.upstream.inflight import RETRY_AFTER_S as RETRY_AFTER_INFLIGHT_S
 from ...infra.upstream.inflight import UpstreamBusy, inflight as upstream_inflight
 from ...infra.upstream.limiter import limiter as provider_limiter
 from ...infra.upstream.relay import (
-    identify_as_treg, readable_encodings_only, relay, scope_shared_idempotency_key, tag_shared_client)
+    identify_as_treg, readable_encodings_only, relay, scope_shared_idempotency_key, tag_partner, tag_shared_client)
 from ...infra.upstream import relay as relay_module
 from ...infra import org_traffic
 from .. import asynctasks as async_task_app
@@ -1973,6 +1973,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 # when resolution left it open, is picked here and its token taken below with no await
                 # between: a burst arriving together spreads over the accounts.
                 keyslots.assign(mk)
+                upstream_request = dataclasses.replace(upstream_request, raw_headers=tag_partner(
+                    upstream_request.raw_headers, catalog_store.load().partner_headers.get(mk.provider),
+                    mk.provider, mk.tool))
                 rl = keyslots.rate_bucket(mk.provider, mk.endpoint_id, mk.key_slot)
                 if rl is not None:
                     waited = await provider_limiter.acquire(*rl)
