@@ -4715,6 +4715,31 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+PILOTERR = OAuthProvider(
+    service="piloterr",
+    display_name="Piloterr",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Piloterr API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://app.piloterr.com",
+    setup_action_label="Get your Piloterr API key",
+    setup_steps=(
+        "Sign in to Piloterr and open Settings, then API, then Keys.",
+        "Copy your API key.",
+    ),
+    setup_note="Each call spends 1 to 3 credits depending on the site; the usage check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Structured JSON from about 200 websites: Google and Bing results, Amazon and eBay products, LinkedIn, Instagram and X profiles, Crunchbase, Zillow, plus page fetch, rendering, screenshots and tech stacks.",
+    base_url="https://api.piloterr.com",
+    docs_url="https://www.piloterr.com/library",
+    probe_path="/v2/usage",  # free; an invalid key gets 401 {"error": "Invalid API Key"}
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4733,6 +4758,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        PILOTERR,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
