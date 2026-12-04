@@ -1,0 +1,134 @@
+provider: wisewand
+source:
+  docs: https://api.wisewand.ai/docs
+  openapi: https://api.wisewand.ai/docs/json
+  curated: 2026-11-29
+limits: "60 requests a minute"
+pricing_url: https://wisewand.ai/en/product/#pricing
+proposed_capabilities:
+  web.article.write: "Write a researched SEO article on a subject"
+  web.article.estimate: "Price an SEO article before writing it"
+  web.article.status: "Check an SEO article being written"
+  web.article.detail: "Read a finished SEO article"
+  web.article.list: "List the SEO articles written in your account"
+defaults:
+  provenance: {source: docs, source_url: 'https://wisewand.ai/en/product/#pricing', checked: '2026-11-29', confidence: documented}
+endpoints:
+  - id: wisewand.web.article.write
+    added: '2026-11-29'
+    capability: web.article.write
+    platform: web
+    scope: any_account
+    kind: action
+    method: POST
+    path: /v1/articles/
+    name: "Write an SEO article"
+    summary: "Start writing a full SEO article on a subject, researched from the live search results; returns the article id"
+    note: "The article takes several minutes: poll its state with wisewand.web.article.status, then read it with wisewand.web.article.detail. Needs a Pro or Agency plan: past its trial, a Starter key gets 402 plan_required and spends nothing; too few credits gets 400 Not enough credits. One account writes at most 10 articles at once: the next ones wait in prequeued."
+    input:
+      body:
+        subject: {type: string, required: true, note: "what the article is about; it can include source URLs", example: "How to choose running shoes for beginners"}
+        target_keyword: {type: string, required: false, note: "the search query the article should rank for", example: "running shoes for beginners"}
+        h1: {type: string, required: false, note: "the exact main title; left out, Wisewand writes one", example: "How to Choose Running Shoes for Beginners"}
+        keywords_secondary: {type: string, required: false, note: "comma-separated secondary keywords", example: "cushioning, heel drop"}
+        additional_information: {type: string, required: false, note: "facts and instructions the article must use", example: "Mention that a gait analysis is free in most running stores."}
+        type: {type: string, required: false, default: blog, enum: [blog, news, affiliation-product-review, affiliation-compare-products, affiliation-top-product, affiliation-promo-code-product], example: blog}
+        lang: {type: string, required: false, default: fr, note: "Google `hl` language code: en, fr, de, es, it, pt-BR…; send it with country", example: "en"}
+        country: {type: string, required: false, default: fr, note: "Google `gl` country code, lowercase: us, gb, fr, de…; left out, it is fr even when lang is sent", example: "us"}
+    test_request:
+      body: {subject: "How to choose running shoes for beginners", target_keyword: "running shoes for beginners", lang: "en", country: "us"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "one call writes one article; the credit is debited when it starts"}
+    async:
+      id_from: id
+      poll:
+        endpoint: wisewand.web.article.status
+        param: {in: pathParams, name: id}
+      status: {path: status, progress: [prequeued, queued, idle, starting, running], success: [success], failure: [error, interrupted]}
+      result:
+        fetch: wisewand.web.article.detail
+        fetch_param: {in: pathParams, name: id, value_from: id}
+      interval: 30
+      max_age: 3600
+    docs_url: https://api.wisewand.ai/docs
+
+  - id: wisewand.web.article.estimate
+    added: '2026-11-29'
+    capability: web.article.estimate
+    platform: web
+    scope: any_account
+    kind: utility
+    method: POST
+    path: /v1/articles/cost
+    name: "Price an SEO article"
+    summary: "Price an article before writing it: the credits it costs and the credits left in your account"
+    note: "Needs a Pro or Agency plan, like writing: past its trial, a Starter key gets 402 plan_required."
+    input:
+      body:
+        subject: {type: string, required: true, note: "same fields as wisewand.web.article.write", example: "How to choose running shoes for beginners"}
+        lang: {type: string, required: false, default: fr, example: "en"}
+        country: {type: string, required: false, default: fr, example: "us"}
+    test_request:
+      body: {subject: "How to choose running shoes for beginners", lang: "en", country: "us"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.wisewand.ai/docs
+
+  - id: wisewand.web.article.status
+    added: '2026-11-29'
+    capability: web.article.status
+    platform: web
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /v1/articles/{id}
+    resource_ownership:
+      requires: {kind: "poll:wisewand.web.article.status", param: id}
+    name: "Check an SEO article"
+    summary: "Read an article's state (prequeued, queued, starting, running, then success, error or interrupted), its title and its creation date"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the id wisewand.web.article.write returned", example: "00000000-0000-4000-8000-000000000000"}
+    test_request: {pathParams: {id: "c1550b27-6d60-4fad-82de-3596b5672b14"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no article with this id in your account"}
+    docs_url: https://api.wisewand.ai/docs
+
+  - id: wisewand.web.article.detail
+    added: '2026-11-29'
+    capability: web.article.detail
+    platform: web
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /v1/articles/{id}/output
+    resource_ownership:
+      requires: {kind: "fetch:wisewand.web.article.detail", param: id}
+    name: "Read a finished SEO article"
+    summary: "Read a finished article: its title, its HTML, its meta title, meta description, URL slug and cover image"
+    note: "Until the article ends it answers 404 Output not found, like an unknown id: read it after wisewand.web.article.status says success."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the id wisewand.web.article.write returned", example: "00000000-0000-4000-8000-000000000000"}
+    test_request: {pathParams: {id: "c1550b27-6d60-4fad-82de-3596b5672b14"}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no finished article with this id in your account"}
+    docs_url: https://api.wisewand.ai/docs
+
+  - id: wisewand.web.article.list
+    added: '2026-11-29'
+    capability: web.article.list
+    platform: web
+    scope: own_account
+    kind: account
+    method: GET
+    path: /v1/articles/
+    name: "List your SEO articles"
+    summary: "List the articles in your account with their ids, subjects, titles and states"
+    input:
+      queryParams:
+        take: {type: integer, required: false, min: 1, max: 50, note: "articles to return", example: 10}
+        skip: {type: integer, required: false, min: 0, note: "articles to skip, for paging", example: 0}
+        search: {type: string, required: false, note: "words of the article's title (its target keyword while it is being written)", example: "running shoes"}
+    test_request:
+      queryParams: {take: 1}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.wisewand.ai/docs
