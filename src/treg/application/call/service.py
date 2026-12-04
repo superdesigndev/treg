@@ -242,6 +242,14 @@ def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
         pass
 
 
+def _settled_free_failure(context: CallContext, upstream_failed: str | None, charged: int) -> bool:
+    """A 2xx failing `expect` whose settlement committed at zero and paid the provider nothing. An
+    unconfirmed settlement (its commit raised after the ledger may have written) is not known to be
+    free, and a provider-reported cost the team's balance could not cover still cost the provider."""
+    return (bool(upstream_failed) and charged == 0 and context.settled_free
+            and context.finalization is FinalizationState.FINALIZED)
+
+
 def _replay_endpoint(rest: str, request) -> dict | None:
     """The catalog row a replayed target names, by id or by `<provider>/<path>`; None otherwise."""
     if (ep := _catalog_endpoint_for(rest)) is not None:
@@ -787,7 +795,10 @@ async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, c
                                     charged_micro=charged, metered=buffered,
                                     call_ref=parent.call_ref,
                                     response_retention_forbidden=_response_retention_forbidden(
-                                        mk.endpoint_id))
+                                        mk.endpoint_id),
+                                    free_failure=_settled_free_failure(
+                                        child, _response_header(response, "x-treg-upstream-failed"),
+                                        charged))
         except asyncio.CancelledError:
             await _cancelled()
             raise
@@ -2542,6 +2553,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         answer = body
         if spooled_bytes is None and not streaming_free_result:
             response, body = _without_reported_charge(request, mk, response, body)
+        request.context.settled_free = mk.settled_free
+        upstream_failed = (catalog_results.fails_expect(mk.endpoint_id, answer)
+                           if (not served_via and 200 <= response.status < 300
+                               and spooled_bytes is None and not deferred) else None)
         if idem_key:
             # Here, and not earlier: this is the first point where BOTH the response and what it
             # actually cost are known, and a replay has to hand back the real charge rather than the
@@ -2554,7 +2569,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                         # forbidden-retention response keeps a 410 receipt instead.
                                         metered=not streaming_free_result and spooled_bytes is None,
                                         call_ref=call_ref,
-                                        response_retention_forbidden=_retention_forbidden())
+                                        response_retention_forbidden=_retention_forbidden(),
+                                        free_failure=_settled_free_failure(
+                                            request.context, upstream_failed, charged))
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
@@ -2575,8 +2592,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:
             _set_response_header(response, "X-Treg-Served-Via", served_via)
-        elif (200 <= response.status < 300 and spooled_bytes is None and not deferred
-                and (upstream_failed := catalog_results.fails_expect(mk.endpoint_id, answer))):
+        elif upstream_failed:
             # The provider answered 2xx but its own success rule says the request failed (a
             # DataForSEO task status other than 20000). The body is relayed as any 2xx is and the
             # charge is what the provider reported; this header is how the caller learns it.

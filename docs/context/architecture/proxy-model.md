@@ -750,7 +750,8 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   row, fair share and overflow, and the org/endpoint call allowance counts it as its own call. The
   caller's `Idempotency-Key` is not sent on; the root stores the child's answer under it, so a retry
   replays what the caller received (a free answer the child streamed keeps a body-free receipt, as
-  on the direct path). A cancel after the child began settling keeps the root's claim pending, as a
+  on the direct path); a child 2xx failing `expect` whose settlement committed at zero is not
+  stored, as on the direct path. A cancel after the child began settling keeps the root's claim pending, as a
   routed parent does, so a retry cannot pay twice.
 - **What the caller sees.** The child's answer, unaltered, with `X-Treg-Served-Via:
   own-key-fallback` (followed by the child's own disclosure, e.g. `, overflow:<name>`, when overflow

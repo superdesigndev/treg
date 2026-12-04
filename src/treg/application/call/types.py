@@ -369,6 +369,8 @@ class CallContext:
     marketplace: Any = None
     credentials: dict[int, Any] | None = None
     finalization: FinalizationState = FinalizationState.NONE
+    # The settle decided the provider was paid nothing (`MarketplaceCall.settled_free`).
+    settled_free: bool = False
     audited: bool = False
     cached: bool = False
     cost_micro: int | None = None

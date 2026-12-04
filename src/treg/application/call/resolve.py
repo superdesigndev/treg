@@ -427,6 +427,9 @@ class MarketplaceCall:
     # Its allowance charge was handed to the charge writer, which writes it whatever then happens
     # to the request: a cancel from here on keeps the call's idempotency claim.
     allowance_charged: bool = False
+    # The settle decided the provider was paid nothing for this call: no reported cost and no
+    # billable amount, whatever the team's balance then covered.
+    settled_free: bool = False
     # An overflow child reserve started for this parent: its `{call_ref}:overflow` hold may exist.
     overflow_hold_possible: bool = False
     # Admitted through an active capacity lock as its probe (domain.capacity.marks): a 2xx clears
