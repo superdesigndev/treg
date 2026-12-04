@@ -1401,7 +1401,7 @@ adapters:
     in:  {domain: queryParams.domain}
     out: {name: data.name, domain: data.domain, description: data.description,
           industry: "coalesce(data.category.industry, data.category.sector)", employees: data.metrics.employees,
-          location: "coalesce(join(data.geo.city, data.geo.country), data.location)",
+          founded: "year(data.foundedYear)", location: "coalesce(join(data.geo.city, data.geo.country), data.location)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin.handle)"}
     miss: "data.name == null"
   companyenrich.companies.enrich:
