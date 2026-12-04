@@ -110,6 +110,7 @@ platforms:
 
   # --- Community -------------------------------------------------------------------------------
   slack: {label: "Slack", category: "Community", featured: 1, summary: "Read channels and post messages in your own Slack workspace via your bot token."}
+  calendar0: {label: "calendar0", category: "Community", summary: "Your own Google, Outlook and iCloud calendars, free time, meeting notes and tasks, through calendar0."}
   telegram: {label: "Telegram", category: "Community", featured: 2, summary: "Channel and chat data from Telegram."}
 
   # --- Advertising: own-account ad platforms ---------------------------------------------------
