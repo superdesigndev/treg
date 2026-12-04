@@ -1590,7 +1590,8 @@ def _enforce_catalog_body(ep: dict, body: bytes) -> tuple[str, str] | None:
     return None
 
 
-def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing: list[str]) -> dict:
+def _body_allowlist_detail(ep_id: str, fields: dict, document: dict, unknown: list[str],
+                           missing: list[str]) -> dict:
     """The refusal names each refused key, the body fields the row takes (with their notes), and,
     for a refused key a declared property lists in its `formerly` (the same meaning under an
     earlier body), where it goes. A property of the same name is not enough: an upstream may
@@ -1607,7 +1608,9 @@ def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing
                 prop_spec = properties[prop]
                 for key in (prop_spec.get("formerly") or []) if isinstance(prop_spec, dict) else []:
                     paths.setdefault(key, f"{name}.{prop}")
-    moves = {key: paths[key] for key in unknown if key in paths}
+    # an empty value is not moved: the new field may need at least one, and it filtered nothing
+    moves = {key: paths[key] for key in unknown
+             if key in paths and document.get(key) not in (None, "", [], {})}
     children = {
         name: [prop for prop, prop_spec in sorted(fields[name]["properties"].items())
                if isinstance(prop_spec, dict) and prop_spec.get("required") is True]
@@ -1659,7 +1662,7 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                 "catalog_parameter_invalid", status_code=400,
                 parameter=f"body.{(unknown or missing)[0]}",
                 rule="undeclared" if unknown else "required",
-                detail=_body_allowlist_detail(ep["id"], fields, unknown, missing),
+                detail=_body_allowlist_detail(ep["id"], fields, document, unknown, missing),
             )
         scalar_types = {
             "string": lambda value: isinstance(value, str),

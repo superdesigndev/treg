@@ -3724,6 +3724,10 @@ def test_body_allowlist_refusal_names_the_key_and_the_shape_the_row_takes():
     assert "body.filter takes: country, query, technologies." in message
     assert "body.semantic: {query}." in message
     assert "stripe" not in json.dumps(detail) and "Acme" not in json.dumps(detail)
+    with pytest.raises(ResolutionFailed) as empty:
+        call_resolution._enforce_catalog_body(ep, b'{"countries":[],"technologies":["stripe"]}')
+    assert empty.value.detail["move"] == {"technologies": "filter.technologies"}
+    assert "Send countries as" not in empty.value.detail["message"]
 
 
 def test_body_allowlist_refusal_carries_the_note_of_a_union_typed_object_field():
