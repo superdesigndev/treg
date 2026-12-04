@@ -650,6 +650,10 @@ class CallOut(TypedDict, total=False):
     detail: str | None
 
 
+class TeamCallOut(CallOut, total=False):
+    result_state: Literal["empty"] | None
+
+
 class ResourcesOut(TypedDict, total=False):
     team: str | None
     source: str | None
@@ -669,7 +673,7 @@ class CallResultOut(TypedDict, total=False):
     detail: Any
 
 
-class MediaOut(CallOut, total=False):
+class MediaOut(TeamCallOut, total=False):
     """Structured metadata paired with native MCP audio content."""
 
 
@@ -1946,7 +1950,7 @@ async def call(endpoint_id: str, params: dict | list | None = None,
                authorization_method: str | None = None,
                max_cost_usd: StrictFloat | None = None,
                prior: Annotated[Any, Field(description=PRIOR_DESCRIPTION)] = None,
-               ctx: Context = None) -> CallOut:  # type: ignore[assignment]
+               ctx: Context = None) -> TeamCallOut:  # type: ignore[assignment]
     # `prior` takes any value and is parsed here, so a malformed one (a string, a list, a bad
     # field) is dropped rather than failing argument validation for the call it rides on.
     if prior is not None and _shows_prior(ctx.headers if ctx else None):
@@ -2025,7 +2029,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                      max_cost_usd: float | None = None,
                      ctx: Context = None, *, catalog_only: bool,
                      allowed_methods: frozenset[str] | None,
-                     surface: _SurfacePolicy) -> CallOut:
+                     surface: _SurfacePolicy) -> TeamCallOut:
     token = _bearer(ctx) if ctx else ""
     if not token:
         return _need_token()
@@ -2256,6 +2260,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out["hint"] = (f"served through the overflow relay ({served_via.removeprefix('overflow:')}) "
                            f"at its real price because treg's {provider} account is out; cost_usd is "
                            f"what the relay billed, not the catalog's direct price")
+    _call_result_guidance(out, r, ep, surface)
     # A 2xx whose body fails the provider's own success rule (a DataForSEO task status other than
     # 20000): the body is the provider's own words, but it is not an answer, and it may be billed.
     if upstream_failed := r.headers.get("X-Treg-Upstream-Failed"):
@@ -2280,14 +2285,49 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out["hint"] = r.headers["X-Treg-Hint-Text"]
         elif kind == "feedback":
             out["hint"] = hints.HINT
+    _call_refusal_guidance(out, r, surface)
+    return out
+
+
+def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
+                          surface: _SurfacePolicy) -> None:
+    empty = r.headers.get("X-Treg-Result-State") == "empty"
+    if empty:
+        if surface is _TEAM_SURFACE:
+            out["result_state"] = "empty"
+        if not out.get("hint") and not out.get("replayed"):
+            message = ("The provider accepted the request and found no match."
+                       if r.status_code >= 400 else "The provider returned no match.")
+            if r.status_code >= 400 and (means := ((ep or {}).get("miss") or {}).get("means")):
+                message += f" {means.rstrip('.')}."
+            if "cost_usd" in out:
+                message += " cost_usd shows what was billed."
+            out["hint"] = message
     if routed := r.headers.get("X-Treg-Routed-Tool"):
         out["routed_tool"] = routed
-        out["suggestion"] = (f"{routed} does this job: treg picks the provider, falls back when one "
-                             "fails or misses, and charges only the answer. Prefer it next time unless "
-                             "you need options only this provider has.")
+        if empty:
+            out["suggestion"] = (
+                f"This provider found no match. If the user allows other providers, check "
+                f"catalog_get(endpoint_id={routed!r}) for its inputs, then call {routed} to try "
+                "other providers automatically (billed per answer)."
+            )
+        elif r.status_code >= 400:
+            reason = "rate-limited" if r.status_code == 429 else "unavailable"
+            out["suggestion"] = (
+                f"This provider is {reason}. Check catalog_get(endpoint_id={routed!r}) for its "
+                f"inputs, then call {routed} for automatic fallback."
+            )
+        else:
+            out["suggestion"] = (f"{routed} does this job: treg picks the provider, falls back when one "
+                                 "fails or misses, and charges only the answer. Prefer it next time unless "
+                                 "you need options only this provider has.")
+
+
+def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _SurfacePolicy) -> None:
     if r.status_code >= 400:
+        empty = r.headers.get("X-Treg-Result-State") == "empty"
         # Whose fault it was matters to an agent deciding whether to retry elsewhere.
-        out["whose_error"] = "treg" if r.headers.get("X-Treg-Error") else "provider"
+        out["whose_error"] = "treg" if r.headers.get("X-Treg-Error") and not empty else "provider"
         review = r.headers.get("X-Treg-Review-Pending-Text")
         if review and surface is not _DIRECTORY_SURFACE:
             out["hint"] = review
@@ -2307,7 +2347,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         out["body"] = _without_purchase_pointers(out.get("body"))
         if is_balance_refusal(r.headers, out.get("body")):
             out["hint"] = surface.balance_hint
-    return out
 
 
 @org_traffic.mcp_adapter("call_media")
@@ -2366,6 +2405,7 @@ async def _call_media_impl(
             metadata["cost_usd"] = round(int(spent) / 1_000_000, 6)
         except ValueError:
             pass
+    _call_result_guidance(metadata, response, catalog_store.load().by_id.get(endpoint_id), surface)
     mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if 200 <= response.status_code < 300 and mime.startswith("audio/"):
         return CallToolResult(
@@ -2374,9 +2414,7 @@ async def _call_media_impl(
             structuredContent=metadata,
         )
     metadata["body"] = _body(response)
-    if response.status_code == 402 or (
-            response.status_code == 403 and is_admission_refusal(response.headers, metadata["body"])):
-        metadata["body"] = _without_purchase_pointers(metadata["body"])  # as `call` does: no payment link
+    _call_refusal_guidance(metadata, response, surface)
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False, default=str))],
         structuredContent=metadata, isError=response.status_code >= 400,
