@@ -4365,7 +4365,7 @@ adapters:
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: data.company_data.company_name, domain: data.company_data.company_domain,
           website: data.company_data.company_web_address.url, description: data.company_data.company_description,
-          industry: "data.company_data.company_industries[0].name3",
+          industry: "coalesce(data.company_data.company_industries[0].name3, data.company_data.company_industries[0].name2)",
           employees: "coalesce(data.company_data.company_employees.number_of_employees, data.company_data.company_employees.number_of_employees_code)",
           location: "join(data.company_data.company_primary_address.city, data.company_data.company_primary_address.country)"}
     miss: "data.company_data.company_name == null"
