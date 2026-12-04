@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import re
+from datetime import datetime
 from typing import Any
 from urllib.parse import unquote_plus
 
@@ -152,16 +153,24 @@ def of_type(items: Any, kind: Any) -> dict | None:
     return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
 
 
-_YEAR = re.compile(r"\s*(\d{4})(?:$|[-/T\s])")
-
-
 def year(v: Any) -> int | None:
-    """`year('2016-01-01T00:00:00Z')` → 2016: a four-digit year from a number, a year written as text,
-    or a date that starts with its year. None for anything else, a provider's `0` included."""
-    if isinstance(v, int) and not isinstance(v, bool):
-        return v if 1000 <= v <= 9999 else None
-    m = _YEAR.match(v) if isinstance(v, str) else None
-    return int(m.group(1)) if m else None
+    """`year('2016-01-01T00:00:00Z')` → 2016: the year of a number, of text that is only a four-digit
+    year, or of an ISO date or date-time. A year outside 1000-9999 (a provider's `0`, `0000-00-00`) and
+    any other text (`2000 or 2001`) give None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        y = v
+    elif isinstance(v, str) and re.fullmatch(r"\d{4}", v.strip()):
+        y = int(v.strip())
+    elif isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v.strip()):
+        try:
+            y = datetime.fromisoformat(v.strip()).year
+        except ValueError:
+            return None
+    else:
+        return None
+    return y if 1000 <= y <= 9999 else None
 
 
 # LinkedIn's company size buckets, by their lower bound.

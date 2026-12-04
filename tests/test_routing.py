@@ -141,8 +141,9 @@ def test_expression_language():
     socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
     assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
     assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
-    assert [P.evaluate("year(v)", {"v": v}) for v in (2016, "1958", "2016-01-01T00:00:00.000Z", 0, "999", "n/a", True)] \
-        == [2016, 1958, 2016, None, None, None, None]
+    assert [P.evaluate("year(v)", {"v": v}) for v in (2016, "1958", "2016-01-01T00:00:00.000Z", "2016-03-05", 0, "999",
+                                                       "0000-00-00", "2000 or 2001", "2016-13-01", "n/a", True)] \
+        == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
     assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
         == ["51-200", "10001+", "47", None, None, None]
     assert P.evaluate("one_place(location)", {"location": " Dublin "}) == "Dublin"
