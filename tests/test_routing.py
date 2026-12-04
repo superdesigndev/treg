@@ -313,6 +313,33 @@ def test_a_stand_in_q_lets_a_free_text_provider_answer_a_title_request():
                                                "miss": "a == null", "stand_in": {"nope": "q"}}}})
 
 
+def test_only_an_enabled_boolean_scope_requires_provider_support():
+    from treg.domain.catalog.routing import contracts as C
+    from treg.domain.catalog.routing.plan import unscoped
+
+    contract = C.parse_contracts({"contracts": {"test.lookup": {
+        "identity": [{"key": "string"}],
+        "filters": {"refresh": {"type": "boolean"}},
+        "scoping": ["refresh"],
+    }}})["test.lookup"]
+    original = {"accepts": [["key"]], "in": {"key": "body.key"}}
+    adapters = C.parse_adapters({"adapters": {
+        "test.cached.lookup": original,
+        "test.fresh.lookup": {**original, "in_expr": {"body.refresh": "choose(refresh == true, true, null)"}},
+    }})
+    cached = adapters["test.cached.lookup"]
+    fresh = adapters["test.fresh.lookup"]
+
+    for request in ({"key": "record"}, {"key": "record", "refresh": False}):
+        identity, variant = C.canonical_identity(contract, request)
+        assert unscoped(cached, contract, identity) == ()
+        assert fresh.to_upstream(identity, variant)[1] == {"key": "record"}
+    identity, variant = C.canonical_identity(contract, {"key": "record", "refresh": True})
+    assert unscoped(cached, contract, identity) == ("refresh",)
+    assert unscoped(fresh, contract, identity) == ()
+    assert fresh.to_upstream(identity, variant)[1] == {"key": "record", "refresh": True}
+
+
 def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
     """exa and parallel write the company into the text of a `q` the caller sent, so a
     {company_domain, q} request ("executives" at openai.com) reaches them; a {company_domain, title}
@@ -2029,9 +2056,11 @@ async def test_routed_call_and_access_name_the_providers_dropped_for_this_deploy
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
         {"tomba": [(200, {"data": {"email": None, "score": None, "verification": {"status": None}}})],
          "findymail": [(200, {"contact": {"name": "x", "email": None}})],
-         "leadsforge": [(200, {"email": None, "status": "failed"})]}, seen))
+         "leadsforge": [(200, {"email": None, "status": "failed"})],
+         "leadmagic": [(200, {"email": None, "status": None, "credits_consumed": 0})]}, seen))
     r = await clients.post(f"/call/{ROUTED}", json={"linkedin_url": "https://www.linkedin.com/in/x"}, headers={"X-Treg-Route-Max-Cost": "0.03"})
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "miss"
+    assert ("leadmagic", "POST", {}, {"profile_url": "https://www.linkedin.com/in/x"}) in seen
     dropped = r.json()["_treg"]["dropped"]
     assert any(d["endpoint_id"] == "aviato.people.email.find" and "no aviato key" in d["why"] for d in dropped)
     hunter = next(d for d in dropped if d["endpoint_id"] == "hunter.people.email.find")

@@ -120,8 +120,11 @@ adapters:
     out: {email: data.email, confidence: "data.score / 100", first_name: data.first_name,
           last_name: data.last_name, verified: "data.verification.status == 'valid'"}
   leadmagic.people.email.find:
-    accepts: [[full_name, domain], [first_name, last_name, domain]]
-    in:  {full_name: body.full_name, domain: body.domain}
+    accepts: [[linkedin_url, full_name, domain], [full_name, domain], [first_name, last_name, domain],
+              [linkedin_url, domain], [linkedin_url, full_name], [linkedin_url]]
+    in: {full_name: body.full_name, first_name: body.first_name, last_name: body.last_name,
+         domain: body.domain, linkedin_url: body.profile_url}
+    in_expr: {body.bypass_cache: "choose(bypass_cache == true, true, null)"}
     out: {email: email, first_name: first_name, last_name: last_name, verified: "status == 'valid'"}
     miss: "email == null"
   leadsforge.people.email.find:
@@ -472,7 +475,7 @@ adapters:
     out: {phone: phoneNumber}
     miss: "phoneNumber == null"
   leadmagic.people.phone.find:
-    accepts: [[linkedin_url], [email]]
+    accepts: [[linkedin_url, email], [linkedin_url], [email]]
     in:  {linkedin_url: body.profile_url, email: body.work_email}
     out: {phone: mobile_number, line_type: "'mobile'"}
     miss: "mobile_number == null"
@@ -737,7 +740,8 @@ adapters:
     verdicts: {deliverable: valid, undeliverable: invalid}
   leadmagic.people.email.verify:
     accepts: [[email]]
-    in:  {email: body.email}
+    in: {email: body.email}
+    in_expr: {body.bypass_cache: "choose(bypass_cache == true, true, null)"}
     out: {valid: "email_status == 'valid'", status: email_status}
     miss: "email_status == null"
   sixtyfour.people.email.verify:
@@ -877,8 +881,9 @@ adapters:
   leadmagic.people.enrich:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.profile_url}
-    out: {full_name: full_name, first_name: first_name, last_name: last_name, title: professional_title,
-          company: company_name, company_domain: company_website, linkedin_url: profile_url, location: location}
+    out: {full_name: full_name, first_name: first_name, last_name: last_name,
+          title: "coalesce(current_position.position_title, professional_title)",
+          company: company_name, company_domain: "host(company_website)", linkedin_url: profile_url, location: location}
     miss: "full_name == null"
   icypeas.people.enrich:
     accepts: [[linkedin_url]]
@@ -1424,11 +1429,12 @@ adapters:
           location: "join(organization.city, organization.country)", linkedin_url: organization.linkedin_url}
     miss: "organization.name == null"
   leadmagic.companies.enrich:
-    accepts: [[domain]]
-    in:  {domain: body.company_domain}
-    out: {name: companyName, website: websiteUrl, description: description, industry: industry,
-          employees: employeeCount, founded: founded_year, location: "locations[0].description",
-          linkedin_url: linkedin_url}
+    accepts: [[domain], [linkedin_url], [name]]
+    in: {domain: body.company_domain, linkedin_url: body.profile_url, name: body.company_name}
+    out: {name: companyName, domain: "host(websiteUrl)", website: websiteUrl, description: description, industry: industry,
+          employees: "coalesce(fmt('{}', employeeCount), employee_range)", founded: foundedOn.year,
+          location: "coalesce(headquarter.description, locations[0].description, join(headquarter.city, headquarter.country))",
+          linkedin_url: "coalesce(linkedin_url, b2b_url, url)"}
     miss: "companyName == null"
   icypeas.companies.enrich:
     accepts: [[linkedin_url]]
@@ -2889,9 +2895,13 @@ adapters:
   leadmagic.x.role-finder:
     accepts: [[company_domain, title]]
     in:  {title: body.job_title, company_domain: body.company_domain}
-    out: {people: "list(obj('name', name, 'profile_url', profile_url, 'first_name', first_name, 'last_name', last_name, 'company_name', company_name))", count: "len(list(name))"}
+    out:
+      people: >-
+        list(obj('name', name, 'profile_url', profile_url, 'first_name', first_name, 'last_name', last_name,
+        'company_name', company_name, 'company_website', company_website, 'title', coalesce(job_title, title)))
+      count: "len(list(name))"
     miss: "name == null"
-    row: {name: name, company: company_name, profile_url: profile_url}
+    row: {name: name, title: title, company: company_name, company_domain: "host(company_website)", profile_url: profile_url}
   leadsforge.people.search:
     accepts: [[company_domain]]
     in:  {company_domain: body.companyDomains.include}
@@ -2911,8 +2921,8 @@ adapters:
     accepts: [[company_domain, title], [company_domain]]
     in:  {company_domain: body.company_domain, title: body.titles}
     in_expr: {body.titles: "list(title)", body.limit: limit}
-    const: {body.include_contact_details: false}
-    out: {people: people, count: count}
+    out: {people: people, count: count, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
     miss: "people == []"
     row: {name: contact_full_name, title: contact_job_title, company: contact_company_name, company_domain: company_domain,
           location: "place(contact_city, contact_state_code, contact_country_code)", profile_url: contact_linkedin_url,

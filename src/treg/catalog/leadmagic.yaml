@@ -8,9 +8,6 @@ source:
 # endpoints whose test target produces a definitive HIT now carry OBSERVED prices: every response
 # reports `credits_consumed`, and the figures billed on 2026-07-31 matched the published rate
 # exactly (profile-search 1, company-search 1, email-validation 0.25).
-# leadmagic.people.search (/v3/people/search)
-# 401s with invalid_api_key on this key while the sibling /v3/companies/search succeeds on the same
-# key, so it is recorded unverified (a plan/feature gate on that one route) rather than skipped.
 # Paths, parameters and price notes below were originally transcribed from LeadMagic's official v1
 # API reference 2026-07-28.
 #
@@ -35,23 +32,27 @@ endpoints:
   - id: leadmagic.people.email.find
     cache:
       ignore_paths: ["processed_at"]
+    expect: {json_path: retryable, equals: false, misses: [null]}
     domain: contacts
     capability: people.email.find
     platform: people
     scope: any_account
     method: POST
     path: /v1/people/email-finder
-    name: "Find a person's work email by name and company"
-    summary: "Find someone's work email address from their name and their company's domain or name"
+    name: "Find a person's work email"
+    summary: "Find a verified work email from a professional profile or a person's name and company"
     input:
       bodyType: json
       body:
-        first_name: {type: string, required: false, note: "use with last_name; alternatively send full_name", example: "Jane"}
+        first_name: {type: string, required: false, note: "Use with last_name for a more specific lookup, or provide full_name.", example: "Jane"}
         last_name: {type: string, required: false, example: "Doe"}
         full_name: {type: string, required: false, note: "alternative to first_name + last_name"}
         domain: {type: string, required: false, note: "the company's domain — more accurate than company_name", example: "leadmagic.io"}
         company_name: {type: string, required: false, note: "company name, when you don't know the domain"}
-      note: "at least one NAME field and at least one COMPANY field are both required — a name alone or a domain alone is rejected. The response also carries company enrichment and employment verification at no extra cost"
+        profile_url: {type: string, required: false, note: "Professional profile URL or username. Works on its own or alongside a name and domain."}
+        allow_domain_mismatch: {type: boolean, required: false, note: "Set true to return and pay for a match on an unrelated domain. The response flags the mismatch."}
+        bypass_cache: {type: boolean, required: false, note: "Set true to skip saved LeadMagic finder results. Add Cache-Control: no-cache to bypass Treg's archive for the request."}
+      note: "Provide a professional profile URL, or provide the person's name and a company domain or name. A retryable result means the check did not finish."
     test_request:
       body: {full_name: "Jane Doe", domain: "leadmagic.io"}
     cost:
@@ -79,13 +80,14 @@ endpoints:
     scope: any_account
     method: POST
     path: /v1/people/email-validation
-    name: "Verify email — catch-all and MX provider"
-    summary: "Check an email is real and deliverable, and whether its domain is catch-all"
+    name: "Verify email deliverability and identify the MX provider"
+    summary: "Validate a mailbox and return its deliverability status and MX details"
     input:
       bodyType: json
       body:
         email: {type: string, required: true, note: "the address to validate", example: "jane@leadmagic.io"}
-      note: "returns email_status (valid | invalid | unknown), is_domain_catch_all, the MX provider and gateway, plus company enrichment thrown in free"
+        bypass_cache: {type: boolean, required: false, note: "Set true to recheck the address without a saved LeadMagic validation result. Add Cache-Control: no-cache to bypass Treg's archive for the request."}
+      note: "Returns email_status (valid, invalid, or unknown), MX provider and gateway details, and company enrichment."
     test_request:
       body: {email: "test@leadmagic-nonexistent-domain-test.com"}
     cost:
@@ -98,7 +100,7 @@ endpoints:
       source_url: https://leadmagic.io/pricing
       checked: '2026-07-31'
       confidence: verified
-      note: 0.25 credits per DEFINITIVE result (valid or invalid) — four validations to a credit. 'unknown' results and RFC syntax failures are free. OBSERVED live 2026-07-31 - the response reported credits_consumed 0.25. Rate limit 300 req/min.
+      note: "0.25 credits per valid or invalid verdict. Unknown verdicts and malformed addresses are free."
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/leadmagic.people.email.verify.json
@@ -120,7 +122,6 @@ endpoints:
       bodyType: json
       body:
         profile_url: {type: string, required: true, note: "full professional profile URL or just the username", example: "https://www.linkedin.com/in/example"}
-        extended_response: {type: boolean, required: false, note: "adds the profile image URL; default false"}
     test_request:
       body: {profile_url: "https://www.linkedin.com/in/satyanadella"}
     cost:
@@ -137,7 +138,7 @@ endpoints:
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/leadmagic.people.enrich.json
-    docs_url: https://leadmagic.io/docs/reference/profile-search
+    docs_url: https://leadmagic.io/docs/api-reference/profile-search
 
   - id: leadmagic.people.phone.find
     domain: contacts
@@ -205,7 +206,7 @@ endpoints:
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/leadmagic.companies.enrich.json
-    docs_url: https://leadmagic.io/docs/v1/reference/search-company
+    docs_url: https://leadmagic.io/docs/api-reference/company-search
 
   - id: leadmagic.people.search
     example_response: examples/leadmagic.people.search.json
@@ -217,8 +218,8 @@ endpoints:
     scope: any_account
     method: POST
     path: /v3/people/search
-    name: "Find people at a company by job title, with contact details"
-    summary: "Find the people at a company by job title, optionally revealing their emails and mobiles"
+    name: "Find people at companies by job title"
+    summary: "Search for people by company and job title, returning professional profiles"
     input:
       bodyType: json
       body:
@@ -226,13 +227,11 @@ endpoints:
         company_name: {type: string, required: false, note: "alternative to company_domain"}
         company_filters: {type: object, required: false, note: "filter across many companies instead of naming one"}
         titles: {type: array, items: {type: string}, required: false, note: "job titles to match", example: ["Head of Marketing"]}
-        required_email: {type: boolean, required: false, note: "only return people LeadMagic holds an email for"}
-        required_mobile: {type: boolean, required: false, note: "only return people it holds a mobile for"}
-        include_contact_details: {type: boolean, required: false, note: "THE EXPENSIVE SWITCH — reveals emails and mobiles inline, adding 1 credit per email and 5 per mobile on top of the per-person charge. Default false"}
-        limit: {type: integer, required: false, note: "people to return, max 100, default 25 — the base cost dial", example: 10}
-      note: "exactly one of company_domain | company_name | company_filters is required. This is the only /v3 route in the file. Rate limit 300 req/min"
+        limit: {type: integer, required: false, note: "Page size. Defaults to 25. Cursor pages contain at most 50 rows.", example: 10}
+        cursor: {type: string, required: false, note: "Send next_cursor from the previous page using the same LeadMagic account, filters, and limit."}
+      note: "Use a separate contact enrichment call to get email addresses or mobile numbers for selected people."
     test_request:
-      body: {company_domain: "leadmagic.io", titles: ["Head of Marketing"], limit: 1, include_contact_details: false}
+      body: {company_domain: "leadmagic.io", titles: ["Head of Marketing"], limit: 1}
     cost:
       type: per_result
       value: 1
@@ -243,8 +242,8 @@ endpoints:
       source_url: https://leadmagic.io/pricing
       checked: '2026-08-13'
       confidence: verified
-      note: 'VERIFIED live 2026-08-13: a limit=3 search with include_contact_details=false returned 1 person and reported credits_consumed 1 (1 credit per person returned). Revealing contact details adds 1 credit per email and 5 per mobile, so a limit=25 search revealing mobiles can cost 150+ credits — set limit deliberately. No results, no charge. (The earlier 401 plan-gate on v3 people search has cleared on this key.)'
-    docs_url: https://leadmagic.io/docs/reference/people-search
+      note: "LeadMagic meters one credit per person on credit-billed plans. Eligible included-plan searches and empty results consume no LeadMagic credits."
+    docs_url: https://leadmagic.io/docs/api-reference/people-search
 
   - id: leadmagic.account.usage
     kind: account
