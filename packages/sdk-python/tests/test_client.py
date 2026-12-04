@@ -97,6 +97,9 @@ def test_end_users_connect_list_read_and_remove():
     treg.end_users.remove("cust_42")
     assert [(r.method, r.url.path) for r in seen[3:]] == [
         ("DELETE", "/end-users/cust_42/connections/instagram"), ("DELETE", "/end-users/cust_42")]
+    treg.for_end_user("cust_42").set_limits(daily_cap_micro=None)
+    assert (seen[5].method, seen[5].url.path) == ("PUT", "/end-users/cust_42/limits")
+    assert json.loads(seen[5].content) == {"daily_cap_micro": None}
 
 
 async def test_the_async_client_does_the_same():

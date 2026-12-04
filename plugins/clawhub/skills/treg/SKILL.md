@@ -399,24 +399,26 @@ provider the catalog knows: a consent screen for OAuth providers; for key-based 
 prompt, or the key piped with `--key-stdin`. treg verifies it first. From then on the team's calls
 to that provider use its key and are never billed.
 
-**Acting for your own customers.** A product built on treg can let each of its customers connect
+**Managed Auth: acting for your end users.** A product built on treg can let each of its end users connect
 their own account (Instagram, Search Console, ...) through treg's app, then call tools as that
-customer. treg turns this on per team (`end_users_disabled` means it is off) and per provider (`end_user_provider_off`); ask dev@treg.to; it works on catalog
+end user. treg turns this on per team (`end_users_disabled` means it is off) and per provider (`end_user_provider_off`); ask dev@treg.to; it works on catalog
 tools, not on your own. Get a one-time consent link for them with
-`POST https://treg.to/end-users/<your-customer-id>/connect` and `{"provider": "instagram"}`; add
+`POST https://treg.to/end-users/<your-user-id>/connect` and `{"provider": "instagram"}`; add
 `"return_url"` to send them back to your site after consent (its host must first be in the team's
 settings, `PATCH https://treg.to/orgs/<id>/settings` with `{"connect_return_hosts": ["app.example.com"]}`).
-For Facebook Pages (and Instagram through a Page) the customer also picks their Page on treg's page
-before returning. Then send `X-Treg-End-User: <your-customer-id>` on a call: it uses only that customer's connection,
-never the team's. A customer who has not connected that provider gets `end_user_not_connected`
+For Facebook Pages (and Instagram through a Page) the end user also picks their Page on treg's page
+before returning. Then send `X-Treg-End-User: <your-user-id>` on a call: it uses only that end user's connection,
+never the team's. An end user who has not connected that provider gets `end_user_not_connected`
 (404). A tool that works on the team's own account, such as Slack, refuses the header
 (`end_user_own_account`, 403). Start a job and read its result with the same
-customer id: another customer's job answers `async_resource_not_owned` (404). Over MCP, the header must be set on the MCP connection itself, not passed in a tool call;
-`call_result` then lists only that customer's calls of the last 7 days.
+end user: another end user's job answers `async_resource_not_owned` (404). Over MCP, the header must be set on the MCP connection itself, not passed in a tool call;
+`call_result` then lists only that end user's calls of the last 7 days.
 Add `"label": "Acme Corp"` to name them on the dashboard. `GET https://treg.to/end-users?q=acme&provider=instagram`
-finds customers (`attention=true`: a connection is broken or about to expire);
-`GET https://treg.to/end-users/<your-customer-id>` shows what they connected; `DELETE` on the same path forgets
-them and every connection they made.
+finds end users (`attention=true`: a connection is broken or about to expire);
+`GET https://treg.to/end-users/<your-user-id>` shows what they connected; `DELETE` on the same path forgets
+them and every connection they made. A team admin sets limits per end user and day (calls, dollars)
+in Team > Managed Auth; past one, a call answers 429 (`end_user_call_cap_reached`,
+`end_user_spend_cap_reached`) with `Retry-After`.
 
 ## Share keys and skills with the team
 

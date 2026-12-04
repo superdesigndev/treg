@@ -59,7 +59,7 @@ _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-enc
                               # caller's accept-encoding is dropped and identity is asked below.
                               b"accept-encoding"})
 # Refusals that are the same for every step: no point starting anything else.
-_GLOBAL_REFUSALS = frozenset({"insufficient_balance", "tag_spend_cap_reached",
+_GLOBAL_REFUSALS = frozenset({"insufficient_balance", "tag_spend_cap_reached", "end_user_spend_cap_reached",
                               "platform_daily_cap_reached", "member_spend_cap_reached",
                               "daily_cap_reached"})
 _STEPS_STOP = _GLOBAL_REFUSALS | SUPPRESSION_REFUSALS

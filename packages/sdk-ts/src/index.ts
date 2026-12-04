@@ -1,5 +1,5 @@
 /**
- * treg SDK: call the catalog and your own tools, and let your customers connect their own
+ * treg SDK: call the catalog and your own tools, and let your end users connect their own
  * accounts through treg's apps, then call tools as one of them.
  */
 
@@ -29,7 +29,7 @@ export interface CallOptions {
   rawBody?: BodyInit;
   headers?: Record<string, string>;
   /**
-   * Act as one of your customers: their connection serves the call, never your team's. Leave it out
+   * Act as one of your end users: their connection serves the call, never your team's. Leave it out
    * for a team call; `undefined` throws.
    */
   endUser?: string;
@@ -110,20 +110,27 @@ export interface EndUserConnectOptions {
   provider: string;
   /** How much to ask for, for example `post`. Defaults to `read` where the provider has it. */
   capability?: string;
-  /** Where to send the customer after consent. Its host must be on the team's connect return hosts. */
+  /** Where to send the end user after consent. Its host must be on the team's connect return hosts. */
   returnUrl?: string;
-  /** Your readable name for this customer, shown in the dashboard. */
+  /** Your readable name for this end user, shown in the dashboard. */
   label?: string;
 }
 
 export interface ConnectLink {
-  /** Send your customer here. It works once, for `expires_in_seconds`. */
+  /** Send your end user here. It works once, for `expires_in_seconds`. */
   consent_url: string;
   state: string;
   end_user: string;
   provider: string;
   expires_in_seconds: number;
   [key: string]: unknown;
+}
+
+/** One end user's own limits per UTC day. null follows the team's limit, -1 is no limit. */
+export interface EndUserLimits {
+  /** From your team's treg balance, in micro-USD (1e-6 USD). */
+  daily_cap_micro: number | null;
+  calls_per_day: number | null;
 }
 
 export interface EndUserSummary {
@@ -133,6 +140,7 @@ export interface EndUserSummary {
   created_at: string;
   providers: string[];
   needs_attention: boolean;
+  limits: EndUserLimits;
 }
 
 export interface EndUserPage {
@@ -148,7 +156,7 @@ export interface EndUserConnection {
   account: string | null;
   /** The chosen account's id at the provider, for example the Facebook Page id. */
   account_id: string | null;
-  /** The levels your customer granted, for example `["post", "read"]`. */
+  /** The levels your end user granted, for example `["post", "read"]`. */
   capabilities: string[];
   status: string;
   expiry_state: string;
@@ -164,6 +172,7 @@ export interface EndUser {
   created_by: string | null;
   created_at: string;
   connections: EndUserConnection[];
+  limits: EndUserLimits;
 }
 
 export interface EndUserListOptions {
@@ -172,18 +181,18 @@ export interface EndUserListOptions {
   /** Matches the start of your id or any part of the label. */
   q?: string;
   provider?: string;
-  /** Only customers with a broken connection or one about to stop working. */
+  /** Only end users with a broken connection or one about to stop working. */
   attention?: boolean;
 }
 
-/** The outcome treg appends to your `returnUrl` when it sends your customer back. */
+/** The outcome treg appends to your `returnUrl` when it sends your end user back. */
 export interface ConnectReturn {
   status: "connected" | "failed";
   provider: string | null;
   reason: string | null;
 }
 
-/** Read `treg_connect`, `provider` and `reason` from the URL treg sent your customer back to. */
+/** Read `treg_connect`, `provider` and `reason` from the URL treg sent your end user back to. */
 export function parseConnectReturn(url: string | URL): ConnectReturn | null {
   const params = new URL(url).searchParams;
   const status = params.get("treg_connect");
@@ -199,13 +208,13 @@ function trimSlashes(text: string, side: "start" | "end"): string {
   return text.slice(start, end);
 }
 
-/** A missing id must not turn a customer's call into a call on the team's own account. */
+/** A missing id must not turn an end user's call into a call on the team's own account. */
 function endUserId(id: string | undefined): string {
-  if (typeof id !== "string" || !id.trim()) throw new TypeError("endUser must be your customer's id, not blank");
+  if (typeof id !== "string" || !id.trim()) throw new TypeError("endUser must be your end user's id, not blank");
   return id;
 }
 
-/** One id as one path segment. `.` and `..` would name another path, a missing id another customer. */
+/** One id as one path segment. `.` and `..` would name another path, a missing id another end user. */
 function enc(segment: string): string {
   if (typeof segment !== "string" || /^\.{0,2}$/.test(segment)) throw new TypeError(`not an id: ${segment}`);
   return encodeURIComponent(segment);
@@ -302,14 +311,14 @@ export class Treg {
     };
   }
 
-  /** A client whose every call acts as one of your customers. */
+  /** A client whose every call acts as one of your end users. */
   forEndUser(endUser: string): EndUserClient {
     return new EndUserClient(this, endUserId(endUser));
   }
 
   /**
    * The MCP server address and headers for an agent runtime. With `endUser`, every tool call acts
-   * as that customer; the model cannot pick or change the account.
+   * as that end user; the model cannot pick or change the account.
    */
   mcpConfig(options: { endUser?: string } = {}): { url: string; headers: Record<string, string> } {
     const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` };
@@ -369,7 +378,7 @@ async function readBody(response: Response): Promise<unknown> {
 }
 
 export class EndUserClient {
-  /** This customer's calls only. */
+  /** This end user's calls only. */
   readonly calls: Calls;
 
   constructor(private readonly client: Treg, readonly endUser: string) {
@@ -388,6 +397,10 @@ export class EndUserClient {
     return this.client.endUsers.get(this.endUser);
   }
 
+  setLimits(limits: Partial<EndUserLimits>) {
+    return this.client.endUsers.setLimits(this.endUser, limits);
+  }
+
   disconnect(provider: string) {
     return this.client.endUsers.disconnect(this.endUser, provider);
   }
@@ -401,11 +414,11 @@ export class EndUserClient {
   }
 }
 
-/** Your customers ("end users") and the accounts they connected through treg's apps. */
+/** Your end users and the accounts they connected through treg's apps. */
 export class EndUsers {
   constructor(private readonly client: Treg) {}
 
-  /** A one-time consent link for this customer. Create it on your backend, never in the browser. */
+  /** A one-time consent link for this end user. Create it on your backend, never in the browser. */
   connect(endUser: string, options: EndUserConnectOptions): Promise<ConnectLink> {
     return this.client.request("POST", `/end-users/${enc(endUser)}/connect`, {
       body: {
@@ -440,17 +453,22 @@ export class EndUsers {
     } while (after);
   }
 
-  /** The customer's connections, with status and expiry. No token material. */
+  /** The end user's connections, with status and expiry. No token material. */
   get(endUser: string): Promise<EndUser> {
     return this.client.request("GET", `/end-users/${enc(endUser)}`);
   }
 
-  /** Forget the customer's connection to one provider. It is not revoked at the platform. */
+  /** Give one end user their own daily limits. One you leave out stays. Needs an admin's token. */
+  setLimits(endUser: string, limits: Partial<EndUserLimits>): Promise<{ end_user: string; limits: EndUserLimits }> {
+    return this.client.request("PUT", `/end-users/${enc(endUser)}/limits`, { body: limits });
+  }
+
+  /** Forget the end user's connection to one provider. It is not revoked at the platform. */
   disconnect(endUser: string, provider: string): Promise<{ end_user: string; provider: string; removed: number }> {
     return this.client.request("DELETE", `/end-users/${enc(endUser)}/connections/${enc(provider)}`);
   }
 
-  /** Forget the customer and every connection they made. */
+  /** Forget the end user and every connection they made. */
   remove(endUser: string): Promise<{ end_user: string; removed_connections: number }> {
     return this.client.request("DELETE", `/end-users/${enc(endUser)}`);
   }
@@ -470,7 +488,7 @@ export class Catalog {
   }
 }
 
-/** What treg kept of one call. An answer on your customer's own account is never stored. */
+/** What treg kept of one call. An answer on your end user's own account is never stored. */
 export interface StoredCall {
   stored: boolean;
   /** Why there is no stored answer. */

@@ -241,7 +241,7 @@ agents then built against a constitution that was wrong.
   `tests/test_call_architecture.py`
   allowlists (the ledger entries, the allowance counter, its refills and queued call charges,
   idempotency claims, OAuth refresh, audit and telemetry, first-call
-  markers, tag budgets, capacity marks, overflow spend, the member's daily-cap slot, the per-team
+  markers, tag budgets, capacity marks, overflow spend, the member's and the end user's daily-cap slots, the per-team
   archive-question marks, durable provider-resource ownership, the job ids given to an end user,
   the task an async answer names,
   Redis org/endpoint quota admission counters, the shared provider rate window's members, a
@@ -371,6 +371,10 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
 - **Comments only for external constraints and public contracts**: behavior a vendor, platform
   or protocol forces on us, or a public API contract. History goes in the commit message, an
   invariant goes in a test, design goes in `docs/context` (`.agents/skills/code-quality`).
+- **The SDKs follow the API.** A change to what they wrap (a `/call/` header or error, `/end-users`,
+  `/catalog/*`, `/calls/*`) updates both `packages/sdk-ts` and `packages/sdk-python`, with tests and
+  readmes, in the same PR, or the PR says why not. Published versions keep working. See
+  `docs/context/architecture/sdks.md`.
 - `/mcp/` and `/mcp/v2/` differ on purpose. A change to either or to shared MCP code is reviewed
   against both; do not unify them in passing. `/mcp/v2/`'s tools and hidden platforms match the
   Claude directory submission: change them only with a resubmission. New features go to `/mcp/`.
@@ -400,6 +404,8 @@ One concept, one word. Settled deliberately - mixed vocabulary is how the old fr
 | the public half | **the catalog** |
 | the team's half | **your own tools** (your keys and skills) |
 | the server itself | **registry**, and only for that |
+| connecting accounts of the people who use a team's product | **Managed Auth** |
+| those people | **end users**, never the team's *customers* |
 
 **Do not** call either half a *vault*, a *marketplace*, or *the registry*. Say what the agent can
 now do, not what we store. Never use a count of endpoints or providers in this file; the catalog

@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import oauth_providers
 from ..application import connect as connect_use_cases
@@ -13,6 +13,7 @@ from ..application import end_users as end_user_use_cases
 from ..domain.governance import access as access_policy
 from ..domain.identity.access import Caller, _require_can_register, require_member
 from .auth import _AUTH_HEAD, _BRAND, _auth_page
+from .orgs import _require_admin_of
 from .resources import _visible_secret_ids
 
 
@@ -40,7 +41,7 @@ class EndUserConnectIn(BaseModel):
     # https URL on one of the team's `connect_return_hosts`; the end user lands there afterwards
     # with `treg_connect=connected|failed` and `provider` in the query. Omit for treg's own page.
     return_url: str = ""
-    # Your own readable name for this customer ("Acme Corp"), shown on the dashboard; optional.
+    # Your own readable name for this end user ("Acme Corp"), shown on the dashboard; optional.
     label: str | None = None
 
 
@@ -187,6 +188,25 @@ async def end_user_detail(external_id: str, caller: Caller = Depends(require_mem
     _require_end_user(caller)
     try:
         return await end_user_use_cases.get_end_user(org_id=caller.org_id, external_id=external_id)
+    except end_user_use_cases.EndUserError as exc:
+        raise _end_user_http_error(exc) from exc
+
+
+class EndUserLimitsIn(BaseModel):
+    # Per UTC day. null = the team's limit for every end user, -1 = no limit. Leave one out to keep it.
+    daily_cap_micro: int | None = Field(default=None, ge=-1)
+    calls_per_day: int | None = Field(default=None, ge=-1, le=2**31 - 1)
+
+
+@oauth_router.put("/end-users/{external_id}/limits")
+async def end_user_limits(
+    external_id: str, body: EndUserLimitsIn, caller: Caller = Depends(require_member),
+) -> dict:
+    """Set what one end user may spend from the team's balance, and how many calls they may make, per day. Admin+."""
+    _require_admin_of(caller.org_id, caller)
+    try:
+        return await end_user_use_cases.set_end_user_limits(
+            org_id=caller.org_id, external_id=external_id, limits=body.model_dump(exclude_unset=True))
     except end_user_use_cases.EndUserError as exc:
         raise _end_user_http_error(exc) from exc
 

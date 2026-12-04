@@ -1,7 +1,7 @@
 {
   "name": "@superdesign/treg-sdk",
   "version": "0.1.1",
-  "description": "treg SDK: call the tool catalog and your own tools, and let your customers connect their accounts and call tools as them.",
+  "description": "treg SDK: call the tool catalog and your own tools, and let your end users connect their accounts and call tools as them.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

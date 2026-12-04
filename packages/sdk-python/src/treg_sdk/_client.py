@@ -79,7 +79,7 @@ class ConnectReturn:
 
 
 def parse_connect_return(url: str) -> Optional[ConnectReturn]:
-    """Read the outcome treg appends to your ``return_url`` when it sends your customer back."""
+    """Read the outcome treg appends to your ``return_url`` when it sends your end user back."""
     params = parse_qs(urlsplit(url).query)
     status = (params.get("treg_connect") or [None])[0]
     if status not in ("connected", "failed"):
@@ -142,9 +142,9 @@ _TEAM: Any = object()
 
 
 def _end_user_id(value: str) -> str:
-    """A missing id must not turn a customer's call into a call on the team's own account."""
+    """A missing id must not turn an end user's call into a call on the team's own account."""
     if not isinstance(value, str) or not value.strip():
-        raise ValueError("end_user must be your customer's id, not blank")
+        raise ValueError("end_user must be your end user's id, not blank")
     return value
 
 
@@ -179,6 +179,15 @@ def _list_params(after, limit, q, provider, attention) -> dict:
             "attention": "true" if attention else None}
 
 
+# The default of a limit: leave it as it is. None follows the team's limit.
+_KEEP: Any = object()
+
+
+def _limits_body(daily_cap_micro, calls_per_day) -> dict:
+    body = {"daily_cap_micro": daily_cap_micro, "calls_per_day": calls_per_day}
+    return {k: v for k, v in body.items() if v is not _KEEP}
+
+
 class _Base:
     def __init__(self, token: Optional[str], base_url: Optional[str], org: Optional[str],
                  headers: Optional[Mapping[str, str]]):
@@ -194,7 +203,7 @@ class _Base:
 
     def mcp_config(self, end_user: str = _TEAM) -> dict:
         """The MCP server address and headers for an agent runtime. With ``end_user``, every tool
-        call acts as that customer; the model cannot pick or change the account."""
+        call acts as that end user; the model cannot pick or change the account."""
         headers = {"Authorization": f"Bearer {self.token}"}
         if self.org:
             headers["X-Treg-Org"] = self.org
@@ -230,7 +239,7 @@ def _checked(response: httpx.Response) -> httpx.Response:
 class Treg(_Base):
     """treg client. ``Treg()`` reads ``TREG_TOKEN`` and ``TREG_URL`` from the environment.
 
-    Call tools with ``call``; manage your customers' connections with ``end_users``."""
+    Call tools with ``call``; manage your end users' connections with ``end_users``."""
 
     def __init__(self, token: Optional[str] = None, *, base_url: Optional[str] = None,
                  org: Optional[str] = None, headers: Optional[Mapping[str, str]] = None,
@@ -263,7 +272,7 @@ class Treg(_Base):
              idempotency_key: Optional[str] = None,
              headers: Optional[Mapping[str, str]] = None) -> CallResult:
         """Call a catalog tool by id (``google-search-console.sites``), a provider path or one of
-        your own tools. ``end_user`` acts as one of your customers; leave it out for a team call
+        your own tools. ``end_user`` acts as one of your end users; leave it out for a team call
         (None raises). Raises ``TregError`` on any
         non-2xx answer, the provider's errors included."""
         verb = method or ("POST" if json is not None or content is not None else "GET")
@@ -273,7 +282,7 @@ class Treg(_Base):
             headers=_call_headers(end_user, meta, max_cost_usd, idempotency_key, headers)))
 
     def for_end_user(self, end_user: str) -> "EndUserClient":
-        """A client whose every call acts as one of your customers."""
+        """A client whose every call acts as one of your end users."""
         return EndUserClient(self, end_user)
 
 
@@ -282,7 +291,7 @@ class EndUserClient:
         self._client = client
         self.end_user = _end_user_id(end_user)
         self.calls = Calls(client, self.end_user)
-        """This customer's calls only."""
+        """This end user's calls only."""
 
     def call(self, target: str, **kwargs) -> CallResult:
         return self._client.call(target, end_user=self.end_user, **kwargs)
@@ -292,6 +301,9 @@ class EndUserClient:
 
     def get(self) -> dict:
         return self._client.end_users.get(self.end_user)
+
+    def set_limits(self, **kwargs) -> dict:
+        return self._client.end_users.set_limits(self.end_user, **kwargs)
 
     def disconnect(self, provider: str) -> dict:
         return self._client.end_users.disconnect(self.end_user, provider)
@@ -304,14 +316,14 @@ class EndUserClient:
 
 
 class EndUsers:
-    """Your customers ("end users") and the accounts they connected through treg's apps."""
+    """Your end users and the accounts they connected through treg's apps."""
 
     def __init__(self, client: Treg):
         self._client = client
 
     def connect(self, end_user: str, provider: str, *, capability: Optional[str] = None,
                 return_url: Optional[str] = None, label: Optional[str] = None) -> dict:
-        """A one-time consent link (``consent_url``) for this customer. Make it on your backend.
+        """A one-time consent link (``consent_url``) for this end user. Make it on your backend.
         ``capability`` is how much to ask for, for example ``post``; it defaults to ``read`` where the
         provider has it."""
         return self._client._json("POST", f"/end-users/{_seg(end_user)}/connect",
@@ -335,17 +347,25 @@ class EndUsers:
                 return
 
     def get(self, end_user: str) -> dict:
-        """The customer's connections: ``account``, ``account_id``, granted ``capabilities``, status and
+        """The end user's connections: ``account``, ``account_id``, granted ``capabilities``, status and
         expiry. No token material."""
         return self._client._json("GET", f"/end-users/{_seg(end_user)}")
 
+    def set_limits(self, end_user: str, *, daily_cap_micro: Optional[int] = _KEEP,
+                   calls_per_day: Optional[int] = _KEEP) -> dict:
+        """Give one end user their own limits per UTC day: micro-USD (1e-6 USD) from your team's treg
+        balance, and calls. None follows the team's limit, -1 is no limit, one you leave out stays.
+        Needs an admin's token."""
+        return self._client._json("PUT", f"/end-users/{_seg(end_user)}/limits",
+                                  json_body=_limits_body(daily_cap_micro, calls_per_day))
+
     def disconnect(self, end_user: str, provider: str) -> dict:
-        """Forget the customer's connection to one provider. It is not revoked at the platform."""
+        """Forget the end user's connection to one provider. It is not revoked at the platform."""
         return self._client._json(
             "DELETE", f"/end-users/{_seg(end_user)}/connections/{_seg(provider)}")
 
     def remove(self, end_user: str) -> dict:
-        """Forget the customer and every connection they made."""
+        """Forget the end user and every connection they made."""
         return self._client._json("DELETE", f"/end-users/{_seg(end_user)}")
 
 
@@ -373,7 +393,7 @@ class Calls:
 
     def result(self, call_id: str) -> Any:
         """The record of a call with its stored answer (``response["body_text"]``) when ``stored`` is
-        true, else ``note`` says why not. An answer on your customer's own account is never stored."""
+        true, else ``note`` says why not. An answer on your end user's own account is never stored."""
         return self._client._json("GET", f"/calls/{_seg(call_id)}/result",
                                   headers=self._headers)
 
@@ -439,6 +459,9 @@ class AsyncEndUserClient:
     async def get(self) -> dict:
         return await self._client.end_users.get(self.end_user)
 
+    async def set_limits(self, **kwargs) -> dict:
+        return await self._client.end_users.set_limits(self.end_user, **kwargs)
+
     async def disconnect(self, provider: str) -> dict:
         return await self._client.end_users.disconnect(self.end_user, provider)
 
@@ -478,6 +501,11 @@ class AsyncEndUsers:
 
     async def get(self, end_user: str) -> dict:
         return await self._client._json("GET", f"/end-users/{_seg(end_user)}")
+
+    async def set_limits(self, end_user: str, *, daily_cap_micro: Optional[int] = _KEEP,
+                         calls_per_day: Optional[int] = _KEEP) -> dict:
+        return await self._client._json("PUT", f"/end-users/{_seg(end_user)}/limits",
+                                        json_body=_limits_body(daily_cap_micro, calls_per_day))
 
     async def disconnect(self, end_user: str, provider: str) -> dict:
         return await self._client._json(

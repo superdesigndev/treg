@@ -216,14 +216,14 @@ treg org agent-new cust-8123-bot --pin customer=cust_8123
 That token can only ever bill `cust_8123`; naming another customer is a `403`. **Tag for counting,
 token for control.** Start everyone on tags and upgrade the few who need real separation.
 
-A pinned key cannot use end-user connections (section 6): treg refuses it there.
+A pinned key cannot use Managed Auth (section 6): treg refuses it there.
 
 ---
 
-## 6. End-user connections
+## 6. Managed Auth
 
-A team can let its **end users** (the team's own customers) connect their accounts, such as Google
-Search Console, through treg's apps, and then call tools as one of them. treg must turn this on for the
+A team can let its **end users** connect their own accounts, such as Google Search Console, through
+treg's apps, and then call tools as one of them. treg must turn this on for the
 team first, and chooses which providers it covers.
 
 **Connect.** The team's server asks for a one-time link and sends the end user to its `consent_url`:
@@ -257,7 +257,22 @@ curl "{BASE}/call/google-search-console.sites" \
 - **Start and read a job as the same end user.** One end user cannot read a job that another one, or the
   team, started (`async_resource_not_owned`, `404`).
 - **Keep sending `X-Treg-Meta`.** `X-Treg-End-User` chooses the account; it does not tag the call. Without
-  the tag, spend is unattributed and the customer's limits do not apply.
+  the tag, spend is unattributed and the tag limits of section 3 do not apply.
+
+**Limit.** A team admin sets what each end user may use per day (UTC) in Team > Managed Auth, or over the
+API: calls, and dollars from the team's balance (calls on treg's keys, and X calls on the end user's own
+account, which X charges for). Both are unlimited until set. One end user can have their own
+limits; `null` follows the team's, `-1` is no limit:
+
+```bash
+curl -X PATCH "{BASE}/orgs/1/settings" ... \
+  -d '{"end_user_calls_per_day": 500, "end_user_daily_cap_micro": 2000000}'
+curl -X PUT "{BASE}/end-users/cust_8123/limits" ... -d '{"calls_per_day": 5000, "daily_cap_micro": -1}'
+```
+
+Past a limit the call is refused with `429` (`end_user_call_cap_reached`, `end_user_spend_cap_reached`) and
+`Retry-After`, the seconds until midnight UTC. The same settings hold `end_user_providers`, the platforms
+end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
 
 ---
 

@@ -50,6 +50,10 @@ _DATAPLANE_DERIVED_WRITES = {
         (reserve._platform_reserve, "billing.maybe_schedule_autotopup"),
         (billing.maybe_schedule_autotopup, "loop.create_task"),
     ),
+    "end_user_call_slot": (
+        (service._execute_call, "take_end_user_slot"),
+        (authorize.take_end_user_slot, "end_user_rules.take_call_slot"),
+    ),
     "public_demo_ratestore_hit": (
         (authorize.authorize_call, "publicdemo_policy.enforce_public_demo_ip_cap"),
     ),
@@ -260,6 +264,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "money_admission_lease",
     "archive_body_object",
     "auto_topup_task",
+    "end_user_call_slot",
     "public_demo_ratestore_hit",
     "first_call_adconversion_outbox",
     "lazy_stale_hold_reap",

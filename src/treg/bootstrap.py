@@ -433,6 +433,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/oauth/pick', ('GET',), 'oauth_pick_page'),
     ('/oauth/pick', ('POST',), 'oauth_pick'),
     ('/end-users/{external_id}', ('GET',), 'end_user_detail'),
+    ('/end-users/{external_id}/limits', ('PUT',), 'end_user_limits'),
     ('/end-users/{external_id}/connections/{provider}', ('DELETE',), 'end_user_connection_remove'),
     ('/end-users/{external_id}', ('DELETE',), 'end_user_remove'),
     ('/oauth/callback', ('GET',), 'oauth_callback'),

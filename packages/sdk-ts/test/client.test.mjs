@@ -109,6 +109,10 @@ test("connect links, lists, reads and removes end users", async () => {
     ["DELETE", "/end-users/cust_42/connections/instagram"],
     ["DELETE", "/end-users/cust_42"],
   ]);
+
+  await treg.forEndUser("cust_42").setLimits({ daily_cap_micro: null });
+  assert.deepEqual([sent[5].method, sent[5].url.pathname], ["PUT", "/end-users/cust_42/limits"]);
+  assert.deepEqual(JSON.parse(sent[5].body), { daily_cap_micro: null });
 });
 
 test("mcpConfig carries the end user so the model cannot choose the account", () => {
