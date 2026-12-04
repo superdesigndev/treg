@@ -231,8 +231,8 @@ endpoints:
           properties:
             query: {type: [array, string, object], items: {type: string}, required: false, note: "match on company name, keyword or domain prefix"}
             domain: {type: [array, string, object], items: {type: string}, required: false, note: "company domains"}
-            technologies: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match; find names with companyenrich.technologies.autocomplete", formerly: [technologies]}
-            keywords: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match; find names with companyenrich.keywords.autocomplete", formerly: [keywords]}
+            technologies: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match; find names with companyenrich.technologies.autocomplete"}
+            keywords: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match; find names with companyenrich.keywords.autocomplete"}
             country: {type: [array, string, object], items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes", formerly: [countries]}
             region: {type: [array, string, object], items: {type: string}, required: false, note: "region ids from companyenrich.geo.regions", formerly: [regions]}
             state: {type: [array, integer, object], items: {type: integer}, required: false, note: "state ids from companyenrich.geo.states.search", formerly: [states]}
@@ -240,7 +240,7 @@ endpoints:
             employees: {type: [array, string, object], items: {type: string}, required: false, note: "1-10, 11-50, 51-200, 201-500, 501-1K, 1K-5K, 5K-10K, over-10K", formerly: [employees]}
             revenue: {type: [array, string, object], items: {type: string}, required: false, note: "under-1m, 1m-10m, 10m-50m, 50m-100m, 100m-200m, 200m-1b, over-1b", formerly: [revenue]}
             type: {type: [array, string, object], items: {type: string}, required: false, note: "private, public, self-employed, self-owned, partnership, nonprofit, educational, government", formerly: [type]}
-            categories: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match: b2b, b2c, b2g, e-commerce, media, service-provider, mobile, saas, local-business", formerly: [category]}
+            categories: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match: b2b, b2c, b2g, e-commerce, media, service-provider, mobile, saas, local-business"}
             naicsCodes: {type: [array, string, object], items: {type: string}, required: false, note: "2-6 digit codes as strings, from companyenrich.industries.list"}
             fundingRounds: {type: [array, string, object], items: {type: string}, required: false, note: "funding round types"}
             foundedYear: {type: object, required: false, note: "year range", formerly: [foundedYear]}
