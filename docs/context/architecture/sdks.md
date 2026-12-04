@@ -45,6 +45,7 @@ Python client against the real app through the test client, over the end-user fl
 
 Separate from the CLI and the server. A tag `sdk-ts-v<version>` or `sdk-py-v<version>` runs
 `.github/workflows/sdk-release.yml`, which checks the tag against the package version, tests, then
-publishes: npm with the `NPM_TOKEN` secret and provenance, PyPI by trusted publishing (no stored
-token; the PyPI project names this workflow and the `pypi` environment). The TypeScript version is
+publishes. Both registries use trusted publishing with no stored token: the npm package and the
+PyPI project each name this workflow and one environment (`npm`, `pypi`), which needs a maintainer's
+approval and deploys only its own tags. npm adds provenance on its own. The TypeScript version is
 in `package.json` and `SDK_VERSION`; the Python version in `_version.py`.
