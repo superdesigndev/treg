@@ -1155,7 +1155,7 @@ class CreditBlock(SQLModel, table=True):
     no expiry yet) — it exists so adding one is a policy change, not a migration.
     """
 
-    id: str = Field(primary_key=True)  # uuid4 hex
+    id: str = Field(primary_key=True)  # 32 hex characters (ids.new_id)
     org_id: int = Field(foreign_key="org.id", index=True)
     kind: str = Field(default="promotional", index=True)  # promotional | purchased
     amount_micro: int = Field(sa_type=BigInteger)  # granted amount, micro-USD (1e-6 USD) — never mutated
@@ -1243,7 +1243,7 @@ class LedgerEntry(SQLModel, table=True):
                             postgresql_where=text("kind = 'grant'"),
                             sqlite_where=text("kind = 'grant'")))
 
-    id: str = Field(primary_key=True)  # uuid4 hex
+    id: str = Field(primary_key=True)  # 32 hex characters (ids.new_id)
     org_id: int
     block_id: str | None = Field(default=None, index=True)
     # grant | topup | reserve | settle | release | revoke

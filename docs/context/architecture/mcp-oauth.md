@@ -22,6 +22,8 @@ sources:
   - tests/test_vendor_console_oauth.py
   - tests/test_mcp_directory.py
   - tests/test_marketplace_call.py
+  - src/treg/mcp_skills.py
+  - tests/test_mcp_skills.py
 related:
   - architecture/auth-secrets.md
   - architecture/proxy-model.md
@@ -89,7 +91,9 @@ are present. Routed endpoints show `routing.plan` and `routing.also` for compari
 
 Use the team surface's `call.max_cost_usd` argument or `headers["X-Treg-Route-Max-Cost"]` on
 either surface to cap any call billed from the team's treg balance. If a team-surface caller
-supplies both, the values must match. The V2 tool schemas stay fixed.
+supplies both, the values must match. The V2 tool schemas stay fixed: `TeamCallOut` adds
+`result_state` only on `/mcp/`, while V2 keeps its submitted `CallOut` output schema and carries
+empty-result guidance in `hint` and `suggestion`.
 
 When either surface or shared MCP code changes, review both; tests must compare the shared behavior
 and prove the listed differences. Keep these V2 properties fixed unless a new directory review
@@ -160,10 +164,11 @@ with the caller's team and credential. MCP OAuth grants need `treg:read` for thi
 returns its catalog results without team annotations when access lookup is unavailable or times out.
 
 A direct row whose resolved tier is `tool` or `credential` sets `own_key: true` and
-`no_key_needed: true`. It shows `usd_per_call: 0.0` when the selected bindings are unmetered.
-A routed row gets the same flags when its plan includes a child that can use the team's
-credential. It retains its catalog price because a fallback can be metered. V2
-(`directory_mcp`) keeps the shared `SearchOut` schema.
+`no_key_needed: true`. It shows `usd_per_call: 0.0` only when the selected bindings are unmetered
+and no metered own-key fallback is offered; otherwise it retains its catalog price. A routed row
+gets the same flags when its plan includes a child that can use the team's credential and keeps
+its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps the shared
+`SearchOut` schema.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command
@@ -171,6 +176,24 @@ and dashboard action; `call`, `catalog_call_read` and `catalog_call_write` prese
 can tell the human what to authorize and retry. No MCP response includes a credential. Structured
 results preserve HTTP `Retry-After` as `retry_after` (including `call_media`), so clients can retry an
 [org admission](org-flow-control.md) refusal without seeing headers.
+
+## Skills over MCP
+
+On the team endpoint (`/mcp/`), `TREG_MCP_SKILLS_ENABLED` (default false) enables the
+SEP-2640 extension `io.modelcontextprotocol/skills`. The SDK advertises the extension in
+`server/discover`; `_SkillsGate` strips it when disabled or for OpenAI clients, and adds it
+back on legacy `initialize` (whose 2025-11-25 schema otherwise drops `extensions`). The same
+gate hides the extension methods and `skill://` resources when disabled or for OpenAI clients.
+The Claude directory connector has its own surface.
+
+`skills/list` and `skills/get` describe the packaged skills and give a SHA-256 digest and
+byte size for each file. `resources/list` also advertises the files, and `resources/read`
+returns the Markdown. These requests use the same bearer gate as `tools/list` (OAuth tokens
+are validated; opaque bearers pass because skill content is public, and OAuth scopes gate
+`tools/call` rather than skill reads). Modern list, get and skill read results include private
+cache hints. The server records a successful skill read as `mcp_skill_read` with a hashed
+caller key (an upper bound, since any opaque bearer passes).
+See [skill distribution](../interface/skill.md).
 
 ## Fixed surface - no change subscriptions
 

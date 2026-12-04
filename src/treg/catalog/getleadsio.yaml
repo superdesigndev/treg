@@ -28,7 +28,6 @@ endpoints:
     method: POST
     path: /api/v1/enrich/from-email
     strict_body: true
-    expect: {json_path: results.0.success, equals: true}
     name: Enrich one person from a work email
     summary: Enrich one person from a known work email address.
     input:
@@ -44,17 +43,20 @@ endpoints:
       note: Exactly one item is accepted. A charge is made only when that result has success=true.
     test_request:
       body: {items: [{email: nobody-treg-20260916@example.invalid}]}
-    cost:
-      type: per_success
-      value: 0.000855
+    price:
+      value: '0.000855'
       currency: USD
       per: 1
       unit: item
+      note: GetLeads.io rate card price for a work email to a person. Charged only when the result has success=true; a miss is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for a work email to a person. Charged only when the result has success=true; a miss is free.
+    # A skipped item (skipped_reason, or credits_exhausted) never ran; only an unskipped success=false is a completed miss.
+    expect: {any: [{path: response.results.0.success, op: equals, value: true}, [{path: response.results.0.success, op: equals, value: false}, {path: response.results.0.skipped_reason, op: absent}, {any: [{path: response.credits_exhausted, op: absent}, {path: response.credits_exhausted, op: equals, value: false}]}]]}
+    miss: {when: [{path: response.results.0.success, op: equals, value: false}, {path: response.results.0.skipped_reason, op: absent}, {any: [{path: response.credits_exhausted, op: absent}, {path: response.credits_exhausted, op: equals, value: false}]}]}
     docs_url: https://www.getleads.io/docs/#json-batch--post-apiv1enrichfrom-email
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -68,7 +70,6 @@ endpoints:
     method: POST
     path: /api/v1/enrich/from-linkedin
     strict_body: true
-    expect: {json_path: results.0.success, equals: true}
     name: Enrich one person from a LinkedIn URL
     summary: Enrich one person from a public LinkedIn profile URL.
     input:
@@ -85,17 +86,20 @@ endpoints:
       note: Exactly one item is accepted. A charge is made only when that result has success=true.
     test_request:
       body: {items: [{linkedin_url: https://www.linkedin.com/in/treg-nonexistent-20260916}], limit_per_item: 1}
-    cost:
-      type: per_success
-      value: 0.000855
+    price:
+      value: '0.000855'
       currency: USD
       per: 1
       unit: item
+      note: GetLeads.io rate card price for a LinkedIn URL to a person. Charged only when the result has success=true; a miss is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for a LinkedIn URL to a person. Charged only when the result has success=true; a miss is free.
+    # A skipped item (skipped_reason, or credits_exhausted) never ran; only an unskipped success=false is a completed miss.
+    expect: {any: [{path: response.results.0.success, op: equals, value: true}, [{path: response.results.0.success, op: equals, value: false}, {path: response.results.0.skipped_reason, op: absent}, {any: [{path: response.credits_exhausted, op: absent}, {path: response.credits_exhausted, op: equals, value: false}]}]]}
+    miss: {when: [{path: response.results.0.success, op: equals, value: false}, {path: response.results.0.skipped_reason, op: absent}, {any: [{path: response.credits_exhausted, op: absent}, {path: response.credits_exhausted, op: equals, value: false}]}]}
     docs_url: https://www.getleads.io/docs/#json-batch--post-apiv1enrichfrom-linkedin
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -109,7 +113,6 @@ endpoints:
     method: POST
     path: /api/v1/enrich/from-person
     strict_body: true
-    expect: {json_path: results.0.success, equals: true}
     name: Enrich one person from name and company
     summary: Enrich one person from a name plus a company name or email domain.
     input:
@@ -125,17 +128,20 @@ endpoints:
       note: Exactly one item is accepted. A charge is made only when that result has success=true.
     test_request:
       body: {items: [{first_name: Treg, last_name: Nonexistent, email_domain: treg-nonexistent-20260916.invalid}]}
-    cost:
-      type: per_success
-      value: 0.009
+    price:
+      value: '0.009'
       currency: USD
       per: 1
       unit: item
+      note: GetLeads.io rate card price for a name and company to a person. Charged only when the result has success=true; a miss is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for a name and company to a person. Charged only when the result has success=true; a miss is free.
+    # A skipped item (skipped_reason, or credits_exhausted) never ran; only an unskipped success=false is a completed miss.
+    expect: {any: [{path: response.results.0.success, op: equals, value: true}, [{path: response.results.0.success, op: equals, value: false}, {path: response.results.0.skipped_reason, op: absent}, {any: [{path: response.credits_exhausted, op: absent}, {path: response.credits_exhausted, op: equals, value: false}]}]]}
+    miss: {when: [{path: response.results.0.success, op: equals, value: false}, {path: response.results.0.skipped_reason, op: absent}, {any: [{path: response.credits_exhausted, op: absent}, {path: response.credits_exhausted, op: equals, value: false}]}]}
     docs_url: https://www.getleads.io/docs/#json-batch--post-apiv1enrichfrom-person
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -149,7 +155,7 @@ endpoints:
     method: GET
     path: /api/v1/contacts/lookup/personal-email
     strict_query: true
-    expect: {json_path: success, equals: true}
+    expect: {json_path: success, equals: true, misses: [false]}
     name: Find the person behind a personal email
     summary: Find one person's profile, employer and work email from a personal email address.
     input:
@@ -182,7 +188,7 @@ endpoints:
     method: GET
     path: /api/v1/contacts/lookup/phone
     strict_query: true
-    expect: {json_path: success, equals: true}
+    expect: {json_path: success, equals: true, misses: [false]}
     name: Look up one contact by phone
     summary: Find one contact record from a phone number.
     input:
@@ -460,7 +466,7 @@ endpoints:
     method: GET
     path: /api/v1/companies/lookup
     strict_query: true
-    expect: {json_path: found, equals: true}
+    expect: {json_path: found, equals: true, misses: [false]}
     name: Look up one company
     summary: Get one company's name, industry, size, revenue range, headquarters and LinkedIn page from its domain or name.
     input:

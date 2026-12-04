@@ -516,7 +516,8 @@ endpoints:
       confidence: documented
       note: "1 credit per found URL; a miss is free"
     # A miss is HTTP 200 with a status other than FOUND; this is what settles it at zero.
-    expect: {json_path: status, equals: FOUND}
+    # NOT_FOUND is a completed lookup (the answer), not a failed request.
+    expect: {json_path: status, equals: FOUND, misses: [NOT_FOUND]}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.profile.url.json
@@ -549,7 +550,8 @@ endpoints:
       confidence: documented
       note: "1 credit per found URL; a miss is free"
     # A miss is HTTP 200 with a status other than FOUND; this is what settles it at zero.
-    expect: {json_path: status, equals: FOUND}
+    # NOT_FOUND is a completed lookup (the answer), not a failed request.
+    expect: {json_path: status, equals: FOUND, misses: [NOT_FOUND]}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.companies.profile.url.json

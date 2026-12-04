@@ -43,7 +43,6 @@ to strand in the first place.
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
@@ -54,6 +53,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...config import get_settings
+from ...ids import new_id
 from ...infra import empty_balance
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
@@ -116,7 +116,7 @@ def _now() -> datetime:
 
 
 def _id() -> str:
-    return uuid.uuid4().hex
+    return new_id()
 
 
 def with_margin(cost_micro: int) -> int:
@@ -947,6 +947,16 @@ async def members_spent_since(db: AsyncSession, org_id: int, since: datetime) ->
         .group_by(MemberSpend.membership_id)
     )).all()
     return {int(member): int(total) for member, total in rows}
+
+
+def record_free_tag_calls_in_transaction(db: AsyncSession, org_id: int, call_id: str,
+                                         tags: dict[str, str]) -> None:
+    """A free call served without a hold: its tag rows, $0 and settled, so the per-tag call
+    counts still see it. No balance moves and no row is locked; the caller commits."""
+    now = _now()
+    for dim, val in tags.items():
+        db.add(TagSpend(org_id=org_id, dim=dim, val=val, hold_id=call_id, amount_micro=0,
+                        settled=True, created_at=now))
 
 
 async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, since: datetime) -> int:

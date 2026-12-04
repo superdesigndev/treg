@@ -289,6 +289,8 @@ class Settings(BaseSettings):
     suppression_key: str = ""
     suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
     suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
+    suppression_answer_mode: Literal["off", "rehearse"] = "off"
+    suppression_rehearse_percent: int = Field(default=1, ge=0, le=100)
 
     # Published route rules (docs/context/architecture/route-rules.md); off keeps the YAML order.
     route_rules_enabled: bool = False
@@ -347,7 +349,7 @@ class Settings(BaseSettings):
     money_allowance_routed_org_ids: list[PositiveInt] = Field(default_factory=list)
     money_allowance_routed_all_orgs: bool = False
     # A tagged call (`X-Treg-Meta` or a pinned token) may take from the allowance too when no tag
-    # budget limits any of its tags: for these teams, or every team on the allowance.
+    # budget counts its calls (`calls_per_day`): for these teams, or every team on the allowance.
     money_allowance_tagged_org_ids: list[PositiveInt] = Field(default_factory=list)
     money_allowance_tagged_all_orgs: bool = False
     # What a refill brings the allowance counter up to, in micro-USD.
@@ -531,6 +533,10 @@ class Settings(BaseSettings):
     # provider's own charge from (domain/catalog/reported_charge.py), after settlement and outcome;
     # a call sending X-Treg-Keep-Reported-Charge keeps it. The archive keeps the answer whole.
     strip_reported_charge: bool = False
+    # On, new ledger entry ids, credit block ids and call ids are RFC 9562 version 7 (time-ordered)
+    # instead of version 4 (random), still 32 hex characters (ids.py). Rows written before keep
+    # their ids; both kinds live in the same columns.
+    time_ordered_ids: bool = False
     # The parameter check (domain/catalog/params.py) on catalog calls and routed calls: `log` (the
     # default) relays a request that breaks a declared type, enum or range as before and logs one
     # `catalog_parameter_would_refuse` line; `refuse` answers 400 catalog_parameter_invalid before
@@ -1240,6 +1246,7 @@ class Settings(BaseSettings):
     # Additive Claude directory MCP. Default OFF so deploying code cannot publish a new connector
     # surface before its production Inspector and custom-connector gates have passed.
     claude_connector_enabled: bool = False
+    mcp_skills_enabled: bool = False
 
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
     # and staging deployments, not on the public product surface. Explicitly enable it where an

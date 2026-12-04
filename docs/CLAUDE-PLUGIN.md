@@ -17,6 +17,14 @@ ship the whole repository. Never edit a generated `SKILL.md`; change `src/treg/w
 run `uv run python scripts/build_plugin.py` (`--check` is also a test). Bump `version` in
 `pyproject.toml` and every manifest together (`test_plugin_version_tracks_the_package`).
 
+## Skills from the team MCP connection
+
+With `TREG_MCP_SKILLS_ENABLED=true`, a client that supports Skills over MCP can discover
+`treg`, `lead-signals`, `web-access` and `recruit` on its team `/mcp/` connection (the same
+bearer gate as `tools/list`; skill Markdown is public). The server sends each skill's Markdown
+when the client reads it.
+See [MCP authentication and capabilities](context/architecture/mcp-oauth.md#skills-over-mcp).
+
 ## The Claude plugin directory
 
 Anthropic's directory gets its own folder, `plugins/treg-claude/`, which no marketplace lists. It

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import uuid
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -52,6 +51,7 @@ from ..application.call.types import (
 from ..caller_metadata import _client_of
 from ..call_surface import split_call_path
 from ..config import get_settings
+from ..ids import new_id
 from ..domain.catalog import store as catalog_store
 from ..domain.governance import access as access_policy
 from ..domain.governance import publicdemo as publicdemo_policy
@@ -191,9 +191,13 @@ async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:
     await db.commit()
 
 
-def _translate_call_failure(exc: CallFailure) -> HTTPException:
-    headers = {"Retry-After": str(exc.retry_after_s)} if exc.retry_after_s is not None else None
-    return HTTPException(status_code=exc.status_code, detail=exc.detail, headers=headers)
+def _translate_call_failure(exc: CallFailure, *, routed: str | None = None) -> HTTPException:
+    headers = {}
+    if exc.retry_after_s is not None:
+        headers["Retry-After"] = str(exc.retry_after_s)
+    if routed:
+        headers["X-Treg-Routed-Tool"] = routed
+    return HTTPException(status_code=exc.status_code, detail=exc.detail, headers=headers or None)
 
 
 def _parse_call_meta(request: Request, caller: Caller | None = None) -> CallMeta:
@@ -283,7 +287,7 @@ async def _stamp_call_exit(
     Shared by the two handlers that answer a call without reaching `call_tool`'s own bookkeeping.
     Identity comes from `request.state` (stashed at handler entry); an exit that failed before the
     caller was resolved records an anonymous row, which is still the fact that someone knocked."""
-    call_ref = getattr(request.state, "call_ref", "") or uuid.uuid4().hex
+    call_ref = getattr(request.state, "call_ref", "") or new_id()
     request.state.call_ref = call_ref
     resp.headers["X-Treg-Call-Id"] = call_ref
     if (cost_micro := getattr(request.state, "call_cost_micro", None)) is not None:
@@ -357,6 +361,11 @@ async def catalog_endpoints_access(
 
 
 _INVITATION_HEADERS = ("X-Treg-Hint", "X-Treg-Hint-Text", "X-Treg-Review")
+_ROUTED_FALLBACK_FAILURE_KINDS = frozenset({
+    "share_busy", "provider_rate_limited", "provider_capacity", "provider_paused", "upstream_busy",
+    "connect_failed", "read_timeout", "platform_account_retired", "platform_account_split",
+    "platform_account_unavailable",
+})
 
 
 def _capture_hint(request: Request, context, kind: str, variant: int | None = None) -> None:
@@ -526,9 +535,8 @@ async def _relay_answer(request: Request, context, upstream: UpstreamResponse, r
     """`/call/`'s ending: the provider's answer, streamed unchanged, with the optional invitation."""
     _attach_async_descriptor(upstream, context, rest)
     response = _http_upstream_response(upstream)
-    # The invitation headers are treg's alone. An upstream (or a team's own tool) sending them
-    # would put its words in the slot clients show as treg's (AGENTS.md, non-negotiable 4).
-    for name in _INVITATION_HEADERS:
+    # Invitations and routed guidance belong to treg, even on a team's own tools.
+    for name in (*_INVITATION_HEADERS, "X-Treg-Routed-Tool"):
         del response.headers[name]
     try:
         # Optional invitation, decided before the body streams (application/call/invite.py).
@@ -555,23 +563,27 @@ async def _relay_answer(request: Request, context, upstream: UpstreamResponse, r
             _capture_hint(request, context, kind, variant)
     except Exception:  # noqa: BLE001 - a fault here can only lose the hint header
         pass  # A fault here can only lose the header; the answer is already built.
-    if routed := _routed_alternative(context, response.status_code):
+    if routed := _routed_alternative(
+            context, response.status_code, result_state=response.headers.get("X-Treg-Result-State")):
         response.headers["X-Treg-Routed-Tool"] = routed
     return response
 
 
-def _routed_alternative(context, status: int) -> str | None:
-    """The routed `treg.<capability>` tool for a successful direct call to one provider's endpoint
-    of that capability, so the surfaces can point an agent to the tool that picks the provider and
-    falls back. Never on a routed call itself, and never for an endpoint that route does not pick
-    (not among its `routed_children`): pointing there sends the agent away from the provider it chose."""
-    marketplace = context.marketplace
-    if marketplace is None or not 200 <= status < 300 or marketplace.endpoint_id.startswith("treg."):
+def _routed_alternative(context, status: int, *, result_state: str | None = None,
+                        availability_failure: bool = False) -> str | None:
+    if not catalog_store.routed_discovery_on():
+        return None
+    endpoint_id = context.endpoint_id
+    if not endpoint_id or endpoint_id.startswith("treg."):
+        return None
+    # A retired or split account can make a provider unavailable with a 409 or 410.
+    if not (availability_failure or 200 <= status < 300 or status == 429 or status >= 500
+            or result_state == "empty"):
         return None
     by_id = catalog_store.load().by_id
-    capability = (by_id.get(marketplace.endpoint_id) or {}).get("capability")
+    capability = (by_id.get(endpoint_id) or {}).get("capability")
     route = by_id.get(f"treg.{capability}") if capability else None
-    if route is None or marketplace.endpoint_id not in (route.get("routed_children") or ()):
+    if route is None or endpoint_id not in (route.get("routed_children") or ()):
         return None
     return route["id"]
 
@@ -663,7 +675,9 @@ async def run_call_input(request: Request, caller: Caller, call_input: CallInput
                             headers={"Retry-After": str(exc.retry_after_s)}) from exc
     except CallFailure as exc:
         request.state.call_failure = exc
-        raise _translate_call_failure(exc) from exc
+        routed = (_routed_alternative(context, exc.status_code, availability_failure=True)
+                  if exc.kind in _ROUTED_FALLBACK_FAILURE_KINDS else None)
+        raise _translate_call_failure(exc, routed=routed) from exc
     except Exception as exc:
         if answers_db_busy(exc):
             # The application-wide handler owns the typed 503 and its db_pool event.

@@ -24,7 +24,7 @@ from treg.domain.identity import mcp_oauth, session
 from treg.domain.identity.access import require_member
 from treg.infra import db as db_mod
 from treg.routers import call as call_router
-from treg.models import Membership, Org, Secret, Tool, User
+from treg.models import CapabilityPin, Membership, Org, Secret, Tool, User
 
 
 async def _org_and_user(clients) -> tuple[User, int]:
@@ -105,7 +105,7 @@ _HUNTER = "hunter.people.email.find"
 _ROUTED = "treg.people.email.find"
 _IG_PROFILE = "instagram.instagram.user.profile"
 _IG_INSIGHTS = "instagram.instagram.account.insights"
-_NOTE = "Rows marked own_key use your team's connected account or key automatically."
+_NOTE = "Rows marked own_key can use your team's connected account or key automatically."
 
 
 async def _search(client, token, query, *, limit=25):
@@ -524,7 +524,7 @@ async def test_access_batch_reads_team_tools_and_secrets_once(clients):
 
     def record(_conn, _cursor, statement, _parameters, _context, _executemany):
         sql = statement.lower()
-        reads.extend(table for table in ("tool", "secret") if f"\nfrom {table} " in sql)
+        reads.extend(table for table in ("tool", "secret", "capabilitypin") if f"\nfrom {table} " in sql)
 
     engine = db_mod._engine.sync_engine
     event.listen(engine, "before_cursor_execute", record)
@@ -532,7 +532,61 @@ async def test_access_batch_reads_team_tools_and_secrets_once(clients):
         assert set(await _batch(clients, *endpoints)) == set(endpoints)
     finally:
         event.remove(engine, "before_cursor_execute", record)
-    assert reads == ["tool", "secret"]
+    assert reads == ["tool", "secret", "capabilitypin"]
+
+
+async def test_direct_own_key_keeps_catalog_price_when_metered_fallback_is_offered(clients, monkeypatch):
+    _, org_id = await _org_and_user(clients)
+    token = clients.headers["X-Treg-Token"]
+    hunter = oauth_providers.REGISTRY["hunter"]
+    await _add_connected_tool(org_id, name="manual-hunter", base_url=hunter.base_url, secret_kind="env")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "platform-hunter-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter")
+    get_settings.cache_clear()
+    try:
+        cat = catalog_store.load()
+        ep = cat.by_id[_HUNTER]
+        advertised = cat.advertised_usd(cat.cost_view(ep.get("cost"), "hunter") or {})
+        assert advertised > 0
+        assert await _batch(clients, _HUNTER) == {_HUNTER: {"tier": "tool", "metered": False, "fallback": True}}
+        async with mcp_session(clients) as client:
+            _assert_own_key(await _search_row(client, token, _HUNTER, "hunter email finder"), advertised)
+
+        async with db_mod.session_maker() as db:
+            org = await db.get(Org, org_id)
+            org.own_key_fallback_disabled = True
+            await db.commit()
+        assert await _batch(clients, _HUNTER, headers={"X-Treg-Token": token}) == {
+            _HUNTER: {"tier": "tool", "metered": False},
+        }
+        async with mcp_session(clients) as client:
+            _assert_own_key(await _search_row(client, token, _HUNTER, "hunter email finder"), 0.0)
+    finally:
+        monkeypatch.delenv("TREG_PLATFORM_KEY_HUNTER", raising=False)
+        monkeypatch.delenv("TREG_PLATFORM_PROVIDERS", raising=False)
+        get_settings.cache_clear()
+
+
+async def test_capability_pin_marks_pinned_away_own_key_endpoint_restricted(clients):
+    _, org_id = await _org_and_user(clients)
+    token = clients.headers["X-Treg-Token"]
+    anymail = "anymailfinder.people.email.find"
+    await _add_connected_tool(org_id, name="manual-hunter", base_url=oauth_providers.REGISTRY["hunter"].base_url,
+                              secret_kind="env")
+    await _add_connected_tool(org_id, name="manual-anymail",
+                              base_url=oauth_providers.REGISTRY["anymailfinder"].base_url, secret_kind="env")
+    async with db_mod.session_maker() as db:
+        db.add(CapabilityPin(org_id=org_id, capability="people.email.find", provider="hunter"))
+        await db.commit()
+
+    assert await _batch(clients, _HUNTER, anymail) == {
+        _HUNTER: {"tier": "tool", "metered": False},
+        anymail: {"tier": "restricted", "metered": False},
+    }
+    async with mcp_session(clients) as client:
+        _assert_own_key(await _search_row(client, token, _HUNTER, "hunter email finder"))
+        pinned_away = await _search_row(client, token, anymail, "anymailfinder email finder")
+        assert "own_key" not in pinned_away and pinned_away["no_key_needed"] is False
 
 
 async def test_mcp_search_fails_open_when_batch_is_unavailable(clients, monkeypatch):

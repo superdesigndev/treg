@@ -36,6 +36,7 @@ class ParamSpec(Model):
     minimum: int | float | None = None
     maximum: int | float | None = None
     applied: Literal["soft"] | None = None
+    formerly: list[str] | None = None
     # JSON Schema words nothing reads; each row using one is on the shrink-only list
     description: str | None = None
     examples: list[Json] | None = None

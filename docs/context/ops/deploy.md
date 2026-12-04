@@ -285,7 +285,8 @@ after the GIL came back and does not name the holder.
 ### Dashboard reports
 
 Team reports that aggregate whole windows of the audit and ledger tables (`/orgs/{id}/usage`,
-`/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`) take `get_report_session`, which opens
+`/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`), and `GET /calls` with its pages of whole
+audit rows, take `get_report_session`, which opens
 `read_session_maker` (the replica when configured, else the API pool). At most `_REPORT_SLOTS`
 reports run per process; a report that cannot get a slot within `_REPORT_WAIT_S`, or exceeds
 `_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, answers
@@ -374,6 +375,9 @@ meaning is not obvious from the field:
   mode relays a catalog request that breaks a declared type, enum or range as before and logs a
   `catalog_parameter_would_refuse` line; read those lines before turning on `refuse`, which answers
   them 400 ([proxy model](../architecture/proxy-model.md#catalog-request-checks)).
+- `TREG_TIME_ORDERED_IDS` (off by default) makes new ledger entry, credit block and call ids
+  time-ordered (UUID version 7) instead of random; old rows keep their ids, and turning it off
+  returns new ids to random ([data model](../architecture/data-model.md#callrecord-and-ledgerentry-indexes-are-throughput)).
 
 Credentials stay in the deployment secret store.
 
@@ -479,8 +483,8 @@ clear is lost. Set it on
 every process that moves money (web and workers) with the same `TREG_KV_URL`: a process with it
 off credits a balance without clearing the mark, which then waits out its lifetime.
 
-`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose untagged free platform calls skip
-the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
+`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose free platform calls (untagged, or
+with tags no tag budget limits) skip the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
 `TREG_HOLDLESS_FREE_ALL_ORGS` (default `false`) does the same for every org except those in
 `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`, which never skip the hold. To put one org back on the hold
 path, add it to `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`; removing it from the list works only while

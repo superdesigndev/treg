@@ -13,12 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import oauth_providers
+from ...config import get_settings
 from ...domain import money as ledger
 from ...domain.capacity.marks import spends_balance
 from ...domain.catalog import schema, store as catalog_store
 from ...domain.connections import authorization as connection_authorization
 from ...domain.identity.access import Caller
-from ...models import Secret, Tool
+from ...models import CapabilityPin, Secret, Tool
 from .resolve import (
     CatalogCredentials,
     _authorization_method,
@@ -36,6 +37,7 @@ from .resolve import (
     _preflight_authorization,
     _provider_tool_grant,
     _resolve_call,
+    own_key_fallback_offered,
     provider_paused,
 )
 from .route import RouteOptions, build_plan
@@ -64,6 +66,21 @@ async def catalog_endpoint_access(
         raise provider_paused(service, endpoint_id)
     if endpoint.get("kind") == "routed":
         return await _routed_access(endpoint, caller, catalog, db, credentials)
+
+    cap = endpoint.get("capability")
+    if cap and caller.org_id is not None:
+        if credentials is not None:
+            pinned = credentials.pins.get(cap)
+        else:
+            pin = (await db.execute(select(CapabilityPin).where(
+                CapabilityPin.org_id == caller.org_id,
+                CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
+            pinned = pin.provider if pin is not None else None
+        if pinned is not None and pinned != service:
+            return {
+                "tier": "restricted",
+                "detail": f"this team pins {cap!r} to {pinned!r}",
+            }
 
     registry_provider = oauth_providers.get(service)
     if registry_provider is None or not registry_provider.base_url:
@@ -111,6 +128,9 @@ async def catalog_endpoint_access(
         provider = _catalog_provider_profile(endpoint, provider)
         direct = await _direct_access(endpoint, provider, caller, db, credentials)
         if direct is not None:
+            if (direct["tier"] in _OWN_KEY_TIERS and not direct.get("metered")
+                    and _metered_own_key_fallback(endpoint, provider, caller)):
+                direct["fallback"] = True
             return direct
 
     anonymous = _anonymous_offer(endpoint, caller.org)
@@ -159,8 +179,8 @@ async def catalog_endpoints_access(
         raise ValueError(f"at most {MAX_ACCESS_ENDPOINTS} endpoint IDs are supported")
     if not endpoint_ids:
         return {}
-    async with db.begin():
-        credentials = await CatalogCredentials.load(db, caller.org_id)
+    credentials = await CatalogCredentials.load(db, caller.org_id)
+    await db.commit()
     results = {}
     for endpoint_id in dict.fromkeys(endpoint_ids):
         try:
@@ -173,9 +193,20 @@ async def catalog_endpoints_access(
         results[endpoint_id] = {
             "tier": tier,
             "metered": access.get("metered", False),
+            **({"fallback": True} if tier in _OWN_KEY_TIERS and access.get("fallback") else {}),
             **({"own_key": access["own_key"]} if tier == "routed" else {}),
         }
     return results
+
+
+def _metered_own_key_fallback(endpoint: dict, provider, caller: Caller) -> bool:
+    """Whether an unmetered direct own-key call can fall back to a metered platform call."""
+    if not get_settings().own_key_fallback or getattr(caller.org, "own_key_fallback_disabled", False):
+        return False
+    if not own_key_fallback_offered(endpoint["id"], caller.org):
+        return False
+    cost = _platform_offer(endpoint, provider, caller.org)
+    return cost is not None and spends_balance(str(cost.get("type") or "per_call"))
 
 
 def _platform_access_estimate(endpoint: dict, service: str, cost: dict) -> int:
@@ -315,7 +346,7 @@ async def _own_key_access(
         return _restricted_access()
     note = ""
     if billed:
-        estimate, _, _ = _oauth_billed_estimate(billed, endpoint, endpoint["method"], {}, b"")
+        estimate, _, _ = _oauth_billed_estimate(billed, endpoint, endpoint.get("method") or "GET", {}, b"")
         price = f"~${ledger.usd(estimate):g}/call: " if estimate else ""
         note = f" — metered from the team balance ({price}{billed.service} bills treg's app per use)"
     return {

@@ -804,7 +804,7 @@ async def _apollo(c, key):
 
 
 async def _companyenrich(c, key):
-    d = await _get(c, "https://api.companyenrich.com/me",
+    d = await _get(c, "https://api.companyenrich.com/v2/me",
                    headers={"Authorization": f"Bearer {key}"})
     cr = d.get("credits", {})
     used, total = cr.get("used"), cr.get("total")

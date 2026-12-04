@@ -924,7 +924,8 @@ def evaluate(expr: str, doc: Any) -> Any:
         rv = _literal(right)
         if rv is _MISSING:
             rv = evaluate(right, doc)
-        return (lv == rv) if op == "==" else (lv != rv)
+        same = lv == rv and (isinstance(lv, bool) is isinstance(rv, bool))
+        return same if op == "==" else not same
     m = _DIV.match(e)
     if m and not _CALL.match(e):
         v = evaluate(m.group(1), doc)

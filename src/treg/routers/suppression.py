@@ -2,7 +2,8 @@
 
 Behind `require_superadmin` under /admin/, like the other staff routes; the private admin calls
 them with the env admin token and names its signed-in operator in `actor`. A value sent here is
-never echoed back or logged: answers carry the entry's reference, kind, note and dates only.
+never echoed back or logged: answers carry the entry's reference, kind, note and dates only,
+and on an add its `warnings` (and for a phone, `advice`): codes only, never the value.
 """
 from datetime import datetime, timezone
 

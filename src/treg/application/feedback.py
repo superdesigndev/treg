@@ -7,7 +7,7 @@ from datetime import timedelta
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
-from .. import ratestore
+from .. import audit, ratestore
 from . import review_targets
 from ..domain import feedback
 from ..domain.feedback import marks, reviews, verdicts
@@ -100,21 +100,27 @@ async def _attributable_call(db, *, org_id: int, call_id: str, pinned_tags: dict
     return record
 
 
-async def answering_child(db, *, org_id: int, call_id: str) -> CallRecord | None:
+async def answering_child(db, *, parent: CallRecord) -> CallRecord | None:
     """The routed call's last successful attempt in its own team: the vendor a review of the call
     is attributed to. Not necessarily the one whose answer was returned: with X-Treg-Route-Confirm
     the confirmer is credited, an upgrade returns another vendor's answer, and a miss returns none.
     The route's `served_by` is in the answer and the call event, not on the audit rows.
 
     A waterfall attempt is `<call>:r<n>`; an async attempt's polls are `<call>:r<n>:p<k>` on the
-    provider's job endpoint, which is not what was asked, so they are left out."""
+    provider's job endpoint, which is not what was asked, so they are left out. Read only within
+    the parent's run (`audit.child_rows_since`): a team whose call has no successful attempt would
+    otherwise be read back to its first call."""
+    call_id = parent.call_ref
+    since = await audit.child_rows_since(db, parent)
     escaped = call_id.replace("/", "//").replace("%", "/%").replace("_", "/_")
     return (await db.execute(select(CallRecord).where(
-        CallRecord.org_id == org_id,
+        CallRecord.org_id == parent.org_id,
+        CallRecord.created_at >= since,
+        CallRecord.created_at <= parent.created_at,
         CallRecord.call_ref.startswith(f"{call_id}:r", autoescape=True),
         CallRecord.call_ref.not_like(f"{escaped}:r%:%", escape="/"),
         CallRecord.status_code >= 200, CallRecord.status_code < 300,
-    ).order_by(CallRecord.id.desc()).limit(1))).scalar_one_or_none()
+    ).order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(1))).scalar_one_or_none()
 
 
 async def submit_review(
@@ -139,7 +145,7 @@ async def submit_review(
         if record.credential_tier == "routed":
             targeted = None
             routed_via = record.endpoint_id
-            child = await answering_child(db, org_id=org_id, call_id=call_id)
+            child = await answering_child(db, parent=record)
             if child is not None and child.endpoint_id:
                 endpoint_id, provider = child.endpoint_id, child.provider
                 targeted = endpoint_id

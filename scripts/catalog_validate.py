@@ -439,6 +439,73 @@ def check_body_allowlist(ep: dict, where: str, errors: list[str]) -> None:
                 fail(errors, where, f"body.{name}.{rule} requires distinct field names on an array of objects")
 
 
+def _schema_nodes(input_schema: object):
+    """(spec, path) for every parameter declaration in an input schema: each query, path, header
+    and body field, then their `properties` and `items`, never values (examples, defaults,
+    enums), which keep the upstream's own words."""
+    def walk(spec: object, path: str):
+        if not isinstance(spec, dict):
+            return
+        yield spec, path
+        properties = spec.get("properties")
+        for name, child in (properties if isinstance(properties, dict) else {}).items():
+            yield from walk(child, f"{path}.properties.{name}")
+        yield from walk(spec.get("items"), f"{path}.items")
+
+    if not isinstance(input_schema, dict):
+        return
+    for section in ("queryParams", "pathParams", "headers"):
+        fields = input_schema.get(section)
+        for name, spec in (fields if isinstance(fields, dict) else {}).items():
+            yield from walk(spec, f"input.{section}.{name}")
+    body = input_schema.get("body")
+    if not isinstance(body, dict):
+        return
+    if isinstance(body.get("properties"), dict) or not all(isinstance(v, dict) for v in body.values()):
+        yield from walk(body, "input.body")
+        return
+    for name, spec in body.items():
+        yield from walk(spec, f"input.body.{name}")
+
+
+def check_formerly(ep: dict, where: str, errors: list[str]) -> None:
+    """`formerly` names top-level body keys an earlier version of the tool took with the same
+    meaning, so a body_allowlist refusal can say where each one goes now. Only a property of a
+    declared body field that takes an object, on a body_allowlist row, carries it, so the move it
+    suggests is a body the row accepts; each old key goes to one place."""
+    fields = (ep.get("input") or {}).get("body")
+    fields = fields if isinstance(fields, dict) else {}
+    allowed: set[int] = set()
+    if ep.get("body_allowlist") is True:
+        for spec in fields.values():
+            properties = spec.get("properties") if isinstance(spec, dict) else None
+            if "object" not in params.types_of(spec if isinstance(spec, dict) else None):
+                continue
+            for prop_spec in (properties if isinstance(properties, dict) else {}).values():
+                if isinstance(prop_spec, dict):
+                    allowed.add(id(prop_spec))
+    claimed: dict[str, str] = {}
+    for spec, path in _schema_nodes(ep.get("input")):
+        if "formerly" not in spec:
+            continue
+        values = spec["formerly"]
+        if id(spec) not in allowed:
+            fail(errors, where, f"{path}.formerly belongs only on a property of a body field "
+                                "of a body_allowlist row")
+        elif (not isinstance(values, list) or not values
+              or any(not isinstance(value, str) or not value.strip() for value in values)
+              or len(values) != len(set(values))):
+            fail(errors, where, f"{path}.formerly must list distinct key names")
+        else:
+            for value in values:
+                if value in fields:
+                    fail(errors, where, f"{path}.formerly names {value}, a declared body field")
+                elif value in claimed:
+                    fail(errors, where, f"{path}.formerly names {value}, already {claimed[value]}")
+                else:
+                    claimed[value] = path
+
+
 def check_platform_request(rule: object, input_schema: object, where: str,
                            errors: list[str]) -> None:
     """Platform-only fixed request values, each one its field declares on every tier, written as
@@ -1176,6 +1243,8 @@ def check_provider_query_params(block, where: str, errors: list[str]) -> None:
         else:
             for message in params.declaration_errors(spec, f"queryParams.{pname}"):
                 fail(errors, where, message)
+    # a query parameter is never a body property, so no `formerly` here can give a body hint
+    check_formerly({"input": {"queryParams": block}}, where, errors)
 
 
 def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
@@ -1965,6 +2034,7 @@ def main(argv: list[str]) -> int:
             check_strict_query(ep, where, errors)
             check_strict_body(ep, where, errors)
             check_body_allowlist(ep, where, errors)
+            check_formerly(ep, where, errors)
             check_platform_auth(ep, where, errors)
             check_public_provider_row(ep, REGISTRY.get(service), where, errors)
             if "platform_request" in ep:

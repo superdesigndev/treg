@@ -25,7 +25,7 @@ from treg.infra.db import (ReportBusy, get_admin_read_session, get_admin_report_
 from treg.models import Membership, Org, User
 
 REPORT_ROUTES = {"/orgs/{org_id}/usage", "/orgs/{org_id}/usage/by-tag",
-                 "/orgs/{org_id}/agents/observed"}
+                 "/orgs/{org_id}/agents/observed", "/calls"}
 ADMIN_REPORT_ROUTES = {"/admin/archive", "/admin/reconcile/drift", "/admin/reconcile/spend",
                        "/admin/reconcile/repeats", "/admin/reconcile/asynctasks"}
 
@@ -63,7 +63,7 @@ def test_the_heavy_dashboard_reports_take_the_report_session():
 
 
 @pytest.mark.parametrize("path", ["/orgs/{org}/usage", "/orgs/{org}/usage/by-tag",
-                                  "/orgs/{org}/agents/observed"])
+                                  "/orgs/{org}/agents/observed", "/calls"])
 async def test_a_report_answers_and_gives_its_slot_back(env, path):
     resp = await env.c.get(path.format(org=env.org_id), headers=_h(env.owner))
     assert resp.status_code == 200, resp.text

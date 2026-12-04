@@ -7,7 +7,6 @@ import dataclasses
 import json
 import logging
 import time
-import uuid
 from types import SimpleNamespace
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
@@ -20,6 +19,7 @@ from ...application.hub import runner as hub_runner
 from ...application.hub import limits as hub_limits
 from ...client_identity import _norm_client, mcp_host
 from ...config import get_settings
+from ...ids import new_id
 from ...domain.catalog import outcome as catalog_outcome
 from ...domain.catalog import reported_charge
 from ...domain.catalog import results as catalog_results
@@ -45,7 +45,7 @@ from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, suppression, trial
+from . import admission, call_errors, keyslots, suppression, suppression_rehearse, trial
 from .authorize import authorize_call, return_daily_slot
 from .evidence import (
     _ERROR_BODY_SLICE,
@@ -148,6 +148,7 @@ class _ApplicationRequest:
         self.db = session_maker()
         self.lease: asyncio.Task | None = None
         self.backpressure = None  # the team's place while it is throttled, released at the end
+        self.answered: suppression_rehearse.Answered | None = None
 
 
 _TASK_ANSWER_MAX = 2 * 1024 * 1024
@@ -196,7 +197,9 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
     request = _ApplicationRequest(context)
     try:
         with credential_cipher.call_scope():
-            return await _execute_call(request, upstream_client)
+            response = await _execute_call(request, upstream_client)
+        suppression_rehearse.sample(request.answered, response)
+        return response
     except CallFailure as exc:
         _log_unaudited_child(request, exc.status_code, failure=exc)
         raise
@@ -237,6 +240,14 @@ def _log_unaudited_child(request: _ApplicationRequest, status: int, *,
             failure=failure, kind=kind, answered=False)
     except Exception:  # noqa: BLE001 - runs inside execute_call's handler: never replace its failure
         pass
+
+
+def _settled_free_failure(context: CallContext, upstream_failed: str | None, charged: int) -> bool:
+    """A 2xx failing `expect` whose settlement committed at zero and paid the provider nothing. An
+    unconfirmed settlement (its commit raised after the ledger may have written) is not known to be
+    free, and a provider-reported cost the team's balance could not cover still cost the provider."""
+    return (bool(upstream_failed) and charged == 0 and context.settled_free
+            and context.finalization is FinalizationState.FINALIZED)
 
 
 def _replay_endpoint(rest: str, request) -> dict | None:
@@ -330,7 +341,7 @@ def create_call_context(call_input: CallInput) -> CallContext:
     # ONE id for this call, minted before anything can spend: it becomes the ledger's call_id on a
     # metered call, lands on the audit row, and goes back as X-Treg-Call-Id — so a builder can join
     # our records to theirs on a single value.
-    return CallContext(input=call_input, call_ref=uuid.uuid4().hex, meta=meta)
+    return CallContext(input=call_input, call_ref=new_id(), meta=meta)
 
 
 def _required_caller_org(caller) -> int:
@@ -784,7 +795,10 @@ async def _own_key_fallback(request: _ApplicationRequest, mk, own_status: int, c
                                     charged_micro=charged, metered=buffered,
                                     call_ref=parent.call_ref,
                                     response_retention_forbidden=_response_retention_forbidden(
-                                        mk.endpoint_id))
+                                        mk.endpoint_id),
+                                    free_failure=_settled_free_failure(
+                                        child, _response_header(response, "x-treg-upstream-failed"),
+                                        charged))
         except asyncio.CancelledError:
             await _cancelled()
             raise
@@ -1030,11 +1044,13 @@ def _response_header(response: UpstreamResponse, name: str, default: str = "") -
     return default
 
 
-def _set_response_header(response: UpstreamResponse, name: str, value: str) -> None:
+def _set_response_header(response: UpstreamResponse, name: str, value: str | None) -> None:
     wanted = name.lower().encode("latin-1")
     response.raw_headers = tuple(
         (key, old) for key, old in response.raw_headers if key.lower() != wanted
-    ) + ((wanted, value.encode("latin-1")),)
+    )
+    if value is not None:
+        response.raw_headers += ((wanted, value.encode("latin-1")),)
 
 
 def _note_review_refusal(response: UpstreamResponse, secrets: dict, body: bytes,
@@ -1520,6 +1536,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 
     def _retention_forbidden() -> bool:
         return _response_retention_forbidden(mk.endpoint_id if mk else None)
+
+    def _answered(whole: bytes | None) -> None:
+        request.answered = suppression_rehearse.Answered(
+            mk.endpoint_id if mk is not None else None, upstream_url, request.method, request.query_params, whole)
 
     def _capture(props: dict) -> None:
         analytics.capture(audit_email, "tool_called", props | cache_diagnostics |
@@ -2535,6 +2555,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         answer = body
         if spooled_bytes is None and not streaming_free_result:
             response, body = _without_reported_charge(request, mk, response, body)
+        request.context.settled_free = mk.settled_free
+        upstream_failed = (catalog_results.fails_expect(mk.endpoint_id, answer)
+                           if (not served_via and 200 <= response.status < 300
+                               and spooled_bytes is None and not deferred) else None)
         if idem_key:
             # Here, and not earlier: this is the first point where BOTH the response and what it
             # actually cost are known, and a replay has to hand back the real charge rather than the
@@ -2547,7 +2571,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                         # forbidden-retention response keeps a 410 receipt instead.
                                         metered=not streaming_free_result and spooled_bytes is None,
                                         call_ref=call_ref,
-                                        response_retention_forbidden=_retention_forbidden())
+                                        response_retention_forbidden=_retention_forbidden(),
+                                        free_failure=_settled_free_failure(
+                                            request.context, upstream_failed, charged))
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
@@ -2564,18 +2590,22 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # read as "free" rather than "not applicable".
         _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
+        empty = (not served_via and not deferred and not partial and spooled_bytes is None
+                 and result is not None and result.hit is False)
+        _set_response_header(response, "X-Treg-Result-State", "empty" if empty else None)
         if not served_via and spooled_bytes is None:
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:
             _set_response_header(response, "X-Treg-Served-Via", served_via)
-        elif (200 <= response.status < 300 and spooled_bytes is None and not deferred
-                and (upstream_failed := catalog_results.fails_expect(mk.endpoint_id, answer))):
+        elif upstream_failed:
             # The provider answered 2xx but its own success rule says the request failed (a
             # DataForSEO task status other than 20000). The body is relayed as any 2xx is and the
             # charge is what the provider reported; this header is how the caller learns it.
             _set_response_header(response, "X-Treg-Upstream-Failed", upstream_failed)
         if smoothed:
             _set_response_header(response, "X-Treg-Smoothed", " ".join(smoothed))
+        if not served_via:
+            _answered(None if streaming_free_result or spooled_bytes is not None else body)
         return response
     # Fire-and-forget audit - does not block the streaming response. A failed unmetered
     # call has already yielded just enough response bytes to retain redacted evidence; successes
@@ -2633,11 +2663,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
     _set_response_header(response, "X-Treg-Call-Id", call_ref)
+    _set_response_header(response, "X-Treg-Result-State", None)
     _note_review_refusal(response, secrets, body, 0, mk.endpoint_id if mk else None)
     if free_poll:
         _set_response_header(response, "X-Treg-Cost-Micro", "0")
         if smoothed:
             _set_response_header(response, "X-Treg-Smoothed", " ".join(smoothed))
+    _answered(body if served_hit or (free_poll and not streaming_free_result) else task_answer)
     return response
 
 
