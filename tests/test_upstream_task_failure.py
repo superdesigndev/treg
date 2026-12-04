@@ -308,3 +308,29 @@ async def test_only_a_completed_getleads_miss_replays(clients, monkeypatch, doc,
         assert len(seen) == 1 and again.json() == doc and await _balance(clients) == before
     else:
         assert len(seen) == 2 and again.json() == GL_FOUND
+
+
+ZB_FINDER = "zerobounce.people.email.find"
+
+
+@pytest.mark.parametrize("confidence", ["undetermined", "UNDETERMINED"])
+@pytest.mark.parametrize("reason", ["", "There is no domain assigned for this company name."])
+async def test_an_undetermined_company_name_lookup_is_a_free_replayed_miss(clients, monkeypatch, confidence, reason):
+    """A company_name-only Email Finder lookup answers in Domain Search's shape (`confidence`, either
+    case); undetermined is a completed free answer, so a same-key retry replays it."""
+    miss = {"domain": "", "company_name": "Zero Bounce", "format": "unknown", "confidence": confidence,
+            "did_you_mean": "", "failure_reason": reason, "other_domain_formats": []}
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ZEROBOUNCE", "token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "zerobounce")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"zerobounce": [(200, miss)]}, seen))
+    params, headers = {"company_name": "Zero Bounce", "first_name": "Ada"}, {"Idempotency-Key": "zb-1"}
+    before = await _balance(clients)
+    first = await clients.get(f"/call/{ZB_FINDER}", params=params, headers=headers)
+    again = await clients.get(f"/call/{ZB_FINDER}", params=params, headers=headers)
+    get_settings.cache_clear()
+    assert first.json() == miss and "x-treg-upstream-failed" not in first.headers
+    assert first.headers["x-treg-cost-micro"] == "0"
+    assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true"
+    assert again.json() == miss and await _balance(clients) == before

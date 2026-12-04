@@ -80,9 +80,10 @@ endpoints:
       source_url: https://www.zerobounce.net/docs/email-finder-api
       checked: '2026-09-17'
       confidence: verified
-    # An undetermined lookup is a completed, free answer whose failure_reason is free text.
-    expect: {any: [{path: response.failure_reason, op: equals, value: ''}, {path: response.email_confidence, op: equals, value: undetermined}]}
-    miss: {when: {path: response.email_confidence, op: equals, value: undetermined}}
+    # An undetermined lookup is a completed, free answer whose failure_reason is free text. A
+    # company_name-only lookup answers in Domain Search's shape (`confidence`), in either case.
+    expect: {any: [{path: response.failure_reason, op: equals, value: ''}, {path: response.email_confidence, op: in, value: [undetermined, UNDETERMINED]}, {path: response.confidence, op: in, value: [undetermined, UNDETERMINED]}]}
+    miss: {when: {any: [{path: response.email_confidence, op: in, value: [undetermined, UNDETERMINED]}, {path: response.confidence, op: in, value: [undetermined, UNDETERMINED]}]}}
     verified: '2026-09-17'
     added: '2026-09-17'
     example_response: examples/zerobounce.people.email.find.json
@@ -116,8 +117,8 @@ endpoints:
       checked: '2026-09-17'
       confidence: documented
     # An undetermined lookup is a completed, free answer whose failure_reason is free text.
-    expect: {any: [{path: response.failure_reason, op: equals, value: ''}, {path: response.confidence, op: equals, value: undetermined}]}
-    miss: {when: {path: response.confidence, op: equals, value: undetermined}}
+    expect: {any: [{path: response.failure_reason, op: equals, value: ''}, {path: response.confidence, op: in, value: [undetermined, UNDETERMINED]}]}
+    miss: {when: {path: response.confidence, op: in, value: [undetermined, UNDETERMINED]}}
     verified: '2026-09-17'
     added: '2026-09-17'
     example_response: examples/zerobounce.companies.email_pattern.json
