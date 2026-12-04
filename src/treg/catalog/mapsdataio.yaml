@@ -1,0 +1,284 @@
+# Mapsdata.io discovers local businesses from Google Maps and can enrich either those results or
+# a supplied list with contact data. Search results consume the plan's Business Discovery quota.
+# Supplied-list contact enrichment uses a separate Pay-on-Find credit pool: a business is charged
+# at most once for each selected output category. Terminal job bodies report both exact aggregates.
+#
+# Search and enrichment submissions answer 202 and share one asynchronous lead-list lifecycle.
+# The platform key may only read jobs that treg created: both read routes require the job ownership
+# established by a submission. Account-wide job listing is deliberately omitted.
+#
+# Mapsdata.io is unrelated to the mapsdata.ai provider already catalogued as `mapsdata`; the
+# collision-safe service slug here is `mapsdataio`.
+provider: mapsdataio
+source:
+  docs: https://api.mapsdata.io/docs
+  openapi: https://api.mapsdata.io/openapi.json
+  curated: '2026-11-29'
+limits: "1,000 requests per rolling 60 seconds, account-wide. A 429 includes Retry-After. A single discovery or supplied-business job accepts at most 700 businesses; trial discovery jobs accept at most 300. Discovery jobs also require enough remaining monthly Business Discoveries for the requested maximum."
+pricing_url: https://www.mapsdata.io/#pricing
+
+proposed_capabilities:
+  # Same ids and wording as the existing mapsdata provider proposals.
+  places.categories: "Turn words like 'dog friendly' into the intent categories a place search takes"
+  places.areas: "Find the covered city or neighborhood id for a place name"
+  # Same id and wording as the existing companyenrich provider proposal.
+  companies.enrich.bulk.start: "Queue a bulk company-enrichment job"
+
+defaults:
+  provenance: {source: docs, source_url: 'https://api.mapsdata.io/openapi.json', checked: '2026-11-29', confidence: documented}
+  docs_url: https://api.mapsdata.io/docs
+
+endpoints:
+  - id: mapsdataio.places.areas
+    added: '2026-11-28'
+    kind: utility
+    capability: places.areas
+    platform: places
+    scope: any_account
+    method: GET
+    path: /locations
+    name: Find a Google Maps search location
+    summary: Resolve a city, region, or country name to the canonical Google Maps location value a business search accepts.
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 2, maxLength: 100, note: "city, region, or country text", example: "Berlin"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, note: "optional ISO 3166-1 alpha-2 country code", example: "DE"}
+      note: "Use one returned location value as body.input.location on mapsdataio.web.scrape.job.start."
+    test_request: {queryParams: {q: "Berlin", country: "DE"}}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+
+  - id: mapsdataio.places.categories.search
+    added: '2026-11-28'
+    kind: utility
+    capability: places.categories
+    platform: places
+    scope: any_account
+    method: GET
+    path: /categories
+    name: Search Google Maps business categories
+    summary: Find canonical business-category names to use as a local-business search query.
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 2, maxLength: 100, note: "category text to match", example: "plumber"}
+      note: "The response returns up to eight matching categories."
+    test_request: {queryParams: {q: "plumber"}}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+
+  - id: mapsdataio.account.usage
+    added: '2026-11-28'
+    kind: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /account
+    name: Show Mapsdata.io plan and usage
+    summary: Show the API-key owner's plan, contact-enrichment credits, Business Discovery quota, usage, and current search limits.
+    input:
+      note: "This free route is also the credential probe. It is own-key only because it exposes account-wide billing state."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "Free; this is also the registry probe."}
+
+  - id: mapsdataio.web.scrape.job.start
+    added: '2026-11-28'
+    capability: web.scrape.job.start
+    platform: web
+    scope: any_account
+    method: POST
+    path: /lead-lists/search
+    name: Find local businesses
+    summary: Start a Google Maps business search for one category and location, returning listing data without contact enrichment.
+    platform_request: {body.enrich_contacts: false}
+    reserve: {rows: {param: body.input.maxResults, default: {value: 100, source: docs}, max: 700}}
+    resource_ownership:
+      produces:
+        - {kind: job, path: lead_list_id}
+    input:
+      bodyType: json
+      headers:
+        Idempotency-Key: {type: string, required: false, note: "replaying the same key with the same body returns the original lead list instead of starting or billing it twice", example: "treg-mapsdataio-search-1"}
+      body:
+        name: {type: string, required: false, maxLength: 200, note: "dashboard label for this lead list"}
+        input:
+          type: object
+          required: true
+          properties:
+            query: {type: string, required: true, maxLength: 300, note: "business category or search phrase; use mapsdataio.places.categories.search for canonical categories", example: "plumber"}
+            location: {type: string, required: true, maxLength: 300, note: "canonical city, region, or country text from mapsdataio.places.areas", example: "Berlin, Germany"}
+            countryCode: {type: string, required: false, minLength: 2, maxLength: 2, note: "uppercase ISO 3166-1 alpha-2 code", example: "DE"}
+            maxResults: {type: integer, required: false, default: 100, min: 100, max: 700, note: "maximum businesses; trial accounts are capped at 300", example: 100}
+            language: {type: string, required: false, default: "en", note: "two- or three-letter language code, optionally followed by a script or region", example: "en"}
+            expandNearby: {type: boolean, required: false, default: true, note: "expand around the named location when needed"}
+        enrich_contacts: {type: boolean, required: false, default: false, enum: [false], note: "fixed false by treg so this operation consumes only Business Discoveries; use mapsdataio.companies.enrich.bulk.start for contact enrichment"}
+      note: "Answers 202 with lead_list_id. Poll mapsdataio.web.scrape.job.status, then page through mapsdataio.web.scrape.job.results. One Business Discovery is settled for each business returned; the requested maximum is reserved while the job runs."
+    test_request:
+      headers: {Idempotency-Key: "treg-mapsdataio-search-verification-v1"}
+      body:
+        name: "Treg catalog verification"
+        input: {query: "bookstore", location: "Berlin, Germany", countryCode: "DE", maxResults: 100, language: "en", expandNearby: false}
+        enrich_contacts: false
+    price:
+      value: '1'
+      currency: unit
+      unit: quota_row
+      per: 1
+      display: {unit: business, value: '1'}
+      note: "One Business Discovery per business returned. This monthly quota is separate from contact-enrichment credits; empty or short result sets settle to their actual discoveries_charged."
+    expect: {path: response.lead_list_id, op: present}
+    settle: {reported: {path: response.discoveries_charged, unit: quota_row}, worst_case: '700'}
+    async:
+      id_from: lead_list_id
+      poll:
+        endpoint: mapsdataio.web.scrape.job.status
+        param: {in: pathParams, name: lead_list_id}
+      status:
+        path: status
+        progress: [queued, starting, running, importing, enriching]
+        success: [completed]
+        failure: [failed]
+      result:
+        fetch: mapsdataio.web.scrape.job.results
+        fetch_param: {in: pathParams, name: lead_list_id, value_from: lead_list_id}
+      interval: 30
+      max_age: 86400
+
+  - id: mapsdataio.companies.enrich.bulk.start
+    added: '2026-11-28'
+    capability: companies.enrich.bulk.start
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /lead-lists/enrich
+    name: Enrich a supplied business list
+    summary: Queue contact enrichment for up to 700 supplied businesses identified by name and website, Google Maps URL, or Place ID.
+    resource_ownership:
+      produces:
+        - {kind: job, path: lead_list_id}
+    input:
+      bodyType: json
+      headers:
+        Idempotency-Key: {type: string, required: true, note: "required in production; replaying the same key with the same body returns the original job without billing it twice", example: "treg-mapsdataio-enrich-1"}
+      body:
+        name: {type: string, required: false, maxLength: 200, note: "dashboard label for the enrichment job"}
+        country_code: {type: string, required: false, minLength: 2, maxLength: 2, note: "uppercase ISO 3166-1 alpha-2 code; required when any item uses business_name plus website_url", example: "US"}
+        businesses:
+          type: array
+          required: true
+          minItems: 1
+          maxItems: 700
+          items:
+            type: object
+            properties:
+              business_name: {type: string, required: false, maxLength: 200}
+              website_url: {type: string, required: false, note: "absolute HTTP(S) business website"}
+              google_maps_url: {type: string, required: false, note: "HTTPS Google Maps listing URL, including maps.app.goo.gl links"}
+              place_id: {type: string, required: false, note: "Google Place ID"}
+          note: "Each item must contain a Google Maps URL, a Place ID, or both business_name and website_url. Identifiers must be unique within the request."
+        options:
+          type: object
+          required: false
+          note: "Every option defaults to true. Select at least one."
+          properties:
+            business_emails: {type: boolean, required: false, default: true, note: "general business emails; at most 1 credit per business"}
+            owner_emails: {type: boolean, required: false, default: true, note: "owner or decision-maker emails; at most 2 credits per business"}
+            owner_phones: {type: boolean, required: false, default: true, note: "direct owner or decision-maker phones; at most 5 credits per business"}
+      note: "Answers 202 with lead_list_id. Poll mapsdataio.web.scrape.job.status, then page through mapsdataio.web.scrape.job.results. Paid plans require a starting balance of at least 1.5 credits per submitted business; trial accounts require 1. The hold is released and only found contact categories are charged."
+    test_request:
+      headers: {Idempotency-Key: "treg-mapsdataio-enrich-verification-v1"}
+      body:
+        name: "Treg catalog verification"
+        country_code: "DE"
+        businesses: [{business_name: "Mapsdata", website_url: "https://www.mapsdata.io"}]
+        options: {business_emails: true, owner_emails: false, owner_phones: false}
+    price:
+      table:
+        - when: [{path: body.options.business_emails, op: equals, value: true}, {path: body.options.owner_emails, op: equals, value: false}, {path: body.options.owner_phones, op: equals, value: false}]
+          value: '1'
+          times: body.businesses
+        - when: [{path: body.options.business_emails, op: equals, value: false}, {path: body.options.owner_emails, op: equals, value: true}, {path: body.options.owner_phones, op: equals, value: false}]
+          value: '2'
+          times: body.businesses
+        - when: [{path: body.options.business_emails, op: equals, value: false}, {path: body.options.owner_emails, op: equals, value: false}, {path: body.options.owner_phones, op: equals, value: true}]
+          value: '5'
+          times: body.businesses
+        - when: [{path: body.options.business_emails, op: equals, value: true}, {path: body.options.owner_emails, op: equals, value: true}, {path: body.options.owner_phones, op: equals, value: false}]
+          value: '3'
+          times: body.businesses
+        - when: [{path: body.options.business_emails, op: equals, value: true}, {path: body.options.owner_emails, op: equals, value: false}, {path: body.options.owner_phones, op: equals, value: true}]
+          value: '6'
+          times: body.businesses
+        - when: [{path: body.options.business_emails, op: equals, value: false}, {path: body.options.owner_emails, op: equals, value: true}, {path: body.options.owner_phones, op: equals, value: true}]
+          value: '7'
+          times: body.businesses
+        - when: [{path: body.options.business_emails, op: equals, value: true}, {path: body.options.owner_emails, op: equals, value: true}, {path: body.options.owner_phones, op: equals, value: true}]
+          value: '8'
+          times: body.businesses
+      fallback: {value: '5600', note: "The maximum 700 businesses with all three contact categories selected: 8 credits each."}
+      currency: credit
+      unit: call
+      display: {unit: business, value: '8'}
+      note: "The hold reflects selected outputs, up to 8 credits per business. Pay-on-Find settles to the terminal job's credits_charged: 1 for a found business email, 2 for a found owner or decision-maker email, and 5 for a found direct owner phone, each at most once per business. Misses and repeat categories are free."
+    expect: {path: response.lead_list_id, op: present}
+    settle: {usage: {path: response.credits_charged, unit: credit}, worst_case: '5600'}
+    async:
+      id_from: lead_list_id
+      poll:
+        endpoint: mapsdataio.web.scrape.job.status
+        param: {in: pathParams, name: lead_list_id}
+      status:
+        path: status
+        progress: [queued, starting, running, importing, enriching]
+        success: [completed]
+        failure: [failed]
+      result:
+        fetch: mapsdataio.web.scrape.job.results
+        fetch_param: {in: pathParams, name: lead_list_id, value_from: lead_list_id}
+      interval: 30
+      max_age: 86400
+
+  - id: mapsdataio.web.scrape.job.status
+    added: '2026-11-28'
+    kind: utility
+    capability: web.scrape.job.status
+    platform: web
+    scope: any_account
+    method: GET
+    path: /lead-lists/{lead_list_id}
+    name: Check a Mapsdata.io job
+    summary: Check discovery or enrichment status, progress counts, final quota or credit charge, and any failure message.
+    resource_ownership:
+      requires: {kind: job, param: lead_list_id}
+    input:
+      pathParams:
+        lead_list_id: {type: string, required: true, note: "lead_list_id returned by a Mapsdata.io submission", example: "30f7ada6-f1b0-4ffc-a2d2-837b1805018d"}
+      note: "Status is queued, starting, running, importing, enriching, completed, or failed. discoveries_charged and credits_charged are final once terminal."
+    test_request:
+      pathParams: {lead_list_id: "30f7ada6-f1b0-4ffc-a2d2-837b1805018d"}
+    price: {value: '0', currency: USD, unit: call, note: "Free; only a job created by the same treg team can be read."}
+
+  - id: mapsdataio.web.scrape.job.results
+    added: '2026-11-28'
+    kind: utility
+    capability: web.scrape.job.results
+    platform: web
+    scope: any_account
+    method: GET
+    path: /lead-lists/{lead_list_id}/results
+    name: Page through a Mapsdata.io job's businesses
+    summary: Return a page of local-business records with Maps details, contact data, social profiles, websites, ratings, and enrichment statuses.
+    resource_ownership:
+      requires: {kind: job, param: lead_list_id}
+      produces:
+        - {kind: business, path: items.*.id}
+    input:
+      pathParams:
+        lead_list_id: {type: string, required: true, note: "lead_list_id returned by a Mapsdata.io submission", example: "30f7ada6-f1b0-4ffc-a2d2-837b1805018d"}
+      queryParams:
+        page: {type: integer, required: false, default: 1, min: 1}
+        page_size: {type: integer, required: false, default: 100, min: 1, max: 500}
+      note: "Use has_more to continue. When status is not completed, results are partial; fetch pages again after status becomes completed."
+    test_request:
+      pathParams: {lead_list_id: "30f7ada6-f1b0-4ffc-a2d2-837b1805018d"}
+      queryParams: {page: 1, page_size: 100}
+    price: {value: '0', currency: USD, unit: call, note: "Free; contact data was charged on the job and only a job created by the same treg team can be read."}
+    miss: {when: {path: response.items, op: empty}}
