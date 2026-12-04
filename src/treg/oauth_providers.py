@@ -4731,7 +4731,7 @@ AFFINITYTREND = OAuthProvider(
         "Sign in at app.affinitytrend.ai and create an API key in Help for Setup (it starts with atk_ and is shown once).",
         "A key acts with its owner's role in the company: creating a scoring run needs OPERADOR or TENANT_ADMIN.",
     ),
-    setup_note="Scoring runs use the company's monthly lead quota, one lead per input row; a run over quota is refused with 409. Reading a run and downloading its results are free.",
+    setup_note="Scoring runs use the company's monthly lead quota, one lead per input row; a run over quota is refused with 409. Each key is limited to 60 requests a minute (429 with Retry-After). Reading a run and downloading its results are free.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
@@ -4739,6 +4739,7 @@ AFFINITYTREND = OAuthProvider(
     summary="Score a CSV of pseudonymized bank customers or credits for propensity to buy, churn, early prepayment or early delinquency, then download the ranked results.",
     base_url="https://api.affinitytrend.ai",
     probe_path="/api/api-keys/whoami",  # free; an invalid key gets HTTP 401 problem+json
+    docs_url="https://api.affinitytrend.ai/docs/",
 )
 
 

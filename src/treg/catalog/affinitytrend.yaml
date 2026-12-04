@@ -1,8 +1,9 @@
 provider: affinitytrend
 source:
-  openapi: null
+  docs: https://api.affinitytrend.ai/docs/
+  openapi: https://api.affinitytrend.ai/docs/openapi.json
   curated: '2026-12-04'
-limits: "No per-minute rate limit is enforced. Each company has a monthly quota of scored leads by plan (Starter 5,000, Pro 20,000); a run that does not fit is refused with 409. CSV up to 200 MB."
+limits: "60 requests per 60 seconds per API key; over the limit the API answers 429 with Retry-After. Each company has a monthly quota of scored leads by plan (Starter 5,000, Pro 20,000), and a key can carry its own lower quota; a run that does not fit is refused with 409 and is not billed. CSV up to 200 MB."
 pricing_url: https://affinitytrend.ai/en/#pricing
 # Every row is scoped to the key's company: runs and results belong to the company that created
 # them and another company's run answers 404. Hence own_account throughout (see the pull request).
@@ -57,9 +58,9 @@ endpoints:
     note: "Poll every 10 to 15 seconds. Final states are SUCCESS, REJECTED and FAILED."
     input:
       pathParams:
-        run_id: {type: string, required: true, note: "run_id returned when the run was created", example: "run_20261204T175326Z_b060e410"}
+        run_id: {type: string, required: true, note: "run_id returned when the run was created", example: "run_20261204T202915Z_faf590ec"}
     test_request:
-      pathParams: {run_id: "run_20261204T175326Z_b060e410"}
+      pathParams: {run_id: "run_20261204T202915Z_faf590ec"}
     price: {value: '0', currency: USD, unit: call}
     miss: {status: [404], means: "no run with this id in the key's company"}
     people_data: false
@@ -76,12 +77,12 @@ endpoints:
     note: "Answers text/csv, not JSON: one header row, then one row per scored customer."
     input:
       pathParams:
-        run_id: {type: string, required: true, example: "run_20261204T175326Z_b060e410"}
+        run_id: {type: string, required: true, example: "run_20261204T202915Z_faf590ec"}
       queryParams:
         archivo: {type: string, required: true, enum: [RESULTADOS, RECHAZOS, EXCLUIDOS], note: "RESULTADOS scored rows, RECHAZOS rows that failed validation, EXCLUIDOS rows not scored", example: RESULTADOS}
         formato: {type: string, required: false, enum: [regional], note: "regional gives an Excel-ready CSV in the company's number format"}
     test_request:
-      pathParams: {run_id: "run_20261204T175326Z_b060e410"}
+      pathParams: {run_id: "run_20261204T202915Z_faf590ec"}
       queryParams: {archivo: RESULTADOS}
     price: {value: '0', currency: USD, unit: call}
     miss: {status: [404], means: "no run with this id in the key's company"}
