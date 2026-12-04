@@ -1982,6 +1982,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 mk is not None and not archive_opted_out
                 and not mk.metered and mk.tier in ("tool", "credential")
                 and not mk.free_owned_poll and (caller_body_read or not request.has_body))
+            gives_end_user_job = (end_user is not None and mk is not None
+                                  and async_task_app.names_jobs(mk))
             own_key_archivable = (
                 own_key_cacheable and archive.recording()
                 and archive.storable(catalog_store.load().by_id.get(mk.endpoint_id)))
@@ -2133,7 +2135,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         # Identity encoding wherever the body will be READ: the settle's cost
                         # evidence, and the archive's recording of an own-key answer.
                         force_identity=mk is not None and (
-                            mk.metered or mk.free_owned_poll or own_key_archivable),
+                            mk.metered or mk.free_owned_poll or own_key_archivable or gives_end_user_job),
                         **relay_options,
                     )
                 finally:
@@ -2281,9 +2283,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 response, task_answer = await _read_whole_if_small(response, _TASK_ANSWER_MAX)
                 if task_answer is not None:
                     response, task_answer = _mask_answer(response, task_answer, answer_masks)
-            if (end_user is not None and mk is not None and 200 <= response.status < 300
-                    and spooled_bytes is None and not streaming_free_result
-                    and async_task_app.names_jobs(mk)):
+            if (gives_end_user_job and 200 <= response.status < 300
+                    and spooled_bytes is None and not streaming_free_result):
                 response = await _remember_end_user_jobs(mk, caller.org_id, end_user[0], response)
         except GatewayFailed:
             raise

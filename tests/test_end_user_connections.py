@@ -683,7 +683,13 @@ async def test_an_end_user_reads_only_the_jobs_they_started(
     from test_marketplace_call import _fake_relay
     from treg.application.call import service as call_service
 
-    monkeypatch.setattr(call_service, "relay", _fake_relay(200, answer))
+    identity, relay = [], _fake_relay(200, answer)
+
+    async def _relay(*args, **kwargs):
+        identity.append(kwargs.get("force_identity"))
+        return await relay(*args, **kwargs)
+
+    monkeypatch.setattr(call_service, "relay", _relay)
     for eid in ("cust_a", "cust_b"):
         assert (await _link(clients, eid)).status_code == 200
     assert (await clients.post("/secrets", json={
@@ -692,6 +698,7 @@ async def test_an_end_user_reads_only_the_jobs_they_started(
     for _ in range(2):
         started = await clients.request(method, f"/call/{target}", json=body, headers=_as("cust_a"))
         assert started.status_code == 200 and started.content == answer, started.text
+    assert identity == [True, True]  # a compressed answer could hide the id
     for read in reads:
         assert (await clients.get(f"/call/{read}", headers=_as("cust_a"))).status_code == 200
         assert (await clients.get(f"/call/{read}")).status_code == 200
