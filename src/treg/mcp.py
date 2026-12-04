@@ -61,10 +61,11 @@ from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 from mcp.server.mcpserver import Context
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
-from mcp.types import AudioContent, CallToolResult, METHOD_NOT_FOUND, TextContent, ToolAnnotations
+from mcp.types import INVALID_PARAMS, AudioContent, CallToolResult, METHOD_NOT_FOUND, TextContent, ToolAnnotations
+from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.responses import JSONResponse
 
-from . import analytics, client_ip, hints, jsontext, oauth_providers
+from . import analytics, client_ip, hints, jsontext, mcp_skills, oauth_providers
 from .application import catalog_find as find_app
 from .application import catalog_search as search_app
 from .application import search_experiment
@@ -289,6 +290,61 @@ def _is_openai_client(headers: Any) -> bool:
     return ua.lower().startswith(_OPENAI_UA_PREFIXES)
 
 
+class _SkillsGate:
+    """Gate SEP-2640 skills behind TREG_MCP_SKILLS_ENABLED, hide from OpenAI clients, and restore legacy capability."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        method = ctx.method
+        skill_method = method in (mcp_skills.METHOD_LIST, mcp_skills.METHOD_GET)
+        handshake = method in ("initialize", "server/discover")
+        uri = (ctx.params or {}).get("uri")
+        skill_read = method == "resources/read" and mcp_skills.serves(uri)
+        if not (skill_method or handshake or skill_read or method == "resources/list"):
+            return await call_next(ctx)
+
+        headers = getattr(ctx.request, "headers", None) or {}
+        enabled = get_settings().mcp_skills_enabled and not _is_openai_client(headers)
+        if not enabled:
+            if skill_method:
+                raise MCPError(code=METHOD_NOT_FOUND, message="Method not found", data=method)
+            if skill_read:
+                raise MCPError(code=INVALID_PARAMS, message=f"Unknown resource: {uri}", data={"uri": uri})
+
+        result = await call_next(ctx)
+        if handshake and isinstance(result, dict):
+            capabilities = dict(result["capabilities"])
+            extensions = dict(capabilities.get("extensions") or {})
+            if enabled:
+                # SDK 2.0 strips extensions when it serializes a legacy initialize result.
+                extensions.setdefault(mcp_skills.EXTENSION_ID, mcp_skills.extension.settings())
+            else:
+                extensions.pop(mcp_skills.EXTENSION_ID, None)
+            if extensions:
+                capabilities["extensions"] = extensions
+            else:
+                capabilities.pop("extensions", None)
+            return {**result, "capabilities": capabilities}
+        if method == "resources/list" and not enabled and isinstance(result, dict):
+            return {**result, "resources": [r for r in result["resources"] if not mcp_skills.serves(r["uri"])]}
+        if skill_read:
+            try:
+                token = _bearer_from_scope(ctx.request.scope) if ctx.request is not None else ""
+                name, user_agent = _host_of(ctx, headers)
+                host = name or user_agent
+                analytics.capture(search_experiment.caller_key(token) or "anonymous", "mcp_skill_read", {
+                    "skill": uri.split("/")[2],
+                    "host": host[:100],
+                    "protocol_version": ctx.protocol_version,
+                })
+            except Exception:  # noqa: BLE001 - telemetry must not interrupt the read
+                pass
+            if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS and isinstance(result, dict):
+                return {**result, "ttlMs": mcp_skills.SKILL_TTL_MS, "cacheScope": "private"}
+        return result
+
+
 class _OpenAIClientGate:
     """For OpenAI's clients only: no `review`, `mark` or `compare` tool and no sentence about them
     in the instructions."""
@@ -433,10 +489,13 @@ mcp = MCPServer(
         "Wan) and voice), plus your team's own tools."
     ),
     instructions=f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION}",
-    middleware=[_StaticSurfaceCapabilities(), _OAuthScopeGate(_V1_TOOL_SCOPES),
+    extensions=[mcp_skills.extension],
+    middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments({"call": "call", "call_media": "call_media"}),
                 _HubToolsGate(), _OpenAIClientGate(), _PriorReviewGate()],
 )
+for resource in mcp_skills.resources():
+    mcp.add_resource(resource)
 
 
 # What each tool returns. These exist so a model knows the SHAPE of an answer before it gets one —
@@ -718,7 +777,7 @@ _caller_ip: ContextVar[str] = ContextVar("treg_mcp_caller_ip", default="")
 _caller_host: ContextVar[tuple[str, str]] = ContextVar("treg_mcp_caller_host", default=("", ""))
 
 
-def _host_of(ctx: Context, headers: Any) -> tuple[str, str]:
+def _host_of(ctx: Context | ServerRequestContext[Any, Any], headers: Any) -> tuple[str, str]:
     """On the stateless transport only a 2026-07-28+ request carries `clientInfo` on every request;
     an older client reports it at `initialize` alone, so its tool calls have only the User-Agent."""
     try:

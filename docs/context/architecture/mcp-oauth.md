@@ -21,6 +21,8 @@ sources:
   - tests/test_vendor_console_oauth.py
   - tests/test_mcp_directory.py
   - tests/test_marketplace_call.py
+  - src/treg/mcp_skills.py
+  - tests/test_mcp_skills.py
 related:
   - architecture/auth-secrets.md
   - architecture/proxy-model.md
@@ -163,6 +165,24 @@ and dashboard action; `call`, `catalog_call_read` and `catalog_call_write` prese
 can tell the human what to authorize and retry. No MCP response includes a credential. Structured
 results preserve HTTP `Retry-After` as `retry_after` (including `call_media`), so clients can retry an
 [org admission](org-flow-control.md) refusal without seeing headers.
+
+## Skills over MCP
+
+On the team endpoint (`/mcp/`), `TREG_MCP_SKILLS_ENABLED` (default false) enables the
+SEP-2640 extension `io.modelcontextprotocol/skills`. The SDK advertises the extension in
+`server/discover`; `_SkillsGate` strips it when disabled or for OpenAI clients, and adds it
+back on legacy `initialize` (whose 2025-11-25 schema otherwise drops `extensions`). The same
+gate hides the extension methods and `skill://` resources when disabled or for OpenAI clients.
+The Claude directory connector has its own surface.
+
+`skills/list` and `skills/get` describe the packaged skills and give a SHA-256 digest and
+byte size for each file. `resources/list` also advertises the files, and `resources/read`
+returns the Markdown. These requests use the same bearer gate as `tools/list` (OAuth tokens
+are validated; opaque bearers pass because skill content is public, and OAuth scopes gate
+`tools/call` rather than skill reads). Modern list, get and skill read results include private
+cache hints. The server records a successful skill read as `mcp_skill_read` with a hashed
+caller key (an upper bound, since any opaque bearer passes).
+See [skill distribution](../interface/skill.md).
 
 ## Fixed surface - no change subscriptions
 
