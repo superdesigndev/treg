@@ -1243,6 +1243,8 @@ def check_provider_query_params(block, where: str, errors: list[str]) -> None:
         else:
             for message in params.declaration_errors(spec, f"queryParams.{pname}"):
                 fail(errors, where, message)
+    # a query parameter is never a body property, so no `formerly` here can give a body hint
+    check_formerly({"input": {"queryParams": block}}, where, errors)
 
 
 def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],

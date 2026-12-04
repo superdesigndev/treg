@@ -1065,6 +1065,16 @@ def test_an_upstream_field_or_value_named_formerly_is_not_a_declaration(ep):
     assert not errors
 
 
+def test_formerly_is_refused_on_a_provider_shared_query_parameter():
+    errors = []
+    validator.check_provider_query_params(
+        {'pageProbe': {'type': 'string', 'formerly': ['oldPage']}}, 'example', errors)
+    assert any('formerly' in error for error in errors)
+    errors = []
+    validator.check_provider_query_params({'formerly': {'type': 'string'}}, 'example', errors)
+    assert not errors
+
+
 def test_formerly_is_refused_outside_a_nested_body_property():
     ep = {'body_allowlist': True, 'method': 'POST', 'path': '/search',
           'input': {'body': {'country': {'type': 'array', 'formerly': ['countries']}}}}
