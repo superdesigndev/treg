@@ -268,3 +268,43 @@ async def test_a_declared_miss_replays_under_its_idempotency_key(clients, monkey
     assert first.headers["x-treg-cost-micro"] == "0" and await _balance(clients) == before
     assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true"
     assert again.json() == miss
+
+
+GETLEADS = "getleadsio.people.enrich.from_email"
+GL_FOUND = {"results": [{"success": True, "data": {"email": "a@example.com"}}], "credits_exhausted": False}
+GL_MISS = {"results": [{"success": False}], "credits_exhausted": False}
+GL_SKIPPED = {"results": [{"success": False, "skipped_reason": "credits_exhausted"}], "credits_exhausted": True}
+
+
+@pytest.mark.parametrize("doc, state", [
+    (GL_FOUND, "found"),
+    (GL_MISS, "empty"),
+    (GL_SKIPPED, "error"),
+    ({"results": [{"success": False}], "credits_exhausted": True}, "error"),
+    ({"results": [{"success": False, "skipped_reason": "invalid_input"}]}, "error"),
+])
+def test_a_skipped_getleads_item_is_a_failure_not_a_miss(doc, state):
+    assert classify(GETLEADS, 200, json.dumps(doc).encode()).state == state
+
+
+@pytest.mark.parametrize("doc, replayed", [(GL_MISS, True), (GL_SKIPPED, False)])
+async def test_only_a_completed_getleads_miss_replays(clients, monkeypatch, doc, replayed):
+    """A completed no-match is the answer; an item GetLeads skipped never ran, so a same-key retry
+    asks again."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_GETLEADSIO", "token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "getleadsio")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"getleads.io": [(200, doc), (200, GL_FOUND)]}, seen))
+    body, headers = {"items": [{"email": "a@example.com"}]}, {"Idempotency-Key": "gl-1"}
+    before = await _balance(clients)
+    first = await clients.post(f"/call/{GETLEADS}", json=body, headers=headers)
+    again = await clients.post(f"/call/{GETLEADS}", json=body, headers=headers)
+    get_settings.cache_clear()
+    assert first.json() == doc and first.headers["x-treg-cost-micro"] == "0"
+    assert ("x-treg-upstream-failed" in first.headers) is not replayed
+    if replayed:
+        assert len(seen) == 1 and again.json() == doc and await _balance(clients) == before
+    else:
+        assert len(seen) == 2 and again.json() == GL_FOUND
