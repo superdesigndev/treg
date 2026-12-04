@@ -794,9 +794,11 @@ async def test_the_access_preview_finds_a_team_tool_on_a_row_s_own_host(clients)
     assert out["tier"] == "tool", out
 
 
-async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients):
+async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients, monkeypatch):
     """A `host` on a provider that approves no second host does not move the call (resolve keeps it on
     the main host), so the preview must not move either: a tool on that host is not what serves it."""
+    monkeypatch.setitem(P.REGISTRY, "google-analytics",
+                        dataclasses.replace(P.REGISTRY["google-analytics"], catalog_targets=()))
     sid = (await clients.post("/secrets", json={"name": "ga-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "my-ga-admin", "base_url": "https://analyticsadmin.googleapis.com",
                                                "secret_id": sid})).status_code == 200
