@@ -16,13 +16,14 @@ pricing_url: https://www.fokals.com/pricing
 # or a cheaper one (a profile covers a list row; a list row does not cover a profile or a
 # buying-topic row).
 #
-# Every answer that charges goes through one meter and carries data.charged_usd (0 for a company
-# free again); an answer with nothing to return carries no charged_usd. So `settle` reads
+# Every answer that charges goes through one meter and carries data.charged_usd (0 when every
+# company in it is free again); an answer with nothing to return carries no charged_usd. So `settle` reads
 # charged_usd, and the `miss` of each paid row is charged_usd being absent.
 #
 # A call priced above $0.25 does not run: it answers 402 payment_required with its price, and runs
-# when it is sent again with max_usd at least that price. A call sent with max_usd runs when its
-# price is at most max_usd, whatever the $0.25.
+# when it is sent again with max_usd at least that price. A call sent with max_usd runs only when
+# its price is at most max_usd, whatever the $0.25; the balance, the monthly limit and the key's
+# budget still apply.
 defaults:
   provenance: {source: rate_card_api, source_url: 'https://api.fokals.com/v1/prices', checked: '2026-12-04', confidence: documented}
   settle: {reported: {path: response.data.charged_usd, unit: usd}}
@@ -398,9 +399,9 @@ endpoints:
       body:
         measure: {type: string, required: true, enum: [hiring_new, hiring_closed, hiring_open, hiring_net, pay_median, seniority_share, work_mode_share, function_share, ai_role_share, sales_share, sales_segment_share, sales_lead_source_share, sales_ote_median, sales_base_median, tech_added, tech_removed, tech_prevalence, gtm_page_added, market_added, language_added, replatformed, news_event, intent_surge, traffic_up, traffic_down, headcount_change_median, listings_new, listings_delisted], note: "list_filters kind market_measures says what each counts", example: "hiring_new"}
         subject: {type: string, required: false, note: "for a measure with subjects: a technology, a seniority, a work mode, a job function, an announcement type, a buying topic, a customer segment, a lead source or a page, by name; every subject unless given", example: "HubSpot"}
-        by: {type: string, required: false, enum: [all, industry, sector, country, size, market], default: all, note: "size is by employees; market is a stock exchange", example: "all"}
+        by: {type: string, required: false, enum: [all, industry, sector, country, size, market], default: all, note: "size is by employees; market is a stock exchange; which cuts a measure offers depends on the measure", example: "all"}
         value: {type: string, required: false, note: "with by, one value: an industry id, a sector, a two-letter country code, a size band (1-10, 11-50, 51-200, 201-1000, 1001-5000, 5000+) or an exchange code; every value unless given", example: "US"}
-        window: {type: integer, required: false, enum: [7, 30, 180, 365], default: 30, note: "days each figure is counted over", example: 30}
+        window: {type: integer, required: false, enum: [7, 30, 180, 365], note: "days each figure is counted over; which windows a measure offers, and its default, depend on the measure; list_filters kind market_measures lists them", example: 30}
         since: {type: string, required: false, note: "YYYY-MM-DD: figures counted to this day or later", example: "2026-09-01"}
         until: {type: string, required: false, note: "YYYY-MM-DD: figures counted to this day or earlier", example: "2026-11-30"}
         limit: {type: integer, required: false, min: 1, max: 200, default: 50, note: "figures to return; up to 25 figures are one price", example: 1}
