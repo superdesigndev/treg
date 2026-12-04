@@ -1347,8 +1347,10 @@ adapters:
     accepts: [[domain], [linkedin_url]]
     in: {domain: body.domain, linkedin_url: body.linkedin_url}
     out: {name: company.name, domain: company.domain, website: company.website,
-          description: company.description, employees: company.employees.max,
-          founded: company.founded_year, linkedin_url: company.linkedin.url}
+          description: company.description, industry: company.categories.industry,
+          employees: "coalesce(fmt('{}', company.employees.employee_count), company.employees.employee_range, fmt('{}', company.employees.max))",
+          founded: company.founded_year, linkedin_url: company.linkedin.url,
+          location: "place(get(flagged(company.locations, 'is_hq'), 'city'), get(flagged(company.locations, 'is_hq'), 'country'))"}
     miss: "company == null"
   thecompaniesapi.companies.enrich:
     accepts: [[domain]]
