@@ -605,6 +605,18 @@ async def start_oauth_connection(
         return out
 
 
+async def _end_user_off(pending: PendingOAuth, db: AsyncSession) -> str:
+    """Why this link may not connect its end user now, or "". A team's own link always may."""
+    if pending.end_user_id is None:
+        return ""
+    enabled, allowed = (await db.execute(
+        select(Org.end_users_enabled, Org.end_user_providers).where(Org.id == pending.org_id))).one()
+    if not enabled:
+        return end_user_rules.DISABLED
+    return end_user_rules.provider_off(
+        pending.provider or "", allowed, get_settings().end_user_paused_set)
+
+
 async def complete_oauth_connection(
     *, state: str, code: str, error: str, client_factory,
 ) -> OAuthCallbackOutcome:
@@ -632,6 +644,10 @@ async def complete_oauth_connection(
                 select(Membership.id).join(User, User.id == Membership.user_id).where(
                     Membership.org_id == pending.org_id, User.email == pending.owner))).first() is None:
             pending.status, pending.detail = "error", "the member who made this link left the team"
+            await db.commit()
+            return _outcome("authorization_failed", pending)
+        if off := await _end_user_off(pending, db):
+            pending.status, pending.detail = "error", off[:200]
             await db.commit()
             return _outcome("authorization_failed", pending)
 
@@ -667,14 +683,19 @@ async def complete_oauth_connection(
     sealed_blob = await credential_cipher.seal(json.dumps(blob), org_id=pending.org_id)
     # Phase 2 stores the result and provisions local rows. Re-read the pending row so two callback
     # deliveries cannot create two credentials after both complete their provider requests.
+    current = select(PendingOAuth).where(PendingOAuth.state == state)
+    if pending.end_user_id is not None:
+        current = current.with_for_update()  # a disconnect cancels this link or removes what it saves
     async with session_maker() as db:
-        pending = (
-            await db.execute(select(PendingOAuth).where(PendingOAuth.state == state))
-        ).scalar_one_or_none()
+        pending = (await db.execute(current)).scalar_one_or_none()
         if pending is None:
             return OAuthCallbackOutcome("invalid")
         if pending.status != "pending":
             return await _replayed(pending, db)
+        if off := await _end_user_off(pending, db):
+            pending.status, pending.detail = "error", off[:200]
+            await db.commit()
+            return _outcome("authorization_failed", pending)
         try:
             # A consent either REPLACES one named connection or ADDS another. `replaces_secret_id` says
             # which, decided back at /oauth/start where the user's intent was known.

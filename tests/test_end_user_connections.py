@@ -1335,6 +1335,61 @@ async def test_a_link_stops_working_when_its_maker_leaves_the_team(clients: Asyn
     assert await _end_user_secrets("cust_42") == []
 
 
+async def _disconnect(clients: AsyncClient):
+    assert (await clients.delete(f"/end-users/cust_42/connections/{GSC}")).status_code == 200
+
+
+async def _turn_off_team(_clients: AsyncClient):
+    async with session_maker() as db:
+        await db.execute(update(Org).values(end_users_enabled=False))
+        await db.commit()
+
+
+async def _turn_off_provider(_clients: AsyncClient):
+    async with session_maker() as db:
+        await db.execute(update(Org).values(end_user_providers=["x"]))
+        await db.commit()
+
+
+@pytest.mark.parametrize("during_consent", [False, True])
+@pytest.mark.parametrize("stop", [_disconnect, _turn_off_team, _turn_off_provider])
+async def test_an_old_link_saves_nothing_after_a_disconnect_or_turn_off(
+    clients: AsyncClient, treg_google_app, monkeypatch, stop, during_consent,
+):
+    state = (await _link(clients)).json()["state"]
+    team = (await clients.post("/oauth/start", json={"provider": GSC})).json()["state"]
+    real, exchanged = connect_use_cases.HTTPXOAuthExchangePort.exchange_code, []
+
+    async def _exchange(self, pending, code):
+        exchanged.append(pending.state)
+        if during_consent and pending.state == state:
+            await stop(clients)
+        return await real(self, pending, code)
+
+    monkeypatch.setattr(connect_use_cases.HTTPXOAuthExchangePort, "exchange_code", _exchange)
+    if not during_consent:
+        await stop(clients)
+    assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).status_code == 400
+    assert exchanged == ([state] if during_consent else [])
+    assert await _end_user_secrets("cust_42") == []
+    assert (await clients.get(f"/oauth/status/{state}")).json()["status"] == "error"
+    assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={team}")).status_code == 200
+
+
+async def test_a_disconnect_cancels_only_that_end_users_links_for_that_provider(
+    clients: AsyncClient, treg_google_app,
+):
+    await _end_user_connects(clients, "cust_42")
+    old = (await _link(clients)).json()["state"]
+    others = [(await _link(clients, "cust_43")).json()["state"],
+              (await _link(clients, provider="google-analytics")).json()["state"]]
+    await _disconnect(clients)
+    new = (await _link(clients)).json()["state"]
+    assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={old}")).status_code == 400
+    for state in (*others, new):
+        assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).status_code == 200
+
+
 async def test_a_reconnect_with_no_identity_drops_the_old_account_name(clients: AsyncClient, monkeypatch):
     monkeypatch.setenv("TREG_X_CLIENT_ID", "treg-x-cid")
     monkeypatch.setenv("TREG_X_CLIENT_SECRET", "treg-x-csec")

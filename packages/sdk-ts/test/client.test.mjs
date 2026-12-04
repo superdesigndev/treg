@@ -171,6 +171,7 @@ test("a call never leaves /call/", async () => {
   for (const target of [
     "", "/", "?x=1", ".", "..", "../orgs", "a/../../orgs", "a/./b", "%2e%2e/orgs", "a/%2E./../b", "%252e%252e/orgs",
     "a%2f..%2f..%2forgs", "..\\orgs", "a\\..\\..\\orgs", ".\t./orgs", ".\n./orgs", "a/.. ", "%2525252525252e",
+    "%2\te%2\te/secrets", "%2\ne%2\re/secrets", "acme/a\tb", "acme/\x00", "acme/\x7f",
   ]) await assert.rejects(treg.call(target), TypeError, JSON.stringify(target));
   assert.equal(sent.length, 0);
   for (const target of [
@@ -179,6 +180,10 @@ test("a call never leaves /call/", async () => {
     await treg.call(target);
     assert.equal(sent.at(-1).url.pathname, `/call/${target.split("?")[0]}`);
   }
+  const behindPath = new Treg({ token: "t", baseUrl: "https://example.test/treg/", fetch });
+  await behindPath.call("acme/items");
+  assert.equal(sent.at(-1).url.pathname, "/treg/call/acme/items");
+  await assert.rejects(behindPath.call("%2\te%2\te/secrets"), TypeError);
 });
 
 test("an id of dots or no id is refused", () => {
