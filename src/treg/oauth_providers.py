@@ -4740,8 +4740,10 @@ CALENDAR0 = OAuthProvider(
     # The MCP server answers one JSON body only to a request that accepts application/json alone;
     # without it the answer is an SSE stream (or a 406 for */*).
     required_headers=(("Accept", "application/json"),),
-    # tools/list is free (no rate-limit units, no calendar read); an invalid key gets a 401.
-    probe_path="/mcp",
+    # tools/list is free (no rate-limit units, no calendar read); an invalid key gets a 401. An absolute
+    # probe_url keeps it connect-only: a saved health check replays probe_path as a bodyless GET, which
+    # an MCP endpoint answers 405.
+    probe_url="https://www.calendar0.app/api/mcp",
     probe_method="POST",
     probe_json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
 )
