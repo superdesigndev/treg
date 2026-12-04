@@ -4,7 +4,7 @@ import { limitOf, wireOf } from './managedAuth'
 
 const FIELDS = [
   { key: 'calls_per_day', label: 'Calls per day', unit: 1, step: 1 },
-  { key: 'daily_cap_micro', label: 'Dollars per day', unit: 1e6, step: 0.5 },
+  { key: 'daily_cap_micro', label: 'Dollars per day', unit: 1e6, step: 'any' },
 ]
 
 // One end user's own limits. Each follows the team's limit until it gets its own.
