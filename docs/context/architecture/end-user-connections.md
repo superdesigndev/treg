@@ -60,7 +60,8 @@ was made, so two links consented in turn leave one connection with the newest gr
 an end user's connection is reached through the catalog, never a tool of its own.
 
 With `return_url`, the callback answers 303 to it with `treg_connect=connected|failed`, `provider`
-and, on failure, `reason`; never the code or the state. `domain/connections/end_users.py` holds the
+and, on failure, `reason` (`turned_off` when customer connections are off for the team or the
+provider); never the code or the state. A refused link request answers `{"error", "message"}`. `domain/connections/end_users.py` holds the
 rules: https only, host exactly on the team's list, no user info, no fragment, no backslash or
 control character.
 

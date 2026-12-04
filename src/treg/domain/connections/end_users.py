@@ -7,7 +7,8 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 MAX_RETURN_HOSTS = 20
 
-DISABLED = "connecting your customers' accounts is not turned on for this team; ask treg to turn it on"
+ASK = "ask treg (dev@treg.to) to turn it on"
+DISABLED = f"connecting your customers' accounts is not turned on for this team; {ASK}"
 
 
 def provider_off(service: str, allowed: list[str] | None, paused: frozenset[str]) -> str:
@@ -17,7 +18,7 @@ def provider_off(service: str, allowed: list[str] | None, paused: frozenset[str]
         return f"{service} is turned off for customer connections on treg"
     if service not in (allowed or []):
         on = ", ".join(p for p in allowed or [] if p not in paused) or "none"
-        return f"{service} is not turned on for this team's customers (on: {on}); ask treg to turn it on"
+        return f"{service} is not turned on for this team's customers (on: {on}); {ASK}"
     return ""
 
 

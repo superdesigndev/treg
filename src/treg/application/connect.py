@@ -649,7 +649,7 @@ async def complete_oauth_connection(
         if off := await _end_user_off(pending, db):
             pending.status, pending.detail = "error", off[:200]
             await db.commit()
-            return _outcome("authorization_failed", pending)
+            return _outcome("turned_off", pending)
 
     try:
         client = client_factory()
@@ -695,7 +695,7 @@ async def complete_oauth_connection(
         if off := await _end_user_off(pending, db):
             pending.status, pending.detail = "error", off[:200]
             await db.commit()
-            return _outcome("authorization_failed", pending)
+            return _outcome("turned_off", pending)
         try:
             # A consent either REPLACES one named connection or ADDS another. `replaces_secret_id` says
             # which, decided back at /oauth/start where the user's intent was known.

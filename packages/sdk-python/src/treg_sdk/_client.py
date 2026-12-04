@@ -47,8 +47,10 @@ def _error_text(body: Any) -> str:
         detail = body.get("detail", body.get("message", body.get("error")))
         if isinstance(detail, str):
             return detail
-        if isinstance(detail, dict) and isinstance(detail.get("detail"), str):
-            return detail["detail"]
+        if isinstance(detail, dict):
+            text = detail.get("detail", detail.get("message"))
+            if isinstance(text, str):
+                return text
     return json.dumps(body, default=repr)[:300]
 
 

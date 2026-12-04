@@ -464,7 +464,9 @@ async def test_turned_off_refuses_links_and_calls_and_keeps_the_connections(
     assert (await clients.get("/orgs")).json()[0]["end_users_enabled"] is False
     refused = await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))
     assert refused.status_code == 403 and "end_users_disabled" in refused.text
-    assert (await _link(clients)).status_code == 403
+    link = await _link(clients)
+    assert link.status_code == 403 and link.json()["detail"]["error"] == "end_users_disabled"
+    assert "dev@treg.to" in link.json()["detail"]["message"]
     assert used == []
     assert (await clients.post(switch, headers=staff, json={"value": True})).status_code == 200
     assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 200
@@ -1369,7 +1371,8 @@ async def test_an_old_link_saves_nothing_after_a_disconnect_or_turn_off(
     monkeypatch.setattr(connect_use_cases.HTTPXOAuthExchangePort, "exchange_code", _exchange)
     if not during_consent:
         await stop(clients)
-    assert (await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")).status_code == 400
+    page = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert page.status_code == 400 and ("turned off" in page.text) == (stop is not _disconnect)
     assert exchanged == ([state] if during_consent else [])
     assert await _end_user_secrets("cust_42") == []
     assert (await clients.get(f"/oauth/status/{state}")).json()["status"] == "error"

@@ -63,6 +63,13 @@ def test_a_refusal_raises_with_tregs_error_kind_and_call_id():
     assert "cust_9 has not connected" in str(info.value)
 
 
+def test_a_refusal_inside_detail_shows_its_message_not_json():
+    refused = {"detail": {"error": "end_users_disabled", "message": "not turned on"}}
+    with pytest.raises(TregError) as info:
+        _client(lambda request: httpx.Response(403, json=refused)).end_users.connect("c", "x")
+    assert str(info.value) == "treg 403 end_users_disabled: not turned on"
+
+
 def test_end_users_connect_list_read_and_remove():
     seen = []
 

@@ -61,7 +61,7 @@ export default {
     <h2 class="pl-h"><span>Customers</span><i></i><em v-if="endUsers.loaded">{{endUsers.total}}</em></h2>
 
     <p v-if="endUsers.loaded && !endUsers.list.length && !filtered && !endUsersOn" class="pl-card muted eu-empty">
-      Connecting your customers' accounts is not turned on for this team. Ask treg to turn it on.
+      Connecting your customers' accounts is not turned on for this team. Ask treg (dev@treg.to) to turn it on.
     </p>
     <p v-else-if="endUsers.loaded && !endUsers.list.length && !filtered" class="pl-card muted eu-empty">
       No customers yet. Your backend makes a connect link with

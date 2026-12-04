@@ -156,7 +156,8 @@ async def end_user_connect(
             end_user_external_id=external_id, return_url=body.return_url, end_user_label=body.label,
         )
     except connect_use_cases.ConnectError as exc:
-        raise _connect_http_error(exc) from exc
+        raise HTTPException(status_code=_CONNECT_HTTP_ERRORS[exc.kind], detail={
+            "error": exc.kind, "message": exc.detail}) from exc
 
 
 _END_USER_HTTP_ERRORS = {"invalid_end_user": 422, "unknown_end_user": 404, "unknown_connection": 404}
@@ -313,6 +314,8 @@ async def oauth_callback(
         return _auth_page("Connect failed", "This authorization link expired. Start the connect again.", ok=False, status=400)
     if outcome.kind == "authorization_failed":
         return _auth_page("Connect failed", "Authorization failed. You can close this tab and try again.", ok=False, status=400)
+    if outcome.kind == "turned_off":
+        return _auth_page("Not available", "This connection is turned off. Ask the app that sent you here.", ok=False, status=400)
     if outcome.kind == "exchange_retry":
         return _auth_page("Connect paused", "Could not reach the provider just now. Reload this page to try again.", ok=False, status=502)
     if outcome.kind == "exchange_failed":

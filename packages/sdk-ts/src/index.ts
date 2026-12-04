@@ -91,8 +91,10 @@ function errorText(body: unknown): string {
     const b = body as Record<string, unknown>;
     const d = b.detail ?? b.message ?? b.error;
     if (typeof d === "string") return d;
-    if (d && typeof d === "object" && typeof (d as Record<string, unknown>).detail === "string") {
-      return (d as Record<string, string>).detail;
+    if (d && typeof d === "object") {
+      const inner = d as Record<string, unknown>;
+      const text = inner.detail ?? inner.message;
+      if (typeof text === "string") return text;
     }
   }
   return JSON.stringify(body)?.slice(0, 300) ?? "";

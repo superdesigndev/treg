@@ -52,6 +52,15 @@ test("a JSON body makes a POST", async () => {
   assert.equal(sent[0].url.origin, "https://treg.to");
 });
 
+test("a refusal inside detail shows its message, not JSON", async () => {
+  const { fetch } = fake({ status: 403, body: { detail: { error: "end_users_disabled", message: "not turned on" } } });
+  await assert.rejects(new Treg({ token: "t", fetch }).endUsers.connect("c", { provider: "x" }), (err) => {
+    assert.equal(err.code, "end_users_disabled");
+    assert.equal(err.message, "treg 403 end_users_disabled: not turned on");
+    return true;
+  });
+});
+
 test("a refusal throws TregError with treg's error kind and the call id", async () => {
   const { fetch } = fake({
     status: 404, body: { error: "end_user_not_connected", detail: "cust_9 has not connected" },
