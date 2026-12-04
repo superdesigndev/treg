@@ -786,7 +786,6 @@ adapters:
           title: "results[0].data.current_title", company: "results[0].data.current_company_name",
           company_domain: "results[0].data.org_domain", linkedin_url: "results[0].data.linkedin_url",
           location: "place(results[0].data.location_city, results[0].data.location_state, results[0].data.location_country)"}
-    miss: "coalesce(results[0].success, false) == false"
   getleadsio.people.enrich.from_linkedin:
     accepts: [[linkedin_url]]
     test_identity: {linkedin_url: "https://www.linkedin.com/in/treg-nonexistent-20260916"}
@@ -797,7 +796,6 @@ adapters:
           title: "results[0].data.current_title", company: "results[0].data.current_company_name",
           company_domain: "results[0].data.org_domain", linkedin_url: "results[0].data.linkedin_url",
           location: "place(results[0].data.location_city, results[0].data.location_state, results[0].data.location_country)"}
-    miss: "coalesce(results[0].success, false) == false"
   getleadsio.people.enrich.from_person:
     accepts: [[first_name, last_name, domain]]
     test_identity: {first_name: Treg, last_name: Nonexistent, domain: treg-nonexistent-20260916.invalid}
@@ -807,7 +805,6 @@ adapters:
           title: "results[0].data.current_title", company: "results[0].data.current_company_name",
           company_domain: "results[0].data.org_domain", linkedin_url: "results[0].data.linkedin_url",
           location: "place(results[0].data.location_city, results[0].data.location_state, results[0].data.location_country)"}
-    miss: "coalesce(results[0].success, false) == false"
   getleadsio.people.enrich.from_personal_email:
     accepts: [[email]]
     test_identity: {email: nobody-treg-20261127@example.invalid}
