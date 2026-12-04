@@ -149,6 +149,22 @@ def test_expression_language():
         P.evaluate("nope(a)", doc)
 
 
+def test_equality_never_matches_booleans_with_numbers():
+    from treg.domain.catalog.routing import paths as P
+
+    assert P.evaluate("n == 0", {"n": 0}) is True and P.evaluate("n == 0", {"n": 0.0}) is True
+    assert P.evaluate("n == 0", {"n": False}) is False and P.evaluate("n != 0", {"n": False}) is True
+    assert P.evaluate("n == 1", {"n": True}) is False and P.evaluate("n == false", {"n": False}) is True
+
+    expr = "choose(coalesce(data.web, []) == [], creditsUsed == 0, false)"
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 0}) is True
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 0.0}) is True
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": False}) is False
+    assert P.evaluate(expr, {"data": {"web": []}}) is False
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 2}) is False
+    assert P.evaluate(expr, {"data": {"web": [{"url": "https://example.com"}]}, "creditsUsed": 0}) is False
+
+
 def test_a_route_false_adapter_is_never_routed():
     from treg.domain.catalog.routing import contracts as C, plan, synthetic
 
