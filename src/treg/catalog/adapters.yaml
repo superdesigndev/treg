@@ -1386,9 +1386,13 @@ adapters:
   hunter.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
-    out: {name: data.name, domain: data.domain, description: data.description, industry: data.category.industry,
-          employees: data.metrics.employees, founded: data.foundedYear, location: data.location,
-          linkedin_url: "fmt('https://www.linkedin.com/{}', data.linkedin.handle)"}
+    # clearbit_format=true answers the same fields at the top level instead of under `data`.
+    out: {name: "coalesce(data.name, name)", domain: "coalesce(data.domain, domain)",
+          description: "coalesce(data.description, description)",
+          industry: "coalesce(data.category.industry, category.industry)",
+          employees: "coalesce(data.metrics.employees, metrics.employees)",
+          founded: "coalesce(data.foundedYear, foundedYear)", location: "coalesce(data.location, location)",
+          linkedin_url: "fmt('https://www.linkedin.com/{}', coalesce(data.linkedin.handle, linkedin.handle))"}
   tomba.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
