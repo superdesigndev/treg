@@ -12,6 +12,10 @@ from treg.application.call.resolve import _marketplace_secret
 from treg.infra.db import session_maker
 from treg.models import CallRecord, EndUser, Membership, Org, Secret
 
+from test_capacity_overflow import overflow_on  # noqa: F401
+from test_marketplace_call import platform_on  # noqa: F401
+from test_routing import enrichment_on  # noqa: F401
+
 
 @pytest.fixture
 async def clients(clients: AsyncClient):
@@ -511,6 +515,99 @@ async def test_the_audit_row_names_the_end_user(clients: AsyncClient, treg_googl
         end_user = (await db.execute(select(EndUser.id))).scalars().one()
         rows = (await db.execute(select(CallRecord.end_user_id).order_by(CallRecord.id))).scalars().all()
     assert rows == [end_user, None]
+
+
+async def test_call_result_shows_an_end_user_only_their_own_calls(clients: AsyncClient, treg_google_app):
+    from datetime import timedelta
+
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    from treg import audit
+
+    refs = {}
+    for eid in ("cust_a", "cust_b"):
+        await _end_user_connects(clients, eid)
+        r = await clients.get(f"/call/{GSC}.sites", headers=_as(eid))
+        refs[eid] = r.headers["X-Treg-Call-Id"]
+    await _team_connects(clients)
+    refs["team"] = (await clients.get(f"/call/{GSC}.sites")).headers["X-Treg-Call-Id"]
+    await audit.drain()
+    token = clients.headers["X-Treg-Token"]
+
+    async with paired_mcp_session() as session:
+        async def _read(headers: dict, **args) -> dict:
+            return await _call_tool(session, "call_result", args, token, headers, path="/mcp/")
+
+        async def _listed(headers: dict) -> set[str]:
+            return {c["call_id"] for c in (await _read(headers))["calls"]}
+
+        assert await _listed(_as("cust_a")) == {refs["cust_a"]}
+        assert await _listed(_as("cust_b")) == {refs["cust_b"]}
+        assert await _listed(_as("nobody")) == await _listed(_as("")) == set()
+        assert await _listed({}) == set(refs.values())
+        assert "7 days" in (await _read(_as("cust_a")))["note"] and "note" not in await _read({})
+
+        unknown = await _read(_as("cust_a"), call_id="0" * 32)
+        assert "error" in unknown
+        for other in ("cust_b", "team"):
+            assert await _read(_as("cust_a"), call_id=refs[other]) == unknown
+        assert await _read(_as("nobody"), call_id=refs["team"]) == unknown
+        assert (await _read(_as("cust_b"), call_id=refs["cust_b"]))["result"]["call_ref"] == refs["cust_b"]
+        assert (await _read({}, call_id=refs["cust_b"]))["result"]["call_ref"] == refs["cust_b"]
+
+        async with session_maker() as db:
+            for row in (await db.execute(select(CallRecord))).scalars():
+                row.created_at -= timedelta(days=8)
+            await db.commit()
+        assert await _listed(_as("cust_a")) == set()
+        assert await _listed({}) == set(refs.values())
+        assert (await _read(_as("cust_a"), call_id=refs["cust_a"]))["result"]["call_ref"] == refs["cust_a"]
+
+
+async def test_an_end_user_reads_the_child_calls_of_their_own_routed_call(
+    clients: AsyncClient, treg_google_app, enrichment_on, monkeypatch,
+):
+    from test_routing import ROUTED, _relay_by_provider
+    from treg import audit
+    from treg.application.call import service as call_service
+
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tomba": [(503, {"error": "down"})],
+         "findymail": [(200, {"contact": {"name": "Ada Example", "email": "ada@example.com"}})]}, []))
+    r = await clients.post(f"/call/{ROUTED}", headers=_as("cust_a"),
+                           json={"full_name": "Ada Example", "domain": "example.com"})
+    assert r.status_code == 200, r.text
+    await audit.drain()
+    ref = r.headers["X-Treg-Call-Id"]
+    own = (await clients.get(f"/calls/{ref}/result", headers=_as("cust_a"))).json()
+    assert [c["call_ref"] for c in own["children"]] == [f"{ref}:r0", f"{ref}:r1"]
+    child = f"/calls/{ref}:r1/result"
+    assert (await clients.get(child, headers=_as("cust_a"))).status_code == 200
+    assert (await clients.get(child, headers=_as("cust_b"))).status_code == 404
+    assert (await clients.get(f"/calls/{ref}/result", headers=_as("cust_b"))).status_code == 404
+
+
+async def test_an_end_user_sees_the_overflow_child_of_their_own_call(
+    clients: AsyncClient, treg_google_app, overflow_on, monkeypatch,
+):
+    from test_capacity_overflow import VENDOR_BODY, _orthogonal, _route
+    from test_marketplace_call import EP, _fake_relay
+    from treg import audit
+    from treg.application.call import overflow, service as call_service
+
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    await _route()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"Insufficient balance"}'))
+    monkeypatch.setattr(overflow, "_send", _orthogonal(
+        [(200, {"success": True, "data": VENDOR_BODY, "priceCents": 0.3, "requestId": "run_1"})], []))
+    r = await clients.get(f"/call/{EP}?aweme_id=7&count=5", headers=_as("cust_a"))
+    assert r.status_code == 200, r.text
+    await audit.drain()
+    mine = (await clients.get("/calls", headers=_as("cust_a"))).json()
+    assert {c["credential_tier"] for c in mine} == {"platform", "platform-overflow"}
+    assert (await clients.get("/calls", headers=_as("cust_b"))).json() == []
 
 
 async def test_the_archive_never_holds_an_end_users_answer(clients: AsyncClient, treg_google_app, monkeypatch):

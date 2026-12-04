@@ -11,10 +11,12 @@ from .. import health, oauth
 from ..domain.connections.refresh import EXPIRING_SOON_DAYS
 from ..domain.connections import end_users as end_user_rules
 from ..infra.db import session_maker
-from ..models import EndUser, PendingOAuth, Secret
+from ..models import CallRecord, EndUser, PendingOAuth, Secret
 from ..timeutil import utcnow_naive
 
 MAX_PAGE = 100
+# How far back one end user's call list reads: `callrecord.end_user_id` has no index.
+CALL_LIST_DAYS = 7
 
 
 class EndUserError(Exception):
@@ -51,6 +53,15 @@ def _valid(external_id: str) -> str:
         return end_user_rules.valid_external_id(external_id)
     except end_user_rules.EndUserRuleError as exc:
         raise EndUserError("invalid_end_user", str(exc)) from None
+
+
+def call_predicates(org_id: int, external_id: str | None) -> list:
+    """Keeps only the calls made as this end user; none when the team has no such end user. A request
+    that names no end user (None) keeps every call."""
+    if external_id is None:
+        return []
+    return [CallRecord.end_user_id == select(EndUser.id).where(
+        EndUser.org_id == org_id, EndUser.external_id == external_id.strip()).scalar_subquery()]
 
 
 async def _find(db, org_id: int, external_id: str) -> EndUser:

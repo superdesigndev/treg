@@ -667,6 +667,7 @@ class CallResultOut(TypedDict, total=False):
     team: str | None
     # Before `result`, so a client that cuts a long reply still shows where the rest is.
     page: dict[str, Any] | None
+    note: str | None                    # what the list leaves out, in a session for one end user
     calls: list[dict[str, Any]] | None  # without call_id: the team's latest calls, newest first
     result: dict[str, Any] | None       # with call_id: what that call asked and what came back
     error: str | None
@@ -2529,6 +2530,11 @@ def _response_first(result: Any) -> Any:
     return {"response": result["response"], **{k: v for k, v in result.items() if k != "response"}}
 
 
+END_USER_CALLS_NOTE = (
+    "This session acts for one end user: the list holds only that end user's calls of the last 7 days. "
+    "An older one of theirs is still readable by its call_id.")
+
+
 async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: int = 0,
                             max_chars: int = MCP_RESULT_PAGE_CHARS) -> CallResultOut:
     token = _bearer(ctx)
@@ -2544,6 +2550,9 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         if problem:
             return problem
         headers = {"X-Treg-Org": slug or ""}
+        # A session that acts for one end user reads only that end user's calls.
+        if (end_user := _inbound_end_user(ctx)) is not None:
+            headers["X-Treg-End-User"] = end_user
         if url is not None:
             r = await client.get(f"{url}/result", headers=headers, params={
                 "offset": max(0, offset), "limit": max(1, min(max_chars, RESULT_PAGE_MAX_CHARS))})
@@ -2556,7 +2565,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
     if url is not None:
         return {"team": slug, "page": _result_page(body, call_id), "result": _response_first(body)}
     rows = body if isinstance(body, list) else []
-    return {"team": slug, "calls": [
+    return {"team": slug, **({"note": END_USER_CALLS_NOTE} if end_user is not None else {}), "calls": [
         {"call_id": c.get("call_ref"), **{k: c.get(k) for k in _RECENT_CALL_FIELDS if k != "call_ref"}}
         for c in rows]}
 
