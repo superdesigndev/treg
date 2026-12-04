@@ -1,0 +1,43 @@
+provider: openradar
+source:
+  docs: https://github.com/MikhailSagalaev/openradar
+  openapi: https://openradar.fun/openapi.json
+  curated: '2026-12-02'
+limits: "Public endpoint, no key needed. Per-IP rate limits counted per process, defaults: 120 requests a minute on public pages and the feed. Up to 100 leads per page."
+pricing_url: https://openradar.fun
+
+# openradar is an open, non-commercial base of job vacancies and freelance orders in IT, digital and
+# creative work: 298k posts and 110k vacancies in the last 30 days, read from employer job boards,
+# career sites, RSS feeds, Telegram channels and email alerts, then merged into one deduplicated
+# feed. Contacts are published inside the post. There is no paid tier and no provider key.
+defaults:
+  provenance: {source: docs, source_url: 'https://github.com/MikhailSagalaev/openradar', checked: '2026-12-02', confidence: verified}
+
+endpoints:
+  - id: openradar.jobs.search
+    platform_auth: anonymous
+    domain: jobs
+    capability: companies.jobs.search
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /api/leads
+    name: "Search open jobs and freelance orders"
+    summary: "Search a deduplicated feed of open vacancies and freelance orders from employer job boards, career sites, RSS feeds, Telegram and email alerts, mostly IT and digital work. Each lead carries title, the full post text with contacts, apply URL, city, posted pay in the original currency and normalized to USD, skills, direction, remote flag, seniority verdict and a 0вЂ“100 quality score."
+    note: "A free, open feed (CC BY 4.0 data); no key, no account, no charge. It is the only job source here that is not a reseller of another index: duplicates seen on two boards arrive as one lead. Most rows are Russia and CIS plus remote international roles."
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "free-text search across title and text", example: "python remote"}
+        limit: {type: integer, required: false, default: 50, min: 1, max: 100, example: 20}
+        type: {type: string, required: false, note: "job, gig or empty for both", example: "job"}
+        remote: {type: boolean, required: false, example: true}
+        skill: {type: string, required: false, note: "one skill tag, e.g. python", example: "kubernetes"}
+        direction: {type: string, required: false, note: "role direction key, e.g. backend, ml, design, sysadmin", example: "ml"}
+        language: {type: string, required: false, example: "ru"}
+    test_request: {queryParams: {q: "python", limit: 3, type: job}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [200], means: "The answer is an empty JSON array."}
+    verified: '2026-12-02'
+    added: '2026-12-02'
+    example_response: examples/openradar.jobs.search.json
+    docs_url: https://github.com/MikhailSagalaev/openradar
