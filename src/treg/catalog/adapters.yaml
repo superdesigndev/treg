@@ -1383,7 +1383,8 @@ adapters:
     accepts: [[domain], [linkedin_url], [linkedin_handle], [name]]
     in:  {domain: queryParams.domain, linkedin_url: queryParams.linkedin, linkedin_handle: queryParams.linkedin, name: queryParams.name}
     out: {name: data.name, domain: data.domain, description: data.description, industry: data.industry,
-          employees: data.people_count, linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)"}
+          employees: data.people_count, location: "place(coalesce(data.address, data.city), data.country)",
+          linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.linkedin)"}
     miss: "data == null"
   hunter.companies.enrich:
     accepts: [[domain]]
