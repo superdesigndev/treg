@@ -3228,8 +3228,8 @@ CLORO = OAuthProvider(
         "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
         "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
         "ChatGPT 7, each including the +2 sync surcharge; optional "
-        "include flags and US state targeting add more). The free plan grants 500 credits a "
-        "month. Connecting spends nothing — the probe is the free credit-balance route."
+        "include flags and US state targeting add more). The free plan grants up to 3,000 "
+        "free credits a month. Connecting spends nothing — the probe is the free credit-balance route."
     ),
     auth_uri="", token_uri="",
     scopes={},
