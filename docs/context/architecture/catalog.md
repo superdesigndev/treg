@@ -1298,12 +1298,13 @@ an invalid extra never disables the primary.
   "Child guards").
 - **Execution** (`application/call/route.py`): each attempt is a full child `execute_call` with
   `call_ref` `{parent}:r{n}` and the ordinary hold, ladder, relay, settle, audit and cancellation.
-  - Vendor 4xx (not 402/405/408/410/429) is usually the caller's fault, but scrapers answer 400 for
-    their own outages, so the waterfall continues ONLY to candidates that bill nothing for a
-    rejection (per_success, free, the team's own key, or per_call at most `CHEAP_RETRY_MICRO`),
-    never the same provider. All rejecting means `route_caller_fault`. Once another provider has
-    answered the same question, a 4xx is that provider's own (`rejected`) and the waterfall goes on.
-    A declared `miss` status is a MISS.
+  - Vendor 4xx (not 402/405/408/410/429) is usually the caller's fault. A 4xx body that asks the
+    caller to retry (a scraper's "Request failed. Please retry") is classified as an error, like
+    408/429, so later endpoints of the same provider are still asked. Other vendor 4xx continue
+    ONLY to candidates that bill nothing for a rejection (per_success, free, the team's own key,
+    or per_call at most `CHEAP_RETRY_MICRO`), never the same provider. All rejecting means
+    `route_caller_fault`. Once another provider has answered the same question, a 4xx is that
+    provider's own (`rejected`) and the waterfall goes on. A declared `miss` status is a MISS.
   - 405 and 410 are the provider's own and fall over like a 5xx. Our 5xx/503/429 or a vendor
     5xx/429/402 is an error: next candidate, at most two extra, only for idempotent contracts. A
     child's `tool_access_denied`, `policy_denied` or `capability_pinned` refusal, and a platform

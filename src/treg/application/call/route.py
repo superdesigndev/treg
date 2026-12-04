@@ -419,6 +419,12 @@ class ChildOutcome:
     rows: int = 0
 
 
+def _retryable_client_error(raw: bytes) -> bool:
+    """True when a 4xx body asks the caller to retry — a transient provider failure, not a
+    rejected request (TikHub's `Request failed. Please retry` is HTTP 400)."""
+    return b"please retry" in raw.lower()
+
+
 def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
                   tier: str, identity: dict | None = None) -> ChildOutcome:
     """Classify one routed child's answer. Pure: reads only this checkout's catalog."""
@@ -435,8 +441,12 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
     platform_auth_failure = tier == "platform" and status in (401, 403)
     # 405 and 410 Gone say the PROVIDER cannot serve this route (a discontinued endpoint answers
     # 410 to every request), whatever the caller sent: fall over as after a 5xx, paid providers too.
+    # A scraper's "Request failed. Please retry" is also HTTP 400 (TikHub and others). That is
+    # the provider failing, not a rejected request: treat it like 408/429 so the same provider's
+    # other endpoints can still be asked.
     if (400 <= status < 500 and status not in (402, 405, 408, 410, 429)
-            and not platform_auth_failure and not temporary_capacity):
+            and not platform_auth_failure and not temporary_capacity
+            and not _retryable_client_error(raw)):
         return ChildOutcome("rejected")
     if not 200 <= status < 300:
         return ChildOutcome("error")
@@ -1824,10 +1834,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "provider_response": raw[:600].decode("utf-8", "replace")})
         if outcome.kind == "rejected":
             # The vendor rejected the REQUEST. Usually the caller's mistake and the same answer
-            # everywhere - but a scraper's "Request failed. Please retry" is also a 400 (tikhub), so
-            # the waterfall goes on to providers that are FREE ON FAILURE (per_success / free / <= 1c
-            # per call, another provider, the usual error bound). A dearer paid-per-call provider is
-            # never asked to bill the same mistake twice.
+            # everywhere. The waterfall goes on only to providers that are FREE ON FAILURE
+            # (per_success / free / <= 1c per call, another provider, the usual error bound), and
+            # later endpoints of the same provider are skipped. A dearer paid-per-call provider is
+            # never asked to bill the same mistake twice. A 400 whose body asks to retry is
+            # classified as error, not rejected, so this branch is not taken.
             # Another provider already ANSWERED this same question (a hit, a weak hit or a miss), so
             # the question is valid and this rejection is this provider's own: note it and go on,
             # like any provider error, instead of ending the whole call as the caller's fault. The
