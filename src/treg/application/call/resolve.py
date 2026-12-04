@@ -1593,6 +1593,63 @@ def _enforce_catalog_body(ep: dict, body: bytes) -> tuple[str, str] | None:
     return None
 
 
+def _body_allowlist_detail(ep_id: str, fields: dict, document: dict, unknown: list[str],
+                           missing: list[str]) -> dict:
+    """The refusal names each refused key, the body fields the row takes (with their notes), and,
+    for a refused key a declared property lists in its `formerly` (the same meaning under an
+    earlier body), where it goes. A property of the same name is not enough: an upstream may
+    keep a name and change what it matches."""
+    declared = sorted(fields.items())
+    accepted = {name: (spec.get("note") or "") if isinstance(spec, dict) else "" for name, spec in declared}
+    nested: dict[str, list[str]] = {}
+    paths: dict[str, str] = {}
+    for name, spec in declared:
+        properties = spec.get("properties") if isinstance(spec, dict) else None
+        if isinstance(properties, dict):
+            nested[name] = sorted(properties)
+            for prop in nested[name]:
+                prop_spec = properties[prop]
+                for key in (prop_spec.get("formerly") or []) if isinstance(prop_spec, dict) else []:
+                    paths.setdefault(key, f"{name}.{prop}")
+    # an empty value is not moved: the new field may need at least one, and it filtered nothing
+    moves = {key: paths[key] for key in unknown
+             if key in paths and document.get(key) not in (None, "", [], {})}
+    children = {
+        name: [prop for prop, prop_spec in sorted(fields[name]["properties"].items())
+               if isinstance(prop_spec, dict) and prop_spec.get("required") is True]
+        for name in missing
+        if isinstance(fields.get(name), dict) and isinstance(fields[name].get("properties"), dict)
+    }
+    children = {name: props for name, props in children.items() if props}
+    parts = []
+    if unknown:
+        parts.append(f"{ep_id} does not take body field{'s' if len(unknown) > 1 else ''} "
+                     f"{', '.join(unknown)}.")
+    if missing:
+        parts.append(f"It requires body field{'s' if len(missing) > 1 else ''} {', '.join(missing)}.")
+    parts.extend(f"body.{name} requires: {', '.join(props)}." for name, props in children.items())
+    parts.append(f"Its body takes only: {', '.join(accepted)}.")
+    parts.extend(f"Send {key} as body.{path}." for key, path in moves.items())
+    if unknown:
+        parts.extend(f"body.{name} takes: {', '.join(props)}." for name, props in nested.items())
+        parts.extend(
+            f"body.{name}: {spec['note']}." for name, spec in declared
+            if isinstance(spec, dict) and "object" in params.types_of(spec) and spec.get("note")
+            and name not in nested
+        )
+    return {
+        "error": "catalog_parameter_invalid",
+        "endpoint_id": ep_id,
+        "message": " ".join(parts),
+        **({"undeclared": unknown} if unknown else {}),
+        **({"missing": missing} if missing else {}),
+        "accepted": accepted,
+        **({"move": moves} if moves else {}),
+        **({"requires": {name: [f"{name}.{prop}" for prop in props] for name, props in children.items()}}
+           if children else {}),
+    }
+
+
 def _enforce_strict_body(ep: dict, body: bytes) -> None:
     document = _strict_json_object(body, ep["id"])
     fields = (ep.get("input") or {}).get("body") or {}
@@ -1607,13 +1664,8 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400,
                 parameter=f"body.{(unknown or missing)[0]}",
-                rule="undeclared" if unknown else "required", detail={
-                    "error": "catalog_parameter_invalid",
-                    "endpoint_id": ep["id"],
-                    "message": "Use only the declared body fields and include every required field.",
-                    **({"undeclared": unknown} if unknown else {}),
-                    **({"missing": missing} if missing else {}),
-                },
+                rule="undeclared" if unknown else "required",
+                detail=_body_allowlist_detail(ep["id"], fields, document, unknown, missing),
             )
         scalar_types = {
             "string": lambda value: isinstance(value, str),
