@@ -10,6 +10,7 @@ related:
   - architecture/auth-secrets.md
   - architecture/proxy-model.md
   - architecture/data-model.md
+  - architecture/sdks.md
 ---
 
 # End-user connections
@@ -163,3 +164,6 @@ Token-refresh locks are per secret id, so each end user is separate there with n
 
 The team health run leaves end-user connections out: no probe, no reset, no line in the team's
 report. They refresh when used (`oauth.ensure_fresh`).
+
+The SDKs (`sdks.md`) wrap all of this: connect links, the end-user list, calls with the header and
+the MCP config.

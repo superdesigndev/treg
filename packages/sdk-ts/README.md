@@ -1,0 +1,86 @@
+# @superdesign/treg-sdk
+
+The treg SDK for TypeScript and JavaScript (Node 18+, Deno, Bun, edge runtimes).
+
+- Call any catalog tool or one of your team's own tools, with no provider key in your code.
+- Let **your customers** connect their own accounts (Instagram, Facebook Pages, Search Console,
+  Google Analytics, Meta Ads, ...) through treg's approved apps, then call tools **as one of them**.
+
+```bash
+npm install @superdesign/treg-sdk
+```
+
+Use an org-scoped token (`treg org agent-new <name>`), on your backend only. A token pinned to a tag
+cannot act for your customers.
+
+```ts
+import { Treg } from "@superdesign/treg-sdk";
+
+const treg = new Treg({ token: process.env.TREG_TOKEN });
+
+const r = await treg.call("google-search-console.sites");
+console.log(r.data, r.callId, r.costMicro);
+```
+
+## Your customers' accounts
+
+**1. Once:** ask treg to turn this on for your team. Then a team admin lists the hosts treg may send customers back to:
+`PATCH /orgs/<team id>/settings {"connect_return_hosts": ["app.example.com"]}`.
+
+**2. Make a consent link on your backend** and send the customer to it. Use your own id for them.
+
+```ts
+const link = await treg.endUsers.connect("cust_42", {
+  provider: "instagram",
+  returnUrl: "https://app.example.com/integrations/done",
+  label: "Ana's bakery",
+});
+// redirect the customer to link.consent_url (it works once, for link.expires_in_seconds)
+```
+
+**3. Read the outcome** when treg sends the customer back:
+
+```ts
+import { parseConnectReturn } from "@superdesign/treg-sdk";
+
+parseConnectReturn(request.url); // { status: "connected" | "failed", provider, reason }
+```
+
+**4. Call a catalog tool as that customer.** On an account provider only their
+connection serves the call, never your team's. Search and data tools run on your team's key or balance.
+Send `meta` too (`{"customer": "cust_42"}`): spend and limits per customer read only these tags.
+
+```ts
+const ana = treg.forEndUser("cust_42");
+const sites = await ana.call("google-search-console.sites");
+```
+
+**Manage them:**
+
+```ts
+await treg.endUsers.list({ q: "cust", provider: "instagram", attention: true });
+for await (const c of treg.endUsers.iterate()) console.log(c.end_user, c.providers);
+await treg.endUsers.get("cust_42");                     // connections, status, expiry
+await treg.endUsers.disconnect("cust_42", "instagram");
+await treg.endUsers.remove("cust_42");
+```
+
+**An agent with MCP:** give the runtime this config. The model cannot choose or change the account.
+
+```ts
+const { url, headers } = treg.forEndUser("cust_42").mcpConfig();
+```
+
+## Errors
+
+Any non-2xx answer throws `TregError` with `status`, `code` (treg's error kind, for example
+`end_user_not_connected` or `route_max_cost`; `null` for the provider's own error), `body` and
+`callId`.
+
+## Call options
+
+`params`, `body` (JSON) or `rawBody`, `method`, `endUser`, `meta` (tags for spend and limits per customer),
+`maxCostUsd` (refuse the call when its hold would pass this many USD), `idempotencyKey`, `headers`,
+`signal`.
+
+The full guide: https://treg.to/integrate.md
