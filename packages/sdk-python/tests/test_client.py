@@ -243,6 +243,23 @@ def test_a_providers_error_has_no_code_and_a_text_refusal_takes_it_from_the_head
     assert info.value.code == "unknown_endpoint"
 
 
+@pytest.mark.parametrize("header, detail, code, text", [
+    ("target_not_found", {"error": "no tool 'a.b' in this org", "hint": "your org has tool 'a'"},
+     "target_not_found", "no tool 'a.b' in this org (your org has tool 'a')"),
+    ("end_user_not_connected",
+     {"error": {"error": "end_user_not_connected", "message": "Ana has not connected A"}, "hint": "h"},
+     "end_user_not_connected", "Ana has not connected A"),
+    ("provider_capacity", {"error": "provider_capacity_unavailable", "message": "busy"},
+     "provider_capacity_unavailable", "busy"),
+])
+def test_a_refusal_gives_a_short_code_and_a_clear_sentence(header, detail, code, text):
+    response = httpx.Response(404, json={"detail": detail}, headers={
+        "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": header})
+    with pytest.raises(TregError) as info:
+        _client(lambda request: response).call("a.b")
+    assert info.value.code == code and str(info.value) == f"treg 404 {code}: {text}"
+
+
 def test_a_failure_inside_a_success_is_shown():
     r = _client(lambda request: httpx.Response(200, json={}, headers={"x-treg-upstream-failed": "ok=false"})).call("a.b")
     assert r.upstream_failed == "ok=false"

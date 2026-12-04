@@ -22,6 +22,9 @@ const r = await treg.call("google-search-console.sites");
 console.log(r.data, r.callId, r.costMicro);
 ```
 
+For a call that starts a slow job, `costMicro` is the amount treg reserved, not the final charge. When the job
+is done, read `charged_micro` from `treg.calls.get(callId)`.
+
 ## Managed Auth: your end users' accounts
 
 **1. Once:** ask treg to turn this on for your team. Then a team admin opens

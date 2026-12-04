@@ -4,7 +4,7 @@
  */
 
 export const DEFAULT_BASE_URL = "https://treg.to";
-export const SDK_VERSION = "0.1.1";
+export const SDK_VERSION = "0.1.2";
 
 export type Query = Record<string, string | number | boolean | Array<string | number | boolean> | null | undefined>;
 
@@ -49,7 +49,10 @@ export interface CallResult<T = unknown> {
   data: T;
   /** Store this: `calls.get(callId)` and `calls.result(callId)` resolve it later. */
   callId: string | null;
-  /** What this call cost in micro-USD (1e-6 USD); 0 when it was not billed. */
+  /**
+   * What this call cost in micro-USD (1e-6 USD); 0 when it was not billed. For a call that starts a slow job
+   * it is the amount treg reserved: when the job is done, read `charged_micro` from `calls.get(callId)`.
+   */
   costMicro: number;
   /** Set when the provider answered 2xx but its body reports a failure; `data` holds that body. */
   upstreamFailed: string | null;
@@ -78,14 +81,17 @@ export class TregError extends Error {
   }
 }
 
+/** `error` holds a code (`route_max_cost`) or, on some refusals, a sentence. */
+function isCode(error: unknown): error is string {
+  return typeof error === "string" && /^\S+$/.test(error);
+}
+
 function errorCode(body: unknown): string | null {
   if (body && typeof body === "object") {
     const b = body as Record<string, unknown>;
-    if (typeof b.error === "string") return b.error;
-    const d = b.detail;
-    if (d && typeof d === "object" && typeof (d as Record<string, unknown>).error === "string") {
-      return (d as Record<string, string>).error;
-    }
+    if (isCode(b.error)) return b.error;
+    const d = b.detail as Record<string, unknown> | null | undefined;
+    if (d && typeof d === "object" && isCode(d.error)) return d.error;
   }
   return null;
 }
@@ -100,6 +106,10 @@ function errorText(body: unknown): string {
       const inner = d as Record<string, unknown>;
       const text = inner.detail ?? inner.message;
       if (typeof text === "string") return text;
+      const e = inner.error;
+      if (typeof e === "string" && !isCode(e)) return typeof inner.hint === "string" ? `${e} (${inner.hint})` : e;
+      const nested = e && typeof e === "object" ? (e as Record<string, unknown>).message : null;
+      if (typeof nested === "string") return nested;
     }
   }
   return JSON.stringify(body)?.slice(0, 300) ?? "";

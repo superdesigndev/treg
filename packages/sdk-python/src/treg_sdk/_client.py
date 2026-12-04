@@ -33,12 +33,17 @@ class TregError(Exception):
         super().__init__(f"treg {status}{' ' + self.code if self.code else ''}: {_error_text(body)}")
 
 
+def _is_code(error: Any) -> bool:
+    """``error`` holds a code (``route_max_cost``) or, on some refusals, a sentence."""
+    return isinstance(error, str) and len(error.split()) == 1
+
+
 def _error_code(body: Any) -> Optional[str]:
     if isinstance(body, dict):
-        if isinstance(body.get("error"), str):
+        if _is_code(body.get("error")):
             return body["error"]
         detail = body.get("detail")
-        if isinstance(detail, dict) and isinstance(detail.get("error"), str):
+        if isinstance(detail, dict) and _is_code(detail.get("error")):
             return detail["error"]
     return None
 
@@ -54,6 +59,11 @@ def _error_text(body: Any) -> str:
             text = detail.get("detail", detail.get("message"))
             if isinstance(text, str):
                 return text
+            error = detail.get("error")
+            if isinstance(error, str) and not _is_code(error):
+                return f"{error} ({detail['hint']})" if isinstance(detail.get("hint"), str) else error
+            if isinstance(error, dict) and isinstance(error.get("message"), str):
+                return error["message"]
     return json.dumps(body, default=repr)[:300]
 
 
