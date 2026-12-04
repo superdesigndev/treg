@@ -588,13 +588,16 @@ def _not_retained_note(call_ref: str, charged_micro: int) -> tuple[bytes, int, s
 async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body: bytes,
                             media_type: str, charged_micro: int, metered: bool,
                             call_ref: str, terminal: bool = False,
-                            response_retention_forbidden: bool = False) -> None:
+                            response_retention_forbidden: bool = False,
+                            upstream_failed: bool = False) -> None:
     """Remember a metered success or an explicitly terminal, partially charged routed failure.
 
     Metered calls keep their answer. A team calling on its OWN key is billed by the provider, not
     by us, so its ordinary response is not kept. When retention is forbidden, every successful
     call keeps a 410 receipt instead of a response body, including an own-key call. Ordinary
     failures are not retained, because no charge landed and the caller should be free to retry.
+    A 2xx that fails the endpoint's `expect` rule (`upstream_failed`) is such a failure when it
+    charged nothing; one the provider charged for is kept, so a retry cannot repeat that charge.
     A routed waterfall may already have settled paid children before its terminal failure;
     `terminal=True` retains that exact failure so a retry cannot repeat those charges.
 
@@ -605,7 +608,8 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     served call into a 500. Its own session, because the request's may be mid-rollback. Fenced on
     `call_ref`: a claim another call took over is left alone.
     """
-    keep = (metered or response_retention_forbidden) and (200 <= status_code < 300 or terminal)
+    keep = ((metered or response_retention_forbidden) and (200 <= status_code < 300 or terminal)
+            and not (upstream_failed and charged_micro == 0))
     owned = (*_owned(caller.membership.id, key, call_ref), IdempotentCall.status == "pending")
     if keep and response_retention_forbidden:
         body, status_code, media_type = _not_retained_note(call_ref, charged_micro)

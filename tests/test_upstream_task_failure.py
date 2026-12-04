@@ -91,6 +91,51 @@ async def test_a_task_failure_is_charged_as_reported_flagged_and_never_replayed(
     assert len(seen) == 2 and third.headers.get("x-treg-cache") == "hit" and third.json() == FOUND
 
 
+
+async def test_a_charged_task_failure_is_replayed_under_its_idempotency_key(clients, dfs_platform, monkeypatch):
+    seen = []
+    body = [{"keyword": "coffee", "location_code": 2840, "language_code": "en"}]
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"dataforseo": [(200, FAILED), (200, FOUND)]}, seen))
+    first = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
+    again = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
+    assert first.headers["x-treg-cost-micro"] == "2000"
+    assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true", \
+        "the provider charged for the failure, so a retry under the same key must not pay again"
+    assert again.json() == FAILED
+
+
+JOA = "justoneapi.x.xiaohongshu-search-note-v2"
+JOA_FAILED = {"code": 301, "message": "COLLECT FAILED, SEND REQUEST AGAIN", "data": None}
+JOA_FOUND = {"code": 0, "message": None, "data": {"items": [{"id": "n1"}]}}
+
+
+@pytest.fixture
+def joa_platform(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_JUSTONEAPI", "token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "justoneapi")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+async def test_a_free_task_failure_is_not_replayed_under_its_idempotency_key(clients, joa_platform, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"justoneapi": [(200, JOA_FAILED), (200, JOA_FOUND)]}, seen))
+    params, headers = {"keyword": "coffee"}, {"Idempotency-Key": "k1"}
+    first = await clients.get(f"/call/{JOA}", params=params, headers=headers)
+    assert first.headers["x-treg-cost-micro"] == "0"
+    assert first.headers["x-treg-upstream-failed"] == "code=301"
+    again = await clients.get(f"/call/{JOA}", params=params, headers=headers)
+    assert len(seen) == 2 and "x-treg-idempotent-replay" not in again.headers, \
+        "nothing was charged, so the retry asks the provider again"
+    assert again.json() == JOA_FOUND
+    third = await clients.get(f"/call/{JOA}", params=params, headers=headers)
+    assert len(seen) == 2 and third.headers["x-treg-idempotent-replay"] == "true"
+    assert third.json() == JOA_FOUND
+
+
 async def test_the_router_treats_a_task_failure_as_a_miss_and_asks_the_next_provider(clients, dfs_platform, monkeypatch):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({

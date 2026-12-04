@@ -2542,6 +2542,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         answer = body
         if spooled_bytes is None and not streaming_free_result:
             response, body = _without_reported_charge(request, mk, response, body)
+        upstream_failed = (catalog_results.fails_expect(mk.endpoint_id, answer)
+                           if (not served_via and 200 <= response.status < 300
+                               and spooled_bytes is None and not deferred) else None)
         if idem_key:
             # Here, and not earlier: this is the first point where BOTH the response and what it
             # actually cost are known, and a replay has to hand back the real charge rather than the
@@ -2554,7 +2557,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                                         # forbidden-retention response keeps a 410 receipt instead.
                                         metered=not streaming_free_result and spooled_bytes is None,
                                         call_ref=call_ref,
-                                        response_retention_forbidden=_retention_forbidden())
+                                        response_retention_forbidden=_retention_forbidden(),
+                                        upstream_failed=upstream_failed is not None)
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
@@ -2575,8 +2579,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:
             _set_response_header(response, "X-Treg-Served-Via", served_via)
-        elif (200 <= response.status < 300 and spooled_bytes is None and not deferred
-                and (upstream_failed := catalog_results.fails_expect(mk.endpoint_id, answer))):
+        elif upstream_failed:
             # The provider answered 2xx but its own success rule says the request failed (a
             # DataForSEO task status other than 20000). The body is relayed as any 2xx is and the
             # charge is what the provider reported; this header is how the caller learns it.
