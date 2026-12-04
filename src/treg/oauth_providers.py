@@ -1422,6 +1422,32 @@ HUNTER = OAuthProvider(
     probe_path="/account",  # free — consumes no search/verification/enrichment credits
 )
 
+JUICER = OAuthProvider(
+    service="juicer",
+    display_name="Juicer",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="jcr_…",
+    # The key goes in a Bearer header; Juicer accepts it nowhere else.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.juicer.io/dashboard-api",
+    setup_action_label="Get your Juicer API key",
+    setup_steps=(
+        "Sign in to Juicer and open the API dashboard.",
+        "Create an API key and copy it. It starts with jcr_.",
+    ),
+    setup_note="Post and profile lookups spend API credits per platform; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Recent public posts and profiles for a handle, hashtag or keyword on Instagram, X, TikTok, YouTube, LinkedIn and more.",
+    base_url="https://api.juicer.io/v1",
+    docs_url="https://developers.juicer.io",
+    probe_path="/account",  # free; an invalid key gets a 401 here
+)
+
 DANSUGC = OAuthProvider(
     service="dansugc",
     display_name="DansUGC",
@@ -4729,7 +4755,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, JUICER,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
