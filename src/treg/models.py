@@ -941,6 +941,21 @@ class EndUser(SQLModel, table=True):
     created_at: NaiveUTC = Field(default_factory=_now)
 
 
+class EndUserJob(SQLModel, table=True):
+    """A job, task or result id that an answer gave to one end user. Only that end user may read it."""
+
+    __table_args__ = (UniqueConstraint(
+        "org_id", "end_user_id", "provider", "kind", "resource_id", name="uq_enduserjob_owner"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    org_id: int
+    end_user_id: int = Field(index=True)
+    provider: str
+    kind: str
+    resource_id: str
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
 class AdClickStash(SQLModel, table=True):
     """First-party click observed alongside an email, usable for 90 days."""
 

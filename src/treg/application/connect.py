@@ -28,7 +28,7 @@ from ..infra.oauth_exchange import HTTPXOAuthExchangePort
 from ..infra.oauth_refresh import HTTPXOAuthRefreshPort
 from ..infra.upstream.injectors import ensure_base64
 from ..infra.upstream.ssrf import AddressLookupTimedOut
-from ..models import EndUser, HubTool, Invite, Membership, Org, PendingOAuth, Secret, Tool
+from ..models import EndUser, HubTool, Invite, Membership, Org, PendingOAuth, Secret, Tool, User
 from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 
@@ -628,6 +628,12 @@ async def complete_oauth_connection(
             pending.status, pending.detail = "error", (error or "no authorization code")[:200]
             await db.commit()
             return _outcome("authorization_failed", pending)
+        if pending.end_user_id is not None and (await db.execute(
+                select(Membership.id).join(User, User.id == Membership.user_id).where(
+                    Membership.org_id == pending.org_id, User.email == pending.owner))).first() is None:
+            pending.status, pending.detail = "error", "the member who made this link left the team"
+            await db.commit()
+            return _outcome("authorization_failed", pending)
 
     try:
         client = client_factory()
@@ -723,6 +729,9 @@ async def complete_oauth_connection(
             # thing they can do is make a real proxied call.
             if identity is not None:
                 secret.resource_ref, secret.resource_name = identity
+            elif profile and profile.has_identity and pending.end_user_id is not None:
+                # The new grant may be another account: never show it under the old one's name.
+                secret.resource_ref, secret.resource_name = "", ""
             if profile and profile.identity_required and identity is None:
                 secret.health_status = "setup_required"
                 secret.health_detail = (
@@ -744,31 +753,32 @@ async def complete_oauth_connection(
             pending.status, pending.detail = "error", "connection storage failed"
             await db.commit()
             return _outcome("exchange_failed", pending)
+    grant = _grant_mark(sealed_blob)
     if reselect is not None:
         await _reselect_after_reconnect(*reselect, org_id=pending.org_id,
                                         client_factory=client_factory, provider=profile,
-                                        end_user=pending.end_user_id is not None)
+                                        end_user_grant=grant if pending.end_user_id is not None else "")
     if pending.end_user_id is None:
         return _outcome("connected", pending)
-    async with session_maker() as db:
-        # Read after any reselection: a reconnect whose grant lost the chosen Page asks again.
-        row = await db.get(Secret, secret.id)
-        if row is None or not needs_end_user_pick(profile, row):
-            return _outcome("connected", pending)
     token = crypto.new_token()
     async with session_maker() as db:
+        # Read after any reselection: a reconnect whose grant lost the chosen Page asks again.
+        row = await db.get(Secret, secret.id, with_for_update=True)
+        if row is None or not needs_end_user_pick(profile, row):
+            return _outcome("connected", pending)
+        if _grant_mark(row.value) != grant:
+            # A newer consent replaced this grant: its own browser chooses, this one never may.
+            return _outcome("choice_unfinished", pending)
         # Until the choice is made the connection cannot serve calls: say so where the team
         # looks (Needs attention), in case the end user closes the tab first.
-        row = await db.get(Secret, secret.id)
-        if row is not None:
-            row.health_status = "setup_required"
-            row.health_detail = f"The end user has not chosen a {profile.resource_label} yet."
-            row.health_checked_at = _utcnow_naive()
+        row.health_status = "setup_required"
+        row.health_detail = f"The end user has not chosen a {profile.resource_label} yet."
+        row.health_checked_at = _utcnow_naive()
         await ratestore.sweep(db, END_USER_PICK_NS)
         await ratestore.kv_put(db, END_USER_PICK_NS, token, {
             "secret_id": secret.id, "org_id": pending.org_id,
             "provider": pending.provider, "return_url": pending.return_url,
-            "grant": _grant_mark(row.value) if row is not None else "",
+            "grant": grant,
         }, END_USER_PICK_TTL_S)
         await db.commit()
     return OAuthCallbackOutcome("pick", for_end_user=True, pick_token=token)
@@ -790,7 +800,7 @@ async def end_user_pick_choices(*, token: str, client_factory) -> dict:
         raise ConnectError("unknown_state", "this choice has expired; start the connect again")
     listing = await list_connection_resources(
         secret_id=held["secret_id"], org_id=held["org_id"], client_factory=client_factory,
-        end_user=True)
+        end_user=True, picked_grant=held["grant"])
     return {**listing, "team": await team_name(held["org_id"])}
 
 
@@ -827,21 +837,25 @@ async def end_user_pick(*, token: str, resource_ref: str, client_factory) -> OAu
 
 async def _reselect_after_reconnect(
     secret_id: int, resource_ref: str, resource_name: str, *, org_id: int, client_factory,
-    provider, end_user: bool,
+    provider, end_user_grant: str,
 ) -> None:
-    """Derive the selected resource's call token from a reconnected grant.
+    """Derive the selected resource's call token from a reconnected grant. `end_user_grant`: the
+    grant of an end user's own consent; a newer consent's grant is left alone.
 
     When the new grant no longer reaches the resource, the connection stays on its root token
     and asks for a new selection instead of keeping a binding with nothing behind it."""
     try:
         await select_connection_resource(
             secret_id=secret_id, resource_ref=resource_ref, resource_name=resource_name,
-            org_id=org_id, client_factory=client_factory, end_user=end_user,
+            org_id=org_id, client_factory=client_factory, end_user=bool(end_user_grant),
+            picked_grant=end_user_grant,
         )
     except Exception as exc:  # noqa: BLE001 - the reconnect already committed; report, don't 500
         print(f"[oauth] reselecting the resource after reconnect failed: {exc}")
         async with session_maker() as db:
-            secret = await _owned_connection(secret_id, org_id, db, end_user=end_user)
+            secret = await _owned_connection(secret_id, org_id, db, end_user=bool(end_user_grant))
+            if end_user_grant and _grant_mark(secret.value) != end_user_grant:
+                return
             secret.health_status = "setup_required"
             secret.health_detail = (
                 f"Reconnected, but the selected {provider.resource_label} is no longer "
@@ -1155,12 +1169,15 @@ def _with_appsecret_proof(provider, client_id: str, token: str, url: str) -> str
 
 
 async def list_connection_resources(
-    *, secret_id: int, org_id: int, client_factory, end_user: bool = False,
+    *, secret_id: int, org_id: int, client_factory, end_user: bool = False, picked_grant: str = "",
 ) -> dict:
+    """`picked_grant`: the grant an end user's picker belongs to; no other grant's accounts are listed."""
     client = client_factory()
     secret, raw = await _connection_for_upstream(
         secret_id=secret_id, org_id=org_id, client=client, end_user=end_user,
     )
+    if picked_grant and _grant_mark(secret.value) != picked_grant:
+        raise ConnectError("unknown_state", "this choice has expired; start the connect again")
     provider = oauth_providers.get(secret.provider)
     if provider is not None:
         provider = provider.profile_for_authorization(

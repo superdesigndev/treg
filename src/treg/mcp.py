@@ -784,6 +784,9 @@ class MyToolsOut(TypedDict, total=False):
 _caller_ip: ContextVar[str] = ContextVar("treg_mcp_caller_ip", default="")
 # The MCP host behind that tool call (`clientInfo.name`, inbound User-Agent), forwarded the same way.
 _caller_host: ContextVar[tuple[str, str]] = ContextVar("treg_mcp_caller_host", default=("", ""))
+# The end user the session acts for, off the transport, so the model can neither pick nor switch it.
+# `_api` forwards it on every internal call: no tool can forget it and read another end user's data.
+_caller_end_user: ContextVar[str | None] = ContextVar("treg_mcp_caller_end_user", default=None)
 
 
 def _host_of(ctx: Context | ServerRequestContext[Any, Any], headers: Any) -> tuple[str, str]:
@@ -808,6 +811,7 @@ def _bearer(ctx: Context) -> str:
     headers = ctx.headers or {}
     _caller_ip.set(client_ip.from_headers(headers, None) if headers else "")
     _caller_host.set(_host_of(ctx, headers))
+    _caller_end_user.set(_inbound_end_user(ctx))
     raw = headers.get("authorization") or headers.get("Authorization") or ""
     return raw.removeprefix("Bearer ").removeprefix("bearer ").strip()
 
@@ -899,6 +903,14 @@ def _inbound_end_user(ctx: Context) -> str | None:
     return next((str(v) for k, v in (ctx.headers or {}).items() if k.lower() == "x-treg-end-user"), None)
 
 
+def _not_for_end_users(ctx: Context) -> dict | None:
+    """The refusal of a tool that shows the team's own account to a session of one end user."""
+    if _inbound_end_user(ctx) is None:
+        return None
+    return {"error": "end_user_unsupported",
+            "detail": "this session acts for one end user, and this tool shows the team's own account"}
+
+
 def _need_token() -> dict:
     base = get_settings().public_url.rstrip("/")
     return {
@@ -980,6 +992,8 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
     host_name, host_user_agent = _caller_host.get()
     host = {k: v for k, v in (("X-Treg-Mcp-Client", host_name),
                               ("X-Treg-Mcp-User-Agent", host_user_agent)) if v}
+    if (end_user := _caller_end_user.get()) is not None:
+        host["X-Treg-End-User"] = end_user
     # Omission selects legacy hints, so send an explicit empty value to opt out.
     accepted = (
         _accepted_hints(token)
@@ -1574,8 +1588,6 @@ async def compare(
             return {"status": "error", "detail": problem}
         if slug:
             client.headers["X-Treg-Org"] = slug
-        if (end_user := _inbound_end_user(ctx)) is not None:
-            client.headers["X-Treg-End-User"] = end_user
         if choice is None:
             response = await client.get("/comparisons/next")
             if response.status_code == 204:
@@ -1717,9 +1729,7 @@ async def hub_update(
 async def _hub_publish_impl(ctx: Context, method: str, path: str, body: dict) -> HubPublishOut:
     token = _bearer(ctx)
     async with _api(token) as client:
-        end_user = _inbound_end_user(ctx)
-        r = await client.request(method, path, json=body, timeout=240.0,
-                                 headers={} if end_user is None else {"X-Treg-End-User": end_user})
+        r = await client.request(method, path, json=body, timeout=240.0)
     payload = _body(r)
     if r.status_code in (200, 201):
         return {"tool_id": payload.get("tool_id"), "version": payload.get("version"),
@@ -1738,6 +1748,8 @@ async def _hub_publish_impl(ctx: Context, method: str, path: str, body: dict) ->
     structured_output=True,
 )
 async def hub_mine(ctx: Context) -> HubMineOut:
+    if refused := _not_for_end_users(ctx):
+        return refused
     token = _bearer(ctx)
     async with _api(token) as client:
         r = await client.get("/hub/tools/mine")
@@ -2307,10 +2319,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         inbound_meta = (ctx.headers or {}).get("x-treg-meta") or (ctx.headers or {}).get("X-Treg-Meta")
         if inbound_meta:
             extra_headers["X-Treg-Meta"] = str(inbound_meta)
-        # Which of the builder's end users this session acts for: from the transport, like the tags,
-        # so the model can neither pick nor switch the account it acts on.
-        if (end_user := _inbound_end_user(ctx)) is not None:
-            extra_headers["X-Treg-End-User"] = end_user
         if idempotency_key:
             # Straight through to the header the API already honours. Deliberately the CALLER's key
             # and never derived from the request: two identical searches an hour apart are new work,
@@ -2528,10 +2536,6 @@ async def _call_media_impl(
         inbound_meta = (ctx.headers or {}).get("x-treg-meta") or (ctx.headers or {}).get("X-Treg-Meta")
         if inbound_meta:
             extra_headers["X-Treg-Meta"] = str(inbound_meta)
-        # Which of the builder's end users this session acts for: from the transport, like the tags,
-        # so the model can neither pick nor switch the account it acts on.
-        if (end_user := _inbound_end_user(ctx)) is not None:
-            extra_headers["X-Treg-End-User"] = end_user
         if idempotency_key:
             client.headers["Idempotency-Key"] = _header_idempotency_key(idempotency_key)
         kw: dict[str, Any] = {"headers": extra_headers} if extra_headers else {}
@@ -2620,7 +2624,7 @@ async def _resources_list_impl(
 async def resources_list(
     ctx: Context, provider: str = "", kind: str = "",
 ) -> ResourcesOut:
-    return await _resources_list_impl(provider, kind, ctx, surface=_TEAM_SURFACE)
+    return _not_for_end_users(ctx) or await _resources_list_impl(provider, kind, ctx, surface=_TEAM_SURFACE)
 
 
 _RECENT_CALL_FIELDS = ("call_ref", "endpoint_id", "status_code", "cost_charged_micro", "has_result",
@@ -2677,9 +2681,6 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         if problem:
             return problem
         headers = {"X-Treg-Org": slug or ""}
-        # A session that acts for one end user reads only that end user's calls.
-        if (end_user := _inbound_end_user(ctx)) is not None:
-            headers["X-Treg-End-User"] = end_user
         if url is not None:
             r = await client.get(f"{url}/result", headers=headers, params={
                 "offset": max(0, offset), "limit": max(1, min(max_chars, RESULT_PAGE_MAX_CHARS))})
@@ -2692,7 +2693,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
     if url is not None:
         return {"team": slug, "page": _result_page(body, call_id), "result": _response_first(body)}
     rows = body if isinstance(body, list) else []
-    return {"team": slug, **({"note": END_USER_CALLS_NOTE} if end_user is not None else {}), "calls": [
+    return {"team": slug, **({"note": END_USER_CALLS_NOTE} if _inbound_end_user(ctx) is not None else {}), "calls": [
         {"call_id": c.get("call_ref"), **{k: c.get(k) for k in _RECENT_CALL_FIELDS if k != "call_ref"}}
         for c in rows]}
 
@@ -2724,7 +2725,7 @@ async def call_result(ctx: Context, call_id: str = "", limit: int = 10, offset: 
     structured_output=True
 )
 async def balance(ctx: Context) -> BalanceOut:
-    return await _balance_impl(ctx, surface=_TEAM_SURFACE)
+    return _not_for_end_users(ctx) or await _balance_impl(ctx, surface=_TEAM_SURFACE)
 
 
 async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
@@ -2760,6 +2761,8 @@ async def _balance_impl(ctx: Context, *, surface: _SurfacePolicy) -> BalanceOut:
     structured_output=True
 )
 async def my_tools(ctx: Context) -> MyToolsOut:
+    if refused := _not_for_end_users(ctx):
+        return refused
     token = _bearer(ctx)
     if not token:
         return _need_token()

@@ -591,11 +591,14 @@ def _related_capabilities(ep: dict, cat) -> list[dict]:
 async def _your_values(request: Request, db: AsyncSession, ep: dict) -> dict:
     """The values only this reader may send for a row's `team_label` and `caller_email` fields, so
     a signed-in agent gets its first call right. The route stays open: an anonymous reader, or one
-    whose token does not resolve to a team, gets nothing extra. Not cached at the edge."""
+    whose token does not resolve to a team, gets nothing extra, as does a session of one end user.
+    Not cached at the edge."""
+    from ..application.call.resolve import END_USER_HEADER, team_label
+    if END_USER_HEADER in request.headers:
+        return {}
     caller = await view.optional_caller(request, db)
     if caller is None:
         return {}
-    from ..application.call.resolve import team_label
     values = {path: team_label(caller.org_id) for path in ep.get("team_label") or ()}
     values |= {path: caller.email for path in ep.get("caller_email") or ()}
     return {"your_values": values,

@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, urlsplit
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -35,7 +35,7 @@ from ...infra.db import session_maker
 from ...infra.upstream import pathsegment
 from ...domain.governance.access import pinned_tag_predicates
 from ...timeutil import utcnow_naive
-from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, EndUser, Org, Secret, Tool
+from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, EndUser, EndUserJob, Org, Secret, Tool
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
@@ -2335,6 +2335,33 @@ async def _enforce_platform_async_ownership(
     raise _async_resource_denied(caller)
 
 
+async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_id: int,
+                                end_user_id: int, db: AsyncSession) -> None:
+    """An end user reads only a job, task or result that an earlier answer gave to them, whichever
+    key the call runs on."""
+    required = (ep.get("resource_ownership") or {}).get("requires") or {}
+    refs = _async_resource_refs(ep)
+    if not required and not refs:
+        return
+    named = [("resource", {"name": required["param"], "in": required.get("in")})] if required else []
+    value = _one_resource_value(ep, query, refs + named, body)
+    kinds = {f"{kind}:{ep['id']}" for kind, _ in refs} | ({required["kind"]} if required else set())
+    found = (await db.execute(select(EndUserJob.id).where(
+        EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
+        EndUserJob.provider == ep["provider"],
+        or_(and_(EndUserJob.kind.in_(kinds), EndUserJob.resource_id == value),
+            # The worker may finish a task no one polled: its result belongs to whoever started it.
+            and_(EndUserJob.kind.startswith("poll:"), EndUserJob.resource_id.in_(
+                select(AsyncTaskRecord.task_id).where(
+                    AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.provider == ep["provider"],
+                    AsyncTaskRecord.result_id == value)))),
+    ).limit(1))).first()
+    if found is None:
+        raise ResolutionFailed("async_resource_not_owned", status_code=404, detail={
+            "error": "async_resource_not_owned",
+            "message": "this end user did not start the job or result with this id"})
+
+
 def _async_resource_denied(caller: Caller) -> ResolutionFailed:
     return ResolutionFailed(
         "async_resource_not_owned",
@@ -2729,6 +2756,8 @@ async def _resolve_catalog_tier(
     body = await read_body() if has_body else b""
     if (refused := _enforce_catalog_body(ep, body)) and not would:
         would.append(refused)
+    if end_user is not None and not as_end_user:
+        await _enforce_end_user_job(ep, query, body, caller.org_id, end_user[0], db)
     phash = _params_hash(ep["id"], query.multi_items(), body)
     # The catalog's estimate travels on EVERY tier - informational on tiers 1/2 (the provider bills
     # the org's own account; Activity shows "estimated") and the reserve amount on tier 4 only

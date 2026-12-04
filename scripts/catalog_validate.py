@@ -1095,9 +1095,10 @@ def check_spooled_response(ep: dict, effective_async: object, where: str,
 
 def check_resource_ownership(rule: object, where: str, input_schema: object,
                              errors: list[str]) -> None:
-    """Validate declarative ownership of opaque ids on treg's shared provider account."""
-    if not isinstance(rule, dict) or not rule or set(rule) - {"requires", "produces"}:
-        fail(errors, where, "resource_ownership must contain only requires and/or produces")
+    """Validate declarative ownership of opaque ids. `produces` names ids a team owns on treg's shared
+    provider account; `returns` names ids kept only for the end user they were given to."""
+    if not isinstance(rule, dict) or not rule or set(rule) - {"requires", "produces", "returns"}:
+        fail(errors, where, "resource_ownership must contain only requires, produces and/or returns")
         return
     required = rule.get("requires")
     if required is not None:
@@ -1113,17 +1114,19 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                          else (f"pathParams.{name}", f"queryParams.{name}"))
             if not any(field in fields for field in locations):
                 fail(errors, where, f"resource_ownership requires undeclared parameter '{name}'")
-    produced = rule.get("produces")
-    if produced is not None:
-        if not isinstance(produced, list) or not produced:
-            fail(errors, where, "resource_ownership.produces must be a non-empty list")
-        else:
-            for item in produced:
-                if (not isinstance(item, dict) or set(item) != {"kind", "path"}
-                        or not isinstance(item.get("kind"), str) or not item["kind"].strip()
-                        or not isinstance(item.get("path"), str)
-                        or not PRODUCES_PATH.fullmatch(item["path"])):
-                    fail(errors, where, "each resource_ownership.produces item needs exactly kind and JSON path")
+    for field, optional in (("produces", set()), ("returns", {"query"})):
+        items = rule.get(field)
+        if items is None:
+            continue
+        if not isinstance(items, list) or not items:
+            fail(errors, where, f"resource_ownership.{field} must be a non-empty list")
+            continue
+        for item in items:
+            if (not isinstance(item, dict) or set(item) - optional != {"kind", "path"}
+                    or not all(isinstance(v, str) and v.strip() for v in item.values())
+                    or not PRODUCES_PATH.fullmatch(item["path"])):
+                fail(errors, where, f"each resource_ownership.{field} item needs exactly kind and JSON path"
+                     + (", and optional query" if optional else ""))
 
 
 def check_managed_resource(rule: object, where: str, input_schema: object,
