@@ -613,5 +613,38 @@ endpoints:
     example_response: examples/apify.weibo.post.comments.json
     docs_url: https://apify.com/herus13/weibo-scraper
 
+  - id: apify.creators.profile.youtube
+    capability: creators.profile
+    platform: creators
+    scope: any_account
+    method: POST
+    path: /actors/flash_scraper~creator-leads-scraper/run-sync-get-dataset-items
+    name: "YouTube channel public email by handle or URL"
+    summary: "Find the public contact email of YouTube channels by @handle, channel id or URL, with subscribers, total views, website and linked social profiles"
+    input:
+      queryParams:
+        maxItems: {type: integer, required: false, note: "optional row cap; pay-per-event actors that take the row count from their own input ignore it, so maxTotalChargeUsd is the spend limit", example: 10}
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull needs your own key. At 90 a 1-channel run takes about 8 s (about 10 s more when Apify first pulls the container image) and a 20-channel run about 50 s", example: 90}
+      body:
+        platforms: {type: array, items: {type: string, enum: [youtube]}, required: true, note: "must be [\"youtube\"] for this entry; the actor's own default also selects TikTok and Instagram, which this entry does not take", example: ["youtube"]}
+        channels: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 300, note: "one channel per entry: an @handle, a UC… channel id or a channel URL; a video, Shorts or youtu.be link reads as the channel that uploaded it. A handle that does not exist is left out of the answer and not charged. A 90 s run on treg's key returns about 14 channels and leaves the rest out, uncharged: send more in separate calls. At that size it leaves more than half of their linked websites uncrawled, so a smaller call reads more of them", example: ["@LinusTechTips"]}
+        maxCreators: {type: integer, required: false, min: 1, max: 300, note: "rows to return, default 10: set it to at least the number of channels sent, or the run stops at 10", example: 1}
+        onlyWithEmail: {type: boolean, required: false, note: "true leaves out every channel with no email found, and those are not charged; default false", example: false}
+        enrichEmails: {type: boolean, required: false, note: "also read the channel's linked website (home, /contact, /about) for an email; default true", example: true}
+      bodyType: json
+      note: "the response is the dataset items array directly — no run envelope, no polling. One row per channel: handle, name, user_id, bio, country, followers (the subscriber count as YouTube rounds it), total_views, posts_count, email, email_source (bio, video_description or website), email_status (deliverable, risky, undeliverable, unknown, or missing when no email was found), website, social profile URLs and lead_score. YouTube's View email address button is never read (has_business_email only says the button exists): a channel that shows its email only there comes back with email null"
+    body_allowlist: true
+    platform_request: {queryParams.timeout: 90}
+    test_request:
+      queryParams: {maxItems: 1, maxTotalChargeUsd: 0.05, timeout: 90}
+      body: {platforms: ["youtube"], channels: ["@LinusTechTips"], maxCreators: 1, enrichEmails: true}
+    price: {value: '0.003', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan: one creator_lead event per channel row returned: FREE 0.003 (the value here), BRONZE 0.0027, SILVER 0.00255, GOLD, PLATINUM and DIAMOND 0.0024. No start event and no platform usage charge on top. A channel left out by onlyWithEmail, or not found, is not charged'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/flash_scraper~creator-leads-scraper', checked: '2026-12-04', confidence: verified}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    added: '2026-12-04'
+    example_response: examples/apify.creators.profile.youtube.json
+    docs_url: https://apify.com/flash_scraper/creator-leads-scraper
+
 proposed_capabilities:
   lazada.search.products: "Search Lazada products by keyword across Southeast Asia (SG, MY, VN, TH, PH, ID)"
