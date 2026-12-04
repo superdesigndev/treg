@@ -3142,8 +3142,8 @@ adapters:
       description: "get(values(companies), '[0].description')"
       industry: "get(values(companies), '[0].industry')"
       employees: "fmt('{0}', get(values(companies), '[0].size'))"
-      founded: "get(values(companies), '[0].founded_at')"
-      location: "get(values(companies), '[0].headquarter')"
+      founded: "year(get(values(companies), '[0].founded_at'))"
+      location: "place(get(values(companies), '[0].headquarter'), get(values(companies), '[0].country'))"
       linkedin_url: "get(values(companies), '[0].li_vanity')"
     miss: "at_least(status_code != 200, get(values(companies), '[0].name') == null)"
 
