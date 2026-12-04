@@ -164,6 +164,19 @@ def year(v: Any) -> int | None:
     return int(m.group(1)) if m else None
 
 
+# LinkedIn's company size buckets, by their lower bound.
+_LINKEDIN_SIZES = {1: "1-10", 2: "2-10", 11: "11-50", 51: "51-200", 201: "201-500", 501: "501-1000",
+                   1001: "1001-5000", 5001: "5001-10000", 10001: "10001+"}
+
+
+def linkedin_size(v: Any) -> str | None:
+    """`linkedin_size(51)` → '51-200': a LinkedIn company size bucket from its lower bound, as some
+    providers send it. Any other number passes through as text; 0 and anything else give None."""
+    if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+        return None
+    return _LINKEDIN_SIZES.get(v, str(v))
+
+
 def length(items: Any) -> int | None:
     return len(items) if isinstance(items, (list, dict, str)) else None
 
@@ -901,7 +914,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
