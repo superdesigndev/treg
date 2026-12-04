@@ -1,0 +1,344 @@
+# Upspring public API listing for treg. Prices are a flat $0.10 per call
+# (the same partner rate given to Firecrawl). Do not write `added:`, `verified:`,
+# or example_response; maintainers add those.
+provider: upspring
+source:
+  docs: https://public-api.upspring.ai/v1/docs/ui
+  openapi: https://public-api.upspring.ai/v1/openapi.json  # requires a key; the same spec is embedded in the docs UI
+  curated: '2026-12-04'
+limits: "Default 600 requests a minute per key, no daily cap; usage billed per credit. GET /v1/advertisers/by-domain without include=ads is also limited to 15 calls per second."
+pricing_url: https://www.upspring.ai/pricing
+proposed_capabilities:
+  # Existing Advertising capabilities cover own-account campaign managers or single-platform ad-library scrapes.
+  # Upspring is a cross-platform advertiser-intelligence API (live ads, spend/traffic tiers, growth, landing pages).
+  ads.search: "Search or list live ads across platforms, with processed ad text"
+  ads.detail: "Get one ad's processed detail"
+  ads.similar: "Find ads similar to one ad, from the same advertiser and from others in the vertical"
+  ads.advertiser.search: "List or filter advertisers by spend and traffic tiers, growth, and how they sell"
+  ads.advertiser.resolve: "Resolve one advertiser from a website domain"
+  ads.advertiser.detail: "Get one advertiser's brief, including spend and traffic tiers"
+  ads.advertiser.request: "Request an advertiser by id and learn whether it is ready or still refreshing"
+  ads.advertiser.similar: "Find lookalike advertisers by customers or by profile"
+  ads.advertiser.compare: "Compare two advertisers' positioning and presence"
+  ads.landing_page.list: "List landing pages that ads send traffic to"
+  ads.landing_page.detail: "Get one landing page's detail"
+  ads.landing_page.list.by_advertiser: "List one advertiser's landing pages"
+  ads.taxonomy.verticals: "List verticals and categories used as filters"
+  ads.taxonomy.categories: "Get one vertical's categories and dimension vocabularies"
+defaults:
+  provenance: {source: docs, source_url: 'https://www.upspring.ai/pricing', checked: '2026-12-04', confidence: documented}
+  price: {value: '0.10', currency: USD, per: 1, unit: call, note: "Flat $0.10 per call for treg, the same partner rate as Firecrawl."}
+endpoints:
+  - id: upspring.ads.taxonomy.verticals
+    added: '2026-12-04'
+    capability: ads.taxonomy.verticals
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/taxonomy/verticals
+    name: "List verticals and categories"
+    summary: "List every vertical and its categories, for use as filters on the other endpoints"
+    people_data: false
+    test_request: {queryParams: {}}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.taxonomy.categories
+    added: '2026-12-04'
+    capability: ads.taxonomy.categories
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/taxonomy/verticals/{vertical}/categories
+    name: "Get a vertical's categories"
+    summary: "Get one vertical's categories and dimension vocabularies"
+    people_data: false
+    input:
+      pathParams:
+        vertical: {type: string, required: true, note: "A vertical id from upspring.ads.taxonomy.verticals", example: "skincare"}
+    test_request:
+      pathParams: {vertical: "skincare"}
+    miss: {status: [404], means: "unrecognized vertical id (public-api-vertical-not-found)"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.advertiser.search
+    added: '2026-12-04'
+    capability: ads.advertiser.search
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /v1/advertisers
+    name: "List or filter advertisers"
+    summary: "List advertisers with spend and traffic tiers, plus growth signals such as ads added or removed"
+    note: "Scale tiers are coarse estimates, not exact figures. The OpenAPI lists additional growth, audience, and landing-page filters beyond the parameters below."
+    people_data: false
+    input:
+      queryParams:
+        vertical: {type: array, items: {type: string}, required: false, note: "One or more vertical ids; repeat the key for an OR match", example: ["skincare"]}
+        category: {type: string, required: false, note: "A single category id"}
+        countries: {type: string, required: false, note: "Comma-separated country codes, for example US,GB", example: "US"}
+        name: {type: string, required: false, note: "Fuzzy advertiser-name lookup"}
+        domain: {type: string, required: false, note: "Website domain or URL; fuzzy-matched to the root domain", example: "camelbak.com"}
+        spend_tier: {type: string, required: false, enum: [D, C, B, A, A+], note: "Only advertisers whose spend grade is this size or bigger"}
+        traffic_tier: {type: string, required: false, enum: [D, C, B, A, A+], note: "Only advertisers whose traffic grade is this size or bigger"}
+        ad_velocity: {type: string, required: false, enum: [growing, declining], note: "Active ad count growing or declining over the last 60 days"}
+        sells_to: {type: string, required: false, note: "businesses and/or consumers, comma list", example: "businesses"}
+        limit: {type: integer, required: false, default: 25, min: 1, max: 50, note: "Page size, clamped to [1, 50]", example: 1}
+        cursor: {type: string, required: false, note: "Opaque token from meta.next_cursor; must be reused with the same filters"}
+    test_request:
+      queryParams: {vertical: "skincare", limit: 1}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.advertiser.resolve
+    added: '2026-12-04'
+    capability: ads.advertiser.resolve
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /v1/advertisers/by-domain
+    name: "Resolve an advertiser by domain"
+    summary: "Resolve one advertiser from a website domain, including spend and traffic tiers when ready"
+    note: "This route never 404s. pending means a refresh is in progress and is never charged. unavailable means no advertiser for this domain right now. ready is the full answer. Omit include=ads on cheap calls; that flag also returns the advertiser's newest ads and can be charged."
+    people_data: false
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "Bare domain or full URL, normalized to the root", example: "camelbak.com"}
+        sync: {type: string, required: false, enum: ["true", "false"], note: "true waits briefly for a full answer; the response can still be pending"}
+        country: {type: string, required: false, note: "ISO 3166 alpha-2 market, for example US or GB; UK is read as GB", example: "US"}
+        include: {type: string, required: false, enum: [ads], note: "ads also returns the advertiser's newest ads"}
+    test_request:
+      queryParams: {domain: "camelbak.com"}
+    miss: {when: {path: response.data.status, op: equals, value: unavailable}}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.advertiser.detail
+    added: '2026-12-04'
+    capability: ads.advertiser.detail
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /v1/advertisers/{id}
+    name: "Get an advertiser's brief"
+    summary: "Get one advertiser's brief, including spend and traffic tiers and how they sell"
+    note: "Scale tiers are coarse estimates, not exact figures. status is pending or ready; if pending, call again after refetch_after seconds. A 404 means the id is unknown; POST /v1/advertisers/{id} can request it."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Advertiser id from a list or resolve call", example: "100064773659"}
+    test_request:
+      pathParams: {id: "100064773659"}
+    miss: {status: [404], means: "no advertiser with this id (public-api-advertiser-not-found)"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.advertiser.request
+    added: '2026-12-04'
+    capability: ads.advertiser.request
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /v1/advertisers/{id}
+    name: "Request an advertiser by id"
+    summary: "Request an advertiser by id and return ready or pending; safe to repeat"
+    note: "Idempotent. If already available, returns status ready. Otherwise status pending with refetch_after. A modest per-key daily limit applies only to new ids; re-requesting one already requested today on this key is exempt."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "An advertiser id seen elsewhere in this API", example: "100064773659"}
+    test_request:
+      pathParams: {id: "100064773659"}
+    miss: {status: [404], means: "id is not a recognized advertiser (public-api-advertiser-not-found)"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.advertiser.similar
+    added: '2026-12-04'
+    capability: ads.advertiser.similar
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /v1/advertisers/{id}/similar
+    name: "Lookalike advertisers"
+    summary: "List lookalike advertisers, either competing for the same customers or sharing a similar profile"
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "100064773659"}
+      queryParams:
+        match_on: {type: string, required: false, enum: [competitors, same_profile], default: competitors, note: "competitors: same customers. same_profile: similar business model and scale, any industry"}
+        country: {type: string, required: false, note: "ISO-2 market; defaults to US if the advertiser runs ads there, otherwise its main market", example: "US"}
+        same_industry: {type: string, required: false, enum: ["true", "false"]}
+        same_category: {type: string, required: false, enum: ["true", "false"]}
+        same_spend_tier: {type: string, required: false, enum: ["true", "false"]}
+        same_traffic_tier: {type: string, required: false, enum: ["true", "false"]}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 25, example: 1}
+    test_request:
+      pathParams: {id: "100064773659"}
+      queryParams: {limit: 1}
+    miss: {status: [404], means: "no advertiser with this id (public-api-advertiser-not-found)"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.advertiser.compare
+    added: '2026-12-04'
+    capability: ads.advertiser.compare
+    platform: ads
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /v1/advertisers/{id}/compare/{otherId}
+    name: "Compare two advertisers"
+    summary: "Compare two advertisers' positioning, overlap, and differences"
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "The first advertiser id", example: "100064773659"}
+        otherId: {type: string, required: true, note: "The second advertiser id", example: "125701703959711"}
+    test_request:
+      pathParams: {id: "100064773659", otherId: "125701703959711"}
+    miss: {status: [404], means: "id or otherId is not in the corpus"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.search
+    added: '2026-12-04'
+    capability: ads.search
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/ads
+    name: "List, filter, or search ads"
+    summary: "List or search live ads, or return a share-of-corpus breakdown when group_by is set"
+    note: "q (search) and group_by (distribution) cannot be combined. Default browse is shuffled unless order_by is set. Omit include=media on cheap calls. Scale and impression fields are estimates. The OpenAPI lists additional creative-dimension filters."
+    people_data: false
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "Free-text search; switches the endpoint into search mode", example: "clinically proven results"}
+        vertical: {type: array, items: {type: string}, required: false, example: ["skincare"]}
+        category: {type: string, required: false}
+        advertiser_id: {type: array, items: {type: string}, required: false, note: "One or more advertiser ids"}
+        countries: {type: string, required: false, note: "Comma-separated country codes, for example US,GB", example: "US"}
+        is_active: {type: string, required: false, enum: ["true", "false"]}
+        recency_days: {type: integer, required: false}
+        group_by: {type: string, required: false, enum: [media_type, hook_archetype, hook_polarity, funnel, persona, archetype, mechanism, positioning, offer_type, persuasion_technique, claim_type, evidence_type], note: "Return a distribution instead of a list; cannot be combined with q"}
+        order_by: {type: string, required: false, enum: [random, recent, best], default: random}
+        limit: {type: integer, required: false, default: 25, min: 1, max: 100, note: "Page size, clamped to [1, 100], or [1, 50] with include=descriptors", example: 1}
+        include: {type: string, required: false, note: "media adds durable asset URLs", example: "media"}
+        cursor: {type: string, required: false}
+    test_request:
+      queryParams: {vertical: "skincare", limit: 1}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.detail
+    added: '2026-12-04'
+    capability: ads.detail
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/ads/{id}
+    name: "Get an ad's detail"
+    summary: "Get one ad's processed detail, including optional scenes, transcript, and media URLs"
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "80dd1a37a02a"}
+      queryParams:
+        include: {type: string, required: false, note: "Comma-separated: scenes, transcript, full (scenes and transcript), and media"}
+    test_request:
+      pathParams: {id: "80dd1a37a02a"}
+    miss: {status: [404], means: "no ad with this id (public-api-ad-not-found)"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.similar
+    added: '2026-12-04'
+    capability: ads.similar
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/ads/{id}/similar
+    name: "Find similar ads"
+    summary: "Find similar ads from the same advertiser and from others in the same vertical"
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "80dd1a37a02a"}
+    test_request:
+      pathParams: {id: "80dd1a37a02a"}
+    miss: {status: [404], means: "no ad with this id (public-api-ad-not-found)"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.landing_page.list
+    added: '2026-12-04'
+    capability: ads.landing_page.list
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/landing-pages
+    name: "List landing pages"
+    summary: "List landing pages that ads send traffic to, with page type and share of the advertiser's active ads"
+    people_data: false
+    input:
+      queryParams:
+        advertiser_id: {type: string, required: false}
+        vertical: {type: string, required: false, example: "skincare"}
+        q: {type: string, required: false, note: "Free text up to 100 characters; names, domains, titles, and page types"}
+        category: {type: string, required: false}
+        countries: {type: string, required: false, example: "US"}
+        language: {type: string, required: false, note: "Comma-separated: de, en, es, fr, it, nl, pt"}
+        limit: {type: integer, required: false, default: 25, min: 1, max: 50, example: 1}
+        cursor: {type: string, required: false}
+    test_request:
+      queryParams: {vertical: "skincare", limit: 1}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.landing_page.detail
+    added: '2026-12-04'
+    capability: ads.landing_page.detail
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/landing-pages/{id}
+    name: "Get a landing page"
+    summary: "Get one landing page's detail"
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "a438f7597fdae6a0"}
+    test_request:
+      pathParams: {id: "a438f7597fdae6a0"}
+    miss: {status: [404], means: "no landing page with this id"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
+
+  - id: upspring.ads.landing_page.list.by_advertiser
+    added: '2026-12-04'
+    capability: ads.landing_page.list.by_advertiser
+    platform: ads
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/advertisers/{id}/landing-pages
+    name: "List an advertiser's landing pages"
+    summary: "List the landing pages one advertiser sends ad traffic to"
+    note: "If the advertiser is pending, the list is empty; call again after meta.retry_after_seconds."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "100064773659"}
+      queryParams:
+        limit: {type: integer, required: false, default: 25, min: 1, max: 50, example: 1}
+        cursor: {type: string, required: false}
+    test_request:
+      pathParams: {id: "100064773659"}
+      queryParams: {limit: 1}
+    miss: {status: [404], means: "no advertiser with this id (public-api-advertiser-not-found)"}
+    docs_url: https://public-api.upspring.ai/v1/docs/ui
