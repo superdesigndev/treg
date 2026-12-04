@@ -3726,6 +3726,19 @@ def test_body_allowlist_refusal_names_the_key_and_the_shape_the_row_takes():
     assert "stripe" not in json.dumps(detail) and "Acme" not in json.dumps(detail)
 
 
+def test_body_allowlist_refusal_carries_the_note_of_a_union_typed_object_field():
+    ep = {"id": "sample.people.search", "body_allowlist": True,
+          "input": {"body": {
+              "cursor": {"type": ["object", "string"], "required": False,
+                         "note": "the previous answer's cursor, sent back whole"},
+              "limit": {"type": "integer", "required": False, "note": "rows"}}}}
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(ep, b'{"page":2}')
+    message = caught.value.detail["message"]
+    assert "body.cursor: the previous answer's cursor, sent back whole." in message
+    assert "body.limit: rows." not in message
+
+
 def test_body_allowlist_refusal_names_the_required_children_of_a_missing_object():
     ep = {"id": "sample.companies.similar", "body_allowlist": True,
           "input": {"body": {

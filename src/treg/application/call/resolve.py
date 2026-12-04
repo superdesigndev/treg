@@ -1628,7 +1628,7 @@ def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing
         parts.extend(f"body.{name} takes: {', '.join(props)}." for name, props in nested.items())
         parts.extend(
             f"body.{name}: {spec['note']}." for name, spec in declared
-            if isinstance(spec, dict) and spec.get("type") == "object" and spec.get("note")
+            if isinstance(spec, dict) and "object" in params.types_of(spec) and spec.get("note")
             and name not in nested
         )
     return {
