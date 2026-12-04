@@ -7,7 +7,7 @@ from datetime import timedelta
 from sqlalchemy import and_, delete, exists, func, or_, update
 from sqlmodel import select
 
-from .. import health, oauth
+from .. import health, oauth, oauth_providers
 from ..domain.connections.refresh import EXPIRING_SOON_DAYS
 from ..domain.connections import end_users as end_user_rules
 from ..infra.db import session_maker
@@ -33,12 +33,20 @@ def _renewal_failed(s: Secret) -> bool:
     return s.kind == "oauth" and bool(s.last_error)
 
 
+def _capabilities(s: Secret) -> list[str]:
+    """The permission levels the end user granted, such as `read` and `post`."""
+    provider = oauth_providers.get(s.provider) if s.provider else None
+    return provider.satisfied_capabilities((s.granted_scopes or "").split()) if provider else []
+
+
 def _connection_view(s: Secret) -> dict:
     refreshable = oauth.secret_is_refreshable(s)
     return {
         "provider": s.provider,
         "authorization_method": s.authorization_method,
         "account": s.resource_name or s.resource_ref or None,
+        "account_id": s.resource_ref or None,
+        "capabilities": _capabilities(s),
         "status": s.health_status,
         "expiry_state": oauth.expiry_state(s.expires_at, refreshable),
         "expires_at": s.expires_at.isoformat() if s.expires_at else None,

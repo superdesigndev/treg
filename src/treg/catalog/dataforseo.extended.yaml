@@ -4806,8 +4806,8 @@ endpoints:
       model_name:
         type: string
         required: false
-        note: <em>name of the AI model</em><br><strong>required field</strong><br>allowed names change over time — prefer a currently accepted name such as <code>claude-sonnet-4-5</code>; bare aliases (<code>claude</code>, <code>claude-sonnet</code>, <code>claude-opus</code>) and some older aliases (including <code>claude-opus-4-0</code> as of reports) return 40501 Invalid Field; list via DataForSEO Models GET <a href="https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/">https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/</a>
-        example: claude-sonnet-4-5
+        note: <em>name of the AI model</em><br><strong>required field</strong><br>allowed names change over time — prefer a currently accepted name such as <code>claude-sonnet-5-5</code>; bare aliases (<code>claude</code>, <code>claude-sonnet</code>, <code>claude-opus</code>) and some older aliases (including <code>claude-opus-4-0</code> as of reports) return 40501 Invalid Field; list via DataForSEO Models GET <a href="https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/">https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/</a>
+        example: claude-sonnet-5-5
       max_output_tokens:
         type: integer
         required: false
@@ -4873,13 +4873,13 @@ endpoints:
       - role: ai
         message: Hello! I’m doing well, thank you. How can I assist you today? Are there any specific topics or projects you’d like to discuss in our meeting?
       max_output_tokens: 200
-      model_name: claude-sonnet-4-5
+      model_name: claude-sonnet-5-5
       temperature: 0.3
       web_search: true
       web_search_country_iso_code: FR
       user_prompt: provide information on how relevant the amusement park business is in France now
     bodyType: json
-  unverified: "captured example_response was HTTP 200 with task status 40501 Invalid Field: 'model_name' for claude-opus-4-0, not a successful call. Catalog example and test_request now use claude-sonnet-4-5; a success payload was not recaptured (no live spend)."
+  unverified: "captured example_response was HTTP 200 with task status 40501 Invalid Field: 'model_name' for claude-opus-4-0, not a successful call. Catalog example and test_request now use claude-sonnet-5-5; a success payload was not recaptured (no live spend)."
   price:
     value: '0.0245'
     currency: USD

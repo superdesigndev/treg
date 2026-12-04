@@ -64,7 +64,7 @@ test("a refusal inside detail shows its message, not JSON", async () => {
 test("a refusal throws TregError with treg's error kind and the call id", async () => {
   const { fetch } = fake({
     status: 404, body: { error: "end_user_not_connected", detail: "cust_9 has not connected" },
-    headers: { "x-treg-call-id": "c_2" },
+    headers: { "x-treg-call-id": "c_2", "x-treg-error": "1" },
   });
   const treg = new Treg({ token: "t", fetch });
   await assert.rejects(treg.forEndUser("cust_9").call("google-search-console.sites"), (err) => {
@@ -203,4 +203,28 @@ test("an id of dots or no id is refused", () => {
       () => treg.endUsers.disconnect("cust_1", id), () => treg.catalog.get(id), () => treg.calls.get(id), () => treg.calls.result(id),
     ]) assert.throws(use, TypeError);
   }
+});
+
+test("a provider's error has no code, and a text refusal takes it from the header", async () => {
+  const cases = [
+    [{ "x-treg-call-id": "c" }, { error: "A sentence." }, null],
+    [{ "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": "unknown_endpoint" }, { detail: "no" }, "unknown_endpoint"],
+  ];
+  for (const [headers, body, code] of cases) {
+    const { fetch } = fake({ status: 400, body, headers });
+    await assert.rejects(new Treg({ token: "t", fetch }).call("a.b"), (err) => err.code === code);
+  }
+});
+
+test("a failure inside a success is shown", async () => {
+  const { fetch } = fake({ status: 200, body: {}, headers: { "x-treg-upstream-failed": "ok=false" } });
+  assert.equal((await new Treg({ token: "t", fetch }).call("a.b")).upstreamFailed, "ok=false");
+});
+
+test("an end user reads their own calls", async () => {
+  const { fetch, sent } = fake();
+  const treg = new Treg({ token: "t", fetch });
+  await treg.forEndUser("cust_42").calls.get("c_1");
+  await treg.calls.result("c_1");
+  assert.deepEqual(sent.map((r) => r.headers.get("X-Treg-End-User")), ["cust_42", null]);
 });

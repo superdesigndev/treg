@@ -574,6 +574,9 @@ GOOGLE_ANALYTICS = OAuthProvider(
     # properties are nested one level down inside each account summary.
     resource_label="property",
     resource_label_plural="properties",
+    catalog_targets=(
+        CatalogTarget(host="analyticsadmin.googleapis.com", base_url="https://analyticsadmin.googleapis.com"),
+    ),
     discover_base_url="https://analyticsadmin.googleapis.com",
     discover_path="/v1beta/accountSummaries",
     discover_key="accountSummaries",
@@ -617,6 +620,12 @@ GOOGLE_BUSINESS_PROFILE = OAuthProvider(
         "Your listings, reviews and local posts. Read what customers are saying and reply as the business."
     ),
     base_url="https://mybusinessaccountmanagement.googleapis.com",
+    catalog_targets=tuple(
+        CatalogTarget(host=f"{api}.googleapis.com", base_url=f"https://{api}.googleapis.com")
+        for api in ("businessprofileperformance", "mybusiness", "mybusinessbusinessinformation",
+                    "mybusinessnotifications", "mybusinessplaceactions", "mybusinessqanda",
+                    "mybusinessverifications")
+    ),
     docs_url="https://developers.google.com/my-business",
     resource_label="account",
     # base_url is mybusinessaccountmanagement, so the probe and the listing share a path here.

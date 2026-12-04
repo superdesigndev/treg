@@ -192,12 +192,12 @@ async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:
 
 
 def _translate_call_failure(exc: CallFailure, *, routed: str | None = None) -> HTTPException:
-    headers = {}
+    headers = {"X-Treg-Error-Code": exc.kind}
     if exc.retry_after_s is not None:
         headers["Retry-After"] = str(exc.retry_after_s)
     if routed:
         headers["X-Treg-Routed-Tool"] = routed
-    return HTTPException(status_code=exc.status_code, detail=exc.detail, headers=headers or None)
+    return HTTPException(status_code=exc.status_code, detail=exc.detail, headers=headers)
 
 
 def _parse_call_meta(request: Request, caller: Caller | None = None) -> CallMeta:

@@ -38,6 +38,9 @@ link = treg.end_users.connect(
 # redirect the customer to link["consent_url"] (it works once, for link["expires_in_seconds"])
 ```
 
+The link asks only to read, where the provider has that level. Pass `capability` (`post`, `write`,
+`manage`) to ask for more; the customer's `capabilities` show what they granted.
+
 **3. Read the outcome** when treg sends the customer back:
 
 ```python

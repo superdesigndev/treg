@@ -4,7 +4,7 @@
  */
 
 export const DEFAULT_BASE_URL = "https://treg.to";
-export const SDK_VERSION = "0.1.0";
+export const SDK_VERSION = "0.1.1";
 
 export type Query = Record<string, string | number | boolean | Array<string | number | boolean> | null | undefined>;
 
@@ -51,6 +51,8 @@ export interface CallResult<T = unknown> {
   callId: string | null;
   /** What this call cost in micro-USD (1e-6 USD); 0 when it was not billed. */
   costMicro: number;
+  /** Set when the provider answered 2xx but its body reports a failure; `data` holds that body. */
+  upstreamFailed: string | null;
 }
 
 export class TregError extends Error {
@@ -62,7 +64,10 @@ export class TregError extends Error {
   readonly headers: Headers;
 
   constructor(status: number, body: unknown, headers: Headers) {
-    const code = errorCode(body);
+    // A provider's own error, relayed: its body is not treg's.
+    const relayed = headers.has("x-treg-call-id")
+      && (!headers.has("x-treg-error") || headers.has("x-treg-idempotent-replay"));
+    const code = relayed ? null : errorCode(body) ?? headers.get("x-treg-error-code");
     super(`treg ${status}${code ? ` ${code}` : ""}: ${errorText(body)}`);
     this.name = "TregError";
     this.status = status;
@@ -103,6 +108,7 @@ function errorText(body: unknown): string {
 export interface EndUserConnectOptions {
   /** A provider treg holds an app for, for example `google-search-console` or `instagram`. */
   provider: string;
+  /** How much to ask for, for example `post`. Defaults to `read` where the provider has it. */
   capability?: string;
   /** Where to send the customer after consent. Its host must be on the team's connect return hosts. */
   returnUrl?: string;
@@ -140,6 +146,10 @@ export interface EndUserConnection {
   provider: string;
   authorization_method: string;
   account: string | null;
+  /** The chosen account's id at the provider, for example the Facebook Page id. */
+  account_id: string | null;
+  /** The levels your customer granted, for example `["post", "read"]`. */
+  capabilities: string[];
   status: string;
   expiry_state: string;
   expires_at: string | null;
@@ -288,6 +298,7 @@ export class Treg {
       data: (await readBody(response)) as T,
       callId: response.headers.get("x-treg-call-id"),
       costMicro: Number(response.headers.get("x-treg-cost-micro") ?? 0),
+      upstreamFailed: response.headers.get("x-treg-upstream-failed"),
     };
   }
 
@@ -358,7 +369,12 @@ async function readBody(response: Response): Promise<unknown> {
 }
 
 export class EndUserClient {
-  constructor(private readonly client: Treg, readonly endUser: string) {}
+  /** This customer's calls only. */
+  readonly calls: Calls;
+
+  constructor(private readonly client: Treg, readonly endUser: string) {
+    this.calls = new Calls(client, endUser);
+  }
 
   call<T = unknown>(target: string, options: Omit<CallOptions, "endUser"> = {}): Promise<CallResult<T>> {
     return this.client.call<T>(target, { ...options, endUser: this.endUser });
@@ -454,17 +470,32 @@ export class Catalog {
   }
 }
 
+/** What treg kept of one call. An answer on your customer's own account is never stored. */
+export interface StoredCall {
+  stored: boolean;
+  /** Why there is no stored answer. */
+  note: string | null;
+  request: Record<string, unknown> | null;
+  /** The stored answer, its text in `body_text`. */
+  response: Record<string, unknown> | null;
+  [key: string]: unknown;
+}
+
 export class Calls {
-  constructor(private readonly client: Treg) {}
+  constructor(private readonly client: Treg, private readonly endUser?: string) {}
 
   /** The record of one call by its `X-Treg-Call-Id`. */
   get(callId: string): Promise<Record<string, unknown>> {
-    return this.client.request("GET", `/calls/${enc(callId)}`);
+    return this.client.request("GET", `/calls/${enc(callId)}`, { headers: this.headers() });
   }
 
-  /** The stored answer of a successful catalog call whose answer you lost. */
-  result<T = unknown>(callId: string): Promise<T> {
-    return this.client.request("GET", `/calls/${enc(callId)}/result`);
+  /** The record of a call with its stored answer, when there is one (`stored`). */
+  result<T = StoredCall>(callId: string): Promise<T> {
+    return this.client.request("GET", `/calls/${enc(callId)}/result`, { headers: this.headers() });
+  }
+
+  private headers(): Headers {
+    return new Headers(this.endUser === undefined ? {} : { "X-Treg-End-User": this.endUser });
   }
 }
 
