@@ -231,24 +231,24 @@ endpoints:
           properties:
             query: {type: [array, string, object], items: {type: string}, required: false, note: "match on company name, keyword or domain prefix"}
             domain: {type: [array, string, object], items: {type: string}, required: false, note: "company domains"}
-            technologies: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match; find names with companyenrich.technologies.autocomplete"}
-            keywords: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match; find names with companyenrich.keywords.autocomplete"}
-            country: {type: [array, string, object], items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes"}
-            region: {type: [array, string, object], items: {type: string}, required: false, note: "region ids from companyenrich.geo.regions"}
-            state: {type: [array, integer, object], items: {type: integer}, required: false, note: "state ids from companyenrich.geo.states.search"}
-            city: {type: [array, integer, object], items: {type: integer}, required: false, note: "city ids from companyenrich.geo.cities.search"}
-            employees: {type: [array, string, object], items: {type: string}, required: false, note: "1-10, 11-50, 51-200, 201-500, 501-1K, 1K-5K, 5K-10K, over-10K"}
-            revenue: {type: [array, string, object], items: {type: string}, required: false, note: "under-1m, 1m-10m, 10m-50m, 50m-100m, 100m-200m, 200m-1b, over-1b"}
-            type: {type: [array, string, object], items: {type: string}, required: false, note: "private, public, self-employed, self-owned, partnership, nonprofit, educational, government"}
-            categories: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match: b2b, b2c, b2g, e-commerce, media, service-provider, mobile, saas, local-business"}
+            technologies: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match; find names with companyenrich.technologies.autocomplete", formerly: [technologies]}
+            keywords: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match; find names with companyenrich.keywords.autocomplete", formerly: [keywords]}
+            country: {type: [array, string, object], items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes", formerly: [countries]}
+            region: {type: [array, string, object], items: {type: string}, required: false, note: "region ids from companyenrich.geo.regions", formerly: [regions]}
+            state: {type: [array, integer, object], items: {type: integer}, required: false, note: "state ids from companyenrich.geo.states.search", formerly: [states]}
+            city: {type: [array, integer, object], items: {type: integer}, required: false, note: "city ids from companyenrich.geo.cities.search", formerly: [cities]}
+            employees: {type: [array, string, object], items: {type: string}, required: false, note: "1-10, 11-50, 51-200, 201-500, 501-1K, 1K-5K, 5K-10K, over-10K", formerly: [employees]}
+            revenue: {type: [array, string, object], items: {type: string}, required: false, note: "under-1m, 1m-10m, 10m-50m, 50m-100m, 100m-200m, 200m-1b, over-1b", formerly: [revenue]}
+            type: {type: [array, string, object], items: {type: string}, required: false, note: "private, public, self-employed, self-owned, partnership, nonprofit, educational, government", formerly: [type]}
+            categories: {type: [array, string, object], items: {type: string}, required: false, note: "every one must match: b2b, b2c, b2g, e-commerce, media, service-provider, mobile, saas, local-business", formerly: [category]}
             naicsCodes: {type: [array, string, object], items: {type: string}, required: false, note: "2-6 digit codes as strings, from companyenrich.industries.list"}
             fundingRounds: {type: [array, string, object], items: {type: string}, required: false, note: "funding round types"}
-            foundedYear: {type: object, required: false, note: "year range"}
-            fundingAmount: {type: object, required: false, note: "range in USD"}
-            fundingYear: {type: object, required: false, note: "year range of the latest round"}
-            workforceSize: {type: array, items: {type: object}, required: false, note: "headcount ranges by department"}
-            workforceGrowth: {type: object, required: false, note: "headcount growth range"}
-            require: {type: [array, string, object], items: {type: string}, required: false, note: "features the company record must have"}
+            foundedYear: {type: object, required: false, note: "year range", formerly: [foundedYear]}
+            fundingAmount: {type: object, required: false, note: "range in USD", formerly: [fundingAmount]}
+            fundingYear: {type: object, required: false, note: "year range of the latest round", formerly: [fundingYear]}
+            workforceSize: {type: array, items: {type: object}, required: false, note: "headcount ranges by department", formerly: [workforceSize]}
+            workforceGrowth: {type: object, required: false, note: "headcount growth range", formerly: [workforceGrowth]}
+            require: {type: [array, string, object], items: {type: string}, required: false, note: "features the company record must have", formerly: [require]}
         semantic: {type: object, required: false, note: "{query, weight, autoFilter}: describe the companies in words; 2 credits a company"}
         lookalike: {type: object, required: false, note: "{domains, weight, minScore}: companies like up to 10 seed domains; 5 credits a company. Not with semantic"}
         expand: {type: array, items: {type: string, enum: [financial, keywords, naicsCodes, technologies, workforce]}, required: false, note: "extra data blocks, 1 credit each per company"}
@@ -289,9 +289,9 @@ endpoints:
           note: "the seed companies"
           example: {domains: ["stripe.com"]}
           properties:
-            domains: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 10, note: "seed domains"}
-            weight: {type: number, required: false, min: -1, max: 1, note: "higher ranks closer companies first"}
-            minScore: {type: number, required: false, min: 0, max: 1, note: "lowest similarity to return"}
+            domains: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 10, note: "seed domains", formerly: [domains]}
+            weight: {type: number, required: false, min: -1, max: 1, note: "higher ranks closer companies first", formerly: [similarityWeight]}
+            minScore: {type: number, required: false, min: 0, max: 1, note: "lowest similarity to return", formerly: [minScore]}
         filter: {type: object, required: false, note: "the filter fields of companyenrich.companies.search; any other is ignored"}
         pageSize: {type: integer, required: false, min: 1, max: 100, note: "companies to return, default 10", example: 1}
         cursor: {type: string, required: false, note: "the previous answer's nextCursor, with the same query; valid for 24 hours"}
@@ -530,10 +530,10 @@ endpoints:
           required: false
           note: "each field takes one value or a list; CompanyEnrich ignores a field not named here and answers unfiltered"
           properties:
-            domain: {type: [array, string, object], items: {type: string}, required: false, note: "current employer domains, up to 2,500"}
-            position: {type: [array, string, object], items: {type: string}, required: false, note: "phrases in the current job title"}
-            seniority: {type: [array, string, object], items: {type: string}, required: false, note: "owner, founder, c-suite, partner, vp, head, director, manager, senior, entry, intern"}
-            department: {type: [array, string, object], items: {type: string}, required: false, note: "department slugs, sub-departments included"}
+            domain: {type: [array, string, object], items: {type: string}, required: false, note: "current employer domains, up to 2,500", formerly: [domains]}
+            position: {type: [array, string, object], items: {type: string}, required: false, note: "phrases in the current job title", formerly: [positionQuery]}
+            seniority: {type: [array, string, object], items: {type: string}, required: false, note: "owner, founder, c-suite, partner, vp, head, director, manager, senior, entry, intern", formerly: [seniority]}
+            department: {type: [array, string, object], items: {type: string}, required: false, note: "department slugs, sub-departments included", formerly: [department]}
             country: {type: [array, string, object], items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 codes of the person's country"}
             state: {type: [array, integer, object], items: {type: integer}, required: false, note: "state ids from companyenrich.geo.states.search"}
             city: {type: [array, integer, object], items: {type: integer}, required: false, note: "city ids from companyenrich.geo.cities.search"}
