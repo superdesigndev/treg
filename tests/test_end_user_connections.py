@@ -12,6 +12,7 @@ from treg.application.call.resolve import _marketplace_secret
 from treg.infra.db import session_maker
 from treg.models import CallRecord, EndUser, EndUserJob, Membership, Org, Secret, User
 
+from test_asynctasks import minimax_platform  # noqa: F401
 from test_capacity_overflow import overflow_on  # noqa: F401
 from test_marketplace_call import platform_on  # noqa: F401
 from test_routing import enrichment_on  # noqa: F401
@@ -758,6 +759,26 @@ async def test_the_owner_check_holds_on_tregs_key(clients: AsyncClient, treg_goo
             "/call/icypeas.search.results.read", json={"id": "search-1"}, headers=headers)).status_code
 
     assert [await _read(h) for h in (_as("cust_a"), _as("cust_b"), {})] == [200, 404, 200]
+
+
+async def test_an_end_user_fetches_a_result_the_worker_finished(
+    clients: AsyncClient, treg_google_app, minimax_platform, monkeypatch,
+):
+    from test_asynctasks import _submit_minimax
+    from test_marketplace_call import _fake_relay
+    from treg.application import asynctasks
+    from treg.application.call import service as call_service
+    from treg.timeutil import utcnow_naive
+
+    for eid in ("cust_a", "cust_b"):
+        assert (await _link(clients, eid)).status_code == 200
+    clients.headers.update(_as("cust_a"))
+    call_id = await _submit_minimax(clients, monkeypatch, "task-1")
+    await asynctasks._finish(call_id, "success", {"status": "Success", "file_id": "file-1"}, utcnow_naive())
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"file":{}}'))
+    statuses = [(await clients.get("/call/minimax.video-gen.result.retrieve?file_id=file-1", headers=_as(eid))).status_code
+                for eid in ("cust_a", "cust_b")]
+    assert statuses == [200, 404]
 
 
 def test_every_job_reader_has_a_tool_that_gives_its_id():

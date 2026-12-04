@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from urllib.parse import parse_qsl, urlsplit
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -2348,8 +2348,13 @@ async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_i
     kinds = {f"{kind}:{ep['id']}" for kind, _ in refs} | ({required["kind"]} if required else set())
     found = (await db.execute(select(EndUserJob.id).where(
         EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
-        EndUserJob.provider == ep["provider"], EndUserJob.kind.in_(kinds),
-        EndUserJob.resource_id == value,
+        EndUserJob.provider == ep["provider"],
+        or_(and_(EndUserJob.kind.in_(kinds), EndUserJob.resource_id == value),
+            # The worker may finish a task no one polled: its result belongs to whoever started it.
+            and_(EndUserJob.kind.startswith("poll:"), EndUserJob.resource_id.in_(
+                select(AsyncTaskRecord.task_id).where(
+                    AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.provider == ep["provider"],
+                    AsyncTaskRecord.result_id == value)))),
     ).limit(1))).first()
     if found is None:
         raise ResolutionFailed("async_resource_not_owned", status_code=404, detail={
