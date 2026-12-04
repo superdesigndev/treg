@@ -61,6 +61,8 @@ export default function data(){
            terms:{referrer_micro:0,referred_micro:0,min_topup_micro:0,hold_days:0},
            totals:{signed_up:0,topped_up:0,earned_micro:0,pending_micro:0},cap:{paid:0,limit:0,standard_limit:0,affiliate:false}},
       refCopied:false,
+      // The team's end users (state/endUsers.js): open = id -> its connections, once expanded.
+      endUsers:{list:[], next:null, total:0, loading:false, loaded:false, err:'', open:{}, confirm:null, q:'', provider:'', attention:false},
       confirmDel:'', confirmLeave:false, confirmRemove:null,
       showJoin:false, joinCode:'', joinBusy:false, joinErr:'',
       secrets:[], showSecrets:false, secretRows:[{name:'',value:'',kind:'env'}], secretBusy:false, secretErr:'', runNote:'',

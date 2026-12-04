@@ -28,6 +28,10 @@ holds those accounts and bills a fraction of a cent per call.
   team's own key fails a catalog call (rejected, out of credit, rate-limited), treg sends the call
   once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
   a team can turn this off in its settings.
+- **Your customers' accounts**: a product built on treg can let each of its own customers connect
+  an account through treg's app (`POST {BASE}/end-users/<customer-id>/connect`) and then call tools
+  as that customer with the `X-Treg-End-User: <customer-id>` header. Such a call uses only that
+  customer's connection, never the team's. It works on catalog tools, and treg turns it on per team.
 
 **Set up: first identify where you run.** The setups differ, and the wrong one cannot work.
 
@@ -135,6 +139,8 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   naming only a larger place than asked is kept, unchecked. Abroad, a row is removed only when it names another country, or a US state, in full; a two-letter code never removes a row outside a US ask.): `_treg.strict_filtered` counts them,
   `raw` keeps them, and the provider is billed as usual. When no row is left it asks at most 2 more
   providers, each billed as usual; `X-Treg-Route-Max-Cost` caps the total.
+- A direct miss or provider failure carrying `X-Treg-Routed-Tool` (`routed_tool` over MCP) points
+  to automatic fallback. On a successful direct result it names the routed tool for next time.
 <!--/routed-->
 - Choosing a provider yourself: first the one whose inputs match what you hold, then measured
   reliability, then price. `treg catalog get <id>` compares the job's ten most reliable and cheapest
@@ -144,11 +150,13 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   finishes). Before a generation task or a loop over many inputs, tell the human the expected
   total, then keep a running sum of the cost and stop before it passes what they agreed to. The
   `X-Treg-Route-Max-Cost` header caps each call, not the loop.
-- A 4xx from the provider (other than 429) is about your request: fix it rather than retrying it with
-  another provider. After a 429 or a 5xx, try the next provider of the job and say which one you
-  switched to. treg's own refusals say in their body what to do. A 4xx carrying
-  `X-Treg-Review-Pending` names Meta scopes still waiting for app review of treg's app; if the call
-  needs one of them, reconnecting will not help.
+- `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) means the provider found no
+  match. Report the actual charge, including for 2xx misses. `X-Treg-Upstream-Failed`
+  (`upstream_failed` over MCP) flags a failure reported within a 2xx.
+- For a provider 4xx without an empty result state, fix the request. For a 429 or a 5xx from the
+  provider, follow the routed suggestion when present or try another provider for the job.
+  treg's own refusals give instructions in the body. `X-Treg-Review-Pending` names Meta scopes
+  still waiting for app review.
   Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` before
   anything is charged: do not retry a 451 with another provider. A 413 or 415 there means treg could
   not read the body: split it into smaller requests, or send it uncompressed as UTF-8, then retry.

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ... import localrun
 from ...models import Secret
+from ..connections.team_secrets import get_team_secret
 from . import SecretOwnershipError, ToolConfigError
 
 
@@ -51,7 +52,7 @@ async def validate_bindings(bindings: list[dict], *, org_id: int, caller_email: 
         if loc not in ("header", "query", "json", "path"):
             raise ToolConfigError("binding location must be 'header', 'query', 'json', or 'path'")
         sid = b.get("secret_id")
-        secret = await db.get(Secret, sid) if sid is not None else None
+        secret = await get_team_secret(db, sid)
         if secret is None or secret.org_id != org_id:
             raise ToolConfigError(f"binding secret_id {sid} not found")
         if sid not in grandfather:  # a binding already on the tool is grandfathered (don't lock the owner out on edit)
@@ -98,7 +99,7 @@ async def validate_cli_secrets(cli: dict | None, *, org_id: int, caller_email: s
         sid = e.get("secret_id")
         if sid is None:
             continue
-        secret = await db.get(Secret, sid)
+        secret = await get_team_secret(db, sid)
         if secret is None or secret.org_id != org_id:
             raise ToolConfigError(f"cli.inject secret_id {sid} not found")
         if sid not in grandfather:

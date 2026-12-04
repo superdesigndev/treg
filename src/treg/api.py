@@ -30,10 +30,13 @@ from sqlmodel import select
 from . import archive, audit, crypto, localrun, oauth_providers, ratestore
 from .application import asynctasks as async_task_app
 from .application import catalog_search as search_app
+from .application import end_users as end_user_app
 from .application.call import service as call_service
+from .application.call.resolve import END_USER_HEADER
 from .caller_metadata import _client_of
 from .config import get_settings
 from .domain.catalog import store as catalog_store
+from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
 from .infra.db import get_report_session, get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
@@ -50,8 +53,7 @@ from .domain.identity.access import (
 )
 from .domain.identity import api_keys as managed_keys
 from .domain.identity import session as identity_session
-from .models import (CallCharge, CallRecord, CapabilityPin, LedgerEntry, Membership, Org, RunRecord, Secret,
-                     Tool, ToolRequest, User)
+from .models import (CallCharge, CallRecord, CapabilityPin, LedgerEntry, Membership, Org, RunRecord, Tool, ToolRequest, User)
 from .routers import activity as activity_routes
 from .routers import admin as admin_routes
 from .routers import api_keys as api_key_routes
@@ -606,7 +608,7 @@ async def grant_local_run(
     needs_proof = False
     if not _role_at_least(caller.role, "admin"):
         for sid in (s for s in inject_sids if s is not None):
-            sec = await db.get(Secret, sid)
+            sec = await get_team_secret(db, sid)
             if sec is not None and sec.owner != caller.email:
                 needs_proof = True
                 break
@@ -683,7 +685,7 @@ async def report_local_run(
         sids = {localrun._resolve_secret_id(e, tool) for e in profile.get("inject") or []}
         now = _utcnow_naive()
         for sid in [s for s in sids if s is not None]:
-            secret = await db.get(Secret, sid)
+            secret = await get_team_secret(db, sid)
             if secret is not None and secret.org_id == caller.org_id and secret.kind != "param":
                 secret.health_status = "invalid"
                 secret.health_detail = f"local run of {tool.name} reported an auth failure (exit {body.exit_code})"
@@ -698,7 +700,7 @@ router.routes.extend(resources_routes.skill_router.routes)
 
 @app.get("/calls")
 async def list_calls(
-    limit: int = 50, days: int | None = None, before_id: int | None = None,
+    request: Request, limit: int = 50, days: int | None = None, before_id: int | None = None,
     api_key_id: int | None = None,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_report_session)
 ) -> list[dict]:
@@ -709,7 +711,10 @@ async def list_calls(
     load. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger. A page is up to 500
     whole rows scattered over the audit table, so it reads like a dashboard report: on the replica
     when one is configured, behind the report gate (`429 report_busy` with `Retry-After`).
+
+    With `X-Treg-End-User`, only the calls made as that end user, of the last 7 days.
     """
+    end_user = request.headers.get(END_USER_HEADER)
     limit = max(1, min(limit, 500))
     # The failure-evidence columns are not in the response below and are not fetched either: they are
     # the two wide columns on this table, this endpoint returns up to 500 rows, and a column nobody
@@ -719,7 +724,10 @@ async def list_calls(
     q = (select(CallRecord)
          .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
          .where(CallRecord.org_id == caller.org_id, CallRecord.kind != "async_poll",
-                *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags)))
+                *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
+                *end_user_app.call_predicates(caller.org_id, end_user)))
+    if end_user is not None:
+        q = q.where(CallRecord.created_at >= _utcnow_naive() - timedelta(days=end_user_app.CALL_LIST_DAYS))
     if days is not None:
         q = q.where(CallRecord.created_at >= _day_start_utc() - timedelta(days=max(1, min(days, 365)) - 1))
     if before_id is not None:
@@ -767,13 +775,14 @@ async def get_call_result(
     `response`. Pages are cut after masking, so they join back into the whole answer; past the
     first page the request is left out.
     """
+    of_end_user = end_user_app.call_predicates(caller.org_id, request.headers.get(END_USER_HEADER))
     row = (await db.execute(
         select(CallRecord)
         .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
         .where(CallRecord.org_id == caller.org_id,
                CallRecord.id == int(call_id) if call_id.isdigit() and len(call_id) < 19
                else CallRecord.call_ref == call_id,
-               *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags)))).scalars().first()
+               *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags), *of_end_user))).scalars().first()
     if row is None:
         raise HTTPException(status_code=404, detail="no call with that id")
     out = {"id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
@@ -791,7 +800,7 @@ async def get_call_result(
                        CallRecord.created_at >= since,
                        CallRecord.created_at <= row.created_at,
                        CallRecord.call_ref.startswith(f"{row.call_ref}:", autoescape=True),
-                       *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags))
+                       *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags), *of_end_user)
                 .order_by(CallRecord.id))).all()
             out["children"] = [{"id": c.id, "call_ref": c.call_ref, "endpoint_id": c.endpoint_id,
                                 "provider": c.provider, "status_code": c.status_code,
@@ -842,7 +851,7 @@ def _page_result(out: dict, start: int, size: int) -> None:
 
 @app.get("/calls/{call_ref}")
 async def get_call(
-    call_ref: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
+    call_ref: str, request: Request, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
     """One call by the `X-Treg-Call-Id` it returned — the join key for a builder's own records.
 
@@ -850,14 +859,21 @@ async def get_call(
     row is fire-and-forget and may have been shed, while the money entries were written synchronously.
     A 404 here therefore means "no audit row", not "this call never happened" — check `ledger` in the
     body before concluding anything about money.
+
+    With `X-Treg-End-User`, only a call made as that end user. Only the audit row names the end user,
+    so without it the answer is a 404, ledger included.
     """
+    of_end_user = end_user_app.call_predicates(caller.org_id, request.headers.get(END_USER_HEADER))
     # This view does not use failure evidence; forbid an accidental lazy load of those wide fields.
     row = (await db.execute(
         select(CallRecord)
         .options(defer(cast(QueryableAttribute, CallRecord.error_request), raiseload=True),
                  defer(cast(QueryableAttribute, CallRecord.error_response), raiseload=True))
         .where(CallRecord.org_id == caller.org_id, CallRecord.call_ref == call_ref,
-               *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags)))).scalars().first()
+               *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
+               *of_end_user))).scalars().first()
+    if row is None and of_end_user:
+        raise HTTPException(status_code=404, detail="no call with that id")
     # Before the ledger: a fold commits the charge's removal with its settle entry, so a fold in
     # between moves the call into the next read, never out of both.
     queued = (await db.execute(select(CallCharge.call_id).where(

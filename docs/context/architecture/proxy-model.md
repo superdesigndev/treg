@@ -305,6 +305,19 @@ sent: its payment credential or wallet proof (`Authorization: Payment …`, `PAY
 `routers.call._paid_call` and `agent_payments.consumes`. A request with any treg credential relays
 those headers unchanged.
 
+### Direct call result guidance
+
+The metered hand-off in `service._execute_call` sets `X-Treg-Result-State: empty` when the
+catalog result's `hit` is false. This includes a declared HTTP miss and a 2xx error with an empty
+result. Deferred tasks, spooled or unread streaming bodies, and overflow replies skip this
+classification header. Both direct exits replace or remove upstream copies of the header.
+
+`routers.call._relay_answer` removes upstream `X-Treg-Routed-Tool`. With routed discovery enabled,
+`_routed_alternative` emits it for a direct catalog child on success, a miss, 429, or 5xx.
+`run_call_input` emits it on typed provider and upstream pool availability failures in
+`_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
+The header suggests a separate call with that route's inputs.
+
 ### The provider's reported charge
 
 `strip_reported_charge` (`TREG_STRIP_REPORTED_CHARGE`, off by default) removes the provider's own
@@ -748,6 +761,8 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   `resolve.own_key_fallback_offered` asks the ladder's pure offers (no database) whether treg's key
   or a keyless route could serve the row at all; an OAuth row (only the team's grant serves it) or
   one treg cannot price never starts a child, so Activity gains no failed second row.
+  A call as an end user (`X-Treg-End-User`, end-user-connections.md) on an account provider is
+  refused by the child's resolution before anything is sent, so it keeps the end user's own answer.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request
   through `execute_call` as a child, `{call_ref}:fallback`, with `CallInput.own_key_fallback` set:
   resolution starts below both own-key tiers (`skip_own_key`), so the child is the anonymous or

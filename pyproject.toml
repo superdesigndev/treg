@@ -172,8 +172,6 @@ forbidden_modules = [
 ignore_imports = [
     # ensure_proxy_dependency imports this only after the user invokes the optional proxy feature.
     "treg.cli -> cryptography",
-    # render_grant is a server-only path and imports SQLModel only when the server calls it.
-    "treg.localrun -> sqlmodel",
 ]
 allow_indirect_imports = true
 unmatched_ignore_imports_alerting = "error"
@@ -312,6 +310,8 @@ as_packages = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# packages/* (the SDKs) test themselves in their own environments (CI job `sdks`).
+testpaths = ["tests"]
 # asyncpg connections are bound to the event loop that created them. The test engine is module-level,
 # so keep async tests and fixtures on one loop per pytest process instead of returning pooled Postgres
 # connections to a new function-scoped loop. xdist workers remain isolated processes with their own loop.

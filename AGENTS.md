@@ -110,6 +110,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    One more, on every answer: the invitation headers `X-Treg-Hint`, `X-Treg-Hint-Text` and
    `X-Treg-Review` are treg's own, so an upstream's copies are removed before treg decides its
    invitation; clients show their text as treg's ([feedback](docs/context/architecture/feedback.md)).
+   The same applies to `X-Treg-Result-State` and `X-Treg-Routed-Tool`. treg sets the former only
+   for a classified empty metered result, and the latter only as guidance to a routed tool.
    One replacement, on treg's shared key only: an answer the capacity signature table reads as
    treg's account out of money or out of its period allowance (`balance` or `quota`, any status, a
    2xx included), that overflow did not serve and that settled at zero, reaches the caller,
@@ -237,7 +239,8 @@ agents then built against a constitution that was wrong.
   allowlists (the ledger entries, the allowance counter, its refills and queued call charges,
   idempotency claims, OAuth refresh, audit and telemetry, first-call
   markers, tag budgets, capacity marks, overflow spend, the member's daily-cap slot, the per-team
-  archive-question marks, durable provider-resource ownership, the task an async answer names,
+  archive-question marks, durable provider-resource ownership, the job ids given to an end user,
+  the task an async answer names,
   Redis org/endpoint quota admission counters, the shared provider rate window's members, a
   throttled team's shared in-flight places (money.md "Team backpressure"), a
   sampled routed call's short-lived pairwise-comparison marker, and the short-lived per-team
@@ -288,7 +291,8 @@ agents then built against a constitution that was wrong.
   once the team has paid for that question. A team that has opted out (`Org.archive_opt_out_at`)
   is neither served from nor recorded into the archive on any tier; erasing what it stored is a
   separate act (team deletion, `treg-worker admin erase-archive`), never a side effect of the
-  switch. See `docs/context/architecture/archive.md`.
+  switch. A call on an end user's connection (`X-Treg-End-User`) stays out of it too. See
+  `docs/context/architecture/archive.md`.
 
 ### Security guards that look redundant on purpose
 

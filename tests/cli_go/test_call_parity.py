@@ -45,6 +45,17 @@ SCENARIOS = {
     "upstream_failed": [Canned(200, {"X-Treg-Upstream-Failed": "status=failed", "X-Treg-Cost-Micro": "100"}, b'{"status":"failed"}')],
     "routed": [Canned(200, {"X-Treg-Routed-Tool": "treg.people.email.find", "X-Treg-Call-Id": "c11",
                             "X-Treg-Hint": "feedback"}, b'{"email":"a@b.c"}')],
+    "empty_404": [Canned(404, {"X-Treg-Result-State": "empty", "X-Treg-Cost-Micro": "0",
+                               "X-Treg-Routed-Tool": "treg.people.email.find"}, b'{"error":"no match"}')],
+    "empty_paid": [Canned(200, {"X-Treg-Result-State": "empty", "X-Treg-Cost-Micro": "2500",
+                                "X-Treg-Routed-Tool": "treg.people.email.find"}, b'{"email":null}')],
+    "empty_without_route": [Canned(200, {"X-Treg-Result-State": "empty"}, b'{"results":[]}')],
+    "route_rate_limit": [Canned(429, {"X-Treg-Routed-Tool": "treg.people.email.find", "Retry-After": "3"},
+                                b'{"error":"busy"}')],
+    "route_unavailable": [Canned(503, {"X-Treg-Routed-Tool": "treg.people.email.find", "X-Treg-Error": "1"},
+                                 b'{"detail":{"error":"upstream_busy"}}')],
+    "route_retired_account": [Canned(410, {"X-Treg-Routed-Tool": "treg.people.email.find", "X-Treg-Error": "1"},
+                                     b'{"detail":{"error":"platform_account_retired"}}')],
     "old_review": [Canned(200, {"X-Treg-Review": "requested", "X-Treg-Call-Id": "c12"}, b"[]")],
     "large": [Canned(200, {}, json.dumps({"rows": ["x" * 100] * 400}).encode())],
     "notice": [Canned(200, {"X-Treg-Client-Notice": "treg 9.9.9 is available (you have 0.1). Run `treg update`."}, b"{}")],
@@ -109,6 +120,19 @@ def test_call_output(fake, tmp_path, go_bin, name, json_flag):
     py, go, py_seen, go_seen = _both(fake, tmp_path, go_bin, argv)
     _assert_same(py, go)
     _assert_same_request(py_seen, go_seen)
+
+    expected = SCENARIOS[name][0].headers
+    if json_flag:
+        meta = json.loads(py.out)["_treg"]
+        assert meta.get("result_state") == expected.get("X-Treg-Result-State")
+        assert meta.get("routed_alternative") == expected.get("X-Treg-Routed-Tool")
+    elif expected.get("X-Treg-Result-State") == "empty":
+        assert "the provider returned no match" in py.err
+        if expected.get("X-Treg-Routed-Tool"):
+            assert "if other providers are acceptable" in py.err
+            assert "treg catalog get " in py.err and "to try other providers automatically" in py.err
+    elif expected.get("X-Treg-Routed-Tool") and SCENARIOS[name][0].status >= 400:
+        assert "treg catalog get " in py.err and "for automatic fallback" in py.err
 
 
 def test_waf_retry(fake, tmp_path, go_bin):

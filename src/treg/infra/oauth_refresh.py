@@ -25,6 +25,14 @@ def no_access_token_error(answer: object) -> ValueError:
     return ValueError("token endpoint answer had no access_token")
 
 
+def require_success(response: httpx.Response) -> None:
+    """`raise_for_status` with no URL in the error: some token endpoints take credentials in the query."""
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise ValueError(f"token endpoint answered {exc.response.status_code}") from None
+
+
 async def require_public_token_uri(url: str) -> None:
     if get_settings().proxy_ssrf_check and not await url_host_is_public(url):
         raise ValueError("token endpoint resolves to a non-public address")
@@ -72,7 +80,7 @@ class HTTPXOAuthRefreshPort:
             retry = await _post(basic=True)
             if retry.is_success:
                 resp, tried_basic = retry, True
-        resp.raise_for_status()
+        require_success(resp)
         tok = resp.json()
         access = tok.get("access_token")
         if not access:

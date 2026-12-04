@@ -305,11 +305,10 @@ each call, not the loop.
   each request on its own and does not add up across calls. Direct calls have no default; on a
   routed call it also bounds the whole waterfall, $1 by default, and each child receives the
   unspent remainder.
-- **Failed calls are free.** A 4xx or 5xx relayed from the provider costs nothing. Empty results mean
-  whatever the provider means by them; treg relays and does not normalise. A provider that reports
-  a failure inside a 2xx (a DataForSEO task status other than 20000) is flagged with
-  `X-Treg-Upstream-Failed` (`upstream_failed` over MCP): the body has no result, and the charge is
-  what the provider billed for the attempt.
+- A 4xx or 5xx relayed from the provider costs nothing. A metered answer classified as a valid
+  request with no match carries `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP).
+  Some providers bill a 2xx miss. Read the actual charge and the provider's original body.
+  `X-Treg-Upstream-Failed` (`upstream_failed` over MCP) flags a failure reported within a 2xx.
 - **Repeat questions are cheaper.** An answer may come from treg's archive of the same question
   (`X-Treg-Cache: hit`): the team's first call on a question costs full price, later hits 10%, and
   hits on the team's own key nothing. `Cache-Control: no-cache` forces a live call.
@@ -329,11 +328,15 @@ treg's own refusals carry the header `X-Treg-Error: 1` (`whose_error: treg` over
 the status and body are the provider's. The CLI names whose answer it was on stderr. A bare 5xx with
 no JSON `detail` is never treg's.
 
+On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) names a routed tool
+for automatic fallback. On other successful direct calls it suggests the tool for next time.
+
 | you see | charged | what to do |
 |---|---|---|
-| a 4xx from the provider, other than 429 | no | Fix your request. Do not retry it with another provider. |
+| `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | read the actual charge | The provider accepted the request and found no match. For wider coverage, try another provider or follow the routed suggestion if present. |
+| a 4xx from the provider without an empty result state, other than 429 | no | Fix your request. |
 | a 4xx with `X-Treg-Review-Pending` (`hint` over MCP) | no | The provider may not yet have approved treg's app for the scopes it names. If the call needs one of them, reconnecting does not help; tell the user the permission waits for the provider's app review. |
-| a 429 or 5xx from the provider | no | Try the next provider of the job, and say which. |
+| a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. |
 | a timeout or dropped connection on your side | maybe | The provider may have answered and been paid. Repeat with the same `Idempotency-Key`; see below. |
 | 403 `capability_pinned` | no | A team admin pinned this job to one provider. Call `use_endpoint` from the body instead. |
 | 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url`; `Retry-After` says how long to wait before asking again, and waiting adds no money. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
@@ -434,6 +437,25 @@ tools as JSON.
 provider the catalog knows: a consent screen for OAuth providers; for key-based ones a hidden
 prompt, or the key piped with `--key-stdin`. treg verifies it first. From then on the team's calls
 to that provider use its key and are never billed.
+
+**Acting for your own customers.** A product built on treg can let each of its customers connect
+their own account (Instagram, Search Console, ...) through treg's app, then call tools as that
+customer. treg turns this on per team (`end_users_disabled` means it is off) and per provider (`end_user_provider_off`); ask dev@treg.to; it works on catalog
+tools, not on your own. Get a one-time consent link for them with
+`POST https://treg.to/end-users/<your-customer-id>/connect` and `{"provider": "instagram"}`; add
+`"return_url"` to send them back to your site after consent (its host must first be in the team's
+settings, `PATCH https://treg.to/orgs/<id>/settings` with `{"connect_return_hosts": ["app.example.com"]}`).
+For Facebook Pages (and Instagram through a Page) the customer also picks their Page on treg's page
+before returning. Then send `X-Treg-End-User: <your-customer-id>` on a call: it uses only that customer's connection,
+never the team's. A customer who has not connected that provider gets `end_user_not_connected`
+(404). A tool that works on the team's own account, such as Slack, refuses the header
+(`end_user_own_account`, 403). Start a job and read its result with the same
+customer id: another customer's job answers `async_resource_not_owned` (404). Over MCP, the header must be set on the MCP connection itself, not passed in a tool call;
+`call_result` then lists only that customer's calls of the last 7 days.
+Add `"label": "Acme Corp"` to name them on the dashboard. `GET https://treg.to/end-users?q=acme&provider=instagram`
+finds customers (`attention=true`: a connection is broken or about to expire);
+`GET https://treg.to/end-users/<your-customer-id>` shows what they connected; `DELETE` on the same path forgets
+them and every connection they made.
 
 ## Share keys and skills with the team
 

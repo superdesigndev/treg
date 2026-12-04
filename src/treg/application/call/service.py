@@ -75,6 +75,7 @@ from .reserve import (
 )
 from .resolve import (
     AUTHORIZATION_METHOD_HEADER,
+    END_USER_HEADER,
     MarketplaceCall,
     QueryValues,
     _billed_marketplace,
@@ -89,6 +90,7 @@ from .resolve import (
     provider_paused,
     resolve_call_target,
     resolve_marketplace_target,
+    resolve_end_user,
     vendor_path_endpoint,
 )
 from . import overflow as overflow_cycle
@@ -1044,11 +1046,13 @@ def _response_header(response: UpstreamResponse, name: str, default: str = "") -
     return default
 
 
-def _set_response_header(response: UpstreamResponse, name: str, value: str) -> None:
+def _set_response_header(response: UpstreamResponse, name: str, value: str | None) -> None:
     wanted = name.lower().encode("latin-1")
     response.raw_headers = tuple(
         (key, old) for key, old in response.raw_headers if key.lower() != wanted
-    ) + ((wanted, value.encode("latin-1")),)
+    )
+    if value is not None:
+        response.raw_headers += ((wanted, value.encode("latin-1")),)
 
 
 def _note_review_refusal(response: UpstreamResponse, secrets: dict, body: bytes,
@@ -1139,6 +1143,11 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     meta = request.context.meta
     call_ref = request.context.call_ref
     db = request.db
+    end_user_ref = request.headers.get(END_USER_HEADER)
+    end_user = None
+    if end_user_ref is not None:
+        end_user = await resolve_end_user(end_user_ref.strip(), caller)
+        meta = request.context.meta = dataclasses.replace(meta, end_user_id=end_user[0])
     read_body = request.body
     if (suppression.enabled() and request.has_body and request.headers.get(IDEMPOTENCY_HEADER)
             and suppression.watches(_intake_endpoint(rest, request))):
@@ -1158,6 +1167,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             enforce_tag_budgets=_enforce_tag_budgets,
             call_ref=call_ref,
             surface=request.context.input.surface,
+            end_user=str(end_user[0]) if end_user else "",
         )
     except CallFailure:
         raise
@@ -1248,6 +1258,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         request.context.endpoint_id = ep["id"]
         request.context.tool_name = ep["id"]
         request.context.provider = ep.get("provider")
+    if hub_row is not None and end_user is not None:
+        raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
+            f"{END_USER_HEADER} works on catalog tools, not on hub tools"))
     if hub_row is not None:
         request.context.tool_name = hub_row.tool_id
         # A hub tool: the runner runs every step through THIS use case again (child contexts,
@@ -1409,6 +1422,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 authorization_method=request.headers.get(AUTHORIZATION_METHOD_HEADER, ""),
                 log_would_refuse=not request.context.input.routed_child,
                 skip_own_key=request.context.input.own_key_fallback,
+                end_user=end_user,
             ), request, call_ref)
         except CallFailure as mkexc:
             # Catalog resolution is allowed to fall through from a named miss, but its own 404 must
@@ -1589,7 +1603,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         telemetry: dict = {"call_ref": call_ref}
         if request.context.input.surface:  # a reshaped answer: never read back as the archived bytes
             telemetry["surface"] = request.context.input.surface
-        if meta.tags:
+        if meta.tags or meta.end_user_id is not None:
             # Own-tool calls carry tags too: a builder's usage report has to account for every call
             # their user made, not only the ones that spent treg's money.
             telemetry |= _tag_telemetry(meta)
@@ -1693,10 +1707,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     # the call billable. Nothing is reserved yet, so a load failure here leaves no hold behind.
     secrets: dict[int, Secret] = {}
     try:
+        if end_user is not None and mk is None:
+            raise ResolutionFailed("end_user_unsupported", status_code=422, detail=(
+                f"{END_USER_HEADER} works on catalog tools, not on your own tools: call the "
+                "provider's catalog tool by its id"))
         # A platform binding carries no secret_id — its value comes from settings at relay time.
         for sid in {b["secret_id"] for b in tool.bindings if b.get("secret_id") is not None}:
             secret = await _await_before_reserve(db.get(Secret, sid), request, call_ref)
-            if secret is None or secret.org_id != caller.org_id:
+            if (secret is None or secret.org_id != caller.org_id
+                    or secret.end_user_id not in (None, end_user[0] if end_user else None)):
                 raise CallFailure(
                     "credential_missing", status_code=409, detail="a bound secret is missing")
             secrets[sid] = secret
@@ -1949,9 +1968,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # from it and never recorded into it, on any tier: no lookup, no record, and so no
             # key hash reaches the settle to mark the team against the question. Read off the
             # org row the caller already carries - no query on the call path.
-            archive_opted_out = caller.org.archive_opt_out_at is not None
+            # A call on an end user's connection stays out of it too: the answer is that person's, and
+            # both another end user's call and a later account of theirs could share its key.
+            on_end_user = any(s.end_user_id is not None for s in secrets.values())
+            archive_opted_out = caller.org.archive_opt_out_at is not None or on_end_user
             if archive_opted_out:
-                cache_diagnostics["cache_outcome"] = "org_opt_out"
+                cache_diagnostics["cache_outcome"] = "end_user" if on_end_user else "org_opt_out"
             # An own-key catalog call (tier 1/2, never metered) takes part in the archive too:
             # it may be answered from a stored answer (free — the team's key is never billed)
             # and its own answer is recorded for the team, provided the question is fully
@@ -1960,6 +1982,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 mk is not None and not archive_opted_out
                 and not mk.metered and mk.tier in ("tool", "credential")
                 and not mk.free_owned_poll and (caller_body_read or not request.has_body))
+            gives_end_user_job = (end_user is not None and mk is not None
+                                  and async_task_app.names_jobs(mk))
             own_key_archivable = (
                 own_key_cacheable and archive.recording()
                 and archive.storable(catalog_store.load().by_id.get(mk.endpoint_id)))
@@ -2111,7 +2135,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         # Identity encoding wherever the body will be READ: the settle's cost
                         # evidence, and the archive's recording of an own-key answer.
                         force_identity=mk is not None and (
-                            mk.metered or mk.free_owned_poll or own_key_archivable),
+                            mk.metered or mk.free_owned_poll or own_key_archivable or gives_end_user_job),
                         **relay_options,
                     )
                 finally:
@@ -2259,6 +2283,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 response, task_answer = await _read_whole_if_small(response, _TASK_ANSWER_MAX)
                 if task_answer is not None:
                     response, task_answer = _mask_answer(response, task_answer, answer_masks)
+            if (gives_end_user_job and 200 <= response.status < 300
+                    and spooled_bytes is None and not streaming_free_result):
+                response = await _remember_end_user_jobs(mk, caller.org_id, end_user[0], response)
         except GatewayFailed:
             raise
         except httpx.RequestError as exc:  # upstream down/timeout is a gateway fault, not treg's 500
@@ -2588,6 +2615,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # read as "free" rather than "not applicable".
         _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
+        empty = (not served_via and not deferred and not partial and spooled_bytes is None
+                 and result is not None and result.hit is False)
+        _set_response_header(response, "X-Treg-Result-State", "empty" if empty else None)
         if not served_via and spooled_bytes is None:
             _note_review_refusal(response, secrets, body, charged, mk.endpoint_id)
         if served_via:
@@ -2658,6 +2688,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
     _set_response_header(response, "X-Treg-Call-Id", call_ref)
+    _set_response_header(response, "X-Treg-Result-State", None)
     _note_review_refusal(response, secrets, body, 0, mk.endpoint_id if mk else None)
     if free_poll:
         _set_response_header(response, "X-Treg-Cost-Micro", "0")
@@ -2745,6 +2776,19 @@ async def _remember_task(mk, org_id: int, tags: dict | None, call_ref: str, answ
     except Exception:
         logging.getLogger("treg.asynctasks").warning(
             "could not record the task of call %s on %s", call_ref, mk.endpoint_id, exc_info=True)
+
+
+async def _remember_end_user_jobs(mk, org_id: int, end_user_id: int,
+                                  response: UpstreamResponse) -> UpstreamResponse:
+    response, whole = await _read_whole_if_small(response, _ERROR_SCAN_MAX)
+    identity = whole and _decompress_for_scan(whole, _response_header(response, "content-encoding") or "")
+    if identity:
+        try:
+            await async_task_app.remember_end_user_jobs(mk, org_id, end_user_id, identity)
+        except Exception:
+            logging.getLogger("treg.asynctasks").warning(
+                "could not record an end user's job on %s", mk.endpoint_id, exc_info=True)
+    return response
 
 
 def _unfinished_submission(mk, body: bytes) -> bool:

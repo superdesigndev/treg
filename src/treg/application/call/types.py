@@ -103,6 +103,13 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "platform_key_missing": ("treg", "our_provider_account"),
     "authorization_required": ("org_connection", "caller_provider_account"),
     "method_mismatch": ("caller", "caller_input"),
+    # A call named one of the team's end users (X-Treg-End-User) who has not connected that provider.
+    "end_user_not_connected": ("org_connection", "caller_provider_account"),
+    "end_user_invalid": ("caller", "caller_input"),
+    "end_users_disabled": ("caller", "treg_policy"),
+    "end_user_own_account": ("caller", "treg_policy"),
+    "end_user_provider_off": ("caller", "treg_policy"),
+    "end_user_unsupported": ("caller", "caller_input"),
     "db_pool": ("treg", "treg_capacity"),
     "unexpected_exception": ("treg", "treg_error"),
     # The caller closed its connection before treg had read the request body: nothing was sent
@@ -253,6 +260,8 @@ class OrgSnapshot:
     created_at: Any = None
     member_daily_spend_cap_micro: int | None = None
     own_key_fallback_disabled: bool = False
+    end_users_enabled: bool = False
+    end_user_providers: list[str] | None = None
     stripe_customer_id: str | None = None
 
 
@@ -319,6 +328,8 @@ class CallerSnapshot:
                 created_at=getattr(org, "created_at", None),
                 member_daily_spend_cap_micro=org.member_daily_spend_cap_micro,
                 own_key_fallback_disabled=bool(getattr(org, "own_key_fallback_disabled", False)),
+                end_users_enabled=bool(getattr(org, "end_users_enabled", False)),
+                end_user_providers=list(getattr(org, "end_user_providers", None) or []),
                 stripe_customer_id=org.stripe_customer_id,
             ),
             api_key_id=key.id if key else None,
