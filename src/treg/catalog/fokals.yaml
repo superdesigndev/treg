@@ -327,11 +327,13 @@ endpoints:
     input:
       body:
         by: {type: string, required: true, enum: [industry, business_model, country, growth_stage, customer_size, price_tier, sales_motion, pricing_model, region, sic, technology, buying_topic], example: "industry"}
-        technology: {type: string, required: false, note: "a technology the company's website runs, by name; the same filters as find_companies apply", example: "Klaviyo"}
+        technology: {type: string, required: false, note: "a technology the company's website runs, by name; the same filters as find_companies apply", example: "Webflow"}
+        hiring: {type: boolean, required: false, note: "true keeps companies with a role still open that was first seen in the last 30 days", example: true}
+        country: {type: string, required: false, note: "two-letter country code", example: "CA"}
         limit: {type: integer, required: false, min: 1, max: 50, default: 15, note: "values to return, largest first", example: 15}
         max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
     test_request:
-      body: {by: "industry", technology: "Klaviyo"}
+      body: {by: "industry", technology: "Webflow", hiring: true, country: "CA"}
     price: {value: '0.05', currency: USD, per: 1, unit: call, note: "a question, whatever its size; a question nothing matches is free"}
     bill: {free_when: {path: response.data.total, op: equals, value: 0}}
     docs_url: https://www.fokals.com/docs/connect#market-breakdown
