@@ -10485,6 +10485,7 @@ endpoints:
   path: /api/v1/instagram/v1/fetch_user_info_by_id
   name: "Instagram profile by user id"
   summary: 'Instagram: fetch user info by id (v1)'
+  note: "Timeline post count and highlight_reel_count are 0 for public accounts that have posts: treat those two fields as absent; followers and biography are populated."
   price: {value: '0.001', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.data.username, op: absent}}
@@ -10531,6 +10532,7 @@ endpoints:
   path: /api/v1/instagram/v1/fetch_user_info_by_username_v2
   name: "Instagram profile by username"
   summary: 'Instagram: fetch user info by username v2 (v1)'
+  note: "Timeline post count and highlight_reel_count are 0 for public accounts that have posts: treat those two fields as absent; followers and biography are populated."
   price: {value: '0.001', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: {path: response.data.username, op: absent}}
