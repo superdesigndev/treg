@@ -133,7 +133,8 @@ user; each connection's `added_by` is its `secret.owner`.
 
 ## Limits
 
-- **Per end user and UTC day**, off until a team admin sets them: calls, and dollars on treg's keys. The
+- **Per end user and UTC day**, off until a team admin sets them: calls, and dollars from the team's balance
+  (every metered call: treg's keys, and an end user's connection to a `platform_billed` provider, X). The
   team's figure is for every end user; `PUT /end-users/{id}/limits` gives one their own (null follows the
   team's, -1 is no limit). Past one, 429 (`end_user_call_cap_reached`, `end_user_spend_cap_reached`) with
   `Retry-After`. A root call takes its slot in one conditional update after idempotency intake, so a replay

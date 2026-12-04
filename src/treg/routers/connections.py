@@ -202,7 +202,7 @@ class EndUserLimitsIn(BaseModel):
 async def end_user_limits(
     external_id: str, body: EndUserLimitsIn, caller: Caller = Depends(require_member),
 ) -> dict:
-    """Set what one end user may spend on treg's keys, and how many calls they may make, per day. Admin+."""
+    """Set what one end user may spend from the team's balance, and how many calls they may make, per day. Admin+."""
     _require_admin_of(caller.org_id, caller)
     try:
         return await end_user_use_cases.set_end_user_limits(

@@ -8443,7 +8443,7 @@
     },
     "/end-users/{external_id}/limits": {
       "put": {
-        "description": "Set what one end user may spend on treg's keys, and how many calls they may make, per day. Admin+.",
+        "description": "Set what one end user may spend from the team's balance, and how many calls they may make, per day. Admin+.",
         "operationId": "end_user_limits_end_users__external_id__limits_put",
         "parameters": [
           {

@@ -260,7 +260,8 @@ curl "{BASE}/call/google-search-console.sites" \
   the tag, spend is unattributed and the tag limits of section 3 do not apply.
 
 **Limit.** A team admin sets what each end user may use per day (UTC) in Team > Managed Auth, or over the
-API: calls, and dollars on treg's keys. Both are unlimited until set. One end user can have their own
+API: calls, and dollars from the team's balance (calls on treg's keys, and X calls on the end user's own
+account, which X charges for). Both are unlimited until set. One end user can have their own
 limits; `null` follows the team's, `-1` is no limit:
 
 ```bash
