@@ -10,7 +10,8 @@ The treg SDK for TypeScript and JavaScript (Node 18+, Deno, Bun, edge runtimes).
 npm install @superdesign/treg-sdk
 ```
 
-Use an org-scoped token (`treg org agent-new <name>`), on your backend only.
+Use an org-scoped token (`treg org agent-new <name>`), on your backend only. A token pinned to a tag
+cannot act for your customers.
 
 ```ts
 import { Treg } from "@superdesign/treg-sdk";
@@ -45,7 +46,9 @@ import { parseConnectReturn } from "@superdesign/treg-sdk";
 parseConnectReturn(request.url); // { status: "connected" | "failed", provider, reason }
 ```
 
-**4. Call a catalog tool as that customer.** Only their connection serves the call, never your team's.
+**4. Call a catalog tool as that customer.** On an account provider only their
+connection serves the call, never your team's. Search and data tools run on your team's key or balance.
+Send `meta` too (`{"customer": "cust_42"}`): spend and limits per customer read only these tags.
 
 ```ts
 const ana = treg.forEndUser("cust_42");
@@ -76,7 +79,7 @@ Any non-2xx answer throws `TregError` with `status`, `code` (treg's error kind, 
 
 ## Call options
 
-`params`, `body` (JSON) or `rawBody`, `method`, `endUser`, `meta` (tags for your own records),
+`params`, `body` (JSON) or `rawBody`, `method`, `endUser`, `meta` (tags for spend and limits per customer),
 `maxCostUsd` (refuse the call when its hold would pass this many USD), `idempotencyKey`, `headers`,
 `signal`.
 

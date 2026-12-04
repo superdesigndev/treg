@@ -10,7 +10,8 @@ The treg SDK for Python 3.9+, sync (`Treg`) and async (`AsyncTreg`).
 pip install treg-sdk
 ```
 
-Use an org-scoped token (`treg org agent-new <name>`), on your backend only. `Treg()` reads
+Use an org-scoped token (`treg org agent-new <name>`), on your backend only. A token pinned to a tag
+cannot act for your customers. `Treg()` reads
 `TREG_TOKEN` and `TREG_URL` from the environment.
 
 ```python
@@ -45,7 +46,9 @@ from treg_sdk import parse_connect_return
 parse_connect_return(request_url)  # ConnectReturn(status="connected" | "failed", provider, reason)
 ```
 
-**4. Call a catalog tool as that customer.** Only their connection serves the call, never your team's.
+**4. Call a catalog tool as that customer.** On an account provider only their
+connection serves the call, never your team's. Search and data tools run on your team's key or balance.
+Send `meta` too (`{"customer": "cust_42"}`): spend and limits per customer read only these tags.
 
 ```python
 ana = treg.for_end_user("cust_42")
@@ -86,7 +89,7 @@ Any non-2xx answer raises `TregError` with `status`, `code` (treg's error kind, 
 
 ## Call options
 
-`params`, `json` or `content`, `method`, `end_user`, `meta` (tags for your own records),
+`params`, `json` or `content`, `method`, `end_user`, `meta` (tags for spend and limits per customer),
 `max_cost_usd` (refuse the call when its hold would pass this many USD), `idempotency_key`,
 `headers`.
 
