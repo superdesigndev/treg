@@ -1612,3 +1612,27 @@ async def test_only_a_finished_captions_answer_is_served_again(clients: AsyncCli
         r = await _captions(clients, monkeypatch, answer)
         assert r.content == expected, r.text
         await archive.drain()
+
+
+# ---- what an app sees -------------------------------------------------------------------------
+async def test_a_plain_link_asks_to_read_and_the_connection_shows_what_was_granted(clients: AsyncClient, monkeypatch):
+    await _facebook_connected(clients, monkeypatch)
+    asked = [parse_qs(urlsplit((await _link(clients, "cust_fb", provider="facebook", **level)).json()[
+        "consent_url"]).query)["scope"][0] for level in ({}, {"capability": "post"})]
+    assert ["pages_manage_posts" in scopes for scopes in asked] == [False, True]
+    [seen] = (await clients.get("/end-users/cust_fb")).json()["connections"]
+    assert (seen["account_id"], seen["capabilities"]) == ("PAGE-DIRECT", ["read"])
+    team = (await clients.post("/oauth/start", json={"provider": "facebook"})).json()
+    assert "pages_manage_posts" in team["consent_url"]
+
+
+async def test_a_refusal_names_its_kind_in_a_header(clients: AsyncClient, treg_google_app):
+    await _link(clients, "cust_a")
+    for path, headers, code in (
+        (f"/call/{GSC}.sites", _as("cust_a"), "end_user_not_connected"),
+        ("/call/hunter.no.such.tool", {}, "target_not_found"),
+        ("/end-users/nobody", {}, "unknown_end_user"),
+        (f"/call/{GSC}.sites", {"X-Treg-Token": "wrong"}, "invalid_token"),
+    ):
+        r = await clients.get(path, headers=headers)
+        assert r.status_code >= 400 and r.headers["X-Treg-Error-Code"] == code, r.text

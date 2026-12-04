@@ -54,7 +54,9 @@ for a connect link or a disconnect (every connected provider, to remove the end 
 
 `POST /end-users/{external_id}/connect {provider, capability?, return_url?}` reuses
 `start_oauth_connection`: treg's own client only (no bring-your-own app), registry providers only,
-no name and no `connection_id`. One connection per (end user, provider, grant method): connecting
+no name and no `connection_id`. With no `capability` the link asks for `read` where the provider has
+it; a team's own connect keeps the provider's default. A connection's view carries `account_id` and the
+`capabilities` its grant covers. One connection per (end user, provider, grant method): connecting
 again replaces it. The callback finds that connection when the consent completes, not when the link
 was made, so two links consented in turn leave one connection with the newest grant. The callback stores the connection with `end_user_id` and **provisions no tool**;
 an end user's connection is reached through the catalog, never a tool of its own.

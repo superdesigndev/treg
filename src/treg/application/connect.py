@@ -478,7 +478,8 @@ async def start_oauth_connection(
                     "invalid_provider",
                     _public_nothing_to_connect(provider),
                 )
-            chosen_capability = capability or provider.connect_default_capability
+            least = "read" if end_user_external_id and "read" in provider.scopes else ""
+            chosen_capability = capability or least or provider.connect_default_capability
             try:
                 scopes = provider.scopes_for(chosen_capability)
                 authorization = provider.authorization_for_capability(chosen_capability)

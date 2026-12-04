@@ -161,6 +161,8 @@ passes in, and ends its read transaction before either.
 - The adapter updates both `access_token` and `token` so either `secret_field` stays fresh, stamps a
   fallback `expires_at` when the provider omits `expires_in` (else every call refreshes), and treats
   a naive ISO `expiry` as UTC.
+- **Early renewal.** Instagram renews only a token that still works, so an `ig_refresh_token` grant is
+  renewed 30 days before it expires. A failed early try keeps the stored token and waits an hour.
 - **Dialect snapshots.** The blob records the grant's `client_id_param` (TikTok reads `client_key`)
   and `token_endpoint_auth_method` (X and Pinterest demand HTTP Basic) at mint time, so a refresh
   months later speaks the dialect the grant was minted with. A legacy blob without the method tries

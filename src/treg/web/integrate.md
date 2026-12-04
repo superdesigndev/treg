@@ -234,6 +234,13 @@ curl -X POST "{BASE}/end-users/cust_8123/connect" \
   -d '{"provider": "google-search-console"}'
 ```
 
+The link asks only to read, where the provider has that level. Send `"capability": "post"` (or `write`,
+`manage`) to ask for more. `GET /end-users/cust_8123` shows the levels granted (`capabilities`) and the
+chosen account's id (`account_id`). On Facebook, `me` as the `page_id` also names the chosen Page.
+
+Facebook asks for `business_management` at every level: treg needs it to find Pages that belong to a
+business or an agency.
+
 **Call.** `X-Treg-End-User` runs the call on that end user's account, never on the team's:
 
 ```bash
@@ -266,5 +273,6 @@ curl "{BASE}/call/google-search-console.sites" \
 
 **A provider's own error is relayed to you verbatim**, so a `4xx`/`5xx` may be theirs, not treg's.
 treg stamps **`X-Treg-Error: 1`** on its own refusals — branch on that header, not on the status code.
+`X-Treg-Error-Code` names the refusal in one word (`target_not_found`, `end_user_not_connected`).
 Failed upstream calls are not billed; a `per_call`-priced endpoint does bill a genuine `4xx` caused by
 your own bad input, but never one caused by a credential or quota problem.
