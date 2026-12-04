@@ -200,16 +200,22 @@ function enc(segment: string): string {
 }
 
 /**
- * `/call/<target>`, refusing a `.` or `..` segment at any depth of percent-encoding: it would send the
- * token to another route. URL parsing reads `\` as `/` and drops tabs, newlines and outer spaces.
+ * `/call/<target>`, refusing a control character, and a `.` or `..` segment at any depth of
+ * percent-encoding: it would send the token to another route. URL parsing reads `\` as `/` and drops
+ * tabs, newlines and outer spaces, so the parsed URL is checked too.
  */
-function callPath(target: string): string {
+function callPath(baseUrl: string, target: string): string {
   const rest = trimSlashes(target, "start");
   let path = rest.split(/[?#]/, 1)[0];
+  if (/\p{Cc}/u.test(path)) path = "";
   for (let round = 0; path && round < 4; round++) {
     if (path.split(/[/\\]/).some((s) => /^\.{1,2}$/.test(s.replace(/[\x00-\x20]/g, "")))) break;
     const decoded = path.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-    if (decoded === path) return `/call/${rest}`;
+    if (decoded === path) {
+      const root = new URL(`${baseUrl}/call/`).pathname;
+      if (!new URL(`${baseUrl}/call/${rest}`).pathname.startsWith(root)) break;
+      return `/call/${rest}`;
+    }
     path = decoded;
   }
   throw new TypeError(`not a tool or path: ${target}`);
@@ -271,7 +277,7 @@ export class Treg {
     if (options.maxCostUsd !== undefined) headers.set("X-Treg-Route-Max-Cost", String(options.maxCostUsd));
     if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
     const method = (options.method ?? (options.body !== undefined || options.rawBody !== undefined ? "POST" : "GET")).toUpperCase();
-    const response = await this.send(method, callPath(target), {
+    const response = await this.send(method, callPath(this.baseUrl, target), {
       params: options.params, body: options.body, rawBody: options.rawBody, headers, signal: options.signal,
     });
     return {
