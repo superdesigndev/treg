@@ -25,7 +25,10 @@ class TregError(Exception):
         self.status = status
         self.body = body
         self.headers = headers
-        self.code = _error_code(body)
+        # A provider's own error, relayed: its body is not treg's.
+        relayed = "x-treg-call-id" in headers and (
+            "x-treg-error" not in headers or "x-treg-idempotent-replay" in headers)
+        self.code = None if relayed else _error_code(body) or headers.get("x-treg-error-code")
         self.call_id = headers.get("x-treg-call-id")
         super().__init__(f"treg {status}{' ' + self.code if self.code else ''}: {_error_text(body)}")
 
@@ -60,11 +63,12 @@ class CallResult:
     headers: httpx.Headers
     data: Any
     """The parsed JSON body, text, or ``bytes`` for anything else (audio, images, files)."""
-    """The parsed JSON body, or the text when the answer is not JSON."""
     call_id: Optional[str]
     """Store this: ``calls.get(call_id)`` and ``calls.result(call_id)`` resolve it later."""
     cost_micro: int
     """What this call cost in micro-USD (1e-6 USD); 0 when it was not billed."""
+    upstream_failed: Optional[str] = None
+    """Set when the provider answered 2xx but its body reports a failure; ``data`` holds that body."""
 
 
 @dataclass
@@ -161,7 +165,8 @@ def _call_headers(end_user, meta, max_cost_usd, idempotency_key, headers) -> htt
 def _result(response: httpx.Response) -> CallResult:
     return CallResult(status=response.status_code, headers=response.headers, data=_parse(response),
                       call_id=response.headers.get("x-treg-call-id"),
-                      cost_micro=int(response.headers.get("x-treg-cost-micro") or 0))
+                      cost_micro=int(response.headers.get("x-treg-cost-micro") or 0),
+                      upstream_failed=response.headers.get("x-treg-upstream-failed"))
 
 
 def _connect_body(provider, capability, return_url, label) -> dict:
@@ -276,6 +281,8 @@ class EndUserClient:
     def __init__(self, client: Treg, end_user: str):
         self._client = client
         self.end_user = _end_user_id(end_user)
+        self.calls = Calls(client, self.end_user)
+        """This customer's calls only."""
 
     def call(self, target: str, **kwargs) -> CallResult:
         return self._client.call(target, end_user=self.end_user, **kwargs)
@@ -304,7 +311,9 @@ class EndUsers:
 
     def connect(self, end_user: str, provider: str, *, capability: Optional[str] = None,
                 return_url: Optional[str] = None, label: Optional[str] = None) -> dict:
-        """A one-time consent link (``consent_url``) for this customer. Make it on your backend."""
+        """A one-time consent link (``consent_url``) for this customer. Make it on your backend.
+        ``capability`` is how much to ask for, for example ``post``; it defaults to ``read`` where the
+        provider has it."""
         return self._client._json("POST", f"/end-users/{_seg(end_user)}/connect",
                                   json_body=_connect_body(provider, capability, return_url, label))
 
@@ -326,7 +335,8 @@ class EndUsers:
                 return
 
     def get(self, end_user: str) -> dict:
-        """The customer's connections, with status and expiry. No token material."""
+        """The customer's connections: ``account``, ``account_id``, granted ``capabilities``, status and
+        expiry. No token material."""
         return self._client._json("GET", f"/end-users/{_seg(end_user)}")
 
     def disconnect(self, end_user: str, provider: str) -> dict:
@@ -353,16 +363,19 @@ class Catalog:
 
 
 class Calls:
-    def __init__(self, client: Treg):
+    def __init__(self, client: Treg, end_user: str = _TEAM):
         self._client = client
+        self._headers = _call_headers(end_user, None, None, None, None)
 
     def get(self, call_id: str) -> dict:
         """The record of one call by its ``X-Treg-Call-Id``."""
-        return self._client._json("GET", f"/calls/{_seg(call_id)}")
+        return self._client._json("GET", f"/calls/{_seg(call_id)}", headers=self._headers)
 
     def result(self, call_id: str) -> Any:
-        """The stored answer of a successful catalog call whose answer you lost."""
-        return self._client._json("GET", f"/calls/{_seg(call_id)}/result")
+        """The record of a call with its stored answer (``response["body_text"]``) when ``stored`` is
+        true, else ``note`` says why not. An answer on your customer's own account is never stored."""
+        return self._client._json("GET", f"/calls/{_seg(call_id)}/result",
+                                  headers=self._headers)
 
 
 # ---- async -------------------------------------------------------------------------------------
@@ -415,6 +428,7 @@ class AsyncEndUserClient:
     def __init__(self, client: AsyncTreg, end_user: str):
         self._client = client
         self.end_user = _end_user_id(end_user)
+        self.calls = AsyncCalls(client, self.end_user)
 
     async def call(self, target: str, **kwargs) -> CallResult:
         return await self._client.call(target, end_user=self.end_user, **kwargs)
@@ -485,11 +499,13 @@ class AsyncCatalog:
 
 
 class AsyncCalls:
-    def __init__(self, client: AsyncTreg):
+    def __init__(self, client: AsyncTreg, end_user: str = _TEAM):
         self._client = client
+        self._headers = _call_headers(end_user, None, None, None, None)
 
     async def get(self, call_id: str) -> dict:
-        return await self._client._json("GET", f"/calls/{_seg(call_id)}")
+        return await self._client._json("GET", f"/calls/{_seg(call_id)}", headers=self._headers)
 
     async def result(self, call_id: str) -> Any:
-        return await self._client._json("GET", f"/calls/{_seg(call_id)}/result")
+        return await self._client._json("GET", f"/calls/{_seg(call_id)}/result",
+                                  headers=self._headers)

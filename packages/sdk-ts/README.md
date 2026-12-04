@@ -38,6 +38,9 @@ const link = await treg.endUsers.connect("cust_42", {
 // redirect the customer to link.consent_url (it works once, for link.expires_in_seconds)
 ```
 
+The link asks only to read, where the provider has that level. Pass `capability` (`post`, `write`,
+`manage`) to ask for more; the customer's `capabilities` show what they granted.
+
 **3. Read the outcome** when treg sends the customer back:
 
 ```ts
@@ -53,6 +56,7 @@ Send `meta` too (`{"customer": "cust_42"}`): spend and limits per customer read 
 ```ts
 const ana = treg.forEndUser("cust_42");
 const sites = await ana.call("google-search-console.sites");
+await ana.calls.get(sites.callId!); // that customer's calls only
 ```
 
 **Manage them:**

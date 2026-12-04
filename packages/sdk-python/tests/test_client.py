@@ -54,7 +54,7 @@ def test_a_refusal_raises_with_tregs_error_kind_and_call_id():
     def handler(request):
         return httpx.Response(404, json={"error": "end_user_not_connected",
                                          "detail": "cust_9 has not connected"},
-                              headers={"x-treg-call-id": "c_2"})
+                              headers={"x-treg-call-id": "c_2", "x-treg-error": "1"})
 
     with pytest.raises(TregError) as info:
         _client(handler).for_end_user("cust_9").call("google-search-console.sites")
@@ -225,3 +225,35 @@ def test_an_id_of_dots_or_no_id_is_refused(bad):
                 lambda i: treg.end_users.disconnect("cust_1", i), treg.catalog.get, treg.calls.get, treg.calls.result):
         with pytest.raises(ValueError):
             use(bad)
+
+
+def test_a_providers_error_has_no_code_and_a_text_refusal_takes_it_from_the_header():
+    for headers, code in (({"x-treg-call-id": "c"}, None),
+                          ({"x-treg-call-id": "c", "x-treg-error": "1", "x-treg-idempotent-replay": "true"}, None)):
+        response = httpx.Response(400, json={"error": "A sentence."}, headers=headers)
+        with pytest.raises(TregError) as info:
+            _client(lambda request, response=response: response).call("a.b")
+        assert info.value.code is code and str(info.value) == "treg 400: A sentence."
+    with pytest.raises(TregError) as info:
+        _client(lambda request: httpx.Response(404, json={"detail": "no such tool"}, headers={
+            "x-treg-call-id": "c", "x-treg-error": "1", "x-treg-error-code": "unknown_endpoint"})).call("a.b")
+    assert info.value.code == "unknown_endpoint"
+
+
+def test_a_failure_inside_a_success_is_shown():
+    r = _client(lambda request: httpx.Response(200, json={}, headers={"x-treg-upstream-failed": "ok=false"})).call("a.b")
+    assert r.upstream_failed == "ok=false"
+
+
+def test_an_end_user_reads_their_own_calls():
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers.get("x-treg-end-user"))
+        return httpx.Response(200, json={"stored": False})
+
+    client = _client(handler)
+    client.for_end_user("cust_42").calls.get("c_1")
+    client.for_end_user("cust_42").calls.result("c_1")
+    client.calls.result("c_1")
+    assert seen == ["cust_42", "cust_42", None]
