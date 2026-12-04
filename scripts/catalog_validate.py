@@ -439,6 +439,52 @@ def check_body_allowlist(ep: dict, where: str, errors: list[str]) -> None:
                 fail(errors, where, f"body.{name}.{rule} requires distinct field names on an array of objects")
 
 
+def check_formerly(ep: dict, where: str, errors: list[str]) -> None:
+    """`formerly` names top-level body keys an earlier version of the tool took with the same
+    meaning, so a body_allowlist refusal can say where each one goes now. Only a property of a
+    declared body field on a body_allowlist row carries it, and each old key goes to one place."""
+    fields = (ep.get("input") or {}).get("body")
+    fields = fields if isinstance(fields, dict) else {}
+    allowed: dict[int, str] = {}
+    if ep.get("body_allowlist") is True:
+        for name, spec in fields.items():
+            properties = spec.get("properties") if isinstance(spec, dict) else None
+            for prop, prop_spec in (properties if isinstance(properties, dict) else {}).items():
+                if isinstance(prop_spec, dict):
+                    allowed[id(prop_spec)] = f"body.{name}.{prop}"
+    claimed: dict[str, str] = {}
+
+    def walk(spec: object, path: str) -> None:
+        if isinstance(spec, list):
+            for item in spec:
+                walk(item, path)
+            return
+        if not isinstance(spec, dict):
+            return
+        if "formerly" in spec:
+            values = spec["formerly"]
+            if id(spec) not in allowed:
+                fail(errors, where, f"{path}.formerly belongs only on a property of a body field "
+                                    "of a body_allowlist row")
+            elif (not isinstance(values, list) or not values
+                  or any(not isinstance(value, str) or not value.strip() for value in values)
+                  or len(values) != len(set(values))):
+                fail(errors, where, f"{path}.formerly must list distinct key names")
+            else:
+                for value in values:
+                    if value in fields:
+                        fail(errors, where, f"{path}.formerly names {value}, a declared body field")
+                    elif value in claimed:
+                        fail(errors, where, f"{path}.formerly names {value}, already {claimed[value]}")
+                    else:
+                        claimed[value] = path
+        for key, value in spec.items():
+            if key != "formerly":
+                walk(value, f"{path}.{key}")
+
+    walk(ep.get("input") or {}, "input")
+
+
 def check_platform_request(rule: object, input_schema: object, where: str,
                            errors: list[str]) -> None:
     """Platform-only fixed request values, each one its field declares on every tier, written as
@@ -1965,6 +2011,7 @@ def main(argv: list[str]) -> int:
             check_strict_query(ep, where, errors)
             check_strict_body(ep, where, errors)
             check_body_allowlist(ep, where, errors)
+            check_formerly(ep, where, errors)
             check_platform_auth(ep, where, errors)
             check_public_provider_row(ep, REGISTRY.get(service), where, errors)
             if "platform_request" in ep:

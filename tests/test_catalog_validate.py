@@ -1023,6 +1023,31 @@ def test_strict_body_contract_validation(patch, valid):
     assert bool(errors) is not valid
 
 
+@pytest.mark.parametrize('formerly,body_allowlist,valid', [
+    (['countries'], True, True),
+    (['countries'], False, False),
+    (['pageSize'], True, False),
+    ([], True, False),
+    (['countries', 'countries'], True, False),
+])
+def test_formerly_names_old_top_level_keys_once(formerly, body_allowlist, valid):
+    ep = {'body_allowlist': body_allowlist, 'method': 'POST', 'path': '/search',
+          'input': {'body': {'pageSize': {'type': 'integer'},
+                             'filter': {'type': 'object', 'properties': {
+                                 'country': {'type': 'array', 'formerly': formerly}}}}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert bool(errors) is not valid
+
+
+def test_formerly_is_refused_outside_a_nested_body_property():
+    ep = {'body_allowlist': True, 'method': 'POST', 'path': '/search',
+          'input': {'body': {'country': {'type': 'array', 'formerly': ['countries']}}}}
+    errors = []
+    validator.check_formerly(ep, 'example', errors)
+    assert errors
+
+
 @pytest.mark.parametrize('patch,valid', [
     ({}, True),
     ({'body_allowlist': 'yes'}, False),

@@ -267,6 +267,10 @@ A row has two prose fields, and each caveat has one home.
   filter". Routing counts a key mapped into it as not applied only when the endpoint's contract has
   that filter; otherwise the mark changes only the `catalog get` text, and the validator warns
   ([catalog](catalog.md)).
+- **A body field a provider moved** under a nested object on a `body_allowlist` row lists the old
+  top-level key in its property's `formerly` (`country: {..., formerly: [countries]}`), only when
+  the old key meant the same thing; the 400 for a body still sending the old key then says where it
+  goes. The validator holds each old key to one property.
 
 The writing rules no check can judge:
 

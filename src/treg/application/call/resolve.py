@@ -1592,7 +1592,9 @@ def _enforce_catalog_body(ep: dict, body: bytes) -> tuple[str, str] | None:
 
 def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing: list[str]) -> dict:
     """The refusal names each refused key, the body fields the row takes (with their notes), and,
-    for a refused key that a declared object field lists among its properties, where it goes."""
+    for a refused key a declared property lists in its `formerly` (the same meaning under an
+    earlier body), where it goes. A property of the same name is not enough: an upstream may
+    keep a name and change what it matches."""
     declared = sorted(fields.items())
     accepted = {name: (spec.get("note") or "") if isinstance(spec, dict) else "" for name, spec in declared}
     nested: dict[str, list[str]] = {}
@@ -1602,7 +1604,9 @@ def _body_allowlist_detail(ep_id: str, fields: dict, unknown: list[str], missing
         if isinstance(properties, dict):
             nested[name] = sorted(properties)
             for prop in nested[name]:
-                paths.setdefault(prop, f"{name}.{prop}")
+                prop_spec = properties[prop]
+                for key in (prop_spec.get("formerly") or []) if isinstance(prop_spec, dict) else []:
+                    paths.setdefault(key, f"{name}.{prop}")
     moves = {key: paths[key] for key in unknown if key in paths}
     parts = []
     if unknown:

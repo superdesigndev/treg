@@ -3700,26 +3700,30 @@ def test_body_allowlist_refusal_names_the_key_and_the_shape_the_row_takes():
           "input": {"body": {
               "pageSize": {"type": "integer", "required": False},
               "filter": {"type": "object", "required": False, "properties": {
-                  "technologies": {"type": "array", "required": False},
-                  "country": {"type": "array", "required": False}}},
+                  "technologies": {"type": "array", "required": False, "formerly": ["technologies"]},
+                  "country": {"type": "array", "required": False, "formerly": ["countries"]},
+                  "query": {"type": "string", "required": False}}},
               "semantic": {"type": "object", "required": False, "note": "{query}"}}}}
     call_resolution._enforce_catalog_body(ep, b'{"filter":{"technologies":["stripe"]}}')
     with pytest.raises(ResolutionFailed) as caught:
         call_resolution._enforce_catalog_body(
-            ep, b'{"pageSize":1,"technologies":["stripe"],"countries":["US"]}')
+            ep, b'{"pageSize":1,"technologies":["stripe"],"countries":["US"],"query":"Acme"}')
     failure = caught.value
     assert failure.status_code == 400 and failure.kind == "catalog_parameter_invalid"
     assert (failure.parameter, failure.rule) == ("body.countries", "undeclared")
     detail = failure.detail
-    assert detail["undeclared"] == ["countries", "technologies"]
+    assert detail["undeclared"] == ["countries", "query", "technologies"]
     assert list(detail["accepted"]) == ["filter", "pageSize", "semantic"]
-    assert detail["move"] == {"technologies": "filter.technologies"}
+    # filter.query declares no former key: an upstream may keep a name and change what it matches
+    assert detail["move"] == {"countries": "filter.country", "technologies": "filter.technologies"}
     message = detail["message"]
-    assert "does not take body fields countries, technologies" in message
+    assert "does not take body fields countries, query, technologies" in message
     assert "Send technologies as body.filter.technologies." in message
-    assert "body.filter takes: country, technologies." in message
+    assert "Send countries as body.filter.country." in message
+    assert "Send query as" not in message
+    assert "body.filter takes: country, query, technologies." in message
     assert "body.semantic: {query}." in message
-    assert "stripe" not in json.dumps(detail)
+    assert "stripe" not in json.dumps(detail) and "Acme" not in json.dumps(detail)
 
 
 async def test_an_answer_over_the_size_limit_is_not_kept_and_a_retry_never_runs_again(

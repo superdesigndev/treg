@@ -466,8 +466,9 @@ hold its arrays to their item enum and count; `body_allowlist` rows also reject 
 fields and missing required ones, hold each declared scalar to its type, enum and numeric bounds, and
 may require all or any named item fields of an array of objects. Their refusal of an undeclared or
 missing field names the keys, lists the fields the row takes with their notes (`accepted`), and, for
-a refused key a declared object field lists among its `properties`, where to send it (`move`), so a
-caller still on a provider's older flat body learns the nested shape from the 400. All of these apply on every tier
+a refused key a nested property names in its `formerly`, where to send it (`move`), so a caller still
+on a provider's older flat body learns the nested shape from the 400. A property of the same name
+is not enough: an upstream may keep a name and change what it matches. All of these apply on every tier
 and never to raw own-tool relays.
 
 ### Authorization and deny rules
