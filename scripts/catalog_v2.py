@@ -40,7 +40,7 @@ CATALOG = ROOT / "src" / "treg" / "catalog"
 BRANCH_SOURCES = (ROOT / "src/treg/application/call/settle.py", ROOT / "src/treg/application/call/resolve.py",
                   ROOT / "src/treg/domain/catalog/results.py")
 PROVIDER_KEYS = ("call_fee", "call_fee_per", "contactout", "sumble", "enrichlayer", "octen_rates",
-                 "tavily_rates", "bills_miss", "miss_units", "ceiling_param")
+                 "bills_miss", "miss_units", "ceiling_param")
 PLUGIN_SETTLES = ("quantity", "base", "modifiers", "terminal_presence")
 # The 2xx error envelope today's result judge reads on every result-aware row (`results.classify`).
 ENVELOPE = {"any": [{"path": "response.error", "op": "present"}, {"path": "response.errors", "op": "present"}]}
@@ -266,11 +266,15 @@ def rewrite(row: dict, *, provider: str, header_expect: dict | None = None, head
     if defaults and "bill" in defaults:
         keys.pop("bill", None)
         bill = defaults["bill"]
+    price = keys["price"] if "price" in keys else (defaults or {}).get("price")
+    free = isinstance(price, dict) and price.get("value") is not None and Decimal(str(price["value"])) == 0
     for key in (*COST_KEYS, *OUTCOME_KEYS):
         if key not in (defaults or {}) or key == "bill":
             continue
         if key not in keys:
-            if key == "settle":
+            if key == "settle" and free and (defaults[key] or {}).get("reported") is not None:
+                keys[key] = None
+            elif key == "settle":
                 # like `bill`, a settle default translates the provider's branch the batch deletes
                 continue
             keys[key] = None
@@ -311,8 +315,6 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
     if found := [k for k in PROVIDER_KEYS if k in cost]:
         raise Refused(f"cost.{found[0]} is a single-provider key: a plugin or its batch")
     kind = cost.get("type")
-    if kind == "quota_rows":
-        raise Refused("quota_rows has no v2 rewrite yet")
     settle_word = cost.get("settle")
     if isinstance(settle_word, str) and settle_word in PLUGIN_SETTLES:
         raise Refused(f"cost.settle: {settle_word} is a plugin or a batch decision")
@@ -360,6 +362,10 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
         keys["settle"] = {"usage": {"unit": usage["unit"], **(
             {"terms": [{"path": response_path(t["path"]), "rate": money(t["rate"])} for t in usage["terms"]]}
             if usage.get("terms") else {"path": response_path(usage["path"])})}}
+    if cost.get("worst_case") is not None:
+        if "reported" not in keys.get("settle", {}) and "usage" not in keys.get("settle", {}):
+            raise Refused("cost.worst_case beside neither a reported charge nor a usage settle")
+        keys["settle"]["worst_case"] = money(cost["worst_case"])
     bill: dict = {}
     if kind in ("per_call", "per_result"):
         # Today only a per_success row frees a miss or a failed `expect`; the others bill by their

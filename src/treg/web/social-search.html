@@ -338,6 +338,7 @@
   .smodal .pill { background: #fff !important; color: #101010 !important; border: 1px solid #E9E7E2 !important; }
   .smodal .pill.dark { background: #101010 !important; color: #fff !important; border-color: #101010 !important; }
   .smodal .err { color: #d33; font-size: 11.5px; margin-top: 10px; min-height: 14px; }
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 </style>
 <script src="/captcha.js" defer></script>
 </head>
@@ -352,7 +353,7 @@
 </nav>
 
 <header class="hero" id="top">
-  <h1 id="heroA"><span class="hw">Social media</span><br><span class="hw"><button class="toggle big" id="heroToggle" role="switch" aria-checked="false"><span class="lab">autopilot</span><span class="knob"></span></button></span> <span class="hw">for <span class="hero-agents"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/people-search/codex.png" alt="Codex" title="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw" title="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes" title="Hermes"></span></span></h1>
+  <h1 id="heroA"><span class="hw">Social media</span><br><span class="hw"><button class="toggle big" id="heroToggle" role="switch" aria-checked="false"><span class="lab">autopilot</span><span class="knob"></span></button></span> <span class="hw">for <span class="vh">Claude Code, Codex, OpenClaw and Hermes</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/people-search/codex.png" alt="Codex" title="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw" title="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes" title="Hermes"></span></span></h1>
   <p class="sub">Your agent spots what goes viral and decodes why it works, then <strong>posts and A/B tests it on your own accounts</strong>. Everything runs through <strong>one treg key</strong>, no subscription.</p>
   <div class="ctas">
     <a class="pill dark" href="/app?ref=social" id="ctaHero">Set up treg</a>
@@ -818,8 +819,9 @@
 
 })();
 </script>
+<script src="/media/signin-sso.js" defer></script>
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 </body>
 </html>

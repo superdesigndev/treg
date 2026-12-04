@@ -88,7 +88,7 @@ endpoints:
     summary: Return one page of LinkedIn ads for one company or LinkedIn page.
     input:
       body:
-        company_domain: {type: string, required: true, example: hubspot.com}
+        company_domain: {type: string, required: false, example: hubspot.com}
         linkedin_page_id: {type: string, required: false}
         continuation_token: {type: string, required: false}
         extract: {type: string, required: false, enum: [number_of_ads]}
@@ -100,6 +100,7 @@ endpoints:
     cost:
       <<: *one_credit
       source_url: https://docs.adyntel.com/ad-libraries/linkedin
+      note: "One credit for a page that returns ads; an empty ads list (HTTP 200, total_ads 0) and HTTP 204 are free."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://docs.adyntel.com/ad-libraries/linkedin
@@ -126,6 +127,7 @@ endpoints:
     cost:
       <<: *one_credit
       source_url: https://docs.adyntel.com/openapi-docs/existing-endpoints
+      note: "One credit for a page that returns ads; an empty ads list (HTTP 200, total_ads 0) and HTTP 204 are free."
     verified: '2026-09-22'
     added: '2026-09-23'
     docs_url: https://docs.adyntel.com/openapi-docs/existing-endpoints

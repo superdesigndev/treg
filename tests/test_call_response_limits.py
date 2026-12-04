@@ -79,7 +79,8 @@ async def wire(clients, monkeypatch):
         do_POST = do_GET
 
     upstream = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    thread = Thread(target=upstream.serve_forever, daemon=True)
+    # serve_forever's default 0.5 s poll is how long shutdown() waits; a short one keeps teardown fast.
+    thread = Thread(target=upstream.serve_forever, kwargs={'poll_interval': 0.01}, daemon=True)
     thread.start()
 
     class RecordedStream(httpx.AsyncByteStream):
@@ -327,6 +328,21 @@ async def test_large_json_is_never_charged_from_missing_evidence(wire, large):
     assert row.cost_charged_micro == (0 if large else 1)
 
 
+async def test_free_reference_list_over_the_buffer_relays_whole(wire):
+    client, state = wire
+    state['type'] = 'application/json'
+    state['body'] = JSON_BODY
+    response = await client.get('/call/dataforseo.x.serp-google-locations-country',
+                                params={'country': 'us'})
+    assert response.status_code == 200
+    assert hashlib.sha256(response.content).digest() == hashlib.sha256(JSON_BODY).digest()
+    await audit.drain()
+    async with session_maker() as db:
+        row = (await db.execute(select(CallRecord).where(
+            CallRecord.call_ref == response.headers['x-treg-call-id']))).scalar_one()
+    assert row.cost_charged_micro == 0
+
+
 @pytest.mark.parametrize('overrides', [
     {'tier': 'platform-overflow'}, {'tier': 'own'}, {'cost_type': 'per_call'},
     {'estimate_micro': 1}, {'billed_oauth': True},
@@ -346,6 +362,12 @@ def test_only_final_free_fetches_can_skip_evidence(overrides):
                   cost_type='free', resource_ownership={'requires': {'kind': 'fetch:synthetic'}})
     assert MarketplaceCall(**fields).streamable_free_result
     assert not MarketplaceCall(**(fields | overrides)).streamable_free_result
+    utility = fields | {'resource_ownership': None, 'kind': 'utility'}
+    assert MarketplaceCall(**utility).streamable_free_result
+    if 'resource_ownership' not in overrides:
+        assert not MarketplaceCall(**(utility | overrides)).streamable_free_result
+    assert not MarketplaceCall(**(utility | {'kind': 'data'})).streamable_free_result
+    assert not MarketplaceCall(**(utility | {'managed_resource': {'kind': 'x'}})).streamable_free_result
 
 
 GEMINI = 'google-ai.image-gen.gemini-3-pro-image'
@@ -454,3 +476,15 @@ async def test_the_shared_key_serves_only_the_declared_models(gemini):
     assert response.status_code == 400
     assert response.json()['detail']['parameter'] == 'pathParams.model'
     assert state['hits'] == 0
+
+
+async def test_the_teams_own_key_may_name_another_model(gemini):
+    """The model pin is treg's key's own (`platform_request`): the team's own key names any model,
+    and the call is relayed unmetered."""
+    client, state = gemini
+    stored = await client.post('/secrets', json={'name': 'google-ai', 'value': 'synthetic-own-key'})
+    assert stored.status_code == 200, stored.text
+    response = await client.post(f'/call/{GEMINI}?model=gemini-2.5-pro', json=GEMINI_REQUEST)
+    assert response.status_code == 200, response.text[:500]
+    assert 'x-treg-cost-micro' not in response.headers
+    assert state['hits'] == 1

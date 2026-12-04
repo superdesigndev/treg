@@ -16,6 +16,14 @@ proposed_capabilities:
   linkedin.search.locations: Find LinkedIn location IDs
   linkedin.comment.replies: Get replies to a LinkedIn comment
   linkedin.comment.reactions: Get reactions to a LinkedIn comment
+proposed_people_data:
+  linkedin.search.companies: false
+  linkedin.search.services: true
+  linkedin.search.groups: false
+  linkedin.group.detail: false
+  linkedin.search.locations: false
+  linkedin.comment.replies: true
+  linkedin.comment.reactions: true
 endpoints:
 - id: harvestapi.linkedin.user.profile
   capability: linkedin.user.profile
@@ -611,7 +619,7 @@ endpoints:
   strict_query: true
   test_request:
     queryParams:
-      currentCompanies: https://www.linkedin.com/company/google
+      currentJobTitles: CEO
       page: 1
   cost:
     type: per_call

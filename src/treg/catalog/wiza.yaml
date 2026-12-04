@@ -12,6 +12,8 @@ proposed_capabilities:
   people.enrich.bulk: Start or inspect a batch of person enrichments
   companies.locations.suggest: Find accepted company and person location filter values
   companies.technologies.suggest: Find accepted company technology filter values
+proposed_people_data:
+  people.enrich.bulk: true
 endpoints:
   - id: wiza.people.search
     capability: people.search

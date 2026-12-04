@@ -849,8 +849,7 @@ async def test_f3_treg_cookie_is_scrubbed_both_directions(
     )
     hit = fake_provider.hits[-1]
     assert hit.headers["x-custom-proof"] == "kept"
-    assert "ordinary=keep-me" in hit.headers["cookie"]
-    assert "treg_session" not in hit.headers["cookie"]
+    assert "cookie" not in hit.headers
     assert all("treg_session" not in value.lower() for value in response.headers.get_list("set-cookie"))
 
 

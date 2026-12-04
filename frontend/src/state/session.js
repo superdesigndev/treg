@@ -39,8 +39,12 @@ async emailVerify(){ const code=(this.codeInput||'').trim(); if(!code) return; t
 async acceptInvite(inv){ try{ await this.api('/invites/'+inv.id+'/accept',{method:'POST'});
         this.pendingInvites=this.pendingInvites.filter(i=>i.id!==inv.id); await this.loadAll(); }
       catch(e){ this.err='Accept failed: '+(e.detail||e.status); } },
-logout(){ this.clearCredentialIssues(); window.TregTracking?.identify('',''); try{ if(window.Intercom) window.Intercom('shutdown'); }catch(e){}  // drop the Intercom cookie so the next user on this machine can't read these conversations
-      if(this.sessionMode){ fetch('/auth/logout',{method:'POST',credentials:'include'}).finally(()=>{storageRemove('treg-active');location.reload();}); } else { this.cfg={active:null,orgs:{}}; this.save(); location.reload(); } },
+async logout(){
+      if(this.sessionMode){ let ok=false;
+        try{ ok=(await fetch('/auth/logout',{method:'POST',credentials:'include'})).ok; }catch(e){}
+        if(!ok){ this.err='Sign-out failed - you are still signed in. Try again.'; return; } }
+      this.clearCredentialIssues(); window.TregTracking?.identify('',''); try{ if(window.Intercom) window.Intercom('shutdown'); }catch(e){}  // drop the Intercom cookie so the next user on this machine can't read these conversations
+      if(this.sessionMode){ storageRemove('treg-active'); location.reload(); } else { this.cfg={active:null,orgs:{}}; this.save(); location.reload(); } },
 async addToken(tok, isAdd){ tok=(tok||'').trim(); if(!tok) return; this.busy=true; this.loginErr='';
       try{ const orgs=await this.api('/orgs',{headers:this.headers(tok)}); const active=orgs.find(o=>o.active)||orgs[0];
         if(!active){ this.loginErr='Token has no org.'; return; }
@@ -54,7 +58,7 @@ switchOrg(o){ this.parkCredentialIssue(); this.ticket('agentIssue'); this.ticket
       if(!this.connected(o.slug)){ this.addOrg=true; return; }
       // The previous team's balance and auto top-up settings must not be shown, or paid against,
       // while the new team's load: they arrive with loadBilling.
-      this.billing=null; this.topupOpen=false;
+      this.billing=null; this.billingNote=''; this.topupOpen=false;
       if(this.sessionMode){ this.activeSlug=o.slug; storageSet('treg-active',o.slug); }
       else { this.cfg.active=o.slug; this.save(); }
       this.loadAll(); this.intercomUpdate(); },
@@ -68,7 +72,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
         const invites=this.sessionMode ? this.api('/invites/mine').catch(()=>[]) : null;
         const orgs=await this.api('/orgs'); if(!live()) return;
         this.myOrgs=orgs;
-        if(!this.sessionMode && !this.me){ const who=await this.api('/auth/me').catch(()=>null); if(!live()) return; if(who){ this.me=who.email; this.isAdmin=!!who.is_superadmin; this.meAvatar=who.avatar_url||null; this.uploadsOn=!!who.uploads; } }  // token mode: learn our own email + superadmin flag (isPersonal / join-by-code)
+        if(!this.sessionMode && !this.me){ const who=await this.api('/auth/me').catch(()=>null); if(!live()) return; if(who){ this.me=who.email; this.meAvatar=who.avatar_url||null; this.uploadsOn=!!who.uploads; } }  // token mode: learn our own email (isPersonal / join-by-code)
         if(this.sessionMode && (!this.activeSlug || !this.myOrgs.some(o=>o.slug===this.activeSlug)) && this.myOrgs.length){
           // Land on the org that actually has tools (most first). Tie / all-empty -> prefer a TEAM over
           // the personal org.
@@ -87,8 +91,6 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
         const [tools, health, bundles]=await Promise.all([this.api('/tools'), this.api('/health').catch(()=>[]), this.api('/bundles').catch(()=>[]), token]);
         if(!live()) return;
         this.tools=tools; this.bundles=bundles||[]; this.health={}; (health||[]).forEach(h=>this.health[h.secret_id]=h.status);
-        // isAdmin (super-admin) comes from /auth/me at boot - NOT a /admin/stats probe, which 403s on
-        // every load/switch for the 99% of users who aren't super-admins (console-error noise + wasted request).
         this.loadBilling();  // fire-and-forget, self-guards on canAdmin — feeds the sidebar balance card on every load/switch
         if(this.view==='orgs' && openedOn==='orgs'){ this.loadOrgAdmin(); this.loadMyUsage(); }  // refresh team panel after a switch
         // Activity is one view with two tabs now, so a team switch has to refresh whichever is open

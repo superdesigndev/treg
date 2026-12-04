@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import re
 
 import json
@@ -14,8 +13,11 @@ from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
 
 from ... import plugins
 from .. import outcome
+from ..params import takes_list
 from ..schema.v2 import is_v2
 from . import paths as P
+from . import row_filters
+from .segments import SEGMENTERS
 
 _HTTP_URL = TypeAdapter(AnyHttpUrl)
 
@@ -42,7 +44,7 @@ class Contract:
     capability: str
     summary: str
     identity: tuple[tuple[str, ...], ...]      # variants, each a sorted tuple of key names
-    identity_types: dict[str, str]
+    identity_specs: dict[str, dict]            # identity key → its parameter spec
     derive: dict[str, str]                     # field → expression over the identity
     filters: dict[str, Any]
     output: dict[str, dict]                    # core field → {type, required?, note?}
@@ -53,6 +55,10 @@ class Contract:
     # (`question_miss`), so the route moves on. Empty = none. Used where only the question can say
     # an answer is off target (a `site:` search whose rows are all on other sites).
     question_miss: str = ""
+    # True = an answer `question_miss` rules out is kept like a weak hit and the walk asks at most
+    # MAX_WEAK_FALLBACKS more providers (every provider returns the same wall page). False = the
+    # walk goes on to the end, as a `site:` search needs (the next provider may hold the site).
+    question_miss_bound: bool = False
     default_max_cost_usd: float | None = None  # the per-call ceiling when the caller sends none
     # One sentence the router attaches as `_treg.advice` to a HIT whose `output.verified` is not
     # true — a found contact the provider did not confirm deliverable, which an agent should verify
@@ -63,7 +69,8 @@ class Contract:
     # One sentence the router attaches as `_treg.advice` when a hit's email domain does not match
     # the domain the caller asked for (`_treg.domain_match: false`). Disclose only — the answer is
     # not altered. Empty = flag only, no advice. A LinkedIn-only child often returns a former
-    # employer when the caller also sent a domain.
+    # employer when the caller also sent a domain. Set = the contract also takes
+    # `X-Treg-Route-Domain-Match: strict`, which looks past such a hit (route.py).
     advice_domain_mismatch: str = ""
     # False = the contract exists so the archive can judge found/empty (`results.has_result_rules`
     # needs a verified adapter, and an adapter verifies only against a contract); no
@@ -87,13 +94,10 @@ class Contract:
     # ahead of `prefer`. Cost per hit is one number for every domain, but a finder's coverage
     # differs by country.
     prefer_by_domain_suffix: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    # (sent keys, provider order) pairs: the first whose keys the caller all sent replaces `prefer`.
-    # One order does not fit every question - a free-text `{q}` is answered best by a semantic
-    # search that a `{company_domain, title}` lookup can never reach. A rule with a third item, a
-    # percent, applies only to that share of teams (`in_rollout`), so a new order can be compared
-    # with the old one on live traffic before every team gets it; the other teams fall through to
-    # the next rule.
-    prefer_when: tuple[tuple, ...] = ()
+    # Providers asked, on treg's key, after the other treg-key candidates of the same health when
+    # the caller sends no `X-Treg-Route-Prefer`: a free provider that is often refused would
+    # otherwise lead on price. A team's own key is never reordered by it.
+    ask_last: tuple[str, ...] = ()
     # Identity key sets on which the caller's own `limit` is a target, not a cap: when the caller
     # sent exactly one of these sets and a `limit`, the route defaults to `X-Treg-Route-Min-Results:
     # <limit>` plus `X-Treg-Route-Merge: 1`, so a short answer goes on to the next provider and the
@@ -118,6 +122,9 @@ class Contract:
     # The output field two providers must agree on under `X-Treg-Route-Confirm`: a hit counts only
     # once another provider returns the same value. Empty = the header is refused.
     confirm: str = ""
+    # The output field `X-Treg-Route-Ad-Hashes` hashes for ad platforms (`_treg.ad_hashes`): an
+    # email field. Empty = the header is refused.
+    ad_hashes: str = ""
     # True where a 2xx with nothing in it is the provider failing the job, not "no result": an
     # empty scraped page, an empty results list. Measured success then counts such an answer
     # against the endpoint (`stats.Tally.fold`), so a provider that answers 200 to everything
@@ -140,25 +147,33 @@ class Contract:
     row_of: str = ""
     row_fields: dict[str, dict] = field(default_factory=dict)
     row_needs: tuple[str, ...] = ()
+    # `row.rank_by_role`: when the caller sent the role it wants (`asked`, an identity key), rows
+    # whose current title (`now`) holds it lead, rows that held it only in the past (`past`) or hold
+    # no role now (`ended` set) go last, and `flag` says which: `current` or `past`. Only rows with
+    # a work history (`since`, `past` or `ended` set) are judged; a bare title may be a headline. A semantic
+    # search matches the whole history, so without it a former holder of the role ranks with the
+    # current ones. Empty = rows keep the provider's order.
+    row_rank: dict[str, str] = field(default_factory=dict)
     # Identity key -> expression over the identity and filters, a value built for a provider that
     # accepts NO variant the caller supplied (`q` from title + keywords + location, so a free-text
     # people search can answer a `{title}` request). A provider that can take the caller's own
     # fields never sees it, so its request is unchanged.
     stand_in: dict[str, str] = field(default_factory=dict)
+    # Stand-in key -> the caller's identity keys and filters its text carries (`q`: [title,
+    # company_domain, country]). A provider sent the stand-in counts as sending these, so scoping
+    # keeps it and the filters are not ignored. A key the expression reads but this leaves out
+    # keeps its scoping guard.
+    stand_in_carries: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # Identity key -> what to put in it, shown to the caller beside the key (`q`: describe the
     # person in words). Without one a key reads only "identity", and an agent guesses its shape.
     identity_notes: dict[str, str] = field(default_factory=dict)
-
-    def prefer_for(self, given, org_id: int | None = None) -> tuple[str, ...]:
-        """The default provider order for a caller who sent the identity and filter keys `given`."""
-        for rule in self.prefer_when:
-            sent, order, percent = rule[0], rule[1], (rule[2] if len(rule) > 2 else None)
-            if not set(sent) <= set(given or ()):
-                continue
-            if percent is not None and not in_rollout(self.capability, org_id, percent):
-                continue
-            return order
-        return self.prefer
+    # The segment set (`segments.SEGMENTERS`) whose categories of the request a call event records
+    # in `input_meta` and a route rule may match on. Empty = none.
+    segments: str = ""
+    # Caller key -> the row test and field(s) `X-Treg-Route-Strict-Filters` judges a list answer's
+    # rows by (`row_filters.RowFilter`): a row whose field breaks the sent value leaves `output`,
+    # `raw` keeps it. Empty = strict filters only drop the providers that cannot express a filter.
+    row_filters: tuple = ()
 
     def fill_target(self, given) -> int | None:
         """The row count a routed answer should reach for the request body `given`: its `limit`,
@@ -167,10 +182,33 @@ class Contract:
             return None
         limit = given.get("limit")
         if self.fill_limit_when and not isinstance(limit, bool) and isinstance(limit, int) and limit >= 2:
-            sent = {k for k, v in given.items() if k in self.identity_types and _sent(v)}
+            sent = {k for k, v in given.items() if k in self.identity_specs and _sent(v)}
             if any(sent == set(keys) for keys in self.fill_limit_when):
                 return limit
         return self.fill_rows or None
+
+    def rank_rows(self, identity: dict, rows: list) -> list:
+        """The rows in `row_rank` order: holders of the asked role now, then rows that say nothing
+        either way, then past holders and people with no role now. Only a row that carries a work
+        history (`since`, `past` or `ended` set) is judged: a `title` without one may be a headline
+        ('Former Developer Evangelist'), so it stays unmarked. The provider's order stands within
+        each group, and a row is never dropped: the caller paid for it."""
+        cfg = self.row_rank
+        asked = _title_words((identity or {}).get(cfg["asked"])) if cfg else set()
+        if not asked:
+            return rows
+        holds = lambda v: isinstance(v, str) and asked <= _title_words(v)  # noqa: E731
+        ranked = []
+        for r in rows:
+            if not isinstance(r, dict) or not any(r.get(cfg[k]) for k in ("since", "past", "ended")):
+                ranked.append((1, r))
+                continue
+            ended, now = bool(r.get(cfg["ended"])), holds(r.get(cfg["now"]))
+            past = now or any(holds(t) for t in r.get(cfg["past"]) or [])
+            flag = "current" if now and not ended else "past" if past else None
+            ranked.append((0 if flag == "current" else 2 if flag or ended else 1,
+                           {**r, cfg["flag"]: flag} if flag else r))
+        return [r for _, r in sorted(ranked, key=lambda t: t[0])]
 
     @property
     def required_output(self) -> tuple[str, ...]:
@@ -186,12 +224,29 @@ class Adapter:
     miss: str
     const: dict[str, Any] = field(default_factory=dict)   # fixed provider params (`body.type: work`)
     in_expr: dict[str, str] = field(default_factory=dict) # provider param ← expression over the request (filters)
+    # identity field ← expression over the provider request ({queryParams, body, pathParams}): how
+    # a request names a field `in` cannot read back, because the provider takes it reshaped
+    # (`e164_digits(phone)` sends the digits without `+`). Read by call events only; it wins over `in`.
+    in_read: dict[str, str] = field(default_factory=dict)
     body_array: bool = False                   # the provider wants `[body]` (DataForSEO's task list)
     test_identity: dict[str, Any] = field(default_factory=dict)  # what the endpoint's test_request stands for, when `in` cannot read it back
     cost_units: str = ""                      # optional upper-bound chargeable units for a routed request
     filter_max: dict[str, int] = field(default_factory=dict)  # `max:` a filter this provider caps (`limit: 8`); a request above it skips the provider
     additional_capabilities: tuple[str, ...] = ()  # opt-in reuse of the same request/output mapping
     route: bool = True                        # False: hit/miss evidence only, never a router candidate
+    # Caller keys the provider takes only as a hint (a place folded into a semantic query, a domain
+    # list its index does not enforce): the request carries them, the rows need not match them.
+    # `soft:` here, plus every key whose mapped parameter the endpoint row marks `applied: soft`.
+    soft: tuple[str, ...] = ()
+    # `{cursor: <upstream path>}`: where the provider takes back the `next_cursor` its answer carried.
+    # Cursor only: a page number over a provider whose order changes between calls (Dropleads)
+    # repeats and skips rows.
+    paging: dict[str, str] = field(default_factory=dict)
+    # `{page | page0 | offset | cursor: <expression over the provider request>}` (`page0`: a page
+    # number counted from 0): which page of the
+    # answer a request asks for. Read by call events only, so a later page is a different
+    # question from the first (`input_id`), never a retry of it.
+    position: dict[str, str] = field(default_factory=dict)
     verified_capabilities: tuple[str, ...] = ()
     verified: bool = False
     verify_note: str = ""
@@ -207,8 +262,8 @@ class Adapter:
     row_map: dict[str, str] = field(default_factory=dict)
     _row_of: str = ""
     _row_needs: tuple[str, ...] = ()
-    _row_urls: tuple[str, ...] = ()           # row fields of type `url`: never cut, set at load
-    _row_max: dict[str, int] = field(default_factory=dict)   # row field -> its own `max` chars, set at load
+    _row_urls: tuple[str, ...] = ()           # row fields of `format: url`: never cut, set at load
+    _row_max: dict[str, int] = field(default_factory=dict)   # row field -> its own `maxLength`, set at load
     _stand_in: dict[str, str] = field(default_factory=dict)   # the contract's `stand_in`, set at load
 
     def with_stand_in(self, identity: dict[str, Any], keys=None) -> dict[str, Any]:
@@ -296,9 +351,7 @@ class Adapter:
         if endpoint is None:
             from ..store import load
             endpoint = load().by_id.get(self.endpoint_id) or {}
-        raw = json.dumps(provider_body).encode() if provider_body is not None else b""
-        return outcome.miss_holds(endpoint, provider_body,
-                                  answer=plugins.Answer(status=200, headers={}, raw=raw, body=provider_body))
+        return outcome.miss_holds(endpoint, provider_body, answer=answer_of(provider_body))
 
     @property
     def records_verdict(self) -> bool:
@@ -343,15 +396,44 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
-    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "check", "confirm",
-    "empty_is_failure", "one_subject", "complete", "verdict", "question_miss", "row", "stand_in",
-    "prefer_when", "fill_limit_when", "identity_notes"})
+    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "confirm", "ad_hashes",
+    "empty_is_failure", "one_subject", "complete", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
+    "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
+# Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
+# providers by the keys a caller sent; an order for one kind of request is now a published route
+# rule, reviewed by a person and observed after it goes live (docs/context/architecture/route-rules.md).
+RETIRED_CONTRACT_KEYS = {"prefer_when": "publish a route rule for that order"}
+
+
+def retired_contract_keys(doc: dict) -> list[str]:
+    """`contract <capability>: <key> is retired; <what to do>` for each retired key in `doc`."""
+    return [f"contract {cap}: {key} is retired; {why}"
+            for cap, c in (doc.get("contracts") or {}).items() if isinstance(c, dict)
+            for key, why in RETIRED_CONTRACT_KEYS.items() if key in c]
+
+
 ADAPTER_KEYS = frozenset({
-    "accepts", "in", "in_expr", "body_array", "test_identity", "cost_units", "max",
-    "additional_capabilities", "route", "const", "out", "miss", "verdict", "verdicts", "row"})
+    "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
+    "additional_capabilities", "route", "const", "out", "miss", "verdict", "verdicts", "row", "paging",
+    "position", "soft"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
+# Words a title can drop without naming another role ('Head of Sales' holds 'Head Sales').
+_TITLE_FILLER = frozenset({"a", "an", "and", "at", "for", "in", "of", "the", "to"})
+
+
+def _title_words(v: object) -> set[str]:
+    """A title's words, lowercased, singular ('Evangelists' is 'evangelist') and without filler:
+    a title holds an asked role when it has every word of it ('Senior Developer Evangelist' holds
+    'Developer Evangelist'; 'Developer Advocate' does not). Any script's letters count, and `+`, `#`
+    and an inner `.` stay in the word, so 'C++', 'C#' and 'C' are three roles; a title written
+    without spaces ('高级产品经理') is one word, so it holds only itself."""
+    if not isinstance(v, str):
+        return set()
+    words = re.findall(r"[\w+#]+(?:\.[\w+#]+)*", v.lower())
+    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") and w.isascii() else w
+            for w in words if w not in _TITLE_FILLER}
 
 
 def _known_keys(what: str, raw: object, known: frozenset[str]) -> dict:
@@ -360,6 +442,24 @@ def _known_keys(what: str, raw: object, known: frozenset[str]) -> dict:
     if unknown := sorted(set(raw) - known):
         raise ValueError(f"{what}: unknown key {', '.join(unknown)}")
     return raw
+
+
+# The type words contracts used before the one vocabulary. CI loads the base branch's catalog with
+# a pull request's code (`scripts/catalog_dump.py`), so a base written in them must still parse.
+_EARLIER = {"str": "string", "text": "string", "int": "integer", "float": "number", "bool": "boolean",
+            "dict": "object", "any": "object", "list": "array", "url": "string"}
+
+
+def _field_spec(raw: object) -> dict:
+    """A contract field written as a type word (`string`) or as a spec mapping, as a spec."""
+    spec = dict(raw) if isinstance(raw, dict) else {"type": str(raw)}
+    if isinstance(spec.get("type"), str) and spec["type"] in _EARLIER:
+        if spec["type"] == "url":
+            spec["format"] = "url"
+        spec["type"] = _EARLIER[spec["type"]]
+    if "max" in spec and spec.get("type") == "string":
+        spec["maxLength"] = spec.pop("max")
+    return spec
 
 
 def _expressions(what: str, *exprs: object) -> None:
@@ -373,7 +473,13 @@ def _expressions(what: str, *exprs: object) -> None:
 def parse_contracts(doc: dict) -> dict[str, Contract]:
     out = {}
     for cap, c in (doc.get("contracts") or {}).items():
-        _known_keys(f"contract {cap}", c, CONTRACT_KEYS)
+        # A retired key is skipped, so a catalog written before it was retired still loads; the
+        # catalog validator refuses it in the shipped catalog (`retired_contract_keys`).
+        _known_keys(f"contract {cap}", c, CONTRACT_KEYS | RETIRED_CONTRACT_KEYS.keys())
+        c = {**c, **{section: {k: _field_spec(v) for k, v in c[section].items()}
+                     for section in ("filters", "output") if isinstance(c.get(section), dict)}}
+        if isinstance(c.get("row"), dict) and isinstance(c["row"].get("fields"), dict):
+            c["row"] = {**c["row"], "fields": {k: _field_spec(v) for k, v in c["row"]["fields"].items()}}
         _expressions(f"contract {cap}", *(c.get("derive") or {}).values(), *(c.get("stand_in") or {}).values(),
                      *([c["miss"]] if c.get("miss") else []),
                      *([c["question_miss"]] if c.get("question_miss") else []),
@@ -381,7 +487,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
         types = {}
         for v in c.get("identity") or []:
             if isinstance(v, dict):
-                types.update({k: str(t) for k, t in v.items()})
+                types.update({k: _field_spec(t) for k, t in v.items()})
         if stray := sorted(set(c.get("stand_in") or {}) - set(types)):
             raise ValueError(f"contract {cap}: stand_in must name identity keys, got {stray}")
         scoping = c.get("scoping") or []
@@ -397,13 +503,20 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
                     # must fail loudly, never quietly emit an identifier as a plain value.
                     raise ValueError(f"contract {cap}: {section}.{k} analytics must be key, value or skip "
                                      f"(filters: value or skip), got {mode!r}")
+        for k, spec in (c.get("filters") or {}).items():
+            if isinstance(spec, dict) and ("min" in spec or "max" in spec) and (
+                    spec.get("type") != "integer" or type(spec.get("min")) is not int or spec["min"] < 1
+                    or ("max" in spec and (type(spec["max"]) is not int or spec["max"] < spec["min"]))):
+                raise ValueError(f"contract {cap}: filters.{k} range needs type integer, a whole min of at least 1 "
+                                 f"and, when declared, a whole max of at least min, got {spec!r}")
         out[cap] = Contract(
             capability=cap, summary=str(c.get("summary") or ""), identity=_variants(c.get("identity")),
-            identity_types=types, derive=dict(c.get("derive") or {}),
-            filters={k: (v if isinstance(v, dict) else {"type": str(v)}) for k, v in (c.get("filters") or {}).items()},
-            output={k: (v if isinstance(v, dict) else {"type": str(v)}) for k, v in (c.get("output") or {}).items()},
+            identity_specs=types, derive=dict(c.get("derive") or {}),
+            filters=dict(c.get("filters") or {}),
+            output=dict(c.get("output") or {}),
             miss=str(c.get("miss") or ""), idempotent=bool(c.get("idempotent", True)),
             question_miss=str(c.get("question_miss") or ""),
+            question_miss_bound=bool(c.get("question_miss_bound")),
             default_max_cost_usd=(float(c["default_max_cost_usd"]) if c.get("default_max_cost_usd") is not None else None),
             advice_unverified=str(c.get("advice_unverified") or ""),
             advice_domain_mismatch=str(c.get("advice_domain_mismatch") or ""),
@@ -412,46 +525,33 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             carried_by=_parse_carried_by(cap, c.get("carried_by"), types, scoping),
             prefer=tuple(str(p).lower() for p in c.get("prefer") or ()),
             prefer_by_domain_suffix=_parse_prefer_by_domain_suffix(cap, c.get("prefer_by_domain_suffix"), types),
-            prefer_when=_parse_prefer_when(cap, c.get("prefer_when"), {**types, **(c.get("filters") or {})}),
+            ask_last=tuple(str(p).lower() for p in c.get("ask_last") or ()),
             fill_limit_when=_parse_fill_limit_when(cap, c.get("fill_limit_when"), types, c),
             fill_rows=_parse_fill_rows(cap, c.get("fill_rows"), c),
             check=_parse_check(cap, c.get("check"), c.get("output") or {}),
             confirm=_parse_confirm(cap, c.get("confirm"), c.get("output") or {}),
+            ad_hashes=_parse_output_field(cap, "ad_hashes", c.get("ad_hashes"), c.get("output") or {}),
             empty_is_failure=bool(c.get("empty_is_failure", False)),
             one_subject=bool(c.get("one_subject", False)),
             complete=_parse_complete(cap, c.get("complete"), c.get("output") or {}),
             stand_in={str(k): str(v) for k, v in (c.get("stand_in") or {}).items()},
+            stand_in_carries=_parse_stand_in_carries(cap, c.get("stand_in_carries"), c.get("stand_in") or {},
+                                                     {*types, *(c.get("filters") or {})}),
             identity_notes=_parse_identity_notes(cap, c.get("identity_notes"), types),
-            **_parse_row(cap, c.get("row"), c.get("output") or {}),
+            segments=_parse_segments(cap, c.get("segments")),
+            row_filters=row_filters.parse(cap, c.get("row_filters"), {*types, *(c.get("filters") or {})},
+                                          (c.get("row") or {}).get("fields") if isinstance(c.get("row"), dict) else None),
+            **_parse_row(cap, c.get("row"), c.get("output") or {}, types),
             **_parse_verdict(cap, c.get("verdict")))
     return out
 
 
-def _parse_prefer_when(cap: str, raw, types: dict) -> tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]:
+def _parse_segments(cap: str, raw) -> str:
     if raw is None:
-        return ()
-    if not isinstance(raw, list) or not raw:
-        raise ValueError(f"contract {cap}: prefer_when lists one or more {{sent, prefer}} rules")
-
-    def names(v) -> bool:
-        return isinstance(v, list) and bool(v) and all(isinstance(x, str) and x.strip() for x in v)
-    out = []
-    for rule in raw:
-        # A bare string would be read letter by letter (`prefer: exa` -> e, x, a) and reorder nothing.
-        if (not isinstance(rule, dict) or not {"sent", "prefer"} <= set(rule) <= {"sent", "prefer", "percent"}
-                or not names(rule["sent"]) or not names(rule["prefer"])
-                or any(k.strip() not in types for k in rule["sent"])):
-            raise ValueError(f"contract {cap}: prefer_when rule must be {{sent: [identity or filter keys], "
-                             f"prefer: [provider names], percent?: 1-99}}, got {rule!r}")
-        pair = (tuple(k.strip() for k in rule["sent"]), tuple(p.strip().lower() for p in rule["prefer"]))
-        if "percent" in rule:
-            pct = rule["percent"]
-            # 0 and 100 are not rollouts: delete the rule, or drop its percent.
-            if isinstance(pct, bool) or not isinstance(pct, int) or not 1 <= pct <= 99:
-                raise ValueError(f"contract {cap}: prefer_when percent is a whole number from 1 to 99, got {pct!r}")
-            pair = (*pair, pct)
-        out.append(pair)
-    return tuple(out)
+        return ""
+    if raw not in SEGMENTERS:
+        raise ValueError(f"contract {cap}: segments names one of {sorted(SEGMENTERS)}, got {raw!r}")
+    return raw
 
 
 def _parse_carried_by(cap: str, raw, types: dict, scoping: list) -> dict[str, tuple[str, ...]]:
@@ -461,6 +561,18 @@ def _parse_carried_by(cap: str, raw, types: dict, scoping: list) -> dict[str, tu
             or any(k not in scoping or not isinstance(v, list) or not v or any(x not in types or x == k for x in v)
                    for k, v in raw.items())):
         raise ValueError(f"contract {cap}: carried_by maps scoping keys to other identity keys, got {raw!r}")
+    return {k: tuple(v) for k, v in raw.items()}
+
+
+def _parse_stand_in_carries(cap: str, raw, stand_in: dict, keys: set) -> dict[str, tuple[str, ...]]:
+    if raw is None:
+        return {}
+    if (not isinstance(raw, dict) or not raw
+            or any(k not in stand_in or not isinstance(v, list) or not v
+                   or any(x not in keys or x == k or not re.search(rf"\b{re.escape(str(x))}\b", stand_in[k]) for x in v)
+                   for k, v in raw.items())):
+        raise ValueError(f"contract {cap}: stand_in_carries maps stand_in keys to the identity keys and "
+                         f"filters their expression reads, got {raw!r}")
     return {k: tuple(v) for k, v in raw.items()}
 
 
@@ -476,7 +588,7 @@ def _parse_identity_notes(cap: str, raw, types: dict) -> dict[str, str]:
 def _parse_fill_rows(cap: str, raw, c: dict) -> int:
     if raw is None:
         return 0
-    lists = [k for k, v in (c.get("output") or {}).items() if isinstance(v, dict) and v.get("type") == "list" and v.get("required")]
+    lists = [k for k, v in (c.get("output") or {}).items() if isinstance(v, dict) and v.get("type") == "array" and v.get("required")]
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < 2 or not lists:
         raise ValueError(f"contract {cap}: fill_rows is a row count of 2 or more on a contract with a list output, got {raw!r}")
     return raw
@@ -485,7 +597,7 @@ def _parse_fill_rows(cap: str, raw, c: dict) -> int:
 def _parse_fill_limit_when(cap: str, raw, types: dict, c: dict) -> tuple[tuple[str, ...], ...]:
     if raw is None:
         return ()
-    lists = [k for k, v in (c.get("output") or {}).items() if isinstance(v, dict) and v.get("type") == "list" and v.get("required")]
+    lists = [k for k, v in (c.get("output") or {}).items() if isinstance(v, dict) and v.get("type") == "array" and v.get("required")]
     if (not isinstance(raw, list) or not raw or "limit" not in (c.get("filters") or {}) or not lists
             or any(not isinstance(keys, list) or not keys or any(not isinstance(k, str) or k.strip() not in types
                                                                  for k in keys) for keys in raw)):
@@ -513,20 +625,11 @@ def _parse_prefer_by_domain_suffix(cap: str, raw, types: dict) -> dict[str, tupl
     return out
 
 
-def in_rollout(capability: str, org_id: int | None, percent: int) -> bool:
-    """Whether a team is in the first `percent` of 100 stable buckets for this capability: the
-    same team always gets the same answer, so its calls are comparable over a week. A call with no
-    team is never in a partial rollout."""
-    if org_id is None:
-        return False
-    bucket = int.from_bytes(hashlib.sha256(f"prefer_when:{capability}:{org_id}".encode()).digest()[:8], "big") % 100
-    return bucket < percent
-
-
-def default_prefer(contract: Contract, identity: dict[str, Any], given=None, org_id: int | None = None) -> list[str]:
+def default_prefer(contract: Contract, identity: dict[str, Any]) -> list[str]:
     """The provider order a caller who sent no `X-Treg-Route-Prefer` gets: the providers named for
-    the longest suffix of the identity's `domain`, then the contract's `prefer` for the identity
-    keys `given` (`prefer_when`)."""
+    the longest suffix of the identity's `domain`, then the contract's `prefer`. An order for one
+    kind of request is a published route rule (`application/call/route_rules.py`), never a contract
+    field."""
     first: tuple[str, ...] = ()
     domain = identity.get("domain")
     if contract.prefer_by_domain_suffix and isinstance(domain, str):
@@ -534,25 +637,36 @@ def default_prefer(contract: Contract, identity: dict[str, Any], given=None, org
         matches = [s for s in contract.prefer_by_domain_suffix if host == s or host.endswith("." + s)]
         if matches:
             first = contract.prefer_by_domain_suffix[max(matches, key=len)]
-    return [*first, *(p for p in contract.prefer_for(given, org_id) if p not in first)]
+    return [*first, *(p for p in contract.prefer if p not in first)]
 
 
-def _parse_row(cap: str, raw, output: dict) -> dict:
+def _parse_row(cap: str, raw, output: dict, types: dict) -> dict:
     if not raw:
         return {}
     of, fields = raw.get("of") if isinstance(raw, dict) else None, (raw or {}).get("fields") if isinstance(raw, dict) else None
-    if of not in output or (output[of] or {}).get("type") != "list" or not isinstance(fields, dict) or not fields:
+    if of not in output or (output[of] or {}).get("type") != "array" or not isinstance(fields, dict) or not fields:
         raise ValueError(f"contract {cap}: row needs `of` (a list field of its output) and `fields`")
     needs = tuple(str(k) for k in raw.get("needs") or ())
     if not needs or any(k not in fields for k in needs):
         raise ValueError(f"contract {cap}: row `needs` must name one or more of its `fields`")
-    row_fields = {str(k): (v if isinstance(v, dict) else {"type": str(v)}) for k, v in fields.items()}
+    row_fields = {str(k): _field_spec(v) for k, v in fields.items()}
+    rank = raw.get("rank_by_role") or {}
+    if rank and (not isinstance(rank, dict) or set(rank) != {"asked", "now", "since", "past", "ended", "flag"}
+                 or rank["asked"] not in types
+                 or any(rank[k] not in row_fields for k in ("now", "since", "past", "ended", "flag"))):
+        # A misnamed field would rank nothing and flag nothing, silently.
+        raise ValueError(f"contract {cap}: row rank_by_role maps asked (an identity key) and now, since, past, ended, "
+                         f"flag (row fields), got {rank!r}")
     for k, spec in row_fields.items():
-        if "max" in spec and (isinstance(spec["max"], bool) or not isinstance(spec["max"], int)
-                              or spec["max"] < 1 or spec.get("type") != "str"):
-            # A text field may keep more than ROW_TEXT_MAX where an agent needs it to judge a row.
-            raise ValueError(f"contract {cap}: row field {k} `max` is a positive whole number on a str field")
-    return {"row_of": str(of), "row_fields": row_fields, "row_needs": needs}
+        if "maxLength" in spec and (isinstance(spec["maxLength"], bool) or not isinstance(spec["maxLength"], int)
+                                    or spec["maxLength"] < 1 or spec.get("type") != "string"
+                                    or spec.get("format") == "url"):
+            # A text field may keep more than ROW_TEXT_MAX where an agent needs it to judge a row;
+            # a URL is never cut.
+            raise ValueError(f"contract {cap}: row field {k} `maxLength` is a positive whole number on a "
+                             "string field that is not a URL")
+    return {"row_of": str(of), "row_fields": row_fields, "row_needs": needs,
+            "row_rank": {str(k): str(v) for k, v in rank.items()}}
 
 
 def _parse_complete(cap: str, raw, output: dict) -> tuple[str, ...]:
@@ -581,10 +695,14 @@ def _parse_check(cap: str, raw, output: dict) -> Check | None:
 
 
 def _parse_confirm(cap: str, raw, output: dict) -> str:
+    return _parse_output_field(cap, "confirm", raw, output)
+
+
+def _parse_output_field(cap: str, key: str, raw, output: dict) -> str:
     if not raw:
         return ""
     if raw not in output:
-        raise ValueError(f"contract {cap}: confirm must name a field of its output, got {raw!r}")
+        raise ValueError(f"contract {cap}: {key} must name a field of its output, got {raw!r}")
     return str(raw)
 
 
@@ -602,20 +720,57 @@ def _parse_verdict(cap: str, raw) -> dict:
             "verdict_decisive": decisive}
 
 
+def _paging(eid: str, raw, out: dict) -> dict[str, str]:
+    """`paging: {cursor: <body. or queryParams. path>}`, beside the `out.next_cursor` it pages with."""
+    if not raw:
+        return {}
+    if (not isinstance(raw, dict) or list(raw) != ["cursor"]
+            or not str(raw["cursor"]).startswith(("body.", "queryParams."))):
+        raise ValueError(f"adapter {eid}: paging is {{cursor: <body. or queryParams. path>}}")
+    if "next_cursor" not in out:
+        raise ValueError(f"adapter {eid}: paging.cursor needs out.next_cursor")
+    return {str(k): str(v) for k, v in raw.items()}
+
+
+POSITION_KINDS = ("page", "page0", "offset", "cursor")
+
+
+def _position(eid: str, raw) -> dict[str, str]:
+    """`position: {page: queryParams.page}`: one kind, read from one expression."""
+    if not raw:
+        return {}
+    if not isinstance(raw, dict) or len(raw) != 1 or next(iter(raw)) not in POSITION_KINDS:
+        raise ValueError(f"adapter {eid}: position is {{page | page0 | offset | cursor: <expression>}}")
+    return {str(k): str(v) for k, v in raw.items()}
+
+
+def _soft(eid: str, raw) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(k, str) and k for k in raw):
+        raise ValueError(f"adapter {eid}: soft is a list of key names")
+    return tuple(raw)
+
+
 def parse_adapters(doc: dict) -> dict[str, Adapter]:
     out = {}
     for eid, a in (doc.get("adapters") or {}).items():
         _known_keys(f"adapter {eid}", a, ADAPTER_KEYS)
-        _expressions(f"adapter {eid}", *(a.get("in_expr") or {}).values(), *(a.get("out") or {}).values(),
+        _expressions(f"adapter {eid}", *(a.get("in_expr") or {}).values(), *(a.get("in_read") or {}).values(),
+                     *(a.get("out") or {}).values(), *_position(eid, a.get("position")).values(),
                      *(a.get("row") or {}).values(), *(a[k] for k in ("miss", "verdict") if a.get(k)))
         out[eid] = Adapter(
             endpoint_id=eid, accepts=_variants(a.get("accepts")), in_map=dict(a.get("in") or {}),
-            in_expr=dict(a.get("in_expr") or {}), body_array=bool(a.get("body_array")),
+            in_expr=dict(a.get("in_expr") or {}), in_read=dict(a.get("in_read") or {}),
+            body_array=bool(a.get("body_array")),
             test_identity=dict(a.get("test_identity") or {}),
             cost_units=str(a.get("cost_units") or ""),
             filter_max={str(k): int(v) for k, v in (a.get("max") or {}).items()},
             additional_capabilities=tuple(a.get("additional_capabilities") or ()),
             route=a.get("route", True) is not False,
+            soft=_soft(eid, a.get("soft")),
+            paging=_paging(eid, a.get("paging"), a.get("out") or {}),
+            position=_position(eid, a.get("position")),
             const=dict(a.get("const") or {}), out_map=dict(a.get("out") or {}), miss=str(a.get("miss") or ""),
             row_map={str(k): str(v) for k, v in (a.get("row") or {}).items()},
             verdict=str(a.get("verdict") or ""),
@@ -723,9 +878,10 @@ def _as_url(v: Any) -> str | None:
     return candidate
 
 
-# `text`: a string and nothing else. A list in a key that providers join into free text is skipped
-# by the join, so the provider would answer the rest of the request alone.
-_TYPE_NORMALISERS = {"url": _as_url, "text": lambda v: v if isinstance(v, str) else None}
+def _normaliser(spec: dict):
+    """How an identity value of this spec is normalised before matching: a `format: url` value is
+    read as a URL; any other value is used as sent."""
+    return _as_url if (spec or {}).get("format") == "url" else None
 
 
 def _sent(v: Any) -> bool:
@@ -733,20 +889,27 @@ def _sent(v: Any) -> bool:
 
 
 def invalid_identity(contract: Contract, given: dict[str, Any]) -> list[dict[str, Any]]:
-    """The caller's identity fields, and bool filters, that are present but not of their declared
-    type. A bool filter is checked before planning: `"false"` or `0` would otherwise read as asked
-    for. A bool identity key keeps its own rule (a blank value is not sent)."""
+    """The caller's identity fields, and boolean filters, that are present but unreadable: a
+    `format: url` field that reads as no URL (`N/A`, a bare word), a stand-in key (text the
+    contract can write itself) that is not a string, a boolean filter that is not true or false
+    (`"false"` or `0` would otherwise read as asked for). Every other declared rule is the
+    parameter check's (`catalog.params`)."""
     bad = []
-    flags = [(k, "bool", True) for k, spec in (contract.filters or {}).items() if (spec or {}).get("type") == "bool"]
-    for k, t, flag in [*((k, t, False) for k, t in contract.identity_types.items()), *flags]:
+    flags = [(k, "bool") for k, spec in (contract.filters or {}).items() if (spec or {}).get("type") == "boolean"]
+    for k, kind in [*((k, None) for k in contract.identity_specs), *flags]:
         v = given.get(k)
-        if flag:
+        spec = contract.identity_specs.get(k) or {}
+        if kind == "bool":
             wrong = v is not None and not isinstance(v, bool)
+        elif not _sent(v):
+            wrong = False
+        elif (norm := _normaliser(spec)) is not None:
+            kind, wrong = spec["format"], norm(v) is None
         else:
-            wrong = _sent(v) and (norm := _TYPE_NORMALISERS.get(t)) is not None and norm(v) is None
+            kind, wrong = "text", k in contract.stand_in and not isinstance(v, str)
         if wrong:
             shown = v if isinstance(v, str) else json.dumps(v, default=str)
-            bad.append({"field": k, "type": t,
+            bad.append({"field": k, "type": kind,
                         "value": shown[:200].encode("utf-8", "backslashreplace").decode("utf-8")})
     return bad
 
@@ -756,19 +919,19 @@ def flags_off(contract: Contract, identity: dict[str, Any]) -> dict[str, Any]:
     nothing, so it is no part of the question: a provider sample keyed on it would move every
     request that never sent the flag."""
     off = {k for k, spec in (contract.filters or {}).items()
-           if (spec or {}).get("type") == "bool" and identity.get(k) is not True}
+           if (spec or {}).get("type") == "boolean" and identity.get(k) is not True}
     return {k: v for k, v in identity.items() if k not in off} if off else identity
 
 
 def canonical_identity(contract: Contract, given: dict[str, Any]) -> tuple[dict[str, Any], tuple[str, ...] | None]:
     """The caller's fields + everything derivable → (identity, the variant they supplied), or
     (identity, None) when no variant is complete. Derived keys count for matching adapters."""
-    ident = {k: v for k, v in given.items() if k in contract.identity_types and _sent(v)}
+    ident = {k: v for k, v in given.items() if k in contract.identity_specs and _sent(v)}
     supplied = next((v for v in contract.identity if all(k in ident for k in v)), None)
     if supplied is None:
         return ident, None
-    for k, t in contract.identity_types.items():
-        if k in ident and (norm := _TYPE_NORMALISERS.get(t)):
+    for k, spec in contract.identity_specs.items():
+        if k in ident and (norm := _normaliser(spec)):
             ident[k] = norm(ident[k]) or ident[k]
     for _ in range(2):  # derive until stable (join needs first+last; split needs full_name)
         for k, expr in contract.derive.items():
@@ -793,11 +956,26 @@ def adapter_accepts(adapter: Adapter, identity: dict[str, Any]) -> tuple[str, ..
     return found
 
 
+def answer_of(provider_body: Any) -> plugins.Answer:
+    """A parsed 2xx provider body as the answer an outcome plugin reads."""
+    raw = json.dumps(provider_body).encode() if provider_body is not None else b""
+    return plugins.Answer(status=200, headers={}, raw=raw, body=provider_body)
+
+
+def _found_nothing(endpoint: dict, example: Any) -> bool:
+    """Beside a status-only miss rule, a v2 row's `error` rule says what a 2xx that found nothing
+    looks like, so an example it judges an error is the miss today's adapter expression read."""
+    rule = endpoint.get("miss")
+    return (is_v2(endpoint) and isinstance(rule, dict) and "status" in rule and "ok_when" not in rule
+            and outcome.judge(endpoint, 200, example, answer=answer_of(example)).state == "error")
+
+
 def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -> tuple[bool, str]:
     """Fixture round-trip: `in` must reproduce the endpoint's own `test_request` from the contract's
     view of it, and `out` must fill every required core field from the example response (or the
     example must be a recognised miss). Anything else = not a candidate."""
-    if not adapter.accepts or not adapter.out_map or not (adapter.miss or outcome.declares_miss(endpoint)):
+    if not adapter.accepts or not adapter.out_map or not (
+            adapter.miss or (is_v2(endpoint) and isinstance(endpoint.get("miss"), dict))):
         return False, "adapter incomplete"
     tr = endpoint.get("test_request") or {}
     # Reconstruct the identity from the test request through the adapter's own `in` map.
@@ -809,7 +987,7 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
            "pathParams": tr.get("pathParams") or {}}
     for field_name, target in adapter.in_map.items():
         v = P.get_path(doc, target)
-        if isinstance(v, list) and len(v) == 1 and contract.identity_types.get(field_name, "str") != "list":
+        if isinstance(v, list) and len(v) == 1 and not takes_list(contract.identity_specs.get(field_name)):
             v = v[0]  # `domains: ["stripe.com"]` in the fixture is the scalar `company_domain`
         if v not in (None, ""):
             ident[field_name] = v
@@ -830,7 +1008,7 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
     for k, v in tr_body.items():
         # `in_expr` targets count only when they are built from the identity (a URL from a handle);
         # filter expressions carry defaults the fixture need not share.
-        ident_names = set(contract.identity_types)
+        ident_names = set(contract.identity_specs)
         expr_targets = [t for t, e in (adapter.in_expr or {}).items()
                         if any(re.search(rf"\b{re.escape(n)}\b", e) for n in ident_names)]
         mapped = {t.split(".", 1)[1].split(".")[0] for t in list(adapter.in_map.values()) + expr_targets if t.startswith("body.")}
@@ -838,7 +1016,7 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
             return False, f"in: body.{k} → {b.get(k)!r}, test_request has {v!r}"
     if example is None:
         return False, "no example_response to verify `out` against"
-    if adapter.is_miss(example, endpoint):
+    if adapter.is_miss(example, endpoint) or _found_nothing(endpoint, example):
         return True, "example is a miss; out unverified on a hit"
     core = adapter.from_upstream(example)
     missing = [k for k in contract.required_output if core.get(k) in (None, "")]
@@ -856,6 +1034,66 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
     return True, ""
 
 
+def _soft_targets(endpoint: dict) -> set[str]:
+    """The provider parameters (`queryParams.location`, `body.include_domains`) the endpoint row
+    marks `applied: soft`."""
+    inp = endpoint.get("input") or {}
+    body = inp.get("body") if isinstance(inp.get("body"), dict) else {}
+    if isinstance(body.get("properties"), dict):
+        body = body["properties"]
+    return {f"{where}.{name}" for where, params in (("queryParams", inp.get("queryParams")), ("body", body))
+            if isinstance(params, dict)
+            for name, spec in params.items() if isinstance(spec, dict) and spec.get("applied") == "soft"}
+
+
+def _soft_keys(adapter: Adapter, endpoint: dict, contract: Contract) -> tuple[str, ...]:
+    """The adapter's own `soft:` keys plus each contract filter it sends into a parameter marked soft."""
+    targets, filters = _soft_targets(endpoint), set(contract.filters or ())
+    keys = list(adapter.soft)
+    for k, target in adapter.in_map.items():
+        if target in targets and k in filters:
+            keys.append(k)
+    for target, expr in (adapter.in_expr or {}).items():
+        if target in targets:
+            keys += [n for n in re.findall(r"[A-Za-z_]\w*", expr) if n in filters]
+    return tuple(dict.fromkeys(keys))
+
+
+def soft_unrouted(adapters: dict[str, Adapter], contracts: dict[str, Contract],
+                  endpoints: dict[str, dict]) -> list[str]:
+    """Parameters an endpoint row marks `applied: soft` that no contract filter is mapped into:
+    the mark changes only what `catalog get` says, never a routed plan."""
+    out = []
+    for eid, ep in endpoints.items():
+        targets = _soft_targets(ep)
+        if not targets:
+            continue
+        ad, contract = adapters.get(eid), contracts.get(str(ep.get("capability") or ""))
+        filters = set(contract.filters or ()) if contract is not None else set()
+        routed = set()
+        if ad is not None:
+            routed |= {t for k, t in ad.in_map.items() if k in filters}
+            routed |= {t for t, e in (ad.in_expr or {}).items() if set(re.findall(r"[A-Za-z_]\w*", e)) & filters}
+        out += [f"{eid}: {t} is applied: soft but no contract filter maps into it; only catalog get shows it"
+                for t in sorted(targets - routed)]
+    return out
+
+
+def soft_problems(adapters: dict[str, Adapter], contracts: dict[str, Contract],
+                  capability_of: dict[str, str]) -> list[str]:
+    """An adapter's `soft:` names only its contract's filter or scoping keys."""
+    problems = []
+    for eid, ad in adapters.items():
+        contract = contracts.get(capability_of.get(eid) or "")
+        if not ad.soft or contract is None:
+            continue
+        known = set(contract.filters or ()) | set(contract.scoping)
+        if unknown := [k for k in ad.soft if k not in known]:
+            problems.append(f"adapter {eid}: soft names {', '.join(unknown)}, not a filter or scoping key "
+                            f"of {capability_of[eid]}")
+    return problems
+
+
 def load_routing(directory: Path, endpoints_by_id: dict[str, dict], read_yaml, read_example) -> tuple[dict[str, Contract], dict[str, Adapter]]:
     """Parse both files and verify every adapter against its endpoint's fixtures."""
     contracts = parse_contracts(read_yaml(directory / "contracts.yaml") or {})
@@ -867,8 +1105,8 @@ def load_routing(directory: Path, endpoints_by_id: dict[str, dict], read_yaml, r
         if contract is not None:
             ad = Adapter(**{**ad.__dict__, "_filter_keys": tuple(contract.filters or ()),
                             "_row_of": contract.row_of if ad.row_map else "", "_row_needs": contract.row_needs,
-                            "_row_urls": tuple(k for k, spec in contract.row_fields.items() if spec.get("type") == "url"),
-                            "_row_max": {k: spec["max"] for k, spec in contract.row_fields.items() if "max" in spec},
+                            "_row_urls": tuple(k for k, spec in contract.row_fields.items() if spec.get("format") == "url"),
+                            "_row_max": {k: spec["maxLength"] for k, spec in contract.row_fields.items() if "maxLength" in spec},
                             "_stand_in": contract.stand_in,
                             "_verdict": (contract.verdict_from, contract.verdict_words,
                                          contract.required_output, contract.verdict_map)
@@ -886,5 +1124,33 @@ def load_routing(directory: Path, endpoints_by_id: dict[str, dict], read_yaml, r
                 if extra_ok:
                     additional.append(capability)
         verified[eid] = Adapter(**{**ad.__dict__, "verified": ok, "verify_note": note,
-                                   "verified_capabilities": tuple(additional)})
+                                   "verified_capabilities": tuple(additional), "soft": _soft_keys(ad, ep, contract)})
+    if unread := row_filter_fields_unread(contracts, verified, endpoints_by_id, read_example):
+        # A field no provider's row carries would filter nothing, silently.
+        raise ValueError("row_filters name fields no verified adapter's example row carries: " + "; ".join(unread))
     return contracts, verified
+
+
+def row_filter_fields_unread(contracts: dict[str, Contract], adapters: dict[str, Adapter],
+                             endpoints_by_id: dict[str, dict], read_example) -> list[str]:
+    """`row_filters` fields of a contract without a `row` (its rows are the providers' own) that
+    no verified routed adapter's example answer carries in any row of the list output."""
+    out = []
+    for cap, contract in contracts.items():
+        if not contract.row_filters or contract.row_of:
+            continue
+        lists = [k for k, spec in contract.output.items() if (spec or {}).get("type") == "array"]
+        seen: set[str] = set()
+        wanted = {f for rf in contract.row_filters for f in rf.fields}
+        for eid, ad in adapters.items():
+            ep = endpoints_by_id.get(eid)
+            if not ad.verified or (ep or {}).get("capability") != cap:
+                continue
+            try:
+                core = ad.from_upstream(read_example(ep))
+            except Exception:  # noqa: BLE001 - an adapter that cannot read its example shows no fields
+                continue
+            for row in (r for k in lists for r in (core.get(k) or []) if isinstance(r, dict)):
+                seen |= {f for f in wanted if P.get_path(row, f) not in (None, "", [], {})}
+        out += [f"{cap}.{rf.key}: {f}" for rf in contract.row_filters for f in rf.fields if f not in seen]
+    return out

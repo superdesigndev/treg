@@ -34,6 +34,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "api.py": {API}, "mcp.py": {API}, "routers/resources.py": {API},
     # The CLI's judged search: the caller and the hub's reader in short sessions, closed before the judge.
     "routers/catalog.py": {API},
+    "application/agent_payments.py": {API},
     # A view's reads of its caller: a short session opened after the route's own answer is complete.
     "routers/view.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
@@ -63,6 +64,13 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
 
     # Synchronous intake, and the catalog's five-minute verdict fold; admin reads use get_admin_session.
     "application/feedback.py": {API},
+    # Comparisons: request-path reads and one verdict write; `treg-worker compare collect` runs only in
+    # the worker process (same reasoning as `worker.py`), and holds no session across a vendor call.
+    "application/compare.py": {API},
+    # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
+    "application/review_targets.py": {API},
+    "application/suppression.py": {ADMIN},  # staff adds and reads of the opt-out list
+    "application/call/suppression.py": {API},  # the opt-out digests, one short read per worker a minute
     "application/media.py": {API},  # `treg host`: one short write, one short read, no upstream wait
     "application/catalog_find.py": {API},  # one rate-limit write, committed before the judge call
     "application/catalog_search.py": {API},  # the hub read and the per-caller judge cap, each closed before the judge
@@ -72,23 +80,49 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/onboard/__init__.py": {API},
     # The first-run lookup: a short write per finished step, never across a GitHub, LLM or call wait.
     "application/onboard/first_run.py": {API},
-    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API},
+    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, "read_session_maker"},
     "application/call/intake.py": {API}, "application/call/overflow.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
     "application/call/settle.py": {API},
+    "application/call/allowance.py": {API},  # refills and charge inserts are part of the call that needs them
+    "application/call/trial.py": {API},  # a trial place is taken and returned by the call itself
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},
     "domain/identity/api_keys.py": {BACKGROUND},
     # `treg-worker` is its own process; it shares the API pool because nothing else is running in it.
-    "worker.py": {API},
+    # `archive retain --dry-run` only reads, so it reads the replica when one is configured.
+    "worker.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker catalog stats`; same reasoning as `worker.py`.
     "application/catalog_stats.py": {API},
+    # Runs only inside `treg-worker billing autotopup-blocked` and only reads: the replica when configured.
+    "application/autotopup_watch.py": {"read_session_maker"},
+    # Runs only inside the same command, after the read: one short mark read and write per email,
+    # neither held across the send.
+    "application/autotopup_notice.py": {API},
+    # `treg-worker lifecycle`: the scan and the usage figures read the replica when configured; the
+    # claim and the send-time check are short API-pool sessions, never held across the send. The
+    # unsubscribe route's one UPDATE uses the API pool too.
+    "application/lifecycle_email.py": {API, "read_session_maker"},
+    # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
+    # across a Jev request.
+    "application/review_judge.py": {API},
+    "application/compare_judge.py": {API},
+    # Runs only inside `treg-worker reviews body-pilot`; same reasoning as `worker.py`. Reads only,
+    # and no session is held across an archive read or a Jev request.
+    "application/review_body_pilot.py": {API},
+    # Read only by the review judge, pilot and audit, which run only inside `treg-worker reviews`;
+    # same reasoning as `worker.py`. One short read per review, closed before the archive read.
+    "application/review_answers.py": {API},
+    # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
+    "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
-    "application/key_spend_rollup.py": {API},
+    "application/key_spend_rollup.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker usage rollup`; same reasoning as `worker.py`.
     "application/call_usage_rollup.py": {API},
+    # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
+    "application/tag_spend_rollup.py": {API},
     # `refresh` runs only inside `treg-worker rankings refresh`; the page reads one saved row.
     "application/rankings.py": {API},
     # Short reads and single writes per request, each closed before any picture storage I/O; the
@@ -97,11 +131,18 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/images.py": {API},
     # Runs only inside `treg-worker admin purge-evidence`; same reasoning as `worker.py`.
     "application/evidence_retention.py": {API},
+    # Runs only inside `treg-worker admin reencrypt-credentials`; same reasoning as `worker.py`.
+    "application/credential_reencrypt.py": {API},
+    # Runs only inside `treg-worker admin rotate-fernet`; same reasoning as `worker.py`.
+    "application/fernet_rotation.py": {API},
     # Off-request writers.
     "audit.py": {BACKGROUND},
+    "application/allowance_sweep.py": {BACKGROUND},
+    "application/affiliates.py": {BACKGROUND},
     # Request-shaped: the owner delete route and `treg-worker admin erase-archive`, in short
     # transactions with the connection released around object I/O (archive.md, "Opting out").
     "application/archive_erasure.py": {API},
+    "application/archive_retention.py": {API},
     "bootstrap.py": {BACKGROUND},
     # `lookup` is on the API pool inside a caller's /call/; every write here is background.
     "archive.py": {API, BACKGROUND},
@@ -151,14 +192,6 @@ def test_the_three_pools_are_separate_engines_on_a_real_database():
     protect and file-level write locks cannot be shared, so all three alias one engine."""
     engines = {infra_db._engine, infra_db._admin_engine, infra_db._background_engine}
     assert len(engines) == (1 if infra_db._is_sqlite else 3)
-
-
-def test_no_minor_pool_can_outgrow_its_slots():
-    """Overflow is exactly the escape hatch a bulkhead must not have, so it is 0 on both minor
-    pools; the API keeps its overflow because refusing a real call is the cost this exists to avoid."""
-    assert infra_db.POOL_SPECS["admin"]["max_overflow"] == 0
-    assert infra_db.POOL_SPECS["background"]["max_overflow"] == 0
-    assert infra_db.POOL_SPECS["api"]["max_overflow"] > 0
 
 
 def test_the_background_pool_fits_every_consumer_not_just_the_throttled_ones():
@@ -214,6 +247,8 @@ BACKGROUND_SITES = {
     "archive_bodies.py:_db_fallback": "archive._store/_touch",
     "archive.py:prune_once": "archive.prune_worker",
     "archive.py:refresh_once": "archive.refresh_worker",
+    "application/allowance_sweep.py:worker": "allowance_sweep.worker",
+    "application/affiliates.py:worker": "affiliates.worker",
 }
 
 

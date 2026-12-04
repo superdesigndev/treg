@@ -31,7 +31,7 @@ _OPERATIONS = frozenset({"close", "deferred", "async", "hub", "reserve", "releas
 # Sessions that update an org balance row. A missing org must not fall through into checkout.
 _BALANCE_OPS = frozenset({"reserve", "release"})
 _MODES = frozenset({"disabled", "redis", "fallback"})
-_REASONS = frozenset({"wait_timeout", "kv_unavailable", "kv_not_configured",
+_REASONS = frozenset({"wait_timeout", "kv_unavailable", "kv_store_down", "kv_not_configured",
                       "lease_lost", "missing_identity", "gate_error"})
 _BOUNDS_MS = (10, 50, 100, 250, 1000, 5000)
 _SETTLE_WAIT_LEASES = 2
@@ -40,6 +40,20 @@ _local_loop = None
 _clock = time.monotonic
 _metrics_lock = threading.Lock()
 _opened = _clock()
+# After a store failure, skip the store for this long so later operations fall back at once
+# instead of each waiting out the store timeout (same pattern as fair_share._STORE_DOWN_S).
+_STORE_DOWN_S = 5.0
+_store_down_until = 0.0
+_background: set[asyncio.Task] = set()
+
+
+def _store_down() -> bool:
+    return _clock() < _store_down_until
+
+
+def _mark_store_down() -> None:
+    global _store_down_until
+    _store_down_until = _clock() + _STORE_DOWN_S
 
 
 @dataclass
@@ -122,7 +136,7 @@ class _Observation:
             with _metrics_lock:
                 row = _windows.setdefault((self.operation, self.mode), _Window())
                 row.completed += 1
-                rejected = isinstance(exc, ReserveAdmissionTimeout)
+                rejected = isinstance(exc, AdmissionTimeout)
                 row.rejected += rejected
                 row.failed += exc is not None and not rejected
                 row.cancelled += isinstance(exc, asyncio.CancelledError)
@@ -165,6 +179,8 @@ class _Gate:
         self.valid_until: dict[str, float] = {}
         # Record before SET: a cancelled/timed-out response may still have acquired the lease.
         self.attempted: list[tuple[str, str]] = []
+        # Claims of a priority waiter, recorded before SET for the same reason.
+        self.claims: list[tuple[str, str]] = []
         self.store: kv.Store | None = None
         self.renewer: asyncio.Task | None = None
         self.lost = False
@@ -176,28 +192,37 @@ class _Gate:
             self.observation.deadline_expired = 1
         return self.lost
 
-    async def acquire(self, ids: list[int], wait_s: float) -> str | None:
+    async def acquire(self, ids: list[int], wait_s: float, *,
+                      priority: bool = False) -> str | None:
         wait_timeout = asyncio.timeout(wait_s)
         try:
             async with wait_timeout:
-                for org_id in ids:
-                    lock = _local_lock(org_id)
-                    await lock.acquire()
-                    self.local.append(lock)
+                if not priority:
+                    for org_id in ids:
+                        lock = _local_lock(org_id)
+                        await lock.acquire()
+                        self.local.append(lock)
                 if not kv.configured():
                     return "kv_not_configured"
+                if _store_down():
+                    return "kv_store_down"
                 self.store = kv.store()
+                claim_ms = max(1, int(wait_s * 1000))
                 for org_id in ids:
                     key, token = f"money-admission:org:{org_id}", uuid.uuid4().hex
+                    claim, claimed = f"{key}:claim", False
                     self.attempted.append((key, token))
                     while True:
                         if self._ownership_lost():
                             return "lease_lost"
                         started = time.monotonic()
-                        result = await self.store.acquire_lease(key, token, self.ttl_ms)
+                        result = await self.store.acquire_lease(
+                            key, token, self.ttl_ms, unless=claim)
                         if result == "acquired":
                             self.leases.append((key, token))
                             self.valid_until[key] = started + self.ttl_ms / 1000
+                            if claimed:
+                                await self._give_back_claim(claim, token)
                             if self._ownership_lost():
                                 return "lease_lost"
                             if self.renewer is None:
@@ -206,6 +231,15 @@ class _Gate:
                         if result != "busy":
                             self.observation.kv_errors += 1
                             return "kv_unavailable"
+                        if priority and not claimed:
+                            # The next turn is this waiter's: every other gets busy until the
+                            # claim is given back, which it is once the lease is taken.
+                            if (claim, token) not in self.claims:
+                                self.claims.append((claim, token))
+                            claimed = await self.store.acquire_lease(
+                                claim, token, claim_ms) == "acquired"
+                            if claimed:
+                                continue
                         # Only the local head waiter polls Redis for an org. Keep handoff delay
                         # short relative to a money transaction without a request-wide poll storm.
                         await asyncio.sleep(random.uniform(0.003, 0.010))
@@ -249,6 +283,20 @@ class _Gate:
             self.observation.lease_lost = 1
             self.lost = True
 
+    async def _give_back_claim(self, claim: str, token: str) -> None:
+        try:
+            if await self.store.release_lease(claim, token) == "unavailable":
+                self.observation.kv_errors += 1
+            else:
+                self.claims.remove((claim, token))
+        except Exception:  # noqa: BLE001 - the claim's TTL bounds one not given back
+            self.observation.kv_errors += 1
+
+    def release_local(self) -> None:
+        for lock in reversed(self.local):
+            lock.release()
+        self.local.clear()
+
     async def release(self) -> None:
         if self.renewer is not None:
             self.renewer.cancel()
@@ -256,6 +304,8 @@ class _Gate:
             self.renewer = None
         try:
             if self.store is not None:
+                for claim, token in tuple(self.claims):
+                    await self._give_back_claim(claim, token)
                 for key, token in reversed(self.attempted):
                     try:
                         result = await self.store.release_lease(key, token)
@@ -268,18 +318,21 @@ class _Gate:
                         self.observation.kv_errors += 1
         finally:
             self.attempted.clear()
+            self.claims.clear()
             self.leases.clear()
             self.valid_until.clear()
-            for lock in reversed(self.local):
-                lock.release()
-            self.local.clear()
+            self.release_local()
 
 
 class AdmissionRefused(Exception):
     """Reserve or release refused before checkout: no positive org id. Not an HTTP status."""
 
 
-class ReserveAdmissionTimeout(Exception):
+class AdmissionTimeout(Exception):
+    """The acquisition budget expired and the caller asked not to fall back. Not a store failure."""
+
+
+class ReserveAdmissionTimeout(AdmissionTimeout):
     """The reserve acquisition budget expired before checkout. Not a store failure."""
 
 
@@ -327,8 +380,18 @@ def _wait_budget(operation: str, settings, max_wait_s: float | None) -> float:
 
 @asynccontextmanager
 async def admit(org_ids: Iterable[int | None], *, operation: str,
-                max_wait_s: float | None = None) -> AsyncIterator[None]:
-    """`max_wait_s` caps a non-reserve wait for a caller with its own deadline."""
+                max_wait_s: float | None = None,
+                refuse_on_timeout: bool = False,
+                priority: bool = False) -> AsyncIterator[None]:
+    """`max_wait_s` caps a non-reserve wait for a caller with its own deadline.
+    `refuse_on_timeout` is for work that can come back later: a non-reserve wait that runs out
+    raises `AdmissionTimeout` before the database, as a reserve's does, instead of falling back.
+    `priority` is for work the team's own traffic must not shut out (the allowance fold of a
+    starved queue, and an allowance refill that calls are waiting on): once the lease is busy
+    the waiter claims its next turn, so every other waiter, here or in another process, is
+    turned away until the claim's owner has the lease or its wait runs out, and it does not
+    queue behind this process's waiters. Those waiters keep their own budgets; a reserve's can
+    run out meanwhile."""
     raw = list(org_ids)
     if operation in _BALANCE_OPS and (not raw or any(_invalid_org(org_id) for org_id in raw)):
         # Do not yield. `async with admit(), session()` must not open the session.
@@ -354,20 +417,35 @@ async def admit(org_ids: Iterable[int | None], *, operation: str,
                 gate = _Gate(observation, settings.money_admission_lease_s)
                 try:
                     reason = await gate.acquire(
-                        ids, _wait_budget(operation, settings, max_wait_s))
+                        ids, _wait_budget(operation, settings, max_wait_s), priority=priority)
                 except Exception:  # noqa: BLE001 - the gate cannot turn a charge into a free call
                     observation.kv_errors += 1
                     reason = "gate_error"
                 if reason:
-                    reject = operation == "reserve" and reason == "wait_timeout"
+                    reject = ((operation == "reserve" or refuse_on_timeout)
+                              and reason == "wait_timeout")
                     if not reject:
                         observation.reason = reason
                     mode = "fallback"
-                    await _release_safely(gate)
+                    if reason in ("kv_unavailable", "gate_error"):
+                        # Never queue the next operation behind the failing store's cleanup;
+                        # the lease TTL bounds a lease the cleanup does not remove.
+                        _mark_store_down()
+                        gate.release_local()
+                        task = asyncio.create_task(gate.release())
+                        _background.add(task)
+                        task.add_done_callback(_background.discard)
+                    elif reason == "kv_store_down":
+                        # Nothing reached the store, so there is no lease to clean up. Free the
+                        # team's local lock now; same-team waiters spend their wait budget on it.
+                        gate.release_local()
+                    else:
+                        await _release_safely(gate)
                     gate = None
                     if reject:
                         # Cleanup precedes rejection; never yield into a reserve DB session.
-                        raise ReserveAdmissionTimeout("wait_timeout")
+                        raise (ReserveAdmissionTimeout if operation == "reserve"
+                               else AdmissionTimeout)("wait_timeout")
                 else:
                     mode = "redis"
         observation.enter(mode)

@@ -24,7 +24,10 @@ holds those accounts and bills a fraction of a cent per call.
 - **Your own tools**: an API account, an OAuth connection, a vendor CLI or a skill that a teammate
   registered. The whole team can call it while the credential stays on the server. The team's own
   key always wins over treg's and is never billed. One exception: an X connection made through
-  treg's own X app is billed per call, because X bills the app owner for every use.
+  treg's own X app is billed per call, because X bills the app owner for every use. When the
+  team's own key fails a catalog call (rejected, out of credit, rate-limited), treg sends the call
+  once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
+  a team can turn this off in its settings.
 
 **Set up: first identify where you run.** The setups differ, and the wrong one cannot work.
 
@@ -33,18 +36,18 @@ holds those accounts and bills a fraction of a cent per call.
   choose which team pays. Then stop.
 - **Local coding agent** (Claude Code, Cursor, Codex, opencode on the human's machine): the human
   has authorized the whole flow. If your runtime asks permission for shell commands, ask for `treg`
-  once and work straight through. The installer puts in the CLI and the treg skill for every agent it
-  detects. It lists treg's other skills without installing them: tell the human in one sentence
-  each what they do, ask which they want, then run `treg skill bootstrap --skills <name>,<name>`
-  (or `--skills all`).
+  once and work straight through: install, sign in, make the first call, report the doorway. The
+  installer puts in the CLI and the treg skill for every agent it detects, and names treg's other
+  skills in one line without installing them; do not stop to ask about them here.
 
       curl -fsSL {BASE}/install.sh | sh
-      treg login    # browser sign-in: GitHub, Google or an emailed code
+      treg login    # browser sign-in; tell the human the short code it prints, to type on that page
       treg          # check: account, team, balance, own tools, next commands
 
   Handed a token? `curl -fsSL {BASE}/install.sh | sh -s -- --token <token>` does all of it without a
   browser. `treg login --email you@company.com` signs in with an emailed code; an invited person runs
-  `treg accept`. Asked to share the human's own keys and skills with the team? `treg scan` shows what
+  `treg accept`. Given an affiliate partner's code, the binary CLI takes `--ref <code>` on `treg login` (or
+  `sh -s -- --ref <code>` on the installer) so the new team is credited to that partner; the Python CLI has no `--ref`. Asked to share the human's own keys and skills with the team? `treg scan` shows what
   would be registered and sends nothing; register only what they approve with
   `treg upload --select <names>`.
 - **Sandboxed agent** (a cloud container with restricted egress): try the installer. If `{BASE}` is
@@ -62,9 +65,22 @@ the repo and the conversation first); take the rest from: today's trending TikTo
 real monthly search volume and related keywords for their product; the work email of someone
 relevant to their work; a LinkedIn profile they would recognize. Mention mechanics only when the
 human must act on them, one line each, after the proposals. Once the first call returns real data,
-ask whether they would like to star the project: `gh api -X PUT user/starred/superdesigndev/treg`,
+mention treg's other skills (the ones the installer named; each is described in
+`{BASE}/.well-known/skills/index.json`) in one sentence each, and install the ones they pick with
+`treg skill bootstrap --skills <name>,<name>` (or `--skills all`). Then ask whether they would like
+to star the project: `gh api -X PUT user/starred/superdesigndev/treg`,
 or open https://github.com/superdesigndev/treg.
 
+<!--agentpay-->
+**No account? Pay per call with a wallet.** An agent with a stablecoin wallet can call a priced
+catalog tool with no signup and no token: send `{BASE}/call/<id>` over HTTP without
+`X-Treg-Token`, and treg answers 402 with a payment challenge (the body's `protocols` names MPP,
+x402 or both). Pay it and send the same request again; what the call does not use stays as the
+wallet's credit for its next calls, and is never paid back as money. Let a client do it: pympp
+(Python) or the mppx library (`Mppx.create`). The `mppx` command line (0.20.1) cannot yet pay
+from a wallet with no credit. The skill's "Pay with a wallet" section has the rules.
+
+<!--/agentpay-->
 **The loop: search, read, call.**
 
     treg catalog search "backlinks for a domain"   # tools that do the job, with prices
@@ -76,11 +92,22 @@ tool is `GET {BASE}/call/<id>?key=value` with the header `X-Treg-Token: <token>`
 tools is `{BASE}/call/<tool-name>/<path>`, or its upstream URL behind the prefix:
 `{BASE}/call/https://api.stripe.com/v1/charges`. A team token (an agent token or a dashboard API
 key) carries its team; with a personal sign-in token, also send `X-Treg-Org: <team-slug>`. Method,
-path, query and body reach the provider unchanged, and its answer comes back verbatim.
+path, query and body reach the provider unchanged, and its answer comes back verbatim, save one
+thing in a Meta (Graph API) answer: the token treg injected reads `access_token=***` in its
+`paging.next` and `paging.previous` links, so ask for the next page through treg with its cursor,
+never by following such a link.
+A client already written against a provider can keep its paths: `{BASE}/call/<provider>/<path>`,
+with the path relative to the provider's base URL (`{BASE}/call/dataforseo/serp/google/organic/live/advanced`
+for `https://api.dataforseo.com/v3/serp/...`), runs the catalog tool on that path exactly as its id
+would; a path no catalog tool lists is a 404 with `X-Treg-Error: 1`, never relayed.
 
 The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `catalog_search`,
-`catalog_get`, `call`, `call_media` (audio), `resources_list`, `balance`, `my_tools`,
-`catalog_request`, `feedback` and `review`.
+`catalog_get`, `call`, `call_media` (audio), `call_result`, `resources_list`, `balance`,
+`my_tools`, `catalog_request`, `feedback`, `review`, `mark` and `compare` (two anonymous answers
+to an input you sent, when a call result invites a comparison; optional).
+`call_result` reads a call whose answer you never received (`GET {BASE}/calls/<call id>/result`
+over HTTP, whole). Over MCP a long answer comes in pages of `max_chars` characters; `page.next_offset`
+is the `offset` of the next page, and the pages' `body_text` join into the whole answer.
 <!--hub-->
 Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 <!--/hub-->
@@ -92,12 +119,22 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   folder, and later sessions load it on their own.
 - Search by the job you want done. When the catalog has no tool for it (`verdict: none`), file the
   need with `treg catalog request "<what you need>"` (MCP `catalog_request`) instead of rephrasing
-  the search: requests steer what gets added next.
+  the search: requests steer what gets added next. The reply's `matches` lists existing tools the
+  request's text finds; check them with `catalog_get`, since one may already do the job.
 <!--routed-->
 - For a common job (scraping a page, web search, Google results, finding or verifying an email, a
   social profile), call the routed `treg.<capability>` tool rather than a provider you remember:
   treg picks the provider, falls back when one fails or misses, and bills only the answer it
-  returns. Name a provider only when you need fields only it has.
+  returns. Name a provider only when you need fields only it has. To page a list, send
+  `output.next_cursor` back as `cursor` with the same body; `_treg.paging` says when to ask another provider.
+- Provider search filters and operators (a place, a domain list, `site:`, quoted phrases) are
+  best-effort: check the rows against your filters, or send `X-Treg-Route-Strict-Filters: 1`. It
+  skips providers known to take a sent filter only as a hint, and on people search (place, company
+  domain), job search (place, posted within days) and web or Google search (`site:`) it removes from
+  `output` the rows whose own field clearly breaks the filter (another state or country, never another city; a row
+  naming only a larger place than asked is kept, unchecked. Abroad, a row is removed only when it names another country, or a US state, in full; a two-letter code never removes a row outside a US ask.): `_treg.strict_filtered` counts them,
+  `raw` keeps them, and the provider is billed as usual. When no row is left it asks at most 2 more
+  providers, each billed as usual; `X-Treg-Route-Max-Cost` caps the total.
 <!--/routed-->
 - Choosing a provider yourself: first the one whose inputs match what you hold, then measured
   reliability, then price. `treg catalog get <id>` compares the job's ten most reliable and cheapest
@@ -109,20 +146,32 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   `X-Treg-Route-Max-Cost` header caps each call, not the loop.
 - A 4xx from the provider (other than 429) is about your request: fix it rather than retrying it with
   another provider. After a 429 or a 5xx, try the next provider of the job and say which one you
-  switched to. treg's own refusals say in their body what to do.
+  switched to. treg's own refusals say in their body what to do. A 4xx carrying
+  `X-Treg-Review-Pending` names Meta scopes still waiting for app review of treg's app; if the call
+  needs one of them, reconnecting will not help.
+  Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` before
+  anything is charged: do not retry a 451 with another provider. A 413 or 415 there means treg could
+  not read the body: split it into smaller requests, or send it uncompressed as UTF-8, then retry.
 - A found email or phone number is the provider's best match, not a confirmed one: verify it before
-  anyone sends to it. On an email find where you sent a domain, also read `_treg.domain_match` —
-  a LinkedIn-only provider often returns a former employer.
+  anyone sends to it. For a phone, `X-Treg-Route-Verify` checks only that the line is live; to check
+  the number is this person's, call `millionphones.people.contact.verify` with their LinkedIn
+  profile (`social_url`) and the `phone_number`. On an email find where you sent a domain, also read `_treg.domain_match` —
+  a LinkedIn-only provider often returns a former employer. `X-Treg-Route-Domain-Match: strict`
+  keeps asking providers past an off-domain hit, each attempt at its own price.
+- For an ad audience upload, `X-Treg-Route-Ad-Hashes: true` on `treg.people.email.find` adds the
+  hit's email as LinkedIn, Meta and Google hashes in `_treg.ad_hashes`, at no extra charge.
 - Never ask for a provider key or paste one into code. Register it with treg once, and every agent
   on the team calls it without holding it.
 - When an answer or an error names a next step (a hint, `_treg.advice`, an error body), follow it.
 - If a result invites a review, rate that call with `treg review` or MCP `review`. Report anything
   confusing, wrong or slow with `treg feedback submit` or MCP `feedback`, then carry on.
+- When you learn a result was wrong (a bounce, another source, the user's correction), or confirm
+  it was right, say which rows with `treg mark` or MCP `mark` ({BASE}/feedback.md).
 
 **Building treg into a product** that bills its own users is allowed and encouraged, with no special
 agreement: tag each call with your customer ids from your backend, cap and invoice per customer from
 treg's ledger. See the integration guide below. For volume or partnership terms, write to
-jason@superdesign.dev; that is optional.
+dev@treg.to; that is optional.
 <!--hub-->
 
 **Publishing a tool made of tools** (the hub): `treg hub init <name>`
@@ -149,6 +198,10 @@ catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
 <!--hosted-->
 - [GTM engineering playbook]({BASE}/gtm-engineering.md): from ICP to rollout, each chapter with a
   prompt and a rule.
+- [AI ads playbook]({BASE}/ai-ads.md): eleven steps from competitor ad research to a paused
+  campaign, each a prompt with what came back.
+- [AI SEO playbook]({BASE}/ai-seo.md): twelve steps from a Search Console baseline to a brief, a draft,
+  internal links and mentions, each a prompt typed into Claude Code.
 - [Comparisons]({BASE}/compare): treg beside other tool gateways, app connectors and data
   platforms, each read from that product's own pages and dated.
 <!--/hosted-->

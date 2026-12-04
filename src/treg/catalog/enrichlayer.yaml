@@ -1220,8 +1220,19 @@ proposed_capabilities:
   people.role.lookup: Find a person in a role at a company.
   companies.id.resolve: Resolve a numeric company ID to its public identifier.
   companies.employees.search: Search employees of one company by job title or keyword.
-  people.profile.from_phone: Find social profiles from a contact phone number.
   linkedin.job.profile: Get a job profile by URL.
   linkedin.jobs.search: Search job postings using company and role filters.
   people.email.disposable: Check whether an email domain is disposable.
   people.phone.find.personal: Find personal phone numbers for a social profile.
+proposed_people_data:
+  companies.employees.list: true
+  linkedin.profile.picture: true
+  linkedin.company.picture: false
+  people.profile.lookup: true
+  people.role.lookup: true
+  companies.employees.search: true
+  people.email.disposable: true
+  people.phone.find.personal: true
+  linkedin.school.profile: false
+  linkedin.job.profile: false
+  linkedin.jobs.search: false
