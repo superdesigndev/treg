@@ -28,7 +28,7 @@ endpoints:
     method: POST
     path: /api/v1/enrich/from-email
     strict_body: true
-    expect: {json_path: results.0.success, equals: true}
+    expect: {json_path: results.0.success, equals: true, misses: [false]}
     name: Enrich one person from a work email
     summary: Enrich one person from a known work email address.
     input:
@@ -68,7 +68,7 @@ endpoints:
     method: POST
     path: /api/v1/enrich/from-linkedin
     strict_body: true
-    expect: {json_path: results.0.success, equals: true}
+    expect: {json_path: results.0.success, equals: true, misses: [false]}
     name: Enrich one person from a LinkedIn URL
     summary: Enrich one person from a public LinkedIn profile URL.
     input:
@@ -109,7 +109,7 @@ endpoints:
     method: POST
     path: /api/v1/enrich/from-person
     strict_body: true
-    expect: {json_path: results.0.success, equals: true}
+    expect: {json_path: results.0.success, equals: true, misses: [false]}
     name: Enrich one person from name and company
     summary: Enrich one person from a name plus a company name or email domain.
     input:
@@ -149,7 +149,7 @@ endpoints:
     method: GET
     path: /api/v1/contacts/lookup/personal-email
     strict_query: true
-    expect: {json_path: success, equals: true}
+    expect: {json_path: success, equals: true, misses: [false]}
     name: Find the person behind a personal email
     summary: Find one person's profile, employer and work email from a personal email address.
     input:
@@ -182,7 +182,7 @@ endpoints:
     method: GET
     path: /api/v1/contacts/lookup/phone
     strict_query: true
-    expect: {json_path: success, equals: true}
+    expect: {json_path: success, equals: true, misses: [false]}
     name: Look up one contact by phone
     summary: Find one contact record from a phone number.
     input:
@@ -460,7 +460,7 @@ endpoints:
     method: GET
     path: /api/v1/companies/lookup
     strict_query: true
-    expect: {json_path: found, equals: true}
+    expect: {json_path: found, equals: true, misses: [false]}
     name: Look up one company
     summary: Get one company's name, industry, size, revenue range, headquarters and LinkedIn page from its domain or name.
     input:
