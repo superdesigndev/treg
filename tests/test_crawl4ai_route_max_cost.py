@@ -1,15 +1,16 @@
-"""crawl4ai.web.scrape holds the documented hard-effort ceiling so Max-Cost can refuse it.
+"""Max-Cost can refuse a header-settled scrape when the hold is the worst-case ceiling.
 
 A hard-effort page is not deterministic from a fixed public URL, so these tests use a
-controlled upstream that returns x-c4-cost, the header that settles the call.
+controlled upstream that returns x-c4-cost, the header that settles the call. Floor and
+worst-case figures are injected on a copy of the row so the suite does not pin catalog prices.
 """
 from __future__ import annotations
 
+import copy
 
 import pytest
 
 from treg.application.call import service as call_service
-from treg.application.call.resolve import QueryValues, price_call
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
@@ -18,24 +19,16 @@ from test_marketplace_call import _balance
 from test_routing import _relay_by_provider
 
 
-HARD_CREDITS = "3.70"
-HARD_MICRO = 3_700
-FLOOR_CREDITS = "0.25"
-FLOOR_MICRO = 250
-# Above the hard-effort hold, and above a typical platform margin on that hold.
-ABOVE_HARD = "0.005"
-BELOW_HARD = "0.001"
+# Controlled figures, not the shipped crawl4ai.web.scrape prices.
+FLOOR_CREDITS = "1.00"
+FLOOR_MICRO = 1_000
+HARD_CREDITS = "8.00"
+HARD_MICRO = 8_000
+# Above the worst-case hold (and a typical platform margin on it); between the floor and the hold.
+ABOVE_HARD = "0.012"
+BELOW_HARD = "0.005"
 
-
-def test_scrape_hold_covers_the_documented_hard_effort_price():
-    """The quoted $0.00025 is the floor; the hold is one page at 3.70 credits."""
-    ep = catalog_store.load().by_id["crawl4ai.web.scrape"]
-    pricing = price_call(
-        ep, QueryValues(()), b'{"url":"https://example.com","format":"md"}', set()
-    )
-    assert pricing.estimate_micro == FLOOR_MICRO
-    assert pricing.worst_case_micro == HARD_MICRO
-    assert max(pricing.estimate_micro, pricing.worst_case_micro) == HARD_MICRO
+EP = "crawl4ai.web.scrape"
 
 
 def _c4_relay(seen, cost_credits: str, markdown: str = "# Example Domain"):
@@ -60,19 +53,24 @@ def _c4_relay(seen, cost_credits: str, markdown: str = "# Example Domain"):
 
 
 @pytest.fixture
-def crawl4ai_on(monkeypatch):
+def header_settled_worst_case(monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0")
     monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "PLATFORM-C4AI")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
     get_settings.cache_clear()
+    cat = catalog_store.load()
+    ep = copy.deepcopy(cat.by_id[EP])
+    ep["cost"]["value"] = 1.0
+    ep["cost"]["worst_case"] = 8.0
+    monkeypatch.setitem(cat.by_id, EP, ep)
     yield
     get_settings.cache_clear()
 
 
 async def test_max_cost_below_the_hard_effort_hold_refuses_before_the_provider(
-    clients, crawl4ai_on, monkeypatch,
+    clients, header_settled_worst_case, monkeypatch,
 ):
-    """A ceiling at or above the $0.00025 floor but below 3.70 credits must not admit the child."""
+    """A ceiling at or above the floor but below the worst-case hold must not admit the child."""
     seen = []
     monkeypatch.setattr(call_service, "relay", _c4_relay(seen, HARD_CREDITS))
     before = await _balance(clients)
@@ -87,7 +85,7 @@ async def test_max_cost_below_the_hard_effort_hold_refuses_before_the_provider(
     assert await _balance(clients) == before
 
     direct = await clients.post(
-        "/call/crawl4ai.web.scrape",
+        f"/call/{EP}",
         json={"url": "https://example.com", "format": "md"},
         headers={"X-Treg-Route-Max-Cost": BELOW_HARD},
     )
@@ -99,7 +97,7 @@ async def test_max_cost_below_the_hard_effort_hold_refuses_before_the_provider(
 
 
 async def test_a_hard_page_under_a_high_enough_ceiling_settles_at_x_c4_cost(
-    clients, crawl4ai_on, monkeypatch,
+    clients, header_settled_worst_case, monkeypatch,
 ):
     seen = []
     monkeypatch.setattr(call_service, "relay", _c4_relay(seen, HARD_CREDITS))
@@ -117,9 +115,9 @@ async def test_a_hard_page_under_a_high_enough_ceiling_settles_at_x_c4_cost(
 
 
 async def test_a_cheap_page_under_a_high_enough_ceiling_settles_at_the_floor_not_the_hold(
-    clients, crawl4ai_on, monkeypatch,
+    clients, header_settled_worst_case, monkeypatch,
 ):
-    """Unused hard-effort hold goes back; a missing reason to charge 3.70 does not keep it."""
+    """Unused worst-case hold goes back; a missing reason to charge the ceiling does not keep it."""
     seen = []
     monkeypatch.setattr(call_service, "relay", _c4_relay(seen, FLOOR_CREDITS))
     before = await _balance(clients)
