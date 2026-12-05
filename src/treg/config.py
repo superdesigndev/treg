@@ -401,6 +401,13 @@ class Settings(BaseSettings):
     # How many processes may fold queued charges at once, each for its own share of the teams
     # (money.md "One place folds the queue"). 1 = one process folds for every team.
     money_allowance_fold_shards: int = Field(default=4, ge=1, le=64)
+    # How many folds at once work on the one team a pass folds beside it (money.md "One place
+    # folds the queue"), each holding a background connection while its batch is written.
+    money_allowance_fold_lane_workers: int = Field(default=2, ge=1, le=16)
+    # A fold writes its batch's journal before it locks the team's money (money.md "One place
+    # folds the queue"). Off: it locks the hold first, the order every earlier build takes, so
+    # turn it on only once no process of an earlier build is left (ops/deploy.md).
+    money_allowance_fold_journal_first: bool = False
     # Per-team backpressure (money.md "Team backpressure"): a team whose queued charges the fold
     # is behind on gets at most `money_backpressure_max_in_flight` metered calls at once, the rest
     # a fast 429 `team_backpressure`, until the fold catches up. Off while every trigger is None.
