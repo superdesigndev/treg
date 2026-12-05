@@ -884,6 +884,34 @@ SLACK = OAuthProvider(
     identity_label_path="team",
 )
 
+ACTIVITYSMITH = OAuthProvider(
+    service="activitysmith",
+    display_name="ActivitySmith",
+    # The user's own key: it reaches only the iPhones and iPads paired with its account, so every
+    # catalog row is scope own_account. Calls are included in the account's plan.
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ask_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://activitysmith.com/app/keys",
+    setup_action_label="Get your ActivitySmith API key",
+    setup_steps=(
+        "Create an ActivitySmith account, install the app from the App Store on your iPhone or iPad, "
+        "sign in and allow notifications.",
+        "Open API Keys in the web app, create a key for All Recipients and copy it.",
+    ),
+    setup_note="Needs an ActivitySmith plan or the 7-day free trial. Calls are included; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Community",
+    summary="Send Push Notifications, Live Activities, Lock Screen Widget numbers and approval requests to your own iPhone and iPad.",
+    base_url="https://activitysmith.com/api",
+    docs_url="https://activitysmith.com/docs/api-reference/introduction",
+    probe_path="/account",  # free; an invalid key gets a 401 here
+)
+
 X = OAuthProvider(
     service="x",
     display_name="X (Twitter)",
@@ -4766,7 +4794,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SLACK, ACTIVITYSMITH, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
