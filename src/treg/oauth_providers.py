@@ -4417,6 +4417,39 @@ FINANCIALDATASETS = OAuthProvider(
 )
 
 
+FINANCIALFILINGS = OAuthProvider(
+    service="financialfilings",
+    display_name="FinancialFilings",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your FinancialFilings API key",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://financialfilings.com/accounts/api-dashboard/",
+    setup_action_label="Get your FinancialFilings API key",
+    setup_steps=(
+        "Sign up or sign in at financialfilings.com.",
+        "Open the API dashboard, create an API key, and copy it.",
+    ),
+    setup_note=(
+        "Calls are billed in credits (1 credit = $0.01 pay-as-you-go; the first 500 credits each "
+        "month are free). The connect check reads GET /usage/, which is never billed."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary=(
+        "Annual and interim reports, company announcements and other filings of listed companies "
+        "worldwide as Markdown, full-text search, standardized financials, dividends, insider "
+        "transactions and major holdings."
+    ),
+    base_url="https://api.financialreports.eu",
+    docs_url="https://api.financialreports.eu/docs/",
+    probe_path="/usage/",  # never billed; an invalid key gets a 403 here
+)
+
+
 # Alpha Vantage is DELIBERATELY absent. Its API serves real quote data to a garbage key (bogus
 # key -> HTTP 200 with the IBM quote; even premium endpoints answer 200 with an upsell note), so a
 # pasted key can never be validated at connect - the ScrapeCreators rule:
@@ -4759,7 +4792,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, FINANCIALFILINGS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
