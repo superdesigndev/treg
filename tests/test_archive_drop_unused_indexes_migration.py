@@ -1,4 +1,4 @@
-"""0146 drops the three archive indexes no query uses and leaves the two that are read; refuses a
+"""0149 drops the three archive indexes no query uses and leaves the two that are read; refuses a
 same-named stranger; downgrade rebuilds them.
 
 The Postgres CI job runs these against a real server.
@@ -14,14 +14,14 @@ from treg.infra import db
 from tests.test_alembic_baseline import _drop_everything
 
 
-migration = import_module("treg.alembic.versions.0146_remove_unused_archive_indexes")
+migration = import_module("treg.alembic.versions.0149_remove_unused_archive_indexes")
 DROPPED = {index for _, _, index in migration.INDEXES}
 KEPT = {"ix_archivekey_endpoint_id", "ix_archivesnapshot_refresh_fetched"}
 
 
 @pytest.fixture
 async def created_by_alembic():
-    """The head schema plus the three indexes, as a database at 0145 has it."""
+    """The head schema plus the three indexes, as a database at 0148 has it."""
     await db.reset_db()
     async with db._engine.begin() as connection:
         for table, column, index in migration.INDEXES:

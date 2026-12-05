@@ -1,7 +1,7 @@
 """archive: drop three single-column indexes that no query uses
 
-Revision ID: 0146
-Revises: 0145
+Revision ID: 0149
+Revises: 0148
 
 `ix_archivekey_fetched_at`, `ix_archivekey_provider` and `ix_archivesnapshot_fetched_at` date from
 the first archive tables. No code path reads through them: a key is found by its hash or its id,
@@ -25,7 +25,7 @@ LIMIT, so without `ix_archivekey_fetched_at` an active refresh worker would sort
 the revision that removes the refresh worker first. Until that one is released, confirm before
 upgrading that the worker is off (`archive_refresh_daily_cap` is 0); this is a hard prerequisite.
 
-Rollback floor: 0146 is a contract revision because it removes indexes. Application queries remain
+Rollback floor: 0149 is a contract revision because it removes indexes. Application queries remain
 compatible with or without them. Downgrade recreates the three concurrently on PostgreSQL, but a
 rebuild reads the whole table, and on a large one that is too slow for the 600 s statement
 timeout. There, a rollback is the manual statements, one at a time, at a quiet hour, and only for
@@ -36,7 +36,7 @@ an index a reader really needs:
     CREATE INDEX CONCURRENTLY ix_archivesnapshot_fetched_at ON archivesnapshot (fetched_at);
 
 Partial rollback: the downgrade rebuilds every one of the three that is missing or INVALID. After
-rebuilding only the index a reader needs, stop there and leave 0146 applied. Run the Alembic
+rebuilding only the index a reader needs, stop there and leave 0149 applied. Run the Alembic
 downgrade only once all three are rebuilt and valid; it then runs no DDL and only records itself.
 """
 from collections.abc import Sequence
@@ -45,8 +45,8 @@ from contextlib import contextmanager
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0146"
-down_revision: str | Sequence[str] | None = "0145"
+revision: str = "0149"
+down_revision: str | Sequence[str] | None = "0148"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 contract = True

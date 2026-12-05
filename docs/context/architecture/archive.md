@@ -39,7 +39,7 @@ sources:
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
   - src/treg/alembic/versions/0123_idempotentcall_archive_key_hash.py
   - tests/test_archive_retention.py
-  - src/treg/alembic/versions/0146_remove_unused_archive_indexes.py
+  - src/treg/alembic/versions/0149_remove_unused_archive_indexes.py
   - tests/test_archive_drop_unused_indexes_migration.py
 related:
   - architecture/data-model.md
@@ -697,13 +697,13 @@ Every read of `ArchiveKey` and `ArchiveSnapshot` starts from an identity: the ke
 an id range (retention), or the team's own rows (`ix_archivesnapshot_origin_org`). Two more
 indexes serve the admin surfaces: `ix_archivekey_endpoint_id` (one endpoint's keys) and the
 partial `ix_archivesnapshot_refresh_fetched` (refreshes since a moment). `ArchiveKey.fetched_at`,
-`ArchiveKey.provider` and `ArchiveSnapshot.fetched_at` carry no index of their own (Alembic 0146
+`ArchiveKey.provider` and `ArchiveSnapshot.fetched_at` carry no index of their own (Alembic 0149
 dropped the three from the first archive tables): no query searched by them, each cost an entry
 on every insert, and an index on `ArchiveKey.fetched_at` kept the update `_store_locked` makes on
 every recording from being heap-only. A new query that filters or orders a whole table by one of
 these columns needs its own index first; `refresh_once` orders its candidates by `fetched_at`
-after reading them all, so the worker must be off (or removed) when 0146 is released, and bounded
-before it is ever switched on. A manual rebuild of one dropped index leaves 0146 applied; the
+after reading them all, so the worker must be off (or removed) when 0149 is released, and bounded
+before it is ever switched on. A manual rebuild of one dropped index leaves 0149 applied; the
 Alembic downgrade runs only once all three are rebuilt and valid.
 
 ## Change observation
