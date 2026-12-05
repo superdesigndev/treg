@@ -1,0 +1,66 @@
+{
+  "data": {
+    "filings": [
+      {
+        "id": 5371286,
+        "cik": "1792789",
+        "filing_date": "2026-12-04T00:00:00.000Z",
+        "form_type": "4",
+        "document_size_bytes": 22784,
+        "company_name": "DoorDash, Inc.",
+        "accession_number": "0001832614-26-000044",
+        "acceptedAt": "2026-12-04T21:10:07.000Z",
+        "bodyStored": true,
+        "document_size_bytes_formatted": "22.25 KB",
+        "filerCiks": [
+          "1832614",
+          "1792789"
+        ],
+        "itemNumbers": null,
+        "items": [],
+        "primaryDocument": "form4-12042026_041202.xml",
+        "ticker": "DASH",
+        "sector": "Communication Services",
+        "industry": "Internet Content & Information",
+        "exchange": "Nasdaq",
+        "market_cap": "76090949049",
+        "price": "171.3900"
+      },
+      {
+        "id": 5371285,
+        "cik": "1561550",
+        "filing_date": "2026-12-04T00:00:00.000Z",
+        "form_type": "4",
+        "document_size_bytes": 5027,
+        "company_name": "Datadog, Inc.",
+        "accession_number": "0001561550-26-000356",
+        "acceptedAt": "2026-12-04T21:26:40.000Z",
+        "bodyStored": true,
+        "document_size_bytes_formatted": "4.91 KB",
+        "filerCiks": [
+          "1120741",
+          "1561550"
+        ],
+        "itemNumbers": null,
+        "items": [],
+        "primaryDocument": "wk-form4_1796419598.xml",
+        "ticker": "DDOG",
+        "sector": "Technology",
+        "industry": "Software - Application",
+        "exchange": "Nasdaq",
+        "market_cap": "68789436099",
+        "price": "186.5400"
+      }
+    ],
+    "pagination": {
+      "page": 1,
+      "pageSize": 2,
+      "total": null,
+      "totalPages": null,
+      "hasMore": true
+    },
+    "filters_applied": {
+      "companies_matched": 497
+    }
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "success": true,
+  "data": {
+    "items": [
+      {
+        "billKey": "119-hr-2332",
+        "itemKind": "bill",
+        "title": "SHARE Act of 2026, as amended",
+        "chamber": "house",
+        "considerationProcedure": "suspension",
+        "status": "expired",
+        "window": {
+          "start": "2026-11-30T00:00:00.000Z",
+          "end": "2026-12-02T23:59:59.000Z",
+          "granularity": "day",
+          "confidence": 0.6,
+          "provenance": "weekly_schedule"
+        },
+        "marketRelevance": "low",
+        "significance": 2,
+        "tweetSummary": null,
+        "plainSummary": null,
+        "affectedSectors": [],
+        "affectedTickers": [],
+        "passOutlook": null,
+        "controversyScore": null,
+        "isMegaBill": false,
+        "textVerified": false,
+        "conflictBadge": false,
+        "sponsor": {
+          "bioguideId": null,
+          "name": "",
+          "party": null,
+          "state": null
+        },
+        "eventType": null,
+        "eventEvidence": null,
+        "nomineePosition": null,
+        "sponsorTradeFacts": [],
+        "tradeFactsDisclaimer": null,
+        "keyDates": null,
+        "unlistedEntities": null,
+        "statusHistory": []
+      },
+      {
+        "billKey": "119-hr-5267",
+        "itemKind": "bill",
+        "title": "American Franchise Act",
+        "chamber": "house",
+        "considerationProcedure": "rule",
+        "status": "expired",
+        "window": {
+          "start": "2026-11-30T00:00:00.000Z",
+          "end": "2026-12-06T23:59:59.000Z",
+          "granularity": "week",
+          "confidence": 0.6,
+          "provenance": "weekly_schedule"
+        },
+        "marketRelevance": "medium",
+        "significance": 3,
+        "tweetSummary": null,
+        "plainSummary": null,
+        "affectedSectors": [],
+        "affectedTickers": [],
+        "passOutlook": null,
+        "controversyScore": null,
+        "isMegaBill": false,
+        "textVerified": false,
+        "conflictBadge": false,
+        "sponsor": {
+          "bioguideId": null,
+          "name": "",
+          "party": null,
+          "state": null
+        },
+        "eventType": null,
+        "eventEvidence": null,
+        "nomineePosition": null,
+        "sponsorTradeFacts": [],
+        "tradeFactsDisclaimer": null,
+        "keyDates": null,
+        "unlistedEntities": null,
+        "statusHistory": []
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "identity": {
+      "bioguideId": "T000490",
+      "name": "David J. Taylor",
+      "party": "Republican",
+      "state": "OH",
+      "chamber": "house"
+    },
+    "total": 10
+  }
+}

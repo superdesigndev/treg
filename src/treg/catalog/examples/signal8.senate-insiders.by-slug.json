@@ -1,0 +1,137 @@
+{
+  "success": true,
+  "data": {
+    "profile": {
+      "slug": "david-taylor",
+      "firstName": "David J.",
+      "lastName": "Taylor",
+      "displayName": "David J. Taylor",
+      "party": "R",
+      "state": "OH",
+      "chamber": "House",
+      "isActive": true,
+      "totalTrades": 232,
+      "estimatedVolume": 2052000,
+      "mostTradedSector": "Technology",
+      "avgFilingDelay": 15,
+      "lateFilingsCount": 9,
+      "monthlyBreakdown": [
+        {
+          "month": "2025-01",
+          "buys": 0,
+          "sells": 2
+        },
+        {
+          "month": "2025-02",
+          "buys": 4,
+          "sells": 1
+        },
+        "… 20 more item(s) truncated"
+      ],
+      "topTradedTickers": [
+        {
+          "ticker": "KR",
+          "name": "The Kroger Co.",
+          "isEtf": false,
+          "exchange": "NYSE",
+          "count": 9,
+          "buyCount": 5,
+          "sellCount": 4,
+          "buyValue": 40000,
+          "sellValue": 32000,
+          "estTotalValue": 72000,
+          "price": 70.3,
+          "changePercent": 3.9114,
+          "sector": "Consumer Defensive",
+          "marketCap": 41518406700
+        },
+        {
+          "ticker": "RPM",
+          "name": "RPM International Inc.",
+          "isEtf": false,
+          "exchange": "NYSE",
+          "count": 8,
+          "buyCount": 7,
+          "sellCount": 1,
+          "buyValue": 56000,
+          "sellValue": 8000,
+          "estTotalValue": 64000,
+          "price": 108.81,
+          "changePercent": 0.8901,
+          "sector": "Basic Materials",
+          "marketCap": 13876974540
+        },
+        "… 8 more item(s) truncated"
+      ],
+      "sectorBreakdown": [
+        {
+          "sector": "Industrials",
+          "count": 12,
+          "estTotalValue": 96000
+        },
+        {
+          "sector": "Basic Materials",
+          "count": 8,
+          "estTotalValue": 64000
+        },
+        "… 9 more item(s) truncated"
+      ],
+      "firstTradeDate": "2025-01-30",
+      "lastTradeDate": "2026-11-24",
+      "tradeCoverageStart": "2018-04-18",
+      "historyMayBeTruncated": false,
+      "roles": [
+        "Representative"
+      ],
+      "source": "congressional"
+    },
+    "recentTransactions": [
+      {
+        "id": 1330896,
+        "ticker": "PG",
+        "assetDescription": "The Procter & Gamble Co",
+        "assetType": "Stock",
+        "type": "Sale",
+        "transactionDate": "2026-11-24",
+        "disclosureDate": "2026-11-29",
+        "filingDelay": 5,
+        "isLateFiling": false,
+        "amountRange": "$1,001 - $15,000",
+        "amountMin": 1001,
+        "amountMax": 15000,
+        "amountMidpoint": 8000,
+        "owner": null,
+        "transactionDateSuspect": false,
+        "comment": "",
+        "filingUrl": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20037919.pdf",
+        "exchange": "New York Stock Excha",
+        "companyName": "The Procter & Gamble Company",
+        "priceAtTrade": 172.47
+      },
+      {
+        "id": 1330894,
+        "ticker": "HD",
+        "assetDescription": "The Home Depot Inc",
+        "assetType": "Stock",
+        "type": "Sale",
+        "transactionDate": "2026-11-24",
+        "disclosureDate": "2026-11-29",
+        "filingDelay": 5,
+        "isLateFiling": false,
+        "amountRange": "$1,001 - $15,000",
+        "amountMin": 1001,
+        "amountMax": 15000,
+        "amountMidpoint": 8000,
+        "owner": null,
+        "transactionDateSuspect": false,
+        "comment": "",
+        "filingUrl": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20037919.pdf",
+        "exchange": "New York Stock Excha",
+        "companyName": "The Home Depot, Inc.",
+        "priceAtTrade": 353.69
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "source": "congressional"
+  }
+}

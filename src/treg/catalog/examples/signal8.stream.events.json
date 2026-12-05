@@ -1,0 +1,69 @@
+{
+  "success": true,
+  "data": {
+    "events": [
+      {
+        "channel": "press_releases",
+        "id": "pr_90ec57253ad69a4362e0830b",
+        "cursor": "c1-1796455034532-0",
+        "data": {
+          "release_id": "pr_90ec57253ad69a4362e0830b",
+          "headline": "Dr. Reddy’s Receives U.S. FDA Approval for denosumab Biosimilars SYBDENSI™ and FIDONCY™",
+          "link": "https://www.businesswire.com/news/home/20261204262621/en/",
+          "issuer": null,
+          "tickers": [
+            "REDY"
+          ],
+          "published_at": "2026-12-05T07:17:00.116Z",
+          "time_precision": "second",
+          "wire": null,
+          "received_at": "2026-12-05T07:17:14.524Z"
+        }
+      },
+      {
+        "channel": "press_releases.ai",
+        "id": "pr_90ec57253ad69a4362e0830b",
+        "cursor": "c1-1796455034532-1",
+        "data": {
+          "release_id": "pr_90ec57253ad69a4362e0830b",
+          "headline": "Dr. Reddy’s Receives U.S. FDA Approval for denosumab Biosimilars SYBDENSI™ and FIDONCY™",
+          "link": "https://www.businesswire.com/news/home/20261204262621/en/",
+          "issuer": null,
+          "tickers": [
+            "REDY"
+          ],
+          "event_type": "fda_approval",
+          "significance": "major",
+          "summary": "The FDA approved Dr. Reddy's denosumab biosimilars SYBDENSI (biosimilar to Prolia) and FIDONCY (biosimilar to Xgeva).\n\nThese will be the first biosimilars Dr. Reddy's commercializes directly in the U.S. through its own commercial infrastructure, marking a strategic milestone in its U.S. biosimilars push.\n\nThe products were developed and manufactured by Alvotech under a May 2024 license and supply agreement, with Dr. Reddy's holding exclusive U.S. commercialization rights.",
+          "red_flags": [
+            "No launch date or launch pricing disclosed",
+            "Competitive biosimilar denosumab field; uptake uncertain"
+          ],
+          "key_figures": {
+            "drugName": "SYBDENSI (denosumab-bcfi) and FIDONCY (denosumab-bcfi)",
+            "phaseOfTrial": "FDA biosimilar approval (totality of evidence: analytical, PK/PD, clinical efficacy, safety, immunogenicity)",
+            "customDimensions": {
+              "presentations": [
+                "SYBDENSI 60 mg/1 mL single-dose prefilled syringe",
+                "FIDONCY 120 mg/1.7 mL (70 mg/mL) single-dose vial"
+              ],
+              "reference_products": [
+                "Prolia (denosumab)",
+                "Xgeva (denosumab)"
+              ],
+              "license_agreement_date": "May 2024"
+            }
+          },
+          "published_at": "2026-12-05T07:17:00.116Z",
+          "time_precision": "second",
+          "analyzed_at": "2026-12-05T07:17:14.064Z"
+        }
+      }
+    ],
+    "next_cursor": "c1-1796455034532-1",
+    "has_more": false,
+    "cursor_expired": false,
+    "scanned": 2,
+    "scan_limit_reached": false
+  }
+}

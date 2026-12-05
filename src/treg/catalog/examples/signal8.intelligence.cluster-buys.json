@@ -1,0 +1,17 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "cik": "0000320193",
+    "clusterBuyingDetected": false,
+    "clusterWindow": null,
+    "summary": {
+      "purchaseCount": 0,
+      "distinctInsiders": 0,
+      "totalShares": 0,
+      "totalValue": null,
+      "unpricedPurchaseCount": 0,
+      "windowDays": 90
+    },
+    "purchases": []
+  }
+}

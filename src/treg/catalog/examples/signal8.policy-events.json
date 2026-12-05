@@ -1,0 +1,35 @@
+{
+  "success": true,
+  "data": {
+    "events": [
+      {
+        "externalId": "2026-24114",
+        "title": "Protecting the Executive's Privileges and Enhancing Efficiencies in Federal Contracting",
+        "eventDate": "2026-11-20",
+        "sectorsAffected": [
+          "Industrials",
+          "Technology"
+        ],
+        "fullTextUrl": "https://www.federalregister.gov/documents/2026/11/25/2026-24114/protecting-the-executives-privileges-and-enhancing-efficiencies-in-federal-contracting",
+        "flaggedTradeCount": 77
+      },
+      {
+        "externalId": "2026-22051",
+        "title": "Decreasing Housing Costs for the American People",
+        "eventDate": "2026-10-22",
+        "sectorsAffected": [
+          "Financial Services",
+          "Real Estate",
+          "… 1 more item(s) truncated"
+        ],
+        "fullTextUrl": "https://www.federalregister.gov/documents/2026/10/28/2026-22051/decreasing-housing-costs-for-the-american-people",
+        "flaggedTradeCount": 217
+      }
+    ],
+    "total": 294,
+    "pagination": {
+      "limit": 2,
+      "offset": 0
+    }
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "data": {
+    "ticker": "BINI",
+    "cik": "0001499…",
+    "coverage": {
+      "available": true,
+      "unavailableReason": null,
+      "status": "verifie…",
+      "statusDetail": "verifie…",
+      "unreadFilings": [],
+      "delistingFiled": null,
+      "extraction": "complet…",
+      "lastAttemptAt": "2026-11…",
+      "…": "8 more field(s) truncated"
+    },
+    "sharesOutstanding": [
+      {
+        "asOf": "2017-03…",
+        "periodEnd": "2017-03…",
+        "dateKind": "cover",
+        "shares": 17681792,
+        "filedAt": "2017-03…",
+        "form": "10-K",
+        "accession": "0001144…",
+        "source": "sec_xbr…",
+        "…": "4 more field(s) truncated"
+      },
+      {
+        "asOf": "2017-05…",
+        "periodEnd": "2017-05…",
+        "dateKind": "cover",
+        "shares": 17629817,
+        "filedAt": "2017-05…",
+        "form": "10-Q",
+        "accession": "0001144…",
+        "source": "sec_xbr…",
+        "…": "4 more field(s) truncated"
+      },
+      "… 33 mo…"
+    ],
+    "sharesOutstandingCoverage": {
+      "pointCount": 35,
+      "xbrlPointCount": 35,
+      "filingTextPointCount": 0,
+      "newestAsOf": "2025-08…",
+      "newestXbrlAsOf": "2025-08…",
+      "xbrlReason": null,
+      "windowStart": "2016-12…",
+      "conceptUsed": "dei:Ent…",
+      "…": "5 more field(s) truncated"
+    },
+    "cash": [
+      {
+        "periodEnd": "2016-12…",
+        "usd": 621635,
+        "formType": "10-K",
+        "isAnnual": true
+      },
+      {
+        "periodEnd": "2017-03…",
+        "usd": 813081,
+        "formType": "10-Q",
+        "isAnnual": false
+      },
+      "… 33 mo…"
+    ],
+    "fullyDiluted": {
+      "basisPrice": 0.036,
+      "priceAsOf": "2026-12…",
+      "currentShares": 506088,
+      "components": [
+        {
+          "kind": "warrant…",
+          "shares": 95781
+        },
+        {
+          "kind": "convert…",
+          "shares": 3012916
+        },
+        "… 2 mor…"
+      ],
+      "fullyDilutedShares": 4146360526,
+      "priceWithheldReason": null,
+      "priceWithheldSplit": null,
+      "atmBabyShelfCap": null
+    },
+    "cashEstimate": {
+      "currency": "USD",
+      "currencySource": "extract…",
+      "estimatedCurrentCash": null,
+      "estimatedAsOf": null,
+      "monthlyBurn": 7711974,
+      "runwayMonths": null,
+      "estimateSuppressedReason": null,
+      "runwayFundingBasis": null,
+      "…": "12 more field(s) truncated"
+    },
+    "…": "8 more field(s) truncated"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "success": true,
+  "data": {
+    "bills": [
+      {
+        "billNumber": "HR.2391",
+        "title": "Strengthening Supply Chains Through Truck Driver Incentives Act of 2025",
+        "congress": 119,
+        "policyArea": "Taxation",
+        "introducedDate": "2025-03-26",
+        "latestAction": {
+          "date": "2025-03-26",
+          "text": "Referred to the House Committee on Ways and Means."
+        },
+        "url": "https://www.congress.gov/bill/119th-congress/house-bill/2391",
+        "sponsor": {
+          "bioguideId": "R000579",
+          "fullName": "Rep. Ryan, Patrick [D-NY-18]",
+          "party": "D",
+          "state": "NY",
+          "politicianSlug": "patrick-ryan"
+        }
+      },
+      {
+        "billNumber": "S.826",
+        "title": "Preventing Antisemitic Harassment on Campus Act of 2025",
+        "congress": 119,
+        "policyArea": "Civil Rights and Liberties, Minority Issues",
+        "introducedDate": "2025-03-04",
+        "latestAction": {
+          "date": "2025-03-04",
+          "text": "Read twice and referred to the Committee on Health, Education, Labor, and Pensions."
+        },
+        "url": "https://www.congress.gov/bill/119th-congress/senate-bill/826",
+        "sponsor": {
+          "bioguideId": "S001217",
+          "fullName": "Sen. Scott, Rick [R-FL]",
+          "party": "R",
+          "state": "FL",
+          "politicianSlug": "rick-scott"
+        }
+      }
+    ],
+    "total": 11973
+  }
+}

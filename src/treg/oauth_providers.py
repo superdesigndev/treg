@@ -4375,6 +4375,41 @@ TIINGO = OAuthProvider(
 )
 
 
+SIGNAL8 = OAuthProvider(
+    service="signal8",
+    display_name="Signal8",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Signal8 API key (sk_live_...)",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://signal8.ai/developer",
+    setup_action_label="Get your Signal8 API key",
+    setup_steps=(
+        "Sign in at signal8.ai and open the developer page.",
+        "Create an API key and copy it.",
+    ),
+    setup_note=(
+        "Own key only: treg holds no Signal8 key. Calls spend your plan's API credits (every answer "
+        "reports X-Credit-Cost and X-Credits-Remaining). Dilution reads are capped at 25 different "
+        "tickers a day per key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary=(
+        "US small-cap research from SEC filings: dilution (warrants, convertibles, shelf and ATM "
+        "capacity, cash runway), listing compliance, trading halts, reverse splits, insider, 13F, "
+        "congressional and executive-branch trades, plus filings search and market data."
+    ),
+    base_url="https://api.signal8.ai/api/v1/public",
+    docs_url="https://signal8.ai/developer/docs",
+    # One 1-credit read; a bad key answers 401 {"success": false, "error": {"code": "INVALID_API_KEY"}}.
+    probe_path="/trading-halts",
+)
+
+
 FINANCIALDATASETS = OAuthProvider(
     service="financialdatasets",
     display_name="Financial Datasets",
@@ -4759,7 +4794,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, SIGNAL8,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,

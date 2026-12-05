@@ -1,0 +1,61 @@
+{
+  "data": {
+    "engine": "fts",
+    "matches": [
+      {
+        "accessionNumber": "0001493152-26-055462",
+        "exhibitId": 6007631,
+        "exhibitType": "S-3",
+        "filename": "forms-3.htm",
+        "filingDate": "2026-12-04T00:00:00.000Z",
+        "filingId": 5371026,
+        "formType": "S-3",
+        "items": [],
+        "matchedSections": [],
+        "rank": 9.485752,
+        "snippet": "…substantially all of the assets of Ekso’s “EksoWorks” industrial exoskeleton business, including the EVO product line, to DynaWear Tech, Inc. under an asset purchase agreement, and immediately thereafter, ChronoScale Intermediate LLC sold…",
+        "snippetMatch": {
+          "matchCount": 1,
+          "matchLength": 4,
+          "matchStart": 114
+        }
+      },
+      {
+        "accessionNumber": "0001493152-26-055458",
+        "exhibitId": 6007609,
+        "exhibitType": "S-3",
+        "filename": "forms-3.htm",
+        "filingDate": "2026-12-04T00:00:00.000Z",
+        "filingId": 5371015,
+        "formType": "S-3",
+        "items": [],
+        "matchedSections": [],
+        "rank": 12.52663,
+        "snippet": "…substantially all of the assets of Ekso’s “EksoWorks” industrial exoskeleton business, including the EVO product line, to DynaWear Tech, Inc. under an asset purchase agreement, and immediately thereafter, ChronoScale Intermediate LLC sold…",
+        "snippetMatch": {
+          "matchCount": 1,
+          "matchLength": 4,
+          "matchStart": 114
+        }
+      }
+    ],
+    "totalMatches": 110,
+    "totalRelation": "gte"
+  },
+  "meta": {
+    "engine": "opensearch",
+    "matchMode": "stemmed",
+    "understanding": {
+      "synonyms": [
+        {
+          "term": "equity line of credit",
+          "expandedTo": [
+            "common stock purchase agreement",
+            "committed equity facility",
+            "… 7 more item(s) truncated"
+          ]
+        }
+      ]
+    }
+  }
+}

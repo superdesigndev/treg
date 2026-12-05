@@ -1,0 +1,34 @@
+{
+  "ticker": "AAPL",
+  "totalSplits": 5,
+  "reverseSplitCount": 0,
+  "cumulativeReverseSplitRatio2yr": null,
+  "cumulativeWithheldReason": null,
+  "unconfirmedSplitCount": 0,
+  "splits": [
+    {
+      "date": "2020-08-31",
+      "ratio": 4,
+      "type": "forward",
+      "ratioDisplay": "4:1",
+      "confirmed": true,
+      "symbolAtSplit": "AAPL"
+    },
+    {
+      "date": "2014-06-09",
+      "ratio": 7,
+      "type": "forward",
+      "ratioDisplay": "7:1",
+      "confirmed": true,
+      "symbolAtSplit": "AAPL"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "nonSplitAdjustmentCount": 0,
+  "nonSplitAdjustments": [],
+  "identity": {
+    "cik": null,
+    "symbolsMerged": [],
+    "siblingsExcluded": []
+  }
+}

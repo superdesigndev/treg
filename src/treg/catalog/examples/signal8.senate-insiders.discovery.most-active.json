@@ -1,0 +1,47 @@
+{
+  "success": true,
+  "data": {
+    "senators": [
+      {
+        "name": "Ro Khanna",
+        "urlSlug": "ro-khanna",
+        "party": "D",
+        "state": "CA",
+        "tradeCount": 569,
+        "tickersTraded": 272,
+        "buyValue": 3977500,
+        "sellValue": 3198000,
+        "netValue": 779500,
+        "topTickers": [
+          "A",
+          "AAPL",
+          "… 3 more item(s) truncated"
+        ],
+        "source": "congressional",
+        "lastTradeDate": null
+      },
+      {
+        "name": "Trump, Donald J.",
+        "urlSlug": "donald-j-trump",
+        "party": "R",
+        "state": null,
+        "tradeCount": 390,
+        "tickersTraded": 192,
+        "buyValue": 50505106.5,
+        "sellValue": 27259088,
+        "netValue": 23246018.5,
+        "topTickers": [
+          "COST",
+          "PEG",
+          "… 3 more item(s) truncated"
+        ],
+        "chamber": "executive",
+        "title": "President of the United States",
+        "agency": "Executive Office of the President",
+        "level": "Cabinet",
+        "source": "executive",
+        "lastTradeDate": "2026-09-24T00:00:00.000Z"
+      }
+    ]
+  }
+}

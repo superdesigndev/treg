@@ -1,0 +1,26 @@
+{
+  "data": [
+    {
+      "id": 5904174,
+      "sequence": 1,
+      "exhibit_type": "8-K",
+      "description": null,
+      "content_size_bytes": 38228,
+      "document_type": null,
+      "sec_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/aapl-20261102.htm",
+      "accession_number": null,
+      "content_size_bytes_formatted": "37.33 KB"
+    },
+    {
+      "id": 5904175,
+      "sequence": 1,
+      "exhibit_type": "EX-99.1",
+      "description": null,
+      "content_size_bytes": 171912,
+      "document_type": null,
+      "sec_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/a8-kex991q4202609262026.htm",
+      "accession_number": null,
+      "content_size_bytes_formatted": "167.88 KB"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "success": true,
+  "data": {
+    "ticker": "AAPL",
+    "issuerCik": "320193",
+    "coverageStart": "2023-01-01",
+    "aggregates": [
+      {
+        "insiderCik": "0001051401",
+        "insiderName": "JUNG ANDREA",
+        "title": "Director",
+        "sharesOwned": 77260,
+        "weightedAvgCost": null,
+        "costBasisTotal": null,
+        "sharesAcquiredPriced": 0,
+        "buyCount": 0,
+        "sellCount": 0,
+        "netValue": 0,
+        "lastActivityDate": "2026-02-01",
+        "firstActivityDate": "2023-02-01",
+        "costBasisStatus": "unknown",
+        "coverageStart": "2023-01-01"
+      },
+      {
+        "insiderCik": "0001059235",
+        "insiderName": "WAGNER SUSAN",
+        "title": "Director",
+        "sharesOwned": 63746,
+        "weightedAvgCost": null,
+        "costBasisTotal": null,
+        "sharesAcquiredPriced": 0,
+        "buyCount": 0,
+        "sellCount": 0,
+        "netValue": 0,
+        "lastActivityDate": "2026-02-01",
+        "firstActivityDate": "2023-02-01",
+        "costBasisStatus": "unknown",
+        "coverageStart": "2023-01-01"
+      },
+      "… 18 more item(s) truncated"
+    ]
+  }
+}
