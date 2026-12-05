@@ -1,0 +1,334 @@
+# One Juicer endpoint, GET /data/posts, serves every platform: `platforms` names the network and
+# `term_type` says how to read `term`. Each row below fixes those two values for one job, so an
+# agent can ask for the job. One call returns one page as the platform sent it; there is no limit
+# parameter. Credits are charged per platform per call (GET /account, credits.cost_per_call).
+#
+# DELIBERATELY ABSENT: feeds, sources, moderation, embeds, webhooks, users and publishing. They act
+# on the caller's own Juicer account. See the pull request for the endpoint map.
+provider: juicer
+source:
+  docs: https://developers.juicer.io
+  openapi: https://developers.juicer.io/openapi/v1.yaml
+  curated: 2026-12-04
+pricing_url: https://www.juicer.io/api/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://www.juicer.io/api/pricing', checked: '2026-12-04', confidence: documented}
+  # One platform per call here, so meta.platforms.0 is the platform's own status. Every answer is a
+  # 200. A handle the platform does not know comes back with success false, error_code invalid_term
+  # and an empty data: a miss, and free. The other error codes are failures, also free. A platform
+  # that answered with no posts (success true, empty data) is a miss that Juicer charges.
+  error:
+    when:
+      - {path: response.meta.platforms.0.success, op: equals, value: false}
+      - {path: response.meta.platforms.0.error_code, op: in, value: [unknown_platform, invalid_term_type, fetch_timeout, platform_error, social_account_required, invalid_cursor]}
+  bill:
+    miss: charged
+    free_when: {path: response.meta.platforms.0.success, op: equals, value: false}
+endpoints:
+  - id: juicer.instagram.user.posts
+    added: '2026-12-04'
+    capability: instagram.user.posts
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "Instagram posts by handle"
+    summary: "List an Instagram account's recent posts with caption, media, like and comment counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "an Instagram handle, with or without @", example: "nasa"}
+        platforms: {type: string, required: true, enum: [Instagram], example: "Instagram"}
+        term_type: {type: string, required: true, enum: [username], example: "username"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "Instagram", term_type: "username"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.instagram.hashtag.posts
+    added: '2026-12-04'
+    capability: instagram.hashtag.posts
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "Instagram posts by hashtag"
+    summary: "List recent Instagram posts under a hashtag with caption, media, poster and engagement counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "a hashtag, with #", example: "#travel"}
+        platforms: {type: string, required: true, enum: [Instagram], example: "Instagram"}
+        term_type: {type: string, required: true, enum: [hashtag], example: "hashtag"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "#travel", platforms: "Instagram", term_type: "hashtag"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.x.user.posts
+    added: '2026-12-04'
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "X posts by handle"
+    summary: "List an X account's recent posts with text, media, like, repost and view counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "an X handle, with or without @", example: "nasa"}
+        platforms: {type: string, required: true, enum: [Twitter], example: "Twitter"}
+        term_type: {type: string, required: true, enum: [username], example: "username"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "Twitter", term_type: "username"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.x.search.posts
+    added: '2026-12-04'
+    capability: x.search.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "X posts by keyword"
+    summary: "Search recent X posts that mention a keyword, with text, poster, media and engagement counts"
+    note: "A keyword with no recent matching posts answers with an empty `data` and is still charged one credit."
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "a keyword or phrase", example: "artemis"}
+        platforms: {type: string, required: true, enum: [Twitter], example: "Twitter"}
+        term_type: {type: string, required: true, enum: [mentions], example: "mentions"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "artemis", platforms: "Twitter", term_type: "mentions"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.tiktok.hashtag.videos
+    added: '2026-12-04'
+    capability: tiktok.hashtag.videos
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "TikTok videos by hashtag"
+    summary: "List recent TikTok videos under a hashtag with caption, poster, video link and view counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "a hashtag, with #", example: "#travel"}
+        platforms: {type: string, required: true, enum: [TikTok], example: "TikTok"}
+        term_type: {type: string, required: true, enum: [hashtag], example: "hashtag"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "#travel", platforms: "TikTok", term_type: "hashtag"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.youtube.channel.videos
+    added: '2026-12-04'
+    capability: youtube.channel.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "YouTube videos by channel handle"
+    summary: "List a YouTube channel's recent videos with title, link, thumbnail and view counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "a channel handle, with or without @", example: "nasa"}
+        platforms: {type: string, required: true, enum: [YouTube], example: "YouTube"}
+        term_type: {type: string, required: true, enum: [username], example: "username"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "YouTube", term_type: "username"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.bluesky.user.posts
+    added: '2026-12-04'
+    capability: bluesky.user.posts
+    platform: bluesky
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "Bluesky posts by handle"
+    summary: "List a Bluesky account's recent posts with text, media, like and repost counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "a Bluesky handle such as bsky.app", example: "bsky.app"}
+        platforms: {type: string, required: true, enum: [Bluesky], example: "Bluesky"}
+        term_type: {type: string, required: true, enum: [username], example: "username"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "bsky.app", platforms: "Bluesky", term_type: "username"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.linkedin.company.posts
+    added: '2026-12-04'
+    capability: linkedin.company.posts
+    platform: linkedin
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /data/posts
+    name: "LinkedIn company posts"
+    summary: "List a LinkedIn company page's recent posts with text, media, like and comment counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "the company page's handle, the last part of its linkedin.com/company address", example: "nasa"}
+        platforms: {type: string, required: true, enum: [LinkedIn], example: "LinkedIn"}
+        term_type: {type: string, required: true, enum: [username], example: "username"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "LinkedIn", term_type: "username"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.facebook.user.posts
+    added: '2026-12-04'
+    capability: facebook.user.posts
+    platform: facebook
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "Facebook page posts"
+    summary: "List a Facebook page's recent public posts with text, media, like, comment and share counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "the page's handle, the last part of its facebook.com address", example: "nasa"}
+        platforms: {type: string, required: true, enum: [Facebook], example: "Facebook"}
+        term_type: {type: string, required: true, enum: [username], example: "username"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "Facebook", term_type: "username"}
+    price: {value: '6', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.reddit.subreddit.posts
+    added: '2026-12-04'
+    capability: reddit.subreddit.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /data/posts
+    name: "Reddit posts by subreddit"
+    summary: "List a subreddit's recent posts with title, link, poster, score and comment counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "a subreddit name, without r/", example: "space"}
+        platforms: {type: string, required: true, enum: [Reddit], example: "Reddit"}
+        term_type: {type: string, required: true, enum: [channel], example: "channel"}
+        cursor: {type: string, required: false, note: "meta.platforms.0.next_cursor of the previous page; leave out on the first page"}
+    test_request:
+      queryParams: {term: "space", platforms: "Reddit", term_type: "channel"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-posts-for-a-handle-hashtag-or-other-term
+
+  - id: juicer.instagram.user.profile
+    added: '2026-12-04'
+    capability: instagram.user.profile
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /data/profiles
+    name: "Instagram profile by handle"
+    summary: "Get an Instagram account's profile: name, bio, picture, verified flag, follower and post counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "one handle, with or without @", example: "nasa"}
+        platforms: {type: string, required: true, enum: [Instagram], example: "Instagram"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "Instagram"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.0.profiles, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-the-canonical-profile-per-platform-for-a-handle
+
+  - id: juicer.x.user.profile
+    added: '2026-12-04'
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /data/profiles
+    name: "X profile by handle"
+    summary: "Get an X account's profile: name, bio, picture, verified flag, follower and post counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "one handle, with or without @", example: "nasa"}
+        platforms: {type: string, required: true, enum: [Twitter], example: "Twitter"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "Twitter"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.0.profiles, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-the-canonical-profile-per-platform-for-a-handle
+
+  - id: juicer.youtube.channel.profile
+    added: '2026-12-04'
+    capability: youtube.channel.profile
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /data/profiles
+    name: "YouTube channel by handle"
+    summary: "Get a YouTube channel's profile: name, description, picture, subscriber, video and total view counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "one handle, with or without @", example: "nasa"}
+        platforms: {type: string, required: true, enum: [YouTube], example: "YouTube"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "YouTube"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.0.profiles, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-the-canonical-profile-per-platform-for-a-handle
+
+  - id: juicer.bluesky.user.profile
+    added: '2026-12-04'
+    capability: bluesky.user.profile
+    platform: bluesky
+    scope: any_account
+    method: GET
+    path: /data/profiles
+    name: "Bluesky profile by handle"
+    summary: "Get a Bluesky account's profile: name, bio, picture, follower and post counts"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "one handle, with or without @", example: "bsky.app"}
+        platforms: {type: string, required: true, enum: [Bluesky], example: "Bluesky"}
+    test_request:
+      queryParams: {term: "bsky.app", platforms: "Bluesky"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.0.profiles, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-the-canonical-profile-per-platform-for-a-handle
+
+  - id: juicer.linkedin.company.profile
+    added: '2026-12-04'
+    capability: linkedin.company.profile
+    platform: linkedin
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /data/profiles
+    name: "LinkedIn company by handle"
+    summary: "Get a LinkedIn company page's profile: name, description, logo and follower count"
+    input:
+      queryParams:
+        term: {type: string, required: true, note: "one handle, with or without @", example: "nasa"}
+        platforms: {type: string, required: true, enum: [LinkedIn], example: "LinkedIn"}
+    test_request:
+      queryParams: {term: "nasa", platforms: "LinkedIn"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.data.0.profiles, op: empty}}
+    docs_url: https://developers.juicer.io/api-reference/data-api/look-up-the-canonical-profile-per-platform-for-a-handle
