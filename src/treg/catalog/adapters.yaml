@@ -1486,6 +1486,7 @@ adapters:
           employees: result.numberOfEmployees, linkedin_url: result.url,
           location: "join(result.address.addressLocality, result.address.addressCountry)",
           phone: result.phone, company_type: result.type,
+          revenue: "fmt('{} {} {} to {} {} {}', result.estimatedRevenuRange.estimatedMinRevenue.amount, lower(result.estimatedRevenuRange.estimatedMinRevenue.unit), result.estimatedRevenuRange.estimatedMinRevenue.currency, result.estimatedRevenuRange.estimatedMaxRevenue.amount, lower(result.estimatedRevenuRange.estimatedMaxRevenue.unit), result.estimatedRevenuRange.estimatedMaxRevenue.currency)",
           domain: "host(result.website)"}
     miss: "result.name == null"
   branddev.brand.retrieve:
