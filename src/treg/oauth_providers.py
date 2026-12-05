@@ -2196,6 +2196,36 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+DEAPI = OAuthProvider(
+    service="deapi",
+    display_name="deAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your deAPI API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    required_headers=(("Accept", "application/json"),),
+    setup_url="https://app.deapi.ai/settings/api-keys",
+    setup_action_label="Get your deAPI API key",
+    setup_steps=(
+        "Sign in to deAPI and open Settings, then API keys.",
+        "Create a key and copy it (it is shown once).",
+    ),
+    setup_note="Jobs are billed per success from a prepaid USD balance; the key check is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary=(
+        "Generate images, video, speech and music, and transcribe, upscale, remove backgrounds, "
+        "read text and embed with open models through one async job API."
+    ),
+    base_url="https://api.deapi.ai/api/v2",
+    docs_url="https://docs.deapi.ai",
+    # GET /key describes the calling key and never runs a model; an invalid key answers 401
+    # {"message":"Unauthenticated.","code":"invalid_key"}.
+    probe_path="/key",
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -4773,7 +4803,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, DEAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers

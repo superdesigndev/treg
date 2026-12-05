@@ -1,0 +1,465 @@
+provider: deapi
+source:
+  docs: https://docs.deapi.ai
+  openapi: https://docs.deapi.ai/openapi-v2.json
+  curated: 2026-12-03
+pricing_url: https://docs.deapi.ai/pricing.md
+limits: "Rate limits are per account and per model (requests a minute and a day) and depend on the account tier: https://docs.deapi.ai/limits-and-quotas.md. Every generation is an asynchronous job: the submission answers data.request_id and deapi.jobs.get polls it. Fast transcription answers synchronously."
+proposed_capabilities:
+  # Also proposed by replicate.yaml, with the same description; two providers now share it.
+  image-gen.flux-schnell.from_text: "Generate images with FLUX Schnell"
+  # Per-model capabilities, as for the other generation providers: one model's output is not
+  # interchangeable with another's, so each row stands alone until models are hand-picked.
+  image-gen.z-image-turbo.from_text: "Generate images with Z-Image Turbo"
+  image-gen.flux-2-klein-4b.edit: "Edit an image with a prompt using FLUX.2 Klein 4B"
+  video-gen.ltxv-0-9-8.from_text: "Generate an LTX-Video 0.9.8 clip from a text prompt"
+  video-gen.ltxv-0-9-8.from_image: "Animate an image into an LTX-Video 0.9.8 clip"
+  voice-gen.kokoro.generate: "Generate speech with Kokoro"
+  music-gen.ace-step-1-5-xl-turbo.generate: "Generate a music track with ACE-Step 1.5 XL Turbo"
+  video-understand.marlin-2b.generate: "Marlin 2B (timestamped video description)"
+  embeddings.bge-m3.generate: "Embed text with BGE-M3"
+  # Jobs whose outputs are comparable across providers.
+  image-tools.image.upscale: "Upscale an image to a higher resolution"
+  image-tools.background.remove: "Remove the background from an image"
+  image-tools.text.extract: "Extract the text from an image (OCR)"
+  speech-to-text.from_audio: "Transcribe a recording"
+  speech-to-text.from_url: "Transcribe a video or audio from a public platform URL"
+defaults:
+  provenance: {source: docs, source_url: 'https://docs.deapi.ai/pricing.md', checked: '2026-12-03', confidence: documented}
+  # Every submission answers {"data": {"request_id": "<uuid>"}}; the job answer carries the
+  # status, the result and, once terminal, the settled charge in USD (0 when refunded).
+  async:
+    id_from: data.request_id
+    poll:
+      endpoint: deapi.jobs.get
+      param: {in: pathParams, name: job_request}
+    status:
+      path: data.status
+      success: [done]
+      failure: [error]
+      progress: [pending, processing]
+    result:
+      path: data.result_url
+    interval: 5
+endpoints:
+  # --- Jobs ------------------------------------------------------------------------------------
+  - id: deapi.jobs.get
+    added: '2026-12-03'
+    kind: utility
+    capability: video-gen.task.status
+    platform: video-gen
+    scope: any_account
+    method: GET
+    path: /jobs/{job_request}
+    name: "Check a deAPI job"
+    summary: "Read a job's status (pending, processing, done, error), progress, result URL or inline result, and its settled price once it ends."
+    note: "A failed job reports error_reason, retryable and refunded; a refunded job reports price.amount 0."
+    resource_ownership:
+      requires: {kind: "poll:deapi.jobs.get", param: job_request}
+    input:
+      pathParams:
+        job_request: {type: string, required: true, note: "data.request_id from a submission", example: "e347aa41-8985-4fde-8f11-64199dcf53a4"}
+    test_request: {pathParams: {job_request: "e347aa41-8985-4fde-8f11-64199dcf53a4"}}
+    price: {value: '0', currency: USD, unit: call, note: "Job status checks are free."}
+    provenance: null
+    async: null
+    docs_url: https://docs.deapi.ai/api/v2/utilities/jobs.md
+
+  # --- Images ----------------------------------------------------------------------------------
+  - id: deapi.image-gen.flux-schnell
+    added: '2026-12-03'
+    capability: image-gen.flux-schnell.from_text
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images/generations
+    name: "FLUX.1 schnell (text-to-image)"
+    summary: "Generate one image from a text prompt with FLUX.1 schnell at the width, height and step count you choose."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "A red apple on a white table, studio light"}
+        model: {type: string, required: true, enum: [Flux1schnell], example: Flux1schnell}
+        width: {type: integer, required: true, example: 512, note: "The model's range and step are in info.limits of GET /models"}
+        height: {type: integer, required: true, example: 512, note: "The model's range and step are in info.limits of GET /models"}
+        steps: {type: integer, required: true, example: 4, note: "The model's range is in info.limits of GET /models"}
+        seed: {type: integer, required: true, example: 42}
+        negative_prompt: {type: string, required: false}
+      bodyType: json
+    platform_request: {body.model: Flux1schnell}
+    test_request:
+      body: {prompt: "A red apple on a white table, studio light", model: Flux1schnell, width: 512, height: 512, steps: 4, seed: 42}
+    price: {value: '0.00136', currency: USD, per: 1, unit: call, note: "Priced by resolution and steps; the value is 512x512 at 4 steps. The job's settled price is the charge."}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.0153'}
+    docs_url: https://docs.deapi.ai/api/v2/images/generations.md
+
+  - id: deapi.image-gen.z-image-turbo
+    added: '2026-12-03'
+    capability: image-gen.z-image-turbo.from_text
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images/generations
+    name: "Z-Image Turbo (text-to-image)"
+    summary: "Generate one photorealistic image from a text prompt with Z-Image Turbo at the width, height and step count you choose."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "A red apple on a white table, studio light"}
+        model: {type: string, required: true, enum: [ZImageTurbo_INT8], example: ZImageTurbo_INT8}
+        width: {type: integer, required: true, example: 512, note: "The model's range and step are in info.limits of GET /models"}
+        height: {type: integer, required: true, example: 512, note: "The model's range and step are in info.limits of GET /models"}
+        steps: {type: integer, required: true, example: 4, note: "The model's range is in info.limits of GET /models"}
+        seed: {type: integer, required: true, example: 42}
+        negative_prompt: {type: string, required: false}
+      bodyType: json
+    platform_request: {body.model: ZImageTurbo_INT8}
+    test_request:
+      body: {prompt: "A red apple on a white table, studio light", model: ZImageTurbo_INT8, width: 512, height: 512, steps: 4, seed: 42}
+    price: {value: '0.0034', currency: USD, per: 1, unit: call, note: "Priced by resolution and steps; the value is 512x512 at 4 steps. The job's settled price is the charge."}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.1607'}
+    docs_url: https://docs.deapi.ai/api/v2/images/generations.md
+
+  - id: deapi.image-gen.flux-2-klein-4b.edit
+    added: '2026-12-03'
+    capability: image-gen.flux-2-klein-4b.edit
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images/edits
+    name: "FLUX.2 Klein 4B (image edit)"
+    summary: "Edit or restyle an uploaded image from a text prompt with FLUX.2 Klein 4B; the output keeps the input's size unless width and height are given."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "Make it a watercolor painting"}
+        model: {type: string, required: true, enum: [Flux_2_Klein_4B_BF16], example: Flux_2_Klein_4B_BF16}
+        image: {type: string, required: true, note: "The source image, a file part (JPG, PNG, GIF, BMP or WebP). Send images[] instead for several sources, up to the model's max_input_images."}
+        steps: {type: integer, required: true, example: 4, note: "The model's range is in info.limits of GET /models"}
+        seed: {type: integer, required: true, example: 42}
+        width: {type: integer, required: false, note: "Defaults to the source image's width"}
+        height: {type: integer, required: false, note: "Defaults to the source image's height"}
+      bodyType: multipart
+    platform_request: {body.model: Flux_2_Klein_4B_BF16}
+    test_request:
+      bodyType: multipart
+      body: {prompt: "Make it a watercolor painting", model: Flux_2_Klein_4B_BF16, steps: 4, seed: 42}
+      files:
+        image: {filename: source-512.png, content_type: image/png, note: "Any 512x512 PNG."}
+    price: {value: '0.00659', currency: USD, per: 1, unit: call, note: "Priced by output resolution and steps; the value is 512x512 at 4 steps. The job's settled price is the charge."}
+    provenance: {source: rate_card_api, source_url: 'https://api.deapi.ai/api/v2/images/edits/price', checked: '2026-11-19', confidence: documented}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.05'}
+    docs_url: https://docs.deapi.ai/api/v2/images/edits.md
+
+  - id: deapi.image-tools.image.upscale
+    added: '2026-12-03'
+    capability: image-tools.image.upscale
+    platform: image-tools
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images/upscales
+    name: "Real-ESRGAN x4 (image upscale)"
+    summary: "Upscale an uploaded image four times with Real-ESRGAN x4."
+    input:
+      body:
+        image: {type: string, required: true, note: "The image, a file part (JPG, PNG, GIF, BMP or WebP)"}
+        model: {type: string, required: true, enum: [RealESRGAN_x4], example: RealESRGAN_x4}
+      bodyType: multipart
+    platform_request: {body.model: RealESRGAN_x4}
+    test_request:
+      bodyType: multipart
+      body: {model: RealESRGAN_x4}
+      files:
+        image: {filename: source-256.png, content_type: image/png, note: "Any 256x256 PNG."}
+    price: {value: '0.00034', currency: USD, per: 1, unit: call, note: "Priced by the input resolution; the value is a 256x256 input. The job's settled price is the charge."}
+    provenance: {source: rate_card_api, source_url: 'https://api.deapi.ai/api/v2/images/upscales/price', checked: '2026-11-19', confidence: documented}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.0058'}
+    docs_url: https://docs.deapi.ai/api/v2/images/upscales.md
+
+  - id: deapi.image-tools.background.remove
+    added: '2026-12-03'
+    capability: image-tools.background.remove
+    platform: image-tools
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images/background-removals
+    name: "BEN2 (image background removal)"
+    summary: "Remove the background from an uploaded image with BEN2 and return a transparent PNG."
+    input:
+      body:
+        image: {type: string, required: true, note: "The image, a file part (JPG, PNG, GIF, BMP or WebP)"}
+        model: {type: string, required: true, enum: [Ben2], example: Ben2}
+      bodyType: multipart
+    platform_request: {body.model: Ben2}
+    test_request:
+      bodyType: multipart
+      body: {model: Ben2}
+      files:
+        image: {filename: source-512.png, content_type: image/png, note: "Any 512x512 PNG."}
+    price: {value: '0.00026', currency: USD, per: 1, unit: call, note: "Priced by the input resolution; the value is a 512x512 input. The job's settled price is the charge."}
+    provenance: {source: rate_card_api, source_url: 'https://api.deapi.ai/api/v2/images/background-removals/price', checked: '2026-11-19', confidence: documented}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.00069'}
+    docs_url: https://docs.deapi.ai/api/v2/images/background-removals.md
+
+  - id: deapi.image-tools.text.extract
+    added: '2026-12-03'
+    capability: image-tools.text.extract
+    platform: image-tools
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images/ocr
+    name: "LightOnOCR (image to text)"
+    summary: "Extract the text from an uploaded image (a page, a screenshot, a receipt) as plain text or JSON with LightOnOCR."
+    input:
+      body:
+        image: {type: string, required: true, note: "The image, a file part (JPG, PNG, GIF, BMP or WebP)"}
+        model: {type: string, required: true, enum: [LightOnOcr_3_4B_Q8], example: LightOnOcr_3_4B_Q8}
+        format: {type: string, required: false, enum: [text, json], example: text}
+        language: {type: string, required: false, example: en}
+        return_result_in_response: {type: boolean, required: false, default: false, note: "true puts the text in the job's data.result as well as at data.result_url"}
+      bodyType: multipart
+    platform_request: {body.model: LightOnOcr_3_4B_Q8}
+    test_request:
+      bodyType: multipart
+      body: {model: LightOnOcr_3_4B_Q8, format: text, return_result_in_response: true}
+      files:
+        image: {filename: text-1024.png, content_type: image/png, note: "A 1024x1024 PNG with a few lines of printed text."}
+    price: {value: '0.00928', currency: USD, per: 1, unit: call, note: "Priced by the input resolution; the value is a 1024x1024 image. The job's settled price is the charge."}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.1417'}
+    docs_url: https://docs.deapi.ai/api/v2/images/ocr.md
+
+  # --- Video -----------------------------------------------------------------------------------
+  - id: deapi.video-gen.ltxv-0-9-8.from_text
+    added: '2026-12-03'
+    capability: video-gen.ltxv-0-9-8.from_text
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos/generations
+    name: "LTX-Video 0.9.8 13B distilled (text-to-video)"
+    summary: "Generate a short silent video clip from a text prompt with LTX-Video 0.9.8 at the size and frame count you choose."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "A paper boat drifting on a calm pond"}
+        model: {type: string, required: true, enum: [Ltxv_13B_0_9_8_Distilled_FP8], example: Ltxv_13B_0_9_8_Distilled_FP8}
+        width: {type: integer, required: true, example: 256, note: "The model's range is in info.limits of GET /models"}
+        height: {type: integer, required: true, example: 256, note: "The model's range is in info.limits of GET /models"}
+        frames: {type: integer, required: true, example: 60, note: "Clip length is frames / fps; the model's range is in info.limits of GET /models"}
+        fps: {type: integer, required: true, example: 30, note: "The model's fixed value is info.defaults.fps of GET /models"}
+        steps: {type: integer, required: false, example: 1}
+        seed: {type: integer, required: true, example: 42}
+        negative_prompt: {type: string, required: false}
+      bodyType: json
+    platform_request: {body.model: Ltxv_13B_0_9_8_Distilled_FP8}
+    test_request:
+      body: {prompt: "A paper boat drifting on a calm pond", model: Ltxv_13B_0_9_8_Distilled_FP8, width: 256, height: 256, frames: 60, fps: 30, steps: 1, seed: 42}
+    price: {value: '0.001737', currency: USD, per: 1, unit: call, note: "Priced by clip length and resolution; the value is 2 seconds at 256x256. The job's settled price is the charge."}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.0089'}
+    docs_url: https://docs.deapi.ai/api/v2/videos/generations.md
+
+  - id: deapi.video-gen.ltxv-0-9-8.from_image
+    added: '2026-12-03'
+    capability: video-gen.ltxv-0-9-8.from_image
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos/animations
+    name: "LTX-Video 0.9.8 13B distilled (image-to-video)"
+    summary: "Animate an uploaded first-frame image into a short silent clip with LTX-Video 0.9.8, optionally ending on a last-frame image."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "The boat drifts slowly to the right"}
+        model: {type: string, required: true, enum: [Ltxv_13B_0_9_8_Distilled_FP8], example: Ltxv_13B_0_9_8_Distilled_FP8}
+        first_frame_image: {type: string, required: true, note: "The first frame, a file part (JPG, PNG, GIF, BMP or WebP)"}
+        last_frame_image: {type: string, required: false, note: "An optional last frame, a file part"}
+        width: {type: integer, required: true, example: 256, note: "The model's range is in info.limits of GET /models"}
+        height: {type: integer, required: true, example: 256, note: "The model's range is in info.limits of GET /models"}
+        frames: {type: integer, required: true, example: 60, note: "Clip length is frames / fps; the model's range is in info.limits of GET /models"}
+        fps: {type: integer, required: true, example: 30, note: "The model's fixed value is info.defaults.fps of GET /models"}
+        steps: {type: integer, required: false, example: 1}
+        seed: {type: integer, required: true, example: 42}
+      bodyType: multipart
+    platform_request: {body.model: Ltxv_13B_0_9_8_Distilled_FP8}
+    test_request:
+      bodyType: multipart
+      body: {prompt: "The boat drifts slowly to the right", model: Ltxv_13B_0_9_8_Distilled_FP8, width: 256, height: 256, frames: 60, fps: 30, steps: 1, seed: 42}
+      files:
+        first_frame_image: {filename: source-256.png, content_type: image/png, note: "Any 256x256 PNG."}
+    price: {value: '0.001737', currency: USD, per: 1, unit: call, note: "Priced by clip length and resolution; the value is 2 seconds at 256x256. The job's settled price is the charge."}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.0089'}
+    docs_url: https://docs.deapi.ai/api/v2/videos/animations.md
+
+  - id: deapi.video-understand.marlin-2b
+    added: '2026-12-03'
+    capability: video-understand.marlin-2b.generate
+    platform: video-understand
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos/descriptions
+    name: "Marlin 2B (timestamped video description)"
+    summary: "Describe what happens on screen in a public platform video as a JSON list of timestamped events and scenes, with Marlin 2B."
+    note: "video_url takes YouTube, X, Twitch, Kick, TikTok and Instagram links, not an arbitrary file URL; upload a file as video_file in a multipart request instead. The picture is read, not the audio."
+    input:
+      body:
+        video_url: {type: string, required: true, example: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
+        model: {type: string, required: true, enum: [Marlin_2B], example: Marlin_2B}
+        preset: {type: string, required: false, enum: [fast, balanced, detail], example: fast, note: "Detail level; higher presets cost more"}
+        include_metadata: {type: boolean, required: false, default: false, note: "Source metadata in the job answer, billed as an add-on"}
+        return_result_in_response: {type: boolean, required: false, default: false, note: "true puts the JSON document in the job's data.result as well as at data.result_url"}
+      bodyType: json
+    platform_request: {body.model: Marlin_2B}
+    test_request:
+      body: {video_url: "https://www.youtube.com/watch?v=jNQXAC9IVRw", model: Marlin_2B, preset: fast, return_result_in_response: true}
+    price: {value: '0.00384', currency: USD, per: 1, unit: call, note: "Priced by video length and preset (TikTok and Instagram on a fixed card by length); the value is a 19-second video at the fast preset. The job's settled price is the charge."}
+    provenance: {source: rate_card_api, source_url: 'https://api.deapi.ai/api/v2/videos/descriptions/price', checked: '2026-11-19', confidence: documented}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.86'}
+    docs_url: https://docs.deapi.ai/api/v2/videos/descriptions.md
+
+  # --- Audio -----------------------------------------------------------------------------------
+  - id: deapi.voice-gen.kokoro
+    added: '2026-12-03'
+    capability: voice-gen.kokoro.generate
+    platform: voice-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /audio/speech
+    name: "Kokoro (text to speech)"
+    summary: "Generate speech from text with Kokoro in a preset voice, language and speed; the job's result is an MP3."
+    input:
+      body:
+        text: {type: string, required: true, example: "Hello from deAPI on treg."}
+        model: {type: string, required: true, enum: [Kokoro], example: Kokoro}
+        voice: {type: string, required: true, example: af_alloy, note: "A voice the model lists in GET /models"}
+        lang: {type: string, required: true, example: en-us}
+        speed: {type: number, required: true, example: 1}
+        format: {type: string, required: true, example: mp3, note: "One of the model's info.limits.output_formats"}
+        sample_rate: {type: integer, required: true, example: 24000}
+      bodyType: json
+    platform_request: {body.model: Kokoro}
+    test_request:
+      body: {text: "Hello from deAPI on treg.", model: Kokoro, voice: af_alloy, lang: en-us, speed: 1, format: mp3, sample_rate: 24000}
+    price: {value: '0.77', currency: USD, per: 1000000, unit: character, note: "At speed 1; speed 2 bills half and speed 0.5 double. The job's settled price is the charge."}
+    settle: {usage: {path: response.data.price.amount, unit: usd}}
+    docs_url: https://docs.deapi.ai/api/v2/audio/speech.md
+
+  - id: deapi.music-gen.ace-step-1-5-xl-turbo
+    added: '2026-12-03'
+    capability: music-gen.ace-step-1-5-xl-turbo.generate
+    platform: music-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /audio/music
+    name: "ACE-Step 1.5 XL Turbo (text to music)"
+    summary: "Generate a music track from a style caption and lyrics (or [Instrumental]) with ACE-Step 1.5 XL Turbo; the job's result is an MP3."
+    input:
+      body:
+        caption: {type: string, required: true, example: "calm acoustic guitar loop"}
+        lyrics: {type: string, required: true, example: "[Instrumental]"}
+        model: {type: string, required: true, enum: [AceStep_1_5_XL_Turbo_INT8], example: AceStep_1_5_XL_Turbo_INT8}
+        duration: {type: number, required: true, example: 10, note: "Seconds; the model's range is in info.limits of GET /models"}
+        inference_steps: {type: integer, required: true, example: 8, note: "The model's value is in info.limits of GET /models"}
+        guidance_scale: {type: number, required: true, example: 1, note: "The model's value is in info.limits of GET /models"}
+        seed: {type: integer, required: true, example: 42, note: "-1 for random"}
+        format: {type: string, required: true, example: mp3}
+        bpm: {type: integer, required: false}
+        keyscale: {type: string, required: false, example: "C major"}
+        vocal_language: {type: string, required: false, example: en}
+      bodyType: json
+    platform_request: {body.model: AceStep_1_5_XL_Turbo_INT8}
+    test_request:
+      body: {caption: "calm acoustic guitar loop", lyrics: "[Instrumental]", model: AceStep_1_5_XL_Turbo_INT8, duration: 10, inference_steps: 8, guidance_scale: 1, seed: 42, format: mp3}
+    price: {value: '0.00048', currency: USD, per: 1, unit: call, note: "Priced by duration and steps; the value is 10 seconds. A track that comes out shorter is billed by its length. The job's settled price is the charge."}
+    provenance: {source: rate_card_api, source_url: 'https://api.deapi.ai/api/v2/audio/music/price', checked: '2026-11-19', confidence: documented}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.0144'}
+    docs_url: https://docs.deapi.ai/api/v2/audio/music.md
+
+  - id: deapi.speech-to-text.from_url
+    added: '2026-12-03'
+    capability: speech-to-text.from_url
+    platform: speech-to-text
+    domain: models
+    scope: any_account
+    method: POST
+    path: /audio/transcriptions
+    name: "Whisper large-v3 (transcribe a platform URL)"
+    summary: "Transcribe the speech in a YouTube, X, Twitch, Kick, TikTok or Instagram video (or an X Space) by URL, with optional segment or word timestamps and speaker labels."
+    note: "source_url takes those platforms only, not an arbitrary file URL; upload a file as source_file in a multipart request instead."
+    input:
+      body:
+        source_url: {type: string, required: true, example: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
+        model: {type: string, required: true, enum: [WhisperLargeV3Ct2], example: WhisperLargeV3Ct2}
+        include_ts: {type: boolean, required: false, default: false}
+        ts_level: {type: string, required: false, enum: [segment, word, char], default: segment, note: "Word timestamps bill extra"}
+        diarize: {type: boolean, required: false, default: false, note: "Speaker labels; bill extra"}
+        lang: {type: string, required: false, example: en, note: "Omit to auto-detect"}
+        include_metadata: {type: boolean, required: false, default: false, note: "Source metadata in the job answer, billed as an add-on"}
+        return_result_in_response: {type: boolean, required: false, default: false, note: "true puts the transcript in the job's data.result as well as at data.result_url"}
+      bodyType: json
+    platform_request: {body.model: WhisperLargeV3Ct2}
+    test_request:
+      body: {source_url: "https://www.youtube.com/watch?v=jNQXAC9IVRw", model: WhisperLargeV3Ct2, return_result_in_response: true}
+    price: {value: '0.00525', currency: USD, per: 1, unit: call, note: "Priced by duration (TikTok and Instagram on a fixed card by length); word timestamps and diarization add half, metadata a flat add-on. The value is a 19-second video. The job's settled price is the charge."}
+    provenance: {source: rate_card_api, source_url: 'https://api.deapi.ai/api/v2/audio/transcriptions/price', checked: '2026-11-19', confidence: documented}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.31'}
+    docs_url: https://docs.deapi.ai/api/v2/audio/transcriptions.md
+
+  - id: deapi.speech-to-text.from_audio.fast
+    added: '2026-12-03'
+    capability: speech-to-text.from_audio
+    platform: speech-to-text
+    domain: models
+    scope: any_account
+    method: POST
+    path: /audio/transcriptions/sync
+    name: "FluidSpeech Pro (fast transcription)"
+    summary: "Transcribe a short uploaded audio clip synchronously: the answer carries the transcript, the detected language, the duration and optional timestamps."
+    note: "Synchronous, for short clips; a longer recording goes to the asynchronous transcription. The language is detected, not set."
+    input:
+      body:
+        source_file: {type: string, required: true, note: "The audio, a file part (AAC, MP3, M4A/MP4, OGG/Opus, WAV, WebM or FLAC)"}
+        model: {type: string, required: true, enum: [FluidSpeechPro], example: FluidSpeechPro}
+        include_ts: {type: boolean, required: false, default: false}
+        ts_level: {type: string, required: false, enum: [segment, word], default: segment}
+      bodyType: multipart
+    platform_request: {body.model: FluidSpeechPro}
+    test_request:
+      bodyType: multipart
+      body: {model: FluidSpeechPro}
+      files:
+        source_file: {filename: speech.wav, content_type: audio/wav, note: "A few seconds of English speech."}
+    price: {value: '0.024', currency: USD, per: 1, unit: call, note: "$0.0004 a second of audio; the value is one minute. The answer's data.price is the charge."}
+    async: null
+    settle: {reported: {path: response.data.price, unit: usd}, worst_case: '0.024'}
+    docs_url: https://docs.deapi.ai/api/v2/audio/transcriptions-sync.md
+
+  # --- Embeddings ------------------------------------------------------------------------------
+  - id: deapi.embeddings.bge-m3
+    added: '2026-12-03'
+    capability: embeddings.bge-m3.generate
+    platform: embeddings
+    domain: models
+    scope: any_account
+    method: POST
+    path: /embeddings
+    name: "BGE-M3 (text embeddings)"
+    summary: "Embed one text or a list of texts into dense multilingual vectors with BGE-M3."
+    input:
+      body:
+        input: {type: [string, array], items: {type: string}, required: true, example: "treg lists deAPI embeddings.", note: "One string or a list of strings; per-input and per-request token limits are in info.limits of GET /models"}
+        model: {type: string, required: true, enum: [Bge_M3_FP16], example: Bge_M3_FP16}
+        return_result_in_response: {type: boolean, required: false, default: false, note: "true puts the vectors in the job's data.result as well as at data.result_url"}
+      bodyType: json
+    platform_request: {body.model: Bge_M3_FP16}
+    test_request:
+      body: {input: "treg lists deAPI embeddings.", model: Bge_M3_FP16, return_result_in_response: true}
+    price: {value: '0.000084', currency: USD, per: 1, unit: call, note: "$0.084 per million input tokens; the value is 1,000 tokens. The job's settled price is the charge."}
+    settle: {usage: {path: response.data.price.amount, unit: usd}, worst_case: '0.0207'}
+    docs_url: https://docs.deapi.ai/api/v2/embeddings/embeddings.md
