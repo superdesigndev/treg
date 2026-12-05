@@ -43,7 +43,7 @@ Each of these improves a listing:
 
 ## How to apply
 
-Start at the vendor console, https://vendors.treg.to. Sign in with a treg account and it walks you
+The short version is at https://treg.to/vendors. Start at the vendor console, https://vendors.treg.to. Sign in with a treg account and it walks you
 through two steps:
 
 1. **The listing pull request.** Paste the prompt it gives into your coding agent. The agent follows

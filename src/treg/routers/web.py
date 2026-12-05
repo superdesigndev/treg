@@ -3568,6 +3568,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/blog/jobspipe-and-treg", "", "0.6"),
     ("/blog/people-search-bench", "", "0.6"),
     ("/blog/security-incident-2026-10-23", "", "0.6"),
+    ("/vendors", "vendors.html", "0.6"),
     ("/vendor-listing", "vendor-listing.md", "0.5"),
     ("/support", "support.html", "0.4"),
     ("/connectors/claude", "claude-connector.html", "0.6"),
@@ -4339,6 +4340,14 @@ async def recruit_page(request: Request):
     launch film points viewers at, and the page that sells the recruit skill. Served like
     /leads-signals: canonical, in the sitemap, relative asset paths."""
     return _static_page("recruit.html", request)
+
+
+@app.get("/vendors", include_in_schema=False)
+async def vendors_page(request: Request):
+    """The pitch to API vendors: why list, the four steps, the requirements and the questions they
+    ask, ahead of the vendor console's sign-in. Copy comes from docs/VENDORS.md; the page reuses
+    landing.html's styles. Canonical, in the sitemap."""
+    return _static_page("vendors.html", request)
 
 
 @app.get("/web-access", include_in_schema=False)
