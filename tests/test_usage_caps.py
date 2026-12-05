@@ -7,6 +7,7 @@ Soft by design (best-effort audit → fails open), so these tests seed records d
 from __future__ import annotations
 
 from datetime import date, timedelta
+from unittest.mock import Mock
 
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -157,11 +158,10 @@ async def test_unmetered_member_takes_no_slot_connection(clients: AsyncClient, m
     await _mk_echo_tool(clients)
     await _set_cap(-1)
 
-    def unused():
-        raise AssertionError("an unmetered member's call must not open a slot connection")
-
-    monkeypatch.setattr(authorize, "autocommit_connection", unused)
+    factory = Mock(side_effect=OSError("must not be opened"))
+    monkeypatch.setattr(authorize, "autocommit_connection", factory)
     assert (await clients.get("/call/echo/anything")).status_code == 200
+    factory.assert_not_called()
 
 
 async def test_slot_connection_failure_fails_open(clients: AsyncClient, monkeypatch):
