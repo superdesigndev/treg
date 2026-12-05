@@ -41,7 +41,7 @@ proposed_people_data:
   batchedits.video.captions.edit: false
 
 endpoints:
-  - id: batchedits.batchedits.styles.list
+  - id: batchedits.styles.list
     added: '2026-12-05'
     capability: batchedits.styles.list
     platform: batchedits
@@ -53,7 +53,7 @@ endpoints:
     test_request: {queryParams: {}}
     docs_url: https://batchedits.com/docs/api#getStyles
 
-  - id: batchedits.batchedits.style.copy
+  - id: batchedits.style.copy
     added: '2026-12-05'
     capability: batchedits.style.copy
     platform: batchedits
@@ -70,7 +70,7 @@ endpoints:
     test_request: {body: {video_url: "https://batchedits.com/demo-sample.mp4"}}
     docs_url: https://batchedits.com/docs/api#postStylesCopy
 
-  - id: batchedits.batchedits.video.edit
+  - id: batchedits.video.edit
     added: '2026-12-05'
     capability: batchedits.video.edit
     platform: batchedits
@@ -91,14 +91,14 @@ endpoints:
     price: {value: '0', currency: USD, unit: call, note: "uses one video credit from the connected BatchEdits plan; a failed edit uses none"}
     async:
       id_from: video.id
-      poll: {endpoint: batchedits.batchedits.video.status, param: {in: pathParams, name: id}}
+      poll: {endpoint: batchedits.video.status, param: {in: pathParams, name: id}}
       status: {path: status, progress: [uploading, uploaded, queued, processing], success: [completed], failure: [failed]}
       result: {path: previewUrl}
       interval: 30
       max_age: 3600
     docs_url: https://batchedits.com/docs/api#postVideos
 
-  - id: batchedits.batchedits.videos.batch
+  - id: batchedits.videos.batch
     added: '2026-12-05'
     capability: batchedits.videos.batch
     platform: batchedits
@@ -116,7 +116,7 @@ endpoints:
     price: {value: '0', currency: USD, unit: call, note: "with style_id, each video uses one video credit from the connected BatchEdits plan"}
     docs_url: https://batchedits.com/docs/api#postVideosBatch
 
-  - id: batchedits.batchedits.batch.status
+  - id: batchedits.batch.status
     added: '2026-12-05'
     kind: utility
     capability: batchedits.batch.status
@@ -132,7 +132,7 @@ endpoints:
     unverified: "the path takes a batch id from the connected account"
     docs_url: https://batchedits.com/docs/api#getBatchesById
 
-  - id: batchedits.batchedits.video.process
+  - id: batchedits.video.process
     added: '2026-12-05'
     capability: batchedits.video.process
     platform: batchedits
@@ -150,7 +150,7 @@ endpoints:
     unverified: "the path takes a video id from the connected account"
     docs_url: https://batchedits.com/docs/api#postVideosByIdProcess
 
-  - id: batchedits.batchedits.video.status
+  - id: batchedits.video.status
     added: '2026-12-05'
     kind: utility
     capability: batchedits.video.status
@@ -167,7 +167,7 @@ endpoints:
     unverified: "the path takes a video id from the connected account"
     docs_url: https://batchedits.com/docs/api#getVideosById
 
-  - id: batchedits.batchedits.video.download
+  - id: batchedits.video.download
     added: '2026-12-05'
     capability: batchedits.video.download
     platform: batchedits
@@ -183,7 +183,7 @@ endpoints:
     unverified: "the path takes a video id from the connected account"
     docs_url: https://batchedits.com/docs/api#getVideosByIdDownload
 
-  - id: batchedits.batchedits.video.captions
+  - id: batchedits.video.captions
     added: '2026-12-05'
     capability: batchedits.video.captions
     platform: batchedits
@@ -201,7 +201,7 @@ endpoints:
     unverified: "the path takes a video id from the connected account"
     docs_url: https://batchedits.com/docs/api#getVideosByIdCaptions
 
-  - id: batchedits.batchedits.video.captions.edit
+  - id: batchedits.video.captions.edit
     added: '2026-12-05'
     capability: batchedits.video.captions.edit
     platform: batchedits
@@ -222,7 +222,7 @@ endpoints:
     unverified: "the path takes a video id from the connected account"
     docs_url: https://batchedits.com/docs/api#patchVideosByIdCaptions
 
-  - id: batchedits.batchedits.upload.start
+  - id: batchedits.upload.start
     added: '2026-12-05'
     capability: batchedits.upload.start
     platform: batchedits
@@ -239,7 +239,7 @@ endpoints:
     test_request: {body: {name: "treg-check.mp4", size: 1679022}}
     docs_url: https://batchedits.com/docs/api#postUploads
 
-  - id: batchedits.batchedits.upload.part
+  - id: batchedits.upload.part
     added: '2026-12-05'
     kind: utility
     capability: batchedits.upload.part
@@ -257,7 +257,7 @@ endpoints:
     unverified: "the path takes an upload id from the connected account"
     docs_url: https://batchedits.com/docs/api#postUploadsByIdPartsByN
 
-  - id: batchedits.batchedits.upload.complete
+  - id: batchedits.upload.complete
     added: '2026-12-05'
     capability: batchedits.upload.complete
     platform: batchedits
