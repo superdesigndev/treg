@@ -193,6 +193,33 @@ def linkedin_size(v: Any) -> str | None:
     return _LINKEDIN_SIZES.get(v, str(v))
 
 
+_USD = re.compile(r"\$?\s*(\d+(?:\.\d+)?)\s*([KMB]?)", re.I)
+_USD_SCALE = {"": 1, "K": 10**3, "M": 10**6, "B": 10**9}
+
+
+def usd(v: Any) -> int | None:
+    """`usd('$2.7M')` → 2700000: whole US dollars from a number, digits (`'26400000'`) or a short
+    amount (`'130K'`, `'$9.4B'`). Zero, a negative and any other text give None: providers write 0
+    for an amount they do not know."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        n = v
+    elif isinstance(v, str) and (m := _USD.fullmatch(v.strip().replace(",", ""))):
+        n = float(m.group(1)) * _USD_SCALE[m.group(2).upper()]
+    else:
+        return None
+    return round(n) if n > 0 else None
+
+
+def finest(codes: Any) -> str | None:
+    """`finest(['52', '521', '521110'])` → '521110': the longest code of a list that also names
+    each code's parents (a NAICS hierarchy), the first on a tie."""
+    found = [str(c) for c in codes if isinstance(c, (str, int)) and not isinstance(c, bool) and str(c)] \
+        if isinstance(codes, list) else []
+    return max(found, key=len) if found else None
+
+
 def length(items: Any) -> int | None:
     return len(items) if isinstance(items, (list, dict, str)) else None
 
@@ -948,7 +975,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "address_country": address_country, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,

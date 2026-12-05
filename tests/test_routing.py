@@ -148,6 +148,12 @@ def test_expression_language():
         == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
     assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
         == ["51-200", "10001+", "47", None, None, None]
+    assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",
+                                                      "1,500,000", "$0", 0, -5, "N/A", None, True)] \
+        == [9443867423, 55475000, 26400000, 2700000, 130000, 9400000000, 1500000, None, None, None, None, None, None]
+    assert [P.evaluate("finest(v)", {"v": v}) for v in (["52", "521", "521110", "92113"], ["54151", "513210"],
+                                                        ["5416"], [541511], [], None, "52")] \
+        == ["521110", "513210", "5416", "541511", None, None, None]
     places = [("San Francisco, 94041, US", "United States"), ("Gava, Barcelona, ES", "Spain"), ("Madrid, Spain", "Spain"),
               ("New York, NY", "United States"), (None, "Brazil"), ("", "Brazil"), ("Paris", None)]
     assert [P.evaluate("address_country(a, c)", {"a": a, "c": c}) for a, c in places] == [
