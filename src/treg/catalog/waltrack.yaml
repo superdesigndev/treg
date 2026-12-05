@@ -1,0 +1,107 @@
+provider: waltrack
+source:
+  docs: https://www.waltrack.dev/docs
+  openapi: https://www.waltrack.dev/openapi.json
+  curated: '2026-12-03'
+limits: 30 searches and 600 history reads an hour per account, and a daily cap on different products read (200 on the free
+  plan, 1,000 on Starter); a 429 names the limit. The free plan has 200 API requests a month.
+pricing_url: https://www.waltrack.dev/pricing
+proposed_capabilities:
+  walmart.product.price.history: Get the price history of a Walmart product by its id
+proposed_people_data:
+  walmart.product.price.history: false
+defaults:
+  provenance:
+    source: docs
+    source_url: https://www.waltrack.dev/pricing
+    checked: '2026-12-03'
+    confidence: documented
+endpoints:
+- id: waltrack.walmart.search.products
+  added: '2026-12-03'
+  capability: walmart.search.products
+  platform: walmart
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Search Walmart products
+  summary: Search walmart.com and return results, sponsored ones included, with item ID, title, price, rating and review count.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: wireless earbuds
+        note: keywords
+      marketplace: &id001
+        type: string
+        required: false
+        default: com
+        enum:
+        - com
+        note: Always com (walmart.com)
+  test_request:
+    queryParams:
+      query: wireless earbuds
+      marketplace: com
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Free on every plan, no credit used. On the free plan each call counts toward its 200 API requests a month; paid
+      plans have no monthly cap.
+  miss:
+    when:
+      any:
+      - path: response.results
+        op: absent
+      - path: response.results
+        op: empty
+  provenance: {source: observed, source_url: 'https://www.waltrack.dev/api/v1/account', checked: '2026-12-03', confidence: verified}
+  docs_url: https://www.waltrack.dev/docs
+- id: waltrack.walmart.product.price.history
+  added: '2026-12-03'
+  capability: walmart.product.price.history
+  platform: walmart
+  scope: any_account
+  method: GET
+  path: /history
+  name: Get a price history
+  summary: Get every price read for a Walmart item ID over a period, oldest first, with seller, stock and coupon, plus the
+    lowest, highest and average price.
+  note: 'Reads only prices Waltrack already recorded, whoever tracked them: an id nobody tracked yet has an empty history.
+    Over 5,000 points the history is thinned evenly.'
+  input:
+    queryParams:
+      item_id:
+        type: string
+        required: true
+        example: '17835006350'
+        note: Walmart item ID (the number at the end of a walmart.com/ip/ link)
+      marketplace: *id001
+      days:
+        type: integer
+        required: false
+        default: 90
+        min: 1
+        max: 730
+        example: 30
+        note: Days of history. The free plan returns the last 30; history_days says which period came back.
+  test_request:
+    queryParams:
+      item_id: '17835006350'
+      marketplace: com
+      days: 30
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Free on every plan, no credit used. On the free plan each call counts toward its 200 API requests a month; paid
+      plans have no monthly cap.
+  miss:
+    when:
+      path: response.history
+      op: empty
+  provenance: {source: observed, source_url: 'https://www.waltrack.dev/api/v1/account', checked: '2026-12-03', confidence: verified}
+  docs_url: https://www.waltrack.dev/docs
