@@ -3336,6 +3336,41 @@ CLORO = OAuthProvider(
 )
 
 
+REFLECTA = OAuthProvider(
+    service="reflecta",
+    display_name="Reflecta",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Reflecta API key",
+    # Reflecta reads the key from x-api-key (Authorization: Bearer also works); the header keeps the
+    # key out of logged URLs.
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_steps=(
+        "Only a team that already holds a Reflecta key needs this step; every other team calls Reflecta on treg's account.",
+        "Paste the existing Reflecta API key here.",
+    ),
+    setup_note=(
+        "No key is needed: calls run on treg's Reflecta account and bill the team's treg balance per delivered "
+        "call; failed and empty calls are not billed. A connected key is checked on the free usage route."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Ask ChatGPT, Gemini, Google AI Mode, Bing AI Mode and Microsoft Copilot a prompt, or read a "
+        "Google AI Overview, with cited sources, products and brand visibility; plus live search and product "
+        "data from Amazon, Walmart, eBay, Etsy, TikTok Shop, Google, Google Maps and YouTube."
+    ),
+    base_url="https://api.getreflecta.com",
+    docs_url="https://api.getreflecta.com/docs",
+    # Free, bills nothing: a valid key answers 200 with the plan and answers used; a missing or unknown
+    # key answers 401 {"status": "ERROR", "error": {"code": "unauthorized"}}.
+    probe_path="/v1/usage",
+)
+
+
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
     display_name="CompanyEnrich",
@@ -4750,7 +4785,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, REFLECTA, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
