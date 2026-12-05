@@ -1321,6 +1321,9 @@ NO_BALANCE_API = {
              "the subscription balance is visible in Valyu's dashboard",
     "perplexity": "no API credit-balance endpoint in the published API reference; "
                   "the prepaid USD balance is visible in the Perplexity API console",
+    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-05); the "
+                  "credits-remaining header rides on paid routes only and counts the current "
+                  "product's credits; dashboard only",
     "adyntel": "no public balance or usage endpoint in the official API reference "
                 "(checked docs.adyntel.com 2026-09-22) — PAYG credits are visible in the "
                 "provider dashboard only",

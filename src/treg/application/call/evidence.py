@@ -433,7 +433,7 @@ def answer_mask(tool: Tool, secrets: dict[int, Secret], *, provider: str | None 
 
 def platform_answer_mask(provider: str | None) -> AnswerMask:
     """treg's own credentials for `provider`, every account's: for an answer kept or read outside
-    the call that fetched it (an archive refresh, terminal task evidence, `GET /calls/{id}/result`)."""
+    the call that fetched it (terminal task evidence, `GET /calls/{id}/result`)."""
     return AnswerMask(_platform_spellings(provider) if provider else ())
 
 

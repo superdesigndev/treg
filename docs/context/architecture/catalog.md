@@ -1066,7 +1066,8 @@ hands back the nested call's own), so the archived answer can be read later by e
   answer missing any is weak (the waterfall keeps looking; the fullest so far wins if nothing fuller
   turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
   asked after every adapter that can. When the list is empty, under half the contract's output is
-  the thin bar. An answer whose subject identity differs from the one asked waits for another
+  the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
+  domain matches any page on its host; two pages on one host stay apart) waits for another
   provider to report the same identifier. Off unless the caller sends the header; catalog_get names
   the fields and the header when the contract sets `complete`.
 - `verdict` declares the per-call word stored on `CallRecord.verdict`: `from` field, closed `words`,

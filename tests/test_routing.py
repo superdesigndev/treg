@@ -148,6 +148,17 @@ def test_expression_language():
         == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
     assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
         == ["51-200", "10001+", "47", None, None, None]
+    assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",
+                                                      "1,500,000", "$0", 0, -5, "N/A", None, True)] \
+        == [9443867423, 55475000, 26400000, 2700000, 130000, 9400000000, 1500000, None, None, None, None, None, None]
+    assert [P.host(v) for v in ("https://www.example.com:8443/", "https://www.example.com#about", "example.com?x=1",
+                                "http://user@example.com/a", "WWW.Example.com", "https://[2001:db8::1]/",
+                                "https://[2001:db8::2]:8443/x", "", None)] \
+        == ["example.com", "example.com", "example.com", "example.com", "example.com", "[2001:db8::1]",
+            "[2001:db8::2]", None, None]
+    assert [P.evaluate("finest(v)", {"v": v}) for v in (["52", "521", "521110", "92113"], ["54151", "513210"],
+                                                        ["5416"], [541511], [], None, "52")] \
+        == ["521110", "54151", "5416", "541511", None, None, None]
     places = [("San Francisco, 94041, US", "United States"), ("Gava, Barcelona, ES", "Spain"), ("Madrid, Spain", "Spain"),
               ("New York, NY", "United States"), (None, "Brazil"), ("", "Brazil"), ("Paris", None)]
     assert [P.evaluate("address_country(a, c)", {"a": a, "c": c}) for a, c in places] == [
@@ -3558,6 +3569,40 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
 def _example(eid: str) -> dict:
     from pathlib import Path
     return json.loads((Path(catalog_store.__file__).parents[2] / "catalog" / "examples" / f"{eid}.json").read_text())
+
+
+async def test_a_website_with_a_path_matches_the_providers_homepage(clients, platform_on, monkeypatch):
+    """A caller's `https://stripe.com/about` and a provider's `https://stripe.com` name one company:
+    the complete route keeps the hit instead of waiting for a second provider to confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    seen = []
+    doc = _example("crawl4ai.companies.enrich")
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"crawl4ai": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://stripe.com/about"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
+    assert [s[0] for s in seen] == ["crawl4ai"]
+    get_settings.cache_clear()
+
+
+async def test_two_pages_on_one_shared_host_stay_two_companies(clients, platform_on, monkeypatch):
+    """Only a homepage matches a page on its host: another tenant's page on a shared host is
+    another subject, which one provider cannot confirm."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_COMPANYENRICH", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("companyenrich.companies.enrich")
+    doc.update(name="Beta LLC", domain="sites.google.com", website="https://sites.google.com/view/beta")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"companyenrich": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://sites.google.com/view/acme"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert len(seen) == 1 and r.status_code == 502, r.text
+    get_settings.cache_clear()
 
 
 # ---- web.extract: crawl4ai first by default -------------------------------------------------------

@@ -96,8 +96,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    decoded) and one whose credentials cannot be rendered. So on a row not so marked, an answer
    that quotes a credential reaches the caller as received, is stored as received on a call on
    treg's key, and is served so on other teams' hits; marking the row is the remedy. Stored copies
-   are masked with treg's own credentials for the provider off the call path: the archive refresh
-   worker stores a refreshed answer masked on every row, terminal task evidence is stored masked
+   are masked with treg's own credentials for the provider off the call path: terminal task
+   evidence is stored masked
    on a marked row and as received on any other, and `GET /calls/{id}/result`, Activity, the review
    judge and the staff archive read (`GET /admin/archive/body`) mask every row's stored copy when
    they read it. Error bodies aside, on a row not so marked the call path renders no spelling and
