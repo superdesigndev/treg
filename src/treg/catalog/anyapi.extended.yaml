@@ -1373,6 +1373,7 @@ endpoints:
     checked: '2026-09-11'
     confidence: verified
   docs_url: https://getanyapi.com/api/google/search-100
+  note: "When an organic item's link is a google.com/goto URL, the token is not the destination, and the row has no other URL field. Title and snippet still describe the page."
   test_request:
     body:
       gl: us
