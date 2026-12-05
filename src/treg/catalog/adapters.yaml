@@ -250,6 +250,14 @@ adapters:
             body.validateEmails: true}
     out: {email: "output.profile.emails[0].email", verified: "output.profile.emails[0].status == 'valid'"}
     miss: "coalesce(output.profile.emails, []) == []"
+  descovo.people.email.find.personal:
+    # Standard mode, personal email only: the 2-credit row of the reveal's price table.
+    accepts: [[linkedin_url]]
+    in: {linkedin_url: body.linkedinUrl}
+    const: {body.mode: standard, body.enrichmentType.getWorkEmails: false,
+            body.enrichmentType.getPersonalEmails: true, body.enrichmentType.getPhoneNumbers: false}
+    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
+    out: {email: "data.profile.emails[0].email", verified: "data.profile.emails[0].status == 'valid'"}
   aviato.people.email.find.personal:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: queryParams.linkedinURL}
@@ -1503,6 +1511,16 @@ adapters:
           location: "join(output.data[0].location_consensus.city, output.data[0].location_consensus.country_name)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', output.data[0].linkedin_primary_slug)"}
     miss: "output.data == []"
+  descovo.companies.match:
+    # Same company record as fiber-ai.companies.enrich; Descovo answers {"data": {"data": [...]}}.
+    accepts: [[domain]]
+    in:  {domain: body.companyDomain.value}
+    const: {body.numCompanies: 1}
+    out: {name: "data.data[0].preferred_name", domain: "data.data[0].domains[0]",
+          website: "data.data[0].websites[0]", description: "data.data[0].li_description",
+          industry: "data.data[0].standard_industries[0]", employees: "data.data[0].employee_count_consensus.gte",
+          location: "join(data.data[0].location_consensus.city, data.data[0].location_consensus.country_name)",
+          linkedin_url: "fmt('https://www.linkedin.com/company/{}', data.data[0].linkedin_primary_slug)"}
   lusha.companies.enrich:
     accepts: [[domain]]
     in:  {}
@@ -2844,6 +2862,13 @@ adapters:
     in:  {email: queryParams.email}
     out: {linkedin_url: "matches[0].data.linkedin_url", full_name: "matches[0].data.full_name"}
     miss: "matches == []"
+  descovo.people.identity.resolve:
+    # Standard mode: the 2-credit lookup.
+    accepts: [[email]]
+    in:  {email: body.email}
+    const: {body.mode: standard}
+    test_identity: {email: "jane.doe@example.com"}
+    out: {linkedin_url: "data.data[0].url", full_name: "data.data[0].name"}
   fiber-ai.people.identity.resolve:
     accepts: [[email]]
     in:  {email: body.email}
@@ -2906,6 +2931,15 @@ adapters:
     paging: {cursor: body.cursor}
     miss: "profiles == []"
     row: {name: basic_profile.name, title: basic_profile.current_title, company: "experience.employment_details.current[0].name", company_domain: "host(experience.employment_details.current[0].company_website)", location: basic_profile.location.full_location, profile_url: social_handles.professional_network_identifier.profile_url, summary: basic_profile.headline}
+  descovo.people.search:
+    accepts: [[company_domain]]
+    in:  {}
+    in_expr: {body.currentCompanies: "list(obj('domain', company_domain))", body.pageSize: limit}
+    test_identity: {company_domain: stripe.com}
+    out: {people: data.data, next_cursor: data.nextCursor}
+    paging: {cursor: body.cursor}
+    row: {name: name, title: current_job.title, company: current_job.company_name, location: locality,
+          profile_url: url, summary: headline}
   fiber-ai.people.search:
     accepts: [[company_domain]]
     in:  {}
