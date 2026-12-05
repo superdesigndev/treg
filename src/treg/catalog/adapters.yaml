@@ -1328,7 +1328,7 @@ adapters:
           founded: "data.companies[0].yearFounded",
           location: "join(data.companies[0].city, data.companies[0].country)",
           linkedin_url: "data.companies[0].linkedinUrl",
-          revenue: "data.companies[0].annualRevenue", phone: "data.companies[0].phone",
+          revenue: "fmt('{}', usd(data.companies[0].annualRevenue))", phone: "data.companies[0].phone",
           funding_total: "usd(data.companies[0].totalFunding)"}
     miss: "data.companies == []"
   prospeo.companies.enrich:
