@@ -130,3 +130,21 @@ async def test_public_calls_are_rate_limited_per_ip(clients: AsyncClient, monkey
     assert r.status_code == 429
     # the owner's own calls are NOT metered by the public limiter
     assert (await clients.post("/call/stripe", content="a=1")).status_code == 200
+
+
+async def test_demo_ip_counter_locks_its_row_so_concurrent_calls_each_count(monkeypatch):
+    """The demo check runs in its own short session; without the row lock two concurrent calls
+    from one IP can read the same hit list and one hit is lost."""
+    seen = []
+
+    async def spy(db, ns, limits, window_s, *, atomic=False):
+        seen.append(atomic)
+        return True
+
+    async def no_sweep(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(publicdemo_policy.ratestore, "rate_check", spy)
+    monkeypatch.setattr(publicdemo_policy.ratestore, "sweep", no_sweep)
+    await publicdemo_policy.enforce_public_demo_ip_cap("203.0.113.7", object())
+    assert seen == [True]
