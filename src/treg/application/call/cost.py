@@ -616,10 +616,18 @@ def terminal(terms: dict, basis_: dict, outcome: str, doc: object) -> int:
     return _settled(terms, basis_, hold, doc, raw, _evidence(terms, hold, doc, None, None))
 
 
-def persisted(basis_: dict, terms: dict | None) -> dict:
+def persisted(basis_: dict, terms: dict | None, *, request: dict | None, request_limit: int) -> dict:
     """The basis an async task is stored with: a v2 row's terms ride along, so the worker settles
-    the terminal answer by the rules and rates the call was resolved with."""
-    return basis_ if terms is None else {**basis_, "terms": terms}
+    the terminal answer by the rules and rates the call was resolved with. Every basis also keeps
+    the request it was priced on (`request_evidence`): where a table amount or v2 terms already
+    hold it, whole, else in `amount.request`, which only a table amount reads to settle, bounded
+    to `request_limit` bytes (`settlement.bounded_request`)."""
+    stored = basis_ if terms is None else {**basis_, "terms": terms}
+    amount_ = stored.get("amount") or {}
+    if request and "request" not in amount_ and "request" not in (terms or {}):
+        kept = settlement_basis.bounded_request(request, request_limit)
+        stored = {**stored, "amount": {**amount_, "request": kept}}
+    return stored
 
 
 def settle_terminal(basis_: dict, outcome: str, doc: object) -> int:
