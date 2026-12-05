@@ -3691,6 +3691,30 @@ PREDICTLEADS = OAuthProvider(
     probe_path="/api_subscription",
 )
 
+FOKALS = OAuthProvider(
+    service="fokals",
+    display_name="Fokals",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Fokals API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.fokals.com/account",
+    setup_action_label="Get your Fokals API key",
+    setup_steps=(
+        "Create an account at https://www.fokals.com/signup.",
+        "On your account page, create a key and copy it.",
+    ),
+    setup_note="Billed per company returned (market trends per question), from a prepaid balance. Counting, identifying a company and the account check are free. A call priced above $0.25 runs only with max_usd set to at least its price.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find, enrich and profile companies: classification, tech stack, AI readiness, hiring, buying intent, health, funding, headcount, corporate structure, lookalikes and market trends.",
+    base_url="https://api.fokals.com/v1",
+    docs_url="https://www.fokals.com/docs/connect",
+    probe_path="/account",  # free; an invalid key gets a 401 here
+)
 
 FINDYMAIL = OAuthProvider(
     service="findymail",
@@ -4752,6 +4776,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
+        FOKALS,
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, VILLAGE,
