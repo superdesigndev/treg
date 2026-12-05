@@ -3605,6 +3605,41 @@ async def test_two_pages_on_one_shared_host_stay_two_companies(clients, platform
     get_settings.cache_clear()
 
 
+def _blank(doc, value):
+    """The answer with every string equal to `value` (case aside) set to null."""
+    if isinstance(doc, dict):
+        return {k: _blank(v, value) for k, v in doc.items()}
+    if isinstance(doc, list):
+        return [_blank(v, value) for v in doc]
+    return None if isinstance(doc, str) and doc.strip().lower() == value.strip().lower() else doc
+
+
+def test_companies_enrich_website_and_domain_fill_each_other():
+    """An answer that keeps one of the two still gives both: a website without a domain gives its
+    host, a domain without a website gives its homepage."""
+    from pathlib import Path
+    cat = catalog_store.load()
+    examples = Path(catalog_store.__file__).parents[2] / "catalog" / "examples"
+    checked = 0
+    for ep in cat.endpoints:
+        adapter = cat.adapters.get(ep["id"])
+        if ep.get("capability") != "companies.enrich" or adapter is None \
+                or not {"domain", "website"} <= set(adapter.out_map) or not (examples / f"{ep['id']}.json").exists():
+            continue
+        doc = json.loads((examples / f"{ep['id']}.json").read_text())
+        out = adapter.from_upstream(doc) or {}
+        for gone, kept in (("domain", "website"), ("website", "domain")):
+            if not isinstance(out.get(gone), str) or not out.get(kept):
+                continue
+            left = adapter.from_upstream(_blank(doc, out[gone])) or {}
+            if not left.get(kept):
+                continue
+            assert left.get(gone), (ep["id"], gone)
+            assert P.host(left["domain"]) == P.host(left["website"]), (ep["id"], left["domain"], left["website"])
+            checked += 1
+    assert checked >= 10
+
+
 # ---- web.extract: crawl4ai first by default -------------------------------------------------------
 async def test_crawl4ai_answers_scrape_first_by_default(clients, monkeypatch):
     answer = {"ok": True, "markdown": "# Example Domain\n\nThis domain is for use in documentation examples without "
