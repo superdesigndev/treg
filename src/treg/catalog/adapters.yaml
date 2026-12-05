@@ -1407,13 +1407,15 @@ adapters:
   companyenrich.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
-    out: {name: name, domain: domain, website: website, description: description, industry: industry,
+    out: {name: name, domain: domain, website: website, description: description,
+          industry: "coalesce(reportedIndustry, after(industries[0], '/'), industry)",
           employees: employees, founded: foundedYear, linkedin_url: socials.linkedinUrl,
           location: "join(location.city.name, location.country.name)"}
   companyenrich.companies.enrich.by_properties:
     accepts: [[name], [linkedin_url]]
     in:  {name: body.name, linkedin_url: body.linkedinUrl}
-    out: {name: name, domain: domain, website: website, description: description, industry: industry,
+    out: {name: name, domain: domain, website: website, description: description,
+          industry: "coalesce(reportedIndustry, after(industries[0], '/'), industry)",
           employees: employees, founded: foundedYear, linkedin_url: socials.linkedinUrl,
           location: "join(location.city.name, location.country.name)"}
   findymail.search.company:
@@ -1448,7 +1450,7 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
-          industry: "brand.industries.eic[0].industry",
+          industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
@@ -1457,7 +1459,7 @@ adapters:
     accepts: [[name]]
     in:  {name: queryParams.name}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
-          industry: "brand.industries.eic[0].industry",
+          industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
@@ -1466,7 +1468,7 @@ adapters:
     accepts: [[email]]
     in:  {email: queryParams.email}
     out: {name: brand.title, domain: brand.domain, description: brand.description,
-          industry: "brand.industries.eic[0].industry",
+          industry: "coalesce(brand.industries.eic[0].subindustry, brand.industries.eic[0].industry)",
           employees: "coalesce(brand.employees.exact, brand.employees.range)",
           location: "join(brand.address.city, brand.address.country)",
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')"}
@@ -1496,7 +1498,8 @@ adapters:
     in:  {domain: body.companyDomain.value}
     out: {name: "output.data[0].preferred_name", domain: "output.data[0].domains[0]",
           website: "output.data[0].websites[0]", description: "output.data[0].li_description",
-          industry: "output.data[0].standard_industries[0]", employees: "output.data[0].employee_count_consensus.gte",
+          industry: "coalesce(get(flagged(output.data[0].li_industries, 'primary'), 'name'), output.data[0].li_industries[0].name, output.data[0].standard_industries[0])",
+          employees: "output.data[0].employee_count_consensus.gte",
           location: "join(output.data[0].location_consensus.city, output.data[0].location_consensus.country_name)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', output.data[0].linkedin_primary_slug)"}
     miss: "output.data == []"
