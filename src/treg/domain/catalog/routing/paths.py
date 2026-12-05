@@ -213,11 +213,14 @@ def usd(v: Any) -> int | None:
 
 
 def finest(codes: Any) -> str | None:
-    """`finest(['52', '521', '521110'])` → '521110': the longest code of a list that also names
-    each code's parents (a NAICS hierarchy), the first on a tie."""
+    """`finest(['52', '521', '521110'])` → '521110': the first code of a list, refined to the
+    longest later code in its own branch (one that starts with it); a code of another branch is
+    never taken for a finer one (`['54151', '513210']` → '54151')."""
     found = [str(c) for c in codes if isinstance(c, (str, int)) and not isinstance(c, bool) and str(c)] \
         if isinstance(codes, list) else []
-    return max(found, key=len) if found else None
+    if not found:
+        return None
+    return max((c for c in found if c.startswith(found[0])), key=len)
 
 
 def length(items: Any) -> int | None:

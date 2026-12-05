@@ -156,7 +156,7 @@ def test_expression_language():
         == ["example.com", "example.com", "example.com", "example.com", "example.com", None, None]
     assert [P.evaluate("finest(v)", {"v": v}) for v in (["52", "521", "521110", "92113"], ["54151", "513210"],
                                                         ["5416"], [541511], [], None, "52")] \
-        == ["521110", "513210", "5416", "541511", None, None, None]
+        == ["521110", "54151", "5416", "541511", None, None, None]
     places = [("San Francisco, 94041, US", "United States"), ("Gava, Barcelona, ES", "Spain"), ("Madrid, Spain", "Spain"),
               ("New York, NY", "United States"), (None, "Brazil"), ("", "Brazil"), ("Paris", None)]
     assert [P.evaluate("address_country(a, c)", {"a": a, "c": c}) for a, c in places] == [
