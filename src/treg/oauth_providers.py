@@ -841,6 +841,30 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+INVITED = OAuthProvider(
+    service="invited",
+    display_name="Invited",
+    auth_uri="https://invited.you/oauth/authorize",
+    token_uri="https://invited.you/oauth/token",
+    # One capability: every Invited tool reads the fragments the member chose on Invited's consent
+    # screen and needs identity:private; identity:public is asked for too, as Invited's 401 challenge
+    # names both. Invited issues read-only access only, so there is no write capability.
+    scopes={"read": ["identity:public", "identity:private"]},
+    client_id_setting="invited_client_id",
+    client_secret_setting="invited_client_secret",
+    pkce=True,  # Invited refuses a code exchanged without an S256 verifier
+    auth_params={},  # Invited has no use for Google's access_type/prompt
+    category="Other",
+    summary=(
+        "Use your AI profile as context with your AI assistants or agents."
+    ),
+    # Invited's API is its MCP server: every catalog endpoint is a JSON-RPC POST to /mcp.
+    base_url="https://invited.you",
+    docs_url="https://invited.you/mcp-and-cli",
+    resource_label="profile",
+    # No probe_path or identity_path: Invited has no GET route for a token (GET /mcp answers 405).
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4738,7 +4762,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, INVITED, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
