@@ -151,6 +151,9 @@ def test_expression_language():
     assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",
                                                       "1,500,000", "$0", 0, -5, "N/A", None, True)] \
         == [9443867423, 55475000, 26400000, 2700000, 130000, 9400000000, 1500000, None, None, None, None, None, None]
+    assert [P.host(v) for v in ("https://www.example.com:8443/", "https://www.example.com#about", "example.com?x=1",
+                                "http://user@example.com/a", "WWW.Example.com", "", None)] \
+        == ["example.com", "example.com", "example.com", "example.com", "example.com", None, None]
     assert [P.evaluate("finest(v)", {"v": v}) for v in (["52", "521", "521110", "92113"], ["54151", "513210"],
                                                         ["5416"], [541511], [], None, "52")] \
         == ["521110", "513210", "5416", "541511", None, None, None]

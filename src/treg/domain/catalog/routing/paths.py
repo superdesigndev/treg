@@ -375,10 +375,12 @@ _FREE_MAIL = frozenset({
 
 
 def host(v: Any) -> str | None:
-    """`https://www.stripe.com/about` → `stripe.com`; a bare domain passes through."""
+    """`https://www.stripe.com:8443/about#team` → `stripe.com`: the host name alone, without a
+    port, user, path, query or fragment; a bare domain passes through."""
     if not isinstance(v, str) or not v:
         return None
-    s = re.sub(r"^[a-z]+://", "", v.strip().lower()).split("/")[0].split("?")[0]
+    s = re.split(r"[/?#]", re.sub(r"^[a-z][a-z0-9+.-]*://", "", v.strip().lower()), maxsplit=1)[0]
+    s = s.rsplit("@", 1)[-1].split(":", 1)[0]
     return s[4:] if s.startswith("www.") else s or None
 
 
