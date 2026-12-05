@@ -913,14 +913,6 @@ def _lifespan(role: AppRole):
             # Local transaction diagnostics run even when the analytics transport is disabled.
             trace_runner = start_money_trace(role=role)
             stall_watch = start_loop_stall_watch()
-            # The archive's refresh worker (docs/context/architecture/archive.md): serve mode only,
-            # and a zero daily cap disables it without touching serving. Same discipline as the ads
-            # task — in-process, cancelled on shutdown, a bad pass never kills the loop.
-            archive_task = (
-                asyncio.create_task(archive.refresh_worker(app.state.http))
-                if ROLE_BACKGROUND_TASKS[role] and archive.worker_enabled()
-                else None
-            )
             # The pruner (profit-shaped shelf clearing — see archive.prune_once): runs wherever the
             # archive records, bounded per pass; archive_prune_batch=0 disables it.
             prune_task = (
@@ -968,7 +960,7 @@ def _lifespan(role: AppRole):
             finally:
                 try:
                     workers = [task for task in (
-                        gauge_task, ads_task, affiliate_task, archive_task, prune_task, find_task, rate_task,
+                        gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
                         allowance_task, suppression_task,
                     ) if task is not None]
                     for task in workers:

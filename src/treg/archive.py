@@ -73,12 +73,6 @@ def serve_endpoints() -> set[str]:
             if value.strip()}
 
 
-def serve_ids_only() -> bool:
-    """True when the allowlist can be applied as a SQL `IN` on endpoint ids (no `*`, no
-    capability entries) — the refresh worker's query shortcut."""
-    return not any(v == SERVE_ALL or v.startswith(CAPABILITY_PREFIX) for v in serve_endpoints())
-
-
 def endpoint_served(endpoint_id: str, capability: str = "") -> bool:
     allowed = serve_endpoints()
     if SERVE_ALL in allowed or endpoint_id in allowed:
@@ -618,8 +612,8 @@ async def drain() -> None:
             break
         await asyncio.sleep(min(_STATS_DRAIN_RETRY_S, remaining))
     if _stat_deltas:
-        # Still running (refresh_once drains mid-life): the timer tries again. At shutdown the
-        # loop cancels it and these counts are lost, which is what the warning records.
+        # A drain in a process that keeps running: the timer tries again. At shutdown the loop
+        # cancels it and these counts are lost, which is what the warning records.
         _log.warning("archive running totals: %d endpoint delta(s) not landed by drain",
                      len(_stat_deltas))
         _arm_stat_flush()
@@ -938,7 +932,7 @@ async def _store(
         ignore_paths = cache.get("ignore_paths", []) if isinstance(cache, dict) else []
         ignored_matches = set()
         initial_results = {}
-        if plan.storage is not None and origin in ("caller", "refresh"):
+        if plan.storage is not None and origin == "caller":
             async with observation.wait(_get_sem(), "compare_sem_wait"):
                 with observation.measure("compare"):
                     ignored_matches = await _ignored_matches(kh, body, ignore_paths, initial_results)
@@ -1266,8 +1260,7 @@ async def _store_locked(
     from .models import ArchiveKey, ArchiveSnapshot
 
     # Only a caller's answer is a cache entry a later call can make again. A task's terminal answer
-    # is the copy `GET /calls/{id}/result` serves after the poll, and a refresh snapshot is what
-    # `refresh_once` counts against treg's daily paid-refresh cap.
+    # is the copy `GET /calls/{id}/result` serves after the poll.
     commit = commit_loss_tolerant if origin == "caller" else (lambda s: s.commit())
     result_aware = has_result_rules(endpoint_id)
     result = classify(endpoint_id, status_code, body) if result_aware else None
@@ -1283,9 +1276,9 @@ async def _store_locked(
         key = (await s.execute(
             select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one_or_none()
         if key is None:
-            # The request shape is stored WITH the key so the refresh worker can re-ask the
-            # exact question later. It is the pre-injection request: credentials cannot be in
-            # it (they are added inside the relay, after this shape is fixed).
+            # The request shape is stored WITH the key. It is the pre-injection request:
+            # credentials cannot be in it (they are added inside the relay, after this shape
+            # is fixed).
             kept = {k.lower(): v.strip() for k, v in (headers or {}).items()
                     if k.lower() in ("accept", "accept-language") and v.strip()}
             key = ArchiveKey(key_hash=kh, endpoint_id=endpoint_id, provider=provider,
@@ -1295,8 +1288,7 @@ async def _store_locked(
                              req_method=method.upper(), req_url=url,
                              req_body=_request_body_to_keep(caller_body), req_headers=kept,
                              # "org" | "conn" for a private key; NULL = public (and every
-                             # key from before the column). The refresh worker skips private
-                             # keys: treg's platform key cannot re-ask a private question.
+                             # key from before the column).
                              scope=scope.split(":", 1)[0] if scope else None)
             s.add(key)
             try:
@@ -1388,7 +1380,7 @@ async def _store_locked(
             # newest row may only be intervening unknown/error evidence, not this baseline.
             comparison_baseline = baseline
         key.fetched_at, key.policy = now, pol
-        if origin == "caller":     # a refresh is treg asking itself — never demand
+        if origin == "caller":
             key.last_requested_at = now
         s.add(key)
         s.add(snap)
@@ -1415,7 +1407,7 @@ async def _store_locked(
                 if comparison_baseline is not None and comparison_baseline.content_hash != ch
                 and plan.storage is not None and _has_change_body(comparison_baseline)
                 and get_settings().archive_change_observation_enabled
-                and origin in ("caller", "refresh") else None)
+                and origin == "caller" else None)
 
 
 # The pruner — profit-shaped shelf clearing. A served hit is revenue with no vendor cost, so a
@@ -1438,7 +1430,8 @@ def prune_enabled() -> bool:
 
 
 async def prune_worker() -> None:
-    """Run forever from lifespan; same discipline as refresh_worker."""
+    """Run forever from lifespan, adsconv.worker's discipline: a bad pass must never kill the
+    loop, and only cancellation ends it."""
     while True:
         try:
             done = await prune_once()
@@ -1986,7 +1979,7 @@ _clock = time.monotonic
 
 def _touch(key_hash: str, *, force: bool = False) -> None:
     """Note that a stored answer was actually wanted (last_requested_at) — fire-and-forget, the
-    demand signal the refresh worker (PR 5) will read. A served hit is NOT a recording: it adds
+    demand signal the pruner reads. A served hit is NOT a recording: it adds
     no snapshot and no change statistics, because nothing new was observed. `force` (a failed
     recording) skips the per-key throttle and the pending cap, but keeps one in flight per key:
     failures piling up on one key must not take every write slot waiting on its row."""
@@ -2059,151 +2052,3 @@ def learn(key, *, stable: bool, entry: dict[str, Any] | None) -> None:
         key.ttl_s = TTL_NEVER
     else:
         key.ttl_s = max(int(current * 0.5), TTL_FLOOR_S)
-
-
-# The refresh worker - serve mode only. A key EARNS refreshing; it is never entitled:
-# refreshed only when its window is ≥80% consumed AND a caller asked for it since its last fetch.
-# A refresh is treg's own vendor spend with no caller attached, so two brakes bound it — the
-# per-provider daily call cap (archive_refresh_daily_cap; 0 disables) and the per-pass limit.
-# Every refresh is an observation: it lands through the same _store, teaching the timer.
-
-_REFRESH_PER_PASS = 10
-_DUE_SHARE = 0.8
-
-
-def worker_enabled() -> bool:
-    return (serving() and get_settings().archive_refresh_daily_cap > 0
-            and bool(serve_endpoints()) and 0 < get_settings().archive_serve_percent <= 100)
-
-
-async def refresh_worker(client) -> None:
-    """Run forever from lifespan, adsconv.worker's discipline: a bad pass must never kill the
-    loop, and only cancellation ends it."""
-    while True:
-        try:
-            done = await refresh_once(client)
-            if done:
-                _log.info("archive refresh: %d key(s) refreshed", done)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            _log.warning("archive refresh pass failed", exc_info=True)
-        await asyncio.sleep(get_settings().archive_refresh_interval_s)
-
-
-async def refresh_once(client) -> int:
-    """One pass: find due-and-demanded keys, re-ask each question on treg's platform key, and
-    record the answers (origin="refresh"). Returns how many were refreshed."""
-    if not worker_enabled():
-        return 0
-    from sqlalchemy import func, select
-
-    from .domain.catalog import store as catalog_store
-    from .infra.db import background_session_maker
-    from .models import ArchiveKey, ArchiveSnapshot
-
-    now = _utcnow()
-    cat = catalog_store.load()
-    async with background_session_maker() as s:
-        candidates = (await s.execute(
-            select(ArchiveKey)
-            .where(*([ArchiveKey.endpoint_id.in_(serve_endpoints())] if serve_ids_only() else []),
-                   ArchiveKey.ttl_s > 0,
-                   ArchiveKey.req_url != "",
-                   ArchiveKey.last_requested_at.is_not(None))
-            .order_by(ArchiveKey.fetched_at))).scalars().all()
-        # Today's refresh spend per provider — counted from the snapshots themselves, no extra
-        # bookkeeping table to drift.
-        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        spent_rows = (await s.execute(
-            select(ArchiveKey.provider, func.count(ArchiveSnapshot.id))
-            .join(ArchiveSnapshot, ArchiveSnapshot.key_id == ArchiveKey.id)
-            .where(ArchiveSnapshot.origin == "refresh", ArchiveSnapshot.fetched_at >= day_start)
-            .group_by(ArchiveKey.provider))).all()
-    spent = {provider: int(n) for provider, n in spent_rows}
-    cap = get_settings().archive_refresh_daily_cap
-
-    from .domain.catalog.results import has_result_rules
-
-    refreshed = 0
-    for key in candidates:
-        if refreshed >= _REFRESH_PER_PASS:
-            break
-        if has_result_rules(key.endpoint_id) and key.result_state != "found":
-            continue
-        entry = cat.by_id.get(key.endpoint_id)
-        if not storable(entry):
-            continue  # judgment changed since recording — never refresh what may not be kept
-        if not endpoint_served(key.endpoint_id, str((entry or {}).get("capability") or "")):
-            continue  # a family/`*` allowlist is applied here, not in the query
-        if key.scope:
-            continue  # an org's or a connection's question: treg's key cannot re-ask it
-        if stored_request_body(key.req_body)[1] is not None:
-            continue  # the body's bytes are not on file: the question cannot be re-asked
-        window = key.ttl_s if key.ttl_s > 0 else ttl_for(entry)
-        for ceiling in (get_settings().archive_serve_max_age_s.get(key.endpoint_id),
-                        volatile_max_age_s(entry)):
-            if ceiling is not None:
-                window = min(window, ceiling)
-        age = (now - key.fetched_at).total_seconds()
-        demanded = key.last_requested_at is not None and key.last_requested_at > key.fetched_at
-        if age < window * _DUE_SHARE or not demanded:
-            continue
-        if spent.get(key.provider, 0) >= cap:
-            continue
-        if await _refresh_call(client, key):
-            spent[key.provider] = spent.get(key.provider, 0) + 1
-            refreshed += 1
-    if refreshed:
-        await drain()  # the recordings ARE this pass's output — land them before returning
-    return refreshed
-
-
-async def _refresh_call(client, key) -> bool:
-    """Re-make one stored question on treg's own key. Injection reuses the ONE authoritative
-    binding builder (oauth_providers.platform_bindings — moved there so this worker never
-    imports api; the routers→api boundary forbids that chain); the key value resolves from
-    settings exactly as the relay does it."""
-    try:
-        from . import oauth_providers
-        from .application.call.evidence import platform_answer_mask
-        from .infra.upstream import pathsegment
-
-        provider = oauth_providers.get(key.provider)
-        secret_value = get_settings().platform_key_for(key.provider)
-        if provider is None or not secret_value:
-            return False  # key withdrawn or provider de-listed — quietly not refreshable
-        headers: dict[str, str] = dict(key.req_headers or {})  # replay what keyed the question
-        params: list = []
-        path_values: dict[str, str] = {}
-        for binding in oauth_providers.platform_bindings(provider):
-            value = get_settings().platform_credential(
-                binding.get("platform_setting", ""), binding.get("account"))
-            fmt = binding.get("format") or "{secret}"
-            rendered = fmt.replace("{secret}", value) if value else fmt
-            if binding.get("location") == "query":
-                params.append((binding.get("name"), rendered))
-            elif binding.get("location") == "path":
-                path_values[binding.get("name", "")] = rendered
-            else:
-                headers[binding.get("name", "")] = rendered
-        request_body, omitted = stored_request_body(key.req_body)
-        if omitted is not None:
-            return False
-        url = pathsegment.fill(key.req_url, path_values)
-        resp = await client.request(key.req_method or "GET", url, params=params or None,
-                                    headers=headers, content=request_body)
-        body = resp.content
-        if not (200 <= resp.status_code < 300):
-            _log.warning("archive refresh got %s for %s", resp.status_code, key.endpoint_id)
-            return False
-        body = platform_answer_mask(key.provider).answer(body)
-        record(method=key.req_method or "GET", endpoint_id=key.endpoint_id,
-               provider=key.provider, url=key.req_url, caller_body=request_body or b"",
-               headers=dict(key.req_headers or {}), status_code=resp.status_code,
-               media_type=resp.headers.get("content-type", ""), body=body, origin="refresh",
-               response_headers=resp.headers)
-        return True
-    except Exception:  # noqa: BLE001 — one dead key must not stop the pass
-        _log.warning("archive refresh call failed for %s", key.endpoint_id, exc_info=True)
-        return False

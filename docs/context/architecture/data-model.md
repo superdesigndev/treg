@@ -563,12 +563,10 @@ It is never for:
 - `IdempotentCall`: a claim lost after the call started lets a retry under the same key run, and
   be charged, a second time;
 - an archive recording that is not a caller's answer: a task's terminal answer
-  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll, and a
-  refresh snapshot (`origin="refresh"`) is what `refresh_once` counts against treg's daily
-  paid-refresh cap; and a private recording (an org's or a connection's question) whose body
+  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll; and a
+  private recording (an org's or a connection's question) whose body
   is already in object storage, since team erasure finds that object only through its snapshot;
-- the pruner and the refresh worker, which pair their rows with object deletes and treg's own
-  paid calls.
+- the pruner, which pairs its rows with object deletes.
 
 `tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
 metered call to show reserve and settle stay synchronous.

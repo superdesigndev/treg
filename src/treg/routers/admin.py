@@ -612,8 +612,6 @@ async def admin_archive(
               "serve_max_age_s": get_settings().archive_serve_max_age_s,
               # Cumulative counters include observations from older comparison policies.
               "change_statistics_scope": "lifetime_mixed_comparison_modes",
-            "worker_on": archive_mod.worker_enabled(),
-            "refresh_daily_cap": get_settings().archive_refresh_daily_cap,
             "keys": int(totals[0]), "snapshots": int(totals[1]),
             "bodies_kept": int(totals[2]), "kept_bytes": int(totals[3]),
             "hits_today": int(hits_today), "refreshes_today": int(refreshes_today),

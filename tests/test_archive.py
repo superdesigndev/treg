@@ -356,7 +356,6 @@ def serve(platform_on, monkeypatch):
     monkeypatch.setattr(get_settings(), "archive_mode", "serve")
     monkeypatch.setattr(get_settings(), "archive_serve_endpoints", EP)
     monkeypatch.setattr(get_settings(), "archive_serve_percent", 100)
-    monkeypatch.setattr(get_settings(), "archive_refresh_daily_cap", 50)
     monkeypatch.setitem(catalog_store.load().by_id[EP], "cache", "transient")
 
 
@@ -619,17 +618,6 @@ async def test_an_own_account_answer_is_the_connections_and_a_reconnect_starts_o
     assert renewed["id"] != secret["id"]
     r3 = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
     assert "x-treg-cache" not in r3.headers and r3.content == b'{"changed": true}'
-
-
-async def test_the_refresh_worker_never_re_asks_a_private_question(
-        clients: AsyncClient, own_key_serve, monkeypatch):
-    _vendor_says(monkeypatch, OWN)
-    await _own_key(clients)
-    await clients.get(f"/call/{EP}?aweme_id=7&count=5")
-    await archive.drain()
-    await _age_key(days=1)
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 0 and fake.calls == []
 
 
 async def test_a_platform_answer_serves_an_own_key_caller_free(
@@ -917,111 +905,6 @@ async def test_always_changing_key_marks_itself_never_cache(clients: AsyncClient
 
 
 # ---------------------------------------------------------------------------------------------
-# The refresh worker (PR 5): due + demanded + capped, through the real injection shape
-
-class _FakeUpstream:
-    """Stands in for app.state.http: answers like the vendor and remembers each request."""
-    def __init__(self, body: bytes = b'{"fresh": true}'):
-        self.body, self.calls = body, []
-
-    async def request(self, method, url, params=None, headers=None, content=None):
-        self.calls.append({"method": method, "url": url, "params": params or [],
-                           "headers": headers or {}})
-        import httpx
-        return httpx.Response(200, content=self.body,
-                              headers={"content-type": "application/json"})
-
-
-async def _age_key(days: float, *, demanded: bool = True):
-    from datetime import timedelta
-    async with session_maker() as s:
-        key = (await s.execute(select(ArchiveKey))).scalars().one()
-        key.fetched_at = key.fetched_at - timedelta(days=days)
-        key.last_requested_at = (key.fetched_at + timedelta(seconds=60)) if demanded else None
-        s.add(key)
-        await s.commit()
-        return key.key_hash
-
-
-async def test_refresh_worker_refreshes_a_due_demanded_key(clients: AsyncClient, serve):
-    r = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
-    assert r.status_code == 200
-    await archive.drain()
-    await _age_key(days=1)               # window 3600s ⇒ a day old is far past 80%
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 1
-    assert len(fake.calls) == 1
-    call = fake.calls[0]
-    assert call["method"] == "GET" and "fetch_post_comment" in call["url"]
-    assert ("aweme_id", "7") in [tuple(x) for x in _qs(call["url"])]
-    # treg's platform key rode the provider's own injection shape (tikhub: Bearer header).
-    assert call["headers"].get("Authorization") == "Bearer PLATFORM-TIKHUB-KEY"
-    keys, snaps = await _rows()
-    assert [s_.origin for s_ in snaps] == ["caller", "refresh"]
-    assert keys[0].last_requested_at < keys[0].fetched_at   # a refresh is never demand
-
-
-def _qs(url: str):
-    from urllib.parse import parse_qsl, urlsplit
-    return parse_qsl(urlsplit(url).query)
-
-
-async def test_a_refreshed_answer_quoting_the_platform_key_is_stored_masked(
-        clients: AsyncClient, serve):
-    """The refresh re-asks on treg's key, off the call path, and keeps the answer with treg's own
-    credentials masked, whether or not the row is marked `echoes_credential`."""
-    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 200
-    await archive.drain()
-    await _age_key(days=1)
-    quoting = b'{"fresh": true, "next": "https:\\/\\/api.tikhub.io\\/x?cursor=2&token=PLATFORM-TIKHUB-KEY"}'
-    assert await archive.refresh_once(_FakeUpstream(quoting)) == 1
-    _, snaps = await _rows()
-    assert snaps[-1].origin == "refresh"
-    assert snaps[-1].content_hash == archive.content_hash(quoting.replace(b"PLATFORM-TIKHUB-KEY", b"***"))
-
-
-async def test_refresh_skips_undemanded_and_fresh_keys(clients: AsyncClient, serve):
-    await clients.get(f"/call/{EP}?aweme_id=7")
-    await archive.drain()
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 0            # fresh: not due
-    await _age_key(days=1, demanded=False)
-    assert await archive.refresh_once(fake) == 0            # due but nobody asked
-    assert fake.calls == []
-
-
-async def test_refresh_daily_cap_holds(clients: AsyncClient, serve, monkeypatch):
-    await clients.get(f"/call/{EP}?aweme_id=7")
-    await clients.get(f"/call/{EP}?aweme_id=8")
-    await archive.drain()
-    from datetime import timedelta
-    async with session_maker() as s:                        # both keys due and demanded
-        for key in (await s.execute(select(ArchiveKey))).scalars().all():
-            key.fetched_at = key.fetched_at - timedelta(days=1)
-            key.last_requested_at = key.fetched_at + timedelta(seconds=60)
-            s.add(key)
-        await s.commit()
-    monkeypatch.setattr(get_settings(), "archive_refresh_daily_cap", 1)
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 1            # the cap, not the queue, decided
-    assert await archive.refresh_once(fake) == 0            # today's budget is spent
-    assert len(fake.calls) == 1
-
-
-async def test_refresh_disabled_off_serve_or_at_cap_zero(clients: AsyncClient, serve, monkeypatch):
-    await clients.get(f"/call/{EP}?aweme_id=7")
-    await archive.drain()
-    await _age_key(days=1)
-    fake = _FakeUpstream()
-    monkeypatch.setattr(get_settings(), "archive_refresh_daily_cap", 0)
-    assert await archive.refresh_once(fake) == 0
-    monkeypatch.setattr(get_settings(), "archive_refresh_daily_cap", 50)
-    monkeypatch.setattr(get_settings(), "archive_mode", "shadow")
-    assert await archive.refresh_once(fake) == 0
-    assert fake.calls == []
-
-
-# ---------------------------------------------------------------------------------------------
 # The panel (PR 6): the keys endpoint, the extended report, and the page shell
 
 async def test_admin_archive_keys_endpoint(clients: AsyncClient, serve, monkeypatch):
@@ -1051,7 +934,7 @@ async def test_admin_archive_keys_endpoint(clients: AsyncClient, serve, monkeypa
         assert [e["cached"] for e in d["events"]] == [True, False]
 
         rep = (await clients.get("/admin/archive", headers={"X-Treg-Token": "ADM-TOKEN"})).json()
-        assert rep["hits_today"] == 1 and "worker_on" in rep and "refresh_daily_cap" in rep
+        assert rep["hits_today"] == 1 and rep["refreshes_today"] == 0
         assert rep["change_outcomes"] == dict(archive.change_outcomes)
         assert rep["body_outcomes"] == dict(archive.archive_bodies.outcomes)
         monkeypatch.setitem(archive.change_outcomes, "observation_failed", 123)
@@ -1885,7 +1768,7 @@ async def test_drain_retries_a_row_released_after_its_first_lock_timeout(
 async def test_a_drain_that_runs_out_of_time_leaves_the_timer_to_retry(
         clients: AsyncClient, monkeypatch):
     """A row still busy when drain()'s bound runs out keeps its delta and re-arms the timer, so a
-    drain in a running process (refresh_once) does not strand it; the later flush lands it once."""
+    drain in a running process does not strand it; the later flush lands it once."""
     from sqlalchemy import event
     from sqlalchemy.engine import Engine
 
@@ -2318,12 +2201,10 @@ def test_serving_defaults_to_every_endpoint_and_every_team(monkeypatch):
     assert archive.endpoint_served("c.d")
     monkeypatch.setattr(settings, "archive_serve_endpoints", "a.b")
     assert archive.endpoint_served("a.b") and not archive.endpoint_served("c.d")
-    assert archive.serve_ids_only()
     monkeypatch.setattr(settings, "archive_serve_endpoints", "")
     assert not archive.endpoint_served("a.b")                  # the rollback lever
     # A capability family: every endpoint whose capability starts with the prefix.
     monkeypatch.setattr(settings, "archive_serve_endpoints", "capability:people., x.y")
-    assert not archive.serve_ids_only()
     assert archive.endpoint_served("hunter.people.email.find", "people.email.find")
     assert archive.endpoint_served("x.y", "anything")
     assert not archive.endpoint_served("acme.companies.search", "companies.search")
@@ -2364,7 +2245,6 @@ async def test_rollout_bypass_never_queries_cache(clients, serve, monkeypatch,
     assert r.status_code == 200 and "x-treg-cache" not in r.headers
     props = [p for e, p in events if e == "tool_called"][-1]
     assert props["cache_outcome"] == reason
-    assert not archive.worker_enabled()
 
 
 def test_rollout_cohorts_are_stable_and_nested(monkeypatch):
@@ -2658,7 +2538,7 @@ async def test_ignore_rechecks_baseline_after_concurrent_recording(clients, shad
     assert len(snaps) == 3 and (keys[0].stable_seen, keys[0].change_seen) == (0, 2)
 
 
-async def test_refresh_observation_and_terminal_exclusion(clients, shadow, monkeypatch):
+async def test_caller_observation_and_terminal_exclusion(clients, shadow, monkeypatch):
     from treg import analytics
     events = []
     monkeypatch.setattr(analytics, 'capture', lambda who, name, props, **kw: events.append((name, props)))
@@ -2666,7 +2546,7 @@ async def test_refresh_observation_and_terminal_exclusion(clients, shadow, monke
                         {'mode': 'transient', 'ignore_paths': ['id']})
     common = dict(method='GET', endpoint_id=EP, provider='tikhub', url='https://example.com/origins',
                   caller_body=b'', headers={}, status_code=200, media_type='application/json')
-    for i, origin in enumerate(('caller', 'refresh', 'async_terminal')):
+    for i, origin in enumerate(('caller', 'caller', 'async_terminal')):
         await archive._store(**common, body=json.dumps({'id': i}).encode(), origin=origin)
     keys, snaps = await _rows()
     assert len(snaps) == 3 and (keys[0].stable_seen, keys[0].change_seen) == (1, 0)
@@ -2893,31 +2773,3 @@ async def test_a_result_names_an_over_limit_request_body_without_its_bytes(clien
     assert found["request"]["body_text"] is None
     assert found["request"]["body_omitted"] == {
         "sha256": hashlib.sha256(big).hexdigest(), "size_bytes": len(big)}
-
-
-async def test_refresh_never_re_asks_a_question_whose_body_is_not_on_file(clients, serve, monkeypatch):
-    monkeypatch.setattr(get_settings(), "archive_max_request_body_bytes", 64)
-    await _store_question(b'{"media": "' + b"a" * 200 + b'"}')
-    await _age_key(days=1)
-    fake = _FakeUpstream()
-    assert await archive.refresh_once(fake) == 0 and fake.calls == []
-    async with session_maker() as s:
-        key = (await s.execute(select(ArchiveKey))).scalars().one()
-    assert await archive._refresh_call(fake, key) is False and fake.calls == []
-
-
-async def test_refresh_re_asks_a_question_with_its_kept_body(clients, serve):
-    body = b'{"q": 1}'
-    kh = await _store_question(body)
-    await _age_key(days=1)
-    sent = []
-
-    class Upstream(_FakeUpstream):
-        async def request(self, method, url, params=None, headers=None, content=None):
-            sent.append(content)
-            return await super().request(method, url, params=params, headers=headers)
-
-    assert await archive.refresh_once(Upstream()) == 1
-    keys, snaps = await _rows()
-    assert sent == [body] and [k.key_hash for k in keys] == [kh]
-    assert [s_.origin for s_ in snaps] == ["caller", "refresh"]

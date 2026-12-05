@@ -5164,8 +5164,7 @@ def listing() -> list[dict]:
     ]
 
 
-# One authoritative builder for every caller - the call path and the archive's refresh worker -
-# so the worker never imports the routers.
+# One authoritative builder for every caller.
 def platform_bindings(provider, account: str | None = None) -> list[dict]:
     """Tier 4's injection: the SAME header/param shape a pasted key of this provider gets
     (`_provider_bindings`), except the value is named rather than carried — `relay` reads

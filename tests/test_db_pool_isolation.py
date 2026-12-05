@@ -247,7 +247,6 @@ BACKGROUND_SITES = {
     "archive.py:flush_stats": "archive._store/_touch",
     "archive_bodies.py:_db_fallback": "archive._store/_touch",
     "archive.py:prune_once": "archive.prune_worker",
-    "archive.py:refresh_once": "archive.refresh_worker",
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
 }
