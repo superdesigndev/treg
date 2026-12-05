@@ -1328,7 +1328,8 @@ adapters:
           founded: "data.companies[0].yearFounded",
           location: "join(data.companies[0].city, data.companies[0].country)",
           linkedin_url: "data.companies[0].linkedinUrl",
-          revenue: "data.companies[0].annualRevenue", phone: "data.companies[0].phone"}
+          revenue: "data.companies[0].annualRevenue", phone: "data.companies[0].phone",
+          funding_total: "usd(data.companies[0].totalFunding)"}
     miss: "data.companies == []"
   prospeo.companies.enrich:
     accepts: [[domain], [name], [linkedin_url]]
@@ -1342,7 +1343,7 @@ adapters:
           revenue: "null_if(company.revenue_range_printed, 'unknown')",
           naics: "finest(company.naics_codes)",
           phone: "coalesce(company.phone_hq.phone_hq, company.phone_hq.phone_hq_national)",
-          company_type: company.type}
+          company_type: company.type, funding_total: "usd(company.funding.total_funding)"}
     miss: "company == null"
   wiza.companies.enrich:
     accepts: [[domain], [name]]
@@ -1351,7 +1352,8 @@ adapters:
           description: data.company_description, industry: data.company_industry,
           employees: data.company_size, founded: data.company_founded,
           location: data.company_location, linkedin_url: data.company_linkedin,
-          revenue: data.company_revenue_range, company_type: data.company_type}
+          revenue: data.company_revenue_range, company_type: data.company_type,
+          funding_total: "usd(data.company_funding)"}
     miss: "data.company_name == null"
   limadata.companies.enrich:
     accepts: [[domain], [linkedin_url]]
@@ -1419,7 +1421,8 @@ adapters:
           linkedin_url: "fmt('https://www.linkedin.com/{}', coalesce(data.linkedin.handle, linkedin.handle))",
           naics: "coalesce(data.category.naics6Codes2022[0], data.category.naics6Codes[0], category.naics6Codes2022[0], category.naics6Codes[0])",
           phone: "coalesce(data.phone, phone)", company_type: "coalesce(data.companyType, companyType)",
-          website: "fmt('https://{}', coalesce(data.domain, domain))"}
+          website: "fmt('https://{}', coalesce(data.domain, domain))",
+          funding_total: "usd(coalesce(data.metrics.raised, metrics.raised))"}
   tomba.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
@@ -1463,7 +1466,8 @@ adapters:
           employees: organization.estimated_num_employees, founded: organization.founded_year,
           location: "join(organization.city, organization.country)", linkedin_url: organization.linkedin_url,
           revenue: organization.organization_revenue_printed, naics: "organization.naics_codes[0]",
-          phone: "coalesce(organization.primary_phone.number, organization.phone)"}
+          phone: "coalesce(organization.primary_phone.number, organization.phone)",
+          funding_total: "usd(organization.total_funding)"}
     miss: "organization.name == null"
   leadmagic.companies.enrich:
     accepts: [[domain]]
@@ -1472,7 +1476,8 @@ adapters:
           employees: employeeCount, founded: founded_year, location: "locations[0].description",
           linkedin_url: linkedin_url,
           revenue: revenue_formatted, company_type: ownership_status,
-          domain: "host(websiteUrl)"}
+          domain: "host(websiteUrl)",
+          funding_total: "usd(total_funding)"}
     miss: "companyName == null"
   icypeas.companies.enrich:
     accepts: [[linkedin_url]]
@@ -1520,7 +1525,8 @@ adapters:
           employees: "coalesce(employee_count, size)", founded: founded, location: location.name,
           linkedin_url: linkedin_url,
           company_type: type,
-          domain: "host(website)"}
+          domain: "host(website)",
+          funding_total: "usd(total_funding_raised)"}
     miss: "name == null"
   predictleads.companies.enrich:
     accepts: [[domain]]
@@ -1536,7 +1542,8 @@ adapters:
           industry: "industryList[0]", employees: headcount, founded: "year(founded)",
           location: "join(locality, country)",
           revenue: revenue.bucket, company_type: ownershipStatus,
-          domain: "host(URLs.website)"}
+          domain: "host(URLs.website)",
+          funding_total: "usd(totalFunding)"}
     miss: "name == null"
   fiber-ai.companies.enrich:
     accepts: [[domain]]
@@ -1548,7 +1555,8 @@ adapters:
           location: "join(output.data[0].location_consensus.city, output.data[0].location_consensus.country_name)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', output.data[0].linkedin_primary_slug)",
           revenue: "choose(output.data[0].revenue_estimate.value_usd.gte == output.data[0].revenue_estimate.value_usd.lte, fmt('{}', output.data[0].revenue_estimate.value_usd.gte), fmt('{}-{}', output.data[0].revenue_estimate.value_usd.gte, output.data[0].revenue_estimate.value_usd.lte))",
-          naics: "output.data[0].naics_codes[0]", phone: "output.data[0].phone_numbers[0]"}
+          naics: "output.data[0].naics_codes[0]", phone: "output.data[0].phone_numbers[0]",
+          funding_total: "usd(output.data[0].total_funding_consensus)"}
     miss: "output.data == []"
   lusha.companies.enrich:
     accepts: [[domain]]
@@ -3201,6 +3209,7 @@ adapters:
       linkedin_url: "get(values(companies), '[0].li_vanity')"
       revenue: "null_if(get(values(companies), '[0].revenue'), 'n/a')"
       company_type: "get(values(companies), '[0].type')"
+      funding_total: "usd(get(values(companies), '[0].funding.total_funding_usd'))"
     miss: "at_least(status_code != 200, get(values(companies), '[0].name') == null)"
 
   # HarvestAPI: native synchronous reads; billed misses still settle the reported cost.
@@ -4439,7 +4448,8 @@ adapters:
           linkedin_url: data.company_data.company_social_links.linkedin.url,
           location: "join(data.company_data.company_primary_address.city, data.company_data.company_primary_address.country)",
           revenue: "fmt('{}', usd(data.company_data.company_revenue_in_usd))",
-          naics: data.company_data.naics_sector, company_type: data.company_data.company_type}
+          naics: data.company_data.naics_sector, company_type: data.company_data.company_type,
+          funding_total: "usd(data.company_data.company_funding.total_raised_usd)"}
     miss: "data.company_data.company_name == null"
   leadocean.people.search:
     # domain, title and q are independent filters upstream (combined with AND): send every one the
