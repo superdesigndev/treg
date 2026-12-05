@@ -4,7 +4,7 @@ source:
   openapi: https://cloro.dev/docs/api-reference/openapi.json
   llms: https://cloro.dev/docs/llms.txt
   curated: '2026-09-05'
-limits: "billed per credit from a monthly plan allowance; free plan grants 500 credits/month. Credits are charged only on a successful extraction — a failed request costs nothing. Every billed response carries the exact charge in an X-Credits-Charged header and the running balance in X-Credits-Remaining, so a caller can reconcile per call without a second request. Rate and concurrency limits are per plan and reported in X-RateLimit-* response headers."
+limits: "billed per credit from a monthly plan allowance; free plan grants up to 3,000 free credits/month. Credits are charged only on a successful extraction — a failed request costs nothing. Every billed response carries the exact charge in an X-Credits-Charged header and the running balance in X-Credits-Remaining, so a caller can reconcile per call without a second request. Rate and concurrency limits are per plan and reported in X-RateLimit-* response headers."
 pricing_url: https://cloro.dev/pricing
 
 endpoints:
@@ -59,7 +59,7 @@ endpoints:
     method: GET
     path: /v1/states
     name: "List supported US states"
-    summary: "Lists the US states available for state-level geo-targeting on the ChatGPT, Gemini and Bing AI Mode endpoints. Only US is supported; any other country returns an empty array."
+    summary: "Lists the US states available for state-level geo-targeting on the ChatGPT, Gemini, Bing AI Mode and Meta AI endpoints. Only US is supported; any other country returns an empty array."
     input:
       queryParams:
         country: {type: string, required: false, note: "ISO 3166-1 alpha-2 country code", example: "US"}
@@ -384,6 +384,48 @@ endpoints:
       note: "4 base + the 2-credit sync surcharge. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-gemini
 
+  - id: cloro.ai-search.meta_ai.scrape
+    domain: meta_ai
+    capability: ai-search.meta_ai.scrape
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /v1/monitor/meta-ai
+    name: "Meta AI answer — text, sources, citation pills"
+    summary: "Runs a prompt through the live Meta AI interface at meta.ai from a chosen country and returns the answer text with its cited sources and citation pills, optionally as Markdown or HTML."
+    input:
+      body:
+        prompt: {type: string, required: true, note: "1-10,000 characters", example: "which crm do small agencies use most"}
+        country: {type: string, required: true, note: "ISO 3166-1 alpha-2. CN and RU are refused; use cloro.account.coverage.countries for the current list.", example: "US"}
+        state: {type: string, required: false, note: "US state code for state-level targeting; adds 2 credits", example: "CA"}
+        include:
+          type: object
+          required: false
+          note: "any of markdown, html. Both are free on this endpoint."
+      bodyType: json
+    test_request:
+      body:
+        prompt: "what is a stock split"
+        country: "US"
+        include: {markdown: true, html: true}
+      bodyType: json
+    added: '2026-11-28'
+    example_response: examples/cloro.ai-search.meta_ai.scrape.json
+    cost:
+      type: per_success
+      value: 6
+      currency: credit
+      per: 1
+      unit: call
+      source: docs
+      source_url: 'https://cloro.dev/docs/api-reference/endpoint/monitor-meta-ai'
+      checked: '2026-11-28'
+      confidence: documented
+      modifiers:
+        state: {location: body, when: present, add_credits: 2}
+      note: "4 base + the 2-credit sync surcharge. include.markdown and include.html are free — only `state` moves the price, by 2. A failed extraction is not charged."
+    docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-meta-ai
+
   # --- Google -----------------------------------------------------------------------------------
   - id: cloro.google.serp.ai_mode
     domain: serp
@@ -641,6 +683,8 @@ proposed_capabilities:
   # ai-search already carries chatgpt/gemini `.scrape` and perplexity `.answer`. Copilot is the same
   # job against one more answer engine and has no id yet.
   ai-search.copilot.scrape: "Scrape a live Microsoft Copilot answer page for a keyword"
+  # Meta AI is the same job against one more answer engine and has no id yet.
+  ai-search.meta_ai.scrape: "Scrape a live Meta AI answer page for a keyword"
   # Queue-then-read is a different call shape from the synchronous scrape, so it gets its own ids.
   ai-search.chatgpt.scrape.task: "Queue a live ChatGPT answer scrape and read it when it is ready"
   ai-search.task.status: "Check a queued AI answer scrape and read its answer"
