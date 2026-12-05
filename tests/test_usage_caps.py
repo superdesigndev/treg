@@ -175,6 +175,19 @@ async def test_slot_connection_failure_fails_open(clients: AsyncClient, monkeypa
     assert (await clients.get("/call/echo/anything")).status_code == 200
 
 
+async def test_refusal_stands_when_the_count_for_its_message_cannot_be_read(clients: AsyncClient, monkeypatch):
+    await _mk_echo_tool(clients)
+    await _set_cap(0)
+
+    def unreadable(*_args, **_kwargs):
+        raise OSError("connection lost")
+
+    monkeypatch.setattr(usage_policy, "select", unreadable)
+    r = await clients.get("/call/echo/anything")
+    assert r.status_code == 429
+    assert "daily usage limit reached" in r.text
+
+
 async def _get_org_id(email: str = "tim@superdesign.dev") -> int:
     async with session_maker() as s:
         uid = (await s.execute(select(User.id).where(User.email == email))).scalar_one()

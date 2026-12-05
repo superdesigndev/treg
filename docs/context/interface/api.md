@@ -196,8 +196,8 @@ one indexed row.
   autocommit connection (`infra.db.autocommit_connection`), after the ACL and deny session has
   closed: every call of a busy capped member waits on that one row, and inside a longer
   transaction the lock lasted until the process got back to the connection to send `COMMIT`.
-  Unmetered members open no connection for it. `-1` skips it; a database error fails open (a
-  courtesy limit, not a money gate). `used_today` (the members list and `/usage/me`) reads the
+  Unmetered members open no connection for it. `-1` skips it; a database error fails open (a courtesy limit, not a money gate), but a refusal
+  the UPDATE already decided stands even when the count for its message cannot be read. `used_today` (the members list and `/usage/me`) reads the
   usage rollup and the rows after its cursor; `set_member_cap` copies the journal count
   (`count_today`) onto the counter when a member goes from unlimited to capped. Never put the
   journal count in the gate or on a page: it scans the member's whole day.

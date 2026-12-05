@@ -98,7 +98,8 @@ async def enforce_daily_cap(caller: Caller, db: AsyncSession | AsyncConnection) 
     One conditional UPDATE of the member's row (`take_daily_slot`), exact under concurrency. Fails
     OPEN if that statement cannot run: a cap is a courtesy limit an admin set on a colleague, and
     the database being unavailable is not the colleague's fault - the money gates behind this one
-    are the ones that fail closed.
+    are the ones that fail closed. A refusal the UPDATE already decided stands even if reading the
+    count for its message fails.
 
     Returns the UTC day the slot was taken on, for `return_daily_slot`; None when none was taken.
     """
@@ -112,8 +113,13 @@ async def enforce_daily_cap(caller: Caller, db: AsyncSession | AsyncConnection) 
         log.warning("daily-cap check failed for membership %s: %s", caller.membership.id, exc)
         return None
     if not admitted:
-        used = (await db.execute(
-            select(Membership.calls_today).where(Membership.id == caller.membership.id))).scalar() or 0
+        try:
+            used = (await db.execute(
+                select(Membership.calls_today).where(Membership.id == caller.membership.id))).scalar() or 0
+        except Exception as exc:
+            log.warning("daily-cap count read failed for membership %s: %s", caller.membership.id, exc)
+            raise UsagePolicyError(
+                f"daily usage limit reached ({cap}/day) — ask an admin to raise your cap") from exc
         raise UsagePolicyError(
             f"daily usage limit reached ({used}/{cap}) — ask an admin to raise your cap")
     return today
