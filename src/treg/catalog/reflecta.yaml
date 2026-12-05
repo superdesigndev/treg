@@ -1,0 +1,363 @@
+provider: reflecta
+source:
+  docs: https://api.getreflecta.com/docs
+  openapi: https://api.getreflecta.com/openapi.json
+  curated: '2026-12-04'
+limits: "requests a minute by plan: pay as you go 20, Starter 20, Growth 30, Scale 40, free 5. The free plan covers the AI answers only (100 a month). Over the limit answers 429 with Retry-After"
+pricing_url: https://www.getreflecta.com/#payg
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.getreflecta.com/v1/tools', checked: '2026-12-04', confidence: documented}
+endpoints:
+  - id: reflecta.account.usage
+    added: '2026-12-03'
+    kind: account
+    domain: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/usage
+    name: "Check plan and usage"
+    summary: "Return the key's plan, the credits used this billing period, what the plan includes and what usage past it costs"
+    test_request:
+      queryParams: {}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.ai-search.chatgpt.scrape
+    added: '2026-12-03'
+    capability: ai-search.chatgpt.scrape
+    platform: ai-search
+    scope: any_account
+    method: GET
+    path: /v1/chatgpt
+    name: "ChatGPT answer with sources and products"
+    summary: "Ask ChatGPT a prompt as a user in a chosen country and get the answer text, every cited source and domain, the products it shows and, with a brand, its visibility against competitors"
+    input:
+      queryParams:
+        prompt: {"type": "string", "required": true, "maxLength": 2000, "note": "the question to ask, as a user would type it", "example": "best crm for startups"}
+        country: {"type": "string", "required": false, "enum": ["US", "GB", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "IN", "BR", "MX", "JP"], "default": "US", "note": "ask as a user in this country, ISO code. Default US", "example": "US"}
+        markdown: {"type": "boolean", "required": false, "default": false, "note": "also return the answer as markdown in answerMarkdown", "example": false}
+        brand: {"type": "string", "required": false, "note": "your brand name; adds a visibility object: mentioned or not, rank against competitors, cited or not, share of voice", "example": "HubSpot"}
+        competitors: {"type": "string", "required": false, "note": "comma-separated competitor names, up to 10; used with brand", "example": "Salesforce,Pipedrive"}
+        brandDomains: {"type": "string", "required": false, "note": "comma-separated domains that belong to the brand, up to 5; without it a source counts as the brand's when its domain contains the brand name", "example": "hubspot.com"}
+      note: "the answer is in data; usage says whether the call was billed and what is left. One prompt per call; most answers take 20-90 seconds. Each answer carries engine, engineName, country, prompt, checkedAt, answerText, answerWordCount, sources, sourceCount, citedDomains, products and, with brand, visibility."
+    test_request:
+      queryParams: {prompt: "best crm for startups", country: "US"}
+    price: {value: '0.0027', currency: USD, per: 1, unit: call, note: 'one call = one answer. Entry level: pay as you go, no monthly fee, $0.0027 per delivered answer. Monthly plans are prepaid credits at the same prices with a bonus: Starter $49 for $52 of usage, Growth $199 for $220, Scale $599 for $690. A failed or empty answer is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.ai-search.gemini.scrape
+    added: '2026-12-03'
+    capability: ai-search.gemini.scrape
+    platform: ai-search
+    scope: any_account
+    method: GET
+    path: /v1/gemini
+    name: "Gemini answer with sources and products"
+    summary: "Ask Gemini a prompt as a user in a chosen country and get the answer text, every cited source and domain, the products it shows and, with a brand, its visibility against competitors"
+    input:
+      queryParams:
+        prompt: {"type": "string", "required": true, "maxLength": 2000, "note": "the question to ask, as a user would type it", "example": "best crm for startups"}
+        country: {"type": "string", "required": false, "enum": ["US", "GB", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "IN", "BR", "MX", "JP"], "default": "US", "note": "ask as a user in this country, ISO code. Default US", "example": "US"}
+        markdown: {"type": "boolean", "required": false, "default": false, "note": "also return the answer as markdown in answerMarkdown", "example": false}
+        brand: {"type": "string", "required": false, "note": "your brand name; adds a visibility object: mentioned or not, rank against competitors, cited or not, share of voice", "example": "HubSpot"}
+        competitors: {"type": "string", "required": false, "note": "comma-separated competitor names, up to 10; used with brand", "example": "Salesforce,Pipedrive"}
+        brandDomains: {"type": "string", "required": false, "note": "comma-separated domains that belong to the brand, up to 5; without it a source counts as the brand's when its domain contains the brand name", "example": "hubspot.com"}
+      note: "the answer is in data; usage says whether the call was billed and what is left. One prompt per call; most answers take 20-90 seconds. Each answer carries engine, engineName, country, prompt, checkedAt, answerText, answerWordCount, sources, sourceCount, citedDomains, products and, with brand, visibility."
+    test_request:
+      queryParams: {prompt: "best crm for startups", country: "US"}
+    price: {value: '0.0027', currency: USD, per: 1, unit: call, note: 'one call = one answer. Entry level: pay as you go, no monthly fee, $0.0027 per delivered answer. Monthly plans are prepaid credits at the same prices with a bonus: Starter $49 for $52 of usage, Growth $199 for $220, Scale $599 for $690. A failed or empty answer is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.google.serp.ai_mode
+    added: '2026-12-03'
+    capability: google.serp.ai_mode
+    platform: google
+    scope: any_account
+    method: GET
+    path: /v1/google-ai-mode
+    name: "Google AI Mode answer with sources and products"
+    summary: "Ask Google AI Mode a prompt as a user in a chosen country and get the answer text, every cited source and domain, the Google Shopping products it recommends and, with a brand, its visibility"
+    input:
+      queryParams:
+        prompt: {"type": "string", "required": true, "maxLength": 2000, "note": "the question to ask, as a user would type it", "example": "best crm for startups"}
+        country: {"type": "string", "required": false, "enum": ["US", "GB", "CA", "AU", "DE", "FR", "ES", "IT", "NL", "IN", "BR", "MX", "JP"], "default": "US", "note": "ask as a user in this country, ISO code. Default US", "example": "US"}
+        brand: {"type": "string", "required": false, "note": "your brand name; adds a visibility object: mentioned or not, rank against competitors, cited or not, share of voice", "example": "HubSpot"}
+        competitors: {"type": "string", "required": false, "note": "comma-separated competitor names, up to 10; used with brand", "example": "Salesforce,Pipedrive"}
+        brandDomains: {"type": "string", "required": false, "note": "comma-separated domains that belong to the brand, up to 5; without it a source counts as the brand's when its domain contains the brand name", "example": "hubspot.com"}
+      note: "the answer is in data; usage says whether the call was billed and what is left. One prompt per call; most answers take 20-90 seconds. Each answer carries engine, engineName, country, prompt, checkedAt, answerText, answerWordCount, sources, sourceCount, citedDomains, products and, with brand, visibility; no markdown on this assistant."
+    test_request:
+      queryParams: {prompt: "best crm for startups", country: "US"}
+    price: {value: '0.0027', currency: USD, per: 1, unit: call, note: 'one call = one answer. Entry level: pay as you go, no monthly fee, $0.0027 per delivered answer. Monthly plans are prepaid credits at the same prices with a bonus: Starter $49 for $52 of usage, Growth $199 for $220, Scale $599 for $690. A failed or empty answer is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.bing.serp.ai_mode
+    added: '2026-12-03'
+    capability: bing.serp.ai_mode
+    platform: bing
+    scope: any_account
+    method: GET
+    path: /v1/bing-ai-mode
+    name: "Bing AI Mode answer with sources and ads"
+    summary: "Ask Bing AI Mode (Copilot Search) a prompt as a user in a chosen country and get the answer text, every cited source with the passage it supports, and the product and text ads shown with it"
+    input:
+      queryParams:
+        prompt: {"type": "string", "required": true, "maxLength": 2000, "note": "the question to ask, as a user would type it", "example": "best crm for startups"}
+        country: {"type": "string", "required": false, "enum": ["US", "GB", "DE", "FR", "IT", "NL", "IN", "BR", "MX"], "default": "US", "note": "ask as a user in this country, ISO code. Default US. JP, ES, CA and AU take about 4 minutes, past treg's call limit, so they are not offered here", "example": "US"}
+        markdown: {"type": "boolean", "required": false, "default": false, "note": "also return the answer as markdown in answerMarkdown", "example": false}
+        brand: {"type": "string", "required": false, "note": "your brand name; adds a visibility object: mentioned or not, rank against competitors, cited or not, share of voice", "example": "HubSpot"}
+        competitors: {"type": "string", "required": false, "note": "comma-separated competitor names, up to 10; used with brand", "example": "Salesforce,Pipedrive"}
+        brandDomains: {"type": "string", "required": false, "note": "comma-separated domains that belong to the brand, up to 5; without it a source counts as the brand's when its domain contains the brand name", "example": "hubspot.com"}
+      note: "the answer is in data; usage says whether the call was billed and what is left. One prompt per call; most answers take 20-90 seconds. Each answer carries engine, engineName, country, prompt, checkedAt, answerText, answerWordCount, sources, sourceCount, citedDomains, products and, with brand, visibility."
+    test_request:
+      queryParams: {prompt: "best crm for startups", country: "US"}
+    price: {value: '0.0027', currency: USD, per: 1, unit: call, note: 'one call = one answer. Entry level: pay as you go, no monthly fee, $0.0027 per delivered answer. Monthly plans are prepaid credits at the same prices with a bonus: Starter $49 for $52 of usage, Growth $199 for $220, Scale $599 for $690. A failed or empty answer is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.ai-search.copilot.scrape
+    added: '2026-12-03'
+    capability: ai-search.copilot.scrape
+    platform: ai-search
+    scope: any_account
+    method: GET
+    path: /v1/copilot
+    name: "Microsoft Copilot answer with sources"
+    summary: "Ask Microsoft Copilot (Bing Copilot Search) a prompt as a user in a chosen country and get the answer text and every cited source and domain"
+    input:
+      queryParams:
+        prompt: {"type": "string", "required": true, "maxLength": 2000, "note": "the question to ask, as a user would type it", "example": "best crm for startups"}
+        country: {"type": "string", "required": false, "enum": ["US", "GB", "DE", "FR", "IT", "NL", "IN", "BR", "MX"], "default": "US", "note": "ask as a user in this country, ISO code. Default US. JP, ES, CA and AU take about 4 minutes, past treg's call limit, so they are not offered here", "example": "US"}
+        markdown: {"type": "boolean", "required": false, "default": false, "note": "also return the answer as markdown in answerMarkdown", "example": false}
+        brand: {"type": "string", "required": false, "note": "your brand name; adds a visibility object: mentioned or not, rank against competitors, cited or not, share of voice", "example": "HubSpot"}
+        competitors: {"type": "string", "required": false, "note": "comma-separated competitor names, up to 10; used with brand", "example": "Salesforce,Pipedrive"}
+        brandDomains: {"type": "string", "required": false, "note": "comma-separated domains that belong to the brand, up to 5; without it a source counts as the brand's when its domain contains the brand name", "example": "hubspot.com"}
+      note: "the answer is in data; usage says whether the call was billed and what is left. One prompt per call; most answers take 20-90 seconds. Each answer carries engine, engineName, country, prompt, checkedAt, answerText, answerWordCount, sources, sourceCount, citedDomains, products and, with brand, visibility."
+    test_request:
+      queryParams: {prompt: "best crm for startups", country: "US"}
+    price: {value: '0.0027', currency: USD, per: 1, unit: call, note: 'one call = one answer. Entry level: pay as you go, no monthly fee, $0.0027 per delivered answer. Monthly plans are prepaid credits at the same prices with a bonus: Starter $49 for $52 of usage, Growth $199 for $220, Scale $599 for $690. A failed or empty answer is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.google.serp.ai_overview
+    added: '2026-12-03'
+    capability: google.serp.ai_overview
+    platform: google
+    scope: any_account
+    method: GET
+    path: /v1/google-ai-overview
+    name: "Google AI Overview for a search"
+    summary: "Run a Google search as a user in a chosen place and get the AI Overview shown above the results, with its text and every cited source and domain"
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "maxLength": 500, "note": "the Google search; questions and how-to searches show an AI Overview most", "example": "how to descale a coffee machine"}
+        location: {"type": "string", "required": false, "maxLength": 120, "default": "United States", "note": "search as a user here: a country name, or City,Region,Country", "example": "United States"}
+        language: {"type": "string", "required": false, "maxLength": 10, "note": "interface language code (en, de)", "example": "en"}
+        brand: {"type": "string", "required": false, "note": "your brand name; adds a visibility object for this overview", "example": "Philips"}
+        competitors: {"type": "string", "required": false, "note": "comma-separated competitor names, up to 10; used with brand", "example": "DeLonghi,Breville"}
+      note: "the overview is in data; data is null, and the call is not billed, when Google shows no AI Overview for the query. usage says whether the call was billed and what is left"
+    test_request:
+      queryParams: {query: "how to descale a coffee machine", location: "United States"}
+    price: {value: '0.0027', currency: USD, per: 1, unit: call, note: 'one call = one answer. Entry level: pay as you go, no monthly fee, $0.0027 per delivered answer. Monthly plans are prepaid credits at the same prices with a bonus: Starter $49 for $52 of usage, Growth $199 for $220, Scale $599 for $690. A failed or empty answer is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.amazon.search.products
+    added: '2026-12-03'
+    capability: amazon.search.products
+    platform: amazon
+    scope: any_account
+    method: GET
+    path: /v1/amazon-data/search
+    name: "Amazon search results for a keyword"
+    summary: "One page of Amazon search results for a keyword, in 6 Amazon marketplaces, with sort order and delivery ZIP"
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "maxLength": 500, "note": "Search keyword", "example": "wireless earbuds"}
+        country: {"type": "string", "required": false, "enum": ["US", "GB", "DE", "FR", "IT", "ES", "CA", "MX", "JP", "IN", "AU", "BR", "NL", "SE", "PL", "SG", "AE", "SA", "TR", "EG"], "default": "US", "note": "Amazon marketplace (ISO country code)"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 20, "note": "Results page"}
+        sort_by: {"type": "string", "required": false, "enum": ["featured", "price_low_to_high", "price_high_to_low", "bestsellers", "average_review", "most_recent"], "note": "Sort order"}
+        zip: {"type": "string", "required": false, "maxLength": 20, "note": "Delivery ZIP or postcode, so prices match that area"}
+      note: "the results are in data, an empty list when nothing matches (not billed); usage says whether the call was billed. Most calls take 10-60 seconds"
+    test_request:
+      queryParams: {query: "wireless earbuds"}
+    price: {value: '0.0014', currency: USD, per: 1, unit: call, note: 'pay as you go, no monthly fee: $0.0014 per delivered call. A failed or empty call is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.amazon.product.detail
+    added: '2026-12-03'
+    capability: amazon.product.detail
+    platform: amazon
+    scope: any_account
+    method: GET
+    path: /v1/amazon-data/product
+    name: "Amazon product detail by ASIN"
+    summary: "One Amazon product by ASIN or product URL, in 6 Amazon marketplaces, priced for a delivery ZIP"
+    input:
+      queryParams:
+        asin: {"type": "string", "required": true, "maxLength": 600, "note": "ASIN or Amazon product URL", "example": "B0D1XD1ZV3"}
+        country: {"type": "string", "required": false, "enum": ["US", "GB", "DE", "FR", "IT", "ES", "CA", "MX", "JP", "IN", "AU", "BR", "NL", "SE", "PL", "SG", "AE", "SA", "TR", "EG"], "default": "US", "note": "Amazon marketplace (ISO country code)"}
+        zip: {"type": "string", "required": false, "maxLength": 20, "note": "Delivery ZIP or postcode"}
+      note: "the results are in data, an empty list when nothing matches (not billed); usage says whether the call was billed. Most calls take 10-60 seconds"
+    test_request:
+      queryParams: {asin: "B0D1XD1ZV3"}
+    price: {value: '0.0014', currency: USD, per: 1, unit: call, note: 'pay as you go, no monthly fee: $0.0014 per delivered call. A failed or empty call is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.walmart.search.products
+    added: '2026-12-03'
+    capability: walmart.search.products
+    platform: walmart
+    scope: any_account
+    method: GET
+    path: /v1/walmart/search
+    name: "Walmart search results for a keyword"
+    summary: "One page of Walmart search results in the US, Canada, Mexico or Costa Rica, with price and stock for a ZIP"
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "maxLength": 500, "note": "Search keyword", "example": "iphone case"}
+        country: {"type": "string", "required": false, "enum": ["US", "CA", "MX", "CR"], "default": "US", "note": "Walmart site"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 10, "note": "Results page"}
+        sort_by: {"type": "string", "required": false, "enum": ["best_match", "price_low", "price_high", "best_seller"], "note": "Sort order"}
+        zip: {"type": "string", "required": false, "maxLength": 10, "note": "Delivery ZIP so prices and stock match that area"}
+        fulfillment: {"type": "string", "required": false, "enum": ["pickup", "delivery", "shipping"], "note": "Only items with this fulfillment"}
+      note: "the results are in data, an empty list when nothing matches (not billed); usage says whether the call was billed. Most calls take 10-60 seconds"
+    test_request:
+      queryParams: {query: "iphone case"}
+    price: {value: '0.0020', currency: USD, per: 1, unit: call, note: 'pay as you go, no monthly fee: $0.0020 per delivered call. A failed or empty call is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.ebay.search.products
+    added: '2026-12-03'
+    capability: ebay.search.products
+    platform: ebay
+    scope: any_account
+    method: GET
+    path: /v1/ebay/search
+    name: "eBay search results for a keyword"
+    summary: "One page of eBay search results for a keyword, in 6 eBay sites"
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "maxLength": 500, "note": "Search keyword", "example": "running shoes"}
+        country: {"type": "string", "required": false, "enum": ["US", "GB", "DE", "CA", "AU", "IT"], "default": "US", "note": "eBay site"}
+        page: {"type": "integer", "required": false, "default": 1, "min": 1, "max": 10, "note": "Results page"}
+      note: "the results are in data, an empty list when nothing matches (not billed); usage says whether the call was billed. Most calls take 10-60 seconds"
+    test_request:
+      queryParams: {query: "running shoes"}
+    price: {value: '0.0020', currency: USD, per: 1, unit: call, note: 'pay as you go, no monthly fee: $0.0020 per delivered call. A failed or empty call is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.youtube.video.captions
+    added: '2026-12-03'
+    capability: youtube.video.captions
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/transcript
+    name: "YouTube video transcript"
+    summary: "The captions of one YouTube video as text, in a chosen language, with optional timestamped segments"
+    input:
+      queryParams:
+        id: {"type": "string", "required": true, "maxLength": 300, "note": "Video ID or URL (watch, Shorts, youtu.be)", "example": "UF8uR6Z6KLc"}
+        language: {"type": "string", "required": false, "default": "en", "maxLength": 10, "note": "Caption language code, e.g. en, es, pt-BR"}
+        segments: {"type": "boolean", "required": false, "default": true, "note": "Include timestamped segments"}
+      note: "the results are in data, an empty list when nothing matches (not billed); usage says whether the call was billed. Most calls take 10-60 seconds"
+    test_request:
+      queryParams: {id: "UF8uR6Z6KLc"}
+    price: {value: '0.0025', currency: USD, per: 1, unit: call, note: 'pay as you go, no monthly fee: $0.0025 per delivered call. A failed or empty call is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.google.serp.maps
+    added: '2026-12-03'
+    capability: google.serp.maps
+    platform: google
+    scope: any_account
+    method: GET
+    path: /v1/google-maps/search
+    name: "Google Maps places for a search and location"
+    summary: "Up to 20 places Google Maps lists for a search in a location, with filters for rating, reviews and website"
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "maxLength": 200, "note": "What to look for, e.g. coffee shop", "example": "coffee shop"}
+        location: {"type": "string", "required": false, "maxLength": 200, "note": "City, neighborhood or ZIP code, e.g. Austin, TX", "example": "Austin, TX"}
+        limit: {"type": "integer", "required": false, "default": 20, "min": 1, "max": 20, "note": "Places to return"}
+        min_rating: {"type": "string", "required": false, "enum": ["3.5", "4", "4.5"], "note": "Only places rated at least this"}
+        min_reviews: {"type": "integer", "required": false, "min": 1, "note": "Only places with at least this many reviews"}
+        with_website: {"type": "boolean", "required": false, "default": false, "note": "Only places that list a website"}
+      note: "the results are in data, an empty list when nothing matches (not billed); usage says whether the call was billed. Most calls take 10-60 seconds"
+    test_request:
+      queryParams: {query: "coffee shop", location: "Austin, TX"}
+    price: {value: '0.0025', currency: USD, per: 1, unit: call, note: 'pay as you go, no monthly fee: $0.0025 per delivered call. A failed or empty call is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.youtube.search.videos
+    added: '2026-12-03'
+    capability: youtube.search.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/search
+    name: "YouTube search results for a query"
+    summary: "Up to 20 YouTube results for a query, with filters for upload date, type and length"
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "maxLength": 300, "note": "Search query", "example": "how to make a website"}
+        sort_by: {"type": "string", "required": false, "enum": ["relevance", "upload_date", "view_count", "rating"], "default": "relevance", "note": "Sort order"}
+        upload_date: {"type": "string", "required": false, "enum": ["last_hour", "today", "this_week", "this_month", "this_year"], "note": "Only results uploaded in this period"}
+        type: {"type": "string", "required": false, "enum": ["video", "channel", "playlist", "movie"], "note": "Result type"}
+        duration: {"type": "string", "required": false, "enum": ["<4", "4-20", ">20"], "note": "Video length: under 4 min, 4–20 min, over 20 min"}
+        location: {"type": "string", "required": false, "maxLength": 80, "note": "Country to search from, e.g. United States"}
+      note: "the results are in data, an empty list when nothing matches (not billed); usage says whether the call was billed. Most calls take 10-60 seconds"
+    test_request:
+      queryParams: {query: "how to make a website"}
+    price: {value: '0.0025', currency: USD, per: 1, unit: call, note: 'pay as you go, no monthly fee: $0.0025 per delivered call. A failed or empty call is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+  - id: reflecta.tiktok-shop.search.products
+    added: '2026-12-03'
+    capability: tiktok-shop.search.products
+    platform: tiktok-shop
+    scope: any_account
+    method: GET
+    path: /v1/tiktok-shop/search
+    name: "TikTok Shop products for a keyword"
+    summary: "Up to 60 TikTok Shop products for a keyword, from the first results page"
+    input:
+      queryParams:
+        query: {"type": "string", "required": true, "maxLength": 300, "note": "Search keyword", "example": "phone case"}
+        limit: {"type": "integer", "required": false, "default": 30, "min": 1, "max": 60, "note": "Most products to return"}
+      note: "the results are in data, an empty list when nothing matches (not billed); usage says whether the call was billed. Most calls take 10-60 seconds"
+    test_request:
+      queryParams: {query: "phone case", limit: 10}
+    price: {value: '0.0050', currency: USD, per: 1, unit: call, note: 'pay as you go, no monthly fee: $0.0050 per delivered call. A failed or empty call is not billed, and usage.billed in the answer says whether this one was'}
+    bill: {free_when: {path: response.usage.billed, op: equals, value: false}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.getreflecta.com/docs
+
+proposed_capabilities:
+  bing.serp.ai_mode: "Get Bing AI Mode results for a keyword"
+  ai-search.copilot.scrape: "Scrape a live Microsoft Copilot answer page for a keyword"
