@@ -4375,6 +4375,38 @@ TIINGO = OAuthProvider(
 )
 
 
+WARM = OAuthProvider(
+    service="warm",
+    display_name="Warm",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="warm_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.warm.io/settings",
+    setup_action_label="Get your Warm API key",
+    setup_steps=(
+        "Sign in to Warm and open Settings, then AI & API.",
+        "Create an API key and copy it. It starts with warm_.",
+    ),
+    setup_note=(
+        "Calls act on your own Warm account and are included with your Warm plan. "
+        "The key check is free. Warm limits each key to 500 requests an hour."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary=(
+        "Read your own balances, spending, budgets, goals, recurring bills and transactions, "
+        "and organize them, from your Warm personal finance account."
+    ),
+    base_url="https://app.warm.io",
+    docs_url="https://warm.io/developers/",
+    probe_path="/api/verify",  # free; an invalid key gets a 401 here
+)
+
+
 FINANCIALDATASETS = OAuthProvider(
     service="financialdatasets",
     display_name="Financial Datasets",
@@ -4760,6 +4792,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
+        # Personal finance: the caller's own account
+        WARM,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,

@@ -1,0 +1,184 @@
+# Every endpoint acts on the caller's own Warm account, so every row is `scope: own_account` and is
+# included with the caller's Warm plan.
+#
+# The usual flow: read the compact financial context, page transactions by month, then find, read
+# and run an operation (a categorize, a tag rule, a budget change) through the operation catalog.
+# Anything only a person can do (connect a bank, sign in, change a plan) goes through a handoff link.
+#
+# DELIBERATELY ABSENT: /api/verify (the key check, used as the probe).
+provider: warm
+source:
+  docs: https://warm.io/developers/
+  openapi: https://app.warm.io/openapi.yaml
+  curated: 2026-12-02
+
+limits: "500 requests an hour per API key"
+pricing_url: https://warm.io/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://warm.io/pricing/', checked: '2026-12-02', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Warm plan"}
+
+proposed_capabilities:
+  warm.context.detail: "Get your financial summary: balances, spending, budgets, goals and bills"
+  warm.context.meta: "Check how fresh your financial summary is"
+  warm.transactions.list: "List your transactions for one month or the last 10 days"
+  warm.dataset.export: "Export one of your financial datasets, like accounts or holdings"
+  warm.operations.search: "Find the Warm actions you can run, like categorizing transactions"
+  warm.operation.detail: "Get one Warm action's inputs and whether it needs approval"
+  warm.operation.run: "Run a Warm action on your account"
+  warm.handoff.create: "Create a link for you to finish a step in Warm, like connecting a bank"
+  warm.handoff.status: "Check whether you finished a Warm handoff link"
+
+endpoints:
+  - id: warm.warm.context.detail
+    added: '2026-12-02'
+    capability: warm.context.detail
+    platform: warm
+    scope: own_account
+    method: GET
+    path: /api/financial-context
+    name: "Your Warm financial summary — balances, spending, goals"
+    summary: "Get your compact financial summary: account balances, recent spending, budgets, goals, recurring bills, holdings, liabilities and the transaction months covered"
+    input:
+      note: "no transaction rows; page those with warm.transactions.list. Amounts are positive for money out and negative for money in"
+    test_request: {queryParams: {}}
+    docs_url: https://warm.io/developers/
+
+  - id: warm.warm.context.meta
+    added: '2026-12-02'
+    kind: utility
+    capability: warm.context.meta
+    platform: warm
+    scope: own_account
+    method: GET
+    path: /api/financial-context/meta
+    name: "Warm summary freshness — version, counts, update time"
+    summary: "Check the version hash, row counts and last update time of your financial summary before reading it again"
+    test_request: {queryParams: {}}
+    docs_url: https://warm.io/developers/
+
+  - id: warm.warm.transactions.list
+    added: '2026-12-02'
+    capability: warm.transactions.list
+    platform: warm
+    scope: own_account
+    method: GET
+    path: /api/financial-context/transactions
+    name: "Your Warm transactions by month or last 10 days"
+    summary: "List your transactions for one month, or for the last 10 days, with date, merchant, amount, category and account"
+    input:
+      queryParams:
+        month: {type: string, required: false, note: "YYYY-MM; send exactly one of month or latest", example: "2026-11"}
+        latest: {type: string, required: false, enum: ['1'], note: "1 for the last 10 days; send exactly one of month or latest", example: "1"}
+      note: "a call with neither selector is refused with a 400. Amounts are positive for money out and negative for money in"
+    test_request:
+      queryParams: {latest: "1"}
+    docs_url: https://warm.io/developers/
+
+  - id: warm.warm.dataset.export
+    added: '2026-12-02'
+    capability: warm.dataset.export
+    platform: warm
+    scope: own_account
+    method: GET
+    path: /api/export
+    name: "Export a Warm dataset — accounts, budgets, holdings"
+    summary: "Export one of your financial datasets as typed JSON: accounts, transactions, snapshots, recurring, budgets, goals, health, liabilities or holdings"
+    input:
+      queryParams:
+        dataset: {type: string, required: true, enum: [accounts, transactions, snapshots, recurring, budgets, goals, health, liabilities, holdings], example: "accounts"}
+        since: {type: string, required: false, note: "ISO timestamp; returns only what changed since then"}
+        limit: {type: integer, required: false, min: 1, max: 1000, note: "transactions per page, only with dataset=transactions", example: 50}
+        cursor: {type: string, required: false, note: "pagination.next_cursor from the previous page, only with dataset=transactions"}
+        accountId: {type: string, required: false, note: "an account id from dataset=accounts, only with dataset=transactions"}
+        search: {type: string, required: false, note: "merchant or description text, only with dataset=transactions", example: "coffee"}
+    test_request:
+      queryParams: {dataset: "accounts"}
+    docs_url: https://warm.io/developers/
+
+  - id: warm.warm.operations.search
+    added: '2026-12-02'
+    capability: warm.operations.search
+    platform: warm
+    scope: own_account
+    method: POST
+    path: /api/automation/operations/search
+    name: "Search Warm actions by keyword — budgets, tags, transactions"
+    summary: "Find the Warm actions this key can run that match a keyword, such as budgets, tag rules or transaction updates, with their operation ids"
+    input:
+      body:
+        query: {type: string, required: false, note: "a keyword such as budget, tag or transaction", example: "budget"}
+    test_request:
+      body: {query: "budget"}
+    docs_url: https://warm.io/developers/
+
+  - id: warm.warm.operation.detail
+    added: '2026-12-02'
+    capability: warm.operation.detail
+    platform: warm
+    scope: own_account
+    method: POST
+    path: /api/automation/operations/describe
+    name: "Warm action details by operation id — inputs, approval"
+    summary: "Get one Warm action's input schema, risk and whether it needs the account owner's approval before it runs"
+    input:
+      body:
+        operation_id: {type: string, required: true, note: "an operation id from warm.operations.search", example: "budgets.list"}
+      note: "read this before warm.operation.run: `input_schema` is the shape its `input` must match"
+    test_request:
+      body: {operation_id: "budgets.list"}
+    miss: {status: [404], means: "no Warm operation has this id"}
+    docs_url: https://warm.io/developers/
+
+  - id: warm.warm.operation.run
+    added: '2026-12-02'
+    kind: action
+    capability: warm.operation.run
+    platform: warm
+    scope: own_account
+    method: POST
+    path: /api/automation/operations/invoke
+    name: "Run a Warm action by operation id"
+    summary: "Run one Warm action on your account, such as categorizing a transaction, creating a tag rule or updating a budget"
+    input:
+      body:
+        operation_id: {type: string, required: true, note: "an operation id from warm.operations.search", example: "budgets.list"}
+        input: {type: object, required: false, note: "{body, params, query} matching the input_schema from warm.operation.detail", example: {}}
+        approval_id: {type: string, required: false, note: "the approval id Warm returned with a 409, once the account owner approved it"}
+      note: "an action that needs approval answers 409 with an approval id; the account owner approves it in Warm Settings, then the same call is sent again with approval_id"
+    unverified: "write action: changes data in the connected Warm account, so it needs a deliberate manual test"
+    docs_url: https://warm.io/developers/
+
+  - id: warm.warm.handoff.create
+    added: '2026-12-02'
+    kind: action
+    capability: warm.handoff.create
+    platform: warm
+    scope: own_account
+    method: POST
+    path: /api/agent-handoffs/request
+    name: "Warm link for you to connect a bank, sign in or change plan"
+    summary: "Create a link the account owner opens to finish a step only a person can do in Warm, such as connecting or reconnecting a bank, signing in or changing plan"
+    input:
+      body:
+        request_id: {type: string, required: true, note: "a new UUID; reuse it when retrying the same request", example: "3f1c2a7e-8b4d-4f6a-9c1e-2d5b7a9e0f13"}
+        action: {type: object, required: true, note: "{kind}: bank_connect, sign_in, agent_access, checkout, plan_change, household_accept, or bank_reconnect and bank_disconnect with an item_id", example: {kind: "bank_connect"}}
+      note: "the link does not itself connect a bank or change a payment; the person finishes it in Warm"
+    unverified: "creates a handoff link in the connected Warm account"
+    docs_url: https://warm.io/developers/
+
+  - id: warm.warm.handoff.status
+    added: '2026-12-02'
+    kind: utility
+    capability: warm.handoff.status
+    platform: warm
+    scope: own_account
+    method: POST
+    path: /api/agent-handoffs/status
+    name: "Warm handoff status by handoff id"
+    summary: "Check whether the account owner finished a handoff link, and whether a newly connected bank's data is ready"
+    input:
+      body:
+        handoff_id: {type: string, required: true, note: "the handoff id from warm.handoff.create"}
+    unverified: "the body takes an id from the connected Warm account"
+    docs_url: https://warm.io/developers/
