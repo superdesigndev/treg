@@ -517,7 +517,7 @@ contracts:
       linkedin_url: {type: string}
       revenue: {type: string, note: "annual revenue, an amount or a range as the provider states it; not converted to one scale", analytics: value}
       naics: {type: string, note: "one NAICS code the provider reports, the first it lists, made finer only within that code's own branch; not always the primary industry, and a few providers give only the 2-digit sector", analytics: value}
-      phone: {type: string, note: "the company's main phone, as the provider formats it"}
+      phone: {type: string, note: "a contact number for the company, as the provider formats it; where it lists several (numbers found on the company's pages), the first, which may be a department's rather than the main line"}
       company_type: {type: string, note: "ownership or legal type as the provider states it: private, public, nonprofit, partnership, education, government…", analytics: value}
       funding_total: {type: integer, note: "total funding raised, in whole USD; absent when the provider reports none or 0", analytics: value}
     miss: "name == null"
