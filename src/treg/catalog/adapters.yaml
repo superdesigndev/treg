@@ -1498,7 +1498,8 @@ adapters:
     in:  {domain: body.companyDomain.value}
     out: {name: "output.data[0].preferred_name", domain: "output.data[0].domains[0]",
           website: "output.data[0].websites[0]", description: "output.data[0].li_description",
-          industry: "output.data[0].standard_industries[0]", employees: "output.data[0].employee_count_consensus.gte",
+          industry: "coalesce(get(flagged(output.data[0].li_industries, 'primary'), 'name'), output.data[0].li_industries[0].name, output.data[0].standard_industries[0])",
+          employees: "output.data[0].employee_count_consensus.gte",
           location: "join(output.data[0].location_consensus.city, output.data[0].location_consensus.country_name)",
           linkedin_url: "fmt('https://www.linkedin.com/company/{}', output.data[0].linkedin_primary_slug)"}
     miss: "output.data == []"
