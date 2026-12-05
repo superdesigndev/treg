@@ -1,0 +1,210 @@
+provider: murf
+source:
+  docs: https://murf.ai/api/docs/introduction/overview
+  openapi: https://murf.ai/api/docs/openapi.json
+  curated: '2026-12-03'
+limits: "Falcon streaming concurrency is 5 on US-East and 2 on other regions for the free and pay-as-you-go plans. Finch streaming concurrency is 5 on the free tier and 20 on pay as you go. Each Finch server runs at most 8 file jobs at once."
+pricing_url: https://murf.ai/pricing
+proposed_capabilities:
+  voice-gen.falcon-2-1.generate: "Generate speech with Murf Falcon 2.1"
+  voice-gen.finch-global.transcribe: "Transcribe a recording with Murf Finch-Global"
+  voice-gen.finch-indic.transcribe: "Transcribe a recording with Murf Finch-Indic"
+  voice-gen.transcript.get: "Read a Murf Finch file transcription"
+defaults:
+  provenance: {source: docs, source_url: 'https://murf.ai/pricing', checked: '2026-12-03', confidence: documented}
+endpoints:
+  - id: murf.voice-gen.voices.list
+    added: '2026-12-03'
+    capability: voice-gen.voices.list
+    platform: voice-gen
+    domain: models
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /v1/speech/voices
+    name: "List Falcon 2.1 voices"
+    summary: "List Falcon 2.1 voices with voiceId, locale, gender and supported styles."
+    input:
+      queryParams:
+        model: {type: string, required: true, enum: [falcon-2.1], example: falcon-2.1, note: "This row lists Falcon 2.1 voices. gen3 is a different Murf model."}
+    test_request:
+      queryParams: {model: falcon-2.1}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://murf.ai/api/docs/api-reference/voices/get-voices
+
+  - id: murf.voice-gen.falcon-2-1.generate
+    added: '2026-12-03'
+    capability: voice-gen.falcon-2-1.generate
+    platform: voice-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /v1/speech/stream
+    name: "Falcon 2.1 speech stream"
+    summary: "Stream Falcon 2.1 speech for one text. The body is audio bytes, not JSON."
+    note: "This row calls https://api.murf.ai, which serves one region and names it in X-Murf-Region. https://global.api.murf.ai routes to the nearest region. The same path is also on us-east, us-west, in, ca, kr, me, jp, au, eu-central, uk and sa-east. Send falcon-2.1. The aliases falcon-2, falcon2 and FALCON still run Falcon 2.1."
+    input:
+      body:
+        text: {type: string, required: true, minLength: 1, example: "Hello.", note: "Empty text returns 400."}
+        voiceId: {type: string, required: true, example: Gordon, note: "A voiceId from the voices list, or the voice name."}
+        model: {type: string, required: false, enum: [falcon-2.1], default: falcon-2.1, example: falcon-2.1}
+        locale: {type: string, required: false, example: en-US, note: "A locale that voice supports, such as en-US or hi-IN. The voices list has the set."}
+        format: {type: string, required: false, enum: [MP3, FLAC, WAV, ALAW, ULAW, OGG, PCM], default: WAV, example: WAV}
+        sampleRate: {type: integer, required: false, enum: [8000, 16000, 24000, 44100, 48000], default: 24000, example: 24000}
+        channelType: {type: string, required: false, enum: [MONO, STEREO], default: MONO, example: MONO}
+        style: {type: string, required: false, enum: [Conversational], default: Conversational, example: Conversational}
+        volumeOffset: {type: integer, required: false, min: -50, max: 50, default: 0, example: 0, note: "Loudness relative to the model default. Values outside -50 to 50 are clamped."}
+        pitch: {type: integer, required: false, example: 0}
+        rate: {type: integer, required: false, example: 0, note: "Speaking rate. The docs do not publish a numeric range."}
+        pronunciationDictionary:
+          type: object
+          required: false
+          example: {live: {type: IPA, pronunciation: laɪv}}
+          note: "Word to {type: IPA or SAY_AS, pronunciation}. IPA is written without slashes."
+      bodyType: json
+    test_request:
+      body: {text: "Hello.", voiceId: Gordon, model: falcon-2.1, locale: en-US, format: WAV, sampleRate: 24000}
+    price:
+      value: '0.01'
+      currency: USD
+      per: 1000
+      unit: character
+      note: "Pay as you go is $0.01 per 1,000 characters. The audio response has no charge field."
+    docs_url: https://murf.ai/api/docs/api-reference/text-to-speech/stream
+
+  - id: murf.voice-gen.finch-global.transcribe
+    added: '2026-12-03'
+    capability: voice-gen.finch-global.transcribe
+    platform: voice-gen
+    domain: models
+    scope: any_account
+    host: us-east.api.murf.ai
+    method: POST
+    path: /v1/transcription/speech-to-text
+    name: "Finch-Global file transcription"
+    summary: "Transcribe one recording with Finch-Global and return the text, language and word times."
+    note: "Send finch_global_1.0 to this host. A model for the other host returns 400 with redirect_url. Leave webhook unset to get the transcript in this response. webhook true returns 202 and no transcript. The transcript is kept 24 hours."
+    input:
+      bodyType: multipart
+      body:
+        file: {type: string, required: true, example: hello.wav, note: "Audio file part. WAV, FLAC, or OGG. Maximum 1 GB and 3600 seconds."}
+        model: {type: string, required: true, enum: [finch_global_1.0], example: finch_global_1.0}
+        language_code: {type: string, required: false, example: en, note: "One language tag, a comma-separated list, or auto. Omit it to detect a language this model supports."}
+        timestamps_granularity: {type: string, required: false, enum: [word, none], example: word}
+        bvc: {type: boolean, required: false, example: false, note: "True removes background voices. Cannot be combined with diarize."}
+        diarize: {type: boolean, required: false, example: false, note: "True labels speakers, up to 32. Cannot be combined with bvc."}
+        num_speakers: {type: integer, required: false, min: 1, max: 32, example: 2, note: "With diarize, when the speaker count is known. Cannot be combined with min_speakers or max_speakers."}
+        min_speakers: {type: integer, required: false, min: 1, max: 32, example: 1}
+        max_speakers: {type: integer, required: false, min: 1, max: 32, example: 8}
+        keyterms: {type: array, items: {type: string}, required: false, example: ["Murf"], note: "Phrases to boost. Repeat the form field once per phrase."}
+        webhook: {type: boolean, required: false, example: false}
+        webhook_url: {type: string, required: false, example: "https://example.com/murf-transcript", note: "Required when webhook is true. The POST is not signed."}
+        webhook_metadata: {type: string, required: false, note: "A JSON string returned unchanged on the webhook."}
+    platform_request: {body.model: finch_global_1.0}
+    price:
+      value: '0.000033333333'
+      currency: USD
+      per: 1
+      unit: call
+      note: "Pay as you go is $0.12 per hour of audio, billed per second. 0.12/3600 is written as 0.000033333333 per second. The hold is one second."
+    settle:
+      usage:
+        unit: usd
+        terms:
+          - {path: response.audio_duration_secs, rate: '0.000033333333'}
+      worst_case: '0.12'
+    expect: {path: response.text, op: present}
+    error: {when: {path: response.detail, op: present}, means: "A 200 body with detail is an error, not a transcript."}
+    response_retention: "The transcript is kept for 24 hours."
+    docs_url: https://murf.ai/api/docs/api-reference/speech-to-text/file
+
+  - id: murf.voice-gen.finch-indic.transcribe
+    added: '2026-12-03'
+    capability: voice-gen.finch-indic.transcribe
+    platform: voice-gen
+    domain: models
+    scope: any_account
+    host: in.api.murf.ai
+    method: POST
+    path: /v1/transcription/speech-to-text
+    name: "Finch-Indic file transcription"
+    summary: "Transcribe one recording with Finch-Indic and return the text, language and word times."
+    note: "Send finch_indic_1.0 to this host. Hindi is code-mixed unless mode is native or romanized. The transcript is kept 24 hours."
+    input:
+      bodyType: multipart
+      body:
+        file: {type: string, required: true, example: hello.wav, note: "Audio file part. WAV, FLAC, or OGG. Maximum 1 GB and 3600 seconds."}
+        model: {type: string, required: true, enum: [finch_indic_1.0], example: finch_indic_1.0}
+        language_code: {type: string, required: false, example: en_IN, note: "One language tag, such as hi or en_IN, a comma-separated list, or auto."}
+        mode: {type: string, required: false, enum: [native, romanized], example: native, note: "native writes Hindi in Devanagari. romanized writes Indic words in Latin letters. Omit it for code-mixed Hindi."}
+        timestamps_granularity: {type: string, required: false, enum: [word, none], example: word}
+        bvc: {type: boolean, required: false, example: false, note: "True removes background voices. Cannot be combined with diarize."}
+        diarize: {type: boolean, required: false, example: false}
+        num_speakers: {type: integer, required: false, min: 1, max: 32, example: 2}
+        min_speakers: {type: integer, required: false, min: 1, max: 32, example: 1}
+        max_speakers: {type: integer, required: false, min: 1, max: 32, example: 8}
+        keyterms: {type: array, items: {type: string}, required: false, example: ["Murf"]}
+        webhook: {type: boolean, required: false, example: false}
+        webhook_url: {type: string, required: false, example: "https://example.com/murf-transcript"}
+        webhook_metadata: {type: string, required: false, note: "A JSON string returned unchanged on the webhook."}
+    platform_request: {body.model: finch_indic_1.0}
+    price:
+      value: '0.000033333333'
+      currency: USD
+      per: 1
+      unit: call
+      note: "Same published rate as Finch-Global: $0.12 per hour, billed per second."
+    settle:
+      usage:
+        unit: usd
+        terms:
+          - {path: response.audio_duration_secs, rate: '0.000033333333'}
+      worst_case: '0.12'
+    expect: {path: response.text, op: present}
+    error: {when: {path: response.detail, op: present}, means: "A 200 body with detail is an error, not a transcript."}
+    response_retention: "The transcript is kept for 24 hours."
+    docs_url: https://murf.ai/api/docs/api-reference/speech-to-text/file
+
+  - id: murf.voice-gen.transcript.get
+    added: '2026-12-03'
+    capability: voice-gen.transcript.get
+    platform: voice-gen
+    domain: models
+    kind: utility
+    scope: any_account
+    host: us-east.api.murf.ai
+    method: GET
+    path: /v1/transcription/speech-to-text/transcripts/{transcription_id}
+    name: "Read a Finch-Global transcript"
+    summary: "Read a Finch-Global file transcription by the id returned from the upload."
+    note: "Call the host that accepted the upload. Another key receives 404. The result is kept 24 hours."
+    input:
+      pathParams:
+        transcription_id: {type: string, required: true, example: transcription_id, note: "The transcription_id from the upload response."}
+    price: {value: '0', currency: USD, unit: call, note: "The upload carries the audio charge. This read publishes no separate price."}
+    expect: {path: response.status, op: in, value: [processing, completed, failed]}
+    error: {when: {path: response.status, op: equals, value: failed}}
+    miss: {status: [404], means: "Unknown id, expired id, or a different API key. The body is {\"detail\":\"transcription not found\"}."}
+    docs_url: https://murf.ai/api/docs/api-reference/speech-to-text/transcript
+
+  - id: murf.voice-gen.transcript.get.indic
+    added: '2026-12-03'
+    capability: voice-gen.transcript.get
+    platform: voice-gen
+    domain: models
+    kind: utility
+    scope: any_account
+    host: in.api.murf.ai
+    method: GET
+    path: /v1/transcription/speech-to-text/transcripts/{transcription_id}
+    name: "Read a Finch-Indic transcript"
+    summary: "Read a Finch-Indic file transcription by the id returned from the upload."
+    note: "Call the host that accepted the upload. Another key receives 404."
+    input:
+      pathParams:
+        transcription_id: {type: string, required: true, example: transcription_id}
+    price: {value: '0', currency: USD, unit: call, note: "The upload carries the audio charge. This read publishes no separate price."}
+    expect: {path: response.status, op: in, value: [processing, completed, failed]}
+    error: {when: {path: response.status, op: equals, value: failed}}
+    miss: {status: [404], means: "Unknown id, expired id, or a different API key."}
+    docs_url: https://murf.ai/api/docs/api-reference/speech-to-text/transcript
