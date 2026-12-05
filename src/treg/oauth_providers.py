@@ -841,6 +841,33 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+UPLOADPOST = OAuthProvider(
+    service="uploadpost",
+    display_name="Upload-Post",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Upload-Post API key",
+    # Upload-Post reads the key only from this header, as "Apikey <key>".
+    token_header="Authorization",
+    token_format="Apikey {secret}",
+    setup_url="https://app.upload-post.com/api-keys",
+    setup_action_label="Get your Upload-Post API key",
+    setup_steps=(
+        "Sign in to Upload-Post (the Free plan includes API access) and open API Keys.",
+        "Create a profile and connect the social accounts it should post to.",
+        "Copy your API key.",
+    ),
+    setup_note="Calls are included in your Upload-Post plan; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Publish and schedule videos, photos and text posts to your social accounts, and read their analytics.",
+    base_url="https://api.upload-post.com/api",
+    docs_url="https://docs.upload-post.com/api/reference",
+    probe_path="/uploadposts/me",  # free; a missing or invalid key gets a 401 here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4766,7 +4793,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, UPLOADPOST, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
