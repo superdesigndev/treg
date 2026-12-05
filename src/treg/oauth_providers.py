@@ -884,6 +884,35 @@ SLACK = OAuthProvider(
     identity_label_path="team",
 )
 
+FLUXMAIL = OAuthProvider(
+    service="fluxmail",
+    display_name="Fluxmail",
+    # Bring-your-own-key, like Slack: a Fluxmail Cloud agent key only reaches the mailboxes its
+    # owner connected and approved, so every catalog row is scope own_account. Calls are included
+    # in the owner's Fluxmail Cloud plan; Fluxmail has no per-call price.
+    auth_kind="key",
+    token_label="Agent key",
+    token_placeholder="your Fluxmail Cloud agent key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://cloud.fluxmail.ai/keys",
+    setup_action_label="Create a Fluxmail Cloud agent key",
+    setup_steps=(
+        "Sign in to Fluxmail Cloud and connect your Gmail, Outlook or IMAP mailboxes under Mailboxes.",
+        "Open Agent keys, create a key, choose its mailboxes and permissions (Read only, Read and write, or Full mail access to also send), and copy it.",
+    ),
+    setup_note="Needs a Fluxmail Cloud plan or trial. API calls are included in the plan; the connection check is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Community",
+    summary="Search, read, draft, send and organize your own Gmail, Outlook and IMAP mail across every mailbox you connect.",
+    base_url="https://cloud.fluxmail.ai/api/mail",
+    docs_url="https://fluxmail.ai/docs/cloud/rest-api",
+    probe_path="/get_connection_status",
+    probe_method="POST",
+    probe_json={},
+)
+
 X = OAuthProvider(
     service="x",
     display_name="X (Twitter)",
@@ -4766,7 +4795,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SLACK, FLUXMAIL, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
