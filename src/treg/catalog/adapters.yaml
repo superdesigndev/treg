@@ -1568,7 +1568,8 @@ adapters:
           employees: "results[0].employeeCount.exact", founded: "results[0].yearFounded",
           location: "join(results[0].location.city, results[0].location.country)",
           linkedin_url: "results[0].socialLinks.linkedin",
-          naics: "fmt('{}', results[0].naicsCodes[0].code)", company_type: "results[0].companyType"}
+          naics: "fmt('{}', results[0].naicsCodes[0].code)", company_type: "results[0].companyType",
+          funding_total: "choose(results[0].funding.currency == 'USD', usd(results[0].funding.totalRoundsAmount), null)"}
   openmart.companies.enrich:
     # A local-business index: the record is one store of the brand, so its place is that store's.
     # Hit/miss evidence only until it is admitted to routing.
