@@ -1,0 +1,353 @@
+provider: datalegion
+source:
+  docs: https://www.datalegion.ai/docs/introduction
+  openapi: https://www.datalegion.ai/docs/api-reference/openapi.json
+  curated: '2026-12-05'
+# One credit is one record returned, and the price of a credit is the product the account bought:
+# a person product (Base or Premium, with or without contact data) and a company product (Base or
+# Premium). There is no tier in the request; the key decides it, and include_fields narrows an
+# answer without lowering its price. A lookup that finds nothing is a free 404, a search that finds
+# nothing a free 200 with empty matches, and a refused query a free 400. Counts and the utility
+# routes are free. Every billed answer carries Credits-Used and Credits-Remaining headers.
+limits: "Per account and route, shared by the account's keys: enrichment and the helpers 100 a minute; search, discovery and count 10 a minute (count also 100 an hour). 429 with Retry-After above it. Search and discovery pages hold up to 100 records; offset reaches 10,000, cursor goes past it."
+pricing_url: https://www.datalegion.ai/pricing
+
+proposed_capabilities:
+  people.search.natural_language: "Search people or companies from a natural-language sentence"
+  companies.search.natural_language: "Search companies from a plain-English description"
+  people.identifiers.clean: "Normalize emails, phones and names into the form enrichment matches on"
+  people.identifiers.validate: "Check person or company identifiers for mistakes before enrichment"
+  people.email.hash: "Hash an email address (SHA-256, SHA-1, MD5) after normalizing it"
+proposed_people_data:
+  people.search.natural_language: true
+  companies.search.natural_language: false
+  people.identifiers.clean: true
+  people.identifiers.validate: true
+  people.email.hash: true
+
+defaults:
+  provenance: {source: observed, source_url: 'https://www.datalegion.ai/pricing', checked: '2026-12-05', confidence: verified}
+  docs_url: https://www.datalegion.ai/docs/introduction
+
+endpoints:
+  - id: datalegion.people.enrich
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.enrich.json
+    domain: people
+    capability: people.enrich
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/enrich
+    name: Enrich a person from an email, phone, LinkedIn or name
+    summary: The best-matching person record with work history, education and skills, seniority and decision-maker flags, and emails, phones and location.
+    input:
+      bodyType: json
+      body:
+        email: {type: string, required: false}
+        email_hash: {type: string, required: false, note: "SHA-256, SHA-1 or MD5 of the normalized email"}
+        phone: {type: string, required: false}
+        social_url: {type: string, required: false, note: "LinkedIn, X, GitHub or Facebook profile URL", example: "https://www.linkedin.com/in/satyanadella"}
+        linkedin_id: {type: string, required: false, note: "LinkedIn numeric id"}
+        legion_id: {type: string, required: false}
+        full_name: {type: string, required: false}
+        first_name: {type: string, required: false}
+        last_name: {type: string, required: false}
+        company: {type: string, required: false, note: "company name, website or social URL"}
+        job_title: {type: string, required: false}
+        school: {type: string, required: false}
+        address: {type: string, required: false}
+        city: {type: string, required: false}
+        state: {type: string, required: false}
+        country: {type: string, required: false}
+        postal_code: {type: string, required: false}
+        birth_date: {type: string, required: false, note: "YYYY-MM-DD, YYYY-MM or YYYY"}
+        min_confidence: {type: string, required: false, enum: [high, moderate, low]}
+        required_fields: {type: string, required: false, note: "fields a match must have, else it is dropped and not billed: work_email, phones.type:mobile, emails.type:personal"}
+        include_fields: {type: string, required: false, note: "comma-separated; narrows the answer, not the price"}
+        exclude_fields: {type: string, required: false}
+        titlecase: {type: boolean, required: false}
+      note: "Send one identifier (email, email_hash, phone, social_url, linkedin_id or legion_id), or a first and last name with one more field such as company, city or birth_date. Person data covers the United States."
+    untestable: "A real answer is a person's private emails, phones and birth date; the example is Data Legion's sandbox record."
+    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "1 credit for a match, at the account's person product: $0.08 on Premium with contact data. A 404 not_found is free."}
+    miss: {status: [404], means: "No person matches; free. About 1 s."}
+
+  - id: datalegion.people.search
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.search.json
+    domain: people
+    capability: people.search
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/search
+    name: Search people by filters or SQL
+    summary: Find people by job title, seniority, employer, industry, location or skills, with full records including emails and phones.
+    input: &person_search_input
+      bodyType: json
+      body:
+        filters: {type: object, required: false, note: "the record's own field names: {job_title: chief executive officer, state_code: WA}; a list means any of, {gte, lte} a range, {exists: true}", example: {job_title: chief executive officer, state_code: WA}}
+        sql: {type: string, required: false, note: "a SELECT over the record's fields, without LIMIT or OFFSET"}
+        es_query: {type: object, required: false, note: "Elasticsearch query DSL over the record's field paths"}
+        limit: {type: integer, required: false, default: 1, min: 1, max: 100}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 10000}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page, with the same query and no offset"}
+        include_fields: {type: string, required: false, note: "comma-separated; narrows the answer, not the price"}
+        exclude_fields: {type: string, required: false}
+        titlecase: {type: boolean, required: false}
+      note: "Send exactly one of filters, sql or es_query. A filter can only use fields the account's product returns. A field name the record does not have is a free 422."
+    test_request:
+      body: {filters: {job_title: chief executive officer, state_code: WA}, limit: 1}
+    reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
+    price: {value: '0.08', currency: USD, per: 1, unit: result, note: "1 credit per person returned at the account's person product: $0.08 on Premium with contact data. An empty page is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.people.search.natural_language
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.search.natural_language.json
+    domain: people
+    capability: people.search.natural_language
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/discover
+    name: Search people from a plain-English description
+    summary: Describe the people you want in plain English; Data Legion turns it into a search and returns full records. Beta.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "3 to 1,000 characters", example: "Chief executives of software companies in Washington state"}
+        limit: {type: integer, required: false, default: 1, min: 1, max: 100}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page, with the same query"}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 10000, note: "reads the query again; prefer cursor"}
+        include_fields: {type: string, required: false}
+        exclude_fields: {type: string, required: false}
+        titlecase: {type: boolean, required: false}
+      note: "Beta. Ranks the nearest records rather than filtering exactly, so a query nothing fits still returns and bills the nearest record; use search when every condition must hold. A query about people outside the United States is a free 400 unsupported_filter."
+    test_request:
+      body: {query: "Chief executives of software companies in Washington state", limit: 1}
+    reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
+    price: {value: '0.08', currency: USD, per: 1, unit: result, note: "1 credit per person returned at the account's person product: $0.08 on Premium with contact data."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.people.search.count
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.search.count.json
+    domain: people
+    capability: people.search.count
+    platform: people
+    scope: any_account
+    method: POST
+    path: /person/search/count
+    name: Count a people search
+    summary: Count the people a filters, SQL or query-object search would match, rounded, before paying for records.
+    input:
+      bodyType: json
+      body:
+        filters: {type: object, required: false, example: {job_title: chief executive officer, state_code: WA}}
+        sql: {type: string, required: false}
+        es_query: {type: object, required: false}
+      note: "Send exactly one of filters, sql or es_query. The total is rounded (total_status says how)."
+    test_request:
+      body: {filters: {job_title: chief executive officer, state_code: WA}}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
+
+  - id: datalegion.companies.enrich
+    added: '2026-12-05'
+    example_response: examples/datalegion.companies.enrich.json
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company/enrich
+    name: Enrich a company from a domain, name, LinkedIn or ticker
+    summary: The best-matching company with industry, size, type, founding year, locations and tickers, plus headcount, hiring, attrition, growth and tenure breakdowns.
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: false, example: stripe.com}
+        name: {type: string, required: false, note: "fuzzy; add industry to sharpen it"}
+        social_url: {type: string, required: false, note: "LinkedIn, Crunchbase, X, GitHub or Facebook URL"}
+        linkedin_id: {type: string, required: false}
+        ticker_symbol: {type: string, required: false}
+        legion_id: {type: string, required: false}
+        industry: {type: string, required: false}
+        min_confidence: {type: string, required: false, enum: [high, moderate, low]}
+        required_fields: {type: string, required: false}
+        include_fields: {type: string, required: false, note: "comma-separated; narrows the answer, not the price"}
+        exclude_fields: {type: string, required: false}
+        titlecase: {type: boolean, required: false}
+      note: "Send at least one identifier."
+    test_request:
+      body: {domain: stripe.com}
+    price: {value: '0.04', currency: USD, per: 1, unit: call, note: "1 credit for a match at the account's company product: $0.04 on Premium. A 404 not_found is free."}
+    miss: {status: [404], means: "No company matches; free. Under 1 s."}
+
+  - id: datalegion.companies.search
+    added: '2026-12-05'
+    example_response: examples/datalegion.companies.search.json
+    domain: companies
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company/search
+    name: Search companies by filters or SQL
+    summary: Find companies by industry, size, type, location, founding year or workforce trends, with full company records.
+    input:
+      bodyType: json
+      body:
+        filters: {type: object, required: false, note: "the record's own field names: {industry: financial services}; a list means any of, {gte, lte} a range; a name is name.raw", example: {industry: financial services}}
+        sql: {type: string, required: false, note: "a SELECT over the record's fields, without LIMIT or OFFSET"}
+        es_query: {type: object, required: false}
+        limit: {type: integer, required: false, default: 1, min: 1, max: 100}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 10000}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page, with the same query and no offset"}
+        include_fields: {type: string, required: false}
+        exclude_fields: {type: string, required: false}
+        titlecase: {type: boolean, required: false}
+      note: "Send exactly one of filters, sql or es_query. A field name the record does not have is a free 422."
+    test_request:
+      body: {filters: {industry: financial services}, limit: 1}
+    reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
+    price: {value: '0.04', currency: USD, per: 1, unit: result, note: "1 credit per company returned at the account's company product: $0.04 on Premium. An empty page is free."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.companies.search.natural_language
+    added: '2026-12-05'
+    example_response: examples/datalegion.companies.search.natural_language.json
+    domain: companies
+    capability: companies.search.natural_language
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company/discover
+    name: Search companies from a plain-English description
+    summary: Describe the companies you want in plain English; Data Legion turns it into a search and returns full company records. Beta.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "3 to 1,000 characters", example: "Online payment processing companies in San Francisco"}
+        limit: {type: integer, required: false, default: 1, min: 1, max: 100}
+        cursor: {type: string, required: false}
+        offset: {type: integer, required: false, default: 0, min: 0, max: 10000, note: "reads the query again; prefer cursor"}
+        include_fields: {type: string, required: false}
+        exclude_fields: {type: string, required: false}
+        titlecase: {type: boolean, required: false}
+      note: "Beta. Ranks the nearest records rather than filtering exactly, so a query nothing fits still returns and bills the nearest record; use search when every condition must hold."
+    test_request:
+      body: {query: "Online payment processing companies in San Francisco", limit: 1}
+    reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
+    price: {value: '0.04', currency: USD, per: 1, unit: result, note: "1 credit per company returned at the account's company product: $0.04 on Premium."}
+    settle: {count: {path: response.matches}}
+    miss: {when: {path: response.matches, op: empty}}
+
+  - id: datalegion.companies.search.count
+    added: '2026-12-05'
+    example_response: examples/datalegion.companies.search.count.json
+    domain: companies
+    capability: companies.search.count
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company/search/count
+    name: Count a company search
+    summary: Count the companies a filters, SQL or query-object search would match, rounded, before paying for records.
+    input:
+      bodyType: json
+      body:
+        filters: {type: object, required: false, example: {industry: financial services}}
+        sql: {type: string, required: false}
+        es_query: {type: object, required: false}
+      note: "Send exactly one of filters, sql or es_query."
+    test_request:
+      body: {filters: {industry: financial services}}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
+
+  - id: datalegion.people.identifiers.clean
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.identifiers.clean.json
+    domain: people
+    capability: people.identifiers.clean
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /utility/clean
+    name: Clean emails, phones and names before enrichment
+    summary: Normalize emails, phones, names, social URLs and company websites into the form Data Legion's enrichment matches on.
+    input:
+      bodyType: json
+      body:
+        fields: {type: object, required: true, note: "field name to value; person fields email, phone, full_name, first_name, last_name, state, country, social_url, school; company fields company, domain, linkedin_company_url, ticker_symbol", example: {email: " Jane.Roe@Gmail.com ", domain: "https://www.Stripe.com/"}}
+        default_region: {type: string, required: false, default: US, note: "ISO country code for phone numbers without one"}
+    test_request:
+      body: {fields: {domain: "https://www.Stripe.com/"}}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
+
+  - id: datalegion.people.identifiers.validate
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.identifiers.validate.json
+    domain: people
+    capability: people.identifiers.validate
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /utility/validate
+    name: Validate identifiers before enrichment
+    summary: Check person or company identifiers for formats that would fail or weaken a match, with cleaned suggestions and the email domain's mail servers.
+    input:
+      bodyType: json
+      body:
+        email: {type: string, required: false}
+        phone: {type: string, required: false}
+        full_name: {type: string, required: false, example: Jane Roe}
+        first_name: {type: string, required: false}
+        last_name: {type: string, required: false}
+        social_url: {type: string, required: false}
+        address: {type: string, required: false}
+        state: {type: string, required: false}
+        country: {type: string, required: false}
+        company: {type: string, required: false}
+        school: {type: string, required: false}
+        birth_date: {type: string, required: false}
+        domain: {type: string, required: false}
+        ticker_symbol: {type: string, required: false}
+        linkedin_company_url: {type: string, required: false}
+      note: "Checks formats and the email domain's mail servers; it does not say a mailbox exists."
+    test_request:
+      body: {full_name: Jane Roe, domain: stripe.com}
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
+
+  - id: datalegion.people.email.hash
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.email.hash.json
+    domain: people
+    capability: people.email.hash
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /utility/hash/email
+    name: Hash an email address
+    summary: Normalize an email address and return its SHA-256, SHA-1 and MD5 hashes, the form an email_hash lookup takes.
+    input:
+      bodyType: json
+      body:
+        email: {type: string, required: true, example: "Jane.Roe@Gmail.com"}
+      note: "Placeholder and role addresses (test@, info@, noreply@, example.com) are a free 400."
+    untestable: "A real answer hashes a person's own email address; the example hashes a made-up one."
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    settle: null
