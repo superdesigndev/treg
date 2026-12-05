@@ -691,10 +691,6 @@ adapters:
     accepts: [[email]]
     in: {email: queryParams.email}
     out: {valid: "status == 'valid'", status: status}
-    # Invalid, catch-all, abuse, spamtrap and do_not_mail are useful answers. ZeroBounce documents
-    # unknown as uncharged; treating it as a miss lets the existing generic success settlement
-    # release the hold and lets a routed waterfall continue.
-    miss: "coalesce(status, 'unknown') == 'unknown'"
     verdicts: {spamtrap: invalid, abuse: risky, do_not_mail: risky}
   trykitt.people.email.verify:
     accepts: [[email]]
@@ -730,8 +726,7 @@ adapters:
     in: {email: queryParams.email}
     out: {valid: "result == 'deliverable'", status: result, score: score}
     # A status=verifying submission is waited for (the endpoint's `async` block) and judged on
-    # its finished answer, so this rule sees only finished answers: one without a verdict is a miss.
-    miss: "result == null"
+    # its finished answer, so the row's `miss` key sees only finished answers: one without a verdict is a miss.
     # BounceBan reports a catch-all domain as a flag next to `risky`.
     verdict: "choose(is_accept_all == true, choose(result == 'risky', 'catch_all', result), result)"
     verdicts: {deliverable: valid, undeliverable: invalid}
@@ -2574,19 +2569,16 @@ adapters:
     in:  {symbol: queryParams.symbol}
     in_expr: {queryParams.symbol: "upper(symbol)"}
     out: {price: close, open: open, high: high, low: low, previous_close: previous_close, quote: "."}
-    miss: "close == null"
   twelvedata.price:
     accepts: [[symbol]]
     in:  {symbol: queryParams.symbol}
     in_expr: {queryParams.symbol: "upper(symbol)"}
     out: {price: price, quote: "."}
-    miss: "price == null"
   tiingo.iex.latest:
     accepts: [[symbol]]
     in:  {symbol: queryParams.ticker}
     in_expr: {queryParams.ticker: "lower(symbol)"}
     out: {price: "[0].tngoLast", open: "[0].open", high: "[0].high", low: "[0].low", quote: "[0]"}
-    miss: ". == []"
   financialdatasets.prices.snapshot:
     accepts: [[symbol]]
     in: {symbol: queryParams.ticker}
@@ -2599,7 +2591,6 @@ adapters:
     const: {queryParams.fmt: json}
     test_identity: {symbol: AAPL}
     out: {price: close, open: open, high: high, low: low, previous_close: previousClose, quote: "."}
-    miss: "close == null"
 
   justoneapi.x.reddit-get-post-detail-v1:
     accepts: [[post_id]]
@@ -2800,20 +2791,17 @@ adapters:
     const: {queryParams.fmt: json}
     test_identity: {symbol: AAPL}
     out: {bars: "."}
-    miss: ". == []"
   tiingo.daily.prices:
     accepts: [[symbol]]
     in:  {symbol: queryParams.ticker}
     in_expr: {queryParams.ticker: "lower(symbol)", queryParams.startDate: from}
     out: {bars: "."}
-    miss: ". == []"
   twelvedata.time-series:
     accepts: [[symbol]]
     in:  {symbol: queryParams.symbol}
     in_expr: {queryParams.symbol: "upper(symbol)", queryParams.outputsize: limit}
     const: {queryParams.interval: 1day}
     out: {bars: values}
-    miss: "values == []"
 
   dataforseo.x.serp-yahoo-organic-live-advanced:
     accepts: [[q]]
@@ -4114,22 +4102,18 @@ adapters:
     out: {ads: results, page_id: "results[0].page_id", page_name: "results[0].page_name", count: "len(results)",
           next_cursor: continuation_token}
     paging: {cursor: body.continuation_token}
-    miss: "coalesce(results, []) == []"
   adyntel.google.ads.transparency:
     accepts: [[company_domain]]
     in: {company_domain: body.company_domain}
     out: {ads: ads, count: "len(ads)", next_cursor: continuation_token}
-    miss: "coalesce(ads, []) == []"
   adyntel.linkedin.search.ads.company:
     accepts: [[company_domain], [linkedin_page_id]]
     in: {company_domain: body.company_domain, linkedin_page_id: body.linkedin_page_id}
     out: {ads: ads, page_id: page_id, count: "len(ads)", next_cursor: continuation_token}
-    miss: "coalesce(ads, []) == []"
   adyntel.linkedin.search.ads.keyword:
     accepts: [[keyword]]
     in: {keyword: body.keyword}
     out: {ads: ads, count: "len(ads)", next_cursor: continuation_token}
-    miss: "coalesce(ads, []) == []"
   scrapecreators.x.v1-facebook-adlibrary-company-ads:
     accepts: [[page_id], [company_name]]
     in: {page_id: queryParams.pageId, company_name: queryParams.companyName}
@@ -4496,7 +4480,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.keyword, country: body.country_code}
     out: {ads: results}
-    miss: "coalesce(results, []) == []"
     position: {cursor: body.continuation_token}
   crawl4ai.meta-ads.library.search:
     route: false

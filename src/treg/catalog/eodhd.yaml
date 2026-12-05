@@ -6,9 +6,12 @@ source:
 # OWN-KEY-ONLY: treg holds the free key (20 calls/DAY — a quota that could never carry shared
 # traffic, which is why eodhd sits out of even the trial-pool idea). All self-serve plans are
 # personal-use; the commercial license is a custom-quoted sales conversation.
-# No fx rate -> usd null -> platform_eligible FALSE. Deliberately only three
+# fx.yaml's rate is null -> usd null -> platform_eligible FALSE. Deliberately only three
 # endpoints: curated against a 20/day verification budget.
 pricing_url: https://eodhd.com/pricing
+defaults:
+  bill: {miss: charged, error: charged}
+  provenance: {source: docs, source_url: 'https://eodhd.com/pricing', checked: '2026-08-15', confidence: inferred}
 endpoints:
   - id: eodhd.eod
     domain: stocks
@@ -27,7 +30,14 @@ endpoints:
         to: {type: string, required: false}
         period: {type: string, required: false, note: "d | w | m"}
     test_request: {queryParams: {symbol: "AAPL.US", fmt: "json", from: "2026-08-10"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, checked: "2026-08-15", note: "included in the subscriber's own plan (flat subscription or free tier, no per-call price); treg publishes no rate, so this serves own-key only"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: included in the subscriber's own plan (flat subscription or free tier, no per-call price); treg publishes no rate, so this serves own-key only
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/eodhd.eod.json
@@ -46,7 +56,14 @@ endpoints:
         symbol: {type: string, required: true, note: "path parameter — TICKER.EXCHANGE", example: "AAPL.US"}
         fmt: {type: string, required: true, example: "json"}
     test_request: {queryParams: {symbol: "AAPL.US", fmt: "json"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, checked: "2026-08-15", note: "included in the subscriber's own plan (flat subscription or free tier, no per-call price); treg publishes no rate, so this serves own-key only"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: included in the subscriber's own plan (flat subscription or free tier, no per-call price); treg publishes no rate, so this serves own-key only
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.close, op: absent}}
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/eodhd.real-time.json
@@ -64,7 +81,12 @@ endpoints:
       queryParams:
         fmt: {type: string, required: true, example: "json"}
     test_request: {queryParams: {fmt: "json"}}
-    cost: {type: per_call, value: 1, currency: credit, per: 1, unit: call, checked: "2026-08-15", note: "included in the subscriber's own plan (flat subscription or free tier, no per-call price); treg publishes no rate, so this serves own-key only"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: included in the subscriber's own plan (flat subscription or free tier, no per-call price); treg publishes no rate, so this serves own-key only
     verified: 2026-08-15
     added: '2026-08-16'
     example_response: examples/eodhd.exchanges.json
