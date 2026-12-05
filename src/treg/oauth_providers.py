@@ -841,6 +841,30 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+POSTWITH = OAuthProvider(
+    service="postwith",
+    display_name="Postwith",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="pwk_…",
+    setup_url="https://app.postwith.app/settings/developers",
+    setup_action_label="Get your Postwith API key",
+    setup_steps=(
+        "Sign in to Postwith and open Settings › Developers.",
+        "Under API keys, make a key, name it treg, and copy it. It is shown once, and you can revoke it there on its own.",
+    ),
+    setup_note="Every call is included with your Postwith plan; the key acts as you in your Postwith workspace.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Draft and schedule posts to your own social accounts, and read their results and comments.",
+    base_url="https://api.postwith.app/v1",
+    docs_url="https://postwith.app/docs/api/",
+    resource_label="workspace",
+    probe_path="/accounts",  # a missing or revoked key gets a 401 here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4755,6 +4779,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, VILLAGE,
+        # Social media API-key providers
+        POSTWITH,
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
