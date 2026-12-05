@@ -1,0 +1,321 @@
+# unverified: every endpoint acts on the PostFast workspace the connected API key belongs to, so it
+# needs a treg connection to a PostFast account before it can be called.
+#
+# A PostFast workspace holds the social accounts connected to it on 11 networks (Instagram,
+# Facebook, TikTok, LinkedIn, YouTube, Threads, Pinterest, Bluesky, Telegram, X and Google Business
+# Profile), and its API key acts on that workspace only. An account's `id` from
+# postfast.accounts.list is the `socialMediaId` every post and every account helper takes. The usual
+# flow: list accounts, get an upload link and PUT the file to it, read the value a network needs (a
+# Pinterest board, a YouTube playlist, a Business Profile location, a TikTok sound), then create the
+# posts.
+#
+# DELIBERATELY ABSENT: bulk delete (postfast.post.delete covers one post), private replies, hiding
+# and deleting comments, inbox triage (read, status, assign) and the unread count, webhook endpoints
+# (workspace settings), follower history and place search.
+provider: postfast
+source:
+  docs: https://postfa.st/docs
+  llms: https://postfa.st/docs.md
+  curated: 2026-12-03
+
+limits: "Per endpoint and per workspace API key, over four windows; a window an endpoint does not set is the default 72 a minute, 180 per 5 minutes, 360 an hour and 2,400 a day. Set per endpoint: accounts list and post analytics 216 a minute, 540 per 5 minutes, 3,780 an hour, 37,800 a day; post list 216 a minute, 540 per 5 minutes, 2,160 an hour, 21,600 a day; create posts and upload links 180 a minute, 1,260 a day; delete a post 600 an hour, 6,000 a day; connect link 180 an hour; Pinterest boards, YouTube playlists and Business Profile locations 990 an hour, 9,900 a day; TikTok sounds 110 an hour; comment threads and comments 360 a minute, 900 per 5 minutes, 5,400 an hour, 54,000 a day; comment reply 180 a minute, 720 an hour, 7,200 a day. A 429 carries Retry-After, and an exceeded window stays blocked for its full length."
+pricing_url: https://postfa.st/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://postfa.st/pricing', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's PostFast plan"}
+
+proposed_capabilities:
+  postfast.accounts.list: "List your connected social accounts"
+  postfast.account.connect: "Create a link to connect a new social account"
+  postfast.media.upload: "Get links to upload media for your posts"
+  postfast.post.create: "Schedule posts to your accounts or save drafts"
+  postfast.posts.list: "List your posts by status, account or date"
+  postfast.posts.insights: "Get your published posts' metrics"
+  postfast.post.delete: "Delete a post from PostFast"
+  postfast.pinterest.boards: "List a Pinterest account's boards"
+  postfast.youtube.playlists: "List a YouTube channel's playlists"
+  postfast.gbp.locations: "List a Google Business Profile account's locations"
+  postfast.tiktok.sounds: "List trending licensed sounds for TikTok posts"
+  postfast.comments.list: "List the comment threads on your posts"
+  postfast.comment.thread: "Read the comments and replies in a thread"
+  postfast.comment.reply: "Reply publicly to a comment on your post"
+
+endpoints:
+  - id: postfast.postfast.accounts.list
+    added: '2026-12-03'
+    capability: postfast.accounts.list
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-media/my-social-accounts
+    name: "Your PostFast social accounts — id, network, status"
+    summary: "List the social accounts connected to your PostFast workspace, with id, network, username, connection status and latest follower count"
+    note: "an account's `id` is the `socialMediaId` posts and the account helpers take. A DISABLED account publishes nothing until it is reconnected in PostFast: a new scheduled post to it is refused, a draft is saved"
+    test_request: {queryParams: {}}
+    docs_url: https://postfa.st/docs/accounts/list
+
+  - id: postfast.postfast.account.connect
+    added: '2026-12-03'
+    kind: action
+    capability: postfast.account.connect
+    platform: postfast
+    scope: own_account
+    method: POST
+    path: /social-media/connect-link
+    name: "PostFast link to connect a new social account"
+    summary: "Create a link where a person connects their social accounts to your workspace by signing in to each network, with no PostFast login"
+    input:
+      body:
+        platforms:
+          type: array
+          required: false
+          items: {type: string, enum: [INSTAGRAM, FACEBOOK, TIKTOK, LINKEDIN, YOUTUBE, THREADS, PINTEREST, BLUESKY, TELEGRAM, X, GOOGLE_BUSINESS_PROFILE]}
+          note: "the only networks the link connects; left out, every network PostFast supports"
+          example: [INSTAGRAM]
+        expiryDays: {type: integer, required: false, min: 1, max: 30, default: 7, note: "days until the link expires"}
+        redirectUrl: {type: string, required: false, format: url, maxLength: 2000, note: "https, or http on localhost: where the connect page offers to send the person when they finish, with `status`, `platform` and `accountId` added to the query", example: "https://example.com/connected"}
+        externalId: {type: string, required: false, maxLength: 128, note: "your own reference, echoed back on the return URL; letters, digits and - . _ ~ : @", example: "client-42"}
+    note: "use the whole `connectUrl` as returned: its token is long"
+    unverified: "creates a connect link in the connected workspace"
+    docs_url: https://postfa.st/docs/accounts/connect-link
+
+  - id: postfast.postfast.media.upload
+    added: '2026-12-03'
+    kind: utility
+    capability: postfast.media.upload
+    platform: postfast
+    scope: own_account
+    method: POST
+    path: /file/get-signed-upload-urls
+    name: "PostFast upload links for images, videos and documents"
+    summary: "Get signed links to upload media files for your posts, each with the `key` a post's media item takes"
+    input:
+      body:
+        contentType: {type: string, required: true, enum: [image/jpeg, image/png, image/gif, image/webp, video/mp4, video/webm, video/mov, video/quicktime, application/pdf, application/msword, application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.ms-powerpoint, application/vnd.openxmlformats-officedocument.presentationml.presentation, application/x-subrip, text/vtt], example: "image/png"}
+        count: {type: integer, required: true, min: 1, max: 8, note: "above 1 for images only", example: 1}
+    note: "PUT the raw file to each `signedUrl` with the same Content-Type, then send its `key` in the post's `mediaItems` (a document or caption key goes in `controls`). At most 250 MB a video, 10 MB an image or caption file, 60 MB a document"
+    test_request:
+      body: {contentType: image/png, count: 1}
+    docs_url: https://postfa.st/docs/files/upload
+
+  - id: postfast.postfast.post.create
+    added: '2026-12-03'
+    kind: action
+    capability: postfast.post.create
+    platform: postfast
+    scope: own_account
+    method: POST
+    path: /social-posts
+    name: "Schedule PostFast posts or save drafts"
+    summary: "Schedule up to 15 posts in one request, one per account, each with its own text, media, time and first comment, or save them as drafts"
+    input:
+      body:
+        posts:
+          type: array
+          required: true
+          minItems: 1
+          maxItems: 15
+          items: {type: object}
+          note: "{socialMediaId, content, scheduledAt, mediaItems, firstComment}: socialMediaId from postfast.accounts.list; scheduledAt an ISO 8601 time in the future and within a year, left out on a draft; mediaItems [{key, type: IMAGE or VIDEO, sortOrder}] with keys from postfast.media.upload"
+          example: [{socialMediaId: "550e8400-e29b-41d4-a716-446655440000", content: "Hello from my agent", scheduledAt: "2026-12-14T10:00:00.000Z"}]
+        status: {type: string, required: false, enum: [SCHEDULED, DRAFT], default: SCHEDULED, note: "DRAFT saves the posts without publishing them", example: "DRAFT"}
+        approvalStatus: {type: string, required: false, enum: [APPROVED, PENDING_APPROVAL], default: APPROVED, note: "PENDING_APPROVAL holds the posts for review in PostFast"}
+        controls: {type: object, required: false, note: "network settings shared by every post in the request, each ignored by other networks: instagramPublishType, facebookContentType, pinterestBoardId (from postfast.pinterest.boards), youtubePlaylistId, gbpLocationId, tiktokMusicSoundId and more", example: {instagramPublishType: REEL}}
+    note: "a SCHEDULED post publishes at its scheduledAt; there is no publish-now. Instagram, TikTok, YouTube and Pinterest posts need media, drafts included. The answer lists the new `postIds`"
+    unverified: "write action: a scheduled post publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's PostFast plan; scheduled posts count against the plan's queued-post limit"}
+    docs_url: https://postfa.st/docs/posts/create
+
+  - id: postfast.postfast.posts.list
+    added: '2026-12-03'
+    capability: postfast.posts.list
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-posts
+    name: "Your PostFast posts by status, account or date"
+    summary: "List your workspace's posts in scheduled-time order, filtered by account, network, status or date range, with content, status and what failed after publishing"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 0, default: 0, note: "0-based"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20}
+        statuses: {type: string, required: false, note: "comma-separated: DRAFT, SCHEDULED, PUBLISHED, FAILED", example: "FAILED"}
+        socialMediaIds: {type: string, required: false, note: "comma-separated account ids from postfast.accounts.list, at most 100"}
+        platforms: {type: string, required: false, note: "comma-separated, like INSTAGRAM,TIKTOK"}
+        ids: {type: string, required: false, note: "comma-separated post ids, at most 100"}
+        from: {type: string, required: false, note: "ISO 8601 UTC, compared with scheduledAt", example: "2026-12-01T00:00:00.000Z"}
+        to: {type: string, required: false, note: "ISO 8601 UTC, compared with scheduledAt", example: "2026-12-31T23:59:59.999Z"}
+    note: "leave a filter out to skip it: an empty value or a trailing comma is a 400. With no match, `data` is [] and `totalCount` is null"
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://postfa.st/docs/posts/list
+
+  - id: postfast.postfast.posts.insights
+    added: '2026-12-03'
+    capability: postfast.posts.insights
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-posts/analytics
+    name: "PostFast post analytics by date range — reach, likes"
+    summary: "Get your published posts in a date range with their latest metrics, such as impressions, reach, likes, comments, shares and video watch time"
+    input:
+      queryParams:
+        startDate: {type: string, required: true, note: "ISO 8601", example: "2026-11-01T00:00:00.000Z"}
+        endDate: {type: string, required: true, note: "ISO 8601", example: "2026-11-30T23:59:59.999Z"}
+        socialMediaIds: {type: string, required: false, note: "comma-separated account ids from postfast.accounts.list"}
+        platforms: {type: string, required: false, note: "comma-separated, like INSTAGRAM,TIKTOK"}
+    note: "count metrics are strings (big integers), and `latestMetric` is null until it is first fetched. The answer is not paged, so keep the range short"
+    test_request:
+      queryParams: {startDate: "2026-11-01T00:00:00.000Z", endDate: "2026-11-02T00:00:00.000Z"}
+    docs_url: https://postfa.st/docs/posts/analytics
+
+  - id: postfast.postfast.post.delete
+    added: '2026-12-03'
+    kind: action
+    capability: postfast.post.delete
+    platform: postfast
+    scope: own_account
+    method: DELETE
+    path: /social-posts/{id}
+    name: "Delete a PostFast post by id"
+    summary: "Delete a post from PostFast in any status, so a scheduled post never publishes"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from postfast.posts.list or postfast.post.create"}
+    note: "a published post stays live on the network: PostFast removes only its own copy. An unknown id answers 200 with `deleted: false`"
+    unverified: "write action: deletes a post in the connected workspace"
+    docs_url: https://postfa.st/docs/posts/delete
+
+  - id: postfast.postfast.pinterest.boards
+    added: '2026-12-03'
+    kind: utility
+    capability: postfast.pinterest.boards
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-media/{socialMediaId}/pinterest-boards
+    name: "PostFast Pinterest boards by account id"
+    summary: "List the boards of a connected Pinterest account, each with the `boardId` a Pinterest post's `pinterestBoardId` control takes"
+    input:
+      pathParams:
+        socialMediaId: {type: string, required: true, note: "a Pinterest account id from postfast.accounts.list"}
+    note: "a board made on Pinterest after connecting appears once it is synced in PostFast. Another network's account answers []"
+    unverified: "the path takes an account id from the connected workspace"
+    docs_url: https://postfa.st/docs/accounts/pinterest-boards
+
+  - id: postfast.postfast.youtube.playlists
+    added: '2026-12-03'
+    kind: utility
+    capability: postfast.youtube.playlists
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-media/{socialMediaId}/youtube-playlists
+    name: "PostFast YouTube playlists by account id"
+    summary: "List the playlists of a connected YouTube channel, each with the `playlistId` a YouTube post's `youtubePlaylistId` control takes"
+    input:
+      pathParams:
+        socialMediaId: {type: string, required: true, note: "a YouTube account id from postfast.accounts.list"}
+    note: "another network's account answers []"
+    unverified: "the path takes an account id from the connected workspace"
+    docs_url: https://postfa.st/docs/accounts/youtube-playlists
+
+  - id: postfast.postfast.gbp.locations
+    added: '2026-12-03'
+    kind: utility
+    capability: postfast.gbp.locations
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-media/{socialMediaId}/gbp-locations
+    name: "PostFast Business Profile locations by account id"
+    summary: "List the locations of a connected Google Business Profile account, each with the `locationId` a post's `gbpLocationId` control takes"
+    input:
+      pathParams:
+        socialMediaId: {type: string, required: true, note: "a Google Business Profile account id from postfast.accounts.list"}
+    note: "a Google Business Profile post needs a location. Another network's account answers []"
+    unverified: "the path takes an account id from the connected workspace"
+    docs_url: https://postfa.st/docs/accounts/gbp-locations
+
+  - id: postfast.postfast.tiktok.sounds
+    added: '2026-12-03'
+    capability: postfast.tiktok.sounds
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-media/{socialMediaId}/tiktok-sounds
+    name: "Trending TikTok sounds by PostFast account id"
+    summary: "List up to 100 trending, licensed TikTok sounds ranked by genre, country and time window, each with the `musicSoundId` a TikTok post's `tiktokMusicSoundId` control takes"
+    input:
+      pathParams:
+        socialMediaId: {type: string, required: true, note: "a TikTok account id from postfast.accounts.list"}
+      queryParams:
+        genre: {type: string, required: false, default: ALL, note: "TikTok's genre value; URL-encode `/` and `&`, as in HIP_HOP/RAP", example: "POP"}
+        countryCode: {type: string, required: false, default: US, note: "two letters, uppercase", example: "DE"}
+        dateRange: {type: string, required: false, enum: [1DAY, 7DAY, 30DAY, 90DAY], default: 7DAY}
+    note: "another network's account answers 404. A TikTok account connected long ago is refused with a 400 until it is reconnected once in PostFast"
+    unverified: "the path takes a TikTok account id from the connected workspace"
+    docs_url: https://postfa.st/docs/accounts/tiktok-sounds
+
+  - id: postfast.postfast.comments.list
+    added: '2026-12-03'
+    capability: postfast.comments.list
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-inbox/conversations
+    name: "PostFast comment threads on your posts — unread, can reply"
+    summary: "List the comment threads on your posts on TikTok, Instagram, Facebook and Threads, newest activity first, with the last comment, unread count and whether you can reply"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 0, default: 0, note: "0-based"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20}
+        platforms: {type: string, required: false, note: "comma-separated: TIKTOK, INSTAGRAM, FACEBOOK, THREADS"}
+        socialMediaIds: {type: string, required: false, note: "comma-separated account ids from postfast.accounts.list"}
+        statuses: {type: string, required: false, note: "comma-separated: OPEN, SNOOZED, CLOSED"}
+        unreadOnly: {type: boolean, required: false}
+    note: "comments arrive from the moment an account is connected; earlier ones are not imported. Read `canReply` and `maxReplyLength` before postfast.comment.reply"
+    test_request:
+      queryParams: {limit: 1}
+    docs_url: https://postfa.st/docs/inbox/conversations
+
+  - id: postfast.postfast.comment.thread
+    added: '2026-12-03'
+    capability: postfast.comment.thread
+    platform: postfast
+    scope: own_account
+    method: GET
+    path: /social-inbox/conversations/{id}/items
+    name: "PostFast comments and replies in a thread by id"
+    summary: "List the comments and your replies in one comment thread, oldest first, with author, text, visibility and delivery status"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a thread id from postfast.comments.list"}
+      queryParams:
+        page: {type: integer, required: false, min: 0, default: 0, note: "0-based"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20}
+        order: {type: string, required: false, enum: [ASC, DESC], default: ASC}
+    note: "a comment's `id` is what postfast.comment.reply takes"
+    unverified: "the path takes a thread id from the connected workspace"
+    docs_url: https://postfa.st/docs/inbox/items
+
+  - id: postfast.postfast.comment.reply
+    added: '2026-12-03'
+    kind: action
+    capability: postfast.comment.reply
+    platform: postfast
+    scope: own_account
+    method: POST
+    path: /social-inbox/items/{id}/reply
+    name: "Reply to a comment on your post through PostFast"
+    summary: "Reply publicly under a comment on your post, as the post's account, and get the reply with its delivery status"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a comment's id from postfast.comment.thread, not the thread id"}
+      body:
+        text: {type: string, required: true, minLength: 1, note: "must fit the thread's `maxReplyLength`", example: "Thanks for watching!"}
+        idempotencyKey: {type: string, required: false, maxLength: 200, note: "a retry with the same key never sends the reply twice"}
+    note: "the same text sent again within 24 hours is refused with `inbox.repetitiveReply`: vary the wording. When Facebook or Instagram restricts the account, its replies pause for 24 hours with `inbox.replyPaused`"
+    unverified: "write action: a reply is published on the social network"
+    docs_url: https://postfa.st/docs/inbox/reply
