@@ -4733,6 +4733,39 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+CALENDAR0 = OAuthProvider(
+    service="calendar0",
+    display_name="calendar0",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="c0_...",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://www.calendar0.app/settings/ai",
+    setup_action_label="Create a calendar0 API key",
+    setup_steps=(
+        "Sign in to calendar0 and open Settings, then AI and apps.",
+        "Under API keys, choose Create key, name it treg, and copy the key (it starts with c0_).",
+    ),
+    setup_note="Free on every calendar0 plan. The key reads and changes your own calendars and tasks.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Community",
+    summary="Read and change your Google, Outlook and iCloud calendars, free time, meeting notes and tasks.",
+    base_url="https://www.calendar0.app/api",
+    docs_url="https://www.calendar0.app/docs/connect-ai-assistants",
+    # The MCP server answers one JSON body only to a request that accepts application/json alone;
+    # without it the answer is an SSE stream (or a 406 for */*).
+    required_headers=(("Accept", "application/json"),),
+    # tools/list is free (no rate-limit units, no calendar read); an invalid key gets a 401. An absolute
+    # probe_url keeps it connect-only: a saved health check replays probe_path as a bodyless GET, which
+    # an MCP endpoint answers 405.
+    probe_url="https://www.calendar0.app/api/mcp",
+    probe_method="POST",
+    probe_json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4763,6 +4796,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Community: your own calendars and tasks, beside Slack's own workspace
+        CALENDAR0,
     )
 }
 
