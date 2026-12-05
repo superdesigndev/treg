@@ -60,14 +60,20 @@ async def authorize_call(
             log.warning("daily-cap check failed for membership %s: %s", caller.membership.id, exc)
     if caller.org.public_demo and not _role_at_least(caller.role, "admin"):
         # A shared token must be metered by client IP, not by its one synthetic user.
-        async with session_maker() as db:
-            try:
-                await publicdemo_policy.enforce_public_demo_ip_cap(client_ip, db)
-            except publicdemo_policy.PublicDemoLimitError as exc:
+        try:
+            async with session_maker() as db:
+                try:
+                    await publicdemo_policy.enforce_public_demo_ip_cap(client_ip, db)
+                except publicdemo_policy.PublicDemoLimitError as exc:
+                    await db.commit()
+                    raise AuthorizationFailed(
+                        "public_demo_rate_limited", status_code=429, detail=exc.detail) from exc
                 await db.commit()
-                raise AuthorizationFailed(
-                    "public_demo_rate_limited", status_code=429, detail=exc.detail) from exc
-            await db.commit()
+        except AuthorizationFailed:
+            raise
+        except Exception:
+            await return_daily_slot(caller, slot_day)
+            raise
     return slot_day
 
 
