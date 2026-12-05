@@ -530,6 +530,14 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
   are the operator's job ([deploy](../ops/deploy.md), Optional read replica).
 
+### Statements that commit on their own
+
+`autocommit_connection()` is an API-pool connection in `AUTOCOMMIT`: each statement is its own
+transaction, committed by the server before it answers. Use it for one conditional UPDATE of a
+row many concurrent requests update, where the row lock would otherwise last until this process
+sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The commit
+still waits for the WAL flush.
+
 ### Commits that do not wait for the WAL
 
 `commit_loss_tolerant(session)` commits with `SET LOCAL synchronous_commit = off`: PostgreSQL

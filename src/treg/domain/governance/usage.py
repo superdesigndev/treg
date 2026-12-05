@@ -4,7 +4,7 @@ import logging
 from datetime import date, datetime
 
 from sqlalchemy import case, func, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from sqlmodel import select
 
 from ...models import CallRecord, Membership, RunRecord
@@ -46,7 +46,7 @@ async def count_today(db: AsyncSession, org_id: int | None, user_email: str) -> 
     return calls + runs
 
 
-async def take_daily_slot(db: AsyncSession, membership_id: int, cap: int,
+async def take_daily_slot(db: AsyncSession | AsyncConnection, membership_id: int, cap: int,
                           today: date | None = None) -> bool:
     """Admit one usage event against the member's cap, or say no. ONE conditional UPDATE.
 
@@ -54,7 +54,9 @@ async def take_daily_slot(db: AsyncSession, membership_id: int, cap: int,
     compliant figure and together overshoot - the same idiom as `money.reserve`. The first event
     of a new UTC day resets the counter to 1 instead of adding to yesterday. A refused event is not
     counted: the counter is "admitted today", so a capped member hammering the gate reads exactly
-    `cap`, not a runaway number. Does not commit; the caller's transaction owns it.
+    `cap`, not a runaway number. Does not commit; the caller's transaction owns it. A busy member's
+    row is a lock every one of their calls queues on, so the call gate runs this on an autocommit
+    connection, where the lock lasts only as long as the statement.
     """
     today = today or utcnow_naive().date()
     # "Used today" is the counter only if it belongs to today; a stale or never-set day is 0. The
@@ -89,7 +91,7 @@ async def seed_counter(db: AsyncSession, membership: Membership, user_email: str
     membership.calls_today_day = utcnow_naive().date()
 
 
-async def enforce_daily_cap(caller: Caller, db: AsyncSession) -> date | None:
+async def enforce_daily_cap(caller: Caller, db: AsyncSession | AsyncConnection) -> date | None:
     """Refuse a call/run once the caller has used their per-user daily cap for this org. `-1` (the
     default) = unlimited, so unmetered members pay ZERO extra queries.
 
