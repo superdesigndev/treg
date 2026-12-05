@@ -135,6 +135,8 @@ def test_expression_language():
     assert P.evaluate("split_first(data.name)", {"data": {"name": "Patrick Collison"}}) == "Patrick"
     assert P.evaluate("split_last(data.name)", {"data": {"name": "Patrick"}}) is None
     assert P.evaluate("join(a, b)", {"a": "Patrick", "b": "Collison"}) == "Patrick Collison"
+    assert P.evaluate("after(v, '/')", {"v": "Business Services/Advertising & Marketing"}) == "Advertising & Marketing"
+    assert [P.evaluate("after(v, '/')", {"v": v}) for v in ("Business Services", "Retail/", None, 3)] == [None] * 4
     jobs = {"jobs": [{"n": "a", "now": True}, {"n": "b", "hit": True}]}
     assert P.evaluate("get(flagged(jobs, 'hit', 'now'), 'n')", jobs) == "b"
     assert P.evaluate("get(flagged(jobs, 'missing', 'now'), 'n')", jobs) == "a"
