@@ -3605,6 +3605,27 @@ async def test_two_pages_on_one_shared_host_stay_two_companies(clients, platform
     get_settings.cache_clear()
 
 
+async def test_two_providers_on_one_shared_host_do_not_confirm_each_other(clients, platform_on, monkeypatch):
+    """Two providers answering two different pages of one shared host share only the host, which
+    names no company: neither confirms the other."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "prospeo,companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_PROSPEO", "test-key")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_COMPANYENRICH", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    gamma = _example("prospeo.companies.enrich")
+    gamma["company"].update(name="Gamma LLC", domain=None, website="https://sites.google.com/view/gamma")
+    beta = _example("companyenrich.companies.enrich")
+    beta.update(name="Beta LLC", domain=None, website="https://sites.google.com/view/beta")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"prospeo": [(200, gamma)], "companyenrich": [(200, beta)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://acme.example"},
+                           headers={"X-Treg-Route-Complete": "1", "X-Treg-Route-Prefer": "prospeo,companyenrich"})
+    assert sorted(s[0] for s in seen) == ["companyenrich", "prospeo"] and r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
 def _blank(doc, value):
     """The answer with every string equal to `value` (case aside) set to null."""
     if isinstance(doc, dict):

@@ -354,12 +354,14 @@ def _same_site(key: str, a, b) -> bool:
 def _other_subject(contract, identity: dict, core: dict) -> str | None:
     """The identifier an answer reports for its subject when it differs from the one asked (an
     identity field the contract also returns), else None. A renamed profile reports its new handle,
-    a wrong match someone else's: `_complete_check` tells them apart by a second provider."""
-    for k in contract.output:
-        if k in contract.identity_specs and identity.get(k) not in (None, "") and core.get(k) not in (None, ""):
-            if _subject(k, core[k]) != _subject(k, identity[k]) and not _same_site(k, core[k], identity[k]):
-                return _subject(k, core[k])
-    return None
+    a wrong match someone else's: `_complete_check` tells them apart by a second provider. A
+    company page (`sites.google.com/view/beta`) is reported before its bare host, so two tenants of
+    one shared host never confirm each other."""
+    other = [(k, _subject(k, core[k])) for k in contract.output
+             if k in contract.identity_specs and identity.get(k) not in (None, "") and core.get(k) not in (None, "")
+             and _subject(k, core[k]) != _subject(k, identity[k]) and not _same_site(k, core[k], identity[k])]
+    page = next((v for k, v in other if k in _DOMAIN_IDENTITY_KEYS and "/" in v), None)
+    return page or (other[0][1] if other else None)
 
 
 _DOMAIN_IDENTITY_KEYS = ("domain", "company_domain", "website")
