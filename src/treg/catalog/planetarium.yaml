@@ -1,0 +1,133 @@
+provider: planetarium
+source:
+  docs: https://askplanetarium.com/docs
+  openapi: https://askplanetarium.com/api/v1/openapi.json
+  curated: 2026-12-01
+pricing_url: https://askplanetarium.com/pricing
+proposed_capabilities:
+  research.audience.search: Search simulated-audience cohorts built from real people's public activity
+  research.audience.detail: Get one simulated-audience cohort's profile
+  research.study.create: Test a creative, A/B versions or a survey on simulated audiences
+  research.study.status: Check a simulated-audience study's run
+  research.study.results: Read a simulated-audience study's answers, quotes and recommendation
+defaults:
+  provenance: {source: docs, source_url: 'https://askplanetarium.com/pricing', checked: '2026-12-01', confidence: documented}
+  docs_url: https://askplanetarium.com/docs
+endpoints:
+  - id: planetarium.research.audience.search
+    added: '2026-12-01'
+    capability: research.audience.search
+    platform: research
+    scope: any_account
+    method: GET
+    path: /audiences
+    name: "Search audiences"
+    summary: "List audience cohorts by family, gender and age: keys, labels, sizes and whether each can join a new study"
+    input:
+      queryParams:
+        family: {type: string, required: false, enum: [interest, creator, panel], note: "interest: grouped by what they engage with; creator: one creator's or brand's audience; panel: US age and gender cells. Default interest", example: "interest"}
+        gender: {type: string, required: false, enum: [women, men], note: "only cohorts whose label states this gender", example: "women"}
+        ageMin: {type: integer, required: false, min: 13, max: 100, note: "only cohorts whose age range reaches this age", example: 25}
+        ageMax: {type: integer, required: false, min: 13, max: 100, note: "only cohorts whose age range starts at or below this age", example: 40}
+        page: {type: integer, required: false, min: 1, max: 200, default: 1, example: 1}
+        perPage: {type: integer, required: false, min: 1, max: 50, default: 20, example: 20}
+    test_request:
+      queryParams: {family: interest, perPage: 1}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.items, op: empty}}
+
+  - id: planetarium.research.audience.detail
+    added: '2026-12-01'
+    capability: research.audience.detail
+    platform: research
+    scope: any_account
+    method: GET
+    path: /audiences/{key}
+    name: "Get an audience"
+    summary: "Get one audience cohort: label, size, platform, top interests and whether it can join a new study"
+    input:
+      pathParams:
+        key: {type: string, required: true, note: "a cohort key from planetarium.research.audience.search", example: "aud-v3-tiktok-8163"}
+    test_request:
+      pathParams: {key: "aud-v3-tiktok-8163"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no cohort with that key"}
+
+  - id: planetarium.research.study.create
+    added: '2026-12-01'
+    capability: research.study.create
+    platform: research
+    scope: any_account
+    method: POST
+    path: /studies
+    name: "Run a study"
+    summary: "Create a study and start its run: simulated audiences react to one creative, compare 2-6 versions, or answer survey questions"
+    note: "The run finishes after the call answers: poll planetarium.research.study.status, then read planetarium.research.study.results. A run takes minutes."
+    input:
+      body:
+        name: {type: string, required: true, minLength: 3, maxLength: 120, example: "Spring launch headline"}
+        creative: {type: string, required: false, minLength: 2, maxLength: 4000, note: "what the audience reacts to: an ad script, a post, a headline; or use versions", example: "Glow that lasts all day. No filter needed."}
+        versions: {type: array, items: {type: string}, required: false, note: "2 to 6 alternatives to compare, A first; each extra version adds a pass of the questions to the price", example: ["Glow that lasts all day.", "Clean ingredients. Visible results in 7 days."]}
+        context: {type: string, required: false, maxLength: 2000, note: "where people meet the creative", example: "A 15-second TikTok ad"}
+        goal: {type: string, required: false, enum: [read, ab, multi, backlash, concept, survey, spread], note: "inferred from the versions when left out", example: "ab"}
+        questions: {type: array, items: {type: object}, required: true, note: "1 to 10 of {text, type: choice|open|score|ranking, options (choice)}", example: [{"text": "Which version would make you stop scrolling?", "type": "choice", "options": ["Version A", "Version B", "Neither"]}]}
+        audience: {type: object, required: true, note: "{cohorts: [1 to 12 keys from planetarium.research.audience.search]}, or {describe: \"women 25-40 in the US into skincare\", count: 1 to 12}; describe also bills the day's audience search", example: {"cohorts": ["aud-v3-tiktok-8163"]}}
+        depth: {type: string, required: false, enum: [standard, deep, max], default: standard, note: "deep costs twice standard, max three times; the plan sets which levels the key can use", example: "standard"}
+        run: {type: boolean, required: false, default: true, note: "false saves a free draft and runs nothing", example: true}
+    resource_ownership:
+      produces: [{kind: study, path: id}]
+    test_request:
+      body:
+        name: "treg listing check"
+        creative: "The new iPhone is thinner and lighter than ever."
+        questions: [{"text": "Would this make you want to upgrade?", "type": "choice", "options": ["Yes", "No"]}]
+        audience: {cohorts: ["aud-v3-tiktok-8163"]}
+        depth: standard
+    # Audiences x (800 + 100 per 5 questions per version) x level, audiences charged at least 5. The smallest run
+    # (1 to 5 audiences, up to 5 questions, one version, standard) is 5 x 900 = 4,500 credits.
+    price: {value: '4500', currency: credit, per: 1, unit: call, note: "the smallest run: up to 5 audiences (a study is charged for at least 5), up to 5 questions, standard. Each audience past 5 adds 800 plus 100 per 5 questions per version; each 5 questions past the first 5 adds 100 per audience per version (at least 5 audiences); deep x2, max x3"}
+    settle: {reported: {path: response.run.credits.held, unit: credit}}
+    bill: {free_when: {path: body.run, op: equals, value: false}}
+
+  - id: planetarium.research.study.status
+    added: '2026-12-01'
+    capability: research.study.status
+    platform: research
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /studies/{id}
+    resource_ownership:
+      requires: {kind: study, param: id}
+    name: "Get a study"
+    summary: "Read a study's questions, audiences and its run's status (queued, running, complete, failed), phase, progress and credits"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the study id planetarium.research.study.create returned", example: "jh76qkpgpwr3rz73xw0xwtemhh8kd2sp"}
+      queryParams:
+        waitSeconds: {type: integer, required: false, min: 0, max: 55, default: 0, note: "hold the request until the run finishes, up to this long", example: 30}
+    test_request:
+      pathParams: {id: "jh76qkpgpwr3rz73xw0xwtemhh8kd2sp"}
+    price: {value: '0', currency: USD, unit: call}
+
+  - id: planetarium.research.study.results
+    added: '2026-12-01'
+    capability: research.study.results
+    platform: research
+    scope: any_account
+    method: GET
+    path: /studies/{id}/results
+    resource_ownership:
+      requires: {kind: study, param: id}
+    name: "Get study results"
+    summary: "Read a finished study: answer shares per version and audience, score averages, open-answer themes, objections, quotes and the written recommendation"
+    note: "Answers 202 while the run is in progress."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the study id planetarium.research.study.create returned", example: "jh76qkpgpwr3rz73xw0xwtemhh8kd2sp"}
+      queryParams:
+        waitSeconds: {type: integer, required: false, min: 0, max: 55, default: 0, note: "wait for a running study to finish, up to this long", example: 30}
+        runId: {type: string, required: false, note: "a run to read; the latest when left out"}
+    test_request:
+      pathParams: {id: "jh76qkpgpwr3rz73xw0xwtemhh8kd2sp"}
+    price: {value: '0', currency: USD, unit: call}

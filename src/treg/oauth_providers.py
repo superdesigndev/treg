@@ -1468,6 +1468,34 @@ DANSUGC = OAuthProvider(
 )
 
 
+PLANETARIUM = OAuthProvider(
+    service="planetarium",
+    display_name="Planetarium",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="mimi_…",
+    # Bearer header; the same key is also accepted as an x-api-key header, never in the URL.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://askplanetarium.com/app/settings?section=api",
+    setup_action_label="Get your Planetarium API key",
+    setup_steps=(
+        "Sign up or sign in at askplanetarium.com (any plan; a paid study needs credits).",
+        "Open Settings, then API and MCP, and create a key with a spend cap; copy it, it is shown once.",
+    ),
+    setup_note="Running a study spends account credits; the key check, audience search, a study's "
+               "status and its results are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Test ads, posts and messages on simulated audiences built from real people's public activity.",
+    base_url="https://askplanetarium.com/api/v1",
+    docs_url="https://askplanetarium.com/docs",
+    probe_path="/me",  # free — returns the key's account; a bad key gets 401
+)
+
+
 MOBIUSENGINE_JOBS = OAuthProvider(
     service="mobiusengine-jobs",
     display_name="MobiusEngine.ai Jobs Data",
@@ -4789,7 +4817,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
+        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, PLANETARIUM,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }
