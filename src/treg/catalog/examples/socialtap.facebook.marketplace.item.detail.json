@@ -1,0 +1,104 @@
+{
+  "data": {
+    "platform": "facebook",
+    "id": "2105461403596881",
+    "url": "https://www.facebook.com/marketplace/item/2105461403596881/",
+    "type": "listing",
+    "title": "Bike with trailer",
+    "description": "Red and black diamond back edgewood  bike good condition witha small bike trailer willing to negotiate on a reasonable offer",
+    "category": "Bicycles",
+    "category_id": "1658310421102081",
+    "seller": {
+      "id": "pfbid02x6GzdDtRhwpRahs5uSMEGcMt7ngWCFFcGNQ2JZtxYTQ33GftFjm21QzDfysXYc9tl",
+      "username": null,
+      "display_name": "Amanda Marie Alonzo",
+      "url": null,
+      "avatar_url": "https://scontent-ord5-2.xx.fbcdn.net/v/t39.30808-1/717496275_10243470723528935_3780287140079378834_n.jpg?stp=dst-jpg_tt6&cstp=mx1752x1752&ctp=s100x100&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=e99d92&_nc_ohc=Y1FLfiDT27QQ7kNvwHp78Pp&_nc_oc=Adqdki5wOWX0lt4Nl4jL96mPUeGVyqnpiwfCQarjp02SjsU0geYDX4chJNGyHdiZH4Q&_nc_zt=24&_nc_ht=scontent-ord5-2.xx&_nc_gid=QF1jMHTVWT_LdZk2cFLj7w&_nc_ss=7b389&oh=00_AQWtTWMqbjXDTCxPknB-giQtSJtD0oUT6ZbBo_RKz3wcFQ&oe=6B178C2C",
+      "is_verified": false
+    },
+    "price": 100,
+    "max_price": 100,
+    "original_price": 120,
+    "currency": "USD",
+    "availability": "sold",
+    "condition": "used",
+    "condition_label": "Used - Good",
+    "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.84726-6/615366863_908031698443547_3418101653211667223_n.jpg?stp=dst-jpg_s960x960_tt6&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=92e707&_nc_ohc=9Ev4iNzDoM8Q7kNvwE5VVw8&_nc_oc=Adr-riU3ruYlAtjPUcLoKqSPTDJEbFBNxSfpzJgi887cL_1PdI9z1fnzhqUhhndMFWQ&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=tBA-R2UAcCwIr0pkBQUBMg&_nc_ss=7b389&oh=00_AQU4-XSIlljp1LaqV2Aoq1M7rm_WlPUXRLD6ze0jQAbfuQ&oe=6B17914A",
+    "media": [
+      {
+        "type": "image",
+        "url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.84726-6/615366863_908031698443547_3418101653211667223_n.jpg?stp=dst-jpg_s960x960_tt6&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=92e707&_nc_ohc=9Ev4iNzDoM8Q7kNvwE5VVw8&_nc_oc=Adr-riU3ruYlAtjPUcLoKqSPTDJEbFBNxSfpzJgi887cL_1PdI9z1fnzhqUhhndMFWQ&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=tBA-R2UAcCwIr0pkBQUBMg&_nc_ss=7b389&oh=00_AQU4-XSIlljp1LaqV2Aoq1M7rm_WlPUXRLD6ze0jQAbfuQ&oe=6B17914A",
+        "expires_at": "2026-12-08T05:10:34Z",
+        "thumbnail_url": null,
+        "width": 960,
+        "height": 673,
+        "duration_ms": null,
+        "alt_text": null
+      },
+      {
+        "type": "image",
+        "url": "https://scontent-ord5-1.xx.fbcdn.net/v/t45.5328-4/614403805_1781508749196410_340796144841138540_n.jpg?stp=dst-jpg_s960x960_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=247b10&_nc_ohc=yNrXs5UEKFcQ7kNvwHoMD5n&_nc_oc=Adra2_74k8uFq6C2MRHHHoj7CG5kF8QGQcD_WjboI5HFABiRrJdw6sWpCaDgSFIqM-I&_nc_zt=23&_nc_ht=scontent-ord5-1.xx&_nc_gid=tBA-R2UAcCwIr0pkBQUBMg&_nc_ss=7b389&oh=00_AQWA5MT3kfo1Pf1-fi4gTYjmxekMueA7dD_iG39ZwGqk3A&oe=6B1790D9",
+        "expires_at": "2026-12-08T05:08:41Z",
+        "thumbnail_url": null,
+        "width": 685,
+        "height": 960,
+        "duration_ms": null,
+        "alt_text": null
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "attributes": [
+      {
+        "name": "Condition",
+        "value": "Used - Good"
+      }
+    ],
+    "shipping": {
+      "is_offered": false,
+      "fee": null
+    },
+    "country_code": null,
+    "platform_specific": {
+      "facebook": {
+        "location": "Austin, TX",
+        "location_id": null,
+        "published_at": "2026-01-13T23:27:08Z",
+        "is_local_pickup": true,
+        "latitude": 30.270080566406,
+        "longitude": -97.684936523438,
+        "delivery_types": [
+          "in_person"
+        ],
+        "is_buy_now_enabled": false,
+        "seller_rating": null,
+        "seller_rating_count": null,
+        "price_period": null,
+        "postal_code": null,
+        "seller_joined_at": "2008-06-27T04:36:39Z"
+      }
+    },
+    "approximate_fields": [
+      "original_price",
+      "platform_specific.facebook.latitude",
+      "… 1 more item(s) truncated"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42477f774c871694d81c5ee47c",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2417,
+    "fetched_at": "2026-12-03T18:54:45Z",
+    "input": {
+      "kind": "product",
+      "id": "2105461403596881",
+      "url": "https://www.facebook.com/marketplace/item/2105461403596881/"
+    },
+    "credits_remaining": 20030,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

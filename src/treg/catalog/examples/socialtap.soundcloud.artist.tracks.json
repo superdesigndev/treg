@@ -1,0 +1,244 @@
+{
+  "data": [
+    {
+      "platform": "soundcloud",
+      "id": "49438146",
+      "url": "https://soundcloud.com/forss/lux-aeterna",
+      "type": "audio",
+      "platform_type": "track",
+      "title": "Lux Aeterna",
+      "text": "Tenth piece from the Ecclesia project.\r\n\r\nProduction: Eric Wahlforss\r\nMixing: Mark Bihler\r\nMastering: Bo Kondren",
+      "link_url": null,
+      "language": null,
+      "published_at": "2012-06-12T11:29:55Z",
+      "author": {
+        "id": "183",
+        "username": "forss",
+        "display_name": "Forss",
+        "url": "https://soundcloud.com/forss",
+        "avatar_url": "https://i1.sndcdn.com/avatars-000012778523-59quu3-t500x500.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 370348,
+      "thumbnail_url": "https://i1.sndcdn.com/artworks-000024916496-q9opo6-t500x500.jpg",
+      "media": [
+        {
+          "type": "audio",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i1.sndcdn.com/artworks-000024916496-q9opo6-t500x500.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 370201,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 229823,
+        "like_count": 4714,
+        "comment_count": 408,
+        "share_count": null,
+        "repost_count": 709,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "soundcloud": {
+          "genre": "Electronic",
+          "tags": [],
+          "caption": null,
+          "permalink": "lux-aeterna",
+          "license": "all-rights-reserved",
+          "label_name": null,
+          "artist_name": "Forss",
+          "album_title": null,
+          "release_title": null,
+          "released_at": "2012-06-12T00:00:00Z",
+          "uploaded_at": "2012-06-12T11:29:55Z",
+          "last_modified_at": "2022-04-25T07:14:56Z",
+          "isrc": "TCABG1298306",
+          "upc": null,
+          "publisher": "Eric Wahlforss",
+          "writer_composer": "Eric Wahlforss",
+          "p_line": null,
+          "c_line": null,
+          "is_explicit": null,
+          "is_music": true,
+          "download_count": 1,
+          "is_downloadable": false,
+          "is_streamable": true,
+          "is_commentable": true,
+          "policy": "MONETIZE",
+          "monetization_model": "AD_SUPPORTED",
+          "embeddable_by": "all",
+          "purchase_url": "http://itunes.com/app/ecclesia",
+          "purchase_title": "Get The App",
+          "waveform_url": "https://wave.sndcdn.com/RhJ436DPf2Vx_m.json",
+          "visual_url": null,
+          "transcodings": [
+            {
+              "preset": "aac_160k",
+              "protocol": "hls",
+              "mime_type": "audio/mp4; codecs=\"mp4a.40.2\"",
+              "quality": "sq",
+              "is_snipped": false,
+              "duration_ms": 370201
+            },
+            {
+              "preset": "aac_96k",
+              "protocol": "hls",
+              "mime_type": "audio/mp4; codecs=\"mp4a.40.2\"",
+              "quality": "lq",
+              "is_snipped": false,
+              "duration_ms": 370201
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "author_follower_count": 132099
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "soundcloud",
+      "id": "49437906",
+      "url": "https://soundcloud.com/forss/veniam",
+      "type": "audio",
+      "platform_type": "track",
+      "title": "Veniam",
+      "text": "Ninth piece from the Ecclesia project.\r\n\r\nProduction: Eric Wahlforss\r\nMixing: Mark Bihler\r\nMastering: Bo Kondren",
+      "link_url": null,
+      "language": null,
+      "published_at": "2012-06-12T11:26:04Z",
+      "author": {
+        "id": "183",
+        "username": "forss",
+        "display_name": "Forss",
+        "url": "https://soundcloud.com/forss",
+        "avatar_url": "https://i1.sndcdn.com/avatars-000012778523-59quu3-t500x500.jpg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 68127,
+      "thumbnail_url": "https://i1.sndcdn.com/artworks-000024916399-ov6bex-t500x500.jpg",
+      "media": [
+        {
+          "type": "audio",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i1.sndcdn.com/artworks-000024916399-ov6bex-t500x500.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 68095,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 50394,
+        "like_count": 491,
+        "comment_count": 79,
+        "share_count": null,
+        "repost_count": 89,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "soundcloud": {
+          "genre": "Electronic",
+          "tags": [],
+          "caption": null,
+          "permalink": "veniam",
+          "license": "all-rights-reserved",
+          "label_name": null,
+          "artist_name": "Forss",
+          "album_title": null,
+          "release_title": null,
+          "released_at": "2012-06-12T00:00:00Z",
+          "uploaded_at": "2012-06-12T11:26:04Z",
+          "last_modified_at": "2019-07-29T16:43:49Z",
+          "isrc": "TCABG1298305",
+          "upc": null,
+          "publisher": "Eric Wahlforss",
+          "writer_composer": "Eric Wahlforss",
+          "p_line": null,
+          "c_line": null,
+          "is_explicit": null,
+          "is_music": true,
+          "download_count": 0,
+          "is_downloadable": false,
+          "is_streamable": true,
+          "is_commentable": true,
+          "policy": "MONETIZE",
+          "monetization_model": "AD_SUPPORTED",
+          "embeddable_by": "all",
+          "purchase_url": "http://itunes.com/app/ecclesia",
+          "purchase_title": "Get The App",
+          "waveform_url": "https://wave.sndcdn.com/DWpqP6aFqglm_m.json",
+          "visual_url": null,
+          "transcodings": [
+            {
+              "preset": "aac_160k",
+              "protocol": "hls",
+              "mime_type": "audio/mp4; codecs=\"mp4a.40.2\"",
+              "quality": "sq",
+              "is_snipped": false,
+              "duration_ms": 68095
+            },
+            {
+              "preset": "aac_96k",
+              "protocol": "hls",
+              "mime_type": "audio/mp4; codecs=\"mp4a.40.2\"",
+              "quality": "lq",
+              "is_snipped": false,
+              "duration_ms": 68095
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "author_follower_count": 132099
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 9 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gCATmTY-0TWVoU8kp-HubB94OQROxQ-vlwb-r-k5WmaNOsKBApylhI8hHnQUcEVI7JMzxoO2_cl6NY-dOPJMrM3WTDN-oT9jNLJj3e90VbZ7sHeuuiKKhx-8V5VvVWJ6GDJ-C7aFoGyNeIqE5AQmuWEIg_ME7V8DdKgqBqJZW8ne8YfhqId9A9fnWQKl6Q1KvqoSCx9qTzgEKkS-jb4yNYvUhh2JXOTWfwFG2Exycr5L6-yVqeLJWrpYhhHMLdPUcpFtbinS14dY4DLKD_7yDiOtlXOWHdjRVAzLD3VE6K38u2BtvKq-VhkbVlZ3b5IN42gpz8cppeAr",
+    "next_cursor_expires_at": "2026-12-04T18:56:08Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4390907c1b87684f67663aa633",
+    "platform": "soundcloud",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 353,
+    "fetched_at": "2026-12-03T18:56:08Z",
+    "input": {
+      "kind": "profile",
+      "id": "183",
+      "url": "https://soundcloud.com/forss"
+    },
+    "credits_remaining": 19930,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

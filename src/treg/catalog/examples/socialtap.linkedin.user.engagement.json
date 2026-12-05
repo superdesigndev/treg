@@ -1,0 +1,143 @@
+{
+  "data": {
+    "platform": "linkedi…",
+    "id": "1646",
+    "url": "https:/…",
+    "profile": {
+      "platform": "linkedi…",
+      "id": "1646",
+      "username": "harvard…",
+      "display_name": "Harvard…",
+      "url": "https:/…",
+      "type": "organiz…",
+      "bio": "Harvard…",
+      "avatar_url": "https:/…",
+      "banner_url": "https:/…",
+      "is_verified": null,
+      "is_private": false,
+      "category": "Higher …",
+      "external_links": [
+        {
+          "url": "http://…",
+          "title": null
+        }
+      ],
+      "location": "Cambrid…",
+      "country_code": "US",
+      "created_at": null,
+      "…": "4 more field(s) truncated"
+    },
+    "posts": [
+      {
+        "post": {
+          "platform": "linkedi…",
+          "id": "7534279…",
+          "url": "https:/…",
+          "type": "link",
+          "platform_type": "post",
+          "title": "The Une…",
+          "text": "Accordi…",
+          "link_url": "https:/…",
+          "language": null,
+          "published_at": "2026-12…",
+          "author": {
+            "id": null,
+            "username": "harvard…",
+            "display_name": "Harvard…",
+            "url": "https:/…",
+            "avatar_url": "https:/…",
+            "is_verified": null
+          },
+          "coauthors": [],
+          "duration_ms": null,
+          "thumbnail_url": "https:/…",
+          "media": [],
+          "hashtags": [],
+          "…": "10 more field(s) truncated"
+        },
+        "is_counted": true,
+        "engagement_rate": 1.9e-05,
+        "view_engagement_rate": null,
+        "engagement_vs_median": 0.1,
+        "views_vs_median": null
+      },
+      {
+        "post": {
+          "platform": "linkedi…",
+          "id": "7533901…",
+          "url": "https:/…",
+          "type": "link",
+          "platform_type": "post",
+          "title": "A growi…",
+          "text": "Studies…",
+          "link_url": "https:/…",
+          "language": null,
+          "published_at": "2026-12…",
+          "author": {
+            "id": null,
+            "username": "harvard…",
+            "display_name": "Harvard…",
+            "url": "https:/…",
+            "avatar_url": "https:/…",
+            "is_verified": null
+          },
+          "coauthors": [],
+          "duration_ms": null,
+          "thumbnail_url": "https:/…",
+          "media": [],
+          "hashtags": [],
+          "…": "10 more field(s) truncated"
+        },
+        "is_counted": true,
+        "engagement_rate": 0.000205,
+        "view_engagement_rate": null,
+        "engagement_vs_median": 1.09,
+        "views_vs_median": null
+      },
+      "… 8 mor…"
+    ],
+    "metrics": {
+      "sampled_post_count": 10,
+      "counted_post_count": 10,
+      "rated_post_count": 10,
+      "views_per_post": null,
+      "median_views_per_post": null,
+      "likes_per_post": 924.3,
+      "comments_per_post": 17.7,
+      "shares_per_post": null,
+      "reposts_per_post": null,
+      "quotes_per_post": null,
+      "saves_per_post": null,
+      "interactions_per_post": 942,
+      "engagement_rate": 0.000306,
+      "median_engagement_rate": 0.000187,
+      "engagement_rate_stddev": 0.000367,
+      "view_engagement_rate": null,
+      "…": "3 more field(s) truncated"
+    },
+    "oldest_post_at": "2026-11…",
+    "newest_post_at": "2026-12…",
+    "top_post_id": "7530349…",
+    "bottom_post_id": "7534279…",
+    "platform_specific": {},
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a…",
+    "platform": "linkedi…",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1148,
+    "fetched_at": "2026-12…",
+    "input": {
+      "kind": "profile",
+      "id": "1646",
+      "url": "https:/…"
+    },
+    "credits_remaining": 20058,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

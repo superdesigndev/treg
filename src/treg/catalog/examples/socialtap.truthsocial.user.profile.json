@@ -1,0 +1,62 @@
+{
+  "data": {
+    "platform": "truthsocial",
+    "id": "107780257626128497",
+    "username": "realDonaldTrump",
+    "display_name": "Donald J. Trump",
+    "url": "https://truthsocial.com/@realDonaldTrump",
+    "type": "unknown",
+    "bio": null,
+    "avatar_url": "https://static-assets-1.truthsocial.com/tmtg:prime-ts-assets/accounts/avatars/107/780/257/626/128/497/original/454286ac07a6f6e6.jpeg",
+    "banner_url": "https://static-assets-1.truthsocial.com/tmtg:prime-ts-assets/accounts/headers/107/780/257/626/128/497/original/ba3b910ba387bf4e.jpeg",
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://www.DonaldJTrump.com",
+        "title": null
+      }
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2022-02-11T16:16:57Z",
+    "metrics": {
+      "follower_count": 13215512,
+      "following_count": 67,
+      "post_count": 38625,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "truthsocial": {
+        "is_bot": false,
+        "last_post_at": "2026-12-03T00:00:00Z",
+        "is_premium": true,
+        "is_accepting_messages": false,
+        "is_discoverable": false
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.truthsocial.last_post_at"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43b0017a36b0750b84c9b7353d",
+    "platform": "truthsocial",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 623,
+    "fetched_at": "2026-12-03T18:56:16Z",
+    "input": {
+      "kind": "profile",
+      "id": "107780257626128497",
+      "url": "https://truthsocial.com/@realDonaldTrump"
+    },
+    "credits_remaining": 19914,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

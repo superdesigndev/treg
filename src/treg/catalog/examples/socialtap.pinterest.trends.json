@@ -1,0 +1,88 @@
+{
+  "data": [
+    {
+      "platform": "pinterest",
+      "term": "elise zakaria aesthetic",
+      "url": "https://www.pinterest.com/search/pins/?q=elise+zakaria+aesthetic",
+      "rank": 1,
+      "categories": [],
+      "thumbnail_url": null,
+      "platform_specific": {
+        "pinterest": {
+          "country_code": "GB",
+          "market_country_codes": [
+            "GB"
+          ],
+          "search_index": 13,
+          "weekly_change": -0.06,
+          "monthly_change": 100,
+          "yearly_change": 100,
+          "seasonality": 0.3194967,
+          "period_end_at": "2026-12-01T00:00:00Z",
+          "history": []
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.pinterest.weekly_change",
+        "platform_specific.pinterest.monthly_change",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "categories",
+        "platform_specific.pinterest.history"
+      ]
+    },
+    {
+      "platform": "pinterest",
+      "term": "the body poster",
+      "url": "https://www.pinterest.com/search/pins/?q=the+body+poster",
+      "rank": 2,
+      "categories": [],
+      "thumbnail_url": null,
+      "platform_specific": {
+        "pinterest": {
+          "country_code": "GB",
+          "market_country_codes": [
+            "GB"
+          ],
+          "search_index": 9,
+          "weekly_change": 0.2,
+          "monthly_change": 100,
+          "yearly_change": 100,
+          "seasonality": 0.32093042,
+          "period_end_at": "2026-12-01T00:00:00Z",
+          "history": []
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.pinterest.weekly_change",
+        "platform_specific.pinterest.monthly_change",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "categories",
+        "platform_specific.pinterest.history"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.ANopWhngcovcikOOBoGeQQIQpdDb3vbMAJ-a90kEaaIT13wWpfro_9zRy9hwlG8QxJl_a81qEBeFq-fxADu_KhDamVQeBRhdW3vFLzNODO9EKhBGzVAMrQ98cFLpDTpomtRsu3_0Lx15y_p1d5U6Yy83_TtJVJRvixlLh-yR7NELXytHQ0mHKeHmaot46f8SSwX9LQ",
+    "next_cursor_expires_at": "2026-12-04T18:55:49Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4349cc7520a0d56b5326b0e03a",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 189,
+    "fetched_at": "2026-12-03T18:55:49Z",
+    "input": null,
+    "credits_remaining": 19964,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

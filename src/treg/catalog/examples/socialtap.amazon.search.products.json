@@ -1,0 +1,140 @@
+{
+  "data": [
+    {
+      "platform": "amazon",
+      "id": "B0DD41G2NZ",
+      "url": "https://www.amazon.com/dp/B0DD41G2NZ",
+      "type": "product",
+      "title": "TOZO NC9 Hybrid Active Noise Cancelling Wireless Earbuds, 60H, LED Display",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": null,
+      "price": 27.99,
+      "max_price": null,
+      "original_price": 39.99,
+      "currency": "USD",
+      "availability": null,
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://m.media-amazon.com/images/I/81rcNF3pG7L._AC_UY654_FMwebp_QL65_.jpg",
+      "media": [],
+      "attributes": [],
+      "shipping": {
+        "is_offered": null,
+        "fee": null
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "amazon": {
+          "brand": null,
+          "contributors": [],
+          "rating": 4.3,
+          "metrics": {
+            "rating_count": 51107,
+            "bought_past_month_count": 10000,
+            "offer_count": null,
+            "rating_distribution": null
+          },
+          "features": [],
+          "is_sponsored": true,
+          "categories": [],
+          "best_sellers_ranks": [],
+          "rank": null,
+          "parent_asin": null,
+          "variants": [],
+          "availability_label": null,
+          "ships_from": null,
+          "deal": null
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.amazon.rating",
+        "platform_specific.amazon.metrics.bought_past_month_count"
+      ],
+      "unknown_fields": [
+        "media",
+        "attributes",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "amazon",
+      "id": "B09LD1T57H",
+      "url": "https://www.amazon.com/dp/B09LD1T57H",
+      "type": "product",
+      "title": "TAGRY Bluetooth Headphones True Wireless Earbuds 60H Playback LED Power Display Earphones with Wireless Charging Case IPX5 Waterproof in-Ear Ear buds with Mic for TV Smart Phone Laptop Computer Sports",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": null,
+      "price": 35.99,
+      "max_price": null,
+      "original_price": null,
+      "currency": "USD",
+      "availability": null,
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://m.media-amazon.com/images/I/61i8GH-LefL._AC_UY654_FMwebp_QL65_.jpg",
+      "media": [],
+      "attributes": [],
+      "shipping": {
+        "is_offered": null,
+        "fee": null
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "amazon": {
+          "brand": null,
+          "contributors": [],
+          "rating": 4.4,
+          "metrics": {
+            "rating_count": 90278,
+            "bought_past_month_count": 5000,
+            "offer_count": null,
+            "rating_distribution": null
+          },
+          "features": [],
+          "is_sponsored": true,
+          "categories": [],
+          "best_sellers_ranks": [],
+          "rank": null,
+          "parent_asin": null,
+          "variants": [],
+          "availability_label": null,
+          "ships_from": null,
+          "deal": null
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.amazon.rating",
+        "platform_specific.amazon.metrics.bought_past_month_count"
+      ],
+      "unknown_fields": [
+        "media",
+        "attributes",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    "… 20 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gBO6ZZ0NmE1lMmLTBU33S01xfywzGvgWKg2Q2OpE8J2pWnOEiFaDFz7zDfVC7WBXipDoQhPQwq4_J9bly3xMzhhayCKJJC9kwA4CXmTVFCeypk9nArkdsV7juAs1MHolTtmg02qINIFvBdB417KGdXnLFtWdRxC9y5tqNIMcq7yefKRU2VF2KTMFzDuafg6-s8Qrj7RaNsPCzu2s6qpVLhZuf4bDYVKNHSNR1Tg-QMqKuijuEGVBzrzkBzJLpGtaZ--wsJMAXK2f2A0gv4ywcqwe-4E4JfM1VSstqvYoqgoM84EqLRbi0nZoEvnMYFwWT0na7xz856ti6Q",
+    "next_cursor_expires_at": "2026-12-04T18:56:29Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43d5777c008c75653b14d9fe15",
+    "platform": "amazon",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 4025,
+    "fetched_at": "2026-12-03T18:56:29Z",
+    "input": null,
+    "credits_remaining": 19899,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

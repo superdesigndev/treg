@@ -1,0 +1,54 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "6718335906996502534",
+    "post_id": "6718335390845095173",
+    "parent_id": null,
+    "url": "https://m.tiktok.com/v/6718335390845095173.html?share_comment_id=6718335906996502534&share_item_id=6718335390845095173",
+    "text": "ok ;)\nodoreta\nhave fun~\n(it's a Serbian name)",
+    "author": {
+      "id": "6650133637952618502",
+      "username": "flamigo_kisses",
+      "display_name": "flamigoo",
+      "url": "https://www.tiktok.com/@flamigo_kisses",
+      "avatar_url": "https://p19-common-sign.tiktokcdn-us.com/tos-maliva-avt-0068/7336370956674203653~tplv-tiktokx-cropcenter:100:100.jpg?dr=9640&refresh_token=3027aaf8&x-expires=1796407200&x-signature=PCWkO%2BrMPYJuIDoqETr%2BuhgaUuk%3D&t=4d5b0474&ps=13740610&shp=30310797&shcp=ff37627b&idc=useast5",
+      "is_verified": false
+    },
+    "published_at": "2019-07-27T13:34:35Z",
+    "edited_at": null,
+    "is_edited": null,
+    "is_pinned": false,
+    "is_liked_by_author": false,
+    "is_by_post_author": false,
+    "metrics": {
+      "like_count": 166,
+      "reply_count": 49
+    },
+    "platform_specific": {
+      "tiktok": {
+        "author_sec_uid": "MS4wLjABAAAA2MsvjMy0b24-FHIEBfHzeBhZelr6GpESRqTxE-LAA5ByJY5rSolRWE3rXB4Mfqt6",
+        "language": null,
+        "thread_id": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d3fbbff7566a848ea5b6d30b1a4",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 263,
+    "fetched_at": "2026-12-03T18:51:56Z",
+    "input": {
+      "kind": "video",
+      "id": "6718335906996502534",
+      "url": "https://m.tiktok.com/v/6718335390845095173.html?share_comment_id=6718335906996502534&share_item_id=6718335390845095173"
+    },
+    "credits_remaining": 20173,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

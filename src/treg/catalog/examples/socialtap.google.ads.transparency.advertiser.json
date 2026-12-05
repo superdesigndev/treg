@@ -1,0 +1,62 @@
+{
+  "data": {
+    "platform": "google",
+    "id": "AR01614014350098432001",
+    "username": null,
+    "display_name": "lululemon athletica canada inc.",
+    "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001",
+    "type": "unknown",
+    "bio": null,
+    "avatar_url": null,
+    "banner_url": null,
+    "is_verified": true,
+    "is_private": null,
+    "category": null,
+    "external_links": [],
+    "location": null,
+    "country_code": "CA",
+    "created_at": null,
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": 10000,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "google": {
+        "ads": {
+          "lower_bound": 10000,
+          "upper_bound": 20000
+        },
+        "legal_name": "lululemon athletica canada inc.",
+        "last_shown_at": "2026-12-03T18:27:14Z",
+        "is_election_advertiser": false,
+        "election": null
+      }
+    },
+    "approximate_fields": [
+      "metrics.post_count"
+    ],
+    "unknown_fields": [
+      "external_links"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d42acb37b9e957efbe38d7a2ddd",
+    "platform": "google",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 68,
+    "fetched_at": "2026-12-03T18:55:09Z",
+    "input": {
+      "kind": "profile",
+      "id": "AR01614014350098432001",
+      "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001"
+    },
+    "credits_remaining": 20011,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

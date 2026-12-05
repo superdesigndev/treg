@@ -1,0 +1,187 @@
+{
+  "data": [
+    {
+      "platform": "pinterest",
+      "id": "e1_AfqPShwBVp5ZokaT5khmGRiwRiGqtei_y-FH7Ja8X5R6VT4xupTL",
+      "url": "https://www.pinterest.com/pin/e1_AfqPShwBVp5ZokaT5khmGRiwRiGqtei_y-FH7Ja8X5R6VT4xupTL/",
+      "type": "image",
+      "platform_type": "pin",
+      "title": "Compassion, Virtual Events, and Holidays Lead GIPHY’s April Insights",
+      "text": null,
+      "link_url": "https://medium.com/@giphy/compassion-virtual-events-and-holidays-lead-giphys-april-insights-78b7adb09431",
+      "language": null,
+      "published_at": "2020-05-07T14:46:12Z",
+      "author": {
+        "id": "493636946564764083",
+        "username": "giphy",
+        "display_name": "GIPHY",
+        "url": "https://www.pinterest.com/giphy/",
+        "avatar_url": "https://i.pinimg.com/280x280_RS/f3/a9/1b/f3a91b786c4e9ad0646de1388871c331.jpg",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://i.pinimg.com/originals/0c/06/20/0c062027526cb5ea955f68145fc430c0.gif",
+      "media": [
+        {
+          "type": "gif",
+          "url": "https://i.pinimg.com/originals/0c/06/20/0c062027526cb5ea955f68145fc430c0.gif",
+          "expires_at": null,
+          "thumbnail_url": "https://i.pinimg.com/originals/0c/06/20/0c062027526cb5ea955f68145fc430c0.gif",
+          "width": 480,
+          "height": 1067,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 13,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 186
+      },
+      "platform_specific": {
+        "pinterest": {
+          "link_url": "https://medium.com/@giphy/compassion-virtual-events-and-holidays-lead-giphys-april-insights-78b7adb09431",
+          "domain": "medium.com",
+          "board": {
+            "id": "493636877845977605",
+            "title": "Best GIFs!",
+            "url": "https://www.pinterest.com/giphy/best-gifs/"
+          },
+          "original_pinner": {
+            "id": "493636946564764083",
+            "username": "giphy",
+            "display_name": "GIPHY",
+            "url": "https://www.pinterest.com/giphy/",
+            "avatar_url": "https://i.pinimg.com/280x280_RS/f3/a9/1b/f3a91b786c4e9ad0646de1388871c331.jpg",
+            "is_verified": false
+          },
+          "author_follower_count": null,
+          "is_author_verified_merchant": false,
+          "is_repin": false,
+          "repin_count": 177,
+          "dominant_color": "#444477",
+          "rich_type": "article",
+          "interests": [],
+          "caption_languages": [],
+          "is_ad": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.pinterest.interests"
+      ]
+    },
+    {
+      "platform": "pinterest",
+      "id": "e1_AfqPShx_93vkYha4fXkGKz4d5W8bAC00UIJf5ygYQ5a810vu6yg_",
+      "url": "https://www.pinterest.com/pin/e1_AfqPShx_93vkYha4fXkGKz4d5W8bAC00UIJf5ygYQ5a810vu6yg_/",
+      "type": "image",
+      "platform_type": "pin",
+      "title": "GIPHY’s Most-Viewed GIFs of 2020",
+      "text": null,
+      "link_url": "https://giphy.medium.com/giphys-most-viewed-gifs-of-2020-f198557f0080",
+      "language": null,
+      "published_at": "2020-12-01T15:41:37Z",
+      "author": {
+        "id": "493636946564764083",
+        "username": "giphy",
+        "display_name": "GIPHY",
+        "url": "https://www.pinterest.com/giphy/",
+        "avatar_url": "https://i.pinimg.com/280x280_RS/f3/a9/1b/f3a91b786c4e9ad0646de1388871c331.jpg",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://i.pinimg.com/originals/d9/b3/d2/d9b3d2accbee36003a039826fa6fa455.gif",
+      "media": [
+        {
+          "type": "gif",
+          "url": "https://i.pinimg.com/originals/d9/b3/d2/d9b3d2accbee36003a039826fa6fa455.gif",
+          "expires_at": null,
+          "thumbnail_url": "https://i.pinimg.com/originals/d9/b3/d2/d9b3d2accbee36003a039826fa6fa455.gif",
+          "width": 750,
+          "height": 375,
+          "duration_ms": null,
+          "alt_text": "the text reads, 2020 year in review on a black background with pink and purple squares"
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 3,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 71
+      },
+      "platform_specific": {
+        "pinterest": {
+          "link_url": "https://giphy.medium.com/giphys-most-viewed-gifs-of-2020-f198557f0080",
+          "domain": "giphy.medium.com",
+          "board": {
+            "id": "493636877845977605",
+            "title": "Best GIFs!",
+            "url": "https://www.pinterest.com/giphy/best-gifs/"
+          },
+          "original_pinner": null,
+          "author_follower_count": null,
+          "is_author_verified_merchant": false,
+          "is_repin": false,
+          "repin_count": 64,
+          "dominant_color": "#141414",
+          "rich_type": "article",
+          "interests": [],
+          "caption_languages": [],
+          "is_ad": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.pinterest.interests"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gO9FxZzLiGGA3BhKK5OaHWuMGC6jTXOIkG5RzJqWMUAUjp1q3t9MsTRnCV1QRQ7YKifEjsT9CTg8MR_N-cGAG1Dyv1evDFdgkP32vTQMONk-SesTZGXZqL6YjTEuIdfVbuQCfSB3pWx8LyHm7Be3WLvFiDIHkqSTZynZ7ahwuRwt3bpsVwMX3MJ8CPML7ysZ3bkzOTh3Nt9CxVxFq3w_i0FKb4ZUwPTcYkSg5RzqsyauEwO5v9G9TKWGC3KHSJp3H7TYfMyPQvrE7sn04V-YDPABBcl_UORzqs0HxpcJ2ghFU1zt6OCLDqAMowSwnyOOumz7V9wGlNtAHdXWGVJHYBSVQ3vUHtcgNkjVK0yXXqK7v217mPIPNY9Z8TToNLy70rnAiOtDRMeEac0dgaMboamVIvIJtNYe9IrHHRNb41YC8HcpH0dBGli-sYbol9l-sh6RYuO53ZSvpU4poMq5x5-xaOjDXND9WA7aWUjtl4O_nDmZi… [1315 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:43Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d432dfe76c996c51bb47e9d1c3b",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 877,
+    "fetched_at": "2026-12-03T18:55:43Z",
+    "input": {
+      "kind": "playlist",
+      "id": "493636877845977605",
+      "url": "https://www.pinterest.com/giphy/best-gifs/"
+    },
+    "credits_remaining": 19971,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

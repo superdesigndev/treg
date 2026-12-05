@@ -1,0 +1,107 @@
+{
+  "data": {
+    "platform": "linktree",
+    "id": "13053310",
+    "username": "SbuxIDOfficialStores",
+    "display_name": "Starbucks Indonesia",
+    "url": "https://linktr.ee/SbuxIDOfficialStores",
+    "type": "unknown",
+    "bio": null,
+    "avatar_url": "https://ugc.production.linktr.ee/DQQCWwlZT7qHu3orFoIg_5DNrZjnwDtbJHpmu",
+    "banner_url": null,
+    "is_verified": false,
+    "is_private": false,
+    "category": "brand",
+    "external_links": [
+      {
+        "url": "https://www.starbucks.co.id/store-locator",
+        "title": "Find The Nearest Starbucks"
+      },
+      {
+        "url": "https://gofood.link/a/GN1xGkj",
+        "title": "Starbucks Delivers: GoFood Order"
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": "ID",
+    "created_at": "2021-03-02T05:07:54Z",
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "linktree": {
+        "links": [
+          {
+            "id": "301194825",
+            "type": "CLASSIC",
+            "title": "Find The Nearest Starbucks",
+            "url": "https://www.starbucks.co.id/store-locator",
+            "thumbnail_url": null,
+            "position": 5,
+            "group_id": null,
+            "gates": []
+          },
+          {
+            "id": "217384595",
+            "type": "CLASSIC",
+            "title": "Starbucks Delivers: GoFood Order",
+            "url": "https://gofood.link/a/GN1xGkj",
+            "thumbnail_url": null,
+            "position": 6,
+            "group_id": null,
+            "gates": []
+          },
+          "… 5 more item(s) truncated"
+        ],
+        "social_links": [
+          {
+            "platform": "instagram",
+            "url": "https://www.instagram.com/starbucksindonesia/"
+          },
+          {
+            "platform": "email_address",
+            "url": "mailto:customer.care@Starbucks.co.id"
+          }
+        ],
+        "email": "customer.care@Starbucks.co.id",
+        "timezone": "Asia/Jakarta",
+        "updated_at": "2026-10-06T08:09:22Z",
+        "verticals": [
+          "brand",
+          "creative",
+          "… 1 more item(s) truncated"
+        ],
+        "link_platforms": [
+          "Instagram"
+        ],
+        "badges": [],
+        "is_sensitive": false,
+        "content_warning": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d441c807d84ba2ef07ad2abcc97",
+    "platform": "linktree",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1188,
+    "fetched_at": "2026-12-03T18:56:44Z",
+    "input": {
+      "kind": "profile",
+      "id": "13053310",
+      "url": "https://linktr.ee/SbuxIDOfficialStores"
+    },
+    "credits_remaining": 19890,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

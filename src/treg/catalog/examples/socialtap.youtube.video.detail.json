@@ -1,0 +1,108 @@
+{
+  "data": {
+    "platform": "youtube",
+    "id": "dQw4w9WgXcQ",
+    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "type": "video",
+    "platform_type": "video",
+    "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+    "text": "The official video for “Never Gonna Give You Up” by Rick Astley. \n\nNever: The Autobiography 📚 OUT NOW! \nFollow this link to get your copy and listen to Rick’s ‘Never’ playlist ❤️ #RickAstleyNever\nhttps://linktr.ee/rickastleynever\n\n“Never Gonna Give You Up” was a global smash on its release in July 1987, topping the charts in 25 countries including Rick’s native UK and the US Billboard Hot 100.  It also won the Brit Award for Best single in 1988. Stock Aitken and Waterman wrote and produced the t… [2375 chars total]",
+    "link_url": null,
+    "language": null,
+    "published_at": "2009-10-25T06:57:33Z",
+    "author": {
+      "id": "UCuAXFkgsw1L7xaCfnd5JJOw",
+      "username": "RickAstleyYT",
+      "display_name": "Rick Astley",
+      "url": "https://www.youtube.com/@RickAstleyYT",
+      "avatar_url": "https://yt3.ggpht.com/_ShEGOdg-t5YGJse14Ooq6FYBZqX_QSlhaTNjG06miYusm5lWm1UroLyVxnYtahADfRTVLtuVQ=s176-c-k-c0x00ffffff-no-rj",
+      "is_verified": true
+    },
+    "coauthors": [],
+    "duration_ms": 213000,
+    "thumbnail_url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+    "media": [
+      {
+        "type": "video",
+        "url": null,
+        "expires_at": null,
+        "thumbnail_url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+        "width": null,
+        "height": null,
+        "duration_ms": 213000,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "RickAstleyNever",
+      "RickAstley",
+      "… 3 more item(s) truncated"
+    ],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": false,
+    "is_nsfw": false,
+    "rank": null,
+    "metrics": {
+      "view_count": 1843411935,
+      "like_count": 19528612,
+      "comment_count": 2463038,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "youtube": {
+        "category": "Music",
+        "keywords": [
+          "rick astley",
+          "Never Gonna Give You Up",
+          "… 25 more item(s) truncated"
+        ],
+        "chapters": [],
+        "description_links": [
+          "https://linktr.ee/rickastleynever",
+          "https://RickAstley.lnk.to/YTSubID",
+          "… 9 more item(s) truncated"
+        ],
+        "is_unlisted": false,
+        "is_age_restricted": false,
+        "is_paywalled": false,
+        "is_live_now": false,
+        "live_started_at": null,
+        "live_ended_at": null,
+        "scheduled_start_at": null,
+        "author_subscriber_count": 4560000,
+        "audio_language": "en",
+        "is_edited": null,
+        "poll": null,
+        "attached_video": null,
+        "attached_playlist": null,
+        "shared_post": null
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.youtube.author_subscriber_count"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4086517438b228d669c1f3d73a",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1107,
+    "fetched_at": "2026-12-03T18:52:49Z",
+    "input": {
+      "kind": "video",
+      "id": "dQw4w9WgXcQ",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    },
+    "credits_remaining": 20130,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

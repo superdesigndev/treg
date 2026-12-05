@@ -1,0 +1,126 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "2432343414",
+      "post_id": "golang/go#70000",
+      "parent_id": null,
+      "url": "https://github.com/golang/go/issues/70000#issuecomment-2432343414",
+      "text": "**Related Issues and Documentation**\n\n - [net/http: FileServer on WSL fails with wget and curl for files over ~4MB #27128 (closed)](https://github.com/golang/go/issues/27128) <!-- score=0.85286 -->\n - [net/http: ServeFile fails to serve files over 4GB on Windows #33193 (closed)](https://github.com/golang/go/issues/33193) <!-- score=0.84717 -->\n - [net: sendFile can't handle os.fileWithoutWriteTo #66988 (closed)](https://github.com/golang/go/issues/66988) <!-- score=0.84150 -->\n - [net/http: Serv… [1215 chars total]",
+      "author": {
+        "id": "172089277",
+        "username": "gabyhelp",
+        "display_name": null,
+        "url": "https://github.com/gabyhelp",
+        "avatar_url": "https://avatars.githubusercontent.com/u/172089277?v=4",
+        "is_verified": null
+      },
+      "published_at": "2024-10-23T14:11:47Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "IC_kwDOAWBuf86Q-p12",
+          "author_association": "none",
+          "reaction_count": 0,
+          "reactions": {
+            "thumbs_up_count": 0,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 0,
+            "confused_count": 0,
+            "heart_count": 0,
+            "rocket_count": 0,
+            "eyes_count": 0
+          },
+          "is_minimized": false,
+          "minimized_reason": null,
+          "pinned_at": null,
+          "updated_at": "2024-10-23T14:11:47Z"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "github",
+      "id": "2432733855",
+      "post_id": "golang/go#70000",
+      "parent_id": null,
+      "url": "https://github.com/golang/go/issues/70000#issuecomment-2432733855",
+      "text": "Can you show us code that we can use the replicate the problem?  Thanks.\r\n\r\nCC @golang/darwin",
+      "author": {
+        "id": "3194333",
+        "username": "ianlancetaylor",
+        "display_name": null,
+        "url": "https://github.com/ianlancetaylor",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3194333?v=4",
+        "is_verified": null
+      },
+      "published_at": "2024-10-23T16:03:56Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "IC_kwDOAWBuf86RAJKf",
+          "author_association": "contributor",
+          "reaction_count": 0,
+          "reactions": {
+            "thumbs_up_count": 0,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 0,
+            "confused_count": 0,
+            "heart_count": 0,
+            "rocket_count": 0,
+            "eyes_count": 0
+          },
+          "is_minimized": false,
+          "minimized_reason": null,
+          "pinned_at": null,
+          "updated_at": "2024-10-23T16:03:56Z"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 19 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d430a727af8af8171a2eea43adb",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 598,
+    "fetched_at": "2026-12-03T18:55:34Z",
+    "input": {
+      "kind": "issue",
+      "id": "golang/go#70000",
+      "url": "https://github.com/golang/go/issues/70000"
+    },
+    "credits_remaining": 19979,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

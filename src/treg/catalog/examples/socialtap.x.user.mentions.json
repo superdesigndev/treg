@@ -1,0 +1,193 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "id": "1836575433396978113",
+      "url": "https://x.com/Katrina_HRM/status/1836575433396978113",
+      "type": "text",
+      "platform_type": "post",
+      "title": null,
+      "text": "I’m living for the @glossier campaign featuring WNBA players wearing/modeling the lip gloss 🙌🏾",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2024-09-19T01:17:59Z",
+      "author": {
+        "id": "77834136",
+        "username": "Katrina_HRM",
+        "display_name": "Katrina Jones",
+        "url": "https://x.com/Katrina_HRM",
+        "avatar_url": "https://pbs.twimg.com/profile_images/1815477664959881216/M5I6W-3c.jpg",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [
+        "glossier"
+      ],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 405,
+        "like_count": 1,
+        "comment_count": 0,
+        "share_count": null,
+        "repost_count": 0,
+        "quote_count": 1,
+        "save_count": 0
+      },
+      "platform_specific": {
+        "x": {
+          "author_metrics": {
+            "follower_count": 7765,
+            "following_count": 7246,
+            "post_count": 47488,
+            "total_like_count": null,
+            "total_view_count": null
+          },
+          "is_author_blue_verified": false,
+          "author_verified_type": null,
+          "conversation_id": "1836575433396978113",
+          "reply_to_post_id": null,
+          "reply_to_author": null,
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "reposted_post_id": null,
+          "reposted_post": null,
+          "edit_post_ids": [
+            "1836575433396978113"
+          ],
+          "is_edited": false,
+          "source": "Twitter for iPhone",
+          "cashtags": [],
+          "links": [],
+          "media_variants": [],
+          "poll": null,
+          "card": null,
+          "article": null,
+          "community": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "id": "1139645190589882368",
+      "url": "https://x.com/taylor_peig/status/1139645190589882368",
+      "type": "image",
+      "platform_type": "post",
+      "title": null,
+      "text": "@glossier Skin Tint + Concealer in G11, Cloud Paint in Dusk, Haloscope Quartz, Boy Brow in Brown, Lask Slick, and Generation G in Leo 💖 @glossier #GlossierIRL",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2019-06-14T21:26:01Z",
+      "author": {
+        "id": "3232236496",
+        "username": "taylor_peig",
+        "display_name": "taylor peig",
+        "url": "https://x.com/taylor_peig",
+        "avatar_url": "https://pbs.twimg.com/profile_images/1516828837891477508/m81sXIHJ.jpg",
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://pbs.twimg.com/media/D9DVQlhXYAYUl3-.jpg?name=orig",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://pbs.twimg.com/media/D9DVQlhXYAYUl3-.jpg?name=orig",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": 818,
+          "height": 1024,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [
+        "GlossierIRL"
+      ],
+      "mentions": [
+        "glossier"
+      ],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 76,
+        "comment_count": 1,
+        "share_count": null,
+        "repost_count": 0,
+        "quote_count": 0,
+        "save_count": 2
+      },
+      "platform_specific": {
+        "x": {
+          "author_metrics": {
+            "follower_count": 12383,
+            "following_count": 25,
+            "post_count": 1486,
+            "total_like_count": null,
+            "total_view_count": null
+          },
+          "is_author_blue_verified": false,
+          "author_verified_type": null,
+          "conversation_id": "1139634932849041410",
+          "reply_to_post_id": null,
+          "reply_to_author": null,
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "reposted_post_id": null,
+          "reposted_post": null,
+          "edit_post_ids": [
+            "1139645190589882368"
+          ],
+          "is_edited": false,
+          "source": "Twitter for iPhone",
+          "cashtags": [],
+          "links": [],
+          "media_variants": [],
+          "poll": null,
+          "card": null,
+          "article": null,
+          "community": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 12 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gLwKOj8YGfZNZVWOhNv19e8e56RJ4vP5xUc6mzsGUwA8hmM9K-cfaRcID3B-l2_BVW0PjElyflBfRj9PyzBzMvjlHpbAdWRClInkJDcftXAX8cRB1hIQwZu886tdo-N2odMuOr89OQnj8hBrDYL9Hb-dgRA3AF51zXkD80qcyE0b0LzQ8FIP3uGZzBUSEyaYIMeNFxBPHa9r4TEMjs4qfc0-9k3Q4T9L77KR5CEK98LX6J4kJaCF_5IsSYZ58_8zcJGd2y7feRQ3okQJ",
+    "next_cursor_expires_at": "2026-12-04T18:53:10Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40d5747165964b94c65bcbb48e",
+    "platform": "x",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2008,
+    "fetched_at": "2026-12-03T18:53:10Z",
+    "input": {
+      "kind": "profile",
+      "id": "812246738",
+      "url": "https://x.com/glossier"
+    },
+    "credits_remaining": 20099,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

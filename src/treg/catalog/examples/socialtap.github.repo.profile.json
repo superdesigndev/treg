@@ -1,0 +1,90 @@
+{
+  "data": {
+    "platform": "github",
+    "id": "212613049",
+    "full_name": "cli/cli",
+    "name": "cli",
+    "url": "https://github.com/cli/cli",
+    "avatar_url": null,
+    "description": "GitHub’s official command line tool",
+    "owner": {
+      "id": "59704711",
+      "username": "cli",
+      "display_name": null,
+      "url": "https://github.com/cli",
+      "avatar_url": "https://avatars.githubusercontent.com/u/59704711?v=4",
+      "is_verified": null
+    },
+    "owner_type": "organization",
+    "homepage_url": "https://cli.github.com",
+    "programming_language": "Go",
+    "topics": [
+      "cli",
+      "git",
+      "… 2 more item(s) truncated"
+    ],
+    "license": {
+      "spdx_id": "MIT",
+      "name": "MIT License"
+    },
+    "default_branch": "trunk",
+    "is_fork": false,
+    "parent": null,
+    "is_archived": false,
+    "size_bytes": 86051840,
+    "created_at": "2019-10-03T15:24:53Z",
+    "updated_at": "2026-12-03T18:26:42Z",
+    "pushed_at": "2026-12-03T17:13:13Z",
+    "metrics": {
+      "star_count": 47463,
+      "fork_count": 9511,
+      "watcher_count": 1192,
+      "open_issue_count": 1092,
+      "open_pull_request_count": 58
+    },
+    "platform_specific": {
+      "github": {
+        "node_id": "MDEwOlJlcG9zaXRvcnkyMTI2MTMwNDk=",
+        "license_key": "mit",
+        "is_disabled": false,
+        "is_template": false,
+        "is_mirror": false,
+        "mirror_url": null,
+        "is_issues_enabled": true,
+        "is_pull_requests_enabled": true,
+        "is_discussions_enabled": true,
+        "is_wiki_enabled": false,
+        "is_projects_enabled": true,
+        "is_pages_enabled": false,
+        "network_count": 9511,
+        "source": null,
+        "period_star_count": null,
+        "built_by": [],
+        "language_color": null
+      }
+    },
+    "approximate_fields": [
+      "size_bytes"
+    ],
+    "unknown_fields": [
+      "platform_specific.github.built_by"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d42e21e7477a013866df4aaf697",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 604,
+    "fetched_at": "2026-12-03T18:55:23Z",
+    "input": {
+      "kind": "repository",
+      "id": "212613049",
+      "url": "https://github.com/cli/cli"
+    },
+    "credits_remaining": 19989,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

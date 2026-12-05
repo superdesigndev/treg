@@ -1,0 +1,120 @@
+{
+  "data": [
+    {
+      "platform": "reddit",
+      "id": "t1_19rp6xjfz5qwy",
+      "post_id": "t3_1xg8vle",
+      "parent_id": null,
+      "url": "https://www.reddit.com/r/nextfuckinglevel/comments/1xg8vle/comment/19rp6xjfz5qwy/",
+      "text": "Are those heavy? They look like they weigh about two stone. 😉",
+      "author": {
+        "id": "t2_2owl62vw",
+        "username": "jameszenpaladin011-",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/jameszenpaladin011-/",
+        "avatar_url": "https://styles.redditmedia.com/t5_t4wq2/styles/profileIcon_snoo04d68d53-ef47-42f1-8e58-530d31dfa26e-headshot.png?width=64&height=64&frame=1&auto=webp&crop=64%3A64%2Csmart&s=eef0e6f583989e005ea98652979c5c6c3712e71a",
+        "is_verified": null
+      },
+      "published_at": "2026-10-26T21:01:52Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 17255,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": "t5_m0bnr",
+            "name": "nextfuckinglevel",
+            "url": "https://www.reddit.com/r/nextfuckinglevel/"
+          },
+          "score": 17255,
+          "depth": 0,
+          "award_count": 138,
+          "distinguished": null,
+          "is_collapsed": false,
+          "is_deleted": false,
+          "more_replies_count": 99,
+          "reply_to_author": null,
+          "post": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "reddit",
+      "id": "t1_19rp73x6qphfl",
+      "post_id": "t3_1xg8vle",
+      "parent_id": "t1_19rp6xjfz5qwy",
+      "url": "https://www.reddit.com/r/nextfuckinglevel/comments/1xg8vle/comment/19rp73x6qphfl/",
+      "text": "",
+      "author": {
+        "id": "t2_itxct",
+        "username": "sim16",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/sim16/",
+        "avatar_url": "https://preview.redd.it/snoovatar/avatars/f86edb9d-2729-4d0a-b6e4-3395c218a2ea-headshot.png?width=64&height=64&crop=smart&auto=webp&s=b724fa90c50dc3d222d8bb3b0503a1386b772cee",
+        "is_verified": null
+      },
+      "published_at": "2026-10-26T21:05:50Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 3773,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": "t5_m0bnr",
+            "name": "nextfuckinglevel",
+            "url": "https://www.reddit.com/r/nextfuckinglevel/"
+          },
+          "score": 3773,
+          "depth": 1,
+          "award_count": 13,
+          "distinguished": null,
+          "is_collapsed": false,
+          "is_deleted": false,
+          "more_replies_count": 7,
+          "reply_to_author": null,
+          "post": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 23 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gAA04Vh5nAOWxbE4NQ_h8TcYQx3fsoePUREC1FASo8whhoHm0-7g-BIeVDnDkuVFGaQlFnnklxfNX9ZF8P7tZA3ik1vkR9m6_T_dWMQ_ruK57qgRf6ZxCSX0EQTCbF46HYAtr0TSmww82tywlK9BEwmfXxHaC3wChZwwh_nQ3tWT4E-gZNJHpKlc1Kdt9wdJ0y473SonTl6tKfmAoXSJ_pO0Q3OlXHIj3ya5b0xMp4EJYgnGMyiq6vXRECysS_g_hClbsGF8rgzacCEHDfP4kd5VOWcrZWBiM6sWka3y2nJvOHu7Z4Y7beqtsRKkQblc6sIpyRO1iULuz1gqDG-UgnIHm-R8Vf4LxIFEXHC-4B6F8x301aA3aMKaxugyyoGXGP6DpZzfDoTYKgjiZtvSscUtpn3Gz5NNH3en8sO_1E5HHpeSoF9kUL1b1FWoVp38i2aSJoZ92hoV4ISIjCf93bdgQ0fz2syemTT6Rpz5yLtPU8p0J… [1687 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:53:23Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d410d23750986dd35e706d5d56c",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 848,
+    "fetched_at": "2026-12-03T18:53:23Z",
+    "input": {
+      "kind": "post",
+      "id": "t3_1xg8vle",
+      "url": "https://www.reddit.com/comments/1xg8vle/"
+    },
+    "credits_remaining": 20087,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

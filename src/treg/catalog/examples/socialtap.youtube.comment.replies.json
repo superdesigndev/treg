@@ -1,0 +1,92 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "UgwPwTibxdgqCHZxktd4AaABAg.8z9UZMV20LP8zH9Ebkoohj",
+      "post_id": "dQw4w9WgXcQ",
+      "parent_id": "UgwPwTibxdgqCHZxktd4AaABAg",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&lc=UgwPwTibxdgqCHZxktd4AaABAg.8z9UZMV20LP8zH9Ebkoohj",
+      "text": "Nice troll 👌",
+      "author": {
+        "id": "UCuyLyWFcsnyZF77-W7WFnFg",
+        "username": "daikerio6830",
+        "display_name": null,
+        "url": "https://www.youtube.com/channel/UCuyLyWFcsnyZF77-W7WFnFg",
+        "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_nJq_NOvMgX1eLOpBXL_PGwjMi3GqZleaYXD9HwJ_4I-Lk=s88-c-k-c0x00ffffff-no-rj",
+        "is_verified": false
+      },
+      "published_at": "2019-12-03T18:52:51Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 3300,
+        "reply_count": 0
+      },
+      "platform_specific": {},
+      "approximate_fields": [
+        "published_at",
+        "metrics.like_count"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "youtube",
+      "id": "UgwPwTibxdgqCHZxktd4AaABAg.8z9UZMV20LP8zHFw5wSZAR",
+      "post_id": "dQw4w9WgXcQ",
+      "parent_id": "UgwPwTibxdgqCHZxktd4AaABAg",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&lc=UgwPwTibxdgqCHZxktd4AaABAg.8z9UZMV20LP8zHFw5wSZAR",
+      "text": "Nice 👌",
+      "author": {
+        "id": "UC9d4Y2LwJAnNdAxlTz4bYOw",
+        "username": "ImaPizzaK",
+        "display_name": null,
+        "url": "https://www.youtube.com/channel/UC9d4Y2LwJAnNdAxlTz4bYOw",
+        "avatar_url": "https://yt3.ggpht.com/ytc/AIdro_njjWWCEYobZM3jEDKMKdsq1gsN79rVlOxEw_VQHWKsYA=s88-c-k-c0x00ffffff-no-rj",
+        "is_verified": false
+      },
+      "published_at": "2019-12-03T18:52:51Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 2500,
+        "reply_count": 0
+      },
+      "platform_specific": {},
+      "approximate_fields": [
+        "published_at",
+        "metrics.like_count"
+      ],
+      "unknown_fields": []
+    },
+    "… 93 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gJgCpupbqsZ0_FBLDPLtAlOgWI2vKaPqY6r8KsIcmgiJ02iner9XUgAJOJ4tp2xnSbWZMz82vnCvNuMvz8XpI0Tkvmqz-VSnVRXMuaDAziXB2XEubB7uaBnfG-8J2osKiElLfEBrjtrmTrYx65waGGmeyJyHDijAs2Fbfclw71e9gDunBhWJxWtN9gu68WPi_BPBgLJ1SzlWQPco6B6LyH67Lq4d07efGmVI4xbk2y5iGoP4-5UkqQEVlM6TICKrSou24ygK3yqpeyyUr5wfLX1mbCT6wVMXOWhpY3yotDqr-lsJOeKsNMeZK4wmI9nueBbNlOcWAj6UvFggLlfFZ-QOnFlr__FgD0HFS8T8uiemj7GbtxlOMw77cTPrHBjpyc8_Uomto25cvsgiS0oZwb9PVm5z5VJSnyRWqrirtdCCMJb-Er_f4t4f-D-nK-WrdMJtD8_fc24-nzUH_GY4xcUFVv2GfX91KtKKbpG3gGbcYFDaG… [1246 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:51Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d409195703388b04ae3e08d5e09",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 194,
+    "fetched_at": "2026-12-03T18:52:51Z",
+    "input": {
+      "kind": "video",
+      "id": "dQw4w9WgXcQ",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    },
+    "credits_remaining": 20124,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "data": [
+    {
+      "platform": "applemusic",
+      "id": "262836961",
+      "username": null,
+      "display_name": "Adele",
+      "url": "https://music.apple.com/us/artist/adele/262836961",
+      "type": "person",
+      "bio": "Dozens of British artists share Adele’s origins—BRIT School, Myspace, pop stardom—but it takes rare talent to have your voice declared timeless in your career’s first flush. Adele Adkins honed hers as a kid in her North London bedroom, imitating Etta James every night for an hour. But as soon as she made her television debut at age 19 in 2007, all potential comparisons evaporated: This girl with whopping hoop earrings and a pub landlady’s brashness had something unique. Heartbreak, indignation, … [1476 chars total]",
+      "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/Features125/v4/a2/2d/df/a22ddf71-9254-043c-c162-11fbc25c5ff3/mzl.ilbjswky.jpg/2400x2400bb.jpg",
+      "banner_url": "https://is1-ssl.mzstatic.com/image/thumb/Features69/v4/49/b8/ed/49b8edd2-17ed-0aa2-c14a-8cdee66b648c/pr_source.png/4320x1080bb.jpg",
+      "is_verified": null,
+      "is_private": null,
+      "category": null,
+      "external_links": [],
+      "location": "Tottenham, London, England",
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "us",
+          "genres": [
+            "Pop"
+          ],
+          "is_group": false,
+          "born_or_formed": "May 5, 1988",
+          "editorial_summary": null,
+          "amg_artist_id": null,
+          "top_songs": [],
+          "latest_release": null,
+          "albums": [],
+          "singles": [],
+          "music_videos": [],
+          "playlists": [],
+          "similar_artists": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.applemusic.top_songs",
+        "platform_specific.applemusic.albums",
+        "… 4 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "applemusic",
+      "id": "563040812",
+      "username": null,
+      "display_name": "Adele",
+      "url": "https://music.apple.com/us/artist/adele/563040812",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/4f/60/52/4f6052f0-54d7-5d45-3c3c-f957a969c390/887396302181.tif/1500x1500ac.jpg",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": null,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "us",
+          "genres": [
+            "Christian"
+          ],
+          "is_group": false,
+          "born_or_formed": null,
+          "editorial_summary": null,
+          "amg_artist_id": null,
+          "top_songs": [],
+          "latest_release": null,
+          "albums": [],
+          "singles": [],
+          "music_videos": [],
+          "playlists": [],
+          "similar_artists": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.applemusic.top_songs",
+        "platform_specific.applemusic.albums",
+        "… 4 more item(s) truncated"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gL6iVM4MLXGGOU_ywRp_7e9QvCKZopQ54S_BTEjtr3j6qjnJJ7kuLHIOiPnBa3r2vAo_uKsr-LRIpxWa4GkEhNpQpq_cbXFnXgl-Jg37XQqzCUDehDrQ4U0h741DnAPJERbC3R1WOmQrFEZKXiaKLNJtVLWixEu1YY4Bdu7exkd0kdPVVjMBlnIncjz3I0lw5KwTk7rS4PsJx1N6PLLLEdxO1hiIv6ZfB5wGaNM6A4E6czOXQKDonP8KfPwvkojQIpJpXQaQYSKlp9JLLnO_W6wsNg32bAspZtK_FdsCgD4hIMIoKUuxABZEFfHFvbf5h7plOERHvwywnVNDi6Yp-oiR9APFFNlBVxodHp4lYlI8Pf6qh4_4NgYfcV57m3Fg8vcYsTjAkzw4ijWHGzK_S4lcgqF0d74s6PGkaedTA9G6cJ7IHqPtoFCMN6yQmyOdcC2NyDZBEKBFtj3XrIGAj9k_Z22hSRBXFzYOjfxiEsl7PRtQS… [514 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:05Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43854e77df95f3be78274b0c4a",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 260,
+    "fetched_at": "2026-12-03T18:56:05Z",
+    "input": null,
+    "credits_remaining": 19938,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

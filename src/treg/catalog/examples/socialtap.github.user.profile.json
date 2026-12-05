@@ -1,0 +1,65 @@
+{
+  "data": {
+    "platform": "github",
+    "id": "1024025",
+    "username": "torvalds",
+    "display_name": "Linus Torvalds",
+    "url": "https://github.com/torvalds",
+    "type": "person",
+    "bio": null,
+    "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+    "banner_url": null,
+    "is_verified": null,
+    "is_private": false,
+    "category": null,
+    "external_links": [],
+    "location": "Portland, OR",
+    "country_code": null,
+    "created_at": "2011-09-03T15:26:22Z",
+    "metrics": {
+      "follower_count": 334028,
+      "following_count": 0,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "github": {
+        "node_id": "MDQ6VXNlcjEwMjQwMjU=",
+        "account_type": "user",
+        "company": "Linux Foundation",
+        "email": null,
+        "twitter_username": null,
+        "public_repo_count": 13,
+        "public_gist_count": 1,
+        "is_site_admin": false,
+        "is_hireable": false,
+        "updated_at": "2026-11-01T20:12:14Z",
+        "archived_at": null,
+        "contribution_count": null,
+        "popular_repository": null
+      }
+    },
+    "approximate_fields": [
+      "external_links"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42de6574779464295f70224b08",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 418,
+    "fetched_at": "2026-12-03T18:55:22Z",
+    "input": {
+      "kind": "profile",
+      "id": "1024025",
+      "url": "https://github.com/torvalds"
+    },
+    "credits_remaining": 19991,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

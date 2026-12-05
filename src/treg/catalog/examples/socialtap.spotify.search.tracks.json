@@ -1,0 +1,198 @@
+{
+  "data": [
+    {
+      "platform": "spotify",
+      "id": "4PTG3Z6ehGkBFwjybzWkR8",
+      "url": "https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8",
+      "type": "audio",
+      "platform_type": "track",
+      "title": "Never Gonna Give You Up",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": null,
+      "author": {
+        "id": "0gxyHStUsqpMadRV0Di1Qt",
+        "username": null,
+        "display_name": "Rick Astley",
+        "url": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 213573,
+      "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b27315ebbedaacef61af244262a8",
+      "media": [
+        {
+          "type": "audio",
+          "url": "https://p.scdn.co/mp3-preview/b4c682084c3fd05538726d0a126b7e14b6e92c83",
+          "expires_at": null,
+          "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b27315ebbedaacef61af244262a8",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "album_id": "6eUW0wxWtzkFdaEFsTJto6",
+          "album_title": "Whenever You Need Somebody",
+          "album_url": "https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6",
+          "album_type": null,
+          "album_track_count": null,
+          "release_date_precision": null,
+          "disc_number": null,
+          "track_number": null,
+          "isrc": null,
+          "label": null,
+          "copyrights": [],
+          "credits": [],
+          "is_explicit": false,
+          "is_playable": true,
+          "playability_reason": "playable",
+          "popularity": null,
+          "languages": [],
+          "music_video_count": 1,
+          "canonical_track_id": null,
+          "added_at": null,
+          "added_by": null,
+          "bpm": null,
+          "musical_key": null,
+          "camelot_key": null,
+          "podcast_id": null,
+          "is_paywalled": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.spotify.copyrights",
+        "platform_specific.spotify.credits",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "spotify",
+      "id": "00isIFJWVpXIQ8HkGICSQp",
+      "url": "https://open.spotify.com/track/00isIFJWVpXIQ8HkGICSQp",
+      "type": "audio",
+      "platform_type": "track",
+      "title": "Together Forever",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": null,
+      "author": {
+        "id": "0gxyHStUsqpMadRV0Di1Qt",
+        "username": null,
+        "display_name": "Rick Astley",
+        "url": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 205533,
+      "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b27315ebbedaacef61af244262a8",
+      "media": [
+        {
+          "type": "audio",
+          "url": "https://p.scdn.co/mp3-preview/218ce9bda2e7ad945f675c8f3cb48cd94b8718fa",
+          "expires_at": null,
+          "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b27315ebbedaacef61af244262a8",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "album_id": "6eUW0wxWtzkFdaEFsTJto6",
+          "album_title": "Whenever You Need Somebody",
+          "album_url": "https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6",
+          "album_type": null,
+          "album_track_count": null,
+          "release_date_precision": null,
+          "disc_number": null,
+          "track_number": null,
+          "isrc": null,
+          "label": null,
+          "copyrights": [],
+          "credits": [],
+          "is_explicit": false,
+          "is_playable": true,
+          "playability_reason": "playable",
+          "popularity": null,
+          "languages": [],
+          "music_video_count": 1,
+          "canonical_track_id": null,
+          "added_at": null,
+          "added_by": null,
+          "bpm": null,
+          "musical_key": null,
+          "camelot_key": null,
+          "podcast_id": null,
+          "is_paywalled": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.spotify.copyrights",
+        "platform_specific.spotify.credits",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNwf8yAA2zs9Kmf9j4Ht-W_dHr_DfQ1WfbPcUFK4BUP1JeqsKcitN0iAuqT-u5KN0WjFLTumBGGYHaSqZv8kKdg5H9SrSEonegoH9Ggt0LBhrYaEK-zCX-bptBxzBFPWBLY_jbstDyWoEQCtFa3a0Zf2Rck-jDyK3eBaEKX6DGPDGJ7Uar10KDroiY5wPr2ym_l97sMg8_UDEM3rjBqsUZaUj4MFBjXCqEmAKHkyIN2lLw0-JEdZPbasHh5pyb29mQfmP2JB1owsO-5o0hwzmc40cQf8wZYG3LPcIGHK1_s-zw_LCTIvVioeHeA9X6t-mBF2JMNWjVnhoRr7nsO_0WTylml21eItAXx2wad_BUgNd-3E6RZ-1Sry-xM300WH8M6wKUThhg9IECq-SuOPKlVqEAjqL2S-bCCsj9Z6D6WnWl2BQSclSUZ1g-RtcJR5mvSk4ZHbMxy4ZVJ8UtJxLT1ed6fGRDk4oBaNNjDr2tuC7jFXI… [877 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:01Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43736576949e1178e4b53fa320",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 776,
+    "fetched_at": "2026-12-03T18:56:01Z",
+    "input": null,
+    "credits_remaining": 19948,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

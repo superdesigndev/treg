@@ -1,0 +1,74 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "6717159721276540930",
+    "url": "https://www.tiktok.com/music/-6717159721276540930",
+    "title": "Different (Acoustic)",
+    "author_name": "Micah Tyler",
+    "authors": [
+      {
+        "id": "7086245766293226538",
+        "username": "micahtylertok",
+        "display_name": "Micah Tyler",
+        "url": "https://www.tiktok.com/@micahtylertok",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/0c546a533704730017922fba148f4cc9~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=09ad81e4&x-expires=1796493600&x-signature=dKw1NDhOFOYXhqAWQnYqVwyYQbE%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+        "is_verified": null
+      }
+    ],
+    "is_original": false,
+    "duration_ms": 60000,
+    "cover_url": "https://p16-common.tiktokcdn-us.com/tos-alisg-v-2774/okeuMAAZnBBv88JZBjFEgjDOtWCZQ4AEEwfoQb~tplv-tiktokx-cropcenter:720:720.jpeg?dr=9584&t=4d5b0474&ps=933b5bde&shp=08d74b56&shcp=81f88b70&idc=useast5",
+    "play_url": "https://sf16.tiktokcdn-us.com/obj/tos-alisg-ve-2774/oIBIZNfxOX2Nzi1WRH4ABroDirMAuIjwsGVov9",
+    "streaming_links": [
+      {
+        "service": "apple_music",
+        "url": "https://music.apple.com/song/1545544887"
+      },
+      {
+        "service": "spotify",
+        "url": "https://open.spotify.com/track/0hxxRQOLZLdbGDl4dgrsPV"
+      }
+    ],
+    "metrics": {
+      "post_count": 533
+    },
+    "platform_specific": {
+      "tiktok": {
+        "album": "Different",
+        "is_commercial_music": false,
+        "matched_song": {
+          "id": "6717159725093390337",
+          "streaming_links": [
+            {
+              "service": "apple_music",
+              "url": "https://music.apple.com/song/1545544887"
+            },
+            {
+              "service": "spotify",
+              "url": "https://open.spotify.com/track/0hxxRQOLZLdbGDl4dgrsPV"
+            }
+          ]
+        }
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d3fa218784c89e3dcfe2b5e2e06",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 133,
+    "fetched_at": "2026-12-03T18:51:50Z",
+    "input": {
+      "kind": "sound",
+      "id": "6717159721276540930",
+      "url": "https://www.tiktok.com/music/-6717159721276540930"
+    },
+    "credits_remaining": 20182,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

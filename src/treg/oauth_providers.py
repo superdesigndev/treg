@@ -2400,6 +2400,33 @@ SCRAPECREATORS = OAuthProvider(
 )
 
 
+SOCIALTAP = OAuthProvider(
+    service="socialtap",
+    display_name="SocialTap",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your SocialTap API key (st_live_…)",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://socialtap.dev/signup/?ref=treg",
+    setup_action_label="Get your SocialTap API key",
+    setup_steps=(
+        "Sign up at socialtap.dev (100 free credits, no card) and open the dashboard.",
+        "Open API keys and copy your key.",
+    ),
+    setup_note="Billed per successful request in credits; failed requests and the account check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Get public profiles, posts, comments and transcripts from TikTok, Instagram, YouTube, X, Reddit, LinkedIn and 30+ platforms in one schema.",
+    base_url="https://socialtap.dev",
+    docs_url="https://socialtap.dev/docs/",
+    # Free account check: a valid key gets 200 with the account, a made-up or revoked key 401 unauthorized.
+    probe_path="/v1/account",
+)
+
+
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
     display_name="DataForSEO",
@@ -4747,7 +4774,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, SOCIALTAP,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,

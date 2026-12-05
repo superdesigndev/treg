@@ -1,0 +1,219 @@
+{
+  "data": [
+    {
+      "platform": "applemusic",
+      "id": "1889992132",
+      "url": "https://music.apple.com/us/music-video/you-seem-pretty-sad-for-a-girl-so-in-love/1889992132",
+      "type": "video",
+      "platform_type": "music_video",
+      "title": "you seem pretty sad for a girl so in love",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-04-01T00:00:00Z",
+      "author": {
+        "id": "979458609",
+        "username": null,
+        "display_name": "Olivia Rodrigo",
+        "url": "https://music.apple.com/us/artist/olivia-rodrigo/979458609",
+        "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/ba/36/7a/ba367a61-9f8a-8905-9dbd-7a99db6ee77b/ami-identity-5b05d351a6e3c7256ef7680c8aef2894-2026-06-12T04-01-34.107Z_cropped.png/972x972bb.jpg",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 20502,
+      "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/c2/f4/21/c2f421ba-dc12-2865-e17b-90da64cdbba5/26UMGIM40061.crop.jpg/1391x1072mv.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://video-ssl.itunes.apple.com/itunes-assets/Video211/v4/a0/2e/8d/a02e8d68-4b3d-f480-d3a6-7f36c91671b9/mzvf_9023035703968053703.640x480.h264lc.U.p.m4v",
+          "expires_at": null,
+          "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Video211/v4/f6/b1/ee/f6b1ee3f-29ec-41b9-599c-88c81e10eb75/Jobd712577b-6607-4d77-9e64-40b56c31b0e4-223534207-PreviewImage_preview_image_45000_video_sdr-Time1775106531256.png/1428x1080bb.jpg",
+          "width": 1428,
+          "height": 1080,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": 1,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "us",
+          "artist_name": "Olivia Rodrigo",
+          "album_id": "1889992111",
+          "album_title": "you seem pretty sad for a girl so in love",
+          "album_url": "https://music.apple.com/us/album/you-seem-pretty-sad-for-a-girl-so-in-love/1889992111",
+          "album_artist_name": "Olivia Rodrigo",
+          "disc_number": 1,
+          "track_number": 14,
+          "isrc": "USUMV2600979",
+          "composer_name": null,
+          "genres": [
+            "Pop"
+          ],
+          "is_explicit": false,
+          "content_rating": null,
+          "audio_traits": [],
+          "audio_locale": null,
+          "is_lyrics_available": null,
+          "is_time_synced_lyrics_available": null,
+          "is_apple_digital_master": null,
+          "is_mastered_for_itunes": null,
+          "work_name": null,
+          "movement_name": null,
+          "movement_number": null,
+          "movement_count": null,
+          "attribution": null,
+          "is_4k": false,
+          "is_hdr": false,
+          "video_traits": [],
+          "curator_id": null,
+          "long_note": null,
+          "air_ended_at": null,
+          "is_live": null
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "applemusic",
+      "id": "6818209994",
+      "url": "https://music.apple.com/us/music-video/slap-the-city/6818209994",
+      "type": "video",
+      "platform_type": "music_video",
+      "title": "Slap The City",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-05-15T00:00:00Z",
+      "author": {
+        "id": "271256",
+        "username": null,
+        "display_name": "Drake",
+        "url": "https://music.apple.com/us/artist/drake/271256",
+        "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages112/v4/1b/71/65/1b716513-b0c1-9c6b-45aa-cbb9198248cc/01607cf1-1d52-43d2-84ce-d6fc1f4a3475_ami-identity-7665599cc626d803af7956b3691905e7-2022-11-30T21-07-19.526Z_cropped.png/1825x1825bb.jpg",
+        "is_verified": null
+      },
+      "coauthors": [
+        {
+          "id": "1298544647",
+          "username": null,
+          "display_name": "Qendresa",
+          "url": "https://music.apple.com/us/artist/qendresa/1298544647",
+          "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages211/v4/1d/a1/77/1da17722-755b-f4ba-deaf-2c2e99ea9b11/ami-identity-d77d786b5208ca749d3587ee8d18c880-2026-04-30T11-17-43.479Z_cropped.png/3736x3736bb.jpg",
+          "is_verified": null
+        }
+      ],
+      "duration_ms": 202262,
+      "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Video221/v4/13/39/fe/1339fed8-0d66-8aea-9e03-66680022de29/26UMGIM64084.crop.jpg/2960x2152mv.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://video-ssl.itunes.apple.com/itunes-assets/Video221/v4/4f/bc/a3/4fbca315-1194-5d13-24db-416cb41a00df/mzvf_14081508065658786199.720w.h264lc.U.p.m4v",
+          "expires_at": null,
+          "thumbnail_url": "https://is1-ssl.mzstatic.com/image/thumb/Video211/v4/1b/51/fc/1b51fc5c-df82-55f7-d525-0056d7819168/Job410b1178-65ec-458c-80b6-1f2994838831-246898029-PreviewImage_preview_image_45000_video_sdr-Time1790996847606.png/2968x2160bb.jpg",
+          "width": 2968,
+          "height": 2160,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": 2,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "applemusic": {
+          "storefront": "us",
+          "artist_name": "Drake & Qendresa",
+          "album_id": "6818209777",
+          "album_title": "HABIBTI (FOMO)",
+          "album_url": "https://music.apple.com/us/album/habibti-fomo/6818209777",
+          "album_artist_name": "Drake",
+          "disc_number": 1,
+          "track_number": 16,
+          "isrc": "USUMV2601368",
+          "composer_name": null,
+          "genres": [
+            "Hip-Hop"
+          ],
+          "is_explicit": true,
+          "content_rating": "explicit",
+          "audio_traits": [],
+          "audio_locale": null,
+          "is_lyrics_available": null,
+          "is_time_synced_lyrics_available": null,
+          "is_apple_digital_master": null,
+          "is_mastered_for_itunes": null,
+          "work_name": null,
+          "movement_name": null,
+          "movement_number": null,
+          "movement_count": null,
+          "attribution": null,
+          "is_4k": true,
+          "is_hdr": false,
+          "video_traits": [
+            "4K"
+          ],
+          "curator_id": null,
+          "long_note": null,
+          "air_ended_at": null,
+          "is_live": null
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gI96e8_A0T2ewaXg3x-9crhv7VOWe3R9rahACjwgFh9WIcqeQlLfldLjXWzNx7bDt_8Urj3MlKt3_zNVQM0AI-yjozxgaXVeWTNNyZXazdpMHpn7PGVOdeGKbzNtthurcJ_lZyImgxXvedhPguAtD8VV4vqIMp19hn5_dGF0wXp2tYHWQiIaLzqKqFR8IU6eTWW6uZhJD2J_OdImuhfyfXub3n2tOVLbFltm3e_DP6n9T47jKX13ZtIkkGWOfF5Vs3SzVh1H21IjZcSW65RYLptL13dR3JUBJ8lR-iOA89A0BZEuFYKdqfQ87O3vW21zwfBhj7b3yYKmDneShzRPS3vd0PngBgD8RtcMyX3p-WFgIu6phPTcPuwdojuRiM6GprR0hosHoOJ0FZAhmbjALtIEDA7RTt-c0kD-Fk3I_60zoZ__Zm3_pGrqXsDI-j7_rrTVYUIv1t8uJtarPx1wFbwSyUnr6cHnjT3GWr39TJhj_g2Ic… [857 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:06Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d438c8a7ec4afae84cd6e7124a7",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 259,
+    "fetched_at": "2026-12-03T18:56:06Z",
+    "input": null,
+    "credits_remaining": 19933,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

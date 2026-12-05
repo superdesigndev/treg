@@ -1,0 +1,132 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "id": "4483152382",
+      "url": "https://www.linkedin.com/jobs/view/4483152382/",
+      "title": "Software Engineer III - Java, Database, AWS",
+      "employer": {
+        "id": null,
+        "username": "jpmorganchase",
+        "display_name": "JPMorganChase",
+        "url": "https://www.linkedin.com/company/jpmorganchase",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQGxpntCyRgsuA/company-logo_100_100/company-logo_100_100/0/1718711710850/jpmorganchase_logo?e=2147483647&v=beta&t=kP6Xf9uye25nDGkk4RmP87zYyfNqaQWny7e5o3WyKhI",
+        "is_verified": null
+      },
+      "description": null,
+      "locations": [
+        {
+          "name": "Singapore, Singapore",
+          "city": "Singapore",
+          "region": null,
+          "country_code": "SG"
+        }
+      ],
+      "workplace_type": null,
+      "employment_types": [],
+      "seniority": null,
+      "salary": null,
+      "industries": [],
+      "job_functions": [],
+      "skills": [],
+      "benefits": [],
+      "published_at": "2026-11-14T00:00:00Z",
+      "expires_at": null,
+      "is_closed": null,
+      "is_easy_apply": null,
+      "apply_url": null,
+      "metrics": {
+        "applicant_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "title_id": null,
+          "industry_ids": [],
+          "hiring_team": []
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": [
+        "employment_types",
+        "industries",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "linkedin",
+      "id": "4465811104",
+      "url": "https://www.linkedin.com/jobs/view/4465811104/",
+      "title": "Software Engineer III, Java",
+      "employer": {
+        "id": null,
+        "username": "jpmorganchase",
+        "display_name": "JPMorganChase",
+        "url": "https://www.linkedin.com/company/jpmorganchase",
+        "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQGxpntCyRgsuA/company-logo_100_100/company-logo_100_100/0/1718711710850/jpmorganchase_logo?e=2147483647&v=beta&t=kP6Xf9uye25nDGkk4RmP87zYyfNqaQWny7e5o3WyKhI",
+        "is_verified": null
+      },
+      "description": null,
+      "locations": [
+        {
+          "name": "Singapore, Singapore",
+          "city": "Singapore",
+          "region": null,
+          "country_code": "SG"
+        }
+      ],
+      "workplace_type": null,
+      "employment_types": [],
+      "seniority": null,
+      "salary": null,
+      "industries": [],
+      "job_functions": [],
+      "skills": [],
+      "benefits": [],
+      "published_at": "2026-11-15T00:00:00Z",
+      "expires_at": null,
+      "is_closed": null,
+      "is_easy_apply": null,
+      "apply_url": null,
+      "metrics": {
+        "applicant_count": null
+      },
+      "platform_specific": {
+        "linkedin": {
+          "title_id": null,
+          "industry_ids": [],
+          "hiring_team": []
+        }
+      },
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": [
+        "employment_types",
+        "industries",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    "… 58 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNfpRUZwtuM9jkOP3a_76hsaoMJg4dl2aw_YNCf_RO35WzczxRsiji3rt_YD-R_Q-harJQMbaggWMV05XNH2lKJ8lFEy3vETCnnxpR8PjRqnJpDs61qsJRRtNnp53gnR3cBqaLPafAJjrF4JfuZp2jbwagNCe72JmwNfuNBWM-uzN83ibHVmeLTUBZTlUbAneDBUcGDVBmzO_HM8yIhZYjTwxo24o07zfPvblryIHjCGAhjuvZeC4nYR9MT6zxzb2EwPPBcwtLiHnLgQ_JGz9_0C1OLofnL5TA3fma4LYIRUSOciOEBVihqFl95LrMElAeAgda0U67agUEEVY1e6o2qcx3mY9QO4VTepoORWdk2BfGWg_1TMOUx9ztVyHtN3qPZUkosAevWYigZVnhIyUHe1OVYJWl-z0dNu6ImBbbaaMjhPW9PuCrhHIHlz3xnYLNgsftuPubGUV7nGje8W-4T8R-g2O8PC3bxusx4LK4a1MJUKi… [607 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:53:48Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d416f257eca80f8441ab3308865",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 786,
+    "fetched_at": "2026-12-03T18:53:48Z",
+    "input": null,
+    "credits_remaining": 20065,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

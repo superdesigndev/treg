@@ -1,0 +1,59 @@
+{
+  "data": {
+    "platform": "telegram",
+    "id": "durov",
+    "username": "durov",
+    "display_name": "Pavel Durov",
+    "url": "https://t.me/durov",
+    "type": "unknown",
+    "bio": "Founder/CEO/Owner of Telegram.\n\nFounder of TON/Gram.\n\nHalf-part troll.",
+    "avatar_url": "https://cdn4.telesco.pe/file/lOcMwznmj_ssSHAKPBFKtHn7bh-nwzBiJeV2aCMw0l2_qeFE-ssR9FV1PC9m_90fuOjgTKrTLWcILTrG_mI-u7oylPDtXo-dDFhKgvWNB8w-9INS32geEIl0DD7iu1xx-Dk5AGZznvVDWzVRR9_DD14BEozKI0iWsydpr8DeXyGXgh4FB1740-ZuulMCZEHtbONkjArdc0ydGTL_a_GX3JXoVmQOgrcVotgv5Kj8T4Dlpppru08AnnK8t7CNacZVBD_P2mPQWaSGLZkuYy-k06e2iDaEfRspyjSsKJy86znq6yZ6vK9kPIuWyFK5aDH2V2p8c3CWGOJ_ga_6LDGAJw.jpg",
+    "banner_url": null,
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [],
+    "location": null,
+    "country_code": null,
+    "created_at": "2015-10-28T18:20:58Z",
+    "metrics": {
+      "follower_count": 9812840,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "telegram": {
+        "account_type": "channel",
+        "channel_id": "1006503122",
+        "is_preview_available": true,
+        "online_count": null,
+        "monthly_user_count": null,
+        "photo_count": 107,
+        "video_count": 47,
+        "link_count": 207,
+        "file_count": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42cf2b7db990c5cf1c81d46e6a",
+    "platform": "telegram",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 479,
+    "fetched_at": "2026-12-03T18:55:18Z",
+    "input": {
+      "kind": "profile",
+      "id": "durov",
+      "url": "https://t.me/durov"
+    },
+    "credits_remaining": 20000,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "text": "cookie monster resort",
+      "type": "query",
+      "position": 0,
+      "url": "https://www.tiktok.com/search?q=cookie+monster+resort",
+      "profile": null,
+      "hashtag": null,
+      "platform_specific": {
+        "tiktok": {
+          "language": "en",
+          "score": 0.0013939502
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "text": "cooking with kya",
+      "type": "query",
+      "position": 1,
+      "url": "https://www.tiktok.com/search?q=cooking+with+kya",
+      "profile": null,
+      "hashtag": null,
+      "platform_specific": {
+        "tiktok": {
+          "language": "en",
+          "score": 0.032405518
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d3fb25d72b4a3c6aa4c4b8079ac",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 239,
+    "fetched_at": "2026-12-03T18:51:54Z",
+    "input": null,
+    "credits_remaining": 20177,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

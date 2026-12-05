@@ -1,0 +1,90 @@
+{
+  "data": {
+    "platform": "linkedin",
+    "id": "4474717422",
+    "url": "https://www.linkedin.com/jobs/view/4474717422/",
+    "title": "Founding Engineer",
+    "employer": {
+      "id": "101505162",
+      "username": "w-talentuk",
+      "display_name": "W Talent",
+      "url": "https://www.linkedin.com/company/w-talentuk",
+      "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQEi30ccaj_HaQ/company-logo_100_100/B4EZd90ng1H0AQ-/0/1750162635378/w_talentuk_logo?e=2147483647&v=beta&t=seXSwQEqehLT4Sb0bdI9wiNhNWlu3HCMFh1U-V5qRQs",
+      "is_verified": null
+    },
+    "description": "Founding Engineer/Full Stack | Founding Team | London\n\nFully Funded\n\nSalary up to £200k - Will go higher\n\nHybrid/Onsite\n\nEquity\n\nBonus\n\nI’m working with an early-stage AI company that is building a new type of technology-driven operating business.\n\nThey’ve grown rapidly since launch and are now looking for a Systems Engineer to join the founding team and help build the technology from the ground up.\n\nYou’ll be working across:\n\nAI and multi-agent systems\n\nPython / TypeScript Postgres\n\nEvent-drive… [1132 chars total]",
+    "locations": [
+      {
+        "name": "London Area, United Kingdom",
+        "city": null,
+        "region": null,
+        "country_code": "GB"
+      }
+    ],
+    "workplace_type": null,
+    "employment_types": [
+      "full_time"
+    ],
+    "seniority": "Mid-Senior level",
+    "salary": null,
+    "industries": [
+      "Financial Services",
+      "Technology, Information and Media"
+    ],
+    "job_functions": [],
+    "skills": [],
+    "benefits": [],
+    "published_at": "2026-11-27T00:00:00Z",
+    "expires_at": null,
+    "is_closed": false,
+    "is_easy_apply": true,
+    "apply_url": null,
+    "metrics": {
+      "applicant_count": 179
+    },
+    "platform_specific": {
+      "linkedin": {
+        "title_id": null,
+        "industry_ids": [
+          "43",
+          "1594"
+        ],
+        "hiring_team": [
+          {
+            "id": null,
+            "username": "karl-ramsaran-bb442815",
+            "display_name": "Karl Ramsaran",
+            "url": "https://www.linkedin.com/in/karl-ramsaran-bb442815",
+            "avatar_url": "https://media.licdn.com/dms/image/v2/D4E03AQFZneQshJWZ3w/profile-displayphoto-scale_400_400/B4EZxzCTO6JgAg-/0/1771456510083?e=2147483647&v=beta&t=hha5XyQyt0rD-BqB7P4KaOgg3Jridna4J2GpWBLbyHk",
+            "is_verified": null
+          }
+        ]
+      }
+    },
+    "approximate_fields": [
+      "published_at"
+    ],
+    "unknown_fields": [
+      "job_functions",
+      "skills",
+      "… 1 more item(s) truncated"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d41693f7cd582c555720ded65fb",
+    "platform": "linkedin",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1467,
+    "fetched_at": "2026-12-03T18:53:48Z",
+    "input": {
+      "kind": "job",
+      "id": "4474717422",
+      "url": "https://www.linkedin.com/jobs/view/4474717422/"
+    },
+    "credits_remaining": 20066,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

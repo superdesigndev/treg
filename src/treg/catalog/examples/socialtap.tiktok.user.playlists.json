@@ -1,0 +1,82 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "7681171537575824159",
+      "url": "https://www.tiktok.com/@tiktok/playlist/Songs%20Of%20The%20Summer%202026-7681171537575824159",
+      "type": "playlist",
+      "platform_type": "mix",
+      "title": "Songs Of The Summer 2026",
+      "description": null,
+      "owner": {
+        "id": "107955",
+        "username": "tiktok",
+        "display_name": "TikTok",
+        "url": "https://www.tiktok.com/@tiktok",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/ba67b11de451691939223e9d978e613a~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=f5e27f4e&x-expires=1796493600&x-signature=%2FaddzQqyPofhOULzZDUnH3B%2BdUE%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+        "is_verified": true
+      },
+      "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/o8UZ7AA11Ciogu5XByiiAPBcCSAIMnAIEBfaK7~tplv-tiktokx-origin.image?dr=9636&x-expires=1796342400&x-signature=h7rf5DPuv0fqTcdPRy8dZDfMjI0%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast5",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": 3,
+        "follower_count": null
+      },
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "id": "7659874208872221471",
+      "url": "https://www.tiktok.com/@tiktok/playlist/Behind%20The%20Breakthrough-7659874208872221471",
+      "type": "playlist",
+      "platform_type": "mix",
+      "title": "Behind The Breakthrough",
+      "description": null,
+      "owner": {
+        "id": "107955",
+        "username": "tiktok",
+        "display_name": "TikTok",
+        "url": "https://www.tiktok.com/@tiktok",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/ba67b11de451691939223e9d978e613a~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=f5e27f4e&x-expires=1796493600&x-signature=%2FaddzQqyPofhOULzZDUnH3B%2BdUE%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+        "is_verified": true
+      },
+      "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/oM4EVAFCUEDiowAA0eAAfLEzqLIhR4OEVASzPC~tplv-tiktokx-origin.image?dr=9636&x-expires=1796342400&x-signature=H%2FEgzcLPcCbuc%2BJzzPCBaiL7J%2FQ%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast5",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": 6,
+        "follower_count": null
+      },
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d3f9c8a7545b2c9695acfb3d612",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1030,
+    "fetched_at": "2026-12-03T18:51:49Z",
+    "input": {
+      "kind": "profile",
+      "id": "107955",
+      "url": "https://www.tiktok.com/@tiktok"
+    },
+    "credits_remaining": 20184,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

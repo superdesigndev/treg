@@ -1,0 +1,124 @@
+{
+  "data": {
+    "platform": "linkedin",
+    "id": "7528179526913130496",
+    "url": "https://www.linkedin.com/feed/update/urn:li:activity:7528179526913130496",
+    "type": "video",
+    "platform_type": "post",
+    "title": null,
+    "text": "🌏 Climate change is a global challenge. But for Australia, it also presents an extraordinary economic opportunity.\n\nI’m here at COP31 in Türkiye, engaging with international counterparts, governments and business leaders on one of the biggest economic transformations of our time.\n\n🇦🇺 Australia has what the world needs to build a cleaner economy.\n\nWe have abundant sunshine and wind, some of the world’s most sought-after critical minerals, a highly skilled workforce and longstanding relationships … [1846 chars total]",
+    "link_url": null,
+    "language": null,
+    "published_at": "2026-11-16T19:37:46Z",
+    "author": {
+      "id": null,
+      "username": "matt-kean-mp",
+      "display_name": "The Hon. Matt Kean",
+      "url": "https://www.linkedin.com/in/matt-kean-mp",
+      "avatar_url": null,
+      "is_verified": null
+    },
+    "coauthors": [],
+    "duration_ms": 70000,
+    "thumbnail_url": "https://media.licdn.com/dms/image/v2/D5605AQGbv5A2j_y6Jw/videocover-high/B56aHl3WBcG0BM-/0/1794857855639?e=2147483647&v=beta&t=qH72qZDF_M0R-jJbG3BpcIozZ4goittRumVnOp8U9lg",
+    "media": [
+      {
+        "type": "video",
+        "url": "https://dms.licdn.com/playlist/vid/v2/D5605AQGbv5A2j_y6Jw/mp4-720p-30fp-crf28/B56aHl3WBcG0B8-/0/1794857859390?e=2147483647&v=beta&t=IYEX4fYbpRcYd6lMkvAqGfdb-iPIsOAqZkMiGWEvVX0",
+        "expires_at": null,
+        "thumbnail_url": "https://media.licdn.com/dms/image/v2/D5605AQGbv5A2j_y6Jw/videocover-high/B56aHl3WBcG0BM-/0/1794857855639?e=2147483647&v=beta&t=qH72qZDF_M0R-jJbG3BpcIozZ4goittRumVnOp8U9lg",
+        "width": 720,
+        "height": 900,
+        "duration_ms": 70000,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "COP31",
+      "ClimateChange",
+      "… 2 more item(s) truncated"
+    ],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": 330,
+      "comment_count": 36,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "linkedin": {
+        "content_urn": "urn:li:ugcPost:7528179476862615552",
+        "author_headline": null,
+        "author_follower_count": 22666,
+        "is_author_influencer": false,
+        "is_edited": false,
+        "repost_activity_id": null,
+        "link": null,
+        "document": null,
+        "hidden_image_count": null,
+        "reshared_post": null,
+        "top_comments": [
+          {
+            "id": "7528233219750674432",
+            "author": {
+              "id": null,
+              "username": "shaunrasulov",
+              "display_name": "Shaun Rasulov",
+              "url": "https://www.linkedin.com/in/shaunrasulov",
+              "avatar_url": "https://media.licdn.com/dms/image/v2/C4E03AQEpN6v31M-RFg/profile-displayphoto-shrink_400_400/profile-displayphoto-shrink_400_400/0/1534973903173?e=2147483647&v=beta&t=2z2lGdwtFMkOWKVpxaiZOJh644kgQl4iPCD0XgUlFBI",
+              "is_verified": null
+            },
+            "text": "If one puts aside his political views on Renewable energy, he/she realises that it's now the CHEAPEST source of energy across most of the world. We need more energy and we need to decide where our money is best spent on developing more energy. Would you rather invest your money into a more costly and dirtier option(i.e. fossil fuels) or cheaper and cleaner option?",
+            "published_at": "2026-11-16T23:11:07Z",
+            "like_count": 9
+          },
+          {
+            "id": "7528354106252611585",
+            "author": {
+              "id": null,
+              "username": "michael-a-johnson-27786748",
+              "display_name": "Michael A. Johnson",
+              "url": "https://www.linkedin.com/in/michael-a-johnson-27786748",
+              "avatar_url": "https://media.licdn.com/dms/image/v2/C5603AQHRpTE_oF1Qcg/profile-displayphoto-shrink_400_400/profile-displayphoto-shrink_400_400/0/1517493106489?e=2147483647&v=beta&t=tUE5sQ8adO9nIDLbzJhFjW8ctKgLXQKO-CF68EUFhiQ",
+              "is_verified": null
+            },
+            "text": "A complete waste of cash Australia doesn’t have!!! With the country broke at over a TRILLION DOLLARS OF DEBT & businesses going to the wall, this is utterly a disgusting waste of Taxpayers money. \n\nTIN EAR!!",
+            "published_at": "2026-11-17T07:11:28Z",
+            "like_count": 5
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "modified_at": null,
+        "more_articles": [],
+        "reaction": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d412ecc71909f603d9a2f3a5875",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3803,
+    "fetched_at": "2026-12-03T18:53:35Z",
+    "input": {
+      "kind": "post",
+      "id": "7528179526913130496",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7528179526913130496"
+    },
+    "credits_remaining": 20079,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "data": {
+    "platform": "x",
+    "id": "1MnxnMDeQLeJO",
+    "url": "https://x.com/i/spaces/1MnxnMDeQLeJO",
+    "status": "ended",
+    "title": "🚨@XSPACES Q & A FEEDBACK W/ 𝕏 LEAD MEDIA ENGINEER @marmars",
+    "text": null,
+    "category": "Twitter Spaces",
+    "host": {
+      "id": "1585809424135995392",
+      "username": "DiligentDenizen",
+      "display_name": "Diligent Denizen 🇺🇸",
+      "url": "https://x.com/DiligentDenizen",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2073898788222017536/62S5ZHzN.jpg",
+      "is_verified": true
+    },
+    "started_at": "2024-06-29T01:01:16Z",
+    "ended_at": "2024-06-29T03:21:43Z",
+    "scheduled_start_at": "2024-06-29T01:30:40Z",
+    "thumbnail_url": null,
+    "post_id": "1806855425960161611",
+    "streams": [],
+    "metrics": {
+      "concurrent_viewer_count": null,
+      "view_count": 5253,
+      "like_count": null
+    },
+    "platform_specific": {
+      "x": {
+        "media_key": "28_1805274721325563904",
+        "content_type": "visual_audio",
+        "topics": [
+          "Twitter Spaces",
+          "Social media",
+          "… 1 more item(s) truncated"
+        ],
+        "is_replay_available": true,
+        "replay_url": null,
+        "is_clipping_available": false,
+        "is_employee_only": false,
+        "created_at": "2024-06-24T16:20:08Z",
+        "updated_at": "2024-06-29T03:23:30Z",
+        "host_follower_count": 217905,
+        "cohosts": [
+          {
+            "id": "1176026136117166080",
+            "username": "rawsalerts",
+            "display_name": "R A W S A L E R T S",
+            "url": "https://x.com/rawsalerts",
+            "avatar_url": "https://pbs.twimg.com/profile_images/1999972200779005953/JP18SAS8.jpg",
+            "is_verified": true
+          },
+          {
+            "id": "1522405142888255488",
+            "username": "imPenny2x",
+            "display_name": "Penny2x",
+            "url": "https://x.com/imPenny2x",
+            "avatar_url": "https://pbs.twimg.com/profile_images/2008597896032309249/sTx9-Sf9.jpg",
+            "is_verified": true
+          }
+        ],
+        "speakers": [
+          {
+            "id": "1306359926164516864",
+            "username": "WOLF_Financial",
+            "display_name": "WOLF",
+            "url": "https://x.com/WOLF_Financial",
+            "avatar_url": "https://pbs.twimg.com/profile_images/1986153204057309184/Vkq3fC52.jpg",
+            "is_verified": true
+          },
+          {
+            "id": "1517929379879436288",
+            "username": "MarindaVannoy1",
+            "display_name": "Mandy",
+            "url": "https://x.com/MarindaVannoy1",
+            "avatar_url": "https://pbs.twimg.com/profile_images/2076747174545653760/5ZzO9ccZ.jpg",
+            "is_verified": true
+          },
+          "… 12 more item(s) truncated"
+        ],
+        "listeners": [],
+        "mentioned_account_ids": [
+          "19737700",
+          "732548050728701953",
+          "… 2 more item(s) truncated"
+        ],
+        "metrics": {
+          "replay_view_count": 45185
+        }
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d40dd857642b69a9e91a9d5ad80",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 385,
+    "fetched_at": "2026-12-03T18:53:11Z",
+    "input": {
+      "kind": "live",
+      "id": "1MnxnMDeQLeJO",
+      "url": "https://x.com/i/spaces/1MnxnMDeQLeJO"
+    },
+    "credits_remaining": 20098,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

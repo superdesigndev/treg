@@ -1,0 +1,48 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "18973",
+    "name": "cooking",
+    "url": "https://www.tiktok.com/tag/cooking",
+    "description": null,
+    "thumbnail_url": "https://p16-common-sign.tiktokcdn.com/musically-maliva-obj/bbbcb935f04337b7e6bdb05ee1b9f5e5.jpeg~tplv-tiktokx-origin.image?dr=14566&x-expires=1796342400&x-signature=dVeE5acyrpYJPvnPGzQnfpKiYH0%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=9b759fb9&idc=my2",
+    "metrics": {
+      "post_count": 19813800
+    },
+    "platform_specific": {
+      "tiktok": {
+        "view_count": 570002470937,
+        "banner_url": null,
+        "is_promoted": false,
+        "rank": null,
+        "rank_change": null,
+        "is_new_to_board": null,
+        "period_post_count": null,
+        "period_view_count": null,
+        "industry": null,
+        "trend": []
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": [
+      "platform_specific.tiktok.trend"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d3f8807707a97d088d3743a80d7",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 603,
+    "fetched_at": "2026-12-03T18:51:44Z",
+    "input": {
+      "kind": "hashtag",
+      "id": "18973",
+      "url": "https://www.tiktok.com/tag/cooking"
+    },
+    "credits_remaining": 20189,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "7155204034885287979",
+      "name": "piratetoken",
+      "url": "https://www.tiktok.com/tag/piratetoken",
+      "description": null,
+      "thumbnail_url": null,
+      "metrics": {
+        "post_count": null
+      },
+      "platform_specific": {
+        "tiktok": {
+          "view_count": null,
+          "banner_url": null,
+          "is_promoted": null,
+          "rank": 1,
+          "rank_change": null,
+          "is_new_to_board": null,
+          "period_post_count": 40246,
+          "period_view_count": 256684940,
+          "industry": "Games",
+          "trend": [
+            {
+              "start_at": "2026-11-02T00:00:00Z",
+              "popularity": 0
+            },
+            {
+              "start_at": "2026-11-03T00:00:00Z",
+              "popularity": 0.4070628862872552
+            },
+            "… 28 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "id": "7903813",
+      "name": "gilla",
+      "url": "https://www.tiktok.com/tag/gilla",
+      "description": null,
+      "thumbnail_url": null,
+      "metrics": {
+        "post_count": null
+      },
+      "platform_specific": {
+        "tiktok": {
+          "view_count": null,
+          "banner_url": null,
+          "is_promoted": null,
+          "rank": 2,
+          "rank_change": null,
+          "is_new_to_board": null,
+          "period_post_count": 35982,
+          "period_view_count": 77695808,
+          "industry": "Games",
+          "trend": [
+            {
+              "start_at": "2026-11-02T00:00:00Z",
+              "popularity": 0.24670575421785818
+            },
+            {
+              "start_at": "2026-11-03T00:00:00Z",
+              "popularity": 0
+            },
+            "… 28 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d3fb4fa7238b86d748eec0747d4",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 752,
+    "fetched_at": "2026-12-03T18:51:55Z",
+    "input": null,
+    "credits_remaining": 20175,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

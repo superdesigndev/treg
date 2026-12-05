@@ -1,0 +1,89 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "7673108027645414678",
+    "url": "https://www.tiktok.com/@niinoclock/video/7673108027645414678",
+    "type": "video",
+    "platform_type": "video",
+    "title": null,
+    "text": "Finally back with another Japanese meal tutorial! This time, I'm showing you how I make a Japanese cream stew 😋 Easy to make and arrange with different ingredients too! #japan #japanesefood #japantiktok #cookingtutorial #stew",
+    "author": {
+      "id": null,
+      "username": "niinoclock",
+      "display_name": "Niina",
+      "url": "https://www.tiktok.com/@niinoclock",
+      "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-maliva-avt-0068/6fff7b147d5d98ee78f58331d80bbd93~tplv-tiktokx-cropcenter:100:100.jpeg?dr=9640&refresh_token=8b95794a&x-expires=1796493600&x-signature=5EOfN2HLwN2S%2FzhxSJV1aHPhu14%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+      "is_verified": null
+    },
+    "published_at": "2026-08-12T11:38:00Z",
+    "duration_ms": 495000,
+    "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-no1a-p-0037-no/oUy8yNAQEvDAfIJFF3DCBUWr9lBLjICeQ2ygfb~tplv-tiktokx-origin.image?dr=9636&x-expires=1796493600&x-signature=26L7YQzYpmRcs%2FOEzLuGFHu7QxE%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=a70a8312&idc=useast5",
+    "files": [
+      {
+        "item_index": 0,
+        "type": "video",
+        "url": "https://www.tiktok.com/aweme/v1/play/?faid=1988&file_id=05419a9f22f241869a7d8f699fce95b3&is_play_url=1&item_id=7673108027645414678&line=0&ply_type=2&pt=dHQ0ZC5wbGF5ZXIuYXBpJi9wbGF5ZXIvYXBpL3YxL2l0ZW1zJjIwMjYxMjAzMTg1MTU3MEU3MjM0MUVEOEIyMjkxNTVGNzcmMTc5NjMyMzkxNyY3YmVjMzkyNmY0NDE&signaturev3=dmlkZW9faWQ7ZmlsZV9pZDtpdGVtX2lkLjkxZDI1Y2RhYmE1YjM0OTFiNzY3N2IyNDZmNThlZjhh&tk=tt_chain_token&video_id=v24044gl0000d9u5lrvog65ug88qrgcg",
+        "expires_at": null,
+        "mime_type": "video/mp4",
+        "size_bytes": 43793391,
+        "width": 1080,
+        "height": 1920,
+        "duration_ms": 495000,
+        "bitrate_kbps": 707,
+        "frame_rate": 56,
+        "video_codec": "h265",
+        "audio_codec": "aac",
+        "is_watermarked": false,
+        "is_video_only": false,
+        "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-no1a-p-0037-no/oUy8yNAQEvDAfIJFF3DCBUWr9lBLjICeQ2ygfb~tplv-tiktokx-origin.image?dr=9636&x-expires=1796493600&x-signature=26L7YQzYpmRcs%2FOEzLuGFHu7QxE%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=a70a8312&idc=useast5"
+      },
+      {
+        "item_index": 0,
+        "type": "video",
+        "url": "https://www.tiktok.com/aweme/v1/play/?faid=1988&file_id=e591b038bf824943831335499464cc8d&is_play_url=1&item_id=7673108027645414678&line=0&ply_type=2&pt=dHQ0ZC5wbGF5ZXIuYXBpJi9wbGF5ZXIvYXBpL3YxL2l0ZW1zJjIwMjYxMjAzMTg1MTU3MEU3MjM0MUVEOEIyMjkxNTVGNzcmMTc5NjMyMzkxNyY3YmVjMzkyNmY0NDE&signaturev3=dmlkZW9faWQ7ZmlsZV9pZDtpdGVtX2lkLjRjNzU2NzliNjJmYWNlNzMzNmM2YTY4MDM1ZDRhM2Fh&tk=tt_chain_token&video_id=v24044gl0000d9u5lrvog65ug88qrgcg",
+        "expires_at": null,
+        "mime_type": "video/mp4",
+        "size_bytes": 54354244,
+        "width": 720,
+        "height": 1280,
+        "duration_ms": 495000,
+        "bitrate_kbps": 877,
+        "frame_rate": 30,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "is_watermarked": false,
+        "is_video_only": false,
+        "thumbnail_url": "https://p16-common-sign.tiktokcdn-us.com/tos-no1a-p-0037-no/oUy8yNAQEvDAfIJFF3DCBUWr9lBLjICeQ2ygfb~tplv-tiktokx-origin.image?dr=9636&x-expires=1796493600&x-signature=26L7YQzYpmRcs%2FOEzLuGFHu7QxE%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=a70a8312&idc=useast5"
+      },
+      "… 2 more item(s) truncated"
+    ],
+    "platform_specific": {
+      "tiktok": {
+        "is_download_allowed": null
+      }
+    },
+    "approximate_fields": [
+      "published_at",
+      "duration_ms",
+      "… 1 more item(s) truncated"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d3fbd2c7441962f3801856cab47",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 223,
+    "fetched_at": "2026-12-03T18:51:57Z",
+    "input": {
+      "kind": "video",
+      "id": "7673108027645414678",
+      "url": "https://www.tiktok.com/@niinoclock/video/7673108027645414678"
+    },
+    "credits_remaining": 20172,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

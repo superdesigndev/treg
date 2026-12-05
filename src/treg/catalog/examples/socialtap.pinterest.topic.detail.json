@@ -1,0 +1,98 @@
+{
+  "data": {
+    "platform": "pinterest",
+    "id": "961385779129",
+    "name": "Star Nail Designs",
+    "url": "https://www.pinterest.com/ideas/star-nail-designs/961385779129/",
+    "description": null,
+    "related_searches": [
+      "Blue Star Nail Designs",
+      "Moon and Star Nail Designs",
+      "… 28 more item(s) truncated"
+    ],
+    "platform_specific": {
+      "pinterest": {
+        "search_count": 67236,
+        "follower_count": null,
+        "is_category": false,
+        "is_interest": false,
+        "updated_at": "2026-12-02T20:24:45Z",
+        "parent_topics": [
+          {
+            "id": "935541271955",
+            "name": "Beauty",
+            "url": "https://www.pinterest.com/ideas/beauty/935541271955/"
+          },
+          {
+            "id": "956143059915",
+            "name": "Nails",
+            "url": "https://www.pinterest.com/ideas/nails/956143059915/"
+          },
+          "… 1 more item(s) truncated"
+        ],
+        "refinements": [
+          {
+            "label": "Blue",
+            "id": "920700149322",
+            "name": "Blue Star Nail Designs",
+            "url": "https://www.pinterest.com/ideas/blue-star-nail-designs/920700149322/"
+          },
+          {
+            "label": "Moon",
+            "id": "907171573460",
+            "name": "Moon and Star Nail Designs",
+            "url": "https://www.pinterest.com/ideas/moon-and-star-nail-designs/907171573460/"
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "related_topics": [
+          {
+            "id": "923631338927",
+            "name": "Trendy Star Nails",
+            "url": "https://www.pinterest.com/ideas/trendy-star-nails/923631338927/"
+          },
+          {
+            "id": "949217630033",
+            "name": "Stars Nails Short",
+            "url": "https://www.pinterest.com/ideas/stars-nails-short/949217630033/"
+          },
+          "… 18 more item(s) truncated"
+        ],
+        "trending_searches": [],
+        "related_boards": [
+          {
+            "id": "1023513521504626611",
+            "title": "Nails",
+            "url": "https://www.pinterest.com/e18b0cb235799f1d10ec6bbc1873d1/nails/"
+          },
+          {
+            "id": "634866947410870831",
+            "title": "Nails",
+            "url": "https://www.pinterest.com/ngerceski/nails/"
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "cover_image_url": "https://i.pinimg.com/474x/ee/d1/8e/eed18e399eb7da5e72564a0f68c6e557.jpg"
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d434ab079a18b4fcb411fa11b4d",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 305,
+    "fetched_at": "2026-12-03T18:55:50Z",
+    "input": {
+      "kind": "topic",
+      "id": "961385779129",
+      "url": "https://www.pinterest.com/ideas/star-nail-designs/961385779129/"
+    },
+    "credits_remaining": 19963,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

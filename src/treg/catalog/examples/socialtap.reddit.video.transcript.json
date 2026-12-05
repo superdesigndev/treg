@@ -1,0 +1,51 @@
+{
+  "data": {
+    "platform": "reddit",
+    "id": "t3_1xkav20",
+    "url": "https://www.reddit.com/r/HumansBeingBros/comments/1xkav20/guy_saving_the_deer/",
+    "language": "en",
+    "source": "captions",
+    "is_auto_generated": true,
+    "available_languages": [
+      "en"
+    ],
+    "duration_ms": 94000,
+    "segments": [
+      {
+        "start_ms": 0,
+        "end_ms": 15020,
+        "text": "He's going to be safe after some life. Oh, it's a little bit old. It's a little"
+      },
+      {
+        "start_ms": 15020,
+        "end_ms": 29980,
+        "text": "bit old. It's a little"
+      },
+      "… 5 more item(s) truncated"
+    ],
+    "text": "He's going to be safe after some life. Oh, it's a little bit old. It's a little bit old. It's a little bit old. A little bit old. It's a little bit old. There's a question. Good, good, bye, bye. Good bye, bye, bye.",
+    "platform_specific": {
+      "reddit": {
+        "video_id": "4xartwq86tyh1",
+        "caption_url": "https://v.redd.it/4xartwq86tyh1/wh_ben_en.vtt"
+      }
+    }
+  },
+  "meta": {
+    "request_id": "req_01a23d4128c0754ba7b50a64ee0b9ca2",
+    "platform": "reddit",
+    "source": "captions",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 309,
+    "fetched_at": "2026-12-03T18:53:30Z",
+    "input": {
+      "kind": "post",
+      "id": "t3_1xkav20",
+      "url": "https://www.reddit.com/r/HumansBeingBros/comments/1xkav20/guy_saving_the_deer/"
+    },
+    "credits_remaining": 20081,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

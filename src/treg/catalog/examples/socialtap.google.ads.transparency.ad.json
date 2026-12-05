@@ -1,0 +1,75 @@
+{
+  "data": {
+    "platform": "google",
+    "id": "CR17867190910593269761",
+    "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001/creative/CR17867190910593269761",
+    "advertiser": {
+      "id": "AR01614014350098432001",
+      "username": null,
+      "display_name": "lululemon athletica canada inc.",
+      "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001",
+      "avatar_url": null,
+      "is_verified": true
+    },
+    "paid_by": "lululemon athletica canada inc.",
+    "is_active": null,
+    "first_shown_at": null,
+    "last_shown_at": "2026-12-03T18:27:14Z",
+    "type": "image",
+    "publisher_platforms": [],
+    "creatives": [],
+    "languages": [],
+    "country_codes": [
+      "CA"
+    ],
+    "is_political": null,
+    "impressions": null,
+    "reach": null,
+    "audience_size": null,
+    "spend": null,
+    "platform_specific": {
+      "google": {
+        "days_shown": null,
+        "topic": null,
+        "product_category": null,
+        "is_synthetic": false,
+        "regions": [
+          {
+            "country_code": "CA",
+            "first_shown_at": null,
+            "last_shown_at": "2026-12-03T00:00:00Z",
+            "impressions": null,
+            "services": []
+          }
+        ],
+        "targeting": null
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.google.regions[].first_shown_at",
+      "platform_specific.google.regions[].last_shown_at"
+    ],
+    "unknown_fields": [
+      "creatives",
+      "languages",
+      "… 1 more item(s) truncated"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d4586357e6b9dc60cd58f32d6c9",
+    "platform": "google",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 322,
+    "fetched_at": "2026-12-03T18:58:16Z",
+    "input": {
+      "kind": "ad",
+      "id": "CR17867190910593269761",
+      "url": "https://adstransparency.google.com/advertiser/AR01614014350098432001/creative/CR17867190910593269761"
+    },
+    "credits_remaining": 19881,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

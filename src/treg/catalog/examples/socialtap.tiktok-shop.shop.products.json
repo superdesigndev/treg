@@ -1,0 +1,162 @@
+{
+  "data": [
+    {
+      "platform": "tiktokshop",
+      "id": "1729527313880355335",
+      "url": "https://shop.tiktok.com/us/pdp/1729527313880355335",
+      "type": "product",
+      "title": "Goli Ashwagandha & Vitamin D Gummy - Mixed Berry, KSM-66, Vegan, Plant Based, Non-GMO, Gluten-Free & Gelatin Free. America's #1 Ashwagandha Brand",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": {
+        "id": "7495794203056835079",
+        "username": null,
+        "display_name": "Goli Nutrition",
+        "url": "https://shop.tiktok.com/us/store/goli-nutrition/7495794203056835079",
+        "avatar_url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/e7478d3e93d4487a9e772fa74e10f506~tplv-fhlh96nyum-resize-png:300:300.png?dr=12184&t=555f072d&ps=933b5bde&shp=905da467&shcp=d9d491bf&idc=useast5&from=2422056039",
+        "is_verified": true
+      },
+      "price": 19.47,
+      "max_price": 19.47,
+      "original_price": 24.7,
+      "currency": "USD",
+      "availability": null,
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/8d0879b2da3749099089f2db5be2dc38~tplv-fhlh96nyum-crop-webp:1254:1254.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=a6e80448&idc=useast5&from=2378011839",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/8d0879b2da3749099089f2db5be2dc38~tplv-fhlh96nyum-crop-webp:1254:1254.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=a6e80448&idc=useast5&from=2378011839",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": 1254,
+          "height": 1254,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "attributes": [],
+      "shipping": {
+        "is_offered": true,
+        "fee": 0
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "tiktokshop": {
+          "brand": "Goli",
+          "rating": 4.5,
+          "variants": [],
+          "delivery_min_days": null,
+          "delivery_max_days": null,
+          "metrics": {
+            "sold_count": 1310157,
+            "review_count": 94789,
+            "stock_count": null,
+            "rating_distribution": null
+          },
+          "shop": null
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.tiktokshop.rating"
+      ],
+      "unknown_fields": [
+        "attributes",
+        "platform_specific.tiktokshop.variants"
+      ]
+    },
+    {
+      "platform": "tiktokshop",
+      "id": "1731194857673101831",
+      "url": "https://shop.tiktok.com/us/pdp/1731194857673101831",
+      "type": "product",
+      "title": "Goli Zero Sugar Best Seller Trio – Daily Gut & Wellness Support with Pre, Post & Probiotics, Apple Cider Vinegar, Ashwagandha & L-Theanine Gummies",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": {
+        "id": "7495794203056835079",
+        "username": null,
+        "display_name": "Goli Nutrition",
+        "url": "https://shop.tiktok.com/us/store/goli-nutrition/7495794203056835079",
+        "avatar_url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/e7478d3e93d4487a9e772fa74e10f506~tplv-fhlh96nyum-resize-png:300:300.png?dr=12184&t=555f072d&ps=933b5bde&shp=905da467&shcp=d9d491bf&idc=useast5&from=2422056039",
+        "is_verified": true
+      },
+      "price": 49.37,
+      "max_price": 49.37,
+      "original_price": 74.1,
+      "currency": "USD",
+      "availability": null,
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/b7c0996e69734fcfb831dca5b2f16fab~tplv-fhlh96nyum-crop-webp:1254:1254.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=a6e80448&idc=useast5&from=2378011839",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://p16-oec-general-useast5.ttcdn-us.com/tos-useast5-i-omjb5zjo8w-tx/b7c0996e69734fcfb831dca5b2f16fab~tplv-fhlh96nyum-crop-webp:1254:1254.webp?dr=12190&t=555f072d&ps=933b5bde&shp=8dbd94bf&shcp=a6e80448&idc=useast5&from=2378011839",
+          "expires_at": null,
+          "thumbnail_url": null,
+          "width": 1254,
+          "height": 1254,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "attributes": [],
+      "shipping": {
+        "is_offered": true,
+        "fee": 0
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "tiktokshop": {
+          "brand": "Goli",
+          "rating": 4.5,
+          "variants": [],
+          "delivery_min_days": null,
+          "delivery_max_days": null,
+          "metrics": {
+            "sold_count": 1058302,
+            "review_count": 49782,
+            "stock_count": null,
+            "rating_distribution": null
+          },
+          "shop": null
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.tiktokshop.rating"
+      ],
+      "unknown_fields": [
+        "attributes",
+        "platform_specific.tiktokshop.variants"
+      ]
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gIYmRAinYVAI17IA_KRURHeW1Prt5D-MR0guRL6HsOfxOLrogmkaefrSMSI9sgtByAzaQsumL4rsF5sGUh4F-0PcM1y8-FGKkJdcTzDpfEYUq8EhpNtliSUwDDWQ21nDHiv4EmihPyE926IPH-UzVaB_S4fAiExXIN2xVuY3b6w1_jfNiIG8bTw9EyayaMrDmyWz3Xfk-VyRlFT9TWuVU2RI-oe-3IVnw9JhY3yZv7omD30mXwmS7mhhQHjG3a9Ouh0LIeUgEv5hhPjboI_w5epwbz-_Jx_4nSsG4fvypAQU4NpI5DV0j3O8ZSEuPU-ps0x-4_Wzccs1wy42IdTrryKmQzEtoGGPhC3pd3g_Az8s5F2BkvbfTvpE-OVKUqKMWI5yw8-fsYBe180P",
+    "next_cursor_expires_at": "2026-12-03T19:54:24Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d41faa37c57a16743fd592697ae",
+    "platform": "tiktokshop",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 475,
+    "fetched_at": "2026-12-03T18:54:24Z",
+    "input": {
+      "kind": "profile",
+      "id": "7495794203056835079",
+      "url": "https://shop.tiktok.com/us/store/goli-nutrition/7495794203056835079"
+    },
+    "credits_remaining": 20046,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

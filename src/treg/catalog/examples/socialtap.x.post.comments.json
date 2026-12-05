@@ -1,0 +1,182 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "id": "2119797745133469884",
+      "post_id": "2119797490375606752",
+      "parent_id": null,
+      "url": "https://x.com/GaryPNabhan/status/2119797745133469884",
+      "text": "@WhiteHouse @NASA And, apparently, amnesty is back. Bad move.",
+      "author": {
+        "id": "1823072857133322240",
+        "username": "GaryPNabhan",
+        "display_name": "Gary P. Nabhan",
+        "url": "https://x.com/GaryPNabhan",
+        "avatar_url": "https://pbs.twimg.com/profile_images/1823075994820894720/r17Kro-a.jpg",
+        "is_verified": true
+      },
+      "published_at": "2026-11-09T14:22:21Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 225,
+        "reply_count": 4
+      },
+      "platform_specific": {
+        "x": {
+          "view_count": 2202,
+          "repost_count": 7,
+          "quote_count": 0,
+          "save_count": 0,
+          "language": "en",
+          "is_nsfw": null,
+          "hashtags": [],
+          "mentions": [
+            "WhiteHouse",
+            "NASA"
+          ],
+          "cashtags": [],
+          "links": [],
+          "media": [],
+          "media_variants": [],
+          "is_author_blue_verified": true,
+          "author_verified_type": null,
+          "author_metrics": {
+            "follower_count": 5160,
+            "following_count": 490,
+            "post_count": 28945,
+            "total_like_count": null,
+            "total_view_count": null
+          },
+          "conversation_id": "2119797490375606752",
+          "reply_to_post_id": "2119797490375606752",
+          "reply_to_author": {
+            "id": "1879644163769335808",
+            "username": "WhiteHouse",
+            "display_name": null,
+            "url": "https://x.com/WhiteHouse",
+            "avatar_url": null,
+            "is_verified": null
+          },
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "edit_post_ids": [
+            "2119797745133469884"
+          ],
+          "source": null,
+          "card": null,
+          "poll": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "id": "2119804402945106056",
+      "post_id": "2119797490375606752",
+      "parent_id": null,
+      "url": "https://x.com/DerrickEvans/status/2119804402945106056",
+      "text": "@WhiteHouse @NASA Nothing you say matters after you flirted with amnesty. The show is over.",
+      "author": {
+        "id": "1849134537827037184",
+        "username": "DerrickEvans",
+        "display_name": "Derrick Evans",
+        "url": "https://x.com/DerrickEvans",
+        "avatar_url": "https://pbs.twimg.com/profile_images/1860547783410712576/PaJGN4EN.jpg",
+        "is_verified": true
+      },
+      "published_at": "2026-11-09T14:48:48Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 211,
+        "reply_count": 5
+      },
+      "platform_specific": {
+        "x": {
+          "view_count": 1615,
+          "repost_count": 14,
+          "quote_count": 0,
+          "save_count": 0,
+          "language": "en",
+          "is_nsfw": null,
+          "hashtags": [],
+          "mentions": [
+            "WhiteHouse",
+            "NASA"
+          ],
+          "cashtags": [],
+          "links": [],
+          "media": [],
+          "media_variants": [],
+          "is_author_blue_verified": true,
+          "author_verified_type": null,
+          "author_metrics": {
+            "follower_count": 865681,
+            "following_count": 2790,
+            "post_count": 69414,
+            "total_like_count": null,
+            "total_view_count": null
+          },
+          "conversation_id": "2119797490375606752",
+          "reply_to_post_id": "2119797490375606752",
+          "reply_to_author": {
+            "id": "1879644163769335808",
+            "username": "WhiteHouse",
+            "display_name": null,
+            "url": "https://x.com/WhiteHouse",
+            "avatar_url": null,
+            "is_verified": null
+          },
+          "quoted_post_id": null,
+          "quoted_post": null,
+          "edit_post_ids": [
+            "2119804402945106056"
+          ],
+          "source": null,
+          "card": null,
+          "poll": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d40c04a7aad98631f9776532dad",
+    "platform": "x",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 836,
+    "fetched_at": "2026-12-03T18:53:04Z",
+    "input": {
+      "kind": "post",
+      "id": "2119797490375606752",
+      "url": "https://x.com/WhiteHouse/status/2119797490375606752"
+    },
+    "credits_remaining": 20108,
+    "client_request_id": null,
+    "warnings": [
+      {
+        "code": "items_omitted",
+        "message": "This walk leaves items out: X shows visitors who are not signed in only the replies it ranks first: 3 of this post's 1500 replies. SocialTap reads X logged out, so the others are not listed.",
+        "doc_url": "https://socialtap.dev/apis/x/comments/"
+      }
+    ]
+  }
+}

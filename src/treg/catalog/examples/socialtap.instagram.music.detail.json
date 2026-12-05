@@ -1,0 +1,61 @@
+{
+  "data": {
+    "platform": "instagram",
+    "id": "822282777968975",
+    "url": "https://www.instagram.com/reels/audio/822282777968975/",
+    "title": "Not Today",
+    "author_name": "BTS",
+    "authors": [
+      {
+        "id": "2274763833",
+        "username": "bts.bighitofficial",
+        "display_name": "BTS official",
+        "url": "https://www.instagram.com/bts.bighitofficial/",
+        "avatar_url": "https://scontent-mia3-2.cdninstagram.com/v/t51.82787-19/914081455_18610277857075834_1393257379315684505_n.jpg?stp=dst-jpg_s150x150_tt6&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLmRqYW5nby4xMDAwLmV4cGVyaW1lbnRhbCJ9&_nc_ht=scontent-mia3-2.cdninstagram.com&_nc_cat=1&_nc_oc=Q6cZ2gGOoi0GpBkzm-VnUit61dtM7kyINFBAxqFtRhGXHDfWPC-N9ch5ht9T_xCxJykTHRQ&_nc_ohc=kZdolZ1ffJ0Q7kNvwE-Tk5R&_nc_gid=2PRB3sjGqESSXUidQ3xWbA&edm=APs17CUBAAAA&ccb=7-5&_nc_ct=RQAsPBUCFQIAAAA&oh=00_AQWu8Jhxo2vqZcsEsPaABf91adpq7dhO6joRJN8lv6… [531 chars total]",
+        "is_verified": true
+      }
+    ],
+    "is_original": false,
+    "duration_ms": 231859,
+    "cover_url": "https://scontent-mia3-2.xx.fbcdn.net/v/t39.30808-6/425756227_90027415521163_4181206696607213053_n.jpg?stp=dst-jpg_p526x296_tt6&_nc_cat=1&ccb=1-7&_nc_sid=2f2557&_nc_ohc=JXLFtyQLkFkQ7kNvwFSZBJ8&_nc_oc=AdoapMwTOqNxXVAyeRX0FYo8YXSYSCVCWpzbYAo8iP6Ftd7JZjzjijzI2rIkaB8LMMw&_nc_zt=23&_nc_ht=scontent-mia3-2.xx&_nc_gid=2PRB3sjGqESSXUidQ3xWbA&_nc_ss=7bb8c&oh=00_AQXuRXRgKJkDi3f3dQupxKNvCIjqLR7WE7Uk8mF1ferhuA&oe=6B178588",
+    "play_url": "https://scontent-mia3-3.cdninstagram.com/o1/v/t2/f2/m69/AQPgiSJyoc_dPI9Ax2JiCvLJXX2L2GgcIavzdneCJUUaTiuIWF_hjtybu9_eoeJwWUaWGOhSKsS-7SdYN1bakLs7.mp4?strext=1&_nc_cat=104&_nc_sid=b66105&_nc_ht=scontent-mia3-3.cdninstagram.com&_nc_ohc=xXI3IKkEyOkQ7kNvwH9JVAr&efg=eyJ2ZW5jb2RlX3RhZyI6Inhwdl9wcm9ncmVzc2l2ZS5WSV9VU0VDQVNFX1BST0RVQ1RfVFlQRS4uQzMuMC5kYXNoX2xuX2hlYWFjX3ZicjNfbXB4X2F1ZGlvIiwieHB2X2Fzc2V0X2lkIjo3OTEyOTQyNDYyNTQwNTUsImFzc2V0X2FnZV9kYXlzIjoxMTA1LCJ2aV91c2VjYXNlX2lkIjoxMDU2OCwiZHVyYXRpb25fcyI… [1041 chars total]",
+    "streaming_links": [
+      {
+        "service": "spotify",
+        "url": "https://open.spotify.com/track/3wyrhwPpV8uhMMEms4vG3X"
+      }
+    ],
+    "metrics": {
+      "post_count": 14554
+    },
+    "platform_specific": {
+      "instagram": {
+        "asset_id": "253176454123690",
+        "is_explicit": false,
+        "is_trending": false,
+        "is_lyrics_shown": true,
+        "created_at": null,
+        "source_post": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d406205765784279672316c8692",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2074,
+    "fetched_at": "2026-12-03T18:52:41Z",
+    "input": {
+      "kind": "sound",
+      "id": "822282777968975",
+      "url": "https://www.instagram.com/reels/audio/822282777968975/"
+    },
+    "credits_remaining": 20139,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "data": {
+    "platform": "spotify",
+    "id": "6N9PS4QXF1D0OWPk0Sxtb4",
+    "url": "https://open.spotify.com/album/6N9PS4QXF1D0OWPk0Sxtb4",
+    "type": "album",
+    "title": "Whenever You Need Somebody",
+    "description": null,
+    "artist_name": "Rick Astley",
+    "artists": [
+      {
+        "id": "0gxyHStUsqpMadRV0Di1Qt",
+        "username": null,
+        "display_name": "Rick Astley",
+        "url": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+        "avatar_url": "https://i.scdn.co/image/ab6761610000e5eb854861dff9a24a1ed3dfdc7d",
+        "is_verified": null
+      }
+    ],
+    "cover_url": "https://i.scdn.co/image/ab67616d0000b273255e131abc1410833be95673",
+    "released_at": "1987-11-12T00:00:00Z",
+    "label": "Sony Music CG",
+    "upc": "035627515026",
+    "copyrights": [
+      {
+        "type": "p",
+        "text": "(P) 1987 Sony Music Entertainment UK Limited under exclusive license to BMG Rights Management (UK) Limited"
+      }
+    ],
+    "genres": [],
+    "is_explicit": false,
+    "duration_ms": 2214250,
+    "tracks": [
+      {
+        "id": "4uLU6hMCjMI75M1A2tKUQC",
+        "url": "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
+        "title": "Never Gonna Give You Up",
+        "artist_name": "Rick Astley",
+        "artists": [
+          {
+            "id": "0gxyHStUsqpMadRV0Di1Qt",
+            "username": null,
+            "display_name": "Rick Astley",
+            "url": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+            "avatar_url": null,
+            "is_verified": null
+          }
+        ],
+        "track_number": 1,
+        "disc_number": 1,
+        "duration_ms": 213573,
+        "is_explicit": false,
+        "isrc": null,
+        "play_url": "https://p.scdn.co/mp3-preview/40a780b231e5ed130483bec7917b6c9a4f8a4708",
+        "metrics": {
+          "view_count": 1209157161
+        }
+      },
+      {
+        "id": "6aiKIFjPwa3UvDCD5ecoJj",
+        "url": "https://open.spotify.com/track/6aiKIFjPwa3UvDCD5ecoJj",
+        "title": "Whenever You Need Somebody",
+        "artist_name": "Rick Astley",
+        "artists": [
+          {
+            "id": "0gxyHStUsqpMadRV0Di1Qt",
+            "username": null,
+            "display_name": "Rick Astley",
+            "url": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+            "avatar_url": null,
+            "is_verified": null
+          }
+        ],
+        "track_number": 2,
+        "disc_number": 1,
+        "duration_ms": 233666,
+        "is_explicit": false,
+        "isrc": null,
+        "play_url": "https://p.scdn.co/mp3-preview/0882466928469699e0e06e4f3c2fe4904bb5e238",
+        "metrics": {
+          "view_count": 24754022
+        }
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "metrics": {
+      "track_count": 10
+    },
+    "platform_specific": {
+      "spotify": {
+        "release_date_precision": "day",
+        "is_pre_release": false,
+        "pre_release_ends_at": null,
+        "is_playable": true,
+        "popularity": 3
+      }
+    },
+    "approximate_fields": [
+      "released_at"
+    ],
+    "unknown_fields": [
+      "genres"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d43631070b1bd6dd2f2692b9d4f",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 395,
+    "fetched_at": "2026-12-03T18:55:56Z",
+    "input": {
+      "kind": "album",
+      "id": "6N9PS4QXF1D0OWPk0Sxtb4",
+      "url": "https://open.spotify.com/album/6N9PS4QXF1D0OWPk0Sxtb4"
+    },
+    "credits_remaining": 19954,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

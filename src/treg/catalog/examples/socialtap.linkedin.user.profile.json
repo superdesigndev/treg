@@ -1,0 +1,167 @@
+{
+  "data": {
+    "platform": "linkedin",
+    "id": "1035",
+    "username": "microsoft",
+    "display_name": "Microsoft",
+    "url": "https://www.linkedin.com/company/microsoft",
+    "type": "organization",
+    "bio": "Every company has a mission. What's ours? To empower every person and every organization to achieve more. We believe technology can and should be a force for good and that meaningful innovation contributes to a brighter world in the future and today. Our culture doesn’t just encourage curiosity; it embraces it. Each day we make progress together by showing up as our authentic selves. We show up with a learn-it-all mentality. We show up cheering on others, knowing their success doesn't diminish o… [746 chars total]",
+    "avatar_url": "https://media.licdn.com/dms/image/v2/D560BAQH32RJQCl3dDQ/company-logo_200_200/B56ZYQ0mrGGoAM-/0/1744038948046/microsoft_logo?e=2147483647&v=beta&t=ts9MGrTk7Lz3R1bmAfzCL8euuuuPWPCoXfdiLA2_IzM",
+    "banner_url": "https://media.licdn.com/dms/image/v2/D4E3DAQGWOa_gAs1qXg/image-scale_325_1920/B4EZ8ZTX5SJEAI-/0/1782835937311/microsoft_cover?e=2147483647&v=beta&t=z_r5wUburw7hBaw0p2LprNAGNhvq22Evh-q5biHXpYM",
+    "is_verified": null,
+    "is_private": false,
+    "category": "Software Development",
+    "external_links": [
+      {
+        "url": "https://news.microsoft.com/",
+        "title": null
+      }
+    ],
+    "location": "Redmond, Washington",
+    "country_code": "US",
+    "created_at": null,
+    "metrics": {
+      "follower_count": 29649946,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "linkedin": {
+        "kind": "company",
+        "publication_frequency": null,
+        "tagline": null,
+        "organization_type": "Public Company",
+        "company_size": {
+          "lower_bound": 10001,
+          "upper_bound": null
+        },
+        "employee_count": 229160,
+        "founded_year": null,
+        "specialties": [
+          "Business Software",
+          "Developer Tools",
+          "… 21 more item(s) truncated"
+        ],
+        "headquarters": {
+          "street": "1 Microsoft Way",
+          "city": "Redmond",
+          "region": "Washington",
+          "postal_code": "98052",
+          "country_code": "US"
+        },
+        "locations": [
+          {
+            "address": "1 Microsoft Way, Redmond, Washington 98052, US",
+            "is_primary": true
+          },
+          {
+            "address": "1 Denison Street, North Sydney, NSW 2060, AU",
+            "is_primary": false
+          },
+          "… 43 more item(s) truncated"
+        ],
+        "affiliated_pages": [
+          {
+            "id": null,
+            "username": "github",
+            "display_name": "GitHub",
+            "url": "https://www.linkedin.com/company/github",
+            "avatar_url": "https://media.licdn.com/dms/image/v2/D560BAQGxQRyEwD643g/company-logo_100_100/B56Z3045ErGgAQ-/0/1777930048179/github_logo?e=2147483647&v=beta&t=grtfSumirYwJo82_XDkJhWLUb80SL_0-pQut0U6Fa4I",
+            "is_verified": null,
+            "category": "Software Development",
+            "location": "San Francisco, CA"
+          },
+          {
+            "id": null,
+            "username": "microsoftlearn",
+            "display_name": "Microsoft Learn",
+            "url": "https://www.linkedin.com/showcase/microsoftlearn",
+            "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQHgSFh_G4-OUQ/company-logo_100_100/B4EZ7Vy.5ZIAAQ-/0/1781703372677/microsoftlearn_logo?e=2147483647&v=beta&t=Dp2xxr86fL7Lzz2t3qSHR2Hvqo0l8T8J613VFOFK-C8",
+            "is_verified": null,
+            "category": "IT Services and IT Consulting",
+            "location": "Redmond, Washington"
+          },
+          "… 50 more item(s) truncated"
+        ],
+        "similar_pages": [
+          {
+            "id": null,
+            "username": "google",
+            "display_name": "Google",
+            "url": "https://www.linkedin.com/company/google",
+            "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQGv3cqOuUMY7g/company-logo_100_100/B4EZmhegXHGcAU-/0/1759350753990/google_logo?e=2147483647&v=beta&t=zYekdwB_mnXarr4wa4kw8w3Jikm8YaakM5aiDyAyvP0",
+            "is_verified": null,
+            "category": "Software Development",
+            "location": "Mountain View, CA"
+          },
+          {
+            "id": null,
+            "username": "amazon",
+            "display_name": "Amazon",
+            "url": "https://www.linkedin.com/company/amazon",
+            "avatar_url": "https://media.licdn.com/dms/image/v2/D560BAQGDLy4STCnHbg/company-logo_100_100/B56ZnZxDipI0AQ-/0/1760295142304/amazon_logo?e=2147483647&v=beta&t=qIUP7OofXIuuuVACb5ToeWH9PHXrPYsS8jsTZ3Q0sUg",
+            "is_verified": null,
+            "category": "Software Development",
+            "location": null
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "employees": [
+          {
+            "id": null,
+            "username": "reidhoffman",
+            "display_name": "Reid Hoffman",
+            "url": "https://www.linkedin.com/in/reidhoffman",
+            "avatar_url": "https://media.licdn.com/dms/image/v2/D5603AQHW7wKzPb3DAg/profile-displayphoto-shrink_100_100/profile-displayphoto-shrink_100_100/0/1718221341641?e=2147483647&v=beta&t=1Fuwf5T2Z3QNe6XvFlJRvkKQ88IFenXaxnHT-HdZvvI",
+            "is_verified": null
+          }
+        ],
+        "headline": null,
+        "connection_count": null,
+        "is_influencer": null,
+        "experience": [],
+        "education": [],
+        "is_creator": null,
+        "is_open_to_work": null,
+        "is_hiring": null,
+        "volunteering": [],
+        "projects": [],
+        "publications": [],
+        "honors": [],
+        "certifications": [],
+        "patents": [],
+        "courses": [],
+        "organizations": [],
+        "languages": [],
+        "skills": [],
+        "test_scores": [],
+        "recommendations": [],
+        "recommendation_count": null,
+        "similar_profiles": [],
+        "reaction_type": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4199ce790f96fcfb7e97319266",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1294,
+    "fetched_at": "2026-12-03T18:54:00Z",
+    "input": {
+      "kind": "profile",
+      "id": "1035",
+      "url": "https://www.linkedin.com/company/microsoft"
+    },
+    "credits_remaining": 20057,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

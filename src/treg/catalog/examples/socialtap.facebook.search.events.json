@@ -1,0 +1,126 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "733095653165588",
+      "url": "https://www.facebook.com/events/733095653165588/",
+      "name": "Jazz Jam",
+      "description": null,
+      "status": "ongoing",
+      "start_at": "2025-11-23T20:00:00Z",
+      "end_at": null,
+      "time_zone": null,
+      "utc_offset_minutes": -300,
+      "is_online": false,
+      "place": {
+        "id": "602685513168965",
+        "name": "Funk 'n Waffles Syracuse",
+        "url": null,
+        "address": null,
+        "city": null,
+        "country_code": null,
+        "latitude": null,
+        "longitude": null
+      },
+      "hosts": [],
+      "cover_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.30808-6/886225160_1478175071086083_2279362291521311103_n.avif?stp=c160.0.1728.1152a_dst-jpg_tt6&cstp=mx1728x1152&ctp=s1728x1152&_nc_cat=109&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=75d36f&_nc_ohc=RDwBFkdC2DEQ7kNvwHtQw3g&_nc_oc=AdqoT7IcjCQThtZCbNCWJHJUaiZiIv-cQTl3rQLcP1t-56qGckrfMQFo_8IcBL7m-ag&_nc_zt=23&_nc_ht=scontent-ord5-1.xx&_nc_gid=Mo0tPOaEEOUN54Vxszof3w&_nc_ss=7b389&oh=00_AQXeJEztoPD47Ms6a__Xx56guJ3cQNAIBXFfKY8OOlBfRQ&oe=6B177906",
+      "categories": [],
+      "ticket_url": null,
+      "parent_id": null,
+      "community_id": null,
+      "metrics": {
+        "attendee_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "ticket_provider": null,
+          "price_text": null,
+          "date_text": "Sun, Dec 6 at 3:00 PM EST and 3 more",
+          "frequency": null,
+          "occurrence_count": null,
+          "city_id": null,
+          "metrics": {
+            "interested_count": 424,
+            "response_count": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "hosts",
+        "categories"
+      ]
+    },
+    {
+      "platform": "facebook",
+      "id": "2304149550154157",
+      "url": "https://www.facebook.com/events/2304149550154157/",
+      "name": "Sunday Jazz Brunch",
+      "description": null,
+      "status": "scheduled",
+      "start_at": "2026-12-06T16:00:00Z",
+      "end_at": null,
+      "time_zone": null,
+      "utc_offset_minutes": -300,
+      "is_online": false,
+      "place": {
+        "id": null,
+        "name": "Esplanade Park",
+        "url": null,
+        "address": null,
+        "city": null,
+        "country_code": null,
+        "latitude": null,
+        "longitude": null
+      },
+      "hosts": [],
+      "cover_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.99422-6/924862597_974489285439014_8709903473584469936_n.png?stp=c150.0.1620.1080a_dst-jpg_tt6&cstp=mx1620x1080&ctp=s1620x1080&_nc_cat=100&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=75d36f&_nc_ohc=nEXteB2Y71AQ7kNvwHfBxzd&_nc_oc=AdosEms1eBxAQxpItbuin5np4MGfflxD55Rdmd6xo0rJFdMrEFQILYZBhwJYXvIrlZ4&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=Mo0tPOaEEOUN54Vxszof3w&_nc_ss=7b389&oh=00_AQUIf0bUhHGVqigoZxdG0a6ku6BzhnBFou7dfTif8jUX_A&oe=6B177F20",
+      "categories": [],
+      "ticket_url": null,
+      "parent_id": null,
+      "community_id": null,
+      "metrics": {
+        "attendee_count": 31
+      },
+      "platform_specific": {
+        "facebook": {
+          "ticket_provider": null,
+          "price_text": null,
+          "date_text": "Sun, Dec 6 at 11:00 AM EST",
+          "frequency": null,
+          "occurrence_count": null,
+          "city_id": null,
+          "metrics": {
+            "interested_count": 214,
+            "response_count": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "hosts",
+        "categories"
+      ]
+    },
+    "… 5 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gB_WM2-4DePRpneMlEjlXr2jzA2OUOucbwoKm_Q8apiwY8p63Ro6IBCluCUroifuev0fhhHIcvMmHRlubrufPPOxyzNw32CG-5vVnV0rggxKHhBPzPcdDFk-JVczAlstEuf_-e7nh4XWkxTrJwiFg7J1IrtOsoepMkaVtgmYATp41Vulgmrwgu1cab10-cK2lJpMm0pq8SwTpUNJFBSJU6G-IAjZEysxGwBZN4mVluwJ1q-TQaKudWKvfZ4mxOS_q57yifLZxq7Cdrjv2otEpJ_oHjQBDrguZ7sUFbXbb7hSf_pW8FQ7-Y2LdEbUufyq1W-t1p_o5ev4CDBcIlFH_EOtDqSTelBxYr6T0e0tMW1E_ajyAZPzOqiqI6BjEx9bnkoQIWMYmO8h0YXfeBEG0Gr_PuPJJMW1wRDAbG5ZuPmnNM7JMylLJ2lNlBPVENU46c56UWiP2ram5egGPCIucMKKUSBfBOPEStBLFzV_A84f2ArW0… [2175 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:24:48Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42560370f2b7ea6c8fc6da3481",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1400,
+    "fetched_at": "2026-12-03T18:54:48Z",
+    "input": null,
+    "credits_remaining": 20027,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

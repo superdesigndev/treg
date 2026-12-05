@@ -1,0 +1,64 @@
+{
+  "data": {
+    "platform": "github",
+    "url": "https://github.com/torvalds",
+    "account": {
+      "id": "1024025",
+      "username": "torvalds",
+      "display_name": null,
+      "url": "https://github.com/torvalds",
+      "avatar_url": "https://avatars.githubusercontent.com/u/1024025?v=4",
+      "is_verified": null
+    },
+    "year": null,
+    "start_date": "2025-11-30",
+    "end_date": "2026-12-03",
+    "days": [
+      {
+        "date": "2025-11-30",
+        "level": 1,
+        "metrics": {
+          "contribution_count": 2
+        }
+      },
+      {
+        "date": "2025-12-01",
+        "level": 3,
+        "metrics": {
+          "contribution_count": 24
+        }
+      },
+      "… 367 more item(s) truncated"
+    ],
+    "metrics": {
+      "contribution_count": 4069
+    },
+    "platform_specific": {
+      "github": {
+        "commit_percent": 100,
+        "issue_percent": 0,
+        "pull_request_percent": 0,
+        "code_review_percent": 0
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42ed277b098b15f8230ea230a6",
+    "platform": "github",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 747,
+    "fetched_at": "2026-12-03T18:55:26Z",
+    "input": {
+      "kind": "profile",
+      "id": "1024025",
+      "url": "https://github.com/torvalds"
+    },
+    "credits_remaining": 19985,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

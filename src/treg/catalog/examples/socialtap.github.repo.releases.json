@@ -1,0 +1,164 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "458733665",
+      "url": "https://github.com/cli/cli/releases/tag/v2.106.0",
+      "tag": "v2.106.0",
+      "title": "GitHub CLI 2.106.0",
+      "notes": "## Security\r\n\r\nSeven security vulnerabilities have been identified and fixed in this release. Users are advised to update `gh` to version `v2.106.0` as soon as possible.\r\n\r\n1. The terminal escape-sequence check used by `gh repo read-file`, `gh api`, and other commands did not recognize C1 control characters, allowing untrusted output to reach a terminal without neutralization.\r\n\r\nSee https://github.com/cli/cli/security/advisories/GHSA-45h6-2fh4-pr93 for more information.\r\n\r\n2. Verbose and API-de… [4906 chars total]",
+      "author": {
+        "id": "41898282",
+        "username": "github-actions[bot]",
+        "display_name": null,
+        "url": "https://github.com/apps/github-actions",
+        "avatar_url": "https://avatars.githubusercontent.com/in/15368?v=4",
+        "is_verified": null
+      },
+      "is_prerelease": false,
+      "published_at": "2026-11-25T22:48:46Z",
+      "assets": [
+        {
+          "name": "gh_2.106.0_checksums.txt",
+          "url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_checksums.txt",
+          "size_bytes": 1971,
+          "sha256": "1822d8b8c11a6df22d90f4d3b81312aa7b1c3a45a38d6c22407f00ec0ad09a5f",
+          "metrics": {
+            "download_count": 108337
+          }
+        },
+        {
+          "name": "gh_2.106.0_linux_386.deb",
+          "url": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_386.deb",
+          "size_bytes": 14216172,
+          "sha256": "31c0befe386fbd8d02e51c19870e04548008a2024d67fd99a4af5680c8d4ad18",
+          "metrics": {
+            "download_count": 278
+          }
+        },
+        "… 20 more item(s) truncated"
+      ],
+      "tarball_url": "https://github.com/cli/cli/archive/refs/tags/v2.106.0.tar.gz",
+      "zipball_url": "https://github.com/cli/cli/archive/refs/tags/v2.106.0.zip",
+      "metrics": {
+        "download_count": 1200750
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "RE_kwDODKw3uc4bV7hh",
+          "target_commitish": "529111a21612ff1e29dc45e567a157df24e0e243",
+          "created_at": "2026-11-25T22:34:54Z",
+          "updated_at": "2026-11-25T22:57:46Z",
+          "is_immutable": true,
+          "discussion_url": null,
+          "mention_count": 4,
+          "reaction_count": 16,
+          "reactions": {
+            "thumbs_up_count": 1,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 6,
+            "confused_count": 0,
+            "heart_count": 3,
+            "rocket_count": 4,
+            "eyes_count": 2
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "github",
+      "id": "449359903",
+      "url": "https://github.com/cli/cli/releases/tag/v2.105.0",
+      "tag": "v2.105.0",
+      "title": "GitHub CLI 2.105.0",
+      "notes": "## What's Changed\r\n\r\n## Subscribe to GitHub Event Streams with `gh event` (preview)\r\n\r\nThe new `gh event` command set lets agents, integrations, and scripts wait for pull request changes instead of polling GitHub:\r\n\r\n```shell\r\n# Wait for a review event\r\ngh event listen --resource https://github.com/OWNER/REPO/pull/NUMBER --event com.github.pull_request.review.submitted.v1 --timeout 30m\r\n\r\n# Wait for a check suite completion event\r\ngh event listen --resource https://github.com/OWNER/REPO/pull/NUM… [4077 chars total]",
+      "author": {
+        "id": "41898282",
+        "username": "github-actions[bot]",
+        "display_name": null,
+        "url": "https://github.com/apps/github-actions",
+        "avatar_url": "https://avatars.githubusercontent.com/in/15368?v=4",
+        "is_verified": null
+      },
+      "is_prerelease": false,
+      "published_at": "2026-11-18T00:18:35Z",
+      "assets": [
+        {
+          "name": "gh_2.105.0_checksums.txt",
+          "url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_checksums.txt",
+          "size_bytes": 1971,
+          "sha256": "4597138ea96e474c68001370c0a4955ff4834ba603c53900de6ebbef4cb0bed9",
+          "metrics": {
+            "download_count": 116696
+          }
+        },
+        {
+          "name": "gh_2.105.0_linux_386.deb",
+          "url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_386.deb",
+          "size_bytes": 14167374,
+          "sha256": "4835dbdbdcf8ba8bcb69515da797375d2eb955f824ebe686df8df07876a69fe8",
+          "metrics": {
+            "download_count": 258
+          }
+        },
+        "… 20 more item(s) truncated"
+      ],
+      "tarball_url": "https://github.com/cli/cli/archive/refs/tags/v2.105.0.tar.gz",
+      "zipball_url": "https://github.com/cli/cli/archive/refs/tags/v2.105.0.zip",
+      "metrics": {
+        "download_count": 1447199
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "RE_kwDODKw3uc4ayLAf",
+          "target_commitish": "e1219499a578b69e3437adaa31cd60614e23c802",
+          "created_at": "2026-11-17T23:35:18Z",
+          "updated_at": "2026-11-18T00:25:23Z",
+          "is_immutable": true,
+          "discussion_url": null,
+          "mention_count": 4,
+          "reaction_count": 24,
+          "reactions": {
+            "thumbs_up_count": 2,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 11,
+            "confused_count": 0,
+            "heart_count": 8,
+            "rocket_count": 3,
+            "eyes_count": 0
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.AMyVTDaNUkysCqQt7G2sZUQQLGvEAMJNUOaiMojloCQ3-erzS5nfVRs1d7EBM0dii0NT7_2ul2xxiLdJue_TvgLmO9HgYccYS4XFbCR5K57OGoRDW8OHfguwCItddTdp_QCt6urtonmEqcTqQK56cht_Wc4Kr4d34NkgsJppshXX-F_T4XJvzCXYlG_tqgjNEsO6bq7pyReu1_ibZXSR7UtQ1mVtHUtGcBRvr3eqxQbL4Cn8GL1Qd-jex9FEQQbYhzEXl4sQuQwHTYG_qod4EcckRJQ_MkJ-R-VAOvJK0C98y4bZ_TE_OyVbAOhnp2cLMQnHk-Pcs9tGDc9sRf2sb9jz2Lhw1XeDyKL2iXQIwBVkjGi1qQ",
+    "next_cursor_expires_at": "2026-12-04T18:55:36Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d431120734cab5eb182b52c6810",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 942,
+    "fetched_at": "2026-12-03T18:55:36Z",
+    "input": {
+      "kind": "repository",
+      "id": null,
+      "url": "https://github.com/cli/cli"
+    },
+    "credits_remaining": 19976,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

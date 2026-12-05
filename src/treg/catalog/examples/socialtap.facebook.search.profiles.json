@@ -1,0 +1,114 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "type": "profile",
+      "position": 0,
+      "url": "https://www.facebook.com/coffeeroasterlnk",
+      "matched_url": "https://www.facebook.com/coffeeroasterlnk",
+      "title": "The Coffee Roaster | Lincoln NE | Facebook",
+      "snippet": "The Coffee Roaster, Lincoln. 4,115 followers · 40 talking about this · 452 were here. Serving fresh roasted coffee to Lincoln and beyond since 1995.",
+      "profile": {
+        "id": null,
+        "username": "coffeeroasterlnk",
+        "display_name": "The Coffee Roaster",
+        "url": "https://www.facebook.com/coffeeroasterlnk",
+        "bio": "Serving fresh roasted coffee to Lincoln and beyond since 1995.",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": 4115,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "facebook": {
+          "account_type": "page",
+          "like_count": null,
+          "talking_about_count": 40,
+          "were_here_count": 452,
+          "place": "Lincoln"
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.facebook.place",
+        "platform_specific.facebook.talking_about_count",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "facebook",
+      "type": "profile",
+      "position": 1,
+      "url": "https://www.facebook.com/thecoffeeroaster",
+      "matched_url": "https://www.facebook.com/thecoffeeroaster",
+      "title": "The Coffee Roaster (@thecoffeeroaster)",
+      "snippet": "The Coffee Roaster Group operates TCR Cafe @ NUS AS8, TCR Academy and baking...",
+      "profile": {
+        "id": null,
+        "username": "thecoffeeroaster",
+        "display_name": "The Coffee Roaster",
+        "url": "https://www.facebook.com/thecoffeeroaster",
+        "bio": "The Coffee Roaster Group operates TCR Cafe @ NUS AS8, TCR Academy and baking...",
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": null,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "facebook": {
+          "account_type": null,
+          "like_count": null,
+          "talking_about_count": null,
+          "were_here_count": null,
+          "place": null
+        }
+      },
+      "approximate_fields": [
+        "profile.bio"
+      ],
+      "unknown_fields": []
+    },
+    "… 17 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gH10vn5aA93PmNZz1mVjlHNCRWD3XDf_b9tHgeDTLYBO_926_JYYoFgxEmpYi5kh1r5k5xWb45TzCYyEToVTwgtjTwPLGy88Duel3CLPLQ_6X_Hg2ywfZyoSQ_zVLleOI577A5t3EZe63CEHrR9Mzilb616WGxhFkANXXI-BAPzrAXCn61Yell6LWTvX4QRinD9GeS5dhGcKWB0GLConnLEQ67rVKA-9AOwKeELHHw1Q7wtkxD_Knz54c0t5MbPi0pygY1n2awzS8ebMRIp7LYLER6-ufHjybNKFZ4O9cpg",
+    "next_cursor_expires_at": "2026-12-04T18:54:59Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4280197d55a9be2860dae3748d",
+    "platform": "facebook",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1068,
+    "fetched_at": "2026-12-03T18:54:59Z",
+    "input": null,
+    "credits_remaining": 20023,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

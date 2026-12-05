@@ -1,0 +1,123 @@
+{
+  "data": {
+    "platform": "amazon",
+    "id": "B0FQFB8FMG",
+    "url": "https://www.amazon.com/dp/B0FQFB8FMG",
+    "type": "product",
+    "title": "Apple AirPods Pro 3 Wireless Earbuds with Active Noise Cancellation",
+    "description": "WORLD’S BEST IN-EAR ACTIVE NOISE CANCELLATION — Removes up to 2x more unwanted noise than AirPods Pro 2* so you can stay fully immersed in the moment.*\n\nBREAKTHROUGH AUDIO PERFORMANCE — Experience breathtaking, three-dimensional audio with AirPods Pro 3. A new acoustic architecture delivers transformed bass, detailed clarity so you can hear every instrument, and stunningly vivid vocals.\n\nHEART RATE SENSING — Built-in heart rate sensing lets you track your heart rate and calories burned for up to… [1755 chars total]",
+    "category": null,
+    "category_id": null,
+    "seller": {
+      "id": "ATVPDKIKX0DER",
+      "username": null,
+      "display_name": "Amazon.com",
+      "url": null,
+      "avatar_url": null,
+      "is_verified": null
+    },
+    "price": 199,
+    "max_price": null,
+    "original_price": 249,
+    "currency": "USD",
+    "availability": "in_stock",
+    "condition": "new",
+    "condition_label": null,
+    "thumbnail_url": "https://m.media-amazon.com/images/I/61solmQSSlL._AC_SL1500_.jpg",
+    "media": [
+      {
+        "type": "image",
+        "url": "https://m.media-amazon.com/images/I/61solmQSSlL._AC_SL1500_.jpg",
+        "expires_at": null,
+        "thumbnail_url": null,
+        "width": null,
+        "height": null,
+        "duration_ms": null,
+        "alt_text": null
+      },
+      {
+        "type": "image",
+        "url": "https://m.media-amazon.com/images/I/71dt0UurPZL._AC_SL1500_.jpg",
+        "expires_at": null,
+        "thumbnail_url": null,
+        "width": null,
+        "height": null,
+        "duration_ms": null,
+        "alt_text": null
+      },
+      "… 6 more item(s) truncated"
+    ],
+    "attributes": [
+      {
+        "name": "Brand",
+        "value": "Apple"
+      },
+      {
+        "name": "Color",
+        "value": "White"
+      },
+      "… 12 more item(s) truncated"
+    ],
+    "shipping": {
+      "is_offered": true,
+      "fee": 0
+    },
+    "country_code": "US",
+    "platform_specific": {
+      "amazon": {
+        "brand": "Apple",
+        "contributors": [],
+        "rating": 4.4,
+        "metrics": {
+          "rating_count": 18681,
+          "bought_past_month_count": 10000,
+          "offer_count": 9,
+          "rating_distribution": {
+            "one_star_count": 1494,
+            "two_star_count": 374,
+            "three_star_count": 560,
+            "four_star_count": 1308,
+            "five_star_count": 14945
+          }
+        },
+        "features": [
+          "WORLD’S BEST IN-EAR ACTIVE NOISE CANCELLATION — Removes up to 2x more unwanted noise than AirPods Pro 2* so you can stay fully immersed in the moment.*",
+          "BREAKTHROUGH AUDIO PERFORMANCE — Experience breathtaking, three-dimensional audio with AirPods Pro 3. A new acoustic architecture delivers transformed bass, detailed clarity so you can hear every instrument, and stunningly vivid vocals.",
+          "… 7 more item(s) truncated"
+        ],
+        "is_sponsored": null,
+        "categories": [],
+        "best_sellers_ranks": [],
+        "rank": null,
+        "parent_asin": null,
+        "variants": [],
+        "availability_label": "In Stock",
+        "ships_from": "Amazon.com",
+        "deal": null
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.amazon.rating",
+      "platform_specific.amazon.metrics.rating_distribution",
+      "… 1 more item(s) truncated"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43c97a7ec884cfb92fb20e7a7c",
+    "platform": "amazon",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3034,
+    "fetched_at": "2026-12-03T18:56:25Z",
+    "input": {
+      "kind": "product",
+      "id": "B0FQFB8FMG",
+      "url": "https://www.amazon.com/dp/B0FQFB8FMG"
+    },
+    "credits_remaining": 19900,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

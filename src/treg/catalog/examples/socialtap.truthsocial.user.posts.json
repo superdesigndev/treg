@@ -1,0 +1,136 @@
+{
+  "data": [
+    {
+      "platform": "truthsocial",
+      "id": "117723816229184111",
+      "url": "https://truthsocial.com/@realDonaldTrump/117723816229184111",
+      "type": "text",
+      "platform_type": "truth",
+      "title": null,
+      "text": "The man who tried to run over his then wife with his car, almost succeeding, Raphael Warnock, the Senator from Georgia, a State I won BIG, is making all forms of false and libelous statements before the Senate Banking Committee. It’s amazing how these people can say anything they want, despite a horrible past! President DONALD J. TRUMP",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-12-03T18:34:39Z",
+      "author": {
+        "id": "107780257626128497",
+        "username": "realDonaldTrump",
+        "display_name": "Donald J. Trump",
+        "url": "https://truthsocial.com/@realDonaldTrump",
+        "avatar_url": "https://static-assets-1.truthsocial.com/tmtg:prime-ts-assets/accounts/avatars/107/780/257/626/128/497/original/454286ac07a6f6e6.jpeg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 2329,
+        "comment_count": 401,
+        "share_count": null,
+        "repost_count": 845,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "truthsocial": {
+          "reblog_of": null,
+          "quoted_post": null,
+          "reply_to": null,
+          "group": null,
+          "link": null,
+          "edited_at": null,
+          "downvote_count": null,
+          "poll": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "truthsocial",
+      "id": "117723302346950955",
+      "url": "https://truthsocial.com/@realDonaldTrump/117723302346950955",
+      "type": "text",
+      "platform_type": "truth",
+      "title": null,
+      "text": "Elizabeth “Pocahontas” Warren, who spent her life defrauding Educational Institutions and the Federal Government by saying that she was of Indian Heritage (A NOW PROVEN LIE!), and getting Education and Jobs that she was in no way entitled to have, is really “grilling” Jensen Huang at a Senate Banking Committee Hearing. Between her and Richard “Da Nang Dick” Blumenthal, who spent his entire political career falsely saying and certifying that he fought bravely in Vietnam, for years, and was a grea… [2265 chars total]",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-12-03T16:23:58Z",
+      "author": {
+        "id": "107780257626128497",
+        "username": "realDonaldTrump",
+        "display_name": "Donald J. Trump",
+        "url": "https://truthsocial.com/@realDonaldTrump",
+        "avatar_url": "https://static-assets-1.truthsocial.com/tmtg:prime-ts-assets/accounts/avatars/107/780/257/626/128/497/original/454286ac07a6f6e6.jpeg",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": false,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 14947,
+        "comment_count": 2300,
+        "share_count": null,
+        "repost_count": 4079,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "truthsocial": {
+          "reblog_of": null,
+          "quoted_post": null,
+          "reply_to": null,
+          "group": null,
+          "link": null,
+          "edited_at": null,
+          "downvote_count": null,
+          "poll": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gHczZzMIPD9kJmr395U7M70H4KYiy4pES9ZaDyIX1BnlfyxkmRHHLLL-ioL39Nsx9WBjb_doZb5s83IJx_3-HcICItPBd0gGFFkaafFaUIEsQvrO_tN0TkhwYHfr68HybjDqkLSEbJFOvV12eTZ7Id_RCaQQC0zXEHw7i9pj1Gfylg85lbdqADBEMfw7EUy1S_zdeNi08XT63cCIyGp-xAxHieDYkne191ztEUWBrXqjfB9wPJr3PNT5XOmhtdkpp4HqalLFQOVlHMsBDmuZtJ1AUGuNPUQBQYamadtaOGR5eSO6qR8XsMkJf-I-eSZVbCXpxj03QQ",
+    "next_cursor_expires_at": "2026-12-04T18:56:16Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43b29579d395d300fc42042eee",
+    "platform": "truthsocial",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 239,
+    "fetched_at": "2026-12-03T18:56:16Z",
+    "input": {
+      "kind": "profile",
+      "id": "107780257626128497",
+      "url": "https://truthsocial.com/@realDonaldTrump"
+    },
+    "credits_remaining": 19913,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

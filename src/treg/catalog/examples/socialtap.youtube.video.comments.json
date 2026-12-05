@@ -1,0 +1,92 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "UgzuC3zzpRZkjc5Qzsd4AaABAg",
+      "post_id": "jNQXAC9IVRw",
+      "parent_id": null,
+      "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&lc=UgzuC3zzpRZkjc5Qzsd4AaABAg",
+      "text": "We're so honored that the first ever YouTube video was filmed here!",
+      "author": {
+        "id": "UCC5NfQ6Mf0dq_eEwv4P_hWA",
+        "username": "SanDiegoZoo",
+        "display_name": null,
+        "url": "https://www.youtube.com/channel/UCC5NfQ6Mf0dq_eEwv4P_hWA",
+        "avatar_url": "https://yt3.ggpht.com/i8RqA9tYqbbnOi4mlnYEY7IR3kXAoDqQbM_5Sfzw7OjTubiGsOaTdlrIZmj-I0q0Vup68eqs=s88-c-k-c0x00ffffff-no-rj",
+        "is_verified": true
+      },
+      "published_at": "2020-12-03T18:52:49Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": true,
+      "is_liked_by_author": true,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 4800000,
+        "reply_count": 1000
+      },
+      "platform_specific": {},
+      "approximate_fields": [
+        "published_at",
+        "metrics.like_count",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "youtube",
+      "id": "Ugzf9hWTCp93UOqKn-94AaABAg",
+      "post_id": "jNQXAC9IVRw",
+      "parent_id": null,
+      "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw&lc=Ugzf9hWTCp93UOqKn-94AaABAg",
+      "text": "When are you uploading again?",
+      "author": {
+        "id": "UCPaFHq2-R-FnR9R8qMotpig",
+        "username": "verycoolcat8889",
+        "display_name": null,
+        "url": "https://www.youtube.com/channel/UCPaFHq2-R-FnR9R8qMotpig",
+        "avatar_url": "https://yt3.ggpht.com/4WpQupYOFJf3mRG7Mg7EXgrP7nmPzsGx9zJmf8986ycfD41EfnMQtDCfPJp_-1gMdxMWYaDPoA=s88-c-k-c0x00ffffff-no-rj",
+        "is_verified": false
+      },
+      "published_at": "2026-12-03T18:42:49Z",
+      "edited_at": null,
+      "is_edited": false,
+      "is_pinned": false,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": 0
+      },
+      "platform_specific": {},
+      "approximate_fields": [
+        "published_at"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gHzbw21GDzE3VqiuumMqc7gnK3ItKEQ6-8YuqIN0ktfTvR9RfJE7xRqnCKAmF8lqI0kiRIYQ_xGqU123yZW-8KK1avd8Ya-IBecTlPy4W2Y0Vjc7Z1uOriuFQMybhKU8oHkJfRvCaPCmElrHZ34HWWQnBrlIatbCnyBDjTcIRup1QaC7VShaWuRVbXDX9CNCLVFUzQBVr3NjOM4OAhEXA8AFmPrYX_HjDPNFT3jynJtvWtHJtduCoJfRFK3e6U5gcW2-62GF4OrgdVOENfAl0g73Kl-si7-ItD_bzF6GxXWKghQ5j96Nrn5pR9oJ5DVUs61ocovwUF_pkgkNF1ljhEYF59p1eFpaafGU0fq8NGhjIaP-zdMSmuY70lT9gPv9yt6dOvuin4L7avLYxmuJxK0WbfF6zE7F-SSbLxfq5tY3kcRFImVuhkD36jDlH5h_tDJ4rj5y9y18mX2RuWBe1iXn1T1xPSTFdB4rrk1gFZ19bmbYR… [610 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:49Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d408b0871cd9343674ccdc8b1bf",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 182,
+    "fetched_at": "2026-12-03T18:52:49Z",
+    "input": {
+      "kind": "video",
+      "id": "jNQXAC9IVRw",
+      "url": "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    },
+    "credits_remaining": 20129,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

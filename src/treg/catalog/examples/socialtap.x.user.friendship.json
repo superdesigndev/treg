@@ -1,0 +1,45 @@
+{
+  "data": {
+    "platform": "x",
+    "source": {
+      "id": "44196397",
+      "username": "elonmusk",
+      "display_name": null,
+      "url": "https://x.com/elonmusk",
+      "avatar_url": null,
+      "is_verified": null
+    },
+    "target": {
+      "id": "34743251",
+      "username": "SpaceX",
+      "display_name": null,
+      "url": "https://x.com/SpaceX",
+      "avatar_url": null,
+      "is_verified": null
+    },
+    "is_following": true,
+    "is_followed_by": true,
+    "platform_specific": {
+      "x": {
+        "is_messageable": true
+      }
+    }
+  },
+  "meta": {
+    "request_id": "req_01a23d40e2cf72b4bcc7de7656426c7a",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 84,
+    "fetched_at": "2026-12-03T18:53:12Z",
+    "input": {
+      "kind": "profile",
+      "id": "44196397",
+      "url": "https://x.com/elonmusk"
+    },
+    "credits_remaining": 20096,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

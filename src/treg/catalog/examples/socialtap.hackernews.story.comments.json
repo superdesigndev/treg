@@ -1,0 +1,100 @@
+{
+  "data": [
+    {
+      "platform": "hackernews",
+      "id": "50496926",
+      "post_id": "50496602",
+      "parent_id": null,
+      "url": "https://news.ycombinator.com/item?id=50496926",
+      "text": "If the OG Google Glass got so much backlash 10 years ago, why should the current crop of recording products face any less hostility when they all pose the same privacy problem?",
+      "author": {
+        "id": "curt15",
+        "username": "curt15",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=curt15",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "published_at": "2026-11-14T13:36:43Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": null,
+        "reply_count": 9
+      },
+      "platform_specific": {
+        "hackernews": {
+          "depth": 0,
+          "is_deleted": false,
+          "is_dead": false,
+          "story": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "hackernews",
+      "id": "50496950",
+      "post_id": "50496602",
+      "parent_id": null,
+      "url": "https://news.ycombinator.com/item?id=50496950",
+      "text": "These devices are illegal and make you face jail time ok most European countries.",
+      "author": {
+        "id": "deodorel",
+        "username": "deodorel",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=deodorel",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "published_at": "2026-11-14T13:40:32Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": null,
+        "reply_count": 5
+      },
+      "platform_specific": {
+        "hackernews": {
+          "depth": 0,
+          "is_deleted": false,
+          "is_dead": false,
+          "story": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 227 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d43bd26736e8058bd2badb22c12",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 460,
+    "fetched_at": "2026-12-03T18:56:19Z",
+    "input": {
+      "kind": "post",
+      "id": "50496602",
+      "url": "https://news.ycombinator.com/item?id=50496602"
+    },
+    "credits_remaining": 19907,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

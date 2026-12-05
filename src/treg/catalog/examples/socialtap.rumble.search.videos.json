@@ -1,0 +1,178 @@
+{
+  "data": [
+    {
+      "platform": "rumble",
+      "id": "v7j6mm4",
+      "url": "https://rumble.com/v7j6mm4-cat-girl-does...-gaming-games-chat-kofi-blerp-wishlist.html",
+      "type": "video",
+      "platform_type": "video",
+      "title": "Cat Girl does... Gaming?! 🎮🐾 [GAMES + CHAT] !kofi !blerp !wishlist",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-01T01:15:23Z",
+      "author": {
+        "id": "_u4m01cp",
+        "username": "user/KittenCog",
+        "display_name": "KittenCog",
+        "url": "https://rumble.com/user/KittenCog",
+        "avatar_url": null,
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 38043000,
+      "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fwe2/34/s8/1/8/B/I/j/8BIjB.oq1b-small-Cat-Girl-does...-Gaming-GAM..jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fwe2/34/s8/1/8/B/I/j/8BIjB.oq1b-small-Cat-Girl-does...-Gaming-GAM..jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 38043000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 1000,
+        "like_count": 50,
+        "comment_count": 10,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "rumble": {
+          "embed_id": null,
+          "embed_url": null,
+          "numeric_id": null,
+          "dislike_count": 1,
+          "category": null,
+          "secondary_category": null,
+          "keywords": [],
+          "caption_tracks": [],
+          "files": [],
+          "is_live_now": false,
+          "live_started_at": null,
+          "scheduled_start_at": null,
+          "concurrent_viewer_count": null,
+          "is_age_restricted": null,
+          "author_follower_count": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count"
+      ],
+      "unknown_fields": [
+        "hashtags",
+        "mentions",
+        "… 3 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "rumble",
+      "id": "v7iyujk",
+      "url": "https://rumble.com/v7iyujk-the-kiffness-oh-long-johnson-2.0-hold-onto-my-fur-talking-cat-song.html",
+      "type": "video",
+      "platform_type": "video",
+      "title": "The Kiffness × Oh Long Johnson 2.0 - Hold Onto My Fur (Talking Cat Song)",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-02T23:00:00Z",
+      "author": {
+        "id": "_u9rb67",
+        "username": "user/SusieQ4u",
+        "display_name": "SusieQ4u",
+        "url": "https://rumble.com/user/SusieQ4u",
+        "avatar_url": null,
+        "is_verified": false
+      },
+      "coauthors": [],
+      "duration_ms": 197000,
+      "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fwe2/c9/s8/6/G/0/j/i/G0jiB.oq1b.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://hugh.cdn.rumble.cloud/video/fwe2/c9/s8/6/G/0/j/i/G0jiB.oq1b.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 197000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 270,
+        "like_count": 4,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "rumble": {
+          "embed_id": null,
+          "embed_url": null,
+          "numeric_id": null,
+          "dislike_count": 0,
+          "category": null,
+          "secondary_category": null,
+          "keywords": [],
+          "caption_tracks": [],
+          "files": [],
+          "is_live_now": false,
+          "live_started_at": null,
+          "scheduled_start_at": null,
+          "concurrent_viewer_count": null,
+          "is_age_restricted": null,
+          "author_follower_count": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "hashtags",
+        "mentions",
+        "… 3 more item(s) truncated"
+      ]
+    },
+    "… 23 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNCAaKi9iMHJJ8jxM0Dr5ueFEM68EDrmC3sI-QeXYs8wS5m7eaFi-dohMqBkMW0t8a2JYQXsscGvTsBEYOMcmk2TUAqj_0zn9uFuvxC9agXhmPatbavDFeKVNoJmch-TvuVT5G9vMvS_aM8oMVdxUfLBDWrvPP3JBMvOMXAewFdBAytcnmQOLHCQKh7bTfT2YUqqGyxd6nKcxYetvOoJJ7P8BtOUHFrnaK3AYXBogMlOraG4lSGK0t-14e5EdNESnq6XG9Sr9yHyzv_X9nQ7TrRUtRU1lRbWkQ8ee8mt65gs_xqaMX73HTiH9Z_SCvlZrmmJtaMaQQ0fhOci",
+    "next_cursor_expires_at": "2026-12-03T19:55:53Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4352257c7bbbd02154db891939",
+    "platform": "rumble",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1963,
+    "fetched_at": "2026-12-03T18:55:53Z",
+    "input": null,
+    "credits_remaining": 19960,
+    "client_request_id": null,
+    "warnings": []
+  }
+}
