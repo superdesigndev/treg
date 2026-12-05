@@ -4733,6 +4733,31 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+ZALTRACK = OAuthProvider(
+    service="zaltrack",
+    display_name="ZalTrack",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="zal_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.zaltrack.dev/app",
+    setup_action_label="Get your ZalTrack API key",
+    setup_steps=(
+        "Sign in to ZalTrack and create an API key in your account (it starts with zal_).",
+        "Copy your API key.",
+    ),
+    setup_note="Search and price history are free and use no credit; the free plan allows 200 API requests a month. The account check is free and not counted.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary="Search Zalando stores and get any article's price history.",
+    base_url="https://www.zaltrack.dev/api/v1",
+    docs_url="https://www.zaltrack.dev/docs",
+    probe_path="/account",  # free and not counted; an invalid key gets 401 {"error": {"code": "unauthorized", "message": "Missing or invalid API key."}}
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4760,6 +4785,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
+        ZALTRACK,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
