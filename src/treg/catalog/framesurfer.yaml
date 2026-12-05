@@ -1,0 +1,507 @@
+provider: framesurfer
+source:
+  docs: https://framesurfer.com/docs/api
+  openapi: https://framesurfer.com/openapi.json
+  curated: 2026-12-04
+limits: "60 requests a minute per key (429 rate_limited above it). Pictures and clips are asynchronous: the create call answers 202 with an `id`; poll the matching GET by id every 10 seconds until `status` is completed (with `url`) or failed. Send an Idempotency-Key header to retry a create call without a second charge."
+pricing_url: https://framesurfer.com/#pricing
+proposed_capabilities:
+  video-gen.price.quote: "Price a generation before running it"
+  video-gen.models.list: "List available video generation models"
+  video-gen.veo-3-1-fast.generate: "Generate a Veo 3.1 Fast video from text, optionally from a starting image"
+  image-gen.gemini-3-1-flash-image.generate: "Gemini 3.1 Flash Image (Nano Banana 2)"
+  image-gen.task.status: "Check an async image generation task"
+  video-gen.minimax-h3-lite.generate: "MiniMax H3 Lite"
+  video-gen.grok-imagine-1-5.generate: "Grok Imagine 1.5"
+  video-gen.p-video-2-pro.generate: "Pruna P-Video-2 Pro"
+  video-gen.minimax-h3-max-turbo.generate: "MiniMax H3 Max Turbo"
+  video-gen.kling-4-0.generate: "Kling 4.0"
+  music-gen.stable-audio-2-5.generate: "Stable Audio 2.5"
+defaults:
+  async:
+    id_from: id
+    poll:
+      endpoint: framesurfer.video-gen.task.status
+      param: {in: pathParams, name: id}
+    status:
+      path: status
+      success: [completed]
+      failure: [failed]
+      progress: [processing]
+    result:
+      path: url
+    interval: 10
+  provenance: {source: rate_card_api, source_url: 'https://framesurfer.com/api/v1/models', checked: '2026-12-04', confidence: documented}
+  # Every create call answers the credits it charged; a job that fails is refunded.
+  settle: {reported: {path: response.credits, unit: credit}}
+  error: {when: {path: response.status, op: equals, value: failed}}
+endpoints:
+  - id: framesurfer.video-gen.models.list
+    added: '2026-12-04'
+    kind: utility
+    capability: video-gen.models.list
+    platform: video-gen
+    scope: any_account
+    method: GET
+    path: /models
+    name: "List FrameSurfer models and credit prices"
+    summary: "List every image, video and music model with its credits: per picture, per second of video at each resolution (silent and with sound), lengths, start and end frame support, and the defaults."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "The model list and its prices are free to read."}
+    provenance: null
+    settle: null
+    error: null
+    async: null
+    docs_url: https://framesurfer.com/docs/api#list-models
+
+  - id: framesurfer.video-gen.price.quote
+    added: '2026-12-04'
+    kind: utility
+    capability: video-gen.price.quote
+    platform: video-gen
+    scope: own_account
+    method: POST
+    path: /quote
+    name: "Price a FrameSurfer generation"
+    summary: "Price one picture, clip or music track before making it: the credits it will charge, the real length and resolution after rounding, and whether the account can afford it."
+    note: "The answer also carries the account's credit balance (availableCredits, canAfford), so it is listed for your own key only."
+    input:
+      body:
+        kind: {type: string, required: true, enum: [image, video, music], example: video}
+        model: {type: string, required: false, example: h3-lite, note: "A model id from the model list; omitted, the default model of that kind."}
+        durationSec: {type: integer, required: false, min: 1, max: 180, example: 5, note: "Video: rounded to a length the model makes (default 5). Music: up to 180 (default 30)."}
+        resolution: {type: string, required: false, example: 480p, note: "Video only; a resolution the model lacks becomes its default."}
+        sound: {type: boolean, required: false, default: true, example: true}
+      bodyType: json
+    test_request: {body: {kind: video, model: h3-lite, durationSec: 5, resolution: 480p}}
+    price: {value: '0', currency: USD, unit: call, note: "Quotes are free and make nothing."}
+    provenance: null
+    settle: null
+    error: null
+    async: null
+    docs_url: https://framesurfer.com/docs/api#quote
+
+  - id: framesurfer.video-gen.task.status
+    added: '2026-12-04'
+    kind: utility
+    capability: video-gen.task.status
+    platform: video-gen
+    scope: any_account
+    method: GET
+    path: /videos/{id}
+    name: "Check a FrameSurfer video job"
+    summary: "Read a clip's status (processing, completed or failed) and, once completed, its file URL."
+    resource_ownership:
+      requires: {kind: "poll:framesurfer.video-gen.task.status", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "tool-video-credit-a5324b0d02781dd9e9f8ca3d7350396f"}
+    test_request: {pathParams: {id: "tool-video-credit-a5324b0d02781dd9e9f8ca3d7350396f"}}
+    price: {value: '0', currency: USD, unit: call, note: "Status checks are free."}
+    provenance: null
+    settle: null
+    error: null
+    async: null
+    docs_url: https://framesurfer.com/docs/api#get-video
+
+  - id: framesurfer.image-gen.task.status
+    added: '2026-12-04'
+    kind: utility
+    capability: image-gen.task.status
+    platform: image-gen
+    scope: any_account
+    method: GET
+    path: /images/{id}
+    name: "Check a FrameSurfer image job"
+    summary: "Read a picture's status (processing, completed or failed) and, once completed, its file URL."
+    resource_ownership:
+      requires: {kind: "poll:framesurfer.image-gen.task.status", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "project-image-11a79d57007a0f51e006b67197622689"}
+    test_request: {pathParams: {id: "project-image-11a79d57007a0f51e006b67197622689"}}
+    price: {value: '0', currency: USD, unit: call, note: "Status checks are free."}
+    provenance: null
+    settle: null
+    error: null
+    async: null
+    docs_url: https://framesurfer.com/docs/api#get-image
+
+  - id: framesurfer.video-gen.minimax-h3-lite.generate
+    added: '2026-12-04'
+    capability: video-gen.minimax-h3-lite.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "MiniMax: H3 Lite"
+    summary: "Generate one MiniMax H3 Lite, FrameSurfer's default video model clip from a prompt, optionally from start and end frame pictures, at 480p or 768p, with or without sound."
+    note: "A length the model cannot make is rounded to the nearest one it can, and the answer names the real length and resolution."
+    input:
+      body:
+        model: {type: string, required: true, enum: [h3-lite], example: h3-lite}
+        prompt: {type: string, required: true, example: "A paper boat drifts across a quiet pond at sunrise."}
+        durationSec: {type: integer, required: false, default: 5, min: 4, max: 15, example: 4, note: "Seconds."}
+        resolution: {type: string, required: false, default: 480p, enum: [480p, 768p], example: 480p}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "9:16"}
+        sound: {type: boolean, required: false, default: true, example: true}
+        startImageUrl: {type: string, required: false, note: "A public https picture URL used as the first frame."}
+        endImageUrl: {type: string, required: false, note: "A public https picture URL used as the last frame; needs startImageUrl."}
+      bodyType: json
+    test_request: {body: {model: h3-lite, prompt: "A paper boat drifts across a quiet pond at sunrise.", durationSec: 4, resolution: 480p, aspectRatio: "9:16"}}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: 480p}]
+          value: '1'
+          times: body.durationSec
+        - when: [{path: body.resolution, op: equals, value: 768p}]
+          value: '1.5'
+          times: body.durationSec
+      fallback: {value: '22.5', note: "The model's highest rate for its longest clip."}
+      currency: credit
+      unit: call
+      note: "Credits per second of video at the chosen resolution; the create answer states the credits charged. A failed clip is refunded."
+    docs_url: https://framesurfer.com/docs/api#create-video
+
+  - id: framesurfer.video-gen.grok-imagine-1-5.generate
+    added: '2026-12-04'
+    capability: video-gen.grok-imagine-1-5.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "xAI: Grok Imagine 1.5"
+    summary: "Generate one xAI Grok Imagine 1.5 clip from a prompt, optionally from a start frame picture, at 480p or 720p, with or without sound."
+    note: "A length the model cannot make is rounded to the nearest one it can, and the answer names the real length and resolution."
+    input:
+      body:
+        model: {type: string, required: true, enum: [grok-imagine], example: grok-imagine}
+        prompt: {type: string, required: true, example: "A paper boat drifts across a quiet pond at sunrise."}
+        durationSec: {type: integer, required: false, default: 5, min: 1, max: 15, example: 1, note: "Seconds."}
+        resolution: {type: string, required: false, default: 480p, enum: [480p, 720p], example: 480p}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "9:16"}
+        sound: {type: boolean, required: false, default: true, example: true}
+        startImageUrl: {type: string, required: false, note: "A public https picture URL used as the first frame."}
+      bodyType: json
+    test_request: {body: {model: grok-imagine, prompt: "A paper boat drifts across a quiet pond at sunrise.", durationSec: 1, resolution: 480p, aspectRatio: "9:16"}}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: 480p}]
+          value: '1'
+          times: body.durationSec
+        - when: [{path: body.resolution, op: equals, value: 720p}]
+          value: '1.5'
+          times: body.durationSec
+      fallback: {value: '22.5', note: "The model's highest rate for its longest clip."}
+      currency: credit
+      unit: call
+      note: "Credits per second of video at the chosen resolution; the create answer states the credits charged. A failed clip is refunded."
+    docs_url: https://framesurfer.com/docs/api#create-video
+
+  - id: framesurfer.video-gen.p-video-2-pro.generate
+    added: '2026-12-04'
+    capability: video-gen.p-video-2-pro.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "Pruna: P-Video-2 Pro"
+    summary: "Generate one Pruna P-Video-2 Pro clip from a prompt, optionally from start and end frame pictures, at 480p or 768p, with or without sound."
+    note: "A length the model cannot make is rounded to the nearest one it can, and the answer names the real length and resolution."
+    input:
+      body:
+        model: {type: string, required: true, enum: [p-video-2-pro], example: p-video-2-pro}
+        prompt: {type: string, required: true, example: "A paper boat drifts across a quiet pond at sunrise."}
+        durationSec: {type: integer, required: false, default: 5, min: 5, max: 15, example: 5, note: "Seconds."}
+        resolution: {type: string, required: false, default: 480p, enum: [480p, 768p], example: 480p}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "9:16"}
+        sound: {type: boolean, required: false, default: true, example: true}
+        startImageUrl: {type: string, required: false, note: "A public https picture URL used as the first frame."}
+        endImageUrl: {type: string, required: false, note: "A public https picture URL used as the last frame; needs startImageUrl."}
+      bodyType: json
+    test_request: {body: {model: p-video-2-pro, prompt: "A paper boat drifts across a quiet pond at sunrise.", durationSec: 5, resolution: 480p, aspectRatio: "9:16"}}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: 480p}]
+          value: '1'
+          times: body.durationSec
+        - when: [{path: body.resolution, op: equals, value: 768p}]
+          value: '2'
+          times: body.durationSec
+      fallback: {value: '30', note: "The model's highest rate for its longest clip."}
+      currency: credit
+      unit: call
+      note: "Credits per second of video at the chosen resolution; the create answer states the credits charged. A failed clip is refunded."
+    docs_url: https://framesurfer.com/docs/api#create-video
+
+  - id: framesurfer.video-gen.minimax-h3-max-turbo.generate
+    added: '2026-12-04'
+    capability: video-gen.minimax-h3-max-turbo.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "MiniMax: H3 Max Turbo"
+    summary: "Generate one MiniMax H3 Max Turbo clip from a prompt, optionally from a start frame picture, at 480p or 768p, with or without sound."
+    note: "A length the model cannot make is rounded to the nearest one it can, and the answer names the real length and resolution."
+    input:
+      body:
+        model: {type: string, required: true, enum: [h3-max-turbo], example: h3-max-turbo}
+        prompt: {type: string, required: true, example: "A paper boat drifts across a quiet pond at sunrise."}
+        durationSec: {type: integer, required: false, default: 5, min: 5, max: 15, example: 5, note: "Seconds."}
+        resolution: {type: string, required: false, default: 768p, enum: [480p, 768p], example: 480p}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "9:16"}
+        sound: {type: boolean, required: false, default: true, example: true}
+        startImageUrl: {type: string, required: false, note: "A public https picture URL used as the first frame."}
+      bodyType: json
+    test_request: {body: {model: h3-max-turbo, prompt: "A paper boat drifts across a quiet pond at sunrise.", durationSec: 5, resolution: 480p, aspectRatio: "9:16"}}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: 480p}]
+          value: '1.5'
+          times: body.durationSec
+        - when: [{path: body.resolution, op: equals, value: 768p}]
+          value: '2'
+          times: body.durationSec
+      fallback: {value: '30', note: "The model's highest rate for its longest clip."}
+      currency: credit
+      unit: call
+      note: "Credits per second of video at the chosen resolution; the create answer states the credits charged. A failed clip is refunded."
+    docs_url: https://framesurfer.com/docs/api#create-video
+
+  - id: framesurfer.video-gen.seedance-2-5.generate
+    added: '2026-12-04'
+    capability: video-gen.seedance-2-5.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "ByteDance: Seedance 2.5"
+    summary: "Generate one ByteDance Seedance 2.5 clip from a prompt, optionally from start and end frame pictures, at 480p or 720p, with or without sound."
+    note: "Runs on FrameSurfer's Standard and Premium plans; a Basic key gets 402 plan_required. A length the model cannot make is rounded to the nearest one it can, and the answer names the real length."
+    input:
+      body:
+        model: {type: string, required: true, enum: [seedance-2.5], example: seedance-2.5}
+        prompt: {type: string, required: true, example: "A paper boat drifts across a quiet pond at sunrise."}
+        durationSec: {type: integer, required: false, default: 5, min: 4, max: 30, example: 4, note: "Seconds."}
+        resolution: {type: string, required: false, default: 720p, enum: [480p, 720p], example: 480p}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "9:16"}
+        sound: {type: boolean, required: false, default: true, example: true}
+        startImageUrl: {type: string, required: false, note: "A public https picture URL used as the first frame."}
+        endImageUrl: {type: string, required: false, note: "A public https picture URL used as the last frame; needs startImageUrl."}
+      bodyType: json
+    test_request: {body: {model: seedance-2.5, prompt: "A paper boat drifts across a quiet pond at sunrise.", durationSec: 4, resolution: 480p, aspectRatio: "9:16"}}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: 480p}]
+          value: '5.5'
+          times: body.durationSec
+        - when: [{path: body.resolution, op: equals, value: 720p}]
+          value: '12'
+          times: body.durationSec
+      fallback: {value: '360', note: "The model's highest rate for its longest clip."}
+      currency: credit
+      unit: call
+      note: "Credits per second of video at the chosen resolution; the create answer states the credits charged. A failed clip is refunded."
+    docs_url: https://framesurfer.com/docs/api#create-video
+
+  - id: framesurfer.video-gen.kling-4-0.generate
+    added: '2026-12-04'
+    capability: video-gen.kling-4-0.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "Kling: Kling 4.0"
+    summary: "Generate one Kling 4.0 clip from a prompt, optionally from start and end frame pictures, at 720p or 1080p, with or without sound."
+    note: "Runs on FrameSurfer's Standard and Premium plans; a Basic key gets 402 plan_required. A length the model cannot make is rounded to the nearest one it can, and the answer names the real length."
+    input:
+      body:
+        model: {type: string, required: true, enum: [kling-4], example: kling-4}
+        prompt: {type: string, required: true, example: "A paper boat drifts across a quiet pond at sunrise."}
+        durationSec: {type: integer, required: false, default: 5, min: 3, max: 30, example: 3, note: "Seconds."}
+        resolution: {type: string, required: false, default: 1080p, enum: [720p, 1080p], example: 720p}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "9:16"}
+        sound: {type: boolean, required: false, default: true, example: true}
+        startImageUrl: {type: string, required: false, note: "A public https picture URL used as the first frame."}
+        endImageUrl: {type: string, required: false, note: "A public https picture URL used as the last frame; needs startImageUrl."}
+      bodyType: json
+    test_request: {body: {model: kling-4, prompt: "A paper boat drifts across a quiet pond at sunrise.", durationSec: 3, resolution: 720p, aspectRatio: "9:16"}}
+    price:
+      table:
+        - when: [{path: body.resolution, op: equals, value: 720p}]
+          value: '8'
+          times: body.durationSec
+        - when: [{path: body.resolution, op: equals, value: 1080p}]
+          value: '12'
+          times: body.durationSec
+      fallback: {value: '360', note: "The model's highest rate for its longest clip."}
+      currency: credit
+      unit: call
+      note: "Credits per second of video at the chosen resolution; the create answer states the credits charged. A failed clip is refunded."
+    docs_url: https://framesurfer.com/docs/api#create-video
+
+  - id: framesurfer.video-gen.veo-3-1-fast.generate
+    added: '2026-12-04'
+    capability: video-gen.veo-3-1-fast.generate
+    platform: video-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /videos
+    name: "Google: Veo 3.1 Fast"
+    summary: "Generate one Google Veo 3.1 Fast clip of 4, 6 or 8 seconds, optionally from start and end frame pictures, at 720p or 1080p, with or without sound."
+    note: "Runs on FrameSurfer's Standard and Premium plans; a Basic key gets 402 plan_required. A length the model cannot make is rounded to the nearest one it can, and the answer names the real length."
+    input:
+      body:
+        model: {type: string, required: true, enum: [veo-3.1-fast], example: veo-3.1-fast}
+        prompt: {type: string, required: true, example: "A paper boat drifts across a quiet pond at sunrise."}
+        durationSec: {type: integer, required: false, min: 4, max: 8, enum: [4, 6, 8], example: 4, note: "Seconds; 5 (the API default) is rounded to 6."}
+        resolution: {type: string, required: false, default: 1080p, enum: [720p, 1080p], example: 720p}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "9:16"}
+        sound: {type: boolean, required: false, default: true, example: true}
+        startImageUrl: {type: string, required: false, note: "A public https picture URL used as the first frame."}
+        endImageUrl: {type: string, required: false, note: "A public https picture URL used as the last frame; needs startImageUrl."}
+      bodyType: json
+    test_request: {body: {model: veo-3.1-fast, prompt: "A paper boat drifts across a quiet pond at sunrise.", durationSec: 4, resolution: 720p, aspectRatio: "9:16"}}
+    price:
+      table:
+        - when:
+            - {path: body.resolution, op: equals, value: 720p}
+            - {path: body.sound, op: equals, value: true}
+          value: '7.5'
+          times: body.durationSec
+        - when:
+            - {path: body.resolution, op: equals, value: 720p}
+            - {path: body.sound, op: equals, value: false}
+          value: '5'
+          times: body.durationSec
+        - when:
+            - {path: body.resolution, op: equals, value: 1080p}
+            - {path: body.sound, op: equals, value: true}
+          value: '7.5'
+          times: body.durationSec
+        - when:
+            - {path: body.resolution, op: equals, value: 1080p}
+            - {path: body.sound, op: equals, value: false}
+          value: '5'
+          times: body.durationSec
+      fallback: {value: '60', note: "The model's highest rate for its longest clip."}
+      currency: credit
+      unit: call
+      note: "Credits per second of video at the chosen resolution; the create answer states the credits charged. A failed clip is refunded."
+    docs_url: https://framesurfer.com/docs/api#create-video
+
+  - id: framesurfer.image-gen.gpt-image-2-5.generate
+    added: '2026-12-04'
+    capability: image-gen.gpt-image-2-5.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images
+    name: "OpenAI: GPT Image 2.5"
+    summary: "Generate one OpenAI GPT Image 2.5, FrameSurfer's default image model picture from a prompt, or edit a picture from its URL, in 9:16, 16:9 or 1:1."
+    input:
+      body:
+        model: {type: string, required: true, enum: [gpt-image-2.5], example: gpt-image-2.5}
+        prompt: {type: string, required: true, example: "A lighthouse on a rocky coast at sunset, soft painterly light."}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "1:1"}
+        imageUrl: {type: string, required: false, note: "A public https image URL to edit with the prompt."}
+      bodyType: json
+    test_request: {body: {model: gpt-image-2.5, prompt: "A lighthouse on a rocky coast at sunset, soft painterly light.", aspectRatio: "1:1"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One picture; a failed picture is refunded."}
+    async:
+      id_from: id
+      poll:
+        endpoint: framesurfer.image-gen.task.status
+        param: {in: pathParams, name: id}
+      status: {path: status, success: [completed], failure: [failed], progress: [processing]}
+      result: {path: url}
+      interval: 10
+    docs_url: https://framesurfer.com/docs/api#create-image
+
+  - id: framesurfer.image-gen.gemini-3-pro-image.generate
+    added: '2026-12-04'
+    capability: image-gen.gemini-3-pro-image.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images
+    name: "Google: Gemini 3 Pro Image (Nano Banana Pro)"
+    summary: "Generate one Google Gemini 3 Pro Image (Nano Banana Pro) picture from a prompt, or edit a picture from its URL, in 9:16, 16:9 or 1:1."
+    input:
+      body:
+        model: {type: string, required: true, enum: [nano-banana-pro], example: nano-banana-pro}
+        prompt: {type: string, required: true, example: "A lighthouse on a rocky coast at sunset, soft painterly light."}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "1:1"}
+        imageUrl: {type: string, required: false, note: "A public https image URL to edit with the prompt."}
+      bodyType: json
+    test_request: {body: {model: nano-banana-pro, prompt: "A lighthouse on a rocky coast at sunset, soft painterly light.", aspectRatio: "1:1"}}
+    price: {value: '7.5', currency: credit, per: 1, unit: call, note: "One picture; a failed picture is refunded."}
+    async:
+      id_from: id
+      poll:
+        endpoint: framesurfer.image-gen.task.status
+        param: {in: pathParams, name: id}
+      status: {path: status, success: [completed], failure: [failed], progress: [processing]}
+      result: {path: url}
+      interval: 10
+    docs_url: https://framesurfer.com/docs/api#create-image
+
+  - id: framesurfer.image-gen.gemini-3-1-flash-image.generate
+    added: '2026-12-04'
+    capability: image-gen.gemini-3-1-flash-image.generate
+    platform: image-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /images
+    name: "Google: Gemini 3.1 Flash Image (Nano Banana 2)"
+    summary: "Generate one Google Gemini 3.1 Flash Image (Nano Banana 2) picture from a prompt, or edit a picture from its URL, in 9:16, 16:9 or 1:1."
+    input:
+      body:
+        model: {type: string, required: true, enum: [nano-banana-2], example: nano-banana-2}
+        prompt: {type: string, required: true, example: "A lighthouse on a rocky coast at sunset, soft painterly light."}
+        aspectRatio: {type: string, required: false, default: "9:16", enum: ["9:16", "16:9", "1:1"], example: "1:1"}
+        imageUrl: {type: string, required: false, note: "A public https image URL to edit with the prompt."}
+      bodyType: json
+    test_request: {body: {model: nano-banana-2, prompt: "A lighthouse on a rocky coast at sunset, soft painterly light.", aspectRatio: "1:1"}}
+    price: {value: '3.5', currency: credit, per: 1, unit: call, note: "One picture; a failed picture is refunded."}
+    async:
+      id_from: id
+      poll:
+        endpoint: framesurfer.image-gen.task.status
+        param: {in: pathParams, name: id}
+      status: {path: status, success: [completed], failure: [failed], progress: [processing]}
+      result: {path: url}
+      interval: 10
+    docs_url: https://framesurfer.com/docs/api#create-image
+
+  - id: framesurfer.music-gen.stable-audio-2-5.generate
+    added: '2026-12-04'
+    capability: music-gen.stable-audio-2-5.generate
+    platform: music-gen
+    domain: models
+    scope: any_account
+    method: POST
+    path: /music
+    name: "Stability AI: Stable Audio 2.5"
+    summary: "Generate one instrumental music track with Stable Audio 2.5 from a prompt, up to 180 seconds, and return its file URL in the same call."
+    note: "The call waits for the track. A 202 with status processing means it is still being made: send the same request with the same Idempotency-Key again to collect it, without a second charge."
+    input:
+      body:
+        prompt: {type: string, required: true, example: "Calm lo-fi piano with soft rain, slow tempo."}
+        durationSec: {type: integer, required: false, default: 30, min: 1, max: 180, example: 10}
+      bodyType: json
+    test_request: {body: {prompt: "Calm lo-fi piano with soft rain, slow tempo.", durationSec: 10}}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "10 credits a track at any length up to 180 seconds."}
+    async: null
+    docs_url: https://framesurfer.com/docs/api#create-music
