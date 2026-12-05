@@ -51,6 +51,15 @@ adapters:
             body.enrichmentType.getPersonalEmails: false, body.enrichmentType.getPhoneNumbers: false}
     test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
     out: {email: "data.profile.emails[0].email", verified: "data.profile.emails[0].status == 'valid'"}
+  datalegion.people.email.find:
+    # Person enrich asked for a work email: a match without one is filtered out unbilled.
+    accepts: [[linkedin_url], [first_name, last_name, domain]]
+    in: {linkedin_url: body.social_url, first_name: body.first_name, last_name: body.last_name,
+         domain: body.company}
+    const: {body.required_fields: work_email}
+    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
+    out: {email: "matches[0].person.work_email", first_name: "matches[0].person.first_name",
+          last_name: "matches[0].person.last_name"}
   millionphones.people.email.find:
     accepts: [[linkedin_url]]
     in: {linkedin_url: queryParams.social_url}
@@ -491,6 +500,14 @@ adapters:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.linkedin_profile_url}
     out: {phone: phone_numbers, line_type: line_type}
+  datalegion.people.phone.find:
+    # Person enrich asked for a mobile: a match without one is filtered out unbilled.
+    accepts: [[linkedin_url], [email], [first_name, last_name, domain]]
+    in: {linkedin_url: body.social_url, email: body.email, first_name: body.first_name,
+         last_name: body.last_name, domain: body.company}
+    const: {body.required_fields: mobile_phone}
+    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
+    out: {phone: "matches[0].person.mobile_phone", line_type: "choose(matches[0].person.mobile_phone, 'mobile', null)"}
   descovo.people.phone.find:
     # Standard mode, phone only: the 3-credit row of the reveal's price table.
     accepts: [[linkedin_url]]
@@ -834,6 +851,16 @@ adapters:
           title: profile.title, company: company.summary.name, company_domain: company.link.domain,
           linkedin_url: link.linkedin, location: location.default}
     miss: "profile.full_name == null"
+  datalegion.people.enrich:
+    accepts: [[email], [linkedin_url], [first_name, last_name, domain]]
+    in: {email: body.email, linkedin_url: body.social_url, first_name: body.first_name,
+         last_name: body.last_name, domain: body.company}
+    test_identity: {linkedin_url: "https://www.linkedin.com/in/jane-doe-example"}
+    out: {full_name: "matches[0].person.full_name", first_name: "matches[0].person.first_name",
+          last_name: "matches[0].person.last_name", title: "matches[0].person.job_title",
+          company: "matches[0].person.company_name", company_domain: "matches[0].person.company_domain",
+          linkedin_url: "matches[0].person.linkedin_url",
+          location: "place(matches[0].person.city, matches[0].person.state, matches[0].person.country)"}
   descovo.people.enrich:
     accepts: [[linkedin_handle]]
     in: {linkedin_handle: body.identifier}
@@ -1071,6 +1098,19 @@ adapters:
     out: {companies: companies, count: total}
 
   # ---- people.search ------------------------------------------------------------------------
+  datalegion.people.search:
+    accepts: [[company_domain, title], [company_domain], [title]]
+    in: {company_domain: body.filters.company_domain, title: body.filters.job_title,
+         country: body.filters.country_code}
+    in_expr: {body.limit: limit}
+    max: {limit: 100}
+    out: {people: matches, count: total, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
+    row: {name: person.full_name, title: person.job_title, company: person.company_name,
+          company_domain: person.company_domain,
+          location: "place(person.city, person.state, person.country)",
+          profile_url: person.linkedin_url, email: person.work_email,
+          summary: "person.headline.raw[0]"}
   dropleads.people.search:
     accepts: [[company_domain, title], [company_domain], [title]]
     in: {company_domain: body.filters.companyDomains, title: body.filters.jobTitles}
@@ -1519,6 +1559,16 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)"}
     miss: "brand.title == null"
+  datalegion.companies.enrich:
+    accepts: [[domain], [name], [linkedin_url]]
+    in: {domain: body.domain, name: body.name, linkedin_url: body.social_url}
+    out: {name: "matches[0].company.name.display", domain: "matches[0].company.domain",
+          website: "fmt('https://{}', matches[0].company.domain)",
+          description: "matches[0].company.description.raw[0]", industry: "matches[0].company.industry",
+          employees: "coalesce(matches[0].company.legion_employee_count, matches[0].company.size)",
+          founded: "matches[0].company.founded",
+          location: "place(matches[0].company.locations[0].city, matches[0].company.locations[0].country)",
+          linkedin_url: "matches[0].company.linkedin_url"}
   pdl.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.website}
@@ -1731,6 +1781,13 @@ adapters:
     in:  {domain: queryParams.query}
     out: {companies: data, count: count}
     miss: "data == []"
+  datalegion.companies.search:
+    accepts: [[industry], [domain]]
+    in: {industry: body.filters.industry, domain: body.filters.domain}
+    in_expr: {body.limit: limit}
+    max: {limit: 100}
+    out: {companies: matches, count: total, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
   pdl.companies.search:
     accepts: [[name]]
     in:  {}
@@ -4635,6 +4692,11 @@ adapters:
     out: {answer: "output[0].content[0].text", sources: "output[0].content[0].annotations"}
     miss: "coalesce(output[0].content[0].text, null) == null"
   # ---- people.search.count (call events only) ----
+  datalegion.people.search.count:
+    route: false
+    accepts: [[company_domain, title], [company_domain], [title]]
+    in: {company_domain: body.filters.company_domain, title: body.filters.job_title}
+    out: {count: total}
   dropleads.people.search.count:
     route: false
     accepts: [[company_domain, title], [company_domain], [title]]
