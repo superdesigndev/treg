@@ -418,7 +418,8 @@ cost:
 - **Charge headers** (`settle._CREDIT_HEADERS`) name each provider's header and its sign; one
   provider reports a debit as a negative number, so the multiplier is explicit rather than "any
   negative number is a charge". A header absent on a free route or failed request settles as
-  unreported, not zero.
+  unreported, not zero. A row on one of those providers may declare `cost.worst_case` so the hold
+  covers the most that header can charge; without it the hold is the estimate.
 - **`cost.modifiers`**: each rule names a parameter location (`query`, `body`, `lookups`), a match
   (`truthy`, `present`) and exactly one credit effect (free, fixed credits, or credits per requested
   result). `reserve_only: true` keeps a documented rider that repeat live balance evidence shows is
