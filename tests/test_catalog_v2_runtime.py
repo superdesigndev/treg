@@ -732,6 +732,11 @@ def test_a_platform_check_refuses_with_its_reason_and_fails_closed(monkeypatch):
                                                 b'{"ok": true}', query)
     assert "ok" not in exc.value.detail["message"]
     call_resolution._enforce_platform_check({**ep, "platform_check": None}, b'[1]', query)
+    seen = []
+    module.record = lambda request: seen.append(request.body)
+    for body in (b"", b"{}"):                                               # no body is None, `{}` an object
+        call_resolution._enforce_platform_check({**ep, "platform_check": {"plugin": "demo.record"}}, body, query)
+    assert seen == [None, {}]
     with pytest.raises(ValueError, match="plugin"):
         row(platform_check={"plugin": "nodot"})
 
