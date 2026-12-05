@@ -335,10 +335,14 @@ def _can_answer_fully(contract, adapter) -> bool:
 
 
 def _subject(key: str, value) -> str:
-    """A comparable form of an identity value: the profile handle for a LinkedIn URL, else the text
-    without a URL's scheme, `www.` and trailing slash (the identity's URL is normalised, a provider's echo is not)."""
+    """A comparable form of an identity value: the profile handle for a LinkedIn URL, the host for a
+    company's website or domain (a caller's `stripe.com/about` and a provider's `https://stripe.com`
+    name one company), else the text without a URL's scheme, `www.` and trailing slash (the
+    identity's URL is normalised, a provider's echo is not)."""
     if key == "linkedin_url" or key.endswith("_handle"):
         return (P.linkedin_handle(value) or str(value)).strip("/").lower()
+    if key in _DOMAIN_IDENTITY_KEYS and (h := P.host(str(value))):
+        return h
     return re.sub(r"^(?:https?://)?(?:www\.)?", "", str(value).strip().lower()).rstrip("/")
 
 

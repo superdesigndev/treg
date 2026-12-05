@@ -3566,6 +3566,23 @@ def _example(eid: str) -> dict:
     return json.loads((Path(catalog_store.__file__).parents[2] / "catalog" / "examples" / f"{eid}.json").read_text())
 
 
+async def test_a_website_with_a_path_matches_the_providers_homepage(clients, platform_on, monkeypatch):
+    """A caller's `https://stripe.com/about` and a provider's `https://stripe.com` name one company:
+    the complete route keeps the hit instead of waiting for a second provider to confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    seen = []
+    doc = _example("crawl4ai.companies.enrich")
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"crawl4ai": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://stripe.com/about"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
+    assert [s[0] for s in seen] == ["crawl4ai"]
+    get_settings.cache_clear()
+
+
 # ---- web.extract: crawl4ai first by default -------------------------------------------------------
 async def test_crawl4ai_answers_scrape_first_by_default(clients, monkeypatch):
     answer = {"ok": True, "markdown": "# Example Domain\n\nThis domain is for use in documentation examples without "
