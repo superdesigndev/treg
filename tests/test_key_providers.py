@@ -47,6 +47,22 @@ async def test_octen_key_uses_unbilled_validation_probe(clients, monkeypatch):
     assert response.json()["health"] == "unknown"
 
 
+async def test_datalegion_key_uses_free_validate_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("POST", "/utility/validate")
+        assert json.loads(request.content) == {"full_name": "Jane Roe"}
+        if request.headers["api-key"] != "own-key":
+            return httpx.Response(401, json={"error": "unauthorized", "message": "Invalid API key."})
+        return httpx.Response(200, json={"valid": True, "errors": [], "warnings": []})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "datalegion", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "datalegion", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
 async def test_adyntel_connect_collects_both_credentials_before_provisioning(clients, monkeypatch):
     def probe(request):
         assert request.method == "POST"

@@ -3806,6 +3806,34 @@ SURFE = OAuthProvider(
 )
 
 
+DATALEGION = OAuthProvider(
+    service="datalegion", display_name="Data Legion", auth_kind="key",
+    token_label="API key", token_placeholder="your Data Legion API key",
+    token_header="API-Key", token_format="{secret}",
+    setup_url="https://www.datalegion.ai/dashboard/api-keys",
+    setup_action_label="Get your Data Legion API key",
+    setup_steps=("Sign up at Data Legion; a new team starts on a free trial.",
+                 "Open API Keys in the dashboard, create a key and copy it."),
+    setup_note=(
+        "One credit is one record returned; a lookup or search that finds nothing is free, and so "
+        "are counts and the clean, validate and hash helpers. The fields and the price per credit "
+        "come from the products the team bought (Base or Premium, with or without contact data)."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Enrich a person or company, search people and companies by filters, SQL or a "
+        "plain-English description, count a search for free, and clean, validate or hash identifiers."
+    ),
+    base_url="https://api.datalegion.ai",
+    docs_url="https://www.datalegion.ai/docs/introduction",
+    # Free: 200 {"valid": true, ...} for a good key; 401 {"error": "unauthorized"} for a bad one.
+    probe_path="/utility/validate",
+    probe_method="POST",
+    probe_json={"full_name": "Jane Roe"},
+)
+
+
 MILLIONPHONES = OAuthProvider(
     service="millionphones", display_name="MillionPhones", auth_kind="key",
     token_label="API key", token_placeholder="mp_live_...",
@@ -4753,7 +4781,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,

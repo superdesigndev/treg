@@ -1,0 +1,35 @@
+{
+  "valid": true,
+  "errors": [],
+  "warnings": [
+    {
+      "field": "email",
+      "value": "jane.roe.qx81@gmail.com",
+      "warning": "Email contains formatting that will be normalized",
+      "suggestion": "Consider using normalized form: janeroeqx81@gmail.com"
+    }
+  ],
+  "suggestions": [
+    {
+      "field": "email",
+      "cleaned": "janeroeqx81@gmail.com"
+    },
+    {
+      "field": "full_name",
+      "cleaned": "jane roe"
+    }
+  ],
+  "email_check": {
+    "domain": "gmail.com",
+    "mail": "mx",
+    "mail_servers": [
+      "gmail-smtp-in.l.google.com",
+      "alt1.gmail-smtp-in.l.google.com",
+      "… 3 more item(s) truncated"
+    ],
+    "disposable": false,
+    "free": true,
+    "relay": false,
+    "intended_domain": null
+  }
+}
