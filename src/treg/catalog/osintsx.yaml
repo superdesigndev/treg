@@ -1,0 +1,86 @@
+provider: osintsx
+source:
+  docs: https://osint.sx/api
+  openapi: null
+  curated: '2026-12-04'
+# One endpoint, POST /search, runs every source for one kind of identifier; `moduleType` picks the
+# kind, so each kind is its own row with `moduleType` pinned. The answer streams as JSON lines
+# (text/plain, chunked): {"totalModules": n} first, then {"progress": x} as sources answer,
+# {"fastComplete": true} when the quick sources are done, and one {"className", "result"} line per
+# hit. Misses and failed sources send no line, and the last line is {"progress": 1}. Searches
+# took 25 to 76 seconds in the live checks on 2026-12-04.
+# One credit per search, charged before the sources run; a search that finds nothing still costs
+# it, except that the credit is given back when most sources fail with no hit.
+limits: "Up to 10 searches at once per account; a per-minute limit per key and per IP, with RateLimit-* headers, 429 above it. 503 with Retry-After when busy."
+pricing_url: https://osint.sx/pay
+
+proposed_capabilities:
+  people.identity.from_email: Resolve an email address to social profiles
+  people.accounts.from_username: Find the sites and services where a username is registered
+
+# Every row takes a person's email address, phone number or username and returns their accounts.
+# `people.profile.from_phone` is already marked in capabilities.yaml.
+proposed_people_data:
+  people.identity.from_email: true
+  people.accounts.from_username: true
+
+defaults:
+  provenance: {source: docs, source_url: 'https://osint.sx/pay', checked: '2026-12-04', confidence: documented}
+  docs_url: https://osint.sx/api
+  domain: contacts
+  platform: people
+  scope: any_account
+  bill: {miss: charged}
+
+endpoints:
+  - id: osintsx.people.identity.from_email
+    added: '2026-12-05'
+    capability: people.identity.from_email
+    method: POST
+    path: /search
+    name: Find the accounts registered to an email address
+    summary: Find the sites and services an email address has an account on, across about 280 sources, with the profile details each source returns.
+    note: "Answers stream as JSON lines for 25 to 100 seconds; a hit is a line with `className` and `result`. Sources the address owner can notice run only with `alertMode: true`."
+    input:
+      bodyType: json
+      body:
+        moduleType: {type: string, required: true, enum: [email], example: email}
+        identifier: {type: string, format: email, required: true, example: "contact@osint.sx", note: "Addresses ending in .gov are refused with a free 400."}
+        alertMode: {type: boolean, required: false, default: false, note: "true also runs Cameo and Uber, whose checks can reach the address owner."}
+    test_request:
+      body: {moduleType: email, identifier: "contact@osint.sx"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit per search, a search that finds nothing included; given back when most sources fail with no hit."}
+
+  - id: osintsx.people.profile.from_phone
+    added: '2026-12-05'
+    capability: people.profile.from_phone
+    method: POST
+    path: /search
+    name: Find the accounts registered to a phone number
+    summary: Find the sites, messaging apps and services a phone number has an account on, across about 75 sources, with the profile details each source returns.
+    note: "Answers stream as JSON lines for 25 to 100 seconds; a hit is a line with `className` and `result`. Sources the number's owner can notice run only with `alertMode: true`."
+    input:
+      bodyType: json
+      body:
+        moduleType: {type: string, required: true, enum: [phone], example: phone}
+        identifier: {type: string, required: true, example: "+16502530000", note: "E.164, e.g. +14155550123. A number no country uses is refused with a free 400."}
+        alertMode: {type: boolean, required: false, default: false, note: "true also runs DoorDash, whose check can reach the number's owner."}
+    untestable: "Its only input is a phone number, which belongs to a person or a business; no public test number reaches the sources."
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit per search, a search that finds nothing included; given back when most sources fail with no hit."}
+
+  - id: osintsx.people.accounts.from_username
+    added: '2026-12-05'
+    capability: people.accounts.from_username
+    method: POST
+    path: /search
+    name: Find the accounts that use a username
+    summary: Find the sites and services where a username is registered, across about 220 sources, with the profile details each source returns.
+    note: "Answers stream as JSON lines for 25 to 100 seconds; a hit is a line with `className` and `result`."
+    input:
+      bodyType: json
+      body:
+        moduleType: {type: string, required: true, enum: [username], example: username}
+        identifier: {type: string, required: true, minLength: 3, example: "osintsx", note: "Letters, digits, underscores and periods; no leading, trailing or double period."}
+    test_request:
+      body: {moduleType: username, identifier: "osintsx"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit per search, a search that finds nothing included; given back when most sources fail with no hit."}

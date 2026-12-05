@@ -3763,6 +3763,33 @@ DESCOVO = OAuthProvider(
     probe_path="/credits",
 )
 
+OSINTSX = OAuthProvider(
+    service="osintsx", display_name="OSINT.SX", auth_kind="key",
+    token_label="API key", token_placeholder="your 48-character OSINT.SX API key",
+    token_header="x-api-key", token_format="{secret}",
+    setup_url="https://osint.sx/keys",
+    setup_action_label="Get your OSINT.SX API key",
+    setup_steps=("Sign in to OSINT.SX and open API keys.",
+                 "Create a key and copy it; it is shown once."),
+    setup_note=(
+        "A search costs 1 credit, including one that finds nothing; when most sources fail and "
+        "nothing is found, the credit is given back. Connection verification sends an empty "
+        "search, which is refused with a free 400."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Find the accounts an email address, phone number or username is registered to, across "
+        "about 500 sites and services, streamed as JSON lines."
+    ),
+    base_url="https://api.osint.sx",
+    docs_url="https://osint.sx/api",
+    # POST with {} is a free 400 for a real key (the body is checked before any charge) and a
+    # 401 for a made-up one.
+    probe_path="/search", probe_method="POST", probe_json={},
+    probe_reject_statuses=(401, 403),
+)
+
 
 UPCELL = OAuthProvider(
     service="upcell", display_name="Upcell", auth_kind="key",
@@ -4753,7 +4780,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, OSINTSX,
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,
