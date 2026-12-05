@@ -335,15 +335,20 @@ def _can_answer_fully(contract, adapter) -> bool:
 
 
 def _subject(key: str, value) -> str:
-    """A comparable form of an identity value: the profile handle for a LinkedIn URL, the host for a
-    company's website or domain (a caller's `stripe.com/about` and a provider's `https://stripe.com`
-    name one company), else the text without a URL's scheme, `www.` and trailing slash (the
-    identity's URL is normalised, a provider's echo is not)."""
+    """A comparable form of an identity value: the profile handle for a LinkedIn URL, else the text
+    without a URL's scheme, `www.` and trailing slash (the identity's URL is normalised, a provider's echo is not)."""
     if key == "linkedin_url" or key.endswith("_handle"):
         return (P.linkedin_handle(value) or str(value)).strip("/").lower()
-    if key in _DOMAIN_IDENTITY_KEYS and (h := P.host(str(value))):
-        return h
     return re.sub(r"^(?:https?://)?(?:www\.)?", "", str(value).strip().lower()).rstrip("/")
+
+
+def _same_site(key: str, a, b) -> bool:
+    """A company website or domain where one side names only the host: a caller's
+    `stripe.com/about` and a provider's `https://stripe.com` name one company. Two pages on one host
+    (`sites.google.com/view/acme`, `.../view/beta`) stay apart."""
+    if key not in _DOMAIN_IDENTITY_KEYS or not (h := P.host(str(a))) or h != P.host(str(b)):
+        return False
+    return h in (_subject(key, a), _subject(key, b))
 
 
 def _other_subject(contract, identity: dict, core: dict) -> str | None:
@@ -352,7 +357,7 @@ def _other_subject(contract, identity: dict, core: dict) -> str | None:
     a wrong match someone else's: `_complete_check` tells them apart by a second provider."""
     for k in contract.output:
         if k in contract.identity_specs and identity.get(k) not in (None, "") and core.get(k) not in (None, ""):
-            if _subject(k, core[k]) != _subject(k, identity[k]):
+            if _subject(k, core[k]) != _subject(k, identity[k]) and not _same_site(k, core[k], identity[k]):
                 return _subject(k, core[k])
     return None
 
