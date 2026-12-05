@@ -4733,6 +4733,33 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+CRISPSTATS = OAuthProvider(
+    service="crispstats",
+    display_name="CrispStats",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="cs_sk_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://crispstats.com/app/api",
+    setup_action_label="Get your CrispStats API key",
+    setup_steps=(
+        "Create a CrispStats account at crispstats.com/signup; the 14-day trial needs no card.",
+        "Open API and MCP, then API keys, and create a key with read access to analytics, revenue, goals, funnels and sites.",
+        "Copy the key (it starts with cs_sk_); it is shown once.",
+    ),
+    setup_note="API calls are included with the CrispStats plan and count against the key's daily allowance; reading the account is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Read your own sites' privacy-first analytics: traffic, sources, revenue by channel, funnels, goals, web vitals, errors, uptime and AI-assistant traffic.",
+    base_url="https://crispstats.com/api/v1",
+    docs_url="https://docs.crispstats.com/api-reference/introduction",
+    probe_path="/account",  # free; an invalid key gets HTTP 401 {"error": {"code": "unauthorized", ...}}
+)
+
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4750,7 +4777,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, CRISPSTATS,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
