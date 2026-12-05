@@ -192,7 +192,11 @@ one indexed row.
 - **Daily call cap**: `governance/usage.enforce_daily_cap` runs in `/call/`'s authorization gate and
   at the top of `grant_local_run`. It takes the slot with one conditional UPDATE
   (`take_daily_slot`): the WHERE is the check and the SET is the count, so the cap is exact under
-  concurrency and refused events are not counted. `-1` skips it; a database error fails open (a
+  concurrency and refused events are not counted. On `/call/` that UPDATE runs alone on an
+  autocommit connection (`infra.db.autocommit_connection`), after the ACL and deny session has
+  closed: every call of a busy capped member waits on that one row, and inside a longer
+  transaction the lock lasted until the process got back to the connection to send `COMMIT`.
+  Unmetered members open no connection for it. `-1` skips it; a database error fails open (a
   courtesy limit, not a money gate). `used_today` (the members list and `/usage/me`) reads the
   usage rollup and the rows after its cursor; `set_member_cap` copies the journal count
   (`count_today`) onto the counter when a member goes from unlimited to capped. Never put the

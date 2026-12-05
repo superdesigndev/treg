@@ -535,8 +535,9 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
 `autocommit_connection()` is an API-pool connection in `AUTOCOMMIT`: each statement is its own
 transaction, committed by the server before it answers. Use it for one conditional UPDATE of a
 row many concurrent requests update, where the row lock would otherwise last until this process
-sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The commit
-still waits for the WAL flush.
+sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
+per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
+for the WAL flush.
 
 ### Commits that do not wait for the WAL
 

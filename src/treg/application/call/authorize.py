@@ -5,7 +5,7 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from ... import oauth_providers
-from ...infra.db import session_maker
+from ...infra.db import autocommit_connection, session_maker
 from ...domain.connections import end_users as end_user_rules
 from ...domain.governance import access as access_policy
 from ...domain.governance import publicdemo as publicdemo_policy
@@ -48,20 +48,26 @@ async def authorize_call(
         except access_policy.AccessPolicyError as exc:
             raise AuthorizationFailed(
                 "policy_denied", status_code=403, detail=exc.detail) from exc
-        try:  # per-user daily cap (skips unmetered members)
-            slot_day = await usage_policy.enforce_daily_cap(caller, db)
+    slot_day = None
+    if caller.membership.daily_call_cap >= 0:  # per-user daily cap; unmetered members skip it
+        try:
+            async with autocommit_connection() as connection:
+                slot_day = await usage_policy.enforce_daily_cap(caller, connection)
         except usage_policy.UsagePolicyError as exc:
             raise AuthorizationFailed(
                 "daily_cap_reached", status_code=429, detail=exc.detail) from exc
-        if caller.org.public_demo and not _role_at_least(caller.role, "admin"):
-            # A shared token must be metered by client IP, not by its one synthetic user.
+        except Exception as exc:  # noqa: BLE001 - a courtesy limit fails open (enforce_daily_cap)
+            log.warning("daily-cap check failed for membership %s: %s", caller.membership.id, exc)
+    if caller.org.public_demo and not _role_at_least(caller.role, "admin"):
+        # A shared token must be metered by client IP, not by its one synthetic user.
+        async with session_maker() as db:
             try:
                 await publicdemo_policy.enforce_public_demo_ip_cap(client_ip, db)
             except publicdemo_policy.PublicDemoLimitError as exc:
                 await db.commit()
                 raise AuthorizationFailed(
                     "public_demo_rate_limited", status_code=429, detail=exc.detail) from exc
-        await db.commit()
+            await db.commit()
     return slot_day
 
 
