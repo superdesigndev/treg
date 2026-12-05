@@ -1,0 +1,65 @@
+{
+  "success": true,
+  "data": {
+    "committees": [
+      {
+        "committeeCode": "SSAF",
+        "committeeName": "Senate Committee on Agriculture, Nutrition, and Forestry",
+        "chamber": "senate",
+        "sectors": [
+          "Consumer Defensive",
+          "Basic Materials"
+        ],
+        "members": [
+          {
+            "bioguideId": "B001236",
+            "slug": "john-boozman",
+            "name": "John Boozman",
+            "party": "R",
+            "state": "AR",
+            "role": "Chairman"
+          },
+          {
+            "bioguideId": "K000367",
+            "slug": "amy-klobuchar",
+            "name": "Amy Klobuchar",
+            "party": "D",
+            "state": "MN",
+            "role": "Ranking Member"
+          },
+          "… 21 more item(s) truncated"
+        ]
+      },
+      {
+        "committeeCode": "SSAP",
+        "committeeName": "Senate Committee on Appropriations",
+        "chamber": "senate",
+        "sectors": [
+          "Basic Materials",
+          "Communication Services",
+          "… 9 more item(s) truncated"
+        ],
+        "members": [
+          {
+            "bioguideId": "C001035",
+            "slug": "susan-m-collins",
+            "name": "Susan M. Collins",
+            "party": "R",
+            "state": "ME",
+            "role": "Chairman"
+          },
+          {
+            "bioguideId": "M001111",
+            "slug": "patty-murray",
+            "name": "Patty Murray",
+            "party": "D",
+            "state": "WA",
+            "role": "Ranking Member"
+          },
+          "… 27 more item(s) truncated"
+        ]
+      },
+      "… 47 more item(s) truncated"
+    ]
+  }
+}

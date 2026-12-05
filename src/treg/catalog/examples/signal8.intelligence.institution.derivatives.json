@@ -1,0 +1,69 @@
+{
+  "success": true,
+  "data": {
+    "institution": {
+      "cik": "0002012383",
+      "name": "BlackRock, Inc."
+    },
+    "period": "2026-09-30",
+    "previousPeriod": "2026-06-30",
+    "splitAdjustedTickers": [
+      "SNEX",
+      "AEMD",
+      "… 69 more item(s) truncated"
+    ],
+    "splitWithheldTickers": [
+      "MIDD",
+      "OMEX",
+      "… 1 more item(s) truncated"
+    ],
+    "unresolvedCusipCount": 0,
+    "derivatives": [
+      {
+        "cusip": "78462F103",
+        "ticker": "SPY",
+        "putCall": "Call",
+        "issuerName": "STATE STR SPDR S&amp;P 500 ETF T",
+        "titleOfClass": "OPTIONS",
+        "shares": 8495800,
+        "value": 6479151954,
+        "investmentDiscretion": "SOLE",
+        "change": {
+          "previousCusip": null,
+          "previousShares": 12841300,
+          "previousValue": 9589497601,
+          "shareChange": -4345500,
+          "valueChange": -3110345647,
+          "percentChange": -33.84,
+          "status": "DECREASED"
+        }
+      },
+      {
+        "cusip": "78462F103",
+        "ticker": "SPY",
+        "putCall": "Put",
+        "issuerName": "STATE STR SPDR S&amp;P 500 ETF T",
+        "titleOfClass": "OPTIONS",
+        "shares": 3329700,
+        "value": 2539329111,
+        "investmentDiscretion": "SOLE",
+        "change": {
+          "previousCusip": null,
+          "previousShares": 1474900,
+          "previousValue": 1101411073,
+          "shareChange": 1854800,
+          "valueChange": 1437918038,
+          "percentChange": 125.76,
+          "status": "INCREASED"
+        }
+      }
+    ],
+    "pagination": {
+      "total": 34,
+      "totalNotional": 16058857656,
+      "limit": 2,
+      "offset": 0,
+      "hasMore": true
+    }
+  }
+}

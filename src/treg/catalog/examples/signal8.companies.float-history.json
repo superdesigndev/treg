@@ -1,0 +1,32 @@
+{
+  "success": true,
+  "data": {
+    "ticker": "AAPL",
+    "days": 90,
+    "rows": [
+      {
+        "date": "2026-09-07",
+        "floatShares": 13521179933,
+        "sharesOutstanding": 14594180000,
+        "floatExceedsSharesOutstanding": false,
+        "floatAdjustment": null,
+        "splitFactor": null
+      },
+      {
+        "date": "2026-09-08",
+        "floatShares": 13521179933,
+        "sharesOutstanding": 14594180000,
+        "floatExceedsSharesOutstanding": false,
+        "floatAdjustment": null,
+        "splitFactor": null
+      },
+      "… 88 more item(s) truncated"
+    ],
+    "coverage": {
+      "forwardOnlySince": "2026-07-28",
+      "tickerEarliest": "2026-07-28",
+      "backfilled": false
+    },
+    "provenanceBreaks": []
+  }
+}

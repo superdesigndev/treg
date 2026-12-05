@@ -1,0 +1,79 @@
+{
+  "success": true,
+  "data": {
+    "flags": [
+      {
+        "trade": {
+          "source": "senate",
+          "id": 1330122,
+          "ticker": "LRCX",
+          "companyName": "Lam Research Corporation",
+          "sector": "Technology",
+          "direction": "buy",
+          "amountMidpoint": 8000,
+          "transactionDate": "2026-10-15"
+        },
+        "nearestEvent": {
+          "id": 228952,
+          "externalId": "2026-21599",
+          "title": "Implementing the Lindsey O. Graham Sanctioning Russia and Iran Act of 2026",
+          "eventDate": "2026-10-16",
+          "fullTextUrl": "https://www.federalregister.gov/documents/2026/10/21/2026-21599/implementing-the-lindsey-o-graham-sanctioning-russia-and-iran-act-of-2026"
+        },
+        "daysDelta": -1,
+        "matchBasis": "sector",
+        "matchCount": 4
+      },
+      {
+        "trade": {
+          "source": "senate",
+          "id": 1330123,
+          "ticker": "MPC",
+          "companyName": "Marathon Petroleum Corporation",
+          "sector": "Energy",
+          "direction": "sell",
+          "amountMidpoint": 8000,
+          "transactionDate": "2026-10-15"
+        },
+        "nearestEvent": {
+          "id": 228952,
+          "externalId": "2026-21599",
+          "title": "Implementing the Lindsey O. Graham Sanctioning Russia and Iran Act of 2026",
+          "eventDate": "2026-10-16",
+          "fullTextUrl": "https://www.federalregister.gov/documents/2026/10/21/2026-21599/implementing-the-lindsey-o-graham-sanctioning-russia-and-iran-act-of-2026"
+        },
+        "daysDelta": -1,
+        "matchBasis": "sector",
+        "matchCount": 2
+      }
+    ],
+    "total": 149,
+    "summary": {
+      "totalFlags": 149,
+      "totalEstimatedUsd": 1265500,
+      "topSector": "Technology"
+    },
+    "window": 14,
+    "direction": "before",
+    "freshness": {
+      "eoDataThrough": "2026-11-20",
+      "mirror": {
+        "cursorValue": "2026-11-20T00:00:00.000Z",
+        "lastTickAt": "2026-12-04T15:09:09.178Z",
+        "fetchedAt": "2026-12-05T06:37:02.912Z"
+      },
+      "sectorTagging": {
+        "lastSectorTaggedEventDate": "2026-11-20",
+        "windowDays": 30,
+        "recentEventCount": 1,
+        "recentUntaggedEventCount": 0,
+        "status": "complete"
+      }
+    },
+    "pagination": {
+      "limit": 2,
+      "offset": 0
+    },
+    "elapsedMs": 10
+  }
+}

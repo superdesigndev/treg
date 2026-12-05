@@ -1,0 +1,232 @@
+{
+  "data": {
+    "overall": "medium",
+    "offeringAbility": "low",
+    "overheadSupply": "high",
+    "historical": "medium",
+    "cashNeed": "high",
+    "details": {
+      "runwayMonths": null,
+      "runwaySuppressedReason": "estimate_would_be_negative",
+      "runwayBasis": null,
+      "runwayEndsAtObligation": null,
+      "dilutiveSharesPct": null,
+      "inTheMoneySupplyPct": null,
+      "inTheMoneySupplyWithheldReason": "unquantified_live_instruments",
+      "liveDilutiveInstrumentCount": 16,
+      "registeredResaleOverhangShares": 0,
+      "registeredResaleOverhangPct": 0,
+      "registeredResaleUnconfirmedBlockCount": 0,
+      "grossDilutiveSupplyPct": null,
+      "osGrowthRate": null,
+      "osGrowthAsOf": null,
+      "osGrowthRateIsFloor": null,
+      "osGrowthSource": null,
+      "osGrowthFacts": {
+        "fromShares": 509294481,
+        "fromDate": "2022-08-10",
+        "toShares": 4604935,
+        "toDate": "2025-08-11",
+        "splitsInWindow": 8,
+        "basis": "as_filed"
+      },
+      "shelfCapacityRemaining": null,
+      "insufficientData": true,
+      "totalDilutiveShares": null,
+      "itmConvertibleDebt": null,
+      "cashSource": "snapshot",
+      "cashEstimatedAsOf": "2025-06-30",
+      "cashUsd": 454658,
+      "cashAsOf": "2025-06-30",
+      "goingConcern": true,
+      "goingConcernAssessment": {
+        "status": "lapsed",
+        "value": true,
+        "auditDate": null,
+        "periodEnd": "2025-06-30",
+        "sourceForm": "10-Q/A",
+        "sourceFilingDate": "2025-08-15",
+        "horizonEnd": "2026-08-15"
+      },
+      "atmSellingAsOf": null,
+      "atmHasActiveProgram": null,
+      "babyShelfExhausted": null,
+      "burnExcludesOneOffInflowsUsd": null,
+      "burnExcludedInflowDescriptions": null,
+      "runwayRelatedPartyFundedShare": null,
+      "runwayExcludesRelatedPartyFunding": false,
+      "runwayMonthsReportedBasis": null,
+      "offeringAbilityBasis": {
+        "shelfAndAtmDollars": 0,
+        "shelfAndAtmUnknown": false,
+        "shelfAndAtmIsUpperBound": false,
+        "ib6Clamped": false,
+        "atmLive": false,
+        "elocDollars": 0,
+        "elocUnknown": false,
+        "registeredDollars": 0,
+        "registeredShares": 0,
+        "registeredShareRatio": null,
+        "registeredLiveRows": 0,
+        "registeredUnknown": false,
+        "registeredNotEffectiveRows": 0,
+        "registeredNotEffectiveDollars": 0,
+        "registeredWithdrawnExcluded": 0,
+        "atmRemainingBasis": [],
+        "elocRemainingBasis": []
+      },
+      "overheadSupplyBasis": {
+        "existingInstrumentShares": null,
+        "atmLive": false,
+        "atmDollars": null,
+        "atmIb6Clamped": false,
+        "atmCappedToZeroByBabyShelf": false,
+        "atmShares": null,
+        "elocLive": true,
+        "elocDollars": 148982865,
+        "elocShares": 4138412916.666667,
+        "elocShareCapped": false,
+        "registeredShares": null,
+        "registeredEffectivenessUnknownShares": null,
+        "registeredDollars": null,
+        "registeredPendingCount": 0,
+        "registeredWithdrawnExcluded": 0,
+        "registeredWarrantLinkedExcluded": 0,
+        "negotiatedExchangeNotesExcluded": 0,
+        "registeredResaleOverhangShares": 0,
+        "totalShares": null,
+        "sharesOutstanding": 506088,
+        "priceUsed": 0.036,
+        "quotedPrice": 0.036,
+        "adsRatioApplied": null,
+        "priceAsOf": "2026-12-04T20:50:43.223Z",
+        "pctOfOs": null,
+        "unquantified": [
+          "unsized_instruments"
+        ],
+        "atmRemainingBasis": [],
+        "elocRemainingBasis": [
+          "stated"
+        ]
+      },
+      "overheadSupplyIfPending": {
+        "baseShares": null,
+        "pendingShares": 206760,
+        "totalShares": null,
+        "sharesOutstanding": 506088,
+        "pctOfOs": null,
+        "level": null,
+        "bound": "at_least",
+        "boundReasons": [
+          "base_is_floor"
+        ],
+        "priceUsed": null,
+        "items": [
+          {
+            "family": "convertible",
+            "designation": "September 18, 2025 SPA 5% OID Secured Note — $2.1M note dated 2025-09-18",
+            "condition": "stockholder_vote",
+            "conditionDate": null,
+            "shares": 168000,
+            "sharesBasis": "stated"
+          },
+          {
+            "family": "convertible",
+            "designation": "September 18, 2025 SPA 5% OID Secured Note — $1.6M note dated 2025-09-04",
+            "condition": "stockholder_vote",
+            "conditionDate": null,
+            "shares": 33684,
+            "sharesBasis": "stated"
+          },
+          "… 1 more item(s) truncated"
+        ]
+      },
+      "maturityBoostApplied": false,
+      "maturingConvertibles": null,
+      "toxicLenderDetected": false,
+      "toxicLenderNames": [],
+      "levelBounds": {
+        "overall": {
+          "floor": "medium",
+          "ceiling": "medium",
+          "exact": true,
+          "collapsed": true,
+          "bestEstimate": "medium",
+          "estimated": false,
+          "estimateBasis": []
+        },
+        "offeringAbility": {
+          "floor": "low",
+          "ceiling": "low",
+          "exact": true,
+          "collapsed": false,
+          "bestEstimate": "low",
+          "estimated": false,
+          "estimateBasis": []
+        },
+        "overheadSupply": {
+          "floor": "high",
+          "ceiling": "high",
+          "exact": true,
+          "collapsed": true,
+          "bestEstimate": "high",
+          "estimated": false,
+          "estimateBasis": []
+        },
+        "historical": {
+          "floor": "medium",
+          "ceiling": "medium",
+          "exact": true,
+          "collapsed": false,
+          "bestEstimate": "medium",
+          "estimated": false,
+          "estimateBasis": []
+        }
+      },
+      "levelBoundsReReadFields": null
+    },
+    "score": 20,
+    "scoreBreakdown": [
+      {
+        "component": "convertibleProximity",
+        "points": 2,
+        "maxPoints": 15,
+        "detail": "2 convertible(s) near or below conversion price",
+        "measured": true
+      },
+      {
+        "component": "shelfCapacity",
+        "points": 0,
+        "maxPoints": 15,
+        "detail": "No active shelf registrations",
+        "measured": true
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "offeringAbilityFloorReason": null,
+    "overheadSupplyFloorReason": null,
+    "historicalFloorReason": null,
+    "levelsWithheldReason": null,
+    "levelsAreLowerBound": false,
+    "levelsLowerBoundReason": null,
+    "levelsLowerBoundScope": [],
+    "levelsLowerBoundReasons": [],
+    "scoreMaxMeasured": 70,
+    "scoreDenominatorThin": false,
+    "scoreWithheldReason": null,
+    "scoreUnmeasuredComponents": [
+      {
+        "component": "warrantsItm",
+        "maxPoints": 20,
+        "detail": "Not measured: an outstanding warrant row has a share count that could not be determined from the filings. Not measured is not the same as none.",
+        "reason": "instrument_unquantified"
+      },
+      {
+        "component": "historicalDilution",
+        "maxPoints": 10,
+        "detail": "Share count series is stale (newest count 2025-08-11)",
+        "reason": "series_stale"
+      }
+    ]
+  }
+}

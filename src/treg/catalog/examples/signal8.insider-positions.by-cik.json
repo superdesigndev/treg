@@ -1,0 +1,48 @@
+{
+  "success": true,
+  "data": {
+    "issuerCik": "2012383",
+    "issuerName": "BlackRock, Inc.",
+    "ticker": "BLK",
+    "totalInsiders": 30,
+    "totalSharesHeld": 2474520.5947999996,
+    "totalDirectSharesHeld": 2459905.5947999996,
+    "totalIndirectSharesHeld": 14615,
+    "positions": [
+      {
+        "insiderCik": "0001481450",
+        "insiderName": "Ogunlesi Adebayo O.",
+        "title": "Director",
+        "isDirector": true,
+        "isOfficer": false,
+        "isTenPercentOwner": false,
+        "sharesOwned": 1338407,
+        "directOrIndirect": "D",
+        "natureOfIndirectOwnership": null,
+        "securityTitle": "Common Stock",
+        "lastFilingDate": "2025-12-04T22:54:21.000Z",
+        "periodOfReport": "2025-12-02",
+        "lastTransactionDate": "2025-12-02",
+        "ticker": "BLK"
+      },
+      {
+        "insiderCik": "0001059235",
+        "insiderName": "WAGNER SUSAN",
+        "title": "Director",
+        "isDirector": true,
+        "isOfficer": false,
+        "isTenPercentOwner": false,
+        "sharesOwned": 427971,
+        "directOrIndirect": "D",
+        "natureOfIndirectOwnership": null,
+        "securityTitle": "Shares Of Common Stock (par Value $0.01 Per Share)",
+        "lastFilingDate": "2026-01-21T23:47:27.000Z",
+        "periodOfReport": "2026-01-16",
+        "lastTransactionDate": "2026-01-16",
+        "ticker": "BLK"
+      },
+      "… 34 more item(s) truncated"
+    ],
+    "lookupMode": "issuer"
+  }
+}

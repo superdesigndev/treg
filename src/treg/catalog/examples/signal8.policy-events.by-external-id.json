@@ -1,0 +1,58 @@
+{
+  "success": true,
+  "data": {
+    "event": {
+      "externalId": "2026-24114",
+      "title": "Protecting the Executive's Privileges and Enhancing Efficiencies in Federal Contracting",
+      "eventDate": "2026-11-20",
+      "eventType": "executive_order",
+      "sectorsAffected": [
+        "Industrials",
+        "Technology"
+      ],
+      "fullTextUrl": "https://www.federalregister.gov/documents/2026/11/25/2026-24114/protecting-the-executives-privileges-and-enhancing-efficiencies-in-federal-contracting",
+      "sourceName": "Federal Register",
+      "flaggedTradeCount": 77
+    },
+    "traders": [
+      {
+        "slug": "william-r-keating",
+        "name": "William R. Keating",
+        "party": "D",
+        "state": "MA",
+        "chamber": "House",
+        "photoUrl": "https://www.congress.gov/img/member/k000375_200.jpg",
+        "flaggedTradeCount": 18,
+        "nearestDaysDelta": -14
+      },
+      {
+        "slug": "kevin-hern",
+        "name": "Kevin Hern",
+        "party": "R",
+        "state": "OK",
+        "chamber": "Senate",
+        "photoUrl": "https://www.congress.gov/img/member/h001082_200.jpg",
+        "flaggedTradeCount": 9,
+        "nearestDaysDelta": -3
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "window": 14,
+    "direction": "before",
+    "freshness": {
+      "eoDataThrough": "2026-11-20",
+      "mirror": {
+        "cursorValue": "2026-11-20T00:00:00.000Z",
+        "lastTickAt": "2026-12-04T15:09:09.178Z",
+        "fetchedAt": "2026-12-05T06:37:02.912Z"
+      },
+      "sectorTagging": {
+        "lastSectorTaggedEventDate": "2026-11-20",
+        "windowDays": 30,
+        "recentEventCount": 1,
+        "recentUntaggedEventCount": 0,
+        "status": "complete"
+      }
+    }
+  }
+}

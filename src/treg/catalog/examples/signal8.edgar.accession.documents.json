@@ -1,0 +1,44 @@
+{
+  "data": {
+    "accessionNumber": "0000320193-26-000024",
+    "cik": "320193",
+    "companyName": "Apple Inc.",
+    "formType": "8-K",
+    "filingDate": "2026-11-02",
+    "acceptedAt": "2026-11-02T21:30:23.000Z",
+    "filerCiks": [
+      "320193"
+    ],
+    "source": null,
+    "bodyStored": true,
+    "primaryDocument": "aapl-20261102.htm",
+    "documentsSource": "derived",
+    "baseUrl": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/",
+    "indexUrl": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/0000320193-26-000024-index.htm",
+    "documents": [
+      {
+        "seq": 1,
+        "type": "8-K",
+        "filename": "aapl-20261102.htm",
+        "description": "8-K",
+        "bytes": 38228,
+        "stored": true,
+        "secUrl": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/aapl-20261102.htm",
+        "exhibitId": 5904174
+      },
+      {
+        "seq": 2,
+        "type": "EX-99.1",
+        "filename": "a8-kex991q4202609262026.htm",
+        "description": "EX-99.1",
+        "bytes": 171912,
+        "stored": true,
+        "secUrl": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/a8-kex991q4202609262026.htm",
+        "exhibitId": 5904175
+      },
+      "… 12 more item(s) truncated"
+    ],
+    "filingId": 5244898,
+    "readableIdsResolved": true
+  }
+}

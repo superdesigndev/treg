@@ -1,0 +1,27 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "days": 90,
+    "dayCount": 90,
+    "slotMinutes": 15,
+    "timezone": "America/New_York",
+    "from": "2026-07-29",
+    "to": "2026-12-03",
+    "curve": [
+      {
+        "slot": "04:00",
+        "avgSlotVolume": 88083.48,
+        "avgCumulativeVolume": 88083.48
+      },
+      {
+        "slot": "04:15",
+        "avgSlotVolume": 14991.38,
+        "avgCumulativeVolume": 103074.86
+      },
+      "… 62 more item(s) truncated"
+    ]
+  },
+  "meta": {
+    "empty": false
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "data": [
+    {
+      "ticker": "DCGO",
+      "cik": "1822359",
+      "companyName": "DocGo Inc.",
+      "snapshotBuiltAt": "2026-12-05T07:55:19.336Z",
+      "snapshotBuiltPromptVersion": "2690.0",
+      "lastUpdatedAt": "2026-12-05T07:55:40.228Z",
+      "generatedAt": "2026-12-05T07:55:19.336Z",
+      "available": true,
+      "unavailableReason": null,
+      "publication": "published",
+      "retired": false,
+      "supersededBy": null
+    },
+    {
+      "ticker": "AKAN",
+      "cik": "1888014",
+      "companyName": "AKANDA CORP.",
+      "snapshotBuiltAt": "2026-12-05T07:44:53.844Z",
+      "snapshotBuiltPromptVersion": "2690.0",
+      "lastUpdatedAt": "2026-12-05T07:45:23.483Z",
+      "generatedAt": "2026-12-05T07:44:53.844Z",
+      "available": true,
+      "unavailableReason": null,
+      "publication": "published",
+      "retired": false,
+      "supersededBy": null
+    }
+  ],
+  "pagination": {
+    "limit": 2,
+    "returned": 2,
+    "total": 2095,
+    "nextCursor": "eyJzIjoibGFzdFVwZGF0ZWRBdCIsInYiOiIyMDI2LTEyLTA1VDA3OjQ1OjIzLjQ4M1oiLCJ0IjoiQUtBTiJ9"
+  },
+  "meta": {
+    "sort": "lastUpdatedAt",
+    "order": "desc",
+    "listBuiltAt": "2026-12-05T07:56:15.891Z",
+    "excludedRetired": 31
+  }
+}

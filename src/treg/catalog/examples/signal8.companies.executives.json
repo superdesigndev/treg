@@ -1,0 +1,26 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "executives": [
+      {
+        "name": "John Ternus",
+        "title": "Chief Executive Officer & Director",
+        "titleSince": null,
+        "pay": 16759518,
+        "currencyPay": "USD",
+        "gender": "male",
+        "yearBorn": 1976
+      },
+      {
+        "name": "Timothy D. Cook",
+        "title": "Executive Chairman of the Board",
+        "titleSince": null,
+        "pay": 16759518,
+        "currencyPay": "USD",
+        "gender": "male",
+        "yearBorn": 1961
+      },
+      "… 16 more item(s) truncated"
+    ]
+  }
+}

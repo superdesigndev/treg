@@ -1,0 +1,80 @@
+{
+  "data": {
+    "score": "scbs",
+    "scoreLabel": "Small-Cap Breadth Sentiment",
+    "from": "2026-09-07",
+    "to": "2026-12-05",
+    "maxRangeDays": 400,
+    "computationRule": "live: computed no later than 06:00 US Eastern on the calendar day after the first trading session that follows the row's date (the post-close pass and the next-day reconciliation). backfill: computed after that, from the data as it stood when it was computed.",
+    "returned": 63,
+    "rows": [
+      {
+        "date": "2026-09-08",
+        "score": 55.1,
+        "regime": "GREEN",
+        "regimeLabel": "Risk-On / Broad",
+        "coverage": {
+          "pct": 0.938,
+          "label": "Partial"
+        },
+        "reason": null,
+        "parts": [
+          {
+            "key": "breadth",
+            "label": "Breadth",
+            "score": 35.3,
+            "available": true,
+            "reason": null,
+            "coverage": 1
+          },
+          {
+            "key": "participation",
+            "label": "Participation",
+            "score": 39,
+            "available": true,
+            "reason": null,
+            "coverage": 1
+          },
+          "… 2 more item(s) truncated"
+        ],
+        "basis": "daybars",
+        "computedAt": "2026-09-23T13:28:11.052Z",
+        "computation": "backfill"
+      },
+      {
+        "date": "2026-09-09",
+        "score": 40.2,
+        "regime": "AMBER",
+        "regimeLabel": "Mixed / Selective",
+        "coverage": {
+          "pct": 0.938,
+          "label": "Partial"
+        },
+        "reason": null,
+        "parts": [
+          {
+            "key": "breadth",
+            "label": "Breadth",
+            "score": 17.4,
+            "available": true,
+            "reason": null,
+            "coverage": 1
+          },
+          {
+            "key": "participation",
+            "label": "Participation",
+            "score": 9,
+            "available": true,
+            "reason": null,
+            "coverage": 1
+          },
+          "… 2 more item(s) truncated"
+        ],
+        "basis": "daybars",
+        "computedAt": "2026-09-23T13:28:11.054Z",
+        "computation": "backfill"
+      },
+      "… 61 more item(s) truncated"
+    ]
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "data": {
+    "ticker": "BINI",
+    "events": [
+      {
+        "eventDate": "2025-09-18",
+        "eventType": "pipe",
+        "dealSize": null,
+        "sharesIssued": null,
+        "priceAtClose": 0.051,
+        "performance": {
+          "day1": -3.73,
+          "day7": -59.69,
+          "day30": null,
+          "day90": null
+        },
+        "filingUrl": "https://www.sec.gov/Archives/edgar/data/1499961/000182912625007611/bollingerinnovations_8k.htm",
+        "filingDate": "2025-09-23",
+        "sourceType": "financing",
+        "details": {
+          "kind": "financing",
+          "dealType": "pipe",
+          "investors": [],
+          "placementAgent": null,
+          "underwriter": null,
+          "pricePerShare": null,
+          "useOfProceeds": null
+        },
+        "eventDateKind": "closing",
+        "priceBarDate": "2025-09-18",
+        "performanceNotMeasured": {
+          "day30": "no_price_bar",
+          "day90": "no_price_bar"
+        },
+        "snapshotRowIndex": 12,
+        "accessionNumber": "0001829126-25-007611",
+        "formType": "8-K"
+      },
+      {
+        "eventDate": "2025-05-29",
+        "eventType": "pipe",
+        "dealSize": 2580000,
+        "sharesIssued": null,
+        "priceAtClose": null,
+        "performance": {
+          "day1": null,
+          "day7": null,
+          "day30": null,
+          "day90": null
+        },
+        "filingUrl": "https://www.sec.gov/Archives/edgar/data/1499961/000143774925027016/muln20250630_10q.htm",
+        "filingDate": "2025-08-14",
+        "sourceType": "financing",
+        "details": {
+          "kind": "financing",
+          "dealType": "pipe",
+          "investors": [],
+          "placementAgent": null,
+          "underwriter": null,
+          "pricePerShare": null,
+          "useOfProceeds": null
+        },
+        "eventDateKind": "pricing",
+        "priceBarDate": null,
+        "performanceNotMeasured": {
+          "day1": "no_price_bar",
+          "day7": "no_price_bar",
+          "day30": "no_price_bar",
+          "day90": "no_price_bar"
+        },
+        "snapshotRowIndex": 9,
+        "accessionNumber": "0001437749-25-027016",
+        "formType": "10-Q"
+      },
+      "… 10 more item(s) truncated"
+    ],
+    "aggregate": {
+      "eventCount": 12,
+      "averagePerformance": {
+        "day1": -3.73,
+        "day7": -59.69,
+        "day30": null,
+        "day90": null
+      },
+      "medianPerformance": {
+        "day1": -3.73,
+        "day7": -59.69,
+        "day30": null,
+        "day90": null
+      }
+    },
+    "available": true,
+    "unavailableReason": null,
+    "source": "dilution_snapshot",
+    "snapshotGeneratedAt": "2026-11-02T01:26:17.641Z",
+    "offeringsInSnapshot": 13,
+    "offeringsSkipped": {
+      "count": 1,
+      "byReason": {
+        "no_event_date": 1
+      }
+    },
+    "priceBasis": "priceAtClose is the close of the first session on or after eventDate, as traded that session (not adjusted onto the current split basis). Each % move compares a later close with it; a split inside the window is applied from the snapshot split chain, and a window whose split basis cannot be verified is withheld. Closes that failed the print-plausibility screen are not used."
+  }
+}

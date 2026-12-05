@@ -1,0 +1,59 @@
+{
+  "data": [
+    {
+      "id": 5371298,
+      "cik": "1943896",
+      "filing_date": "2026-12-04T00:00:00.000Z",
+      "form_type": "4",
+      "document_size_bytes": 8991,
+      "company_name": "Rubrik, Inc.",
+      "accession_number": "0001707744-26-000028",
+      "acceptedAt": "2026-12-04T21:15:15.000Z",
+      "bodyStored": true,
+      "document_size_bytes_formatted": "8.78 KB",
+      "filerCiks": [
+        "1707744",
+        "1943896"
+      ],
+      "itemNumbers": null,
+      "items": [],
+      "primaryDocument": "form4-12042026_041211.xml"
+    },
+    {
+      "id": 5371297,
+      "cik": "2114875",
+      "filing_date": "2026-12-04T00:00:00.000Z",
+      "form_type": "4",
+      "document_size_bytes": 5695,
+      "company_name": "Vista Energy, S.A.B. de C.V.",
+      "accession_number": "0001193125-26-488373",
+      "acceptedAt": "2026-12-04T21:15:03.000Z",
+      "bodyStored": true,
+      "document_size_bytes_formatted": "5.56 KB",
+      "filerCiks": [
+        "2114875",
+        "1762506"
+      ],
+      "itemNumbers": null,
+      "items": [],
+      "primaryDocument": "ownership.xml"
+    }
+  ],
+  "pagination": {
+    "hasMore": true,
+    "nextCursor": null,
+    "page": 1,
+    "pageSize": 2,
+    "total": 10000,
+    "totalPages": 5000,
+    "totalRelation": "gte"
+  },
+  "source": "archive",
+  "appliedFilters": [],
+  "ignoredFilters": [],
+  "archiveFrom": "2021-10-01",
+  "rangeStartsBeforeArchive": true,
+  "notes": [
+    "Signal8's archive only holds filings from 2021-10-01; no dateFrom was given, so this range reaches before that. Absence of a filing before 2021-10-01 is NOT evidence it was never filed — check SEC EDGAR for earlier periods."
+  ]
+}

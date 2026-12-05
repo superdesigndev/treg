@@ -1,0 +1,25 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "metrics": {
+      "ticker": "AAPL",
+      "marketCap": 5040487326700,
+      "sharesOutstanding": 14532182000,
+      "volume30dAvg": 42467272,
+      "volume60dAvg": 44903422,
+      "volume90dAvg": 43744507,
+      "volatility30d": 0.2438,
+      "liquidityScore": 0.2922,
+      "sma20": 351.17,
+      "sma50": 344.7,
+      "sma200": 307.03,
+      "highest60DayClose": 358.54,
+      "marketCapVolumeRatio": 118691.1023,
+      "industry": "Consumer Electronics",
+      "sector": "Technology",
+      "updatedAt": "2026-12-05T07:03:14.038Z",
+      "rsi14": 47.8,
+      "rsi14AsOf": "2026-12-03"
+    }
+  }
+}
