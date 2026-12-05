@@ -293,10 +293,8 @@ def test_treg_call_says_the_provider_reported_a_failure(monkeypatch, capsys, jso
 
 
 async def test_a_declared_miss_replays_under_its_idempotency_key(clients, monkeypatch):
-    """A value `expect` lists in `misses` is the answer, not a failure: it settles free and a
+    """A status the row's miss rule names is the answer, not a failure: it settles free and a
     same-key retry gets it back rather than a fresh, possibly paid, lookup."""
-    row = catalog_store.load().by_id["icypeas.companies.profile.url"]
-    monkeypatch.setitem(row, "expect", {"json_path": "status", "equals": "FOUND", "misses": ["NOT_FOUND"]})
     monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "token")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
     get_settings.cache_clear()
