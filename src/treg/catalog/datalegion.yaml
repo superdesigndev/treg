@@ -51,7 +51,7 @@ endpoints:
         social_url: {type: string, required: false, note: "LinkedIn, X, GitHub or Facebook profile URL", example: "https://www.linkedin.com/in/satyanadella"}
         linkedin_id: {type: string, required: false, note: "LinkedIn numeric id"}
         legion_id: {type: string, required: false}
-        full_name: {type: string, required: false}
+        full_name: {type: string, required: false, note: "matches with a company name; with a website, send first_name and last_name"}
         first_name: {type: string, required: false}
         last_name: {type: string, required: false}
         company: {type: string, required: false, note: "company name, website or social URL"}
@@ -72,6 +72,51 @@ endpoints:
     untestable: "A real answer is a person's private emails, phones and birth date; the example is Data Legion's sandbox record."
     price: {value: '0.08', currency: USD, per: 1, unit: call, note: "1 credit for a match, at the account's person product: $0.08 on Premium with contact data. A 404 not_found is free."}
     miss: {status: [404], means: "No person matches; free. About 1 s."}
+
+  - id: datalegion.people.email.find
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.email.find.json
+    domain: contacts
+    capability: people.email.find
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/enrich
+    name: Find a person's work email
+    summary: Find a person's work email from their LinkedIn URL, or their name and company; a person found without one is not billed.
+    input: &find_input
+      bodyType: json
+      body:
+        social_url: {type: string, required: false, note: "LinkedIn profile URL", example: "https://www.linkedin.com/in/satyanadella"}
+        email: {type: string, required: false}
+        first_name: {type: string, required: false}
+        last_name: {type: string, required: false}
+        full_name: {type: string, required: false, note: "matches with a company name; with a website, send first_name and last_name"}
+        company: {type: string, required: false, note: "company name, website or social URL"}
+        required_fields: {type: string, required: true, note: "work_email for this lookup; mobile_phone for a mobile. A match without it is dropped and not billed"}
+        include_fields: {type: string, required: false}
+      note: "The same lookup as datalegion.people.enrich; required_fields makes a person found without the field a free 404."
+    untestable: "A real answer is a person's private email and phone; the example is Data Legion's sandbox record."
+    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "1 credit for a match that has the field, at the account's person product: $0.08 on Premium with contact data. A 404 not_found is free."}
+    miss: {status: [404], means: "No person, or none with the asked-for field; free."}
+
+  - id: datalegion.people.phone.find
+    added: '2026-12-05'
+    example_response: examples/datalegion.people.phone.find.json
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /person/enrich
+    name: Find a person's mobile number
+    summary: Find a person's mobile number from their LinkedIn URL, email, or name and company; a person found without one is not billed.
+    input: *find_input
+    untestable: "A real answer is a person's private email and phone; the example is Data Legion's sandbox record."
+    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "1 credit for a match that has the field, at the account's person product: $0.08 on Premium with contact data. A 404 not_found is free."}
+    miss: {status: [404], means: "No person, or none with the asked-for field; free."}
 
   - id: datalegion.people.search
     added: '2026-12-05'
@@ -99,7 +144,7 @@ endpoints:
         titlecase: {type: boolean, required: false}
       note: "Send exactly one of filters, sql or es_query. A filter can only use fields the account's product returns. A field name the record does not have is a free 422."
     test_request:
-      body: {filters: {job_title: chief executive officer, state_code: WA}, limit: 1}
+      body: {filters: {job_title: chief executive officer}, limit: 1}
     reserve: {rows: {param: body.limit, default: {value: 1, source: docs}, max: 100}}
     price: {value: '0.08', currency: USD, per: 1, unit: result, note: "1 credit per person returned at the account's person product: $0.08 on Premium with contact data. An empty page is free."}
     settle: {count: {path: response.matches}}
@@ -154,9 +199,10 @@ endpoints:
         es_query: {type: object, required: false}
       note: "Send exactly one of filters, sql or es_query. The total is rounded (total_status says how)."
     test_request:
-      body: {filters: {job_title: chief executive officer, state_code: WA}}
+      body: {filters: {job_title: chief executive officer}}
     price: {value: '0', currency: USD, unit: call, note: "Free."}
     settle: null
+    miss: {when: {path: response.total, op: equals, value: 0}}
 
   - id: datalegion.companies.enrich
     added: '2026-12-05'
