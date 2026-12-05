@@ -685,7 +685,10 @@ real run holds `pg_try_advisory_lock(RUN_LOCK_KEY)` on a connection of its own (
 the worker must reach PostgreSQL directly, not through a transaction-mode pooler); a second run
 while it works returns `stopped: "busy"` at once. `--dry-run` reads through
 `read_session_maker`, the replica when one is configured. The deletes leave dead tuples in the
-three large archive tables; plan a manual `VACUUM` of them after the first full pass.
+three large archive tables; plan a manual `VACUUM` of them after the first full pass. Autovacuum
+follows `archivekey` and `archivekeyorg` at a small share of dead rows
+([data-model](data-model.md), "Autovacuum on the large tables"); `archivesnapshot` keeps the
+default dead-row threshold.
 
 What a team sees: `GET /calls/{id}/result` for a call whose question went answers `expired`, and
 the next call on it is a full-price first call (its mark went with the key).
