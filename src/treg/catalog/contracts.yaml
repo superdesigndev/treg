@@ -515,6 +515,10 @@ contracts:
       founded: {type: integer, analytics: value}
       location: {type: string, analytics: value}
       linkedin_url: {type: string}
+      revenue: {type: string, note: "annual revenue, an amount or a range as the provider states it; not converted to one scale", analytics: value}
+      naics: {type: string, note: "the primary NAICS code, one code; a few providers give only the 2-digit sector", analytics: value}
+      phone: {type: string, note: "the company's main phone, as the provider formats it"}
+      company_type: {type: string, note: "ownership or legal type as the provider states it: private, public, nonprofit, partnership, education, government…", analytics: value}
     miss: "name == null"
     idempotent: true
 
