@@ -1407,13 +1407,15 @@ adapters:
   companyenrich.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
-    out: {name: name, domain: domain, website: website, description: description, industry: industry,
+    out: {name: name, domain: domain, website: website, description: description,
+          industry: "coalesce(reportedIndustry, after(industries[0], '/'), industry)",
           employees: employees, founded: foundedYear, linkedin_url: socials.linkedinUrl,
           location: "join(location.city.name, location.country.name)"}
   companyenrich.companies.enrich.by_properties:
     accepts: [[name], [linkedin_url]]
     in:  {name: body.name, linkedin_url: body.linkedinUrl}
-    out: {name: name, domain: domain, website: website, description: description, industry: industry,
+    out: {name: name, domain: domain, website: website, description: description,
+          industry: "coalesce(reportedIndustry, after(industries[0], '/'), industry)",
           employees: employees, founded: foundedYear, linkedin_url: socials.linkedinUrl,
           location: "join(location.city.name, location.country.name)"}
   findymail.search.company:
