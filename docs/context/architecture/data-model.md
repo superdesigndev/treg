@@ -113,6 +113,8 @@ sources:
   - tests/test_money_trace.py
   - tests/test_money_trace_postgres.py
   - tests/test_money_trace_runner.py
+  - src/treg/alembic/versions/0150_big_table_autovacuum.py
+  - tests/test_big_table_autovacuum_migration.py
 related:
   - architecture/archive.md
   - architecture/proxy-model.md
@@ -426,6 +428,36 @@ Redaction in `application.call.evidence` is security-sensitive and order matters
 3. Apply pattern masking, then re-scan a percent-decoded, JSON-unescaped, lowercased copy.
    A rendering failure or surviving secret replaces the whole snippet.
 4. Truncate only after masking, so a partial credential cannot escape exact matching.
+
+## Autovacuum on the large tables
+
+PostgreSQL's default thresholds are shares of a table (a fifth of its rows dead or inserted before
+a vacuum, a tenth before an analyze), so on a large table a pass comes rarely, has the whole
+backlog to read and runs for hours, dirtying pages and writing WAL as fast as the server-wide cost
+settings allow. Revision 0150 (`0150_big_table_autovacuum.py`, `SETTINGS`) gives the large tables
+storage parameters of their own, so each gets many small passes at a bounded speed:
+
+| Tables | Parameters | Why |
+|---|---|---|
+| `ledgerentry`, `callrecord`, `archivesnapshot` | insert scale factor 0, a fixed insert threshold | rows are inserted and seldom changed: a pass starts after a fixed number of inserts, whatever the table's size |
+| `archivekey` (and its TOAST table), `archivekeyorg` | dead-row scale factor 0.02, a fixed insert threshold | rows are updated on every later answer or billed call, so dead rows are what a pass must follow |
+| all five | analyze scale factor 0.02; a per-table cost delay and cost limit | planner estimates follow the table; the cost settings cap how fast one pass dirties pages and writes WAL, and a table with its own is left out of the balancing between autovacuum workers |
+| `ledgerentry`, `callrecord` | `autovacuum_freeze_min_age` 0 | each page is frozen at its first vacuum and its rows are not rewritten later, so a forced freeze pass (to prevent transaction id wraparound) finds little left to do |
+| `idempotentcall` (and its TOAST table) | dead-row scale factor 0.02 | rows are written and deleted at the rate of calls |
+
+`vacuum_index_cleanup` stays at its default: a pass still removes dead index entries, which would
+otherwise grow on the updated tables. The settings make each pass smaller and spread its WAL over
+time; they do not lower the total WAL the tables' writes cause. `tagspend` has its own, for a
+different reason (0136, [money](money.md)).
+
+`ALTER TABLE ... SET` of these parameters takes SHARE UPDATE EXCLUSIVE: reads and writes go on, a
+running vacuum of the table is in its way. The revision's wait makes PostgreSQL cancel an ordinary
+autovacuum, never a forced freeze pass, behind which the release preflight refuses
+([deploy](../ops/deploy.md), "Refusing behind a long lock holder"). An operator may run the same
+statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class.reloptions` first
+(`_already_set`) and sends no statement, so takes no lock, for a table that already holds every
+value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
+place before it.
 
 ## `IdempotentCall`
 
