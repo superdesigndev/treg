@@ -4733,6 +4733,34 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+AFFINITYTREND = OAuthProvider(
+    service="affinitytrend",
+    display_name="Affinity Trend",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="atk_...",
+    # The API also accepts `Authorization: Bearer atk_...`; the header keeps the key out of URLs.
+    token_header="X-Api-Key",
+    token_format="{secret}",
+    setup_url="https://app.affinitytrend.ai",
+    setup_action_label="Get your Affinity Trend API key",
+    setup_steps=(
+        "Affinity Trend onboards companies itself: write to hola@affinitytrend.ai to get a company account and a plan.",
+        "Sign in at app.affinitytrend.ai and create an API key in Help for Setup (it starts with atk_ and is shown once).",
+        "A key acts with its owner's role in the company: creating a scoring run needs OPERADOR or TENANT_ADMIN.",
+    ),
+    setup_note="Scoring runs use the company's monthly lead quota, one lead per input row; a run over quota is refused with 409. Each key is limited to 60 requests a minute (429 with Retry-After). Reading a run and downloading its results are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Score a CSV of pseudonymized bank customers or credits for propensity to buy, churn, early prepayment or early delinquency, then download the ranked results.",
+    base_url="https://api.affinitytrend.ai",
+    probe_path="/api/api-keys/whoami",  # free; an invalid key gets HTTP 401 problem+json
+    docs_url="https://api.affinitytrend.ai/docs/",
+)
+
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4741,7 +4769,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
-        QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
+        QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA, AFFINITYTREND,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         REPLICATE,
