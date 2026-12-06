@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "symbol": "AAPL",
+      "date": "2026-11-11",
+      "gradingCompany": "China Renaissance",
+      "previousGrade": "Hold",
+      "newGrade": "Buy"
+    },
+    {
+      "symbol": "AAPL",
+      "date": "2026-11-04",
+      "gradingCompany": "Bernstein",
+      "previousGrade": "Buy",
+      "newGrade": "Buy"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "resolution": "D",
+    "from": 1764921610,
+    "to": 1796457610,
+    "extended": false,
+    "total": 252,
+    "count": 252,
+    "truncated": false,
+    "candles": [
+      {
+        "timestamp": 1764824400,
+        "open": 284.095,
+        "high": 284.73,
+        "low": 278.59,
+        "close": 280.7,
+        "volume": 43989056
+      },
+      {
+        "timestamp": 1764910800,
+        "open": 280.54,
+        "high": 281.14,
+        "low": 278.05,
+        "close": 278.78,
+        "volume": 47265845
+      },
+      "… 250 more item(s) truncated"
+    ]
+  }
+}

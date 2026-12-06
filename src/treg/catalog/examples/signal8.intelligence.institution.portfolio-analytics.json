@@ -1,0 +1,48 @@
+{
+  "success": true,
+  "data": {
+    "period": "2026-09-30",
+    "previousPeriod": "2026-06-30",
+    "changesMeasured": true,
+    "sectors": [
+      {
+        "sector": "Technology",
+        "kind": "sector",
+        "holdingCount": 648,
+        "totalValue": 2505888227116,
+        "weight": 36.98
+      },
+      {
+        "sector": "Financial Services",
+        "kind": "sector",
+        "holdingCount": 1808,
+        "totalValue": 888403462399,
+        "weight": 13.11
+      },
+      "… 14 more item(s) truncated"
+    ],
+    "topHoldings": [
+      {
+        "rank": 1,
+        "ticker": "NVDA",
+        "companyName": "NVIDIA Corporation",
+        "sector": "Technology",
+        "shares": 1940885915,
+        "value": 443259525419,
+        "weight": 6.54,
+        "changePercent": -0.05
+      },
+      {
+        "rank": 2,
+        "ticker": "AAPL",
+        "companyName": "Apple Inc.",
+        "sector": "Technology",
+        "shares": 1157077341,
+        "value": 385329896040,
+        "weight": 5.69,
+        "changePercent": -0.51
+      },
+      "… 8 more item(s) truncated"
+    ]
+  }
+}

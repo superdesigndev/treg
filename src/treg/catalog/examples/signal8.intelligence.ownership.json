@@ -1,0 +1,181 @@
+{
+  "data": {
+    "ticker": "AAPL",
+    "issuerCik": "0000320193",
+    "sharesOutstanding": 14532182000,
+    "sharesOutstandingEstimated": false,
+    "sharesOutstandingEstimateKind": null,
+    "sharesOutstandingAsOf": "2026-10-23",
+    "sharesOutstandingAsOfKind": "stated",
+    "sharesOutstandingSource": "xbrl-cover",
+    "sharesOutstandingAccession": null,
+    "institutional": {
+      "totalShares": 9109327502,
+      "percentOfOutstanding": 62.68382478281651,
+      "holderCount": 6299,
+      "holderCountCovered": 500,
+      "topHolders": [
+        {
+          "cik": "2012383",
+          "name": "BlackRock, Inc.",
+          "shares": 1157077341,
+          "percentOwnership": 7.9621721018908245,
+          "source": "13F",
+          "type": "institutional",
+          "lastFilingDate": "2026-11-13T20:52:08.000Z",
+          "periodOfReport": "2026-09-30",
+          "securityType": "common",
+          "securityTicker": "AAPL",
+          "profileRoute": "/institutions/blackrock-inc-2012383"
+        },
+        {
+          "cik": "2100119",
+          "name": "VANGUARD CAPITAL MANAGEMENT LLC",
+          "shares": 955227784,
+          "percentOwnership": 6.573188967768226,
+          "source": "13F",
+          "type": "institutional",
+          "lastFilingDate": "2026-11-13T16:56:18.000Z",
+          "periodOfReport": "2026-09-30",
+          "securityType": "common",
+          "securityTicker": "AAPL",
+          "profileRoute": "/institutions/vanguard-capital-management-llc"
+        },
+        "… 18 more item(s) truncated"
+      ]
+    },
+    "insider": {
+      "totalShares": 9657892,
+      "percentOfOutstanding": 0.06645865018756303,
+      "holderCount": 20,
+      "positions": [
+        {
+          "cik": "1214128",
+          "name": "LEVINSON ARTHUR D",
+          "shares": 3559576,
+          "percentOwnership": 0.024494435866547776,
+          "source": "form4",
+          "type": "insider",
+          "title": "Director",
+          "lastFilingDate": "2026-11-18T23:30:10.000Z",
+          "securityTitle": "Common Stock",
+          "profileRoute": "/insiders/levinson-arthur-d"
+        },
+        {
+          "cik": "1214156",
+          "name": "COOK TIMOTHY D",
+          "shares": 3237843,
+          "percentOwnership": 0.022280501303933574,
+          "source": "form4",
+          "type": "insider",
+          "title": "Chief Executive Officer, Director",
+          "lastFilingDate": "2026-10-05T22:42:45.000Z",
+          "securityTitle": "Common Stock",
+          "profileRoute": "/insiders/cook-timothy-d"
+        },
+        "… 18 more item(s) truncated"
+      ]
+    },
+    "beneficial": {
+      "totalShares": 0,
+      "percentOfOutstanding": 0,
+      "holderCount": 0,
+      "owners": [
+        {
+          "cik": "1364742",
+          "name": "BlackRock, Inc.",
+          "shares": 1043713019,
+          "percentOwnership": 7.182080564363975,
+          "source": "13G",
+          "type": "beneficial",
+          "ownerType": "HC",
+          "statedPercent": 6.7,
+          "accessionNumber": "0001086364-24-006980",
+          "lastFilingDate": "2024-02-12T16:17:19.000Z",
+          "dualFiler13F": {
+            "shares": 1157077341,
+            "lastFilingDate": "2026-11-13T20:52:08.000Z"
+          },
+          "profileRoute": "/institutions/blackrock-inc"
+        },
+        {
+          "cik": "1067983",
+          "name": "Warren E. Buffett",
+          "shares": 905560000,
+          "percentOwnership": 6.23141108472217,
+          "source": "13G",
+          "type": "beneficial",
+          "ownerType": "IN",
+          "statedPercent": 5.8,
+          "accessionNumber": "0001193125-24-036431",
+          "lastFilingDate": "2024-02-14T16:47:05.000Z",
+          "dualFiler13F": {
+            "shares": 227917808,
+            "lastFilingDate": "2026-11-16T21:00:04.000Z"
+          },
+          "profileRoute": "/insiders/berkshire-hathaway-inc"
+        }
+      ],
+      "staleShares": 0,
+      "stalePercentOfOutstanding": 0,
+      "staleHolderCount": 0,
+      "oldestCountedFiledAt": null,
+      "unindexedFilingCount": 0
+    },
+    "retail": {
+      "estimatedShares": 5413196606,
+      "percentOfOutstanding": 37.24971656699593
+    },
+    "allHolders": [
+      {
+        "cik": "2012383",
+        "name": "BlackRock, Inc.",
+        "shares": 1157077341,
+        "percentOwnership": 7.9621721018908245,
+        "source": "13F",
+        "type": "institutional",
+        "lastFilingDate": "2026-11-13T20:52:08.000Z",
+        "periodOfReport": "2026-09-30",
+        "securityType": "common",
+        "securityTicker": "AAPL",
+        "profileRoute": "/institutions/blackrock-inc-2012383"
+      },
+      {
+        "cik": "1364742",
+        "name": "BlackRock, Inc.",
+        "shares": 1043713019,
+        "percentOwnership": 7.182080564363975,
+        "source": "13G",
+        "type": "beneficial",
+        "ownerType": "HC",
+        "statedPercent": 6.7,
+        "accessionNumber": "0001086364-24-006980",
+        "lastFilingDate": "2024-02-12T16:17:19.000Z",
+        "dualFiler13F": {
+          "shares": 1157077341,
+          "lastFilingDate": "2026-11-13T20:52:08.000Z"
+        },
+        "profileRoute": "/institutions/blackrock-inc"
+      },
+      "… 98 more item(s) truncated"
+    ],
+    "issuerFallback": null,
+    "sharesBasis": {
+      "kind": "issuer",
+      "classLabel": null,
+      "countedTickers": null,
+      "excludedTickers": []
+    },
+    "dataAsOf": "2026-12-05T07:56:02.268Z",
+    "sources": [
+      "13F",
+      "Form 4",
+      "… 1 more item(s) truncated"
+    ],
+    "pagination": {
+      "limit": 100,
+      "offset": 0,
+      "total": 522
+    }
+  }
+}

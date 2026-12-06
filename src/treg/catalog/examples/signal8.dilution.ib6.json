@@ -1,0 +1,15 @@
+{
+  "data": {
+    "ticker": "BINI",
+    "isWKSI": false,
+    "publicFloatValue": null,
+    "maxOfferingAmount": null,
+    "trailing12MonthOfferings": 0,
+    "remainingCapacity": null,
+    "utilizationPercent": null,
+    "constraintApplies": false,
+    "suppressed": true,
+    "suppressedReason": "delisted_ib6_ineligible",
+    "takedownSource": "dilution_snapshot"
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "success": true,
+  "data": {
+    "topByAum": [
+      {
+        "cik": "2012383",
+        "name": "BlackRock, Inc.",
+        "urlSlug": "blackrock-inc-2012383",
+        "lastFiledAt": "2026-11-13T20:52:08.000Z",
+        "period": "2026-09-30",
+        "holdingsAsOf": "2026-09-30",
+        "holdingsStale": false,
+        "holdingsCount": 5771,
+        "totalAum": 6775532247325
+      },
+      {
+        "cik": "2100119",
+        "name": "VANGUARD CAPITAL MANAGEMENT LLC",
+        "urlSlug": "vanguard-capital-management-llc",
+        "lastFiledAt": "2026-11-13T16:56:18.000Z",
+        "period": "2026-09-30",
+        "holdingsAsOf": "2026-09-30",
+        "holdingsStale": false,
+        "holdingsCount": 4072,
+        "totalAum": 4762563346699
+      }
+    ],
+    "mostActive": [
+      {
+        "cik": "1610520",
+        "name": "UBS Group AG",
+        "urlSlug": "ubs-group-ag",
+        "lastFiledAt": "2026-11-10T19:22:42.000Z",
+        "period": "2026-09-30",
+        "positionChanges": {
+          "newPositions": 1731,
+          "increasedPositions": 3924,
+          "decreasedPositions": 3767,
+          "exitedPositions": 1023,
+          "total": 10445
+        }
+      },
+      {
+        "cik": "895421",
+        "name": "MORGAN STANLEY",
+        "urlSlug": "morgan-stanley",
+        "lastFiledAt": "2026-11-24T23:10:27.000Z",
+        "period": "2026-09-30",
+        "positionChanges": {
+          "newPositions": 370,
+          "increasedPositions": 3926,
+          "decreasedPositions": 2974,
+          "exitedPositions": 876,
+          "total": 8146
+        }
+      }
+    ]
+  }
+}

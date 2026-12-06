@@ -1,0 +1,265 @@
+{
+  "data": {
+    "ticker": "BINI",
+    "coverage": {
+      "available": true,
+      "unavailableReason": null,
+      "status": "verified",
+      "statusDetail": "verified",
+      "unreadFilings": [],
+      "delistingFiled": null,
+      "extraction": "complete",
+      "lastAttemptAt": "2026-11-02T01:26:38.631Z",
+      "lastSuccessAt": "2026-11-02T01:26:38.631Z",
+      "tier": null,
+      "reason": null,
+      "supersededBy": null,
+      "pendingReview": false,
+      "failureClass": null,
+      "outOfScope": null,
+      "stale": false
+    },
+    "summary": {
+      "notes": "Summary computed deterministically by the executor from extracted rows; terminal-status rows excluded. SHARE TOTALS ARE ON TH…",
+      "shareTotalsAsOf": "2026-11-02",
+      "shareTotalsBasis": "current_basis",
+      "potentialNewShares": 7441520.944,
+      "totalWarrantShares": 95780.576,
+      "unrebasableReasons": [],
+      "movementRowsApplied": 0,
+      "unsizedRowsByFamily": {
+        "warrants": 1,
+        "equityPlans": 1,
+        "convertibles": 0,
+        "exchangeables": 0
+      },
+      "unsizedRowsExcluded": 2,
+      "duplicateRowsExcluded": 1,
+      "pendingIssuanceShares": null,
+      "totalEquityPlanShares": 0.004,
+      "authorizedCommonShares": 5000000000,
+      "totalConvertibleShares": 7345740.364,
+      "disputedInstrumentCount": 0,
+      "nonIssuerUnderlyingRows": 0,
+      "sharesAvailableForGrant": 49116.312,
+      "totalExchangeableShares": 0,
+      "unrebasableRowsExcluded": 0,
+      "disputedInstrumentShares": null,
+      "potentialDilutionPercent": 1470.4,
+      "unissuedAuthorizedShares": 4999493912,
+      "potentialExceedsAuthorized": false,
+      "nonConvertiblePreferredRows": 0,
+      "pendingRegistrationElocRows": 1,
+      "remainingAtmCapacityDollars": 0,
+      "remainingElocCapacityDollars": null,
+      "remainingShelfCapacityDollars": 0,
+      "sharesOutstandingCurrentBasis": 506088,
+      "voteContingentConversionCount": 3,
+      "voteContingentConversionShares": 206760,
+      "exchangeableRowsWithUnstatedRatio": 0,
+      "milestoneContingentConversionCount": 0,
+      "convertibleRowsWithUndisclosedTerms": 0,
+      "milestoneContingentConversionShares": null,
+      "pendingRegistrationElocCommitmentDollars": 150000000
+    },
+    "cashPosition": {
+      "cashAtAnchor": 454658,
+      "anchorDate": "2025-06-30",
+      "includesShortTermInvestments": false,
+      "quarterlyOperatingCashFlow": null,
+      "postAnchorRaises": [],
+      "knownOutflows": [],
+      "estimatedCurrentCash": null,
+      "estimatedAsOf": null,
+      "monthlyBurn": 7711974,
+      "runwayMonths": null,
+      "estimateSuppressedReason": null,
+      "estimateAsOfCapped": null,
+      "runwayBasis": null,
+      "runwayEndsAtObligation": null,
+      "runwayObligationsCounted": 0,
+      "futureObligations": [],
+      "obligationCapDate": "2026-11-02",
+      "burnBasis": "reported_operating_cash_flow",
+      "excludedOneOffInflows": [],
+      "burnAdjustment": null,
+      "burnAdjustmentRejectedReason": null,
+      "relatedPartyOperatingFunding": [],
+      "relatedPartyFundingStatus": "none",
+      "relatedPartyFunding": null,
+      "runwayFundingBasis": null,
+      "reportedBasis": null,
+      "foreignCurrencyCashEvents": [],
+      "fxConversions": [],
+      "fxEstimateRecompute": null,
+      "citations": [
+        {
+          "accession": "0001437749-25-027016",
+          "formType": "10-Q",
+          "filingDate": "2025-08-14",
+          "url": "https://www.sec.gov/Archives/edgar/data/1499961/000143774925027016/muln20250630_10q.htm",
+          "quote": "Cash and cash equivalents\n $ 454,658 $ 10,321,827"
+        },
+        {
+          "accession": "0001437749-25-027016",
+          "formType": "10-Q",
+          "filingDate": "2025-08-14",
+          "url": "https://www.sec.gov/Archives/edgar/data/1499961/000143774925027016/muln20250630_10q.htm",
+          "quote": "Net cash used in operating activities \n $ ( 69,407,762 ) $ ( 145,182,897 )"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "verification": "unverified",
+      "notes": "Reporting currency: USD. Anchor is the June 30, 2025 balance sheet in the 10-Q (accession 0001437749-25-027016; the 10-Q/A re…",
+      "currency": "USD",
+      "currencySource": "extracted"
+    },
+    "float": {
+      "available": false,
+      "otherShareClasses": [],
+      "reason": "citation-too-old",
+      "refusal": {
+        "field": "affiliateBasis",
+        "withheldReason": "affiliate_basis_stale",
+        "reason": "82.7% of shares outstanding (418,750 shares) were issued after the affiliate basis — measured via the ownership table's own s…"
+      }
+    },
+    "meta": {
+      "companyName": "BOLLINGER INNOVATIONS, INC.",
+      "cik": "1499961",
+      "asOfDate": "2025-06-30",
+      "filingsThrough": "2025-12-17",
+      "basisConvention": "as_filed",
+      "promptVersion": "2663.0",
+      "generatedAt": "2026-11-02T01:26:17.641Z",
+      "snapshotBuiltAt": "2026-11-02T01:26:17.641Z",
+      "snapshotBuiltPromptVersion": "2663.0",
+      "lastUpdatedAt": "2026-11-02T01:26:38.631Z",
+      "goingConcern": true,
+      "goingConcernAssessment": {
+        "status": "lapsed",
+        "value": true,
+        "auditDate": null,
+        "periodEnd": "2025-06-30",
+        "sourceForm": "10-Q/A",
+        "sourceFilingDate": "2025-08-15",
+        "horizonEnd": "2026-08-15"
+      },
+      "authorizedCommonShares": 5000000000,
+      "splitChain": [
+        {
+          "ratio": "1-for-25",
+          "dateBasis": "market_effective",
+          "effectiveDate": "2023-05-04"
+        },
+        {
+          "ratio": "1-for-9",
+          "dateBasis": "market_effective",
+          "effectiveDate": "2023-08-11"
+        },
+        "… 7 more item(s) truncated"
+      ],
+      "splitBasisNote": "Note 1 of the June 30, 2025 10-Q (0001437749-25-027016) lists the splits that were effected: 1-for-25 on May 4, 2023; 1-for-9…",
+      "truncatedDocuments": [
+        {
+          "formType": "10-Q",
+          "accession": "0001437749-25-027016",
+          "fullChars": 277413,
+          "readChars": 240000
+        },
+        {
+          "formType": "S-1/A",
+          "accession": "0001829126-25-007546",
+          "fullChars": 297484,
+          "readChars": 180000,
+          "carvedSections": [
+            {
+              "kind": "instrument-terms",
+              "chars": 15095,
+              "start": 242102
+            }
+          ]
+        },
+        "… 3 more item(s) truncated"
+      ],
+      "noInstrumentsFound": null,
+      "extractedFamilies": null
+    },
+    "provenance": {
+      "generatedAt": "2026-11-02T01:26:17.641Z",
+      "updatedAt": "2026-11-02T01:26:38.631Z",
+      "promptVersion": "2663.0",
+      "anchorFiling": {
+        "url": "https://www.sec.gov/Archives/edgar/data/1499961/000143774925027016/muln20250630_10q.htm",
+        "formType": "10-Q",
+        "accession": "0001437749-25-027016",
+        "filingDate": "2025-08-14"
+      },
+      "filingsReviewed": [
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/1499961/000143774925027016/muln20250630_10q.htm",
+          "formType": "10-Q",
+          "accession": "0001437749-25-027016",
+          "filingDate": "2025-08-14"
+        },
+        {
+          "url": "https://www.sec.gov/Archives/edgar/data/1499961/000182912625006947/bollingerinnovations_def14a.htm",
+          "formType": "DEF 14A",
+          "accession": "0001829126-25-006947",
+          "filingDate": "2025-08-29"
+        },
+        "… 45 more item(s) truncated"
+      ]
+    },
+    "withheldRowCount": 0,
+    "withheldRows": [],
+    "withheldRowsDisclosure": null,
+    "withheldBlocks": [],
+    "summaryKeysWithheld": [],
+    "notMeasuredReasons": [
+      {
+        "field": "going_concern",
+        "code": "assessment_lapsed",
+        "lapsedValue": true,
+        "assessedOn": "2025-08-15",
+        "horizonEnd": "2026-08-15",
+        "expected": {
+          "kind": "periodic",
+          "form": "10-K",
+          "periodEnd": "2025-09-30",
+          "dueDate": "2025-12-29",
+          "status": "late",
+          "extendedDueDate": null,
+          "checkedOn": "2026-12-04",
+          "basisText": "Form 10-K is due 90 days after the fiscal year ends for a non-accelerated filer. The SEC lists this company as a non-accelera…"
+        },
+        "text": "Lapsed: the last assessment covered the twelve months to Aug 15, 2026; 10-K was due Dec 29, 2025 and has not been filed as of…",
+        "detail": "The last going-concern assessment we read is dated Aug 15, 2025. It stated substantial doubt about the ability to continue as…"
+      },
+      {
+        "field": "unsized_instruments",
+        "code": "instrument_terms_not_stated",
+        "count": 1,
+        "text": "Not measured: 1 instrument has no share count stated in the filings",
+        "detail": "Not measured. The filings we read describe these instruments but do not state how many shares they can be converted into or e…"
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "expectedFilings": [
+      {
+        "kind": "periodic",
+        "form": "10-K",
+        "periodEnd": "2025-09-30",
+        "periodEndApproximate": false,
+        "dueDate": "2025-12-29",
+        "status": "late",
+        "extendedDueDate": null,
+        "checkedOn": "2026-12-04",
+        "firstReportAfterListing": false,
+        "basis": "10k_90_days",
+        "basisText": "Form 10-K is due 90 days after the fiscal year ends for a non-accelerated filer. The SEC lists this company as a non-accelera…",
+        "evidenceNotice": null
+      }
+    ]
+  }
+}
