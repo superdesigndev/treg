@@ -1079,12 +1079,13 @@ hands back the nested call's own), so the archived answer can be read later by e
   when no identifier both report contradicts (a homepage fits a page on its host, a LinkedIn page's
   numeric id its vanity name, though against the question that pair still waits for a second
   provider; a name never contradicts, since `IBM` is `International Business Machines`), they report
-  one identifier other than a site the same (a domain or website is shared by a group's brands, a
-  hospital and its foundation, a host's tenants), and each one's departure from the question is an
-  identifier the other reports with the same value. A shared host, group page or the asked name
-  alone never confirms. Links (a domain, website, `url`, `*_url` or `*_handle`) compare after RFC
-  3986 normalisation (a scheme's default port, read as a number, and escaped unreserved characters
-  go; path, query and fragment stay, case included, since they name a tenant on a shared host; a
+  one identifier other than a site or a name part the same (a domain or website is shared by a
+  group's brands, a hospital and its foundation, a host's tenants; a first or last name by many
+  people), and each one's departure from the question is an identifier other than a name part that
+  the other reports with the same value. A shared host, group page or the asked name alone never
+  confirms. Links (a domain, website, `url`, `*_url` or `*_handle`) compare after RFC 3986
+  normalisation (a scheme's default port, read as a number, and escaped unreserved characters go;
+  path, query and fragment stay, case included, since they name a tenant on a shared host; a
   LinkedIn page compares by its path, in any case), names by their words, a repeated word counted
   (`Johnson & Johnson` is not `Johnson`) and a Latin accent folded but a kana voicing mark kept
   (`ガトー` is not `カトー`). Off unless the caller sends the header; catalog_get names the fields and the
