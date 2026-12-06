@@ -1,7 +1,6 @@
 # Upspring public API listing for treg. Prices are in Upspring credits at the
-# treg partner rate of $0.05 per credit (see fx.yaml). The catalog hold is 1
-# credit per call; most calls cost 1 to 5 credits, but a public per-endpoint
-# table is not published. Failed or empty responses are not charged.
+# treg partner rate of $0.05 per credit (see fx.yaml), per endpoint as metered
+# from x-credits-remaining. Empty lists and 404s on charged routes are charged.
 # Do not write `added:`, `verified:`, or example_response; maintainers add those.
 provider: upspring
 source:
@@ -28,8 +27,9 @@ proposed_capabilities:
   ads.taxonomy.verticals: "List verticals and categories used as filters"
   ads.taxonomy.categories: "Get one vertical's categories and dimension vocabularies"
 defaults:
-  provenance: {source: docs, source_url: 'https://www.upspring.ai/pricing', checked: '2026-12-04', confidence: documented}
-  price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit per call at the treg partner rate of $0.05 per credit. Most calls cost 1 to 5 credits; a public per-endpoint credit table is not published, so the catalog uses 1 credit as the base. Failed or empty responses are not charged."}
+  provenance: {source: observed, source_url: 'https://www.upspring.ai/pricing', checked: '2026-12-06', confidence: verified}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "Credits at the treg partner rate of $0.05 per credit."}
+  bill: {miss: charged}
 endpoints:
   - id: upspring.ads.taxonomy.verticals
     added: '2026-12-04'
@@ -43,6 +43,7 @@ endpoints:
     summary: "List every vertical and its categories, for use as filters on the other endpoints"
     people_data: false
     test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://public-api.upspring.ai/v1/docs/ui
 
   - id: upspring.ads.taxonomy.categories
@@ -62,6 +63,7 @@ endpoints:
     test_request:
       pathParams: {vertical: "skincare"}
     miss: {status: [404], means: "unrecognized vertical id (public-api-vertical-not-found)"}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://public-api.upspring.ai/v1/docs/ui
 
   - id: upspring.ads.advertiser.search
@@ -104,7 +106,7 @@ endpoints:
     path: /v1/advertisers/by-domain
     name: "Resolve an advertiser by domain"
     summary: "Resolve one advertiser from a website domain, including spend and traffic tiers when ready"
-    note: "This route never 404s. pending means a refresh is in progress and is never charged. unavailable means no advertiser for this domain right now. ready is the full answer. Omit include=ads on cheap calls; that flag also returns the advertiser's newest ads and can be charged."
+    note: "This route never 404s. pending means a refresh is in progress and is never charged. unavailable means no advertiser for this domain right now and is free. ready is the full answer, 5 credits with or without include=ads."
     people_data: false
     input:
       queryParams:
@@ -115,6 +117,8 @@ endpoints:
     test_request:
       queryParams: {domain: "camelbak.com"}
     miss: {when: {path: response.data.status, op: equals, value: unavailable}}
+    price: {value: '5', currency: credit, per: 1, unit: call}
+    bill: {miss: free, free_when: {path: response.data.status, op: equals, value: pending}}
     docs_url: https://public-api.upspring.ai/v1/docs/ui
 
   - id: upspring.ads.advertiser.detail
@@ -135,6 +139,7 @@ endpoints:
     test_request:
       pathParams: {id: "100064773659"}
     miss: {status: [404], means: "no advertiser with this id (public-api-advertiser-not-found)"}
+    price: {value: '5', currency: credit, per: 1, unit: call}
     docs_url: https://public-api.upspring.ai/v1/docs/ui
 
   - id: upspring.ads.advertiser.request
@@ -155,6 +160,7 @@ endpoints:
     test_request:
       pathParams: {id: "100064773659"}
     miss: {status: [404], means: "id is not a recognized advertiser (public-api-advertiser-not-found)"}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://public-api.upspring.ai/v1/docs/ui
 
   - id: upspring.ads.advertiser.similar
@@ -203,6 +209,7 @@ endpoints:
     test_request:
       pathParams: {id: "100064773659", otherId: "125701703959711"}
     miss: {status: [404], means: "id or otherId is not in the corpus"}
+    price: {value: '5', currency: credit, per: 1, unit: call}
     docs_url: https://public-api.upspring.ai/v1/docs/ui
 
   - id: upspring.ads.search
@@ -255,6 +262,7 @@ endpoints:
     test_request:
       pathParams: {id: "80dd1a37a02a"}
     miss: {status: [404], means: "no ad with this id (public-api-ad-not-found)"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     docs_url: https://public-api.upspring.ai/v1/docs/ui
 
   - id: upspring.ads.similar
@@ -315,10 +323,11 @@ endpoints:
     people_data: false
     input:
       pathParams:
-        id: {type: string, required: true, example: "a438f7597fdae6a0"}
+        id: {type: string, required: true, note: "page_id from a landing-page list", example: "a438f7597fdae6a0"}
     test_request:
       pathParams: {id: "a438f7597fdae6a0"}
     miss: {status: [404], means: "no landing page with this id"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
     docs_url: https://public-api.upspring.ai/v1/docs/ui
 
   - id: upspring.ads.landing_page.list.by_advertiser
@@ -343,4 +352,5 @@ endpoints:
       pathParams: {id: "100064773659"}
       queryParams: {limit: 1}
     miss: {status: [404], means: "no advertiser with this id (public-api-advertiser-not-found)"}
+    bill: {miss: free}
     docs_url: https://public-api.upspring.ai/v1/docs/ui

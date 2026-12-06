@@ -4732,7 +4732,7 @@ UPSPRING = OAuthProvider(
     ),
     setup_note=(
         "Self-serve: anyone can register at app.upspring.ai and get a token immediately. "
-        "Upspring plans bill in credits; treg is billed a flat $0.10 per call. "
+        "Upspring plans bill in credits: 1 credit for lists and searches, 3 for one ad or landing page, 5 for an advertiser brief, resolve or compare. "
         "The key check on GET /v1/docs is unmetered. An invalid key returns 401 public-api-invalid-key."
     ),
     auth_uri="", token_uri="",
