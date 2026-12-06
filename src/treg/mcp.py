@@ -39,6 +39,7 @@ import asyncio
 import base64
 import binascii
 import hashlib
+import hmac
 import inspect
 import json
 import logging
@@ -905,8 +906,13 @@ def _mcp_caller_id(token: str) -> str | None:
     if not token:
         return None
     if (claims := _oauth_claims(token)) is not None:
-        if claims.get("org") is not None and claims.get("sub") is not None:
-            return hashlib.sha256(f"oauth:{claims['org']}:{claims['sub']}".encode()).hexdigest()[:16]
+        org_id, user_id = claims.get("org"), claims.get("sub")
+        if (isinstance(org_id, int) and not isinstance(org_id, bool)
+                and isinstance(user_id, int) and not isinstance(user_id, bool)):
+            from .domain.identity import session
+
+            key = session.derived_key("mcp-caller")
+            return hmac.new(key, f"oauth:{int(org_id)}:{int(user_id)}".encode(), hashlib.sha256).hexdigest()[:16]
     return search_experiment.caller_key(token)
 
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import time
 from types import SimpleNamespace
@@ -325,7 +326,9 @@ async def test_mcp_caller_correlates_discovery_routed_child_and_parent_hint(
             next_hour.setattr(mcp_oauth, "time", SimpleNamespace(time=lambda: now + 3600))
             tokens.append(_oauth(account))
         assert tokens[0] != tokens[1]
-        caller = hashlib.sha256(f"oauth:{account['org_id']}:{account['id']}".encode()).hexdigest()[:16]
+        key = session.derived_key("mcp-caller")
+        caller = hmac.new(key, f"oauth:{account['org_id']}:{account['id']}".encode(), hashlib.sha256).hexdigest()[:16]
+        assert caller != hashlib.sha256(f"oauth:{account['org_id']}:{account['id']}".encode()).hexdigest()[:16]
     else:
         tokens = [account["token"] if auth_kind == "identity" else await _managed_key(clients, account)]
         caller = search_experiment.caller_key(tokens[0])
