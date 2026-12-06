@@ -1,0 +1,438 @@
+provider: fokals
+source:
+  docs: https://www.fokals.com/docs/connect
+  openapi: https://api.fokals.com/v1/openapi.json
+  curated: 2026-12-04
+limits: "60 calls a minute per account, a similar_companies, market_breakdown or find_companies_by_description call counting as 5; 2,000 calls a day, of which 300 to the free endpoints (the account check, counting, identifying); at most 100 companies an answer; $1,000 of spending a calendar month unless the account sets its own limit"
+pricing_url: https://www.fokals.com/pricing
+# Company-level data: every answer is about companies.
+#
+# Billing: a prepaid US dollar balance, charged per company returned. Entry-level prices, from the
+# rate card GET https://api.fokals.com/v1/prices (no key): $0.04 a company in a search or a list,
+# $0.08 a company found by buying topic, $0.10 a full profile. The three company prices are lower
+# past 10,000 of a kind in a calendar month. A market breakdown question costs $0.05 whatever its
+# size; a market trends question costs $0.05 for up to 25 figures and $0.10 for each figure past
+# 25. A company that is not held costs nothing, and a company the same account paid for in the
+# last 30 days is free to it again in an answer of the same kind or a cheaper one (a profile covers
+# a list row; a list row does not cover a profile or a buying-topic row).
+#
+# Every answer that charges goes through one meter and carries data.charged_usd (0 when every
+# company in it is free again); an answer with nothing to return carries no charged_usd. So `settle` reads
+# charged_usd, and the `miss` of each paid row is charged_usd being absent.
+#
+# A call priced above $0.25 does not run: it answers 402 payment_required with its price, and runs
+# when it is sent again with max_usd at least that price. A call sent with max_usd runs only when
+# its price is at most max_usd, whatever the $0.25; the balance, the monthly limit and the key's
+# budget still apply.
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.fokals.com/v1/prices', checked: '2026-12-04', confidence: documented}
+  settle: {reported: {path: response.data.charged_usd, unit: usd}}
+
+proposed_capabilities:
+  # As PredictLeads proposed them, so both providers sit on one shelf.
+  companies.tech_stack.users: "Find companies that use a given technology"
+  companies.connections: "Partners, customers, vendors and investors a company is linked to"
+  # New.
+  companies.intent.search: "Find companies showing buying intent in a topic"
+  companies.market.breakdown: "Count how the companies matching a search divide by one attribute: industry, country, customer size, technology or buying topic"
+  companies.market.trends: "How a measure of the market moved over time: hiring, pay, technology adoption, announcements and listings, by industry, country, size or exchange"
+  # As Fundable and PredictLeads proposed it.
+  companies.funding: "A company's funding rounds & financing events"
+  # As Descovo proposed it.
+  companies.search.natural_language: "Search companies from a plain-English description"
+
+endpoints:
+  - id: fokals.account.usage
+    added: '2026-12-04'
+    domain: account
+    kind: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /account
+    name: "Balance and prices"
+    summary: "Read the balance of the account the key belongs to, when its funds expire, its spending this month and what each call costs"
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: "free; the registry probe"}
+    settle: null
+    docs_url: https://www.fokals.com/docs/connect#balance-and-prices
+
+  - id: fokals.companies.search.count
+    added: '2026-12-04'
+    domain: companies
+    kind: utility
+    capability: companies.search.count
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /count_companies
+    name: "Count companies"
+    summary: "Count the companies matching a set of filters, with what getting them would cost"
+    note: "A count of 1 to 9 answers as fewer than 10; a count of 0 is exact."
+    input:
+      body:
+        technology: {type: string, required: false, note: "a technology the company's website runs, by name", example: "Webflow"}
+        buying_topic: {type: string, required: false, note: "a buying topic by name or id; list_filters kind buying_topics lists them", example: "Customer data platform"}
+        hiring: {type: boolean, required: false, note: "true keeps companies with a role still open that was first seen in the last 30 days", example: true}
+        industry: {type: string, required: false, note: "an industry id; list_filters kind industries lists them", example: "software_saas"}
+        country: {type: string, required: false, note: "two-letter country code", example: "CA"}
+    test_request:
+      body: {technology: "Webflow", hiring: true, country: "CA"}
+    price: {value: '0', currency: USD, unit: call, note: "free"}
+    settle: null
+    docs_url: https://www.fokals.com/docs/connect#count-companies
+
+  - id: fokals.companies.search
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /find_companies
+    name: "Find companies by signal"
+    summary: "Find companies by a technology they run, hiring, a recent announcement, industry, business model or country, each with its website, industry, technologies, open roles and buying topics"
+    input:
+      body:
+        technology: {type: string, required: false, note: "a technology the company's website runs, by name", example: "Webflow"}
+        hiring: {type: boolean, required: false, note: "true keeps companies with a role still open that was first seen in the last 30 days", example: true}
+        industry: {type: string, required: false, note: "an industry id; list_filters kind industries lists them", example: "software_saas"}
+        business_model: {type: string, required: false, enum: [b2b, b2c, both], example: "b2b"}
+        country: {type: string, required: false, note: "two-letter country code", example: "CA"}
+        announcement: {type: string, required: false, enum: [product_launch, partnership, acquisition_made, acquired_or_merged, funding_round, leadership_change, layoffs_restructuring, expansion, incident, financial_results, award_or_recognition, regulatory_or_legal], example: "funding_round"}
+        announced_since: {type: string, required: false, note: "YYYY-MM-DD, with announcement", example: "2026-11-01"}
+        changed_since: {type: string, required: false, note: "YYYY-MM-DD: the website's latest change on or after this day", example: "2026-11-01"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, note: "companies to return; the charge is per company returned", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {technology: "Webflow", hiring: true, country: "CA", limit: 1}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company returned; free again to the same account for 30 days"}
+    reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#find-companies-by-signal
+
+  - id: fokals.companies.tech_stack.users
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.tech_stack.users
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /find_companies
+    name: "Find companies that run a technology"
+    summary: "Find the companies whose website runs a given technology, latest website changes first"
+    input:
+      body:
+        technology: {type: string, required: true, note: "by name; list_filters kind technologies lists them", example: "Klaviyo"}
+        changed_since: {type: string, required: false, note: "YYYY-MM-DD: the website's latest change on or after this day", example: "2026-11-01"}
+        country: {type: string, required: false, note: "two-letter country code", example: "AU"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, note: "companies to return; the charge is per company returned", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {technology: "Klaviyo", country: "AU", limit: 1}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company returned; free again to the same account for 30 days"}
+    reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#find-companies-by-signal
+
+  - id: fokals.companies.intent.search
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.intent.search
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /find_companies
+    name: "Find companies by buying intent"
+    summary: "Find the companies showing signs of buying in a topic, each with its top buying topic, that topic's weekly score and its surging topics"
+    input:
+      body:
+        buying_topic: {type: string, required: true, note: "by name or id; list_filters kind buying_topics lists them", example: "Customer data platform"}
+        country: {type: string, required: false, note: "two-letter country code", example: "DE"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 25, note: "companies to return; the charge is per company returned", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {buying_topic: "Customer data platform", limit: 1}
+    price: {value: '0.08', currency: USD, per: 1, unit: record, note: "per company found by buying topic; free again to the same account for 30 days once paid at this price or as a profile"}
+    reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#find-companies-by-signal
+
+  - id: fokals.companies.enrich
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /enrich_companies
+    name: "Enrich a list of companies"
+    summary: "Enrich a list of companies by website or name: industry and business model, the technologies each website runs, open roles, buying topics, health and when the website last changed"
+    input:
+      body:
+        companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "website addresses, names or ids; a website address finds a company more surely than a name", example: ["zendesk.com"]}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {companies: ["zendesk.com"]}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company found; a company not held is free"}
+    reserve: {entities: {from: body.companies, max: 100}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#enrich-a-list-of-companies
+
+  - id: fokals.companies.tech_stack
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.tech_stack
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company_profile
+    name: "Company profile"
+    summary: "Profile one company: every technology its website runs and since when, open roles, buying topics with their signals, announcements, website changes, traffic and health"
+    input:
+      body:
+        company: {type: string, required: true, note: "a website address, a name or an id", example: "airtable.com"}
+        sections:
+          type: array
+          items: {type: string, enum: [technology, hiring, buying_topics, announcements, changes, traffic, agent_readiness, projects, internal_tools, health, likely_next, registration, referring_companies, group, store, domain]}
+          required: false
+          minItems: 1
+          note: "the parts to return, all unless given; the price is the same"
+          example: ["technology"]
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {company: "airtable.com", sections: ["technology"]}
+    price: {value: '0.10', currency: USD, per: 1, unit: record, note: "per profile, whatever the sections; free again to the same account for 30 days once profiled"}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#company-profile
+
+  - id: fokals.companies.news
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.news
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company_changes
+    name: "What changed at named companies"
+    summary: "Get what is new at named companies since a day: announcements by type (funding, launches, partnerships, leadership, expansion) and changes on each website, such as a technology added or dropped or a price changed"
+    input:
+      body:
+        companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, note: "website addresses, names or ids", example: ["walmart.com"]}
+        since: {type: string, required: false, note: "YYYY-MM-DD; 7 days ago unless given, at most 90 days back", example: "2026-11-27"}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {companies: ["walmart.com"]}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company with something new; a company with nothing new is free"}
+    reserve: {entities: {from: body.companies, max: 100}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#what-changed-at-my-companies
+
+  - id: fokals.companies.jobs.search
+    added: '2026-12-04'
+    domain: jobs
+    capability: companies.jobs.search
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /search_job_postings
+    name: "Search job postings"
+    summary: "Search open job postings by words in the title, country, work mode, a technology the posting asks for and how lately it appeared, each with its company, function, seniority, pay where stated and link"
+    input:
+      body:
+        title: {type: string, required: false, note: "words in the job title", example: "data engineer"}
+        technology: {type: string, required: false, note: "a technology the posting asks for, by name; list_filters kind technologies lists them", example: "Salesforce"}
+        country: {type: string, required: false, note: "two-letter country code", example: "CA"}
+        work_mode: {type: string, required: false, enum: [onsite, hybrid, remote], example: "remote"}
+        seen_since: {type: string, required: false, note: "YYYY-MM-DD: postings first seen on or after this day", example: "2026-11-01"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: "postings to return", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {title: "data engineer", country: "CA", work_mode: "remote", limit: 1}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company the postings belong to; a posting itself is not charged"}
+    reserve: {rows: {param: body.limit, default: {value: 20, source: docs}, max: 50}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#search-job-postings
+
+  - id: fokals.companies.similar
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.similar
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /similar_companies
+    name: "Similar companies and competitors"
+    summary: "Find the companies most like a given one, or its competitors, each with the labels and technologies it shares with the one given"
+    input:
+      body:
+        company: {type: string, required: true, note: "a website address, a name or an id; it is not charged", example: "notion.so"}
+        kind: {type: string, required: false, enum: [lookalikes, competitors], default: lookalikes, example: "lookalikes"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10, note: "companies to return; the charge is per company returned", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {company: "notion.so", kind: "lookalikes", limit: 1}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company returned; the company given is not charged"}
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#similar-companies-and-competitors
+
+  - id: fokals.companies.connections
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.connections
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /company_connections
+    name: "Customers, partners, integrations and investors"
+    summary: "Get the customers, partners, integrations and investors a company's website names, and the companies whose websites name it, each with the heading it appears under"
+    input:
+      body:
+        company: {type: string, required: true, note: "a website address, a name or an id", example: "brainchip.com"}
+        as_of: {type: string, required: false, note: "YYYY-MM-DD: the connections current at the end of that day; today's unless given; a day before the history begins is refused with its first day", example: "2026-11-15"}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {company: "brainchip.com"}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "for the company asked about; free again to the same account for 30 days"}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#customers-partners-integrations-and-investors
+
+  - id: fokals.companies.domain.find
+    added: '2026-12-04'
+    domain: companies
+    kind: utility
+    capability: companies.domain.find
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /identify_company
+    name: "Which company is meant"
+    summary: "List the companies a name or website address could mean, surest first, each with its id, website and country"
+    input:
+      body:
+        company: {type: string, required: true, note: "a name or a website address", example: "Airtable"}
+    test_request:
+      body: {company: "Airtable"}
+    price: {value: '0', currency: USD, unit: call, note: "free"}
+    settle: null
+    miss: {when: {path: response.data.candidates, op: empty}}
+    docs_url: https://www.fokals.com/docs/connect#which-company-is-meant
+
+  - id: fokals.companies.search.natural_language
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.search.natural_language
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /find_companies_by_description
+    name: "Find companies by description"
+    summary: "Find the companies whose websites describe the business given in a sentence, closest first, each with how close it is out of 100"
+    note: "A company under 50 out of 100 is not returned."
+    input:
+      body:
+        description: {type: string, required: true, note: "what the companies do, in a sentence", example: "booking software for holiday rentals"}
+        country: {type: string, required: false, note: "two-letter country code", example: "US"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10, note: "companies to return; the charge is per company returned", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {description: "booking software for holiday rentals", limit: 1}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company returned; free again to the same account for 30 days"}
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#find-companies-by-description
+
+  - id: fokals.companies.funding
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.funding
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /funding_filings
+    name: "Funding filings"
+    summary: "Get the private fundraise notices named companies filed with the US securities regulator (Form D), newest first: filing day, amount offered, amount sold and first sale"
+    input:
+      body:
+        companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 25, note: "website addresses, names or ids", example: ["dpr.com"]}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {companies: ["dpr.com"]}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company with filings; a company with none is free"}
+    reserve: {entities: {from: body.companies, max: 25}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#funding-filings
+
+  - id: fokals.companies.headcount_trend
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.headcount_trend
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /headcount_history
+    name: "Headcount over time"
+    summary: "Get how many people named companies employed over the years, oldest first, each figure with its day and whether it comes from an annual report or a public record"
+    input:
+      body:
+        companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 25, note: "website addresses, names or ids", example: ["target.com"]}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {companies: ["target.com"]}
+    price: {value: '0.04', currency: USD, per: 1, unit: record, note: "per company with headcount held; a company with none is free"}
+    reserve: {entities: {from: body.companies, max: 25}}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#headcount-over-time
+
+  - id: fokals.companies.market.trends
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.market.trends
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /market_trends
+    name: "Market trends over time"
+    summary: "Get how a measure of the market moved over time, newest first: hiring, pay, technologies taken up or dropped, announcements, intent surges, traffic and listings, for the whole index or by industry, sector, country, size or exchange"
+    input:
+      body:
+        measure: {type: string, required: true, enum: [hiring_new, hiring_closed, hiring_open, hiring_net, pay_median, seniority_share, work_mode_share, function_share, ai_role_share, sales_share, sales_segment_share, sales_lead_source_share, sales_ote_median, sales_base_median, tech_added, tech_removed, tech_prevalence, gtm_page_added, market_added, language_added, replatformed, news_event, intent_surge, traffic_up, traffic_down, headcount_change_median, listings_new, listings_delisted], note: "list_filters kind market_measures says what each counts", example: "hiring_new"}
+        subject: {type: string, required: false, note: "for a measure with subjects: a technology, a seniority, a work mode, a job function, an announcement type, a buying topic, a customer segment, a lead source or a page, by name; every subject unless given", example: "HubSpot"}
+        by: {type: string, required: false, enum: [all, industry, sector, country, size, market], default: all, note: "size is by employees; market is a stock exchange; which cuts a measure offers depends on the measure", example: "all"}
+        value: {type: string, required: false, note: "with by, one value: an industry id, a sector, a two-letter country code, a size band (1-10, 11-50, 51-200, 201-1000, 1001-5000, 5000+) or an exchange code; every value unless given", example: "US"}
+        window: {type: integer, required: false, enum: [7, 30, 180, 365], note: "days each figure is counted over; which windows a measure offers, and its default, depend on the measure; list_filters kind market_measures lists them", example: 30}
+        since: {type: string, required: false, note: "YYYY-MM-DD: figures counted to this day or later", example: "2026-09-01"}
+        until: {type: string, required: false, note: "YYYY-MM-DD: figures counted to this day or earlier", example: "2026-11-30"}
+        limit: {type: integer, required: false, min: 1, max: 200, default: 50, note: "figures to return; up to 25 figures are one price", example: 1}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {measure: "hiring_new", limit: 1}
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "a question of up to 25 figures; $0.10 for each figure past 25; a question nothing matches is free"}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#market-trends-over-time
+
+  - id: fokals.companies.market.breakdown
+    added: '2026-12-04'
+    domain: companies
+    capability: companies.market.breakdown
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /market_breakdown
+    name: "Market breakdown"
+    summary: "Count how the companies matching a set of filters divide by one attribute, such as industry, country, customer size, technology or buying topic, with the total"
+    input:
+      body:
+        by: {type: string, required: true, enum: [industry, business_model, country, growth_stage, customer_size, price_tier, sales_motion, pricing_model, region, sic, technology, buying_topic], example: "industry"}
+        technology: {type: string, required: false, note: "a technology the company's website runs, by name; the same filters as find_companies apply", example: "Webflow"}
+        hiring: {type: boolean, required: false, note: "true keeps companies with a role still open that was first seen in the last 30 days", example: true}
+        country: {type: string, required: false, note: "two-letter country code", example: "CA"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 15, note: "values to return, largest first", example: 15}
+        max_usd: {type: number, required: false, min: 0, note: "the most the caller agrees to pay for this call, in US dollars; without it a call priced over $0.25 is refused with its price, with it a call priced over this is refused", example: 1}
+    test_request:
+      body: {by: "industry", technology: "Webflow", hiring: true, country: "CA"}
+    price: {value: '0.05', currency: USD, per: 1, unit: call, note: "a question, whatever its size; a question nothing matches is free"}
+    miss: {when: {path: response.data.charged_usd, op: absent}}
+    docs_url: https://www.fokals.com/docs/connect#market-breakdown
