@@ -1,0 +1,89 @@
+provider: affinitytrend
+source:
+  docs: https://api.affinitytrend.ai/docs/
+  openapi: https://api.affinitytrend.ai/docs/openapi.json
+  curated: '2026-12-04'
+limits: "60 requests per 60 seconds per API key; over the limit the API answers 429 with Retry-After. Each company has a monthly quota of scored leads by plan (Starter 5,000, Pro 20,000), and a key can carry its own lower quota; a run that does not fit is refused with 409 and is not billed. CSV up to 200 MB."
+pricing_url: https://affinitytrend.ai/en/#pricing
+# Every row is scoped to the key's company: runs and results belong to the company that created
+# them and another company's run answers 404. Hence own_account throughout (see the pull request).
+proposed_capabilities:
+  people.scoring.job.start: "Start a batch scoring run that ranks a CSV of pseudonymized bank customers or credits by a model's probability"
+  people.scoring.job.status: "Check if a batch scoring run has finished"
+  people.scoring.job.results: "Download a finished scoring run's scored rows"
+proposed_people_data:
+  people.scoring.job.start: true
+  people.scoring.job.status: false
+  people.scoring.job.results: true
+defaults:
+  provenance: {source: docs, source_url: 'https://affinitytrend.ai/en/#pricing', checked: '2026-12-04', confidence: documented}
+endpoints:
+  - id: affinitytrend.people.scoring.job.start
+    added: '2026-12-04'
+    capability: people.scoring.job.start
+    platform: people
+    scope: own_account
+    method: POST
+    path: /api/campaigns
+    name: "Start a scoring run"
+    summary: "Upload a CSV of pseudonymized customers or credits and queue a scoring run with one of four models; returns run_id and the rows reserved"
+    note: "Answers 202 with estado QUEUED before scoring: poll the run until SUCCESS, REJECTED or FAILED. A file with direct identifiers (name, tax id, email, phone) is refused with 422 and uses no quota."
+    input:
+      bodyType: multipart
+      body:
+        file: {type: string, required: true, note: "CSV file part, UTF-8, up to 200 MB. propension: one row per customer; the other models: one row per credit. id_cliente_seud is an HMAC-SHA256 hex id, never a real identifier.", example: "propension_sample.csv"}
+        modelo: {type: string, required: false, enum: [propension, churn, cancelacion_anticipada, alerta_mora], default: propension, note: "propension takes one row per customer; churn, cancelacion_anticipada and alerta_mora take one row per credit", example: propension}
+        tipo: {type: string, required: true, enum: [VENTA, RETENCION, COBRANZA], example: VENTA}
+        nombre: {type: string, required: false, maxLength: 120, example: "Demo run"}
+        paises: {type: string, required: false, default: MX, note: "countries separated by |", example: MX}
+        btc: {type: boolean, required: false, default: true, note: "propension only: adds best contact channel, weekday and time band", example: true}
+    test_request:
+      bodyType: multipart
+      body: {modelo: propension, tipo: VENTA, nombre: "treg verification"}
+      files:
+        file: {filename: propension_sample.csv, content_type: text/csv, note: "propension_sample.csv from the Affinity Trend API docs: 3 synthetic customers with fake hashed ids."}
+    price: {value: '0.0298', currency: USD, per: 1, unit: row, note: "One lead per input row, reserved at 202 and confirmed at SUCCESS or REJECTED; released at FAILED."}
+    people_data: true
+
+  - id: affinitytrend.people.scoring.job.status
+    added: '2026-12-04'
+    capability: people.scoring.job.status
+    platform: people
+    scope: own_account
+    kind: utility
+    method: GET
+    path: /api/campaigns/{run_id}
+    name: "Get a scoring run"
+    summary: "Read a scoring run's state, row counts, model versions and the result files ready to download"
+    note: "Poll every 10 to 15 seconds. Final states are SUCCESS, REJECTED and FAILED."
+    input:
+      pathParams:
+        run_id: {type: string, required: true, note: "run_id returned when the run was created", example: "run_20261204T202915Z_faf590ec"}
+    test_request:
+      pathParams: {run_id: "run_20261204T202915Z_faf590ec"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no run with this id in the key's company"}
+    people_data: false
+
+  - id: affinitytrend.people.scoring.job.results
+    added: '2026-12-04'
+    capability: people.scoring.job.results
+    platform: people
+    scope: own_account
+    method: GET
+    path: /api/campaigns/{run_id}/file
+    name: "Download scoring results"
+    summary: "Download a finished run's results as CSV: one row per customer with score, ranking, decile, suggested product and, for propension, best contact channel, weekday and time band"
+    note: "Answers text/csv, not JSON: one header row, then one row per scored customer."
+    input:
+      pathParams:
+        run_id: {type: string, required: true, example: "run_20261204T202915Z_faf590ec"}
+      queryParams:
+        archivo: {type: string, required: true, enum: [RESULTADOS, RECHAZOS, EXCLUIDOS], note: "RESULTADOS scored rows, RECHAZOS rows that failed validation, EXCLUIDOS rows not scored", example: RESULTADOS}
+        formato: {type: string, required: false, enum: [regional], note: "regional gives an Excel-ready CSV in the company's number format"}
+    test_request:
+      pathParams: {run_id: "run_20261204T202915Z_faf590ec"}
+      queryParams: {archivo: RESULTADOS}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {status: [404], means: "no run with this id in the key's company"}
+    people_data: true
