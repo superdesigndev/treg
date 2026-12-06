@@ -99,6 +99,32 @@ async def test_reconnect_rebinds_instead_of_duplicating(clients: AsyncClient, tr
     assert tools[0]["bindings"][0]["secret_id"] == second["secret_id"]
 
 
+async def test_reconnect_resets_health_even_without_identity_lookup(clients: AsyncClient, treg_google_app):
+    """A provider with no identity_path (YouTube) must reset health on reconnect. The OAuth
+    exchange succeeded — the credential works — so a stale 'invalid' from a prior probe must not
+    survive the reconnect and show 'Failing' in the UI."""
+    st = await _connect_byo(clients, provider="youtube", name="youtube")
+    sid = st["secret_id"]
+
+    async with session_maker() as db:
+        secret = await db.get(Secret, sid)
+        secret.health_status = "invalid"
+        secret.health_detail = "probe HTTP 403"
+        await db.commit()
+
+    conns = {c["id"]: c for c in (await clients.get("/connections")).json()}
+    assert conns[sid]["health"] == "invalid", "setup: health should be invalid before reconnect"
+
+    await _connect_byo(clients, provider="youtube", name="youtube", connection_id=sid)
+
+    conns = {c["id"]: c for c in (await clients.get("/connections")).json()}
+    assert conns[sid]["health"] == "unknown", "reconnect must reset stale invalid health"
+    async with session_maker() as db:
+        secret = await db.get(Secret, sid)
+        assert secret.health_detail == "reconnected"
+        assert secret.health_checked_at is not None
+
+
 async def test_byo_connect_provisions_no_tool(clients: AsyncClient):
     """Without a registry provider treg doesn't know the upstream, so it must not invent one."""
     await _connect_byo(clients)

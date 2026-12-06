@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fastapi import FastAPI, Request
 from httpx import ASGITransport, AsyncClient
 
@@ -179,3 +180,107 @@ async def _with_webhook(client, email, url):
         m.webhook_url = url
         await db.commit()
     return r
+
+
+_quota_up = FastAPI()
+_quota_responses: list[dict] = []
+
+
+@_quota_up.get("/youtube/v3/channels")
+async def _quota_channels() -> dict:
+    if _quota_responses:
+        return _quota_responses.pop(0)
+    return {"items": []}
+
+
+async def test_probe_quota_exceeded_403_is_unknown_not_invalid():
+    """A YouTube 403 quotaExceeded is treg's shared project hitting its daily quota, not a bad
+    credential. Marking it invalid shows 'Failing' for a working connection."""
+    from starlette.responses import JSONResponse
+
+    @_quota_up.get("/quota-exceeded")
+    async def _quota_exceeded():
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": {
+                    "code": 403,
+                    "message": "The request cannot be completed because you have exceeded your quota.",
+                    "errors": [{"reason": "quotaExceeded", "domain": "youtube.quota"}],
+                }
+            },
+        )
+
+    tool = Tool(
+        name="youtube", base_url="http://up", host="up",
+        health_check={"method": "GET", "path": "/quota-exceeded"},
+        bindings=[{"secret_id": 1, "injector": "env", "location": "header",
+                   "name": "Authorization", "format": "Bearer {secret}"}],
+    )
+    smap = {1: Secret(id=1, name="yt", value=crypto.encrypt("TOKEN"))}
+    async with AsyncClient(transport=ASGITransport(app=_quota_up), base_url="http://up") as c:
+        status, detail = await _probe(tool, smap, c)
+    assert status == "unknown", f"expected unknown, got {status}: {detail}"
+    assert detail == "provider quota exceeded"
+
+
+async def test_probe_real_403_auth_failure_stays_invalid():
+    """A 403 without quota indicators (e.g. revoked token, wrong account) is still invalid."""
+    from starlette.responses import JSONResponse
+
+    @_quota_up.get("/auth-failure")
+    async def _auth_failure():
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": {
+                    "code": 403,
+                    "message": "The caller does not have permission",
+                    "errors": [{"reason": "forbidden", "domain": "global"}],
+                }
+            },
+        )
+
+    tool = Tool(
+        name="youtube-auth", base_url="http://up", host="up",
+        health_check={"method": "GET", "path": "/auth-failure"},
+        bindings=[{"secret_id": 2, "injector": "env", "location": "header",
+                   "name": "Authorization", "format": "Bearer {secret}"}],
+    )
+    smap = {2: Secret(id=2, name="yt2", value=crypto.encrypt("TOKEN"))}
+    async with AsyncClient(transport=ASGITransport(app=_quota_up), base_url="http://up") as c:
+        status, detail = await _probe(tool, smap, c)
+    assert status == "invalid", f"expected invalid, got {status}: {detail}"
+    assert "403" in detail
+
+
+@pytest.mark.parametrize("reason", [
+    "quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded",
+])
+async def test_probe_various_quota_reasons_are_unknown(reason: str):
+    """All Google quota-related error reasons should be treated as unknown."""
+    from starlette.responses import JSONResponse
+
+    @_quota_up.get(f"/quota-{reason}")
+    async def _handler():
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": {
+                    "code": 403,
+                    "message": "Quota exceeded",
+                    "errors": [{"reason": reason, "domain": "usageLimits"}],
+                }
+            },
+        )
+
+    tool = Tool(
+        name=f"quota-{reason}", base_url="http://up", host="up",
+        health_check={"method": "GET", "path": f"/quota-{reason}"},
+        bindings=[{"secret_id": 10, "injector": "env", "location": "header",
+                   "name": "Authorization", "format": "Bearer {secret}"}],
+    )
+    smap = {10: Secret(id=10, name="k", value=crypto.encrypt("TOKEN"))}
+    async with AsyncClient(transport=ASGITransport(app=_quota_up), base_url="http://up") as c:
+        status, detail = await _probe(tool, smap, c)
+    assert status == "unknown", f"reason={reason}: expected unknown, got {status}: {detail}"
