@@ -1,0 +1,406 @@
+provider: chartquery
+source:
+  docs: https://docs.chartquery.com
+  openapi: https://app.chartquery.com/openapi
+  curated: '2026-12-03'
+limits: 50 requests a second on Starter, 100 on Pro; the free plan allows 60 requests an hour per IP and watermarks images.
+pricing_url: https://www.chartquery.com/pricing
+proposed_capabilities:
+  image-gen.chart.render: Render a chart image from its type and data
+  image-gen.chart.generate: Build a chart image from a plain-English description and raw data
+  image-gen.diagram.render: Render a diagram image from its source code (Mermaid, D2, PlantUML, Graphviz...)
+  image-gen.diagram.generate: Build a diagram image from a plain-English description
+  image-gen.qrcode.generate: Generate a QR code image for a text, link or contact
+  image-gen.barcode.generate: Generate a barcode image (EAN, UPC, Code 128...)
+proposed_people_data:
+  image-gen.chart.render: false
+  image-gen.chart.generate: false
+  image-gen.diagram.render: false
+  image-gen.diagram.generate: false
+  image-gen.qrcode.generate: false
+  image-gen.barcode.generate: false
+defaults:
+  provenance:
+    source: docs
+    source_url: https://www.chartquery.com/pricing
+    checked: '2026-12-03'
+    confidence: documented
+endpoints:
+- id: chartquery.image-gen.chart.render
+  added: '2026-12-03'
+  capability: image-gen.chart.render
+  platform: image-gen
+  scope: any_account
+  method: POST
+  path: /v1/chart
+  name: Render a chart
+  summary: Render a Chart.js chart (bar, line, pie, doughnut, radar, scatter, bubble, polar area, mixed) from its type and
+    data as a PNG or SVG image.
+  input:
+    body:
+      type:
+        type: string
+        required: true
+        enum:
+        - area
+        - bar
+        - bubble
+        - doughnut
+        - pie
+        - line
+        - mixed
+        - polarArea
+        - radar
+        - scatter
+        example: bar
+      data:
+        type: object
+        required: true
+        example:
+          labels:
+          - Jan
+          - Feb
+          - Mar
+          datasets:
+          - label: Revenue
+            data:
+            - 12
+            - 15
+            - 9
+        note: 'Chart.js data: labels and datasets'
+      title:
+        type: string
+        required: false
+        example: Q1 revenue
+      options:
+        type: object
+        required: false
+        note: raw Chart.js options, merged over the defaults
+        example:
+          plugins:
+            legend:
+              display: false
+      width: &id001
+        type: number
+        required: false
+        min: 50
+        max: 4000
+        example: 800
+        note: pixels, default 1200
+      height: &id002
+        type: number
+        required: false
+        min: 50
+        max: 4000
+        example: 400
+        note: pixels, default 600
+      format:
+        type: string
+        required: false
+        default: png
+        enum:
+        - png
+        - svg
+        example: png
+      share: &id003
+        type: boolean
+        required: false
+        default: false
+        example: true
+        note: true stores the image and answers JSON links (render_url, view_url, embed_url, expires_in) instead of the image
+          bytes
+  test_request:
+    body:
+      type: bar
+      title: Q1 revenue
+      format: png
+      share: true
+      data:
+        labels:
+        - Jan
+        - Feb
+        - Mar
+        datasets:
+        - label: Revenue
+          data:
+          - 12
+          - 15
+          - 9
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+  provenance: {source: observed, source_url: 'https://api.chartquery.com/v1/usage', checked: '2026-12-03', confidence: verified}
+  docs_url: https://docs.chartquery.com
+- id: chartquery.image-gen.chart.generate
+  added: '2026-12-03'
+  capability: image-gen.chart.generate
+  platform: image-gen
+  scope: any_account
+  method: GET
+  path: /v1/chart/ai
+  name: Generate a chart from a description
+  summary: 'Build a chart from a plain-English description and optional raw data (CSV, JSON or text): the AI picks the chart
+    type, colors and layout.'
+  input:
+    queryParams:
+      prompt:
+        type: string
+        required: true
+        maxLength: 1000
+        example: Bar chart of monthly revenue in blue
+      raw_data:
+        type: string
+        required: false
+        example: 'Jan: 12400, Feb: 18900, Mar: 15200'
+        note: CSV, JSON or plain text
+      title:
+        type: string
+        required: false
+        example: Q1 revenue
+      format:
+        type: string
+        required: false
+        default: png
+        enum:
+        - png
+        - svg
+        example: png
+      width: *id001
+      height: *id002
+      share: *id003
+  test_request:
+    queryParams:
+      prompt: Bar chart of monthly revenue in blue
+      raw_data: 'Jan: 12400, Feb: 18900, Mar: 15200'
+      format: png
+      share: true
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+  provenance: {source: observed, source_url: 'https://api.chartquery.com/v1/usage', checked: '2026-12-03', confidence: verified}
+  docs_url: https://docs.chartquery.com
+- id: chartquery.image-gen.diagram.render
+  added: '2026-12-03'
+  capability: image-gen.diagram.render
+  platform: image-gen
+  scope: any_account
+  method: GET
+  path: /v1/diagram
+  name: Render a diagram
+  summary: Render a diagram from its source code in Mermaid, D2, PlantUML, Graphviz or 24 other languages as an SVG, PNG,
+    JPEG or PDF.
+  input:
+    queryParams:
+      type:
+        type: string
+        required: true
+        default: mermaid
+        example: mermaid
+        note: 'diagram language: mermaid, graphviz, plantuml, d2, svgbob, nomnoml, blockdiag, seqdiag, actdiag, nwdiag, bpmn,
+          erd, excalidraw, ditaa, vega, vegalite, wavedrom, wireviz, c4plantuml, structurizr, tikz, pikchr, umlet, symbolator,
+          packetdiag, rackdiag, bytefield, dbml'
+      query:
+        type: string
+        required: true
+        example: graph TD; A[Order] --> B{Paid?}; B -->|yes| C[Ship]
+        note: diagram source code
+      format:
+        type: string
+        required: false
+        default: svg
+        enum:
+        - svg
+        - png
+        - jpeg
+        - pdf
+        example: png
+      share: *id003
+  test_request:
+    queryParams:
+      type: mermaid
+      query: graph TD; A[Order] --> B{Paid?}; B -->|yes| C[Ship]
+      format: png
+      share: true
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+  provenance: {source: observed, source_url: 'https://api.chartquery.com/v1/usage', checked: '2026-12-03', confidence: verified}
+  docs_url: https://docs.chartquery.com
+- id: chartquery.image-gen.diagram.generate
+  added: '2026-12-03'
+  capability: image-gen.diagram.generate
+  platform: image-gen
+  scope: any_account
+  method: POST
+  path: /v1/diagram/ai
+  name: Generate a diagram from a description
+  summary: 'Build a diagram from a plain-English description: the AI writes it in Mermaid, D2, PlantUML or Graphviz and renders
+    it.'
+  input:
+    body:
+      prompt:
+        type: string
+        required: true
+        maxLength: 1000
+        example: Sequence diagram of a user logging in with Google
+      diagram_type:
+        type: string
+        required: false
+        enum:
+        - mermaid
+        - d2
+        - plantuml
+        - graphviz
+        example: mermaid
+        note: the AI picks one when left out
+      output_format:
+        type: string
+        required: false
+        default: svg
+        enum:
+        - svg
+        - png
+        - jpeg
+        - pdf
+        example: png
+      share: *id003
+  test_request:
+    body:
+      prompt: Sequence diagram of a user logging in with Google
+      output_format: png
+      share: true
+  price:
+    value: '10'
+    currency: credit
+    per: 1
+    unit: call
+  provenance: {source: observed, source_url: 'https://api.chartquery.com/v1/usage', checked: '2026-12-03', confidence: verified}
+  docs_url: https://docs.chartquery.com
+- id: chartquery.image-gen.qrcode.generate
+  added: '2026-12-03'
+  capability: image-gen.qrcode.generate
+  platform: image-gen
+  scope: any_account
+  method: GET
+  path: /v1/qrcode
+  name: Generate a QR code
+  summary: Generate a QR code for a link, email, phone number, text or Wi-Fi network, with colors, dot style and error correction,
+    as SVG or PNG.
+  input:
+    queryParams:
+      data:
+        type: string
+        required: true
+        example: https://www.chartquery.com
+        note: 'text to encode: a URL, mailto:, tel:, WIFI:T:WPA;S:name;P:password;;'
+      size:
+        type: number
+        required: false
+        example: 300
+        note: pixels, default 200
+      ec_level:
+        type: string
+        required: false
+        default: M
+        enum:
+        - L
+        - M
+        - Q
+        - H
+        example: M
+      dot_type:
+        type: string
+        required: false
+        default: square
+        example: rounded
+        note: 'module shape: square, rounded, dots, diamond, classy, classy-rounded, extra-rounded, vertical-line, horizontal-line,
+          small-square, tiny-square'
+      color:
+        type: string
+        required: false
+        example: '#000000'
+        note: 'CSS hex, default #000'
+      format:
+        type: string
+        required: false
+        default: svg
+        enum:
+        - svg
+        - png
+        example: png
+      share: *id003
+  test_request:
+    queryParams:
+      data: https://www.chartquery.com
+      format: png
+      share: true
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+  provenance: {source: observed, source_url: 'https://api.chartquery.com/v1/usage', checked: '2026-12-03', confidence: verified}
+  docs_url: https://docs.chartquery.com
+- id: chartquery.image-gen.barcode.generate
+  added: '2026-12-03'
+  capability: image-gen.barcode.generate
+  platform: image-gen
+  scope: any_account
+  method: GET
+  path: /v1/barcode
+  name: Generate a barcode
+  summary: Generate a barcode in one of 26 formats (EAN-13, UPC-A, Code 128, ITF-14, GS1-128 and more), with or without the
+    value printed under it, as SVG or PNG.
+  input:
+    queryParams:
+      data:
+        type: string
+        required: true
+        example: '4006381333931'
+        note: value to encode, valid for the chosen type
+      type:
+        type: string
+        required: false
+        default: code128
+        example: ean13
+        note: 'barcode format: code128, code39, code39ext, code93, code93ext, ean13, ean8, ean5, ean2, upca, upce, itf, itf14,
+          codabar, msi, pharmacode, code11, gs1-128, gs1-databar, gs1-databar-limited, gs1-databar-expanded, identcode, leitcode,
+          postnet, planet, plessey'
+      show_text:
+        type: boolean
+        required: false
+        example: true
+        note: print the value under the bars
+      height:
+        type: number
+        required: false
+        example: 80
+        note: bar height in pixels, default 80
+      format:
+        type: string
+        required: false
+        default: svg
+        enum:
+        - svg
+        - png
+        example: png
+      share: *id003
+  test_request:
+    queryParams:
+      data: '4006381333931'
+      type: ean13
+      format: png
+      share: true
+  price:
+    value: '3'
+    currency: credit
+    per: 1
+    unit: call
+  provenance: {source: observed, source_url: 'https://api.chartquery.com/v1/usage', checked: '2026-12-03', confidence: verified}
+  docs_url: https://docs.chartquery.com
