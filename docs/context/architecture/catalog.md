@@ -1073,8 +1073,15 @@ hands back the nested call's own), so the archived answer can be read later by e
   asked after every adapter that can. When the list is empty, under half the contract's output is
   the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
   domain matches any page on its host; two pages on one host stay apart) waits for another
-  provider to report the same identifier. Off unless the caller sends the header; catalog_get names
-  the fields and the header when the contract sets `complete`.
+  provider to report the same subject. "Asked" is what the caller sent plus links derived from it,
+  never a name split the router guessed. Two such answers agree when no identifier both report
+  contradicts (a homepage fits a page on its host; a name fits one holding all its words), and each
+  one's departure from the question is an identifier the other reports with the same value. A
+  shared host, group page or the asked name alone never confirms. Links compare after RFC 3986
+  normalisation (a scheme's default port and escaped unreserved characters go; path, query and
+  fragment stay, since they name a tenant on a shared host; a LinkedIn page compares by its path),
+  names by their words. Off unless the caller sends the header; catalog_get names the fields and
+  the header when the contract sets `complete`.
 - `verdict` declares the per-call word stored on `CallRecord.verdict`: `from` field, closed `words`,
   `map`. It is read only from an answer that fills the required output, and is independent of
   `miss`. `verdict.decisive` (opt-in via `X-Treg-Route-Decisive`) keeps a non-deciding answer as

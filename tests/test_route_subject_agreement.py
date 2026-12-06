@@ -1,0 +1,212 @@
+"""`X-Treg-Route-Complete`: when two providers' answers about another subject than the one asked
+confirm each other.
+
+An answer whose identifier differs from the one the caller sent waits for a second provider. The two
+confirm each other only when nothing they both report contradicts, and each one's departure from the
+question is an identifier the other reports with the same value. A shared host, a shared group page
+or the name the caller sent never stands in for the new identity, and the spelling of a URL or a
+name never vetoes it."""
+
+from __future__ import annotations
+
+import copy
+
+import pytest
+
+from treg.application.call import service as call_service
+from treg.config import get_settings
+from treg.domain.catalog.routing.paths import host
+
+from test_marketplace_call import platform_on  # noqa: F401
+from test_routing import _example, _relay_by_provider
+
+COMPANY = "/call/treg.companies.enrich"
+PERSON = "/call/treg.people.enrich"
+ACME_LI = "https://www.linkedin.com/company/acme"
+_IDS = ("name", "domain", "website", "linkedin_url")
+
+
+def _prospeo(c: dict) -> dict:
+    doc = copy.deepcopy(_example("prospeo.companies.enrich"))
+    doc["company"].update({k: c.get(k) for k in _IDS})
+    return doc
+
+
+def _companyenrich(c: dict) -> dict:
+    doc = copy.deepcopy(_example("companyenrich.companies.enrich"))
+    doc.update({k: c.get(k) for k in ("name", "domain", "website")})
+    doc["socials"] = {**doc["socials"], "linkedinUrl": c.get("linkedin_url")}
+    return doc
+
+
+def _leadmagic(c: dict) -> dict:
+    doc = copy.deepcopy(_example("leadmagic.companies.enrich"))
+    doc.update(companyName=c.get("name"), websiteUrl=c.get("website"), linkedin_url=c.get("linkedin_url"))
+    return doc
+
+
+def _pdl(c: dict) -> dict:
+    doc = copy.deepcopy(_example("pdl.companies.enrich"))
+    doc.update(display_name=c.get("name"), website=c.get("website"), linkedin_url=c.get("linkedin_url"))
+    return doc
+
+
+def _apollo(p: dict) -> dict:
+    doc = copy.deepcopy(_example("apollo.people.enrich"))
+    doc["person"].update(name=p["full_name"], first_name=p["first_name"], last_name=p["last_name"],
+                         linkedin_url=p["linkedin_url"])
+    return doc
+
+
+def _icypeas(p: dict) -> dict:
+    doc = copy.deepcopy(_example("icypeas.people.enrich"))
+    doc["result"].update(firstname=p["first_name"], lastname=p["last_name"], url=p["linkedin_url"])
+    return doc
+
+
+def _ocean(p: dict) -> dict:
+    doc = copy.deepcopy(_example("oceanio.people.enrich"))
+    doc.update(name=p["full_name"], firstName=p["first_name"], lastName=p["last_name"], linkedinUrl=p["linkedin_url"])
+    return doc
+
+
+# provider (its env name), the relay's host key, how its body is built
+PROVIDERS = {
+    "prospeo": ("prospeo", _prospeo),
+    "companyenrich": ("companyenrich", _companyenrich),
+    "leadmagic": ("leadmagic", _leadmagic),
+    "pdl": ("peopledatalabs", _pdl),
+    "apollo": ("apollo", _apollo),
+    "icypeas": ("icypeas", _icypeas),
+    "oceanio": ("ocean.io", _ocean),
+}
+
+
+def _co(name, domain=None, website=None, linkedin_url=None) -> dict:
+    return {"name": name, "domain": domain, "website": website, "linkedin_url": linkedin_url}
+
+
+def _person(full_name, first_name, last_name, linkedin_url="https://www.linkedin.com/in/patrickcollison") -> dict:
+    return {"full_name": full_name, "first_name": first_name, "last_name": last_name, "linkedin_url": linkedin_url}
+
+
+STRIPE_JOBS = _co("Stripe", "stripe.com", "https://stripe.com/jobs", "https://www.linkedin.com/company/stripe")
+
+# (case, path, ask, {provider: answer}, expected status, expected output field and value on a 200)
+CASES = [
+    ("01 a page on the host matches the homepage", COMPANY, {"website": "https://stripe.com/about"},
+     {"crawl4ai": None}, 200, None),
+    ("02 another tenant of a shared host, one provider", COMPANY, {"website": "https://sites.google.com/view/acme"},
+     {"companyenrich": _co("Beta LLC", "sites.google.com", "https://sites.google.com/view/beta")}, 502, None),
+    ("03 two tenants of a shared host", COMPANY, {"website": "https://acme.example"},
+     {"prospeo": _co("Gamma LLC", None, "https://sites.google.com/view/gamma"),
+      "companyenrich": _co("Beta LLC", None, "https://sites.google.com/view/beta")}, 502, None),
+    ("04 two tenants with their own LinkedIn pages", COMPANY, {"domain": "acme.example", "linkedin_url": ACME_LI},
+     {"prospeo": _co("Gamma LLC", None, "https://sites.google.com/view/gamma", "https://www.linkedin.com/company/gamma"),
+      "companyenrich": _co("Beta LLC", None, "https://sites.google.com/view/beta",
+                           "https://www.linkedin.com/company/beta")}, 502, None),
+    ("05 one directory host told apart by the query", COMPANY, {"website": "https://acme.example"},
+     {"prospeo": _co("Gamma LLC", None, "https://directory.example?company=gamma"),
+      "companyenrich": _co("Beta LLC", None, "https://directory.example?company=beta")}, 502, None),
+    ("06 two domains behind one group page", COMPANY, {"website": "https://acme.example"},
+     {"prospeo": _co("Gamma LLC", "gamma.example", "https://group.example/our-brands"),
+      "companyenrich": _co("Beta LLC", "beta.example", "https://group.example/our-brands")}, 502, None),
+    ("07 a renamed company: homepage and a page on it", COMPANY, {"website": "https://old.example"},
+     {"prospeo": _co("Newco", "new.example", "https://new.example"),
+      "companyenrich": _co("Newco", "new.example", "https://new.example/about")}, 200, ("name", "Newco")),
+    ("08 a name lookup: two companies behind one group page", COMPANY, {"name": "Acme LLC"},
+     {"prospeo": _co("Gamma LLC", None, "https://group.example/brands"),
+      "companyenrich": _co("Beta LLC", None, "https://group.example/brands")}, 502, None),
+    ("09 a name lookup both answer with one other name", COMPANY, {"name": "Acme LLC"},
+     {"prospeo": _co("Newco"), "companyenrich": _co("Newco")}, 200, ("name", "Newco")),
+    ("10 a renamed profile with a middle initial", PERSON,
+     {"linkedin_url": "https://www.linkedin.com/in/old-handle"},
+     {"apollo": _person("Patrick J. Collison", "Patrick", "Collison"),
+      "icypeas": _person(None, "Patrick", "Collison")}, 200, ("last_name", "Collison")),
+    ("10b a renamed profile with an extra space", PERSON,
+     {"linkedin_url": "https://www.linkedin.com/in/old-handle"},
+     {"apollo": _person("Patrick  Collison", "Patrick", "Collison"),
+      "icypeas": _person(None, "Patrick", "Collison")}, 200, ("last_name", "Collison")),
+    ("11 a default port", COMPANY, {"website": "https://old.example"},
+     {"prospeo": {**STRIPE_JOBS, "website": "https://stripe.com:443/jobs"},
+      "companyenrich": STRIPE_JOBS}, 200, ("name", "Stripe")),
+    ("12 an escaped letter", COMPANY, {"website": "https://old.example"},
+     {"prospeo": {**STRIPE_JOBS, "website": "https://stripe.com/%6Aobs"},
+      "companyenrich": STRIPE_JOBS}, 200, ("name", "Stripe")),
+    ("13 a LinkedIn school page with a fragment", COMPANY, {"website": "https://old.example"},
+     {"prospeo": {**STRIPE_JOBS, "linkedin_url": "https://www.linkedin.com/school/stripe#about"},
+      "companyenrich": {**STRIPE_JOBS, "linkedin_url": "https://www.linkedin.com/school/stripe"}}, 200, ("name", "Stripe")),
+    ("14 one provider names another host for a domain", COMPANY, {"domain": "acme.example"},
+     {"leadmagic": _co("Other Co", None, "https://other.example/about")}, 502, None),
+    ("14b the same through PDL", COMPANY, {"domain": "acme.example"},
+     {"pdl": _co("Other Co", None, "https://other.example/about")}, 502, None),
+    ("15 one group homepage, two LinkedIn pages", COMPANY, {"domain": "acme.example", "linkedin_url": ACME_LI},
+     {"prospeo": _co("Gamma LLC", None, "https://group.example/", "https://www.linkedin.com/company/gamma"),
+      "companyenrich": _co("Beta LLC", None, "https://group.example/", "https://www.linkedin.com/company/beta")}, 502, None),
+    ("16 a store number is part of the name", COMPANY, {"name": "Acme Store #101"},
+     {"prospeo": _co("Acme Store #102")}, 502, None),
+    ("17 fragment routes are tenants", COMPANY, {"website": "https://acme.example"},
+     {"prospeo": _co("Gamma LLC", None, "https://directory.example/#/company/gamma"),
+      "companyenrich": _co("Beta LLC", None, "https://directory.example/#/company/beta")}, 502, None),
+    ("17b fragment routes alone tell the tenants apart", COMPANY, {"website": "https://acme.example"},
+     {"prospeo": _co("Acme", None, "https://directory.example/#/company/gamma"),
+      "companyenrich": _co("Acme", None, "https://directory.example/#/company/beta")}, 502, None),
+    ("18 the asked name repeated, two different new identities", COMPANY,
+     {"name": "Acme", "domain": "acme.example", "linkedin_url": ACME_LI},
+     {"prospeo": _co("Acme", "other.example"),
+      "companyenrich": _co("Acme", None, None, "https://www.linkedin.com/company/other")}, 502, None),
+    ("19 a homepage does not settle which brand", COMPANY, {"website": "https://old.example"},
+     {"prospeo": _co("Gamma LLC", None, "https://group.example"),
+      "companyenrich": _co("Beta LLC", None, "https://group.example/brand/beta")}, 502, None),
+    ("20 a full name split two ways", PERSON, {"full_name": "Mary Jane Johnson", "domain": "acme.example"},
+     {"apollo": _person("Mary Jane Doe", "Mary Jane", "Doe", "https://www.linkedin.com/in/maryjanedoe"),
+      "oceanio": _person("Mary Jane Doe", "Mary", "Jane Doe", "https://www.linkedin.com/in/maryjanedoe")},
+     200, ("full_name", "Mary Jane Doe")),
+    ("21 a port that is not the scheme's default", COMPANY, {"website": "https://acme.example"},
+     {"prospeo": _co("Gamma LLC", None, "https://directory.example:443/brand"),
+      "companyenrich": _co("Beta LLC", None, "https://directory.example:80/brand")}, 502, None),
+    ("21b the same port spelled two ways, one other brand", COMPANY, {"website": "https://acme.example"},
+     {"prospeo": _co("Acme", None, "https://directory.example:443/brand"),
+      "companyenrich": _co("Acme", None, "https://directory.example:80/brand")}, 502, None),
+    ("22 escapes and ports in every link", COMPANY, {"website": "https://old.example"},
+     {"prospeo": {**STRIPE_JOBS, "website": "https://stripe.com/Jobs",
+                  "linkedin_url": "https://www.linkedin.com:443/company/stripe"},
+      "companyenrich": {**STRIPE_JOBS, "website": "https://stripe.com/%4Aobs",
+                        "linkedin_url": "https://www.linkedin.com/company/str%69pe"}}, 200, ("name", "Stripe")),
+]
+
+
+def _derived(answer: dict | None) -> dict | None:
+    """The answer as an adapter that fills a missing domain from the website reports it."""
+    if not answer or "domain" not in answer or answer["domain"] or not answer.get("website"):
+        return answer
+    return {**answer, "domain": host(answer["website"])}
+
+
+@pytest.mark.parametrize("derive", [False, True], ids=["as-sent", "domain-from-website"])
+@pytest.mark.parametrize("path, ask, answers, status, field", [c[1:] for c in CASES], ids=[c[0] for c in CASES])
+async def test_two_providers_confirm_another_subject_only_when_they_name_the_same_one(
+        clients, platform_on, monkeypatch, path, ask, answers, status, field, derive):
+    """Each case holds whether a provider's adapter reports a missing domain or fills it from the
+    website: a domain derived from a shared host names the host, not the company."""
+    if derive:
+        answers = {p: _derived(a) for p, a in answers.items()}
+    names = list(answers)
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(names))
+    for p in names:
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper()}", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    script = {}
+    for p, answer in answers.items():
+        host, build = PROVIDERS.get(p, (p, None))
+        body = _example(f"{p}.companies.enrich") if answer is None else build(answer)
+        script[host] = [(200, body)] * 3
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(script, seen))
+    r = await clients.post(path, json=ask, headers={"X-Treg-Route-Complete": "1", "X-Treg-Route-Prefer": ",".join(names)})
+    assert {s[0] for s in seen} == set(script), r.text
+    assert r.status_code == status, r.text
+    if field is not None:
+        assert r.json()["output"][field[0]] == field[1], r.text
+    get_settings.cache_clear()

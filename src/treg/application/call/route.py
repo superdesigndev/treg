@@ -88,6 +88,7 @@ import hashlib
 import json
 import re
 import logging
+import string
 import unicodedata
 from contextlib import nullcontext
 from datetime import UTC, datetime
@@ -334,12 +335,59 @@ def _can_answer_fully(contract, adapter) -> bool:
     return 2 * len(set(adapter.out_map) & set(contract.output)) >= len(contract.output)
 
 
-def _subject(key: str, value) -> str:
-    """A comparable form of an identity value: the profile handle for a LinkedIn URL, else the text
-    without a URL's scheme, `www.` and trailing slash (the identity's URL is normalised, a provider's echo is not)."""
+_UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
+_DEFAULT_PORT = {"http": "80", "https": "443"}
+
+
+def _is_link(key: str) -> bool:
+    """An identity key whose value is a link (a domain, a URL, a profile handle), not free text."""
+    return key in _DOMAIN_IDENTITY_KEYS or key.endswith(("_url", "_handle"))
+
+
+def _is_name(key: str) -> bool:
+    """An identity key that holds a name: free text, compared by its words."""
+    return key == "name" or key.endswith("_name")
+
+
+def _url_subject(value, *, path_only: bool = False) -> str:
+    """A URL as one comparable string, per RFC 3986 (section 6.2.2): scheme and host lower-cased, a
+    port dropped only when it is the scheme's default (none given reads as https), escaped
+    unreserved characters decoded; then without the scheme, `www.` and a trailing slash. The path,
+    query and fragment stay: on a shared host they name the tenant. `path_only` drops the query and
+    fragment too (a LinkedIn page is its path)."""
+    text = str(value).strip()
+    m = re.match(r"([a-z][a-z0-9+.-]*)://", text, re.I)
+    scheme, text = (m[1].lower(), text[m.end():]) if m else ("https", text)
+    authority, tail = re.match(r"([^/?#]*)(.*)", text, re.S).groups()
+    host, port = re.fullmatch(r"(.*?)(?::(\d*))?", authority.rsplit("@", 1)[-1].lower()).groups()
+    host = host[4:] if host.startswith("www.") else host
+    if port in ("", _DEFAULT_PORT[scheme] if scheme in _DEFAULT_PORT else ""):
+        port = None
+    tail = re.sub(r"%([0-9a-fA-F]{2})",
+                  lambda e: c if (c := chr(int(e[1], 16))) in _UNRESERVED else e[0].upper(), tail)
+    path, rest = re.match(r"([^?#]*)(.*)", tail.lower(), re.S).groups()
+    rest = "" if path_only or rest in ("?", "#") else rest
+    return f"{host}{':' + port if port else ''}{path.rstrip('/')}{rest}"
+
+
+def _words(value) -> frozenset[str]:
+    """A name's words, case and accents folded: punctuation, spacing and order are formatting."""
+    text = unicodedata.normalize("NFKD", str(value)).casefold()
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return frozenset(re.findall(r"\w+", text)) or frozenset({text.strip()})
+
+
+def _subject(key: str, value):
+    """A comparable form of an identity value: the profile handle for a LinkedIn URL, a normalised
+    URL for any other link, a name's words, else the text itself."""
     if key == "linkedin_url" or key.endswith("_handle"):
-        return (P.linkedin_handle(value) or str(value)).strip("/").lower()
-    return re.sub(r"^(?:https?://)?(?:www\.)?", "", str(value).strip().lower()).rstrip("/")
+        page = _url_subject(value, path_only=True) if "/" in str(value) else str(value).strip().lower()
+        return (P.linkedin_handle(page) or page).strip("/")
+    if _is_link(key):
+        return _url_subject(value)
+    if _is_name(key):
+        return _words(value)
+    return str(value).strip().lower()
 
 
 def _same_site(key: str, a, b) -> bool:
@@ -351,15 +399,57 @@ def _same_site(key: str, a, b) -> bool:
     return h in (_subject(key, a), _subject(key, b))
 
 
-def _other_subject(contract, identity: dict, core: dict) -> str | None:
-    """The identifier an answer reports for its subject when it differs from the one asked (an
-    identity field the contract also returns), else None. A renamed profile reports its new handle,
-    a wrong match someone else's: `_complete_check` tells them apart by a second provider."""
-    for k in contract.output:
-        if k in contract.identity_specs and identity.get(k) not in (None, "") and core.get(k) not in (None, ""):
-            if _subject(k, core[k]) != _subject(k, identity[k]) and not _same_site(k, core[k], identity[k]):
-                return _subject(k, core[k])
-    return None
+def _same(key: str, a, b) -> bool:
+    """Two values name one subject: equal once normalised."""
+    return _subject(key, a) == _subject(key, b)
+
+
+def _compatible(key: str, a, b) -> bool:
+    """Two values may name one subject: the same, a homepage and a page on its host, or a name whose
+    words are all in the other (`Patrick Collison`, `Patrick J. Collison`)."""
+    if _same(key, a, b) or _same_site(key, a, b):
+        return True
+    if _is_name(key):
+        wa, wb = _words(a), _words(b)
+        return wa <= wb or wb <= wa
+    return False
+
+
+@dataclass(frozen=True)
+class _OtherSubject:
+    """An answer about another subject than the one asked: every identifier it reports (`ids`), and
+    those that name another subject than the caller did (`departs`)."""
+    ids: dict
+    departs: frozenset
+
+
+def _asked(identity: dict, given: dict) -> dict:
+    """What the caller asked about: the identity it sent, and links the router derived from it (a
+    domain from a website or email, a LinkedIn URL from a handle). A name split the router derived
+    (`Mary Jane Johnson` into `Mary` and `Johnson`) is a guess, not part of the question."""
+    sent = {k for k, v in (given or {}).items() if v not in (None, "")}
+    return {k: v for k, v in identity.items() if v not in (None, "") and (k in sent or _is_link(k))}
+
+
+def _other_subject(contract, asked: dict, core: dict) -> _OtherSubject | None:
+    """The answer's subject when an identifier it reports differs from the one asked (an identity
+    field the contract also returns), else None. A renamed profile reports its new handle, a wrong
+    match someone else's: `_confirms` tells them apart by a second provider."""
+    ids = {k: core[k] for k in contract.output if k in contract.identity_specs and core.get(k) not in (None, "")}
+    departs = frozenset(k for k in ids if k in asked and not _same(k, ids[k], asked[k])
+                        and not _same_site(k, ids[k], asked[k]))
+    return _OtherSubject(ids, departs) if departs else None
+
+
+def _confirms(a: _OtherSubject, b: _OtherSubject) -> bool:
+    """Two answers about another subject name the same one when nothing they both report
+    contradicts (`_compatible`), and each one's departure from the question is backed by the other:
+    an identifier through which it departs is one the other reports with the same value. A shared
+    host, page or asked name never stands in for the new identity itself."""
+    if not all(_compatible(k, a.ids[k], b.ids[k]) for k in a.ids.keys() & b.ids.keys()):
+        return False
+    return all(any(k in other.ids and _same(k, one.ids[k], other.ids[k]) for k in one.departs)
+               for one, other in ((a, b), (b, a)))
 
 
 _DOMAIN_IDENTITY_KEYS = ("domain", "company_domain", "website")
@@ -1526,7 +1616,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     weak_hits = 0
     wall_seen = False   # a question_miss or strict-emptied answer was kept: every later answer counts toward the bound
     best: tuple[int, tuple[Candidate, dict, dict, bytes]] | None = None   # best WEAK answer seen
-    other_subject: list[tuple[str, tuple]] = []   # X-Treg-Route-Complete: answers about another identifier, never returned unconfirmed
+    other_subject: list[tuple[_OtherSubject, tuple]] = []   # X-Treg-Route-Complete: answers about another subject, never returned unconfirmed
     cost_capped = False            # true when any candidate was skipped due to max-cost ceiling
     rate_waits: list[int] = []     # retry_after_s of candidates skipped by treg's own rate window
     admission_refusals: list[admission.AdmissionDenied] = []  # treg money the team may not use
@@ -1950,20 +2040,20 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `X-Treg-Route-Complete`: an answer carrying under half the contract's output fields is
         # weak like a short list (the fullest one wins if nothing better turns up), and an answer
         # whose subject identifier differs from the one asked waits for another provider to report
-        # the same identifier: a renamed profile is confirmed, a match on someone else is not.
+        # the same subject (`_confirms`): a renamed profile is confirmed, a match on someone else is not.
         thin = other = None
         if options.complete and options.waterfall and not weak:
             thin = _thin(plan.contract, core)
             if thin:
                 n_rows = _filled(plan.contract, core)   # the fullest weak answer wins
             else:
-                other = _other_subject(plan.contract, plan.identity, core)
+                other = _other_subject(plan.contract, _asked(plan.identity, given), core)
         detail = (f"{have} < min_results {options.min_results}" if weak else f"thin answer: {thin}" if thin
                   else "reports another subject; needs a second provider" if other else "")
         tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "weak" if weak or thin or other else "hit",
                              response.status, charged, detail, ignored=ignored))
         if other is not None:
-            agreed = next((h for v, h in other_subject if v == other
+            agreed = next((h for v, h in other_subject if _confirms(v, other)
                            and h[0].endpoint["provider"] != cand.endpoint["provider"]), None)
             if agreed is None:
                 other_subject.append((other, (cand, doc, core, raw)))
