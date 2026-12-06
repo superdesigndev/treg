@@ -220,6 +220,8 @@ _TABLE: list[Signature] = [
     Signature("fishaudio", 429, r"concurrency limit", "burst"),
     # Icypeas: its per-minute limit is a 429 "exceeded the max number of requests per minute", no Retry-After.
     Signature("icypeas", 429, r"max number of requests per minute", "burst"),
+    # Wisewand: too few credits is a 400 with exactly this body, account-wide; anchored whole so a caller echo never locks the key.
+    Signature("wisewand", 400, r'^\s*\{\s*"name"\s*:\s*"BadRequest"\s*,\s*"message"\s*:\s*"not enough credits"\s*\}\s*$', "balance"),
     Signature("*", 402, r"", "balance"),
 ]
 
