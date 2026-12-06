@@ -333,9 +333,12 @@ command.
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the
 command's own connection pool (one per process, `api.Transport`), so no command waits on analytics
-and none is lost to a process that exits first. A sender claims the queue by renaming it, requeues
-what it could not send, picks up a claim a killed process left after a minute, and drops events for
-a registry without the relay. Each event carries a uuid, so PostHog drops a resend.
+and none is lost to a process that exits first. A sender claims the queue by renaming it,
+requeues what it could not send (and stops once the queue is 256 KiB, the same cap as
+recording), picks up a claim a killed process left after a minute by renaming it so two
+processes never requeue one claim, drops leftover claims if the queue and in-flight files
+together exceed 1 MiB, and drops events for a registry without the relay. An oversized
+leftover is read only up to the 256 KiB cap. Each event carries a uuid, so PostHog drops a resend.
 
 `POST /cli/events` takes no token: each event's properties are checked against a fixed vocabulary
 and anything else is dropped, the caller's address is never forwarded (`$geoip_disable`), each

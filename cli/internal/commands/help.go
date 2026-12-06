@@ -96,6 +96,8 @@ func frontPage(root *cobra.Command) func(*cobra.Command, []string) {
 		for _, o := range globalOptions {
 			fmt.Fprintf(&b, "    %-16s %s\n", o[0], o[1])
 		}
+		b.WriteString("\nENVIRONMENT\n")
+		b.WriteString("    TREG_TELEMETRY=0  Disable anonymous usage events (also false/off, or DO_NOT_TRACK=1).\n")
 		b.WriteString("\n" + rootExamples)
 		fmt.Fprint(cmd.OutOrStdout(), b.String())
 	}

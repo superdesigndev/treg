@@ -9,11 +9,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"io"
 	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 	"uuid"
@@ -27,6 +29,7 @@ import (
 const (
 	queueName  = "telemetry-queue.jsonl"
 	maxQueue   = 256 * 1024
+	maxStored  = 1024 * 1024
 	batchSize  = 50
 	orphanAge  = time.Minute
 	sendBudget = 10 * time.Second
@@ -156,8 +159,10 @@ func record(e Event) {
 }
 
 // Flush sends the queued events to the registry's relay. It claims the queue by renaming it, so
-// two CLIs never send one event twice; whatever it cannot send goes back into the queue, and a
-// claim left by a process that died mid-send is picked up once it is a minute old.
+// two CLIs never send one event twice; whatever it cannot send goes back into the queue, capped
+// at maxQueue. A claim left by a process that died mid-send is picked up once it is a minute old,
+// by renaming it so only one process requeues it. Leftover claims are dropped if the queue and
+// in-flight files together exceed maxStored, and an oversized claim is read only up to maxQueue.
 func Flush(ctx context.Context, registry string, transport http.RoundTripper) {
 	if !Enabled() {
 		return
@@ -165,12 +170,17 @@ func Flush(ctx context.Context, registry string, transport http.RoundTripper) {
 	ctx, cancel := context.WithTimeout(ctx, sendBudget)
 	defer cancel()
 	dir := filepath.Dir(config.Path())
+	trimStored(dir)
 	claims := orphans(dir)
 	if claim := claimQueue(dir); claim != "" {
 		claims = append(claims, claim)
 	}
 	for _, claim := range claims {
-		events := readLines(claim)
+		owned := acquire(claim)
+		if owned == "" {
+			continue
+		}
+		events := readLines(owned)
 		var unsent [][]byte
 		for start := 0; start < len(events); start += batchSize {
 			end := min(start+batchSize, len(events))
@@ -182,7 +192,7 @@ func Flush(ctx context.Context, registry string, transport http.RoundTripper) {
 		if len(unsent) > 0 {
 			requeue(dir, unsent)
 		}
-		_ = os.Remove(claim)
+		_ = os.Remove(owned)
 	}
 }
 
@@ -199,18 +209,72 @@ func claimQueue(dir string) string {
 }
 
 func orphans(dir string) []string {
-	matches, _ := filepath.Glob(filepath.Join(dir, "telemetry-*.sending"))
 	var old []string
-	for _, m := range matches {
-		if info, err := os.Stat(m); err == nil && time.Since(info.ModTime()) > orphanAge {
-			old = append(old, m)
+	for _, pattern := range []string{"telemetry-*.sending", "telemetry-*.sending-held"} {
+		matches, _ := filepath.Glob(filepath.Join(dir, pattern))
+		for _, m := range matches {
+			if info, err := os.Stat(m); err == nil && time.Since(info.ModTime()) > orphanAge {
+				old = append(old, m)
+			}
 		}
 	}
 	return old
 }
 
+func acquire(path string) string {
+	// A distinct suffix keeps in-flight claims out of the *.sending glob, and a fresh
+	// mtime keeps other Flushes from treating a just-acquired leftover as an orphan.
+	held := filepath.Join(filepath.Dir(path), "telemetry-"+uuid.New().String()+".sending-held")
+	if os.Rename(path, held) != nil {
+		return ""
+	}
+	now := time.Now()
+	_ = os.Chtimes(held, now, now)
+	return held
+}
+
+func trimStored(dir string) {
+	type stored struct {
+		path string
+		size int64
+		mod  time.Time
+	}
+	var files []stored
+	var total int64
+	if info, err := os.Stat(filepath.Join(dir, queueName)); err == nil {
+		total += info.Size()
+	}
+	for _, pattern := range []string{"telemetry-*.sending", "telemetry-*.sending-held"} {
+		matches, _ := filepath.Glob(filepath.Join(dir, pattern))
+		for _, m := range matches {
+			info, err := os.Stat(m)
+			if err != nil {
+				continue
+			}
+			files = append(files, stored{m, info.Size(), info.ModTime()})
+			total += info.Size()
+		}
+	}
+	if total <= maxStored {
+		return
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].mod.Before(files[j].mod) })
+	for _, f := range files {
+		if total <= maxStored {
+			return
+		}
+		owned := acquire(f.path)
+		if owned == "" {
+			continue
+		}
+		if os.Remove(owned) == nil {
+			total -= f.size
+		}
+	}
+}
+
 func readLines(path string) [][]byte {
-	data, err := os.ReadFile(path)
+	data, err := readCapped(path)
 	if err != nil {
 		return nil
 	}
@@ -225,14 +289,51 @@ func readLines(path string) [][]byte {
 	return lines
 }
 
+func readCapped(path string) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() <= maxQueue {
+		return os.ReadFile(path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data := make([]byte, maxQueue)
+	n, err := io.ReadFull(f, data)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+		return nil, err
+	}
+	data = data[:n]
+	if i := bytes.LastIndexByte(data, '\n'); i >= 0 {
+		return data[:i+1], nil
+	}
+	return nil, nil
+}
+
 func requeue(dir string, lines [][]byte) {
-	f, err := os.OpenFile(filepath.Join(dir, queueName), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	path := filepath.Join(dir, queueName)
+	var used int64
+	if info, err := os.Stat(path); err == nil {
+		used = info.Size()
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return
 	}
 	defer f.Close()
 	for _, l := range lines {
-		_, _ = f.Write(append(l, '\n'))
+		if used+int64(len(l)+1) > maxQueue {
+			return
+		}
+		n, err := f.Write(append(l, '\n'))
+		if err != nil {
+			return
+		}
+		used += int64(n)
 	}
 }
 
