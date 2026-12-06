@@ -2399,6 +2399,8 @@ def test_http_error_is_true_only_for_a_4xx_or_5xx_status(status, error):
     ("  site.a.com/blog pricing", ["https://b.com/x"], True),
     ("  site.a.com/blog pricing", ["https://a.com/blog/p"], False),
     ("site.com pricing", ["https://example.com/x"], False),
+    ("site.com/pricing.html", ["https://example.com/x"], False),
+    ("site.com?redirect=a.b", ["https://example.com/x"], False),
     ("website.ovhcloud.com vps", ["https://reddit.com/x"], False),
     ("vps -site.ovhcloud.com", ["https://reddit.com/x"], False),
 ])

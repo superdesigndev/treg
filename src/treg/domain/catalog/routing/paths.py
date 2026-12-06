@@ -705,7 +705,7 @@ def count_with(items: Any, path: Any) -> int | None:
 
 
 _SITE = re.compile(
-    r"(?:^|[\s(])site(?::|\.(?=[^\s()]+\.))([^\s()]+)",
+    r"(?:^|[\s(])site(?::|\.(?=[^/\s()?#]*\.[^/\s()?#]))([^\s()]+)",
     re.I,
 )
 
@@ -721,8 +721,9 @@ def host_path(url: str) -> tuple[str, str]:
 
 def site_restrictions(q: Any) -> list[tuple[str, str]]:
     """The sites a question restricts results to (`site:stripe.com`, `site:a.com/blog`, several
-    joined by OR). A `site.host` token is the same restriction when the part after the first
-    dot itself contains a dot (`site.stripe.com`, not a search for the domain `site.com`).
+    joined by OR). A `site.host` token is the same restriction when the hostname after the first
+    dot itself contains a dot (`site.stripe.com`, not a search for the domain `site.com`, and
+    not a path or query such as `site.com/pricing.html`).
     A negated `-site:` or `-site.host` is not a restriction."""
     if not isinstance(q, str):
         return []

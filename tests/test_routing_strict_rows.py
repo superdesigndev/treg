@@ -555,6 +555,7 @@ def test_site_keeps_rows_on_the_questions_site():
     # a question without `site:` or a `site.host` host is not judged at all
     assert _apply("q", "site", ["url", "link"], "pricing", rows) is None
     assert _apply("q", "site", ["url", "link"], "pricing site.com", rows) is None
+    assert _apply("q", "site", ["url", "link"], "pricing site.com/pricing.html", rows) is None
 
 
 @pytest.mark.parametrize("q,link", [
