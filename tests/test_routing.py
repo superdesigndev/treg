@@ -3628,15 +3628,20 @@ _ACME_LI = "https://www.linkedin.com/company/acme"
     ({"website": "https://acme.example"},
      {"name": "Gamma LLC", "domain": "gamma.example", "website": "https://group.example/our-brands"},
      {"name": "Beta LLC", "domain": "beta.example", "website": "https://group.example/our-brands"}, None),
+    # A name lookup: two companies behind one group page.
+    ({"name": "Acme LLC"},
+     {"name": "Gamma LLC", "domain": None, "website": "https://group.example/brands"},
+     {"name": "Beta LLC", "domain": None, "website": "https://group.example/brands"}, None),
     # One renamed company: the same name and domain, a homepage and a page on it.
     ({"website": "https://old.example"},
      {"name": "Newco", "domain": "new.example", "website": "https://new.example"},
      {"name": "Newco", "domain": "new.example", "website": "https://new.example/about"}, "Newco"),
 ])
-async def test_two_providers_confirm_a_company_only_when_its_identifiers_agree(
+async def test_two_providers_confirm_a_company_only_when_they_name_the_same_one(
         clients, platform_on, monkeypatch, ask, gamma, beta, agreed):
     """Under `X-Treg-Route-Complete`, an answer about another company than the one asked waits for
-    a second provider, and the two confirm each other only when every identifier both report agrees."""
+    a second provider to report the same one. A shared host or page never makes two companies one:
+    no domain is derived from a page."""
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "prospeo,companyenrich")
     monkeypatch.setenv("TREG_PLATFORM_KEY_PROSPEO", "test-key")
     monkeypatch.setenv("TREG_PLATFORM_KEY_COMPANYENRICH", "test-key")

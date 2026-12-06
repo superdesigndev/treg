@@ -351,33 +351,15 @@ def _same_site(key: str, a, b) -> bool:
     return h in (_subject(key, a), _subject(key, b))
 
 
-def _other_subject(contract, identity: dict, core: dict) -> dict | None:
-    """The identifiers an answer reports for its subject (each identity field the contract also
-    returns, plus its `name`) when one of them differs from the one asked, else None. A renamed
-    profile reports its new handle, a wrong match someone else's: `_same_subject` tells them apart
-    by a second provider."""
-    keys = [k for k in contract.output if k in contract.identity_specs and core.get(k) not in (None, "")]
-    if not any(identity.get(k) not in (None, "") and _subject(k, core[k]) != _subject(k, identity[k])
-               and not _same_site(k, core[k], identity[k]) for k in keys):
-        return None
-    name = core.get("name")
-    return {k: _subject(k, core[k]) for k in keys} | (
-        {"name": " ".join(name.casefold().split())} if isinstance(name, str) and name.strip() else {})
-
-
-def _same_subject(a: dict, b: dict) -> bool:
-    """Two answers name one subject when they share an identifier and every identifier both report
-    agrees. A homepage and a page on its host agree only when the two also give the same name, so
-    a shared host never stands in for two tenants, nor a shared page for two domains."""
-    shared = (a.keys() & b.keys()) - {"name"}
-    if not shared:
-        return False
-    for k in shared:
-        if a[k] == b[k]:
-            continue
-        if not _same_site(k, a[k], b[k]) or a.get("name") is None or a.get("name") != b.get("name"):
-            return False
-    return True
+def _other_subject(contract, identity: dict, core: dict) -> str | None:
+    """The identifier an answer reports for its subject when it differs from the one asked (an
+    identity field the contract also returns), else None. A renamed profile reports its new handle,
+    a wrong match someone else's: `_complete_check` tells them apart by a second provider."""
+    for k in contract.output:
+        if k in contract.identity_specs and identity.get(k) not in (None, "") and core.get(k) not in (None, ""):
+            if _subject(k, core[k]) != _subject(k, identity[k]) and not _same_site(k, core[k], identity[k]):
+                return _subject(k, core[k])
+    return None
 
 
 _DOMAIN_IDENTITY_KEYS = ("domain", "company_domain", "website")
@@ -1544,7 +1526,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     weak_hits = 0
     wall_seen = False   # a question_miss or strict-emptied answer was kept: every later answer counts toward the bound
     best: tuple[int, tuple[Candidate, dict, dict, bytes]] | None = None   # best WEAK answer seen
-    other_subject: list[tuple[dict, tuple]] = []   # X-Treg-Route-Complete: answers about another identifier, never returned unconfirmed
+    other_subject: list[tuple[str, tuple]] = []   # X-Treg-Route-Complete: answers about another identifier, never returned unconfirmed
     cost_capped = False            # true when any candidate was skipped due to max-cost ceiling
     rate_waits: list[int] = []     # retry_after_s of candidates skipped by treg's own rate window
     admission_refusals: list[admission.AdmissionDenied] = []  # treg money the team may not use
@@ -1981,7 +1963,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "weak" if weak or thin or other else "hit",
                              response.status, charged, detail, ignored=ignored))
         if other is not None:
-            agreed = next((h for v, h in other_subject if _same_subject(v, other)
+            agreed = next((h for v, h in other_subject if v == other
                            and h[0].endpoint["provider"] != cand.endpoint["provider"]), None)
             if agreed is None:
                 other_subject.append((other, (cand, doc, core, raw)))
