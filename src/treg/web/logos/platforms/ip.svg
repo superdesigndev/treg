@@ -1,0 +1,6 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="IP addresses">
+  <!-- Not a brand: an IP address checked for risk, drawn as a shield around a network node. -->
+  <path d="M12 2.6l7.6 2.8v5.9c0 4.6-3 8.3-7.6 10.1-4.6-1.8-7.6-5.5-7.6-10.1V5.4z" fill="#5B6FB5"/>
+  <circle cx="12" cy="11.2" r="2.3" fill="#fff"/>
+  <path d="M12 6.3v2.6M12 13.5v3M7.7 11.2h2M14.3 11.2h2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+</svg>
