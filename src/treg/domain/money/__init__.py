@@ -1044,15 +1044,16 @@ async def tag_spent_since(db: AsyncSession, org_id: int, dim: str, val: str, sin
         parts = [select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
             *key, TagSpend.created_at >= since).scalar_subquery()]
     else:
-        # Per open hold, correlated on `hold_id`, and without `org_id`: PostgreSQL then has no
-        # use for the tag's index here (it leads with `org_id`), so each hold is one lookup by
-        # `hold_id`. With `org_id`, or as a join or `IN`, the planner can scan the rolled days'
-        # range of the tag's index once per hold instead. A hold's id is its call's, unique, and
-        # the hold is the team's, so its tag rows are too.
-        held = select(func.sum(TagSpend.amount_micro)).where(
-            TagSpend.hold_id == Hold.id, TagSpend.dim == dim, TagSpend.val == val,
-            TagSpend.settled.is_(False),
-            TagSpend.created_at >= lo, TagSpend.created_at < hi).correlate(Hold).scalar_subquery()
+        # Per open hold, correlated on `hold_id`, with every other condition in the FILTER rather
+        # than the WHERE: PostgreSQL then has no index to combine with `ix_tagspend_hold_id`, so
+        # each hold is one lookup of its own few rows. With `org_id` in the WHERE, or as a join or
+        # `IN`, the planner can scan the rolled days' range of the tag's index once per hold; with
+        # the date range, it can AND the hold's bitmap with every team's rows of those days. A
+        # hold's id is its call's, unique, and the hold is the team's, so its tag rows are too.
+        held = select(func.sum(TagSpend.amount_micro).filter(
+            TagSpend.dim == dim, TagSpend.val == val, TagSpend.settled.is_(False),
+            TagSpend.created_at >= lo, TagSpend.created_at < hi,
+        )).where(TagSpend.hold_id == Hold.id).correlate(Hold).scalar_subquery()
         parts = [
             select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
                 *key, TagSpend.created_at >= since, TagSpend.created_at < lo).scalar_subquery(),
