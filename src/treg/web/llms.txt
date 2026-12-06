@@ -203,6 +203,9 @@ catalog search. Over MCP: `hub_create`. The skill below has the whole guide.
 - [Import and shell]({BASE}/tutorial-import-shell.md): turn the CLIs on a machine into team tools,
   shell mode, and the local-run sandbox.
 - [Team access control]({BASE}/tutorial-access.md): which tools each member may use.
+- [Changelog]({BASE}/changelog.md): weekly releases, routing headers, new and updated vendors
+  (also served at `{BASE}/changelog` with `Accept: text/markdown`, `{BASE}/changelog.json`, and
+  `{BASE}/changelog.xml`).
 <!--hosted-->
 - [GTM engineering playbook]({BASE}/gtm-engineering.md): from ICP to rollout, each chapter with a
   prompt and a rule.

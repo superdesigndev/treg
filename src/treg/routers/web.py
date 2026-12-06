@@ -279,8 +279,8 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
       <div class="foot-col"><div class="lab">Explore</div>
         <a href="/catalog">Catalog</a>{hub_links}</div>
       <div class="foot-col"><div class="lab">Build</div>
-        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a
-        ><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/changelog">Changelog</a>
+        <a href="/llms.txt">llms.txt</a><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a
         ><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>{compare_col}
@@ -3563,6 +3563,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/tutorial", "tutorial.html", "0.8"),
     ("/docs", "", "0.7"),
     ("/resources", "resources.html", "0.8"),
+    ("/changelog", "changelog.html", "0.8"),
     ("/blog", "", "0.7"),
     ("/blog/work-email-finding-bench", "", "0.6"),
     ("/blog/jobspipe-and-treg", "", "0.6"),
@@ -4422,6 +4423,231 @@ async def ai_seo_md():
     resp = _serve_md("ai-seo.md")
     resp.headers["X-Robots-Tag"] = "noindex"
     return resp
+
+
+_CHANGELOG_LINK_HEADER = (
+    '</changelog.md>; rel="alternate"; type="text/markdown", '
+    '</changelog.xml>; rel="alternate"; type="application/atom+xml", '
+    '</changelog.json>; rel="alternate"; type="application/feed+json", '
+    '</llms.txt>; rel="service-doc"'
+)
+
+_CHANGELOG_FEED_ITEMS: tuple[dict, ...] = (
+    {
+        "id": "treg-changelog-2026-12-01",
+        "path": "/changelog#week-2026-12-01",
+        "title": "Week of Nov 24 – Dec 1, 2026: Own-key fallback, ad-audience hashing, 18 vendor upgrades & Follower Analysis",
+        "date_published": "2026-12-01T08:38:27Z",
+        "tags": ["platform", "routing", "vendors", "plugins", "security", "v0.33.0", "v0.32.0"],
+        "summary": (
+            "210 merged PRs across main, v0.33.0, and v0.32.0: automatic own-key fallback (#2176), "
+            "X-Treg-Route-Ad-Hashes: true (#1980), MCP-native catalog_get and max_cost_usd (#1946), "
+            "X-Treg-Route-Strict-Filters (#2104), 2 new vendors (Upcell, ContactOut Hashed Emails), "
+            "17 new catalog endpoints, 48 updated vendor definitions, OpenClaw and Claude plugins, "
+            "and the public Follower Analysis board (/follower-analysis)."
+        ),
+        "vendors_added": ["upcell", "contactout-hashed"],
+        "vendors_updated": [
+            "getleadsio", "crawl4ai", "contactout", "aviato", "moltsets", "limadata",
+            "tomba", "cloro", "mapsdata", "tinyfish", "harvestapi", "anyapi",
+            "openrouter", "filtrat", "millionphones", "reapi", "piapi", "anymailfinder",
+        ],
+    },
+    {
+        "id": "treg-release-0.33.0",
+        "path": "/changelog#week-2026-12-01",
+        "title": "treg 0.33.0: Ad-platform email hashing, MCP-native catalog_get, Claude plugin & Cloro Bing",
+        "date_published": "2026-11-26T12:00:00Z",
+        "tags": ["release", "v0.33.0", "mcp", "ad-hashes"],
+        "summary": (
+            "Added X-Treg-Route-Ad-Hashes: true on treg.people.email.find (#1980), Aviato/ContactOut/Moltsets "
+            "ad-audience hashing (#1973), MCP-native catalog_get and V1 call max_cost_usd (#1946), "
+            "plugins/treg-claude/ for Anthropic's Claude plugin directory (#1977), Cloro Bing SERP (#1948), "
+            "free calls bypassing money admission (#1951), and catalog schema v2 cost migrations."
+        ),
+    },
+    {
+        "id": "treg-release-0.32.0",
+        "path": "/changelog#week-2026-12-01",
+        "title": "treg 0.32.0: POST-body async polling, global team allowances & TinyFish $0.99/1K pricing",
+        "date_published": "2026-11-24T12:00:00Z",
+        "tags": ["release", "v0.32.0", "async", "pricing"],
+        "summary": (
+            "Added POST-body async polling and size-based holds in treg call --await (#1933, #1935), "
+            "global team call allowances (#1912-#1923), TinyFish Search & Fetch repriced to $0.99/1,000 (#1909), "
+            "and MillionPhones negotiated credit rates (#1930)."
+        ),
+    },
+)
+
+
+def _wants_markdown(accept: str) -> bool:
+    """True when the caller prefers text/markdown over text/html (acceptmarkdown.com)."""
+    if not accept or "text/markdown" not in accept.lower():
+        return False
+    md_q, html_q = 0.0, 0.0
+    for part in accept.lower().split(","):
+        bits = [b.strip() for b in part.split(";") if b.strip()]
+        if not bits:
+            continue
+        mime = bits[0]
+        q = 1.0
+        for b in bits[1:]:
+            if b.startswith("q="):
+                try:
+                    q = float(b[2:])
+                except ValueError:
+                    q = 0.0
+        if mime == "text/markdown":
+            md_q = max(md_q, q)
+        elif mime == "text/html":
+            html_q = max(html_q, q)
+    return md_q > 0 and md_q >= html_q
+
+
+def _read_changelog_md() -> str:
+    for path in (_WEB_DIR.parents[2] / "CHANGELOG.md", _WEB_DIR / "changelog.md"):
+        if path.is_file():
+            return path.read_text(encoding="utf-8")
+    raise HTTPException(status_code=404, detail="not found")
+
+
+def _changelog_etag(body: bytes | str) -> str:
+    raw = body.encode("utf-8") if isinstance(body, str) else body
+    return f'W/"{hashlib.sha256(raw).hexdigest()[:16]}"'
+
+
+_CONTENT_SIGNAL_HEADER = "search=yes, ai-input=yes, ai-train=yes"
+
+
+@app.get("/changelog", include_in_schema=False)
+async def changelog_page(request: Request):
+    """Product changelog page covering weekly releases, routing updates, and new/updated vendors.
+    Honors `Accept: text/markdown` per acceptmarkdown.com with `Vary: Accept, Accept-Encoding`."""
+    accept = request.headers.get("accept", "")
+    if _wants_markdown(accept):
+        md = _read_changelog_md()
+        tokens = max(1, len(md) // 4)
+        return Response(
+            md,
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Cache-Control": "public, max-age=600",
+                "ETag": _changelog_etag(md),
+                "Vary": "Accept, Accept-Encoding",
+                "x-markdown-tokens": str(tokens),
+                "Content-Signal": _CONTENT_SIGNAL_HEADER,
+                "Link": _CHANGELOG_LINK_HEADER,
+            },
+        )
+    resp = _static_page("changelog.html", request)
+    resp.headers["Vary"] = "Accept, Accept-Encoding"
+    resp.headers["Content-Signal"] = _CONTENT_SIGNAL_HEADER
+    resp.headers["Link"] = _CHANGELOG_LINK_HEADER
+    resp.headers["ETag"] = _changelog_etag(resp.body)
+    return resp
+
+
+@app.get("/changelog.md", include_in_schema=False)
+async def changelog_md():
+    """Plain Markdown twin of the changelog, served from root CHANGELOG.md (or bundled fallback)."""
+    base = get_settings().public_url.rstrip("/")
+    md = _read_changelog_md()
+    return Response(
+        md,
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Cache-Control": "public, max-age=600",
+            "ETag": _changelog_etag(md),
+            "Vary": "Accept-Encoding",
+            "x-markdown-tokens": str(max(1, len(md) // 4)),
+            "X-Robots-Tag": "noindex",
+            "Content-Signal": _CONTENT_SIGNAL_HEADER,
+            "Link": f'<{base}/changelog>; rel="canonical", {_CHANGELOG_LINK_HEADER}',
+        },
+    )
+
+
+@app.get("/changelog.xml", include_in_schema=False)
+async def changelog_atom():
+    """Atom 1.0 feed for treg.to changelog updates."""
+    base = get_settings().public_url.rstrip("/")
+    updated = _CHANGELOG_FEED_ITEMS[0]["date_published"]
+    entries = []
+    for it in _CHANGELOG_FEED_ITEMS:
+        url = _esc_html(base + it["path"])
+        entries.append(
+            f"  <entry>\n"
+            f"    <id>{_esc_html(base + '/changelog#' + it['id'])}</id>\n"
+            f"    <title>{_esc_html(it['title'])}</title>\n"
+            f"    <link href=\"{url}\" rel=\"alternate\" type=\"text/html\"/>\n"
+            f"    <updated>{it['date_published']}</updated>\n"
+            f"    <summary>{_esc_html(it['summary'])}</summary>\n"
+            f"  </entry>"
+        )
+    xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<feed xmlns="http://www.w3.org/2005/Atom">\n'
+        '  <title>treg.to Changelog</title>\n'
+        f'  <id>{_esc_html(base + "/changelog")}</id>\n'
+        f'  <link href="{_esc_html(base + "/changelog.xml")}" rel="self" type="application/atom+xml"/>\n'
+        f'  <link href="{_esc_html(base + "/changelog")}" rel="alternate" type="text/html"/>\n'
+        f'  <updated>{updated}</updated>\n'
+        '  <author><name>treg</name></author>\n'
+        + "\n".join(entries)
+        + "\n</feed>\n"
+    )
+    return Response(
+        xml,
+        media_type="application/atom+xml; charset=utf-8",
+        headers={
+            "Cache-Control": "public, max-age=600",
+            "ETag": _changelog_etag(xml),
+            "Content-Signal": _CONTENT_SIGNAL_HEADER,
+            "Link": _CHANGELOG_LINK_HEADER,
+        },
+    )
+
+
+@app.get("/changelog.json", include_in_schema=False)
+async def changelog_json_feed():
+    """JSON Feed 1.1 representation of the treg.to changelog for agent and script consumption."""
+    base = get_settings().public_url.rstrip("/")
+    payload = {
+        "version": "https://jsonfeed.org/version/1.1",
+        "title": "treg.to Changelog",
+        "home_page_url": f"{base}/changelog",
+        "feed_url": f"{base}/changelog.json",
+        "description": "Weekly releases, routing upgrades, new and updated API vendors, and agent plugins shipped in treg.to.",
+        "language": "en",
+        "items": [
+            {
+                "id": it["id"],
+                "url": base + it["path"],
+                "title": it["title"],
+                "date_published": it["date_published"],
+                "tags": it["tags"],
+                "content_text": it["summary"],
+                **(
+                    {"_treg": {"vendors_added": it["vendors_added"], "vendors_updated": it["vendors_updated"]}}
+                    if "vendors_added" in it
+                    else {}
+                ),
+            }
+            for it in _CHANGELOG_FEED_ITEMS
+        ],
+    }
+    body = json.dumps(payload, indent=2)
+    return Response(
+        body,
+        media_type="application/feed+json; charset=utf-8",
+        headers={
+            "Cache-Control": "public, max-age=600",
+            "ETag": _changelog_etag(body),
+            "Content-Signal": _CONTENT_SIGNAL_HEADER,
+            "Link": _CHANGELOG_LINK_HEADER,
+        },
+    )
 
 
 @app.get("/follower-analysis", include_in_schema=False)
