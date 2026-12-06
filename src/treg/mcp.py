@@ -2427,31 +2427,36 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out["hint"] = (f"served through the overflow relay ({served_via.removeprefix('overflow:')}) "
                            f"at its real price because treg's {provider} account is out; cost_usd is "
                            f"what the relay billed, not the catalog's direct price")
+    blocked_invite = bool(out.get("hint"))
     _call_result_guidance(out, r, ep, surface)
     # A 2xx whose body fails the provider's own success rule (a DataForSEO task status other than
     # 20000): the body is the provider's own words, but it is not an answer, and it may be billed.
     if upstream_failed := r.headers.get("X-Treg-Upstream-Failed"):
         out["upstream_failed"] = upstream_failed
+        blocked_invite = True
         if not out.get("hint"):
             out["hint"] = (f"the provider answered 2xx but reported this request as failed "
                            f"({upstream_failed}); there is no result in the body, and cost_usd is "
                            f"what the provider billed for the attempt")
-    if (200 <= r.status_code < 300 and not out.get("hint") and not out.get("replayed")
+    if (200 <= r.status_code < 300 and not blocked_invite and not out.get("replayed")
             and surface.invites and not _is_openai_client(ctx.headers if ctx else None)):
         # /call/ decides whether to invite (application/call/invite.py) and records that it did;
-        # this surface only renders the header into the single hint slot.
+        # this surface renders the header, appending after any 2xx empty-result guidance.
         kind = r.headers.get("X-Treg-Hint")
+        invite_hint = None
         if kind == "review" and out.get("call_id"):
-            out["hint"] = hints.review_hint(out["call_id"])
+            invite_hint = hints.review_hint(out["call_id"])
         elif kind == "compare":
             if pair := await _inline_comparison(token, extra_headers.get("X-Treg-Org")):
                 out["compare"] = pair
-                out["hint"] = hints.compare_inline_hint(
+                invite_hint = hints.compare_inline_hint(
                     pair["comparison_id"], input_cut="input" in pair.get("truncated_parts", []))
         elif kind == "mark" and r.headers.get("X-Treg-Hint-Text"):
-            out["hint"] = r.headers["X-Treg-Hint-Text"]
+            invite_hint = r.headers["X-Treg-Hint-Text"]
         elif kind == "feedback":
-            out["hint"] = hints.HINT
+            invite_hint = hints.HINT
+        if invite_hint:
+            out["hint"] = f"{out['hint']} {invite_hint}" if out.get("hint") else invite_hint
     _call_refusal_guidance(out, r, surface)
     return out
 
