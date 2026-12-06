@@ -1266,13 +1266,22 @@ def _upstream_rate_limit(provider: str, response: UpstreamResponse, raw: bytes) 
     table reads as an empty balance, or that only quotes an out-of-credit phrase, is not one."""
     now = datetime.now(UTC).replace(tzinfo=None)
     signal = classify_capacity(provider, response.status, response.raw_headers, body=raw, now=now)
-    if signal is None or signal.kind not in _WAITABLE_429:
+    if signal is None or signal.kind not in _WAITABLE_429 or (signal.kind == "unknown" and signal.signature):
+        # A provider's own `unknown` signature names something waiting does not fix (Hirebase's
+        # "only M of your plan's included N remain": a smaller request fits now, the same never).
         return False, None
     if signal.retry_after_s is not None:
         return True, signal.retry_after_s
     if signal.resets_at is not None:
         return True, max(0, math.ceil((signal.resets_at - now).total_seconds()))
     return signal.kind != "quota", None
+
+
+def _unsent(not_sent: set[int], child: CallContext, attempt: Attempt) -> None:
+    """Record a skipped candidate as never sent, unless its child already reached the provider (a
+    direct attempt before an overflow refused for its price, say)."""
+    if not (child.reached_provider or child.dispatched):
+        not_sent.add(id(attempt))
 
 
 def _header(response: UpstreamResponse, name: str) -> str | None:
@@ -1656,7 +1665,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 held = (exc.detail or {}).get("estimated_cost_micro") if isinstance(exc.detail, dict) else None
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
                                      _over_ceiling(held, (options.max_cost_micro or 0) - spent)))
-                not_sent.add(id(tried[-1]))
+                _unsent(not_sent, child, tried[-1])
                 cost_capped = True
                 continue
             if exc.kind == "org_endpoint_quota_exceeded":
@@ -1666,7 +1675,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     raise
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "endpoint call allowance exhausted"))
-                not_sent.add(id(tried[-1]))
+                _unsent(not_sent, child, tried[-1])
                 continue
             if exc.kind == "provider_capacity":
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
@@ -1677,13 +1686,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # would read beside treg's): this provider only, not the job.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, f"treg's key does not take {header} here"))
-                not_sent.add(id(tried[-1]))
+                _unsent(not_sent, child, tried[-1])
                 header_refusals.append(exc)
                 continue
             if exc.kind == "provider_rate_limited":
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "treg's account is at its rate limit"))
-                not_sent.add(id(tried[-1]))
+                _unsent(not_sent, child, tried[-1])
                 rate_waits.append(exc.retry_after_s or 1)
                 continue
             if exc.kind == "admission_denied":
@@ -1691,7 +1700,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # the team's own key may still serve it, so this spends no error allowance.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "treg's money is not available to this team here"))
-                not_sent.add(id(tried[-1]))
+                _unsent(not_sent, child, tried[-1])
                 admission_refusals.append(exc)
                 continue
             if exc.kind in _GLOBAL_REFUSALS or exc.kind in _TEAM_BUSY:
@@ -1706,7 +1715,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # here is a provider's failure, so it spends no error allowance.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, f"refused by treg: {exc.kind}"))
-                not_sent.add(id(tried[-1]))
+                _unsent(not_sent, child, tried[-1])
                 team_busy.append(exc)
                 if len(team_busy) >= MAX_TEAM_BUSY_TRIES:
                     break

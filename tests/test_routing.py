@@ -1987,6 +1987,35 @@ async def test_a_429_with_the_rest_over_the_cost_ceiling_is_a_429(
     assert any(t["outcome"] == "skipped" for t in detail["tried"][1:])
 
 
+def _a_429(body: dict, headers: dict | None = None) -> tuple[UpstreamResponse, bytes]:
+    async def _none():
+        return None
+    raw = json.dumps(body).encode()
+    return UpstreamResponse(429, tuple((k.lower().encode(), v.encode()) for k, v in (headers or {}).items()),
+                            None, _none), raw
+
+
+def test_only_a_429_waiting_can_clear_counts_as_a_routed_rate_limit():
+    plain = _a_429({"error": "Too Many Requests"})
+    assert call_route._upstream_rate_limit("fiber-ai", *plain) == (True, None)
+    assert call_route._upstream_rate_limit("fiber-ai", *_a_429({"error": "slow down"}, {"Retry-After": "9"})) == (True, 9)
+    # Hirebase's remaining allowance: a smaller request fits now, the same one never.
+    allowance = _a_429({"error": "only 2 of your plan's included 500 remain this period"})
+    assert call_route._upstream_rate_limit("hirebase", *allowance) == (False, None)
+    assert call_route._upstream_rate_limit("fiber-ai", *_a_429({"error": "insufficient credits"})) == (False, None)
+
+
+def test_a_skipped_candidate_whose_child_reached_the_provider_is_not_unsent():
+    """A direct attempt answered, then its overflow was refused for its price: the provider was
+    asked, so the route cannot say only rate limits answered."""
+    not_sent: set[int] = set()
+    sent = call_route.Attempt("a.x", "a", "skipped", None, 0)
+    unsent = call_route.Attempt("b.x", "b", "skipped", None, 0)
+    call_route._unsent(not_sent, SimpleNamespace(reached_provider=True, dispatched=True), sent)
+    call_route._unsent(not_sent, SimpleNamespace(reached_provider=False, dispatched=False), unsent)
+    assert not_sent == {id(unsent)}
+
+
 async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
     clients: AsyncClient, enrichment_on, monkeypatch,
 ):

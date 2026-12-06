@@ -243,6 +243,7 @@ class Signal:
     resets_at: datetime | None   # when the account serves again, if the provider told us
     retry_after_s: int | None    # for burst: how long the provider asked us to wait
     detail: str = ""
+    signature: bool = False      # a row of the table matched, not a generic fallback
 
 
 def _header(headers, name: str) -> str | None:
@@ -343,7 +344,8 @@ def classify(provider: str, status: int, headers=None, body: bytes | str = b"",
         if sig.body_regex and not re.search(sig.body_regex, text, re.IGNORECASE):
             continue
         return Signal(sig.kind, _quota_reset(sig, headers, now),
-                      _retry_after(headers, now) if sig.kind == "burst" else None, detail=text[:120])
+                      _retry_after(headers, now) if sig.kind == "burst" else None, detail=text[:120],
+                      signature=True)
     if status == 429:
         wait = _retry_after(headers, now)
         if wait is not None and wait <= BURST_MAX_RETRY_AFTER_S:

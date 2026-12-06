@@ -1375,9 +1375,12 @@ an invalid extra never disables the primary.
     the team's own refusals): nobody failed and nobody answered, so the call is 429
     `provider_rate_limited`, uncharged, with `tried` and the shortest wait anyone named (a
     provider's `Retry-After` or time to its reset, treg's window; 1 s only when none did). A 429
-    the capacity table reads as an empty balance or out-of-credit phrase is not a rate limit, nor
-    is treg's own refusal after sending (`share_busy`) or a provider skipped as used up. Providers
-    the caller excluded never enter the plan, so they are absent from `tried`. A single outage turned every all-miss call into a 502 before, so one failing
+    the capacity table reads as an empty balance, an out-of-credit phrase or a provider's own
+    `unknown` signature (Hirebase's remaining allowance) is not a rate limit. Nor is
+    `share_busy`, treg's local refusal while taking a place on its account, which keeps a
+    candidate from ever being asked; or a provider skipped as used up, or a candidate whose
+    direct attempt reached the provider before its overflow was refused. Providers the caller
+    excluded never enter the plan, so they are absent from `tried`. A single outage turned every all-miss call into a 502 before, so one failing
     provider failed a whole high-volume capability.
   - **Child guards.** Two guards keep one failing child from stalling or failing a routed call.
     *Time bound*: each synchronous child (`execute_child` and its body read) runs
