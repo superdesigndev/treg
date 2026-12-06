@@ -351,7 +351,8 @@ def _is_name(key: str) -> bool:
 
 
 def _url_subject(value, *, path_only: bool = False) -> str:
-    """A URL as one comparable string, per RFC 3986 (section 6.2.2): scheme and host lower-cased, a
+    """A URL as one comparable string, per RFC 3986 (section 6.2.2): scheme and host lower-cased (the
+    path, query and fragment keep their case: `/Team` and `/team` are two tenants), a
     port dropped only when it is the scheme's default (none given reads as https), escaped
     unreserved characters decoded; then without the scheme, `www.` and a trailing slash. The path,
     query and fragment stay: on a shared host they name the tenant. `path_only` drops the query and
@@ -366,7 +367,7 @@ def _url_subject(value, *, path_only: bool = False) -> str:
         port = None
     tail = re.sub(r"%([0-9a-fA-F]{2})",
                   lambda e: c if (c := chr(int(e[1], 16))) in _UNRESERVED else e[0].upper(), tail)
-    path, rest = re.match(r"([^?#]*)(.*)", tail.lower(), re.S).groups()
+    path, rest = re.match(r"([^?#]*)(.*)", tail, re.S).groups()
     rest = "" if path_only or rest in ("?", "#") else rest
     return f"{host}{':' + port if port else ''}{path.rstrip('/')}{rest}"
 
@@ -382,11 +383,12 @@ def _words(value) -> tuple[str, ...]:
 
 
 def _subject(key: str, value):
-    """A comparable form of an identity value: the profile handle for a LinkedIn URL, a normalised
+    """A comparable form of an identity value: the profile handle for a LinkedIn URL (LinkedIn
+    ignores its case), a normalised
     URL for any other link, a name's words, else the text itself."""
     if key == "linkedin_url" or key.endswith("_handle"):
-        page = _url_subject(value, path_only=True) if "/" in str(value) else str(value).strip().lower()
-        return (P.linkedin_handle(page) or page).strip("/")
+        page = _url_subject(value, path_only=True) if "/" in str(value) else str(value).strip()
+        return (P.linkedin_handle(page) or page).strip("/").lower()
     if _is_link(key):
         return _url_subject(value)
     if _is_name(key):
