@@ -1,0 +1,352 @@
+# Every endpoint reads the connected CrispStats workspace, so it needs a team's own CrispStats API
+# key (`Authorization: Bearer cs_sk_...`). Any working key can also read the public demo site
+# `demo`, which every test_request uses, so verification needs no data of the key's own.
+#
+# A site's `id` from crispstats.crispstats.sites.list is what every site endpoint takes. Range-aware
+# reports take a preset `range` or `from` and `to`, an optional `compare`, repeated `filter`
+# values (dimension:op:value) and a `timezone`. Money is integer minor units in the site's
+# `currency`, rates are 0..1, durations are seconds and timestamps are ISO-8601 UTC. Every answer
+# carries a one-line `summary` of what it found.
+#
+# DELIBERATELY ABSENT: writes (sites, funnels, notes, alerts, payments, keys), visitor-level data
+# (visitors, visitor journeys, payments and raw events need the visitors:details permission and
+# return identified users), and workspace administration (account, team, keys).
+provider: crispstats
+source:
+  docs: https://docs.crispstats.com/api-reference/introduction
+  openapi: https://crispstats.com/api/v1/openapi.json
+  curated: 2026-12-03
+
+limits: "20 requests per 10 seconds per key, plus a daily allowance per key from the plan"
+pricing_url: https://crispstats.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://crispstats.com/pricing', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's CrispStats plan; counts against the key's daily allowance"}
+
+proposed_capabilities:
+  crispstats.sites.list: "List your CrispStats sites"
+  crispstats.stats.summary: "Get a site's key metrics for a period"
+  crispstats.timeseries.list: "Get a site's traffic and revenue over time"
+  crispstats.breakdown.list: "Rank a site's pages, sources, countries or devices"
+  crispstats.realtime.detail: "See who is on your site right now"
+  crispstats.revenue.summary: "Get a site's revenue, MRR and refunds"
+  crispstats.funnels.list: "List a site's funnels"
+  crispstats.funnel.detail: "Get a funnel's step conversion and drop-off"
+  crispstats.goals.list: "Get a site's goals and their conversions"
+  crispstats.vitals.summary: "Get a site's Core Web Vitals from real visits"
+  crispstats.errors.list: "List a site's JavaScript errors"
+  crispstats.uptime.summary: "Get a site's uptime, response time and incidents"
+  crispstats.ai_traffic.summary: "Get the traffic AI assistants send a site"
+
+endpoints:
+  - id: crispstats.crispstats.sites.list
+    added: '2026-12-03'
+    capability: crispstats.sites.list
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites
+    name: "Your CrispStats sites — id, domain, timezone, currency"
+    summary: "List the sites this key can read, with id, name, domain, timezone, currency and whether the tracker is installed"
+    input:
+      note: "a site's `id` is what every other CrispStats endpoint takes"
+    test_request:
+      queryParams: {}
+    docs_url: https://docs.crispstats.com/api-reference/sites/sites
+
+  - id: crispstats.crispstats.stats.summary
+    added: '2026-12-03'
+    capability: crispstats.stats.summary
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/stats
+    name: "CrispStats key metrics by site — visitors, revenue, rates"
+    summary: "Get a site's headline numbers for a period: visitors, sessions, pageviews, bounce rate, visit duration, revenue, conversion rate and revenue per visitor, with an optional comparison"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        fields: {type: string, required: false, note: "comma-separated metrics to return, such as visitors,revenue; default all", example: "visitors,revenue"}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {range: "7d"}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/key-metrics
+
+  - id: crispstats.crispstats.timeseries.list
+    added: '2026-12-03'
+    capability: crispstats.timeseries.list
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/timeseries
+    name: "CrispStats traffic over time by site — visitors, revenue"
+    summary: "Get visitors, pageviews, sessions, revenue and conversions per hour, day, week or month across a period, for trends and peaks"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        granularity: {type: string, required: false, enum: [hour, day, week, month], note: "defaults to hour up to 2 days, day up to 3 months, week up to a year, then month", example: "day"}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {range: "7d", granularity: "day"}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/traffic-over-time
+
+  - id: crispstats.crispstats.breakdown.list
+    added: '2026-12-03'
+    capability: crispstats.breakdown.list
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/breakdown/{dimension}
+    name: "CrispStats top pages, sources, countries by site"
+    summary: "Rank one dimension's values for a period, such as top pages, sources, referrers, channels, UTM campaigns, countries, devices or AI assistants, each with visitors, pageviews, revenue and conversion rate"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+        dimension: {type: string, required: true, enum: [page, entry_page, exit_page, hostname, channel, source, referrer, utm_source, utm_medium, utm_campaign, utm_term, utm_content, country, region, city, browser, os, device, language, event, ai_assistant, outbound_link], example: "source"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        sort: {type: string, required: false, enum: [visitors, pageviews, revenue, conversionRate, bounceRate], default: visitors, example: "revenue"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10, note: "rows to return", example: 5}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+        search: {type: string, required: false, note: "only values containing this text", example: "blog"}
+    test_request:
+      pathParams: {siteId: "demo", dimension: "source"}
+      queryParams: {range: "7d", limit: 3}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/breakdown
+
+  - id: crispstats.crispstats.realtime.detail
+    added: '2026-12-03'
+    capability: crispstats.realtime.detail
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/realtime
+    name: "CrispStats live visitors by site — pages, sources"
+    summary: "See who is on a site right now: visitors active in the last 5 minutes, a per-minute count for the last 30 minutes, and their current pages, sources and countries"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/live-visitors
+
+  - id: crispstats.crispstats.revenue.summary
+    added: '2026-12-03'
+    capability: crispstats.revenue.summary
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/revenue
+    name: "CrispStats revenue by site — gross, new, MRR, refunds"
+    summary: "Get a site's revenue for a period: gross, new-customer and renewal revenue, refunds, MRR, paying customers, average order value and revenue per visitor"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+      note: "money is in integer minor units of the stated `currency` (cents for USD); a site with no payment provider connected answers zeros"
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {range: "30d"}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/revenue-summary
+
+  - id: crispstats.crispstats.funnels.list
+    added: '2026-12-03'
+    capability: crispstats.funnels.list
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/funnels
+    name: "CrispStats funnels by site — id, name, steps"
+    summary: "List the funnels defined for a site, with id, name, ordered steps and the time window to complete them"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, note: "funnels to return", example: 5}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {limit: 5}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/funnels
+
+  - id: crispstats.crispstats.funnel.detail
+    added: '2026-12-03'
+    capability: crispstats.funnel.detail
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/funnels/{funnelId}
+    name: "CrispStats funnel conversion by funnel id — steps, drop-off"
+    summary: "Get how visitors move through one funnel in a period: visitors and conversion at each step, drop-off, median time between steps, overall conversion and revenue"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+        funnelId: {type: string, required: true, note: "a funnel id from crispstats.crispstats.funnels.list", example: "funnel_signup"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        segmentBy: {type: string, required: false, note: "split the funnel by one breakdown dimension, such as source or country", example: "source"}
+    test_request:
+      pathParams: {siteId: "demo", funnelId: "funnel_signup"}
+      queryParams: {range: "30d"}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/funnel
+
+  - id: crispstats.crispstats.goals.list
+    added: '2026-12-03'
+    capability: crispstats.goals.list
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/goals
+    name: "CrispStats goals by site — completions, conversion"
+    summary: "List a site's goals with completions, unique visitors who completed them, conversion rate and attributed revenue for a period"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 50, note: "goals to return", example: 5}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {range: "7d", limit: 5}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/goals
+
+  - id: crispstats.crispstats.vitals.summary
+    added: '2026-12-03'
+    capability: crispstats.vitals.summary
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/vitals
+    name: "CrispStats Core Web Vitals by site — LCP, INP, CLS"
+    summary: "Get Core Web Vitals measured on real visits in a period: a 0 to 100 score, p50, p75 and p90 of LCP, INP, CLS, FCP and TTFB with ratings, and the slowest pages"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 10, note: "pages to return", example: 5}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {range: "7d", limit: 3}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/web-vitals
+
+  - id: crispstats.crispstats.errors.list
+    added: '2026-12-03'
+    capability: crispstats.errors.list
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/errors
+    name: "CrispStats JavaScript errors by site — groups, pages"
+    summary: "List the JavaScript errors visitors' browsers hit in a period, grouped and ranked by occurrences, with type, message, status, first and last seen, and affected pages"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        status: {type: string, required: false, enum: [open, resolved, ignored], example: "open"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 10, note: "error groups to return", example: 5}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {range: "7d", limit: 3}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/javascript-errors
+
+  - id: crispstats.crispstats.uptime.summary
+    added: '2026-12-03'
+    capability: crispstats.uptime.summary
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/uptime
+    name: "CrispStats uptime by site — status, response time, incidents"
+    summary: "Get each uptime monitor's status, uptime rate, average and p95 response time and TLS expiry, with the incidents in a period"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: "incidents to return", example: 5}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {range: "7d", limit: 3}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/uptime
+
+  - id: crispstats.crispstats.ai_traffic.summary
+    added: '2026-12-03'
+    capability: crispstats.ai_traffic.summary
+    platform: crispstats
+    scope: own_account
+    method: GET
+    path: /sites/{siteId}/ai-traffic
+    name: "CrispStats AI assistant traffic by site"
+    summary: "Get the traffic AI assistants such as ChatGPT, Claude, Perplexity and Gemini sent a site in a period, with visitors, share, revenue, the pages they land on, and AI crawler hits by bot"
+    input:
+      pathParams:
+        siteId: {type: string, required: true, note: "a site id from crispstats.crispstats.sites.list; `demo` is the public demo site", example: "demo"}
+      queryParams:
+        range: {type: string, required: false, enum: [today, yesterday, 24h, 7d, 30d, 90d, wtd, mtd, last_month, ytd, 12m, all], note: "preset period; send it or from and to, never both (a 400)", example: "7d"}
+        from: {type: string, required: false, note: "start of a custom period, YYYY-MM-DD inclusive in the site timezone, or an ISO-8601 timestamp; requires `to`", example: "2026-11-01"}
+        to: {type: string, required: false, note: "end of a custom period, YYYY-MM-DD inclusive, or an ISO-8601 timestamp (exclusive); requires `from`", example: "2026-11-30"}
+        timezone: {type: string, required: false, note: "IANA timezone the days are counted in; defaults to the site's", example: "America/New_York"}
+        compare: {type: string, required: false, enum: [previous, year, none], note: "also return the previous period or the same period a year earlier; default none", example: "previous"}
+        filter: {type: string, required: false, note: "dimension:op:value, such as country:is:DE or page:contains:/blog; repeat the parameter to add filters, all must match", example: "country:is:US"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 10, note: "rows per list", example: 5}
+    test_request:
+      pathParams: {siteId: "demo"}
+      queryParams: {range: "30d", limit: 3}
+    docs_url: https://docs.crispstats.com/api-reference/analytics/ai-traffic
