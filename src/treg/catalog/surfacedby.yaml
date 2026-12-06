@@ -1,0 +1,78 @@
+provider: surfacedby
+source:
+  docs: https://docs.surfacedby.com/v1/console/overview
+  openapi: https://api.surfacedby.com/api/v1/console/openapi.json
+  curated: 2026-12-06
+limits: "120 requests a minute and 100,000 a month per Console account"
+pricing_url: https://surfacedby.com/console
+proposed_capabilities:
+  ai-search.visibility.audit: Run a live AI visibility audit of a domain across AI answer engines
+  ai-search.visibility.audit.status: Read a queued AI visibility audit's status and, once done, its report
+  ai-search.visibility.audit.preview: Price an AI visibility audit before running it
+defaults:
+  provenance: {source: docs, source_url: 'https://surfacedby.com/console', checked: '2026-12-06', confidence: documented}
+  people_data: false
+endpoints:
+  - id: surfacedby.ai-search.visibility.audit
+    added: '2026-12-06'
+    capability: ai-search.visibility.audit
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /scans
+    resource_ownership:
+      produces: [{kind: scan, path: data.scan_id}]
+    name: "Run an AI visibility audit"
+    summary: "Start a live AI visibility audit of a domain: SurfacedBy writes 10 buyer prompts for the site, asks ChatGPT, Perplexity and Gemini each one, and returns a scan_id to read the report from"
+    note: "Returns at once with scan_id; the audit takes a few minutes. Read it with surfacedby.ai-search.visibility.audit.status, sending Prefer: wait=60 to hold the request until it finishes."
+    input:
+      body:
+        domain: {type: string, required: true, note: "a domain or any URL on the site", example: "hubspot.com"}
+        platforms: {type: array, items: {type: string}, required: false, note: "AI platforms to ask; default chatgpt, perplexity and gemini; more platforms add to the price", example: ["chatgpt", "perplexity", "gemini"]}
+        keywords: {type: array, items: {type: string}, required: false, note: "up to 500 of your own prompts instead of the 10 written for the site; each costs 1 credit", example: ["best crm for small business"]}
+        max_credits: {type: integer, required: false, min: 0, note: "refuse the audit if it would cost more than this many credits", example: 10}
+    test_request:
+      body: {domain: "hubspot.com"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "10 credits ($1) for the default audit; your own prompts cost 1 credit each instead, and extra platforms add to it. A failed audit is refunded, and an audit that asks fewer than its 10 prompts refunds the share it did not ask."}
+    docs_url: https://docs.surfacedby.com/v1/console/scan-triggering
+
+  - id: surfacedby.ai-search.visibility.audit.status
+    added: '2026-12-06'
+    capability: ai-search.visibility.audit.status
+    platform: ai-search
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /scans/{scan_id}
+    resource_ownership:
+      requires: {kind: scan, param: scan_id}
+    name: "Read an AI visibility audit"
+    summary: "Read an audit's status and, once completed, its report: Visibility Score, Brand Coverage, AI Mentions, share of voice against named competitors, per-platform results, cited sources, AI crawler access and what to fix"
+    note: "While the audit runs, report is null and Retry-After says when to read again; Prefer: wait=N (up to 60 seconds) holds the request until it finishes. Only audits started with the same key's account can be read."
+    input:
+      pathParams:
+        scan_id: {type: string, required: true, note: "the scan_id the audit returned", example: "5954e368-c85c-476c-be1a-1d5d611261d2"}
+    test_request:
+      pathParams: {scan_id: "5954e368-c85c-476c-be1a-1d5d611261d2"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.surfacedby.com/v1/console/reference/scans
+
+  - id: surfacedby.ai-search.visibility.audit.preview
+    added: '2026-12-06'
+    capability: ai-search.visibility.audit.preview
+    platform: ai-search
+    scope: any_account
+    kind: utility
+    method: POST
+    path: /scans/preview
+    name: "Price an AI visibility audit"
+    summary: "Price an audit before running it: the credits it would cost, the prompts and platforms it covers, and the breakdown"
+    input:
+      body:
+        domain: {type: string, required: false, note: "optional; pricing does not depend on the domain", example: "hubspot.com"}
+        platforms: {type: array, items: {type: string}, required: false, example: ["chatgpt", "perplexity", "gemini"]}
+        keywords: {type: array, items: {type: string}, required: false, example: ["best crm for small business"]}
+    test_request:
+      body: {domain: "hubspot.com"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.surfacedby.com/v1/console/reference/scans
