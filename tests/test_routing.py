@@ -79,6 +79,16 @@ def enrichment_with_quickenrich_on(monkeypatch, platform_on):
     get_settings.cache_clear()
 
 
+@pytest.fixture
+def youtube_search_on(monkeypatch, platform_on):
+    """Platform key only for TikHub, so treg.youtube.search.videos plans its two cheap children."""
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATFORM-TIKHUB-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
     """A fake upstream keyed by the vendor host: each provider answers its scripted list in order."""
     async def _relay(request, upstream_url, tool, secrets, client, drop_params=None, force_identity=False):
@@ -98,6 +108,26 @@ def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
         return UpstreamResponse(status, ((b"content-type", b"application/json"),), _s(), _c)
     return _relay
 
+
+def _relay_by_path(answers: dict[str, list[tuple[int, dict]]], seen: list):
+    """A fake upstream keyed by URL path, for children that share a host."""
+    async def _relay(request, upstream_url, tool, secrets, client, drop_params=None, force_identity=False):
+        url = str(upstream_url)
+        key = next((p for p in answers if p != "*" and p in url), "*")
+        if (on_send := relay_module.ON_SEND.get()) is not None:
+            on_send()
+        body = b""
+        async for chunk in request.body_stream():
+            body += chunk
+        seen.append((key, request.method, dict(request.query_items), json.loads(body) if body else None))
+        status, doc = answers[key].pop(0)
+        payload = json.dumps(doc).encode()
+        async def _s():
+            yield payload
+        async def _c():
+            return None
+        return UpstreamResponse(status, ((b"content-type", b"application/json"),), _s(), _c)
+    return _relay
 
 
 def test_limit_exceeded_note_names_adapter_shape():
@@ -1792,6 +1822,52 @@ async def test_caller_fault_on_a_child_stops_and_own_key_ranks_first(clients: As
          "tomba": [(200, {"data": {"email": "p@stripe.com", "score": 90, "verification": {"status": "valid"}}})]}, seen))
     r = await clients.post(f"/call/{ROUTED}", json={"full_name": "Patrick Collison", "domain": "stripe.com"})
     assert r.status_code == 200 and r.json()["_treg"]["served_by"] == "tomba.people.email.find", r.text
+
+
+_TIKHUB_RETRY_400 = {"detail": {"code": 400, "message": "Request failed. Please retry. Check the docs below."}}
+_TIKHUB_SEARCH_HIT = {"data": {"videos": [{"video_id": "dQw4w9WgXcQ", "title": "Example video"}]}}
+_WEB_SEARCH_VIDEO = "youtube/web/search_video"
+_GENERAL_SEARCH_V2 = "youtube/web_v2/get_general_search_v2"
+
+
+async def test_a_please_retry_400_still_asks_the_same_providers_sibling(
+        clients: AsyncClient, youtube_search_on, monkeypatch):
+    """TikHub often answers HTTP 400 with 'Please retry' on one YouTube search child. That is a
+    transient failure, not a rejected request: the sibling TikHub child must still be asked."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_path(
+        {_WEB_SEARCH_VIDEO: [(400, _TIKHUB_RETRY_400)],
+         _GENERAL_SEARCH_V2: [(200, _TIKHUB_SEARCH_HIT)]}, seen))
+    r = await clients.post("/call/treg.youtube.search.videos", json={"q": "example query"},
+                           headers={"X-Treg-Route-Max-Cost": "0.003"})
+    assert r.status_code == 200, r.text
+    tried = r.json()["_treg"]["tried"]
+    assert r.json()["_treg"]["served_by"] == "tikhub.youtube.search.videos", r.text
+    assert tried[0]["endpoint_id"] == "tikhub.x.youtube-web-search-video"
+    assert tried[0]["outcome"] == "error" and tried[0]["status"] == 400 and tried[0]["charged_micro"] == 0
+    assert tried[1]["endpoint_id"] == "tikhub.youtube.search.videos" and tried[1]["outcome"] == "hit"
+    assert [k for k, *_ in seen] == [_WEB_SEARCH_VIDEO, _GENERAL_SEARCH_V2]
+
+
+async def test_a_plain_400_still_skips_the_same_providers_sibling(
+        clients: AsyncClient, youtube_search_on, monkeypatch):
+    """A 400 that does not ask to retry is still a rejected request: later endpoints of the same
+    provider are not asked."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_path(
+        {_WEB_SEARCH_VIDEO: [(400, {"detail": {"code": 400, "message": "invalid search_query"}})],
+         _GENERAL_SEARCH_V2: [(200, _TIKHUB_SEARCH_HIT)]}, seen))
+    r = await clients.post("/call/treg.youtube.search.videos", json={"q": "example query"},
+                           headers={"X-Treg-Route-Max-Cost": "0.003"})
+    assert r.status_code == 400 and r.json()["detail"]["error"] == "route_caller_fault", r.text
+    tried = r.json()["detail"]["tried"]
+    outcomes = {t["endpoint_id"]: t for t in tried}
+    assert outcomes["tikhub.x.youtube-web-search-video"]["outcome"] == "error"
+    sibling = outcomes.get("tikhub.youtube.search.videos")
+    assert sibling is None or sibling["outcome"] == "skipped"
+    if sibling is not None:
+        assert sibling["detail"] == "provider already rejected the request"
+    assert [k for k, *_ in seen] == [_WEB_SEARCH_VIDEO]
 
 
 async def test_a_2xx_without_the_required_core_is_a_miss_not_a_hit(clients: AsyncClient, enrichment_on, monkeypatch):
