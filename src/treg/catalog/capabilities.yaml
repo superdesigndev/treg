@@ -1131,7 +1131,7 @@ capabilities:
   people.identity.resolve: "Resolve an email or profile to linked identities"
   people.lookalike: "Find contacts similar to seed profiles"
   people.school.clean: "Clean and standardize a school name"
-  people.signals: "Track job changes & promotions — a contact who changed jobs or was promoted"
+  people.signals: "Track job changes & promotions"
   people.title.enrich: "Normalize & enrich a job title"
 
   # pinterest

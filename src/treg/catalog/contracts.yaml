@@ -582,7 +582,7 @@ contracts:
     idempotent: true
 
   linkedin.user.profile:
-    summary: "Get a LinkedIn member's public profile from a profile URL or handle, for a job change or promotion — treg picks the provider and names the one that served"
+    summary: "Get a LinkedIn member's public profile from a profile URL or handle, to check if a contact changed jobs or got a promotion — treg picks the provider and names the one that served"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
