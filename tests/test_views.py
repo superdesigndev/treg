@@ -250,3 +250,11 @@ def test_balance_text_is_what_the_python_cli_prints(monkeypatch, capsys, body, a
     cli.cmd_balance(cli.build_parser().parse_args(["balance"]), {})
     printed = capsys.readouterr().out.replace(" — ", " - ")
     assert printed == account_views.balance(body, team="acme", autotopup=auto)
+
+
+def test_listed_price_names_overflow_beside_the_direct_price():
+    from treg.routers.views.catalog import listed_price
+    free = {"cost": {"type": "free", "usd": 0, "unit": "call"}}
+    assert listed_price(free) == "free"
+    assert listed_price(free | {"overflow_price_usd": 0.005, "overflow_price_unit": "call"}) == (
+        "free (overflow $0.005/call)")

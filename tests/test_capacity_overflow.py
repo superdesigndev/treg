@@ -1079,6 +1079,56 @@ async def test_catalog_get_says_nothing_about_overflow_when_the_deployment_canno
     assert not any("overflow relay" in h for h in r.json()["hints"])
 
 
+async def test_catalog_search_discloses_the_overflow_price_of_a_free_endpoint(clients: AsyncClient, overflow_on):
+    """catalog_get already names the overflow price on the endpoint; search (JSON and the human
+    view) omitted it, so a caller budgeting from the search price would plan $0 for a path that
+    bills through the overflow relay."""
+    await _route(endpoint_id=APOLLO_SEARCH_EP, provider="apollo", method="POST", path=APOLLO_SEARCH_PATH,
+                 price_micro=2_000, ratio=None)
+    r = await clients.get("/catalog/search", params={"q": APOLLO_SEARCH_EP, "limit": 25})
+    assert r.status_code == 200, r.text
+    row = next(x for x in r.json()["results"] if x["id"] == APOLLO_SEARCH_EP)
+    assert row["cost"]["usd"] == 0
+    assert row["overflow_price_usd"] == 0.002 and row["overflow_via"] == "orthogonal"
+    assert row["overflow_price_unit"] == "call"
+
+    agent = await clients.get("/catalog/search", params={"q": APOLLO_SEARCH_EP, "limit": 25, "engine": "agent"})
+    assert agent.status_code == 200, agent.text
+    agent_row = next(x for x in agent.json()["results"] if x["id"] == APOLLO_SEARCH_EP)
+    assert agent_row["overflow_price_usd"] == 0.002 and agent_row["overflow_via"] == "orthogonal"
+
+    view = await clients.get("/catalog/search", params={"q": APOLLO_SEARCH_EP, "limit": 25},
+                             headers={"X-Treg-View": "1"})
+    assert view.status_code == 200, view.text
+    assert "overflow $0.002/call" in view.json()["text"]
+
+
+async def test_catalog_search_omits_overflow_when_the_deployment_cannot_relay(
+    clients: AsyncClient, overflow_on, monkeypatch,
+):
+    await _route(endpoint_id=APOLLO_SEARCH_EP, provider="apollo", method="POST", path=APOLLO_SEARCH_PATH,
+                 price_micro=2_000, ratio=None)
+    monkeypatch.setenv("TREG_OVERFLOW_MODE", "off")
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    r = await clients.get("/catalog/search", params={"q": APOLLO_SEARCH_EP, "limit": 25})
+    assert r.status_code == 200, r.text
+    row = next(x for x in r.json()["results"] if x["id"] == APOLLO_SEARCH_EP)
+    assert "overflow_price_usd" not in row
+    view = await clients.get("/catalog/search", params={"q": APOLLO_SEARCH_EP, "limit": 25},
+                             headers={"X-Treg-View": "1"})
+    assert "overflow $" not in view.json()["text"]
+
+
+async def test_catalog_get_view_names_the_overflow_price(clients: AsyncClient, overflow_on):
+    await _route(endpoint_id=APOLLO_SEARCH_EP, provider="apollo", method="POST", path=APOLLO_SEARCH_PATH,
+                 price_micro=2_000, ratio=None)
+    view = await clients.get(f"/catalog/endpoints/{APOLLO_SEARCH_EP}", headers={"X-Treg-View": "1"})
+    assert view.status_code == 200, view.text
+    text = view.json()["text"]
+    assert "$0.002/call through orthogonal" in text
+
+
 @pytest.mark.parametrize('skip_direct', [False, True])
 @pytest.mark.parametrize('cap,status', [('0.0015', 402), ('0.003', 200)])
 async def test_caller_ceiling_checks_actual_overflow_reserve(
