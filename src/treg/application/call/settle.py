@@ -92,40 +92,6 @@ def _platform_billable(status_code: int, cost_type: str) -> bool:
 
 
 _PLATFORM_BODY_MAX = 8 * 1024 * 1024  # complete response evidence ceiling; free final downloads stream
-def _aviato_bulk_hits(rows: list) -> int:
-    """Rows of an Aviato bulk enrich answer that Aviato bills. Every lookup answers a row, and a
-    failed one is `{"lookupSuccessful": false}` with no record, which is free."""
-    return sum(1 for row in rows if isinstance(row, dict) and row.get("lookupSuccessful") is True)
-
-
-def _icypeas_bulk_found_count(endpoint_id: str, doc: object) -> int | None:
-    """FOUND rows in an Icypeas bulk answer. Icypeas bills per found item and a NOT_FOUND row is
-    free, while the reserve is the request's row count."""
-    if endpoint_id not in (
-        "icypeas.profile.url.bulk",
-        "icypeas.people.identity.resolve.bulk",
-        "icypeas.scrape.bulk",
-    ):
-        return None
-    if not isinstance(doc, dict):
-        return None
-    data = doc.get("data")
-    if not isinstance(data, list):
-        return None
-    return sum(1 for item in data if isinstance(item, dict) and item.get("status") == "FOUND")
-
-
-def _icypeas_search_row_count(endpoint_id: str, doc: object) -> int | None:
-    """Rows in an Icypeas lead-database search page (0.02 credit each), while the reserve is the
-    requested `pagination.size`: an empty page, or `success: false`, bills nothing."""
-    if endpoint_id not in ("icypeas.people.search", "icypeas.companies.search") or not isinstance(doc, dict):
-        return None
-    if doc.get("success") is False:
-        return 0
-    leads = doc.get("leads")
-    return len(leads) if isinstance(leads, list) else None
-
-
 def _spyfu_result_count(doc: object) -> int | None:
     """Rows a SpyFu answer bills. Every endpoint answers `{"resultCount": N, "results": [...]}` and
     SpyFu bills per row returned, so an empty list is free. Any other shape settles at the estimate."""
@@ -133,11 +99,10 @@ def _spyfu_result_count(doc: object) -> int | None:
     return len(results) if isinstance(results, list) else None
 
 
-def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None,
-                       credits_per_row: Decimal | None = None) -> int | None:
+def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None) -> int | None:
     """What `rows` billed rows cost, never more than the hold. For a credit-priced row
-    `mk.unit_micro` is ONE provider credit, so it is scaled by the row's credits (`cost.value`:
-    10 per Icypeas reverse-email hit). Capped at the reserve because a
+    `mk.unit_micro` is ONE provider credit, so it is scaled by the row's credits (`cost.value`).
+    Capped at the reserve because a
     row whose catalog `unit` names an input entity (`call`, `keyword`, `domain`) reserves per thing
     asked about, not per row returned: counting may only ever lower such a bill."""
     if rows is None:
@@ -146,7 +111,7 @@ def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None,
     per_row = mk.unit_micro
     if raw.get("currency") == "credit":
         try:
-            credits = credits_per_row if credits_per_row is not None else Decimal(str(raw.get("value", 1)))
+            credits = Decimal(str(raw.get("value", 1)))
             per_row = int(credits * mk.unit_micro)
         except (InvalidOperation, ValueError):
             return None
@@ -300,7 +265,7 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
       - fiber-ai: REPORTED in credits, `chargeInfo.creditsCharged` on every envelope, honoured
         for `method: charged-now` only (a poll repeats its job's charge). Error bodies carry no
         `chargeInfo`, which is what keeps a 400/404 on a `per_call` profile fetch unbilled.
-      - icypeas bulk and search / thecompaniesapi search / findymail employees:
+      - thecompaniesapi search / findymail employees:
         DERIVED by counting the rows the vendor bills for, priced at the row's credits and capped
         at the hold (`_rows_billed_micro`): an empty answer never costs the requested page.
     Everyone else settles at the estimate. A v2 row reads its own `settle.reported` instead."""
@@ -320,11 +285,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         if applied and _dig(_usage_document(body), applied) is not True:
             return 0
         return mk.estimate_micro
-    if cost and cost.get("settle") == "base" and cost.get("usd") is not None:
-        # The reserve can include documented request riders while the observed settlement remains
-        # the catalog base: Aviato simple search with enrich=true returns only id rows and charges
-        # the 0.25-credit base.
-        return _usd_to_micro(float(cost["usd"]))
     header_spec = _CREDIT_HEADERS.get(provider)
     if header_spec and headers is not None:
         header_name, charge_multiplier = header_spec
@@ -341,11 +301,11 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         if math.isfinite(charged_credits) and charged_credits >= 0 and rate:
             return _usd_to_micro(charged_credits * rate)
     if not body:
-        return 0 if provider == "contactout" else None
+        return None
     try:
         doc = json.loads(body)
     except (ValueError, UnicodeDecodeError):
-        return 0 if provider == "contactout" else None
+        return None
     if (provider == "valyu" and mk.endpoint_id.endswith(".search")
             and isinstance(doc, dict)
             and ("results" not in doc or doc["results"] == [])
@@ -370,23 +330,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         return enrichlayer.observed_micro(
             mk.settlement_basis["enrichlayer_rule"],
             mk.settlement_basis["enrichlayer_unit_micro"], doc, mk.estimate_micro)
-    if provider == "aviato" and mk.endpoint_id == "aviato.people.enrich.bulk":
-        if isinstance(doc, list) and mk.unit_micro > 0:
-            return _aviato_bulk_hits(doc) * mk.unit_micro
-        return None
-    if (provider == "icypeas" and isinstance(doc, dict) and doc.get("success") is False
-            and not doc.get("item") and not doc.get("file")):
-        return 0
-    if provider == "icypeas" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        body = mk.request_data.get("body") if isinstance(mk.request_data, dict) else None
-        # The scrape row carries the dearer profile rate; a company batch is 0.5 credit a hit.
-        company = mk.endpoint_id == "icypeas.scrape.bulk" and isinstance(body, dict) \
-            and body.get("type") == "company"
-        search_rows = _icypeas_search_row_count(mk.endpoint_id, doc)
-        if search_rows is not None:
-            return _rows_billed_micro(mk, ep, search_rows)
-        return _rows_billed_micro(mk, ep, _icypeas_bulk_found_count(mk.endpoint_id, doc),
-                                  Decimal("0.5") if company else None)
     if provider == "spyfu" and mk.cost_type == "per_result" and mk.unit_micro > 0:
         return _rows_billed_micro(mk, ep, _spyfu_result_count(doc))
     if provider == "thecompaniesapi":
@@ -407,7 +350,7 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
             return _rows_billed_micro(mk, ep, sum(item is not None for item in doc))
         return None
     if not isinstance(doc, dict):
-        return 0 if provider == "contactout" else None
+        return None
     reported = (ep.get("cost") or {}).get("reported_charge") if ep else None
     if reported:
         amount = _dig(doc, reported["path"])
@@ -477,15 +420,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
                 and credits >= 0 and rate):
             return int(credits * rate * 1_000_000 + 0.5)
         return None
-    if provider == "aviato" and mk.endpoint_id == "aviato.companies.enrich.bulk":
-        rows = doc.get("companies")
-        if isinstance(rows, list) and mk.unit_micro > 0:
-            return _aviato_bulk_hits(rows) * mk.unit_micro
-        return None
-    if provider == "aviato" and cost and cost.get("settle") == "modifiers" and mk.unit_micro > 0:
-        # The request-time unit excludes catalog modifiers marked reserve_only. Bulk routes above
-        # multiply that unit by successful rows; a single route settles one such unit.
-        return mk.unit_micro
     if mk.billed_oauth and mk.cost_type == "per_result" and mk.unit_micro > 0:
         data = doc.get("data")
         n = len(data) if isinstance(data, list) else (1 if data else 0)
@@ -496,9 +430,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         rows = doc.get("accounts")
         row_count = sum(item is not None for item in rows) if isinstance(rows, list) else 0
         return _rows_billed_micro(mk, ep, row_count)
-    if provider == "contactout" and cost and cost.get("contactout"):
-        from . import contactout
-        return contactout.observed(cost, mk.request_data, doc)
     if provider == "millionverifier" and mk.endpoint_id == "millionverifier.people.email.verify":
         # Risky results receive automatic credit returns for eligible accounts. Keep the verdict
         # as a routed answer, but never bill the caller for unknown/catch-all. `free` is the email
@@ -969,9 +900,8 @@ def _decide_legacy(mk: MarketplaceCall, status_code: int | None, body: bytes, he
                    observed_override: int | None) -> tuple[bool, str, int | None, int | None]:
     billable = status_code is not None and _platform_billable(status_code, mk.cost_type)
     if billable and mk.tier == "platform":
-        # A 4xx the status set calls the caller's fault, or even a 2xx (Icypeas' 200 "insufficient
-        # credits"), may still be OUR account running dry in a
-        # vendor's own dialect (Apollo's 422 "Insufficient credits"). Ask the signature table before
+        # A 4xx the status set calls the caller's fault, or even a 2xx, may still be OUR account
+        # running dry in a vendor's own dialect (Apollo's 422 "Insufficient credits"). Ask the signature table before
         # charging: billing it would take the caller's money for treg's empty account, and once
         # overflow serves the same request through an aggregator they would pay twice. (The
         # overflow child never reaches here with such a body: `with_vendor_verdict` diverts it.)

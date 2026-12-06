@@ -669,7 +669,7 @@ def _body_limit(body: bytes) -> int | None:
         val = doc.get(name)  # one row per item: moz targets, dataforseo keywords, companyenrich domains, brightdata urls, lusha contacts/companies
         if isinstance(val, list) and val:
             return len(val)
-    # icypeas / lusha: {"pagination": {"size": 10}}; influencersclub: {"paging": {"limit": 10}}.
+    # A nested page size: {"pagination": {"size": 10}}, or influencersclub's {"paging": {"limit": 10}}.
     for envelope in ("pagination", "paging"):
         nested = doc.get(envelope)
         if isinstance(nested, dict):
@@ -981,10 +981,6 @@ def _marketplace_pricing(
         return enrichlayer.estimate_micro(endpoint_id, cost, query_values, credit)
     if not cost:
         return 0, 0
-    if provider == "contactout" and cost.get("contactout"):
-        from . import contactout
-        request = _json_object(body) if body else dict(query.multi_items())
-        return contactout.estimate(cost, request), 0
     if provider == "dropleads":
         doc = _json_object(body)
         rate = float(cost.get("usd") or 0)
@@ -1043,10 +1039,10 @@ def _marketplace_pricing(
         if not (isinstance(token, str) and token.strip()):
             estimate += _usd_to_micro(2 * credit_rate)
         return estimate, unit
-    if provider != "aviato" and not cost.get("modifiers"):
+    if not cost.get("modifiers"):
         return estimate, unit
 
-    # Credit-priced providers with a `cost.modifiers` block (Aviato, cloro): the request decides
+    # Credit-priced providers with a `cost.modifiers` block (cloro, Adyntel): the request decides
     # the price, so the reserve is base + every triggered rider, converted at the provider's rate.
     rate = credit_rate
     if not rate:
@@ -1055,27 +1051,13 @@ def _marketplace_pricing(
         return _usd_to_micro(float(credits) * rate)
 
     doc = _json_object(body)
-    free, added, settled_added, per_result = _credit_modifiers(cost, query, doc)
+    free, added, settled_added, _per_result = _credit_modifiers(cost, query, doc)
     if free:
         return 0, 0
     credits = float(cost.get("value") or 0) + added
     settled_credits = float(cost.get("value") or 0) + settled_added
-    if endpoint_id in ("aviato.companies.enrich.bulk", "aviato.people.enrich.bulk"):
-        lookups = doc.get("lookups") if isinstance(doc.get("lookups"), list) else []
-        per_record = credit_micro(credits)
-        return per_record * max(1, len(lookups)), credit_micro(settled_credits)
-    if per_result:
-        raw = query.get("perPage")
-        asked = int(raw) if raw is not None and str(raw).isdigit() else _PLATFORM_PAGE_DEFAULT
-        asked = max(1, min(asked, _PLATFORM_PAGE_MAX))
-        # The documented rider stays in the safety hold. A catalog `settle: base` rule can release
-        # it after the response when multi-row balance evidence proves that the provider did not
-        # charge or deliver the add-on.
-        return credit_micro(credits + asked * per_result), 0
-    if cost.get("modifiers"):
-        settle_unit = credit_micro(settled_credits) if added != settled_added else 0
-        return credit_micro(credits), settle_unit
-    return estimate, 0
+    settle_unit = credit_micro(settled_credits) if added != settled_added else 0
+    return credit_micro(credits), settle_unit
 
 
 def _oauth_billed_provider(secrets: dict[int, Secret]):
@@ -1924,15 +1906,15 @@ def _query_value(raw: str, expected: object) -> object:
 
 def _enforce_platform_check(ep: dict, body: bytes, query) -> None:
     """On treg's key, a row's `platform_check` plugin reads the request (a body as a strict JSON
-    object, or as the strict JSON array a row whose input declares its whole body an array takes)
-    before any hold; a reason it returns refuses the call. A plugin that raises refuses it too: a
-    check that cannot run never serves the request."""
+    object, or as the strict JSON array a row whose input declares its whole body an array takes,
+    and None when the request has no body) before any hold; a reason it returns refuses the call. A
+    plugin that raises refuses it too: a check that cannot run never serves the request."""
     rule = ep.get("platform_check")
     if not rule:
         return
     _fields, whole = _body_fields((ep.get("input") or {}).get("body"))
     strict = _strict_json if params.takes_list(whole) else _strict_json_object
-    document = strict(body, ep["id"]) if body else {}
+    document = strict(body, ep["id"]) if body else None
     items = query.multi_items() if query is not None else []
     request = plugins.Request(method=ep.get("method") or "GET",
                               query=settlement_basis.request_evidence(items, b"")["queryParams"],
@@ -2850,30 +2832,6 @@ async def _resolve_catalog_tier(
             call_cost.require_money(ep, catalog_store.load(), pricing.request_data)
             call_cost.require_entities(ep, pricing.request_data)
             call_cost.require_plugin_max(ep, catalog_store.load(), pricing.request_data)
-        if service == "contactout":
-            # Fixed catalog splits must not silently fall into ContactOut's personal+work default.
-            inputs = ep.get("input") or {}
-            values = _json_object(body) if body else dict(query.multi_items())
-            if ep["id"] == "contactout.people.search.reveal":
-                size = values.get("page_size")
-                if not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 25:
-                    raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                        "parameter": "page_size",
-                        "message": "Specify page_size from 1 to 25; each result reserves up to $0.67.",
-                    })
-            for name, spec in (inputs.get("body") or inputs.get("queryParams") or {}).items():
-                if not isinstance(spec, dict) or not spec.get("required") or len(spec.get("enum", [])) != 1:
-                    continue
-                expected, actual = spec["enum"][0], values.get(name)
-                if isinstance(expected, bool) and isinstance(actual, str):
-                    actual = actual.lower() == "true" if actual.lower() in ("true", "false") else actual
-                if actual != expected:
-                    raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="fixed", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                        "parameter": name, "expected": expected,
-                        "message": f"{ep['id']} requires {name}={expected!r}; use the matching catalog tool.",
-                    })
         async_owner_call_id, async_owners = await _enforce_platform_async_ownership(
             ep, query, body, caller, db)
         public_resource_ids, resource_owners = await _enforce_platform_managed_ownership(

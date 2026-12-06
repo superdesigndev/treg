@@ -420,12 +420,11 @@ cost:
   negative number is a charge". A header absent on a free route or failed request settles as
   unreported, not zero.
 - **`cost.modifiers`**: each rule names a parameter location (`query`, `body`, `lookups`), a match
-  (`truthy`, `present`) and exactly one credit effect (free, fixed credits, or credits per requested
-  result). `reserve_only: true` keeps a documented rider that repeat live balance evidence shows is
-  not billed in the hold only; `settle: modifiers` then charges only the measured modifiers, and
-  `settle: base` settles at the base when evidence shows riders are neither billed nor delivered. A
-  price below the documented one needs repeat live balance evidence when the provider reports no
-  per-call charge.
+  (`truthy`, `present`) and one credit effect (free, or fixed credits) that the hold adds. A row in
+  the v2 spelling holds such riders through a plugin instead (Aviato's enrichment), which can keep a
+  documented rider that repeat live balance evidence shows is not billed in the hold only. A price
+  below the documented one needs repeat live balance evidence when the provider reports no per-call
+  charge.
 - **`cost.reserve`** says how a `per_result` hold is sized, because the unit cannot (a `keyword` may
   be asked about or returned). `{entities: {}}` holds per entity the request names; `{rows: {param,
   default: {value, source}, max}}` holds the caller's declared integer field, else the sourced
