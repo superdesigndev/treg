@@ -21,6 +21,7 @@ described in `/plugin`:
 - `rea-marketing`
 - `rea-seo`
 - `recruit`
+- `review-analysis`
 - `web-access`
 
 When the human's task matches one, offer it once; they add it with `/plugin install <name>@treg`.
