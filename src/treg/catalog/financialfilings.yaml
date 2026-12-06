@@ -1,0 +1,377 @@
+provider: financialfilings
+source:
+  docs: https://api.financialreports.eu/docs/
+  openapi: https://api.financialreports.eu/schema/?format=json
+  curated: '2026-12-04'
+limits: "120 requests a minute on the free tier; 50 requests a second with a card on file. A 429 body carries retry_after_seconds; no Retry-After header is sent."
+pricing_url: https://financialfilings.com/pricing/
+
+defaults:
+  provenance: {source: docs, source_url: 'https://financialfilings.com/pricing/', checked: '2026-12-04', confidence: documented}
+  settle: {reported: {header: x-credits-charged, unit: credit}}
+
+proposed_capabilities:
+  stocks.filings.list: "List SEC filings"
+  stocks.financials.all: "Get standardized company financial statements"
+  stocks.financials.segments: "Get company financial-statement segments"
+  stocks.insider-trades.list: "List insider trades"
+  stocks.institutional-holdings.list: "List institutional holdings"
+  stocks.company.resolve: "Match tickers, ISINs, LEIs, CIKs or names to companies in one batch"
+  stocks.isin.detail: "Look up an ISIN: its company, FIGIs and security type"
+  stocks.filing.content: "Get the full text of one filing"
+  stocks.filing.search: "Find passages inside one filing"
+  stocks.filings.search: "Search SEC filings"
+
+endpoints:
+  - id: financialfilings.stocks.tickers.search
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.tickers.search
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /companies/
+    name: "Search listed companies"
+    summary: "Find listed companies by name, former name, ticker, ISIN or LEI, with country, identifiers and the company id other tools take"
+    input:
+      queryParams:
+        search: {type: string, required: false, note: "matches name, former names and ticker, and an LEI or ISIN from its start", example: "adidas"}
+        ticker: {type: string, required: false, note: "exact ticker; BRK.B, BRK-B and BRK B are equal"}
+        isin: {type: string, required: false}
+        lei: {type: string, required: false}
+        countries: {type: string, required: false, note: "ISO alpha-2 codes, comma-separated"}
+        page: {type: integer, required: false, min: 1}
+        page_size: {type: integer, required: false, min: 1, example: 1}
+    test_request:
+      queryParams: {search: "adidas", page_size: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://api.financialreports.eu/redoc/#operation/companies_list
+
+  - id: financialfilings.stocks.company.profile
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.company.profile
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /companies/{id}/
+    name: "Company profile"
+    summary: "Get a listed company's profile: name, description, ISINs, LEI, country, address, industry and listing data"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "the company id from financialfilings.stocks.tickers.search", example: 14}
+    test_request:
+      pathParams: {id: 14}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no company with this id"}
+    docs_url: https://api.financialreports.eu/redoc/#operation/companies_retrieve
+
+  - id: financialfilings.stocks.company.resolve
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.company.resolve
+    platform: stocks
+    scope: any_account
+    method: POST
+    path: /companies/resolve/
+    name: "Resolve identifiers to companies"
+    summary: "Match up to 500 rows of ISINs, LEIs, CIKs, tickers or names to company ids, each row marked matched, ambiguous or not covered"
+    note: "A name alone never returns matched: send an identifier with it. Results come back in input order with each row's ref."
+    input:
+      body:
+        rows: {type: array, items: {type: object}, required: true, note: "1 to 500 rows; each takes any of isin, lei, cik, ticker, name and an optional ref echoed back", example: [{ref: "r1", isin: "DE000A1EWWW0"}]}
+    test_request:
+      body: {rows: [{ref: "r1", isin: "DE000A1EWWW0"}]}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "one charge per request, whatever the number of rows"}
+    miss: {when: [{path: response.summary.matched, op: equals, value: 0}, {path: response.summary.ambiguous, op: equals, value: 0}]}
+    docs_url: https://api.financialreports.eu/redoc/#operation/companies_resolve_create
+
+  - id: financialfilings.stocks.isin.detail
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.isin.detail
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /isins/{code}/
+    name: "ISIN lookup"
+    summary: "Look up an ISIN: its company, FIGI, composite and share-class FIGI, security type and exchange code"
+    input:
+      pathParams:
+        code: {type: string, required: true, minLength: 12, maxLength: 12, example: "DE000A1EWWW0"}
+    test_request:
+      pathParams: {code: "DE000A1EWWW0"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no ISIN on record"}
+    docs_url: https://api.financialreports.eu/redoc/#operation/isins_retrieve
+
+  - id: financialfilings.stocks.filings.list
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.filings.list
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /filings/
+    name: "List filings"
+    summary: "List a company's or a market's filings (annual and interim reports, earnings releases, announcements) by type, country and release date"
+    note: "type takes FinancialFilings codes (10-K for annual reports, 10-K-ESEF for European annual reports, IR for interim reports, ER for earnings releases), not form names; an unknown code returns 400."
+    input:
+      queryParams:
+        company: {type: integer, required: false, note: "company id", example: 14}
+        company_isin: {type: string, required: false}
+        lei: {type: string, required: false}
+        countries: {type: string, required: false, note: "ISO alpha-2 codes, comma-separated"}
+        type: {type: string, required: false, note: "one filing type code, listed at GET /filing-types/", example: "10-K-ESEF"}
+        types: {type: string, required: false, note: "several type codes, comma-separated"}
+        language: {type: string, required: false, note: "ISO 639-1 code"}
+        release_datetime_from: {type: string, required: false, note: "YYYY-MM-DDTHH:MM:SSZ"}
+        release_datetime_to: {type: string, required: false, note: "YYYY-MM-DDTHH:MM:SSZ"}
+        search: {type: string, required: false, note: "matches filing title, company name and ticker"}
+        ordering: {type: string, required: false, note: "-release_datetime for newest first", example: "-release_datetime"}
+        page: {type: integer, required: false, min: 1}
+        page_size: {type: integer, required: false, min: 1, example: 1}
+    test_request:
+      queryParams: {company: 14, type: "10-K-ESEF", ordering: "-release_datetime", page_size: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://api.financialreports.eu/redoc/#operation/filings_list
+
+  - id: financialfilings.stocks.filing.content
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.filing.content
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /filings/{id}/markdown/
+    name: "Filing text as Markdown"
+    summary: "Get the full text of one filing as Markdown, whole or one character window at a time"
+    note: "An annual report runs to over a million characters: read it in windows with offset and limit. The X-Total-Chars header gives the full length. The answer is text/markdown, not JSON."
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "the filing id from financialfilings.stocks.filings.list", example: 69034855}
+      queryParams:
+        offset: {type: integer, required: false, min: 0, note: "character to start at, default 0"}
+        limit: {type: integer, required: false, min: 1, max: 200000, note: "window size in characters", example: 2000}
+    test_request:
+      pathParams: {id: 69034855}
+      queryParams: {limit: 2000}
+    price: {value: '6', currency: credit, per: 1, unit: call, note: "12 credits for premium filing types"}
+    settle: {reported: {header: x-credits-charged, unit: credit}, worst_case: '12'}
+    miss: {status: [404], means: "no filing with this id"}
+    docs_url: https://api.financialreports.eu/redoc/#operation/filings_markdown_retrieve
+
+  - id: financialfilings.stocks.filing.search
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.filing.search
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /filings/{id}/markdown/search/
+    name: "Search inside a filing"
+    summary: "Find a word or phrase inside one filing and return each passage with its character offset"
+    input:
+      pathParams:
+        id: {type: integer, required: true, example: 69034855}
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, example: "revenue"}
+        max_hits: {type: integer, required: false, min: 1, max: 50, note: "default 10", example: 1}
+    test_request:
+      pathParams: {id: 69034855}
+      queryParams: {q: "revenue", max_hits: 1}
+    price: {value: '6', currency: credit, per: 1, unit: call, note: "12 credits for premium filing types"}
+    settle: {reported: {header: x-credits-charged, unit: credit}, worst_case: '12'}
+    miss: {when: {path: response.hits, op: empty}}
+    docs_url: https://api.financialreports.eu/redoc/#operation/filings_markdown_search_retrieve
+
+  - id: financialfilings.stocks.filings.search
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.filings.search
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /filings/search/
+    name: "Full-text filing search"
+    summary: "Search the full text of filings across all companies, filtered by country, company, type, language and date; or group the hits by company"
+    note: "Repeat q for alternatives (OR). Search a topic in each filing language: a German report matches German words."
+    input:
+      queryParams:
+        q: {type: array, items: {type: string}, required: true, note: "text to find; repeatable, the values are OR-ed", example: ["tariffs"]}
+        countries: {type: string, required: false, note: "ISO alpha-2 codes, comma-separated", example: "DE"}
+        company: {type: integer, required: false}
+        company_isin: {type: string, required: false}
+        type: {type: string, required: false, note: "one filing type code"}
+        types: {type: string, required: false, note: "several type codes, comma-separated"}
+        language: {type: string, required: false, note: "ISO 639-1 code"}
+        release_datetime_from: {type: string, required: false, note: "YYYY-MM-DDTHH:MM:SSZ"}
+        release_datetime_to: {type: string, required: false, note: "YYYY-MM-DDTHH:MM:SSZ"}
+        group_by: {type: string, required: false, enum: [company], note: "one row per company instead of per filing"}
+        ordering: {type: string, required: false, note: "relevance (default) or -release_datetime"}
+        page: {type: integer, required: false, min: 1}
+        page_size: {type: integer, required: false, min: 1, example: 1}
+    test_request:
+      queryParams: {q: ["tariffs"], countries: "DE", page_size: 1}
+    price: {value: '6', currency: credit, per: 1, unit: call, note: "12 credits for premium filing types"}
+    settle: {reported: {header: x-credits-charged, unit: credit}, worst_case: '12'}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://api.financialreports.eu/redoc/#operation/filings_search_list
+
+  - id: financialfilings.stocks.financials.all
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.financials.all
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /companies/{id}/financials/
+    name: "Standardized financial statements"
+    summary: "Get a company's standardized income statement, balance sheet and cash-flow statement by fiscal year and period, with a trust grade per line item"
+    note: "Per-share values and share counts are on each filing's own share basis: pass include=split_adjusted to compare across a split. Marked experimental by the vendor."
+    input:
+      pathParams:
+        id: {type: integer, required: true, example: 14}
+      queryParams:
+        fiscal_year: {type: integer, required: false, example: 2025}
+        fiscal_year_from: {type: integer, required: false}
+        fiscal_year_to: {type: integer, required: false}
+        fiscal_period: {type: string, required: false, enum: [FY, H1, H2, Q1, Q2, Q3, Q4, 9M]}
+        statement_type: {type: string, required: false, enum: [IS, BS, CFS]}
+        line_items: {type: string, required: false, note: "KPI codes, comma-separated, e.g. revenue,ebitda,net_income_loss"}
+        include: {type: string, required: false, note: "split_adjusted for split-adjusted per-share values"}
+        as_of: {type: string, required: false, note: "YYYY-MM-DD point-in-time cutoff by filing date"}
+    test_request:
+      pathParams: {id: 14}
+      queryParams: {fiscal_year: 2025}
+    price: {value: '40', currency: credit, per: 1, unit: call}
+    miss: {status: [404], ok_when: {path: response.periods, op: empty}, means: "no company with this id, or no financials for the filters"}
+    docs_url: https://api.financialreports.eu/redoc/#operation/companies_financials_retrieve
+
+  - id: financialfilings.stocks.financials.segments
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.financials.segments
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /companies/{id}/segments/
+    name: "Segment results"
+    summary: "Get a company's revenue, operating profit and assets by business segment and geographic area, per period"
+    input:
+      pathParams:
+        id: {type: integer, required: true, example: 29735}
+      queryParams:
+        axis: {type: string, required: false, enum: [business, geographic]}
+        metric: {type: string, required: false, enum: [revenue, operating_profit, assets]}
+        period: {type: string, required: false, enum: [FY, 9M, H, Q]}
+    test_request:
+      pathParams: {id: 29735}
+      queryParams: {axis: "business", metric: "revenue", period: "FY"}
+    price: {value: '40', currency: credit, per: 1, unit: call}
+    miss: {status: [404], ok_when: {path: response.segments, op: empty}, means: "no company with this id, or no segments reported"}
+    docs_url: https://api.financialreports.eu/redoc/#operation/companies_segments_retrieve
+
+  - id: financialfilings.stocks.actions.dividends
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.actions.dividends
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /companies/{id}/dividends/
+    name: "Dividends"
+    summary: "List a company's paid, upcoming and cancelled dividends with amounts, currency and key dates"
+    input:
+      pathParams:
+        id: {type: integer, required: true, example: 14}
+      queryParams:
+        status: {type: string, required: false, enum: [paid, upcoming, cancelled]}
+    test_request:
+      pathParams: {id: 14}
+    price: {value: '40', currency: credit, per: 1, unit: call}
+    miss: {status: [404], ok_when: {path: response.dividends, op: empty}, means: "no company with this id, or no dividends on record"}
+    docs_url: https://api.financialreports.eu/redoc/#operation/companies_dividends_retrieve
+
+  - id: financialfilings.stocks.actions.splits
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.actions.splits
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /companies/{id}/splits/
+    name: "Stock splits"
+    summary: "List a company's announced, effective and cancelled stock splits with ratio and dates"
+    input:
+      pathParams:
+        id: {type: integer, required: true, example: 29735}
+      queryParams:
+        status: {type: string, required: false, enum: [announced, effective, cancelled]}
+    test_request:
+      pathParams: {id: 29735}
+    price: {value: '40', currency: credit, per: 1, unit: call}
+    miss: {status: [404], ok_when: {path: response.splits, op: empty}, means: "no company with this id, or no splits on record"}
+    docs_url: https://api.financialreports.eu/redoc/#operation/companies_splits_retrieve
+
+  - id: financialfilings.stocks.insider-trades.list
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.insider-trades.list
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /insider-transactions/
+    name: "Insider transactions"
+    summary: "List insider transactions and holdings reported by directors and officers: insider, role, security, date, nature, quantity and price"
+    input:
+      queryParams:
+        company: {type: integer, required: false, example: 29735}
+        company_isin: {type: string, required: false}
+        lei: {type: string, required: false}
+        countries: {type: string, required: false, note: "issuer ISO alpha-2 codes, comma-separated"}
+        nature: {type: string, required: false, note: "comma-separated, e.g. buy,sell"}
+        row_kind: {type: string, required: false, note: "comma-separated: transaction, holding, planned_sale"}
+        transaction_date_from: {type: string, required: false, note: "YYYY-MM-DD"}
+        transaction_date_to: {type: string, required: false, note: "YYYY-MM-DD"}
+        release_datetime_from: {type: string, required: false, note: "YYYY-MM-DDTHH:MM:SSZ"}
+        release_datetime_to: {type: string, required: false, note: "YYYY-MM-DDTHH:MM:SSZ"}
+        ordering: {type: string, required: false}
+        page: {type: integer, required: false, min: 1}
+        page_size: {type: integer, required: false, min: 1, example: 1}
+    test_request:
+      queryParams: {company: 29735, page_size: 1}
+    price: {value: '40', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://api.financialreports.eu/redoc/#operation/insider_transactions_list
+
+  - id: financialfilings.stocks.institutional-holdings.list
+    added: '2026-12-04'
+    domain: stocks
+    capability: stocks.institutional-holdings.list
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /major-holdings/
+    name: "Major holdings"
+    summary: "List major shareholder notifications: holder, voting and dispositive power, shares owned and percent of class, by event date"
+    input:
+      queryParams:
+        company: {type: integer, required: false, example: 29735}
+        company_isin: {type: string, required: false}
+        lei: {type: string, required: false}
+        countries: {type: string, required: false, note: "issuer ISO alpha-2 codes, comma-separated"}
+        event_date_from: {type: string, required: false, note: "YYYY-MM-DD"}
+        event_date_to: {type: string, required: false, note: "YYYY-MM-DD"}
+        release_datetime_from: {type: string, required: false, note: "YYYY-MM-DDTHH:MM:SSZ"}
+        release_datetime_to: {type: string, required: false, note: "YYYY-MM-DDTHH:MM:SSZ"}
+        ordering: {type: string, required: false}
+        page: {type: integer, required: false, min: 1}
+        page_size: {type: integer, required: false, min: 1, example: 1}
+    test_request:
+      queryParams: {company: 29735, page_size: 1}
+    price: {value: '40', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://api.financialreports.eu/redoc/#operation/major_holdings_list
