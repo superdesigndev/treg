@@ -56,6 +56,8 @@ def _apollo(p: dict) -> dict:
     doc = copy.deepcopy(_example("apollo.people.enrich"))
     doc["person"].update(name=p["full_name"], first_name=p["first_name"], last_name=p["last_name"],
                          linkedin_url=p["linkedin_url"])
+    if p.get("company_domain"):
+        doc["person"]["organization"]["primary_domain"] = p["company_domain"]
     return doc
 
 
@@ -68,6 +70,8 @@ def _icypeas(p: dict) -> dict:
 def _ocean(p: dict) -> dict:
     doc = copy.deepcopy(_example("oceanio.people.enrich"))
     doc.update(name=p["full_name"], firstName=p["first_name"], lastName=p["last_name"], linkedinUrl=p["linkedin_url"])
+    if p.get("company_domain"):
+        doc["domain"] = p["company_domain"]
     return doc
 
 
@@ -92,8 +96,10 @@ def _co(name, domain=None, website=None, linkedin_url=None) -> dict:
     return {"name": name, "domain": domain, "website": website, "linkedin_url": linkedin_url}
 
 
-def _person(full_name, first_name, last_name, linkedin_url="https://www.linkedin.com/in/patrickcollison") -> dict:
-    return {"full_name": full_name, "first_name": first_name, "last_name": last_name, "linkedin_url": linkedin_url}
+def _person(full_name, first_name, last_name, linkedin_url="https://www.linkedin.com/in/patrickcollison",
+            company_domain=None) -> dict:
+    return {"full_name": full_name, "first_name": first_name, "last_name": last_name, "linkedin_url": linkedin_url,
+            "company_domain": company_domain}
 
 
 STRIPE_JOBS = _co("Stripe", "stripe.com", "https://stripe.com/jobs", "https://www.linkedin.com/company/stripe")
@@ -281,6 +287,27 @@ CASES = [
      {"apollo": _person("Mary Jane Johnson", "Mary", "Jane Johnson", "https://www.linkedin.com/in/maryjanejohnson"),
       "oceanio": _person("Mary Jane Johnson", "Mary Jane", "Johnson", "https://www.linkedin.com/in/maryjanejohnson")},
      200, ("full_name", "Mary Jane Johnson")),
+    ("39 one full name and LinkedIn page, the middle name split two ways", PERSON,
+     {"first_name": "Jordan", "last_name": "Lee", "domain": "acme.example"},
+     {"apollo": _person("Jordan Morgan Lee", "Jordan Morgan", "Lee", "https://www.linkedin.com/in/jordanmorganlee", "acme.example"),
+      "oceanio": _person("Jordan Morgan Lee", "Jordan", "Morgan Lee", "https://www.linkedin.com/in/jordanmorganlee", "acme.example")},
+     200, ("full_name", "Jordan Morgan Lee")),
+    ("39b the same name reordered at another employer, no LinkedIn", PERSON,
+     {"first_name": "Jordan", "last_name": "Lee", "domain": "acme.example"},
+     {"apollo": _person("Lee Morgan Jordan", "Lee Morgan", "Jordan", None, "other.example"),
+      "oceanio": _person("Jordan Morgan Lee", "Jordan", "Morgan Lee", None, "acme.example")}, 502, None),
+    ("39c the reordered name answered second, no LinkedIn", PERSON,
+     {"first_name": "Jordan", "last_name": "Lee", "domain": "acme.example"},
+     {"apollo": _person("Jordan Morgan Lee", "Jordan", "Morgan Lee", None, "acme.example"),
+      "oceanio": _person("Lee Morgan Jordan", "Lee Morgan", "Jordan", None, "other.example")}, 502, None),
+    ("39d the reordered name at another employer, two LinkedIn pages", PERSON,
+     {"first_name": "Jordan", "last_name": "Lee", "domain": "acme.example"},
+     {"apollo": _person("Lee Morgan Jordan", "Lee Morgan", "Jordan", "https://www.linkedin.com/in/leemorganjordan",
+                        "other.example"),
+      "oceanio": _person("Jordan Morgan Lee", "Jordan", "Morgan Lee", "https://www.linkedin.com/in/jordanmorganlee", "acme.example")}, 502, None),
+    ("39e a reordered full name for an asked first and last name, one provider", PERSON,
+     {"first_name": "Jordan", "last_name": "Lee", "domain": "acme.example"},
+     {"apollo": _person("Lee Morgan Jordan", None, None, None, "other.example")}, 502, None),
     ("37 a profile URL in another case, one provider", FACEBOOK, {"url": "https://facebook.com/MantraIndianFolsom"},
      {"scrapecreators": {"name": "Mantraindian", "url": "https://www.facebook.com/mantraindianfolsom"}},
      200, ("name", "Mantraindian")),

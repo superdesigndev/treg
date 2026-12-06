@@ -375,8 +375,9 @@ def _url_subject(value, *, path_only: bool = False) -> str:
 
 
 def _words(value) -> tuple[str, ...]:
-    """A name's words, sorted, case and accents folded: punctuation, spacing and order are
-    formatting, a repeated word is not (`Johnson & Johnson` is not `Johnson`). Only the combining
+    """A name's words in order, case and accents folded: punctuation and spacing are formatting,
+    a repeated word and the order of the words are not (`Johnson & Johnson` is not `Johnson`,
+    `Lee Morgan Jordan` is not `Jordan Morgan Lee`). Only the combining
     diacritical marks Latin, Greek and Cyrillic letters carry as accents go; a kana voicing mark
     stays (`ガトー` is not `カトー`), and a composed and decomposed spelling still match. Any other
     combining mark belongs to its word: a Devanagari or Bengali vowel sign is a letter of the name
@@ -384,7 +385,7 @@ def _words(value) -> tuple[str, ...]:
     text = unicodedata.normalize("NFKD", str(value)).casefold()
     text = unicodedata.normalize("NFC", "".join(c for c in text if not "\u0300" <= c <= "\u036f"))
     words = re.sub(r"[^\w\s]", lambda m: m[0] if unicodedata.category(m[0])[0] == "M" else " ", text).split()
-    return tuple(sorted(words)) or (text.strip(),)
+    return tuple(words) or (text.strip(),)
 
 
 def _subject(key: str, value):
@@ -458,11 +459,13 @@ def _departs(key: str, value, asked, sent: bool) -> bool:
     matched (a homepage matches a page on its host). One the router derived from it only has to fit:
     `Mary Jane Johnson` split into `Mary` and `Johnson` is a guess, so `Mary Jane` and `Johnson`
     still ask about her. A full name joined from the `first_name` and `last_name` the caller sent
-    holds every word they sent, so the answer's must too (a middle name may be added)."""
+    holds every word they sent in that order, so the answer's must too (a middle name may be
+    added)."""
     if sent:
         return not _same(key, value, asked) and not _same_site(key, value, asked)
     if key == "full_name":
-        return not Counter(_words(asked)) <= Counter(_words(value))
+        rest = iter(_words(value))
+        return not all(word in rest for word in _words(asked))
     return not _compatible(key, value, asked)
 
 
