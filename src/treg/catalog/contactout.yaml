@@ -21,7 +21,7 @@ endpoints:
   method: POST
   path: /v1/people/count
   name: Count people by title, company or recent job change
-  summary: Count the profiles matching a people search, including people who recently changed jobs.
+  summary: Count the profiles matching a people search, including people with a recent job change.
   input:
     bodyType: json
     body:
@@ -256,7 +256,7 @@ endpoints:
   method: POST
   path: /v1/people/search
   name: Search people by title, company or recent job change
-  summary: Search people by job title and company, or only those who recently changed jobs, newly
+  summary: Search people by job title and company, or only those who recently moved jobs, newly
     hired or promoted into a title. Returns profiles with their work history by year.
   input:
     bodyType: json

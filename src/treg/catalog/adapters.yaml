@@ -1610,7 +1610,7 @@ adapters:
           founded: "matches[0].company.founded",
           location: "coalesce(place(get(flagged(matches[0].company.locations, 'primary'), 'city'), get(flagged(matches[0].company.locations, 'primary'), 'country')), place(matches[0].company.locations[0].city, matches[0].company.locations[0].country))",
           linkedin_url: "matches[0].company.linkedin_url",
-          country: "coalesce(country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country_code')), country_alpha2(matches[0].company.locations[0].country_code), country_alpha2(matches[0].company.locations[0].country))"}
+          country: "coalesce(country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country_code')), country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country')), country_alpha2(matches[0].company.locations[0].country_code), country_alpha2(matches[0].company.locations[0].country))"}
   pdl.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.website}
