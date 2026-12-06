@@ -1388,7 +1388,7 @@ adapters:
           naics: "finest(company.naics_codes)",
           phone: "coalesce(company.phone_hq.phone_hq, company.phone_hq.phone_hq_national)",
           company_type: company.type, funding_total: "usd(company.funding.total_funding)",
-          country: "upper(iso_country(coalesce(company.location.country_code, company.location.country)))"}
+          country: "upper(coalesce(iso_country(company.location.country_code), iso_country(company.location.country)))"}
     miss: "company == null"
   wiza.companies.enrich:
     accepts: [[domain], [name]]
@@ -1423,7 +1423,7 @@ adapters:
           revenue: finances.revenue, naics: "codes.naics[0]", phone: "contacts.phones[0].value",
           company_type: about.businessType,
           website: "fmt('https://{}', domain.domain)",
-          country: "upper(iso_country(locations.headquarters.country.name))"}
+          country: "upper(coalesce(iso_country(locations.headquarters.country.code), iso_country(locations.headquarters.country.name)))"}
     miss: "about.name == null"
   thecompaniesapi.companies.enrich_by_email:
     accepts: [[email]]
@@ -1437,7 +1437,7 @@ adapters:
           revenue: company.finances.revenue, naics: "company.codes.naics[0]",
           phone: "company.contacts.phones[0].value", company_type: company.about.businessType,
           website: "fmt('https://{}', company.domain.domain)",
-          country: "upper(iso_country(company.locations.headquarters.country.name))"}
+          country: "upper(coalesce(iso_country(company.locations.headquarters.country.code), iso_country(company.locations.headquarters.country.name)))"}
     miss: "company.about.name == null"
   sumble.organizations:
     test_identity: {domain: stripe.com}
@@ -1473,7 +1473,7 @@ adapters:
           phone: "coalesce(data.phone, phone)", company_type: "coalesce(data.companyType, companyType)",
           website: "fmt('https://{}', coalesce(data.domain, domain))",
           funding_total: "usd(coalesce(data.metrics.raised, metrics.raised))",
-          country: "upper(iso_country(coalesce(data.geo.countryCode, data.geo.country)))"}
+          country: "upper(coalesce(iso_country(data.geo.countryCode), iso_country(data.geo.country)))"}
   tomba.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.domain}
@@ -1485,7 +1485,7 @@ adapters:
           naics: "coalesce(data.category.naics6Codes2022[0], data.category.naics6Codes[0])",
           phone: "data.site.phoneNumbers[0]", company_type: data.type,
           website: "fmt('https://{}', data.domain)",
-          country: "upper(iso_country(coalesce(data.geo.countryCode, data.geo.country)))"}
+          country: "upper(coalesce(iso_country(data.geo.countryCode), iso_country(data.geo.country)))"}
     miss: "data.name == null"
   companyenrich.companies.enrich:
     accepts: [[domain]]
@@ -1495,7 +1495,7 @@ adapters:
           employees: employees, founded: foundedYear, linkedin_url: socials.linkedinUrl,
           location: "join(location.city.name, location.country.name)",
           revenue: revenue, phone: location.phone, company_type: type,
-          country: "upper(iso_country(coalesce(location.country.code, location.country.name)))"}
+          country: "upper(coalesce(iso_country(location.country.code), iso_country(location.country.name)))"}
   companyenrich.companies.enrich.by_properties:
     accepts: [[name], [linkedin_url]]
     in:  {name: body.name, linkedin_url: body.linkedinUrl}
@@ -1504,7 +1504,7 @@ adapters:
           employees: employees, founded: foundedYear, linkedin_url: socials.linkedinUrl,
           location: "join(location.city.name, location.country.name)",
           revenue: revenue, phone: location.phone, company_type: type,
-          country: "upper(iso_country(coalesce(location.country.code, location.country.name)))"}
+          country: "upper(coalesce(iso_country(location.country.code), iso_country(location.country.name)))"}
   findymail.search.company:
     accepts: [[domain]]
     in:  {domain: body.domain}
@@ -1545,7 +1545,7 @@ adapters:
           phone: result.phone, company_type: result.type,
           revenue: "coalesce(fmt('{} {} {}', result.revenue.amount, lower(result.revenue.unit), result.revenue.currency), fmt('{} {} {} to {} {} {}', result.estimatedRevenuRange.estimatedMinRevenue.amount, lower(result.estimatedRevenuRange.estimatedMinRevenue.unit), result.estimatedRevenuRange.estimatedMinRevenue.currency, result.estimatedRevenuRange.estimatedMaxRevenue.amount, lower(result.estimatedRevenuRange.estimatedMaxRevenue.unit), result.estimatedRevenuRange.estimatedMaxRevenue.currency))",
           domain: "host(result.website)",
-          country: "upper(iso_country(coalesce(result.address.addressCountryCode, result.address.addressCountry)))"}
+          country: "upper(coalesce(iso_country(result.address.addressCountryCode), iso_country(result.address.addressCountry)))"}
     miss: "result.name == null"
   branddev.brand.retrieve:
     accepts: [[domain]]
@@ -1556,7 +1556,7 @@ adapters:
           location: "join(brand.address.city, brand.address.country)",
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
-          country: "upper(iso_country(coalesce(brand.address.country_code, brand.address.country)))"}
+          country: "upper(coalesce(iso_country(brand.address.country_code), iso_country(brand.address.country)))"}
     miss: "brand.title == null"
   branddev.brand.retrieve-by-name:
     accepts: [[name]]
@@ -1567,7 +1567,7 @@ adapters:
           location: "join(brand.address.city, brand.address.country)",
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
-          country: "upper(iso_country(coalesce(brand.address.country_code, brand.address.country)))"}
+          country: "upper(coalesce(iso_country(brand.address.country_code), iso_country(brand.address.country)))"}
     miss: "brand.title == null"
   branddev.brand.retrieve-by-email:
     accepts: [[email]]
@@ -1578,7 +1578,7 @@ adapters:
           location: "join(brand.address.city, brand.address.country)",
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
-          country: "upper(iso_country(coalesce(brand.address.country_code, brand.address.country)))"}
+          country: "upper(coalesce(iso_country(brand.address.country_code), iso_country(brand.address.country)))"}
     miss: "brand.title == null"
   datalegion.companies.enrich:
     accepts: [[domain], [name], [linkedin_url]]
@@ -1590,7 +1590,7 @@ adapters:
           founded: "matches[0].company.founded",
           location: "place(matches[0].company.locations[0].city, matches[0].company.locations[0].country)",
           linkedin_url: "matches[0].company.linkedin_url",
-          country: "upper(iso_country(coalesce(matches[0].company.locations[0].country_code, matches[0].company.locations[0].country)))"}
+          country: "upper(coalesce(iso_country(matches[0].company.locations[0].country_code), iso_country(matches[0].company.locations[0].country)))"}
   pdl.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.website}
@@ -1647,7 +1647,7 @@ adapters:
           linkedin_url: "results[0].socialLinks.linkedin",
           naics: "fmt('{}', results[0].naicsCodes[0].code)", company_type: "results[0].companyType",
           funding_total: "choose(results[0].funding.currency == 'USD', usd(results[0].funding.totalRoundsAmount), null)",
-          country: "upper(iso_country(coalesce(results[0].location.countryIso2, results[0].location.country)))"}
+          country: "upper(coalesce(iso_country(results[0].location.countryIso2), iso_country(results[0].location.country)))"}
   openmart.companies.enrich:
     # A local-business index: the record is one store of the brand, so its place is that store's.
     # Hit/miss evidence only until it is admitted to routing.
@@ -1910,7 +1910,9 @@ adapters:
     in:  {linkedin_handle: body.identifier}
     out: {full_name: output.profile.name, first_name: output.profile.first_name, last_name: output.profile.last_name,
           headline: output.profile.headline, location: output.profile.locality, followers: output.profile.follower_count,
-          connections: output.profile.connection_count, about: output.profile.summary, linkedin_url: output.profile.url}
+          connections: output.profile.connection_count, about: output.profile.summary, linkedin_url: output.profile.url,
+          title: "get(main_role(output.profile.experiences, output.profile.headline, 'company_name', 'is_current'), 'title')",
+          company: "get(main_role(output.profile.experiences, output.profile.headline, 'company_name', 'is_current'), 'company_name')"}
     miss: "output.found == false"
   justoneapi.x.linkedin-get-user-detail-v1:
     accepts: [[linkedin_handle]]
@@ -3261,6 +3263,7 @@ adapters:
           linkedin_url: company.premium.url, description: "coalesce(company.premium.about, company.full.properties.shortDescription)",
           industry: "company.premium.industries[0]", employees: company.premium.companySize,
           founded: company.premium.founded, location: company.premium.headquarters,
+          country: "upper(iso_country(company.premium.headquaterAddrCountry))",
           domain: "host(company.premium.website)"}
     miss: "coalesce(company.premium.name, company.full.properties.title) == null"
 
@@ -3310,8 +3313,8 @@ adapters:
           last_name: element.lastName, headline: element.headline, location: element.location.linkedinText,
           followers: element.followerCount, connections: element.connectionsCount, about: element.about,
           linkedin_url: element.linkedinUrl,
-          title: "element.currentPosition[0].position",
-          company: "element.currentPosition[0].companyName"}
+          title: "coalesce(get(main_role(element.experience, element.headline, 'companyName', 'endDate'), 'position'), element.currentPosition[0].position)",
+          company: "coalesce(get(main_role(element.experience, element.headline, 'companyName', 'endDate'), 'companyName'), element.currentPosition[0].companyName)"}
     miss: "element.id == null"
   harvestapi.linkedin.user.profile.main:
     accepts: [[linkedin_handle]]
@@ -3321,8 +3324,8 @@ adapters:
           last_name: element.lastName, headline: element.headline, location: element.location.linkedinText,
           followers: element.followerCount, connections: element.connectionsCount, about: element.about,
           linkedin_url: element.linkedinUrl,
-          title: "element.currentPosition[0].position",
-          company: "element.currentPosition[0].companyName"}
+          title: "coalesce(get(main_role(element.experience, element.headline, 'companyName', 'endDate'), 'position'), element.currentPosition[0].position)",
+          company: "coalesce(get(main_role(element.experience, element.headline, 'companyName', 'endDate'), 'companyName'), element.currentPosition[0].companyName)"}
     miss: "element.id == null"
   # Not a router candidate: every lookup is billed, a miss included.
   harvestapi.linkedin.user.profile.email:
@@ -3343,7 +3346,7 @@ adapters:
           industry: "element.industries[0].name",
           location: "join(element.locations[0].parsed.city, element.locations[0].parsed.country)",
           domain: "host(element.website)",
-          country: "upper(iso_country(coalesce(element.locations[0].parsed.countryCode, element.locations[0].country)))"}
+          country: "upper(coalesce(iso_country(element.locations[0].parsed.countryCode), iso_country(element.locations[0].country)))"}
     miss: "element.id == null"
   harvestapi.linkedin.post.get:
     accepts: [[url]]
@@ -3461,8 +3464,8 @@ adapters:
     out: {full_name: output.data.name, headline: output.data.headline, location: output.data.location,
           followers: output.data.followers, about: output.data.about,
           linkedin_url: "fmt('https://www.linkedin.com/in/{}', output.data.publicIdentifier)",
-          title: "get(flagged(output.data.experience, 'current'), 'position')",
-          company: "coalesce(get(flagged(output.data.experience, 'current'), 'company'), choose(output.data.experience[0].endDate == '', output.data.experience[0].company, null))"}
+          title: "get(main_role(output.data.experience, output.data.headline, 'company', 'current'), 'position')",
+          company: "coalesce(get(main_role(output.data.experience, output.data.headline, 'company', 'current'), 'company'), choose(output.data.experience[0].endDate == '', output.data.experience[0].company, null))"}
   anyapi.linkedin.user.profile.full:
     accepts: [[linkedin_url]]
     in:  {linkedin_url: body.url}
@@ -3470,8 +3473,8 @@ adapters:
           last_name: output.data.lastName, headline: output.data.headline, location: output.data.location,
           followers: output.data.followerCount, connections: output.data.connectionsCount,
           about: output.data.about, linkedin_url: output.data.url,
-          title: "output.data.currentPosition[0].position",
-          company: "output.data.currentPosition[0].companyName"}
+          title: "coalesce(get(main_role(output.data.experience, output.data.headline, 'companyName', 'endDate'), 'position'), output.data.currentPosition[0].position)",
+          company: "coalesce(get(main_role(output.data.experience, output.data.headline, 'companyName', 'endDate'), 'companyName'), output.data.currentPosition[0].companyName)"}
   crawl4ai.google.serp.organic:
     accepts: [[q]]
     in: {q: queryParams.q}

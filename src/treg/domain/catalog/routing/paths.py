@@ -428,13 +428,30 @@ def _table(name: str) -> dict[str, str]:
     return _TABLES[name]
 
 
+# Names providers write that `countries.json` spells another way. Hand-kept: add a name when a
+# provider's answer shows one.
+_COUNTRY_ALIASES = {
+    "uk": "gb", "great britain": "gb", "usa": "us", "united states of america": "us",
+    "turkey": "tr", "turkiye": "tr", "czechia": "cz", "russian federation": "ru", "viet nam": "vn",
+    "macau": "mo", "ivory coast": "ci", "cote d'ivoire": "ci", "uae": "ae",
+    "republic of korea": "kr", "korea, republic of": "kr", "korea": "kr", "hong kong sar": "hk",
+    "taiwan, province of china": "tw", "iran, islamic republic of": "ir", "syrian arab republic": "sy",
+    "lao people's democratic republic": "la", "moldova, republic of": "md",
+    "tanzania, united republic of": "tz", "bolivia, plurinational state of": "bo",
+    "venezuela, bolivarian republic of": "ve", "palestine": "ps",
+    "democratic republic of the congo": "cd", "brunei": "bn", "swaziland": "sz", "macedonia": "mk",
+    "cape verde": "cv", "curacao": "cw", "sint maarten": "sx",
+}
+
+
 def _country_code(v: Any) -> str | None:
-    """`TH`, `th`, `Thailand` or `uk` -> `th`/`gb`; None when the value names no ISO country."""
+    """`TH`, `th`, `Thailand`, `The Netherlands`, `uk` or `Turkey` -> `th`/`nl`/`gb`/`tr`; None
+    when the value names no ISO country."""
     if not isinstance(v, str) or not v.strip():
         return None
-    key = v.strip().lower()
-    if key == "uk":
-        return "gb"
+    key = v.strip().lower().removeprefix("the ")
+    if key in _COUNTRY_ALIASES:
+        return _COUNTRY_ALIASES[key]
     names = _table("countries.json")
     if key in names:
         return key
@@ -639,6 +656,25 @@ def current_role(history: Any) -> dict | None:
         return isinstance(d, dict) and bool(d.get("to"))
     pool = [r for r in roles if not ended(r)] or roles
     return max(pool, key=start)  # max keeps the first of equal starts
+
+
+def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dict | None:
+    """`main_role(currentPosition, headline, 'companyName')` — of a person's current positions, the
+    one whose company their headline names, else the first: a chief executive with a board seat
+    lists both as current. With a flag, only the items it marks current count: `'is_current'` true,
+    or an end date that reads `Present` (`'endDate'`, as text or as `{text}`)."""
+    rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
+    def now(r: dict) -> bool:
+        mark = get_path(r, str(flag))
+        mark = mark.get("text") if isinstance(mark, dict) else mark
+        return mark is True or isinstance(mark, str) and mark.strip().lower() == "present"
+    if flag is not None:
+        rows = [r for r in rows if now(r)]
+    said = headline if isinstance(headline, str) else ""
+    def named(r: dict) -> bool:
+        name = get_path(r, str(name_key))
+        return isinstance(name, str) and bool(name.strip()) and _says(said, name.strip())
+    return next((r for r in rows if named(r)), rows[0] if rows else None)
 
 
 def flagged(items: Any, *flags: Any) -> dict | None:
@@ -991,7 +1027,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "iso_country": iso_country,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
-              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "flagged": flagged, "past_titles": past_titles}
+              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")
 _DIV = re.compile(r"^(.+?)\s*/\s*(\d+(?:\.\d+)?)$")

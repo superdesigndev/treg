@@ -21,7 +21,7 @@ endpoints:
   method: POST
   path: /v1/people/count
   name: Count people by title, company or recent job change
-  summary: Count the profiles a people search would return, free, before paying for rows.
+  summary: Count the profiles a people search would match, including people who recently changed jobs.
   input:
     bodyType: json
     body:
@@ -80,11 +80,11 @@ endpoints:
       years_of_experience: &id018
         type: array
         items: {type: string}
-        note: "0_1 | 1_2 | 3_5 | 6_10 | 10 (more than 10 years)"
+        note: "year ranges written x_y, such as 0_1 | 1_2 | 2_3 | 3_5 | 6_10; 10 means more than 10 years"
       years_in_current_role: &id019
         type: array
         items: {type: string}
-        note: "year ranges as x_y: 0_2 | 2_4 | 4_6 | 6_8 | 8_10 | 10 (more than 10 years)"
+        note: "year ranges written x_y, such as 0_2 | 2_4 | 4_6 | 6_8 | 8_10; 10 means more than 10 years"
       exclude_job_titles: &id020
         type: array
         items: {type: string}
@@ -256,9 +256,8 @@ endpoints:
   method: POST
   path: /v1/people/search
   name: Search people by title, company or recent job change
-  summary: Search people by current or past job title, seniority, company or location, or only those
-    who changed jobs in the last 3 months (new hires, people recently hired or promoted into a
-    title). Returns profiles with dated work history; contacts are not revealed.
+  summary: Search people by job title and company, or only those who recently changed jobs, hired or
+    promoted into a title in the last 3 months. Returns profiles with dated work history.
   input:
     bodyType: json
     body:

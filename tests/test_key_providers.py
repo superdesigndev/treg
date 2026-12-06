@@ -584,6 +584,16 @@ async def test_an_allow_listed_public_provider_names_the_real_reason_a_tool_is_n
                                                 org=demo)["detail"]
 
 
+async def test_a_row_treg_cannot_serve_says_why_where_it_asks_for_a_key(clients):
+    """`platform_blocked` is the reason treg's key cannot serve a row; the caller reads it in the
+    access preview and in the refusal, beside the way to connect a key."""
+    ep_id = "lusha.x.contacts-signals"
+    access = await clients.get(f"/catalog/endpoints/{ep_id}/access")
+    assert "treg.linkedin.user.profile" in access.json()["detail"], access.json()
+    r = await clients.post(f"/call/{ep_id}", json={"ids": ["1"]})
+    assert r.status_code == 404 and "treg.linkedin.user.profile" in r.text, r.text
+
+
 async def test_a_routed_tool_with_a_keyless_child_is_quoted_and_listed_as_needing_no_key(clients, monkeypatch, fd_public):
     """A routed child served on the anonymous tier is available, free and ranked as the router ranks
     it (ahead of treg's key); the routed tool reads `no_key_needed: true` because of it alone."""

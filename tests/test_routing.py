@@ -2206,8 +2206,20 @@ def test_a_title_search_drops_a_child_that_cannot_send_the_title():
     assert unscoped(cat.adapters["leadsforge.people.search"], contract, domain_only) == ()
 
 
+@pytest.mark.parametrize("headline, company", [
+    ("Chairman and CEO at Microsoft", "Microsoft"), ("Investor", "University of Chicago"), (None, "University of Chicago")])
+def test_main_role_is_the_current_position_the_headline_names(headline, company):
+    """A chief executive with a board seat lists both as current: the headline says which is the job."""
+    roles = [{"co": "University of Chicago", "now": True}, {"co": "Microsoft", "now": True}, {"co": "Sun", "now": False}]
+    doc = {"roles": roles, "headline": headline}
+    assert P.evaluate("get(main_role(roles, headline, 'co', 'now'), 'co')", doc) == company
+    dated = [{"co": "Arc", "end": {"text": "Present"}}, {"co": "Stripe", "end": "Present"}, {"co": "Sun", "end": "2009"}]
+    assert P.evaluate("get(main_role(roles, headline, 'co', 'end'), 'co')", {"roles": dated, "headline": "Stripe CEO, ex Sun"}) == "Stripe"
+
+
 @pytest.mark.parametrize("country, sent", [
-    ("United Kingdom", "gb"), ("GB", "gb"), ("uk", "gb"), ("spain", "es"), ("Narnia", "Narnia"), (None, None)])
+    ("United Kingdom", "gb"), ("GB", "gb"), ("uk", "gb"), ("spain", "es"), ("Narnia", "Narnia"), (None, None),
+    ("Turkey", "tr"), ("The Netherlands", "nl"), ("USA", "us")])
 def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
     """A provider that takes only a two-letter code answers 400 to a country name; a value that names
     no country passes through so the provider still says why."""

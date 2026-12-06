@@ -596,7 +596,7 @@ contracts:
       last_name: {type: string}
       headline: {type: string}
       title: {type: string, note: "current job title, where the provider lists positions; otherwise read `headline`"}
-      company: {type: string, note: "current employer's name as the profile shows it today: compare it with the employer you hold to see a job change"}
+      company: {type: string, note: "current employer's name: of several current positions, the one the headline names, else the first listed. Compare it with the employer you hold to see a job change; when they differ, look for yours among the current positions in `raw` before calling it a move"}
       location: {type: string, analytics: value}
       followers: {type: integer}
       connections: {type: integer}

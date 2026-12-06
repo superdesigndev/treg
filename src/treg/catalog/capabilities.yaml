@@ -221,7 +221,7 @@ capabilities:
   web.monitor.activity: "A web-page monitor's checks and changes"
   web.monitor.delete: "Delete a web-page change monitor"
   web.search: "Search the open web by meaning or keyword"
-  web.extract: "Extract clean content from web pages — any public page, such as a G2 or Capterra software reviews page"
+  web.extract: "Extract clean content from web pages, such as a G2 or Capterra software reviews page"
   web.extract.structured: "Extract typed JSON from one web page"
   web.extract.batch: "Scrape a bounded list of web pages"
   web.screenshot: "Capture a rendered web page image"

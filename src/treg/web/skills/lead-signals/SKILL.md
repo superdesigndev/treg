@@ -52,17 +52,23 @@ Job change has two shapes, and they use different tools:
   person's profile URL, employer and title. Each run, read the profile with the routed
   `treg.linkedin.user.profile` (a fraction of a cent) and compare `output.company` and `output.title`
   (`output.headline` when the provider lists no title) with what you hold: a new employer is a move,
-  a new title at the same employer is a promotion. A job-change detector makes the same comparison
-  for tens of times the price.
+  a new title at the same employer is a promotion. Someone with several current roles (a board
+  seat, a second company) shows the one their headline names: when the employer differs, look for
+  yours among the current positions in `raw` before calling it a move. A job-change detector makes
+  the same comparison for tens of times the price.
 - **People you do not hold yet** ("new CFOs at mid-market companies"). Use a people search that
-  filters on a recent job change: send the title and the filter, and read each row's dated work
+  filters on a recent job change; the routed `treg.people.search` has no such filter. Today
+  ContactOut's people search has it (`recently_changed_jobs: true`): count first, which is free and
+  shows how small the pool is, then send the title and the filter and read each row's dated work
   history. A previous role at the same company is a promotion; one elsewhere is an outside hire.
 
 Software reviews are a page read, not a dedicated tool: send the product's reviews page to
 `treg.web.extract`, `https://www.g2.com/products/<product>/reviews` or
 `https://www.capterra.com/p/<id>/<product>/reviews/` (search the web for the product's page when you
-do not know it). Each review carries the reviewer's name, title, company size, date, rating and what
-they like and dislike; the company is rarely named, so find it from the name and title.
+do not know it). Each review carries the reviewer's name or just a title, company size, date and
+what they like and dislike; the company is rarely named, so find it from the name and title. Check
+the answer holds dated reviews: when it holds only the page's summary, call again with the header
+`X-Treg-Route-Exclude: <the provider that served>`.
 
 Anything else is a composition. A page change: scrape the page, keep a hash, compare next run. Custom
 intent: a Google search such as `"migrating from <competitor>"`. Repo stars: GitHub with the team's own
