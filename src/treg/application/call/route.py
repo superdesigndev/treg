@@ -496,14 +496,14 @@ def _confirms(a: _OtherSubject, b: _OtherSubject) -> bool:
 
 def _backs(key: str, one: _OtherSubject, other: _OtherSubject) -> bool:
     """`other` reports the identifier through which `one` departs with the same value. A first or
-    last name backs it only inside the same full name: `Mary Jane` and `Johnson` in two answers for
-    `Mary Jane Johnson` agree, a shared `John` alone does not."""
-    if key not in other.ids or not _same(key, one.ids[key], other.ids[key]):
-        return False
-    if key not in _NAME_PARTS:
-        return True
-    full = one.ids.get("full_name"), other.ids.get("full_name")
-    return None not in full and _same("full_name", *full)
+    last name is a split of the full name, which providers make differently, so a departure through
+    one is backed by the same full name, not by the part: `Mary Jane` / `Johnson` and `Mary` /
+    `Jane Johnson` both name `Mary Jane Johnson`, while a `John` shared by two full names backs
+    nothing."""
+    if key in _NAME_PARTS:
+        full = one.ids.get("full_name"), other.ids.get("full_name")
+        return None not in full and _same("full_name", *full)
+    return key in other.ids and _same(key, one.ids[key], other.ids[key])
 
 
 _DOMAIN_IDENTITY_KEYS = ("domain", "company_domain", "website")
