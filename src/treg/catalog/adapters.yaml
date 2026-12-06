@@ -2181,6 +2181,9 @@ adapters:
       body.remote: "choose(remote == true, true, null)"
       body.posted_at_max_age_days: posted_within_days
       body.limit: limit
+    # A routed search never asks for technologies, so it holds and ranks at one credit a job, not
+    # at the two-credit ceiling of the price table.
+    const: {body.include_technologies: false}
     max: {limit: 100}
     out: {jobs: data, count: metadata.total_results, next_cursor: metadata.next_cursor}
     paging: {cursor: body.cursor}
