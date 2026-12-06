@@ -1375,7 +1375,17 @@ an invalid extra never disables the primary.
     `error` attempt in it is unbilled (`route._unbill` marks its deferred hold to release), so the
     caller pays for the misses only. The same holds for the miss that ends a walk under
     `X-Treg-Route-Waterfall: 0`. Only a call where no provider answered a miss is 502
-    `route_failed`. A single outage turned every all-miss call into a 502 before, so one failing
+    `route_failed`, except when every request that left was answered by its provider's rate limit
+    and every other candidate was stopped before sending (the cost ceiling, treg's rate window,
+    the team's own refusals): nobody failed and nobody answered, so the call is 429
+    `provider_rate_limited`, uncharged, with `tried` and the shortest wait anyone named (a
+    provider's `Retry-After` or time to its reset, treg's window; 1 s only when none did). A 429
+    the capacity table reads as an empty balance, an out-of-credit phrase or a provider's own
+    `unknown` signature (Hirebase's remaining allowance) is not a rate limit. Nor is
+    `share_busy`, treg's local refusal while taking a place on its account, which keeps a
+    candidate from ever being asked; or a provider skipped as used up, or a candidate whose
+    direct attempt reached the provider before its overflow was refused. Providers the caller
+    excluded never enter the plan, so they are absent from `tried`. A single outage turned every all-miss call into a 502 before, so one failing
     provider failed a whole high-volume capability.
   - **Child guards.** Two guards keep one failing child from stalling or failing a routed call.
     *Time bound*: each synchronous child (`execute_child` and its body read) runs
