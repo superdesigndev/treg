@@ -885,6 +885,11 @@ the CLI use that order while still sorting responses from older servers.
   failed refresh keeps stale entries without renewing their age and backs off. A cold process
   answers without reliability weighting; `observed` is `null` when no acceptable entry exists. No
   cross-instance correctness depends on the cache.
+- A refresh reads the latency samples as text (`CAST(... AS TEXT)`, since asyncpg decodes a json
+  column on the event loop) and decodes, merges and publishes them in a worker thread
+  (`asyncio.to_thread`). A full window is millions of samples and seconds of CPU; run on the loop,
+  it held every request of the process, and the shared store's short timeouts fired together
+  (`kv unavailable: TimeoutError`) though the store had answered.
 - The fold (`application/catalog_stats.py`, run by `treg-worker catalog stats`) walks `callrecord`
   by primary key from `EndpointStatCursor` into one `EndpointDayStat` per endpoint per UTC day:
   counts, last success, hit and verdict tallies, and a bounded uniform latency reservoir. Rows
