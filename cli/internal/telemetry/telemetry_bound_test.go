@@ -66,7 +66,7 @@ func TestConcurrentOrphanFlushDoesNotMultiplyEvents(t *testing.T) {
 	const n = 8
 	var wg sync.WaitGroup
 	wg.Add(n)
-	for i := 0; i < n; i++ {
+	for range n {
 		go func() {
 			defer wg.Done()
 			Flush(t.Context(), r.srv.URL, http.DefaultTransport)
@@ -135,7 +135,7 @@ func TestTelemetryStoreStaysUnderTheCap(t *testing.T) {
 	r.status.Store(503)
 	line := append(oneEvent("cap"), '\n')
 	chunk := bytes.Repeat(line, (100*1024)/len(line)+1)
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		path := filepath.Join(dir, "telemetry-bulk-"+strconv.Itoa(i)+".sending")
 		if err := os.WriteFile(path, chunk, 0o600); err != nil {
 			t.Fatal(err)
