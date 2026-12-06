@@ -1,0 +1,106 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "type": "community",
+      "position": 0,
+      "url": "https://www.facebook.com/groups/646743795351469/",
+      "matched_url": "https://www.facebook.com/groups/646743795351469/",
+      "title": "Indianapolis Gardening - Facebook",
+      "snippet": "This group is for the gardeners of Indy to learn, share experiences, and share plants.",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": {
+        "id": null,
+        "name": null,
+        "title": "Indianapolis Gardening",
+        "description": "This group is for the gardeners of Indy to learn, share experiences, and share plants.",
+        "url": "https://www.facebook.com/groups/646743795351469/",
+        "avatar_url": null,
+        "privacy": null,
+        "metrics": {
+          "member_count": null
+        }
+      },
+      "details": null,
+      "platform_specific": {
+        "facebook": {
+          "account_type": null,
+          "like_count": null,
+          "talking_about_count": null,
+          "were_here_count": null,
+          "place": null
+        }
+      },
+      "approximate_fields": [
+        "community.title",
+        "community.description"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "facebook",
+      "type": "community",
+      "position": 1,
+      "url": "https://www.facebook.com/groups/344944728959068/",
+      "matched_url": "https://www.facebook.com/groups/344944728959068/",
+      "title": "Indiana Gardening - Facebook",
+      "snippet": "Welcome to Indiana Gardening! This group is primarily for Hoosier gardeners, but we welcome everyone. **When asking to join, please be sure to answer...",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": {
+        "id": null,
+        "name": null,
+        "title": "Indiana Gardening",
+        "description": "Welcome to Indiana Gardening! This group is primarily for Hoosier gardeners, but we welcome everyone. **When asking to join, please be sure to answer...",
+        "url": "https://www.facebook.com/groups/344944728959068/",
+        "avatar_url": null,
+        "privacy": null,
+        "metrics": {
+          "member_count": null
+        }
+      },
+      "details": null,
+      "platform_specific": {
+        "facebook": {
+          "account_type": null,
+          "like_count": null,
+          "talking_about_count": null,
+          "were_here_count": null,
+          "place": null
+        }
+      },
+      "approximate_fields": [
+        "community.title",
+        "community.description"
+      ],
+      "unknown_fields": []
+    },
+    "… 7 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.ACvISmuCzMUPUEPw6e54rih0xfeeyH8P23H9eX8c-BIQlQ06mB6DvSfQrgzGdvJdhmxiBvgX9iE2MFY3BVebtQqejhCwFyjtm6WoaqJj4HppCELh6GlZ2iAvieKKnav9mx_Ww9WlF3-_5E7B0NHHZP6EHjGpcHSoMW2UFMk62tQJ_l9y0pOwz7oFh0M_zbXpabVhpm7IfZuvAGURNP7HAeyO_zXoOF0qamEIS03oiFprA2VT7WXDBbNoXpGASw_d5VoOMDCxp-7cLtqEuBmJvsGjU65gah88BW-weUrTFnVMuQ",
+    "next_cursor_expires_at": "2026-12-04T18:54:57Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42653e7487ab6af372ca3d467c",
+    "platform": "facebook",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 6834,
+    "fetched_at": "2026-12-03T18:54:57Z",
+    "input": null,
+    "credits_remaining": 20024,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

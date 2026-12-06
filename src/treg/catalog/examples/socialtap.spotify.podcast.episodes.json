@@ -1,0 +1,194 @@
+{
+  "data": [
+    {
+      "platform": "spotify",
+      "id": "7Cc2IgwpnRm2OS32OWIPqX",
+      "url": "https://open.spotify.com/episode/7Cc2IgwpnRm2OS32OWIPqX",
+      "type": "audio",
+      "platform_type": "episode",
+      "title": "#506 – Threat of Superintelligent AI and the Future of Human Civilization",
+      "text": "Daniel Kokotajlo is an AI researcher, executive director of the AI Futures Project, lead author of AI 2027 and co-author of AI 2040, detailed scenarios of how the transition to superintelligent AI could unfold.Thank you for listening ❤ Check out our sponsors: https://lexfridman.com/sponsors/ep506-sdSee below for timestamps, transcript, and to give feedback, submit questions, contact Lex, etc.Transcript:https://lexfridman.com/daniel-kokotajlo-transcriptCONTACT LEX:Feedback - give feedback to Lex:… [2678 chars total]",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-01T23:58:00Z",
+      "author": {
+        "id": null,
+        "username": null,
+        "display_name": "Lex Fridman Podcast",
+        "url": null,
+        "avatar_url": "https://i.scdn.co/image/ab6765630000ba8a563ebb538d297875b10114b7",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 13659584,
+      "thumbnail_url": "https://i.scdn.co/image/ab6765630000ba8a563ebb538d297875b10114b7",
+      "media": [
+        {
+          "type": "audio",
+          "url": "https://p.scdn.co/mp3-preview/a92a912a33f96bb4e6b6d969a1f4f1c03d0e56b4.mp3",
+          "expires_at": null,
+          "thumbnail_url": "https://i.scdn.co/image/ab6765630000ba8a563ebb538d297875b10114b7",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "album_id": null,
+          "album_title": null,
+          "album_url": null,
+          "album_type": null,
+          "album_track_count": null,
+          "release_date_precision": null,
+          "disc_number": null,
+          "track_number": null,
+          "isrc": null,
+          "label": null,
+          "copyrights": [],
+          "credits": [],
+          "is_explicit": false,
+          "is_playable": true,
+          "playability_reason": "playable",
+          "popularity": null,
+          "languages": [],
+          "music_video_count": null,
+          "canonical_track_id": null,
+          "added_at": null,
+          "added_by": null,
+          "bpm": null,
+          "musical_key": null,
+          "camelot_key": null,
+          "podcast_id": "2MAi0BvDc6GTFvKFPXnkCL",
+          "is_paywalled": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "spotify",
+      "id": "3pMbOrsJ33K61lgOBsUrq5",
+      "url": "https://open.spotify.com/episode/3pMbOrsJ33K61lgOBsUrq5",
+      "type": "audio",
+      "platform_type": "episode",
+      "title": "#505 – GTA 6, Crime, Jewel Heists, Prison, Corrupt Cops, Mafia, Miami & Money",
+      "text": "Larry Lawton is one of the most notorious and prolific jewelry thieves in US history, who was eventually caught by the FBI, spent more than a decade in prison, including a lot of time in the hole, and then he turned his life around to run the Reality Check Program, that helps keep at-risk youth out of prison.Thank you for listening ❤ Check out our sponsors: https://lexfridman.com/sponsors/ep505-sdSee below for timestamps, and to give feedback, submit questions, contact Lex, etc.CONTACT LEX:Feedb… [2531 chars total]",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-11-19T04:59:00Z",
+      "author": {
+        "id": null,
+        "username": null,
+        "display_name": "Lex Fridman Podcast",
+        "url": null,
+        "avatar_url": "https://i.scdn.co/image/ab6765630000ba8a563ebb538d297875b10114b7",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 12396224,
+      "thumbnail_url": "https://i.scdn.co/image/ab6765630000ba8a563ebb538d297875b10114b7",
+      "media": [
+        {
+          "type": "audio",
+          "url": "https://p.scdn.co/mp3-preview/2bd4fe77f3b905e682b818f3568ac52c57adde3e.mp3",
+          "expires_at": null,
+          "thumbnail_url": "https://i.scdn.co/image/ab6765630000ba8a563ebb538d297875b10114b7",
+          "width": null,
+          "height": null,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "album_id": null,
+          "album_title": null,
+          "album_url": null,
+          "album_type": null,
+          "album_track_count": null,
+          "release_date_precision": null,
+          "disc_number": null,
+          "track_number": null,
+          "isrc": null,
+          "label": null,
+          "copyrights": [],
+          "credits": [],
+          "is_explicit": false,
+          "is_playable": true,
+          "playability_reason": "playable",
+          "popularity": null,
+          "languages": [],
+          "music_video_count": null,
+          "canonical_track_id": null,
+          "added_at": null,
+          "added_by": null,
+          "bpm": null,
+          "musical_key": null,
+          "camelot_key": null,
+          "podcast_id": "2MAi0BvDc6GTFvKFPXnkCL",
+          "is_paywalled": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.AGBFTkxjAxunorrdqDlgLl2Jrw4ZqXdbVKf2V20d9s9n-mBOXbW0sVxV9zB24arQFG7NbtXSgbIGzM4-fqMkvgm7uCVL0KE3Z29k9fIQ4beEC-4mhZcBF5C5v4eytFCVnKP86j1MN8pFo_tIxXsxtbnUyInHRdLDT9d6CxT4Cft5Gw4QcS6nydIE2mUFFY_DodFIxeNHLE1Ezuklx9BvVfQ",
+    "next_cursor_expires_at": "2026-12-04T18:55:57Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4369817724a52c883d3e5efc96",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 198,
+    "fetched_at": "2026-12-03T18:55:57Z",
+    "input": {
+      "kind": "podcast",
+      "id": "2MAi0BvDc6GTFvKFPXnkCL",
+      "url": "https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL"
+    },
+    "credits_remaining": 19951,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

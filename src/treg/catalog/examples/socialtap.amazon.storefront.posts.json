@@ -1,0 +1,180 @@
+{
+  "data": [
+    {
+      "platform": "amazon",
+      "id": "amzn1.vse.video.07cab0cd58be4bf7bc3ca3b97ac9fc4e",
+      "url": "https://www.amazon.com/shop/sydneydelrey/video/amzn1.vse.video.07cab0cd58be4bf7bc3ca3b97ac9fc4e",
+      "type": "video",
+      "platform_type": "video",
+      "title": "Festive heels to wear this holiday season!",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": null,
+      "author": {
+        "id": null,
+        "username": "sydneydelrey",
+        "display_name": "sydney del rey",
+        "url": "https://www.amazon.com/shop/sydneydelrey",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 17000,
+      "thumbnail_url": "https://m.media-amazon.com/images/I/7162NDb06tL.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://m.media-amazon.com/images/S/vse-vms-transcoding-artifact-us-east-1-prod/6fc3ef69-2597-4166-8b88-1122dc729f2b/default.vertical.jobtemplate.hls.m3u8",
+          "expires_at": null,
+          "thumbnail_url": "https://m.media-amazon.com/images/I/7162NDb06tL.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 17000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": false,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 1,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "amazon": {
+          "products": [
+            {
+              "asin": "B0DWMZXBX7",
+              "url": "https://www.amazon.com/dp/B0DWMZXBX7",
+              "image_url": "https://m.media-amazon.com/images/I/41YXijnCjFL._AC_.jpg"
+            },
+            {
+              "asin": "B0FV67P7RD",
+              "url": "https://www.amazon.com/dp/B0FV67P7RD",
+              "image_url": "https://m.media-amazon.com/images/I/41PlhD0SenL._AC_.jpg"
+            },
+            "… 8 more item(s) truncated"
+          ],
+          "caption_tracks": [
+            {
+              "language": "en",
+              "url": "https://m.media-amazon.com/images/S/vse-vms-closed-captions-artifact-us-east-1-prod/closedCaptions/710f1bf2-3829-4453-b70e-fafddb8446a5.vtt"
+            }
+          ]
+        }
+      },
+      "approximate_fields": [
+        "duration_ms",
+        "media[].duration_ms"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "amazon",
+      "id": "amzn1.vse.video.084b58c9c8d149c798cb30aa21d5fd65",
+      "url": "https://www.amazon.com/shop/sydneydelrey/video/amzn1.vse.video.084b58c9c8d149c798cb30aa21d5fd65",
+      "type": "video",
+      "platform_type": "video",
+      "title": "Pink satin heels that look expensive! Absolutely gorg",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": null,
+      "author": {
+        "id": null,
+        "username": "sydneydelrey",
+        "display_name": "sydney del rey",
+        "url": "https://www.amazon.com/shop/sydneydelrey",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": 14000,
+      "thumbnail_url": "https://m.media-amazon.com/images/I/71GMy14Fk3L.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://m.media-amazon.com/images/S/vse-vms-transcoding-artifact-us-east-1-prod/b0f10423-d419-48b7-a33b-a5372a366da8/default.vertical.jobtemplate.hls.m3u8",
+          "expires_at": null,
+          "thumbnail_url": "https://m.media-amazon.com/images/I/71GMy14Fk3L.jpg",
+          "width": null,
+          "height": null,
+          "duration_ms": 14000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": false,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 0,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "amazon": {
+          "products": [
+            {
+              "asin": "B0HDSKRKF2",
+              "url": "https://www.amazon.com/dp/B0HDSKRKF2",
+              "image_url": "https://m.media-amazon.com/images/I/41avDbcZ0oL._AC_.jpg"
+            }
+          ],
+          "caption_tracks": [
+            {
+              "language": "en",
+              "url": "https://m.media-amazon.com/images/S/vse-vms-closed-captions-artifact-us-east-1-prod/closedCaptions/e1bcecc6-2e4b-4644-a900-79bc5aa744eb.vtt"
+            }
+          ]
+        }
+      },
+      "approximate_fields": [
+        "duration_ms",
+        "media[].duration_ms"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gEI0ihkcQwRQd0H-738_FVCGh0xHPT4SK6ME7ZXA4UgomK0faVM72T1cbpqI41GC9HGYADGvVsvEwC0HAO5z7bCqy1E7F_VmPIHRM-Jn2mNEmtWX7GkRzLp_SfvGz-dyv8JyjFOozX7m4eNL88wMKdW2f5lVtfCnmElSpcgYewCe5v6Ha9KGdCQnZxL18Q2U9h1mjG-Tzq05DzZyOtbRiec30W9m9Au15pBrEy_jLtBN1P_lbkCreOG-oMcW0newNcc5MowZGNLXoUz4ilSo2iI5-72Ms0bXseZ76cRWl1li9H90Etr2QQuToznR-05zWotPCqVgvU88sazI2lwjWohPzl8xKgPCnrxJToZg4zdaHl23HoCggS_kuf16GjCa5-AG0mMWjaGIhnfLcqfXkZqhRuVfF-EFIZ3ylC8SmKC149-085vY3G5Xtq5a",
+    "next_cursor_expires_at": "2026-12-04T18:56:43Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4418e07e349cc7586d24ed00b5",
+    "platform": "amazon",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 887,
+    "fetched_at": "2026-12-03T18:56:43Z",
+    "input": {
+      "kind": "profile",
+      "id": null,
+      "url": "https://www.amazon.com/shop/sydneydelrey"
+    },
+    "credits_remaining": 19891,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

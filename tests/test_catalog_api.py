@@ -360,18 +360,19 @@ async def test_search_finds_the_job_across_providers_best_first(clients: AsyncCl
 
     top = [e["id"] for e in rows[:6]]
     assert top[0] == "treg.tiktok.video.comments", "the routed endpoint for the job comes first"
+    # the group shows MAX_ROUTED_CHILDREN (5) of the job's six sellers, cheapest first
     assert set(top[1:]) == {
         "crawl4ai.tiktok.video.comments",
         "anyapi.tiktok.video.comments",
-        "justoneapi.tiktok.video.comments",
         "tikhub.tiktok.video.comments",
         "scrapecreators.tiktok.video.comments",
+        "socialtap.tiktok.video.comments",
     }
     # anyapi is the fourth seller of this job and ranks on price like the rest; it carries no
     # `verified` stamp yet because a vendor never stamps its own rows — the maintainers' own
     # verification run adds it, and this line goes back to a plain `all(...)` when it does.
     assert all(e["tier"] == "core" for e in rows[1:5])
-    assert all(e["verified"] for e in rows[1:5] if not e["id"].startswith("anyapi."))
+    assert all(e["verified"] for e in rows[1:5] if not e["id"].startswith(("anyapi.", "socialtap.")))
     # rank is total and stable: score desc, then core before extended WITHIN a score tie — tier
     # never outranks relevance, so a strong extended match may sit above a weak core one
     # …except that a capability with a routed row is shown as a GROUP (parent first, then its

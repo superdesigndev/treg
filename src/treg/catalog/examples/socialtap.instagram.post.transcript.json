@@ -1,0 +1,44 @@
+{
+  "data": {
+    "platform": "instagram",
+    "id": "De1S3KpCXf0",
+    "url": "https://www.instagram.com/reel/De1S3KpCXf0/",
+    "language": "en",
+    "source": "asr",
+    "is_auto_generated": true,
+    "available_languages": [],
+    "duration_ms": 23745,
+    "segments": [
+      {
+        "start_ms": 0,
+        "end_ms": 3580,
+        "text": "You are looking at nudibranchs. You ever seen anything that crazy looking?"
+      },
+      {
+        "start_ms": 3800,
+        "end_ms": 9220,
+        "text": "Every color in the rainbow. These are marine snails basically that have lost their shells"
+      },
+      "… 4 more item(s) truncated"
+    ],
+    "text": "You are looking at nudibranchs. You ever seen anything that crazy looking? Every color in the rainbow. These are marine snails basically that have lost their shells over time and developed these elaborate colors. Usually brightly colored animals are toxic. Some of these are, some of these aren't, but they are fabulous and they move as if they're in slow motion. This dance that they do. It's hard to take your eyes off of them, isn't it? That's why I love nudibranchs.",
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d4071a6777cb8eb33bba7055b6d",
+    "platform": "instagram",
+    "source": "asr",
+    "is_cached": false,
+    "credits_charged": 4,
+    "latency_ms": 4097,
+    "fetched_at": "2026-12-03T18:52:47Z",
+    "input": {
+      "kind": "video",
+      "id": "De1S3KpCXf0",
+      "url": "https://www.instagram.com/reel/De1S3KpCXf0/"
+    },
+    "credits_remaining": 20133,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

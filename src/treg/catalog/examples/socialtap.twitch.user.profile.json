@@ -1,0 +1,87 @@
+{
+  "data": {
+    "platform": "twitch",
+    "id": "19571641",
+    "username": "ninja",
+    "display_name": "Ninja",
+    "url": "https://www.twitch.tv/ninja",
+    "type": "unknown",
+    "bio": "Just want to make people happy. Co-Founder @DrinkNutcase.",
+    "avatar_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/90d40495-f467-4911-9035-72d8d10a49c5-profile_image-600x600.png",
+    "banner_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/36b341d1-0ee2-4cb2-ae00-361740b0051d-profile_banner-480.png",
+    "is_verified": true,
+    "is_private": false,
+    "category": "Just Chatting",
+    "external_links": [
+      {
+        "url": "https://www.instagram.com/ninja",
+        "title": "Instagram"
+      },
+      {
+        "url": "https://x.com/ninja",
+        "title": "X"
+      },
+      "… 2 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2011-01-16T04:31:20Z",
+    "metrics": {
+      "follower_count": 19221042,
+      "following_count": null,
+      "post_count": 1399,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "twitch": {
+        "is_live": false,
+        "concurrent_viewer_count": null,
+        "is_affiliate": false,
+        "stream": null,
+        "last_broadcast": {
+          "id": "322419554777",
+          "title": "BLEV BROS SPORTS SHOW WEEK 11 RECAP | GO LIONS | PRAYERS FOR JACK CAMPBELL (No I am not playing GTA VI)",
+          "started_at": "2026-11-25T18:02:00Z",
+          "category": {
+            "id": "509658",
+            "name": "Just Chatting",
+            "slug": "just-chatting",
+            "box_art_url": "https://static-cdn.jtvnw.net/ttv-boxart/509658-285x380.jpg"
+          }
+        },
+        "channel_title": "BLEV BROS SPORTS SHOW WEEK 11 RECAP | GO LIONS | PRAYERS FOR JACK CAMPBELL (No I am not playing GTA VI)",
+        "category": {
+          "id": "509658",
+          "name": "Just Chatting",
+          "slug": "just-chatting",
+          "box_art_url": "https://static-cdn.jtvnw.net/ttv-boxart/509658-285x380.jpg"
+        },
+        "language": "en",
+        "is_mature": false,
+        "primary_color_hex": "1F69FF",
+        "offline_image_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/6d03c501-0b93-4c15-b11e-880a2e1db4d1-channel_offline_image-1920x1080.png",
+        "team": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43921f7a6f88001cc2401716ad",
+    "platform": "twitch",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 347,
+    "fetched_at": "2026-12-03T18:56:08Z",
+    "input": {
+      "kind": "profile",
+      "id": "19571641",
+      "url": "https://www.twitch.tv/ninja"
+    },
+    "credits_remaining": 19929,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

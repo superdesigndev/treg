@@ -1,0 +1,215 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "7516636731223837983",
+      "url": "https://www.tiktok.com/@tiktok/video/7516636731223837983",
+      "type": "video",
+      "platform_type": "video",
+      "title": null,
+      "text": "ty @Zara Larsson for yapping about TikTok and music with us and Jack Coyne for In The Mix! 💖🌈",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2025-06-16T19:49:53Z",
+      "author": {
+        "id": "107955",
+        "username": "tiktok",
+        "display_name": "TikTok",
+        "url": "https://www.tiktok.com/@tiktok",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/ba67b11de451691939223e9d978e613a~tplv-tiktokx-cropcenter:108…",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 1560000,
+      "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/oMr6rAA6QCIh5zBgE2FEAqDfIoAjTeAQIifXqO~tplv-tiktokx-origin.im…",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/oMr6rAA6QCIh5zBgE2FEAqDfIoAjTeAQIifXqO~tplv-tiktokx-origin.im…",
+          "width": 576,
+          "height": 1024,
+          "duration_ms": 1560000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [
+        "zaralarsson"
+      ],
+      "sound": {
+        "id": "7516636859129137951",
+        "url": "https://www.tiktok.com/music/-7516636859129137951",
+        "title": "original sound",
+        "author_name": "TikTok",
+        "authors": [],
+        "is_original": true,
+        "duration_ms": 1560000,
+        "cover_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/ba67b11de451691939223e9d978e613a~tplv-tiktokx-cropcenter:108…",
+        "play_url": "https://v16m.tiktokcdn-us.com/0a18444eb67ca623652bf137aca90d4c/6b1214ce/video/tos/useast8/tos-useast8-v-27dcd7-tx2/osuoeeOg5A…",
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 872500,
+        "like_count": 15800,
+        "comment_count": 4918,
+        "share_count": 995,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 1439
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAAv7iSuuXDJGDvJkmH_vz1qkDZYo1apxgzaxdBSeIuPiM",
+          "country_code": null,
+          "is_ad": false,
+          "is_ai_generated": false,
+          "location": null,
+          "music": {
+            "id": "7516636859129137951",
+            "title": "original sound",
+            "author_name": "TikTok",
+            "is_original": true,
+            "duration_ms": 1560000,
+            "cover_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/ba67b11de451691939223e9d978e613a~tplv-tiktokx-cropcenter:108…",
+            "play_url": "https://v16m.tiktokcdn-us.com/0a18444eb67ca623652bf137aca90d4c/6b1214ce/video/tos/useast8/tos-useast8-v-27dcd7-tx2/osuoeeOg5A…"
+          },
+          "author_follower_count": null,
+          "board": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "metrics.like_count"
+      ],
+      "unknown_fields": [
+        "sound.authors"
+      ]
+    },
+    {
+      "platform": "tiktok",
+      "id": "7516614421221821727",
+      "url": "https://www.tiktok.com/@tiktok/video/7516614421221821727",
+      "type": "video",
+      "platform_type": "video",
+      "title": null,
+      "text": "we'd like to see a collab 👀 @Zara Larsson @Doechii",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2025-06-16T18:23:13Z",
+      "author": {
+        "id": "107955",
+        "username": "tiktok",
+        "display_name": "TikTok",
+        "url": "https://www.tiktok.com/@tiktok",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/ba67b11de451691939223e9d978e613a~tplv-tiktokx-cropcenter:108…",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 64000,
+      "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/oklCIV7hODARYldRDGFfERoDNEcARB4UIIf8QE~tplv-tiktokx-origin.im…",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/oklCIV7hODARYldRDGFfERoDNEcARB4UIIf8QE~tplv-tiktokx-origin.im…",
+          "width": 576,
+          "height": 1024,
+          "duration_ms": 64000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [
+        "zaralarsson",
+        "iamdoechii_"
+      ],
+      "sound": {
+        "id": "7516614380553833247",
+        "url": "https://www.tiktok.com/music/-7516614380553833247",
+        "title": "original sound",
+        "author_name": "TikTok",
+        "authors": [],
+        "is_original": true,
+        "duration_ms": 64000,
+        "cover_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/ba67b11de451691939223e9d978e613a~tplv-tiktokx-cropcenter:108…",
+        "play_url": "https://v16m.tiktokcdn-us.com/efa04ad90ceb0fdfcbf2a34c67e5df20/6b120ef6/video/tos/useast8/tos-useast8-v-27dcd7-tx2/ow7ncoDTIF…",
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": true,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 6100000,
+        "like_count": 195100,
+        "comment_count": 2615,
+        "share_count": 1331,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 6199
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAAv7iSuuXDJGDvJkmH_vz1qkDZYo1apxgzaxdBSeIuPiM",
+          "country_code": null,
+          "is_ad": true,
+          "is_ai_generated": false,
+          "location": null,
+          "music": {
+            "id": "7516614380553833247",
+            "title": "original sound",
+            "author_name": "TikTok",
+            "is_original": true,
+            "duration_ms": 64000,
+            "cover_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/ba67b11de451691939223e9d978e613a~tplv-tiktokx-cropcenter:108…",
+            "play_url": "https://v16m.tiktokcdn-us.com/efa04ad90ceb0fdfcbf2a34c67e5df20/6b120ef6/video/tos/useast8/tos-useast8-v-27dcd7-tx2/ow7ncoDTIF…"
+          },
+          "author_follower_count": null,
+          "board": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "metrics.like_count"
+      ],
+      "unknown_fields": [
+        "sound.authors"
+      ]
+    },
+    "… 17 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gPsnLVNene-3qJr8BsJ6eEX-y6tyjHc0APYWuBfuCUn8DV8pQC433jMFpt2pcUoL6thwr27MispunARlAQJ-ajWHddxMX72uSjF61ZoPCH1hNbIifqpm8LvZOm…",
+    "next_cursor_expires_at": "2026-12-04T18:52:06Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3fe13770cda85d22402f6b675b",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 520,
+    "fetched_at": "2026-12-03T18:52:06Z",
+    "input": {
+      "kind": "playlist",
+      "id": "7516638364301265695",
+      "url": "https://www.tiktok.com/@tiktok/playlist/In-The-Mix-7516638364301265695"
+    },
+    "credits_remaining": 20162,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

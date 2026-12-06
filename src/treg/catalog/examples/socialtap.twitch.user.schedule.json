@@ -1,0 +1,110 @@
+{
+  "data": [
+    {
+      "platform": "twitch",
+      "id": "eyJzZWdtZW50SUQiOiJiNjQzZmVmMS00NDZiLTQ0ZDctYmQwNi01ODA2ZjgzMWFhZmMiLCJpc29ZZWFyIjoyMDI2LCJpc29XZWVrIjo0OX0=",
+      "url": "https://www.twitch.tv/shroud/schedule",
+      "status": "scheduled",
+      "title": null,
+      "text": null,
+      "category": null,
+      "host": {
+        "id": "37402112",
+        "username": "shroud",
+        "display_name": "shroud",
+        "url": "https://www.twitch.tv/shroud",
+        "avatar_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/c754eebf-745b-4e0a-814a-10bcaecaabbc-profile_image-300x300.png",
+        "is_verified": true
+      },
+      "started_at": null,
+      "ended_at": null,
+      "scheduled_start_at": "2026-12-03T19:00:00Z",
+      "thumbnail_url": null,
+      "post_id": null,
+      "streams": [],
+      "metrics": {
+        "concurrent_viewer_count": null,
+        "view_count": null,
+        "like_count": null
+      },
+      "platform_specific": {
+        "twitch": {
+          "scheduled_end_at": "2026-12-04T03:00:00Z",
+          "is_cancelled": false,
+          "cancellation_ends_at": null,
+          "base_segment_id": "b643fef1-446b-44d7-bd06-5806f831aafc",
+          "categories": [],
+          "repeat_ends_after_count": null,
+          "vacation": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "twitch",
+      "id": "eyJzZWdtZW50SUQiOiIxMGJjMGNiNy05Mzg4LTQ1N2QtOTJjNC1lYmZlNDk5ZjU5NTkiLCJpc29ZZWFyIjoyMDI2LCJpc29XZWVrIjo0OX0=",
+      "url": "https://www.twitch.tv/shroud/schedule",
+      "status": "scheduled",
+      "title": null,
+      "text": null,
+      "category": null,
+      "host": {
+        "id": "37402112",
+        "username": "shroud",
+        "display_name": "shroud",
+        "url": "https://www.twitch.tv/shroud",
+        "avatar_url": "https://static-cdn.jtvnw.net/jtv_user_pictures/c754eebf-745b-4e0a-814a-10bcaecaabbc-profile_image-300x300.png",
+        "is_verified": true
+      },
+      "started_at": null,
+      "ended_at": null,
+      "scheduled_start_at": "2026-12-04T19:00:00Z",
+      "thumbnail_url": null,
+      "post_id": null,
+      "streams": [],
+      "metrics": {
+        "concurrent_viewer_count": null,
+        "view_count": null,
+        "like_count": null
+      },
+      "platform_specific": {
+        "twitch": {
+          "scheduled_end_at": "2026-12-05T03:00:00Z",
+          "is_cancelled": false,
+          "cancellation_ends_at": null,
+          "base_segment_id": "10bc0cb7-9388-457d-92c4-ebfe499f5959",
+          "categories": [],
+          "repeat_ends_after_count": null,
+          "vacation": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gBdENH2-zE3e_fTwYblzMbYKBtH7XK9HkmkHa-Azmm_pBuhHgn8omYMV3HRA5YUdzCVJGYlh7bvmhpT8Xd-04ymoqRlhLlfVxPVqXlbLC4dB5tHwEJn4VTY_Gc3EK3u8PhQFjLijEshTD1hIEmoWAiKnVxbSlOEy9uJsYEW9NBWpEVFUINBA5T34FuZ9169rojHpEkeHU2eyzhtKSKiILzny07KFrXtSagr4rxHbwfPjhF3S3EgayOfgdsvneAyOZq0-nbqaF_DaDBQ6IKP7aJ4TcKfPnI0bv2proiPxUTj3AwGxHDOvco19WBwBzzV5iDIXmWrYlTUDIhCqAYfSAweKTeDrAX4Mmai1BLB6O4g8-UUS4GG7AQ_lH83AwXawCj9YVkWR--iO9u8EqAeO0kcvG7VWVzYWp40O6EHmtktQrG22Llwv_xWybKUdZw",
+    "next_cursor_expires_at": "2026-12-04T18:56:09Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4395007127bed7bf20392d1628",
+    "platform": "twitch",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 192,
+    "fetched_at": "2026-12-03T18:56:09Z",
+    "input": {
+      "kind": "profile",
+      "id": "37402112",
+      "url": "https://www.twitch.tv/shroud"
+    },
+    "credits_remaining": 19928,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "data": {
+    "platform": "rumble",
+    "id": "_c276782",
+    "username": "bongino",
+    "display_name": "The Dan Bongino Show",
+    "url": "https://rumble.com/c/bongino",
+    "type": "unknown",
+    "bio": "The official channel for The Dan Bongino Show®. A former Deputy Director of the FBI, Secret Service Agent, NYPD officer, and best-selling author, Dan Bongino tackles the hot political issues, debunking both liberal and Republican establishment rhetoric.",
+    "avatar_url": "https://hugh.cdn.rumble.cloud/video/z8/U/K/d/b/UKdba.baa.4-bongino-t8rqq7.jpeg",
+    "banner_url": "https://hugh.cdn.rumble.cloud/video/z8/U/K/d/b/UKdba.caa-bongino-tbhrxo.png",
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://twitter.com/dbongino",
+        "title": "Twitter"
+      },
+      {
+        "url": "https://facebook.com/danbongino",
+        "title": "Facebook"
+      },
+      "… 2 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2020-09-16T00:00:00Z",
+    "metrics": {
+      "follower_count": 3670000,
+      "following_count": null,
+      "post_count": 2260,
+      "total_like_count": null,
+      "total_view_count": 396248863
+    },
+    "platform_specific": {
+      "rumble": {
+        "account_type": "channel",
+        "numeric_id": "276782",
+        "user_id": "_u169h4"
+      }
+    },
+    "approximate_fields": [
+      "metrics.follower_count",
+      "created_at"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d435f2b78e8b3139d2de8295d1b",
+    "platform": "rumble",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 218,
+    "fetched_at": "2026-12-03T18:55:55Z",
+    "input": {
+      "kind": "profile",
+      "id": "_c276782",
+      "url": "https://rumble.com/c/bongino"
+    },
+    "credits_remaining": 19956,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

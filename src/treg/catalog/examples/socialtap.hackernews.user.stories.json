@@ -1,0 +1,122 @@
+{
+  "data": [
+    {
+      "platform": "hackernews",
+      "id": "37278345",
+      "url": "https://news.ycombinator.com/item?id=37278345",
+      "type": "link",
+      "platform_type": "story",
+      "title": "If you're interested in eye-tracking, I'm interested in funding you",
+      "text": null,
+      "link_url": "https://twitter.com/paulg/status/1695596853864321055",
+      "language": null,
+      "published_at": "2023-08-27T00:51:13Z",
+      "author": {
+        "id": "pg",
+        "username": "pg",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=pg",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 374,
+        "comment_count": 209,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poll_options": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "hackernews",
+      "id": "35172415",
+      "url": "https://news.ycombinator.com/item?id=35172415",
+      "type": "link",
+      "platform_type": "story",
+      "title": "The Social Radars: Conversations with Startup Founders",
+      "text": null,
+      "link_url": "https://www.thesocialradars.com",
+      "language": null,
+      "published_at": "2023-03-15T18:11:16Z",
+      "author": {
+        "id": "pg",
+        "username": "pg",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=pg",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 142,
+        "comment_count": 32,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poll_options": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gJpWNreit0TNZO6vkbG53lsf5JShSRrZf6ryQ9r6NZz1ygueb0rpricznzid1mDzs_pL1byYv_caUwkDVIb8zQRoHZqRMlTZOrDl9MjkQqyxf9O2nxdouAZl8KScgNbEJxUers-Q1_EAjVizMSrV_rrFSUeKdFXeoPSnJDehRhdM6GevChV1T_l-qhhAygNweTzwqvu2TbnQhdUmSpO-ssrTBqE6qiUTWuBHJPXaBt9vAbNDryjGxC5IOvu6eB3SSYu0jb-eMpdYxpWLAx9nMqzJHCOyq8Hc4iV1SRPkDnveVagEGbpbbxJaI2couZirpnJFGKXehJr9l2UCquyWc-kwTEs_U3NpFXbc5h_SPHpgP4U3nARBZo2FfxyQ85ihOyV225pqRW3jgqWn36j1Gb9hr8jGboRBMKNXVlbNuPKb36bFzrGafFAKaLKLY0AgfubImZhysHsPgBOBDZDccJjF9Pt-uMasfUoTm_rnHzMOmRCK2… [857 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:21Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43c57c76a6a8ff7254158031e9",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 431,
+    "fetched_at": "2026-12-03T18:56:21Z",
+    "input": {
+      "kind": "profile",
+      "id": "pg",
+      "url": "https://news.ycombinator.com/user?id=pg"
+    },
+    "credits_remaining": 19903,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

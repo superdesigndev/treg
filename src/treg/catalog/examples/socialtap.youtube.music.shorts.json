@@ -1,0 +1,238 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "BcQ-HAlM5-8",
+      "url": "https://www.youtube.com/shorts/BcQ-HAlM5-8",
+      "type": "video",
+      "platform_type": "short",
+      "title": "Surprise 😻",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": null,
+      "author": {
+        "id": "UC7ZrcRjYivxb52K3VU-E5bA",
+        "username": null,
+        "display_name": null,
+        "url": "https://www.youtube.com/channel/UC7ZrcRjYivxb52K3VU-E5bA",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://i.ytimg.com/vi/BcQ-HAlM5-8/hqdefault.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.ytimg.com/vi/BcQ-HAlM5-8/hqdefault.jpg",
+          "width": 480,
+          "height": 360,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": {
+        "id": "dQw4w9WgXcQ",
+        "url": "https://www.youtube.com/source/dQw4w9WgXcQ/shorts",
+        "title": "Never Gonna Give You Up (Cake Mix)",
+        "author_name": null,
+        "authors": [
+          {
+            "id": "UCuAXFkgsw1L7xaCfnd5JJOw",
+            "username": "RickAstleyYT",
+            "display_name": null,
+            "url": "https://www.youtube.com/@RickAstleyYT",
+            "avatar_url": "https://yt3.ggpht.com/_ShEGOdg-t5YGJse14Ooq6FYBZqX_QSlhaTNjG06miYusm5lWm1UroLyVxnYtahADfRTVLtuVQ=s48-c-k-c0x00ffffff-no-rj",
+            "is_verified": true
+          }
+        ],
+        "is_original": false,
+        "duration_ms": null,
+        "cover_url": null,
+        "play_url": null,
+        "metrics": {
+          "post_count": 137000
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 4500000,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "category": null,
+          "keywords": [],
+          "chapters": [],
+          "description_links": [],
+          "is_unlisted": null,
+          "is_age_restricted": null,
+          "is_paywalled": null,
+          "is_live_now": null,
+          "live_started_at": null,
+          "live_ended_at": null,
+          "scheduled_start_at": null,
+          "author_subscriber_count": null,
+          "audio_language": null,
+          "is_edited": null,
+          "poll": null,
+          "attached_video": null,
+          "attached_playlist": null,
+          "shared_post": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "hashtags",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "platform_specific.youtube.keywords",
+        "platform_specific.youtube.chapters",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "youtube",
+      "id": "1Ejyxg-sN5Y",
+      "url": "https://www.youtube.com/shorts/1Ejyxg-sN5Y",
+      "type": "video",
+      "platform_type": "short",
+      "title": "Rick Astley remake his hit song \"Never Gonna Give You Up\" after 35 years!",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": null,
+      "author": {
+        "id": "UCnJIsk6daK5Qym0dCR7UC4g",
+        "username": null,
+        "display_name": null,
+        "url": "https://www.youtube.com/channel/UCnJIsk6daK5Qym0dCR7UC4g",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://i.ytimg.com/vi/1Ejyxg-sN5Y/hqdefault.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.ytimg.com/vi/1Ejyxg-sN5Y/hqdefault.jpg",
+          "width": 480,
+          "height": 360,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": {
+        "id": "dQw4w9WgXcQ",
+        "url": "https://www.youtube.com/source/dQw4w9WgXcQ/shorts",
+        "title": "Never Gonna Give You Up (Cake Mix)",
+        "author_name": null,
+        "authors": [
+          {
+            "id": "UCuAXFkgsw1L7xaCfnd5JJOw",
+            "username": "RickAstleyYT",
+            "display_name": null,
+            "url": "https://www.youtube.com/@RickAstleyYT",
+            "avatar_url": "https://yt3.ggpht.com/_ShEGOdg-t5YGJse14Ooq6FYBZqX_QSlhaTNjG06miYusm5lWm1UroLyVxnYtahADfRTVLtuVQ=s48-c-k-c0x00ffffff-no-rj",
+            "is_verified": true
+          }
+        ],
+        "is_original": false,
+        "duration_ms": null,
+        "cover_url": null,
+        "play_url": null,
+        "metrics": {
+          "post_count": 137000
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 6300000,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "category": null,
+          "keywords": [],
+          "chapters": [],
+          "description_links": [],
+          "is_unlisted": null,
+          "is_age_restricted": null,
+          "is_paywalled": null,
+          "is_live_now": null,
+          "live_started_at": null,
+          "live_ended_at": null,
+          "scheduled_start_at": null,
+          "author_subscriber_count": null,
+          "audio_language": null,
+          "is_edited": null,
+          "poll": null,
+          "attached_video": null,
+          "attached_playlist": null,
+          "shared_post": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "hashtags",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "platform_specific.youtube.keywords",
+        "platform_specific.youtube.chapters",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 22 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gBxW3ZOwHCUseLhSCYmTLb6kwP2q7A4NYfX9yeZvgOVOy95tUIDOKVPRi7yuDETHsVZPOM0op4XhI14ghsLVv_JlU2y3SgEksHws-CjXItZTpMwxRwTAaa0rxL50F6uTc0HrlOHeV_aC4a3MU0DCIV_GHPcGAiXE9idrnIMyNKFYCW1JW8YFQ6NY6UtE9uDsvgZ7tGkBSvA7qzSv8Zpa8UT2W00P9HYEhX3h_t7iAQTTlJLXkA5di0aytCcErI4BGX_S_7Nd0-nU05E4aS1cT0E1zVyN2uPWia0GUuopPtjm9nCklNLIYyXskZf9UTn-4JOaoJhSD1S-HfnOnWgG5Rl-nCR9zQSaCqp6TB2M1cSJpyEV6LF4rn_nWDBYug4UwTvcLfU9CpuYQGJ-C0bCJ7PagSWTGbs1qxBlXhN1ADiHfvRqUmcAWZhIAXVQbgUsICZMuGlz1ztsV-gY9oMCtC-TCny01YD_b3xPmZGbEyhQsrB-D… [1734 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:59Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40acd87485b01b6ca27acdd6f7",
+    "platform": "youtube",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 782,
+    "fetched_at": "2026-12-03T18:52:59Z",
+    "input": {
+      "kind": "sound",
+      "id": "dQw4w9WgXcQ",
+      "url": "https://www.youtube.com/source/dQw4w9WgXcQ/shorts"
+    },
+    "credits_remaining": 20112,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

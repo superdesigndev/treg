@@ -1,0 +1,116 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "22154948606",
+      "type": "pull_request",
+      "platform_type": "PullRequestEvent",
+      "action": "merged",
+      "created_at": "2026-12-03T16:17:24Z",
+      "actor": {
+        "id": "810438",
+        "username": "gaearon",
+        "display_name": null,
+        "url": "https://github.com/gaearon",
+        "avatar_url": "https://avatars.githubusercontent.com/u/810438?",
+        "is_verified": null
+      },
+      "repository": {
+        "id": "10270250",
+        "full_name": "react/react",
+        "url": "https://github.com/react/react"
+      },
+      "ref": null,
+      "ref_type": null,
+      "head_sha": null,
+      "target": {
+        "type": "pull_request",
+        "id": "5609951063",
+        "number": 38514,
+        "title": null,
+        "url": "https://github.com/react/react/pull/38514"
+      },
+      "text": null,
+      "url": "https://github.com/react/react/pull/38514",
+      "metrics": {
+        "commit_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "period_start_at": null,
+          "repository_language": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "github",
+      "id": "22155861578",
+      "type": "pull_request",
+      "platform_type": "PullRequestEvent",
+      "action": "merged",
+      "created_at": "2026-12-03T16:17:23Z",
+      "actor": {
+        "id": "810438",
+        "username": "gaearon",
+        "display_name": null,
+        "url": "https://github.com/gaearon",
+        "avatar_url": "https://avatars.githubusercontent.com/u/810438?",
+        "is_verified": null
+      },
+      "repository": {
+        "id": "10270250",
+        "full_name": "react/react",
+        "url": "https://github.com/react/react"
+      },
+      "ref": null,
+      "ref_type": null,
+      "head_sha": null,
+      "target": {
+        "type": "pull_request",
+        "id": "5609949791",
+        "number": 38513,
+        "title": null,
+        "url": "https://github.com/react/react/pull/38513"
+      },
+      "text": null,
+      "url": "https://github.com/react/react/pull/38513",
+      "metrics": {
+        "commit_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "period_start_at": null,
+          "repository_language": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 96 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gGbP7ztBKvi7eSm4BLirWl3jDSnEYTh1VU1smh7jctif41XCUgfKd7U-ufdbWffZHg_kLIgPxM_g7fEa1OFZsiKAWOpR7v6Dzm1sZqc0BA8huQ_mH2Vh0mj_-GF1qTOv9xfR84FwUTWTNaL7CY-vfDU--MJe6yy0ij9NO4P4Tofnrv02w93RuuHoOxmo7fF1LhZQoI-FolXtV8worgaO0RdzQseyP8QSpYDs9rZZSDuf8XqMzJtcJg-wmpLCbsA4L9ABr6-_moPQhisT5gHbLLkeuIl7MHiSfFpZ3S79Wa9dIRaQO-ahPjDsPWAniliyVg2cm62_Ohd8SoJBGuA8i4P_jWRmNu9RidGdusfpxi6noruWjdsRFsY7_2FUgUGVznSVNRR0PgdEj4bdNzijYZWdtNNXYic2dMwSAQ_wS8fXNOwv975soDolRPXaUbCZ_66th2NHjI1tPIzx5KXuZM4UdVeHRa8mcoR53A6HlwFv09NFM… [875 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:25Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42e87f7475b63902ee9dcd6bd1",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1158,
+    "fetched_at": "2026-12-03T18:55:25Z",
+    "input": {
+      "kind": "profile",
+      "id": "810438",
+      "url": "https://github.com/gaearon"
+    },
+    "credits_remaining": 19986,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

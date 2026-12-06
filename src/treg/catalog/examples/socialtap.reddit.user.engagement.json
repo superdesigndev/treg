@@ -1,0 +1,316 @@
+{
+  "data": {
+    "platform": "reddit",
+    "id": "t2_iqsg6",
+    "url": "https://www.reddit.com/user/Gal…",
+    "profile": {
+      "platform": "reddit",
+      "id": "t2_iqsg6",
+      "username": "GallowBoob",
+      "display_name": "Rob",
+      "url": "https://www.reddit.com/user/Gal…",
+      "type": "unknown",
+      "bio": "The internet was a mistake 🌍 Al…",
+      "avatar_url": "https://styles.redditmedia.com/…",
+      "banner_url": "https://styles.redditmedia.com/…",
+      "is_verified": false,
+      "is_private": false,
+      "category": null,
+      "external_links": [
+        {
+          "url": "https://twitter.com/thegallowbo…",
+          "title": "thegallowboob"
+        }
+      ],
+      "location": null,
+      "country_code": null,
+      "created_at": "2014-10-07T00:00:00Z",
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "karma": 36838256,
+          "post_karma": 35727418,
+          "comment_karma": 1110838,
+          "contribution_count": 27377,
+          "is_admin": false,
+          "is_premium": true,
+          "is_nsfw": false,
+          "moderated_subreddits": [
+            {
+              "id": "t5_2x93b",
+              "name": "oddlysatisfying",
+              "url": "https://www.reddit.com/r/oddlys…"
+            },
+            {
+              "id": "t5_m0bnr",
+              "name": "nextfuckinglevel",
+              "url": "https://www.reddit.com/r/nextfu…"
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "trophies": [
+            {
+              "name": "12-Year Club",
+              "description": null,
+              "granted_at": null,
+              "image_url": "https://i.redd.it/cms/1a5115200…",
+              "url": null
+            },
+            {
+              "name": "Well-Rounded",
+              "description": null,
+              "granted_at": "2023-01-01T00:00:00Z",
+              "image_url": "https://i.redd.it/cms/0ff4a7db3…",
+              "url": null
+            },
+            "… 159 more item(s) truncated"
+          ]
+        }
+      },
+      "approximate_fields": [
+        "created_at",
+        "platform_specific.reddit.modera…"
+      ],
+      "unknown_fields": []
+    },
+    "posts": [
+      {
+        "post": {
+          "platform": "reddit",
+          "id": "t3_fgghrs",
+          "url": "https://www.reddit.com/user/Gal…",
+          "type": "image",
+          "platform_type": "image",
+          "title": "‪Everything in balance.‬ ‪Excep…",
+          "text": null,
+          "link_url": null,
+          "language": null,
+          "published_at": "2020-03-10T16:27:45Z",
+          "author": {
+            "id": "t2_iqsg6",
+            "username": "GallowBoob",
+            "display_name": null,
+            "url": "https://www.reddit.com/user/Gal…",
+            "avatar_url": "https://styles.redditmedia.com/…",
+            "is_verified": null
+          },
+          "coauthors": [],
+          "duration_ms": null,
+          "thumbnail_url": "https://i.redd.it/41i4qishgvl41…",
+          "media": [
+            {
+              "type": "image",
+              "url": "https://i.redd.it/41i4qishgvl41…",
+              "expires_at": null,
+              "thumbnail_url": null,
+              "width": null,
+              "height": null,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ],
+          "hashtags": [],
+          "mentions": [],
+          "sound": null,
+          "is_pinned": true,
+          "is_sponsored": false,
+          "is_nsfw": false,
+          "rank": null,
+          "metrics": {
+            "view_count": null,
+            "like_count": 7958,
+            "comment_count": 66,
+            "share_count": null,
+            "repost_count": null,
+            "quote_count": null,
+            "save_count": null
+          },
+          "platform_specific": {
+            "reddit": {
+              "subreddit": {
+                "id": "t5_3kl0d",
+                "name": "u_GallowBoob",
+                "url": "https://www.reddit.com/r/u_Gall…"
+              },
+              "score": 7958,
+              "upvote_ratio": 0.9687796771130105,
+              "award_count": null,
+              "flair": null,
+              "domain": "i.redd.it",
+              "link_url": null,
+              "is_spoiler": false,
+              "is_locked": true,
+              "is_archived": false,
+              "crosspost_of": null
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": []
+        },
+        "is_counted": false,
+        "engagement_rate": null,
+        "view_engagement_rate": null,
+        "engagement_vs_median": 32.89,
+        "views_vs_median": null
+      },
+      {
+        "post": {
+          "platform": "reddit",
+          "id": "t3_1x1pjzw",
+          "url": "https://www.reddit.com/r/aww/co…",
+          "type": "image",
+          "platform_type": "image",
+          "title": "She’s 2 years old! 🎉",
+          "text": null,
+          "link_url": null,
+          "language": null,
+          "published_at": "2026-10-09T16:14:29Z",
+          "author": {
+            "id": "t2_iqsg6",
+            "username": "GallowBoob",
+            "display_name": null,
+            "url": "https://www.reddit.com/user/Gal…",
+            "avatar_url": "https://styles.redditmedia.com/…",
+            "is_verified": null
+          },
+          "coauthors": [],
+          "duration_ms": null,
+          "thumbnail_url": "https://i.redd.it/tbq8zdb1vguh1…",
+          "media": [
+            {
+              "type": "image",
+              "url": "https://i.redd.it/tbq8zdb1vguh1…",
+              "expires_at": null,
+              "thumbnail_url": null,
+              "width": null,
+              "height": null,
+              "duration_ms": null,
+              "alt_text": null
+            }
+          ],
+          "hashtags": [],
+          "mentions": [],
+          "sound": null,
+          "is_pinned": false,
+          "is_sponsored": false,
+          "is_nsfw": false,
+          "rank": null,
+          "metrics": {
+            "view_count": null,
+            "like_count": 249,
+            "comment_count": 15,
+            "share_count": null,
+            "repost_count": null,
+            "quote_count": null,
+            "save_count": null
+          },
+          "platform_specific": {
+            "reddit": {
+              "subreddit": {
+                "id": "t5_2qh1o",
+                "name": "aww",
+                "url": "https://www.reddit.com/r/aww/"
+              },
+              "score": 249,
+              "upvote_ratio": 0.9806949806949807,
+              "award_count": 0,
+              "flair": null,
+              "domain": "i.redd.it",
+              "link_url": null,
+              "is_spoiler": false,
+              "is_locked": false,
+              "is_archived": false,
+              "crosspost_of": null
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": []
+        },
+        "is_counted": true,
+        "engagement_rate": null,
+        "view_engagement_rate": null,
+        "engagement_vs_median": 1.08,
+        "views_vs_median": null
+      },
+      "… 23 more item(s) truncated"
+    ],
+    "metrics": {
+      "sampled_post_count": 25,
+      "counted_post_count": 24,
+      "rated_post_count": 24,
+      "views_per_post": null,
+      "median_views_per_post": null,
+      "likes_per_post": 2250.04,
+      "comments_per_post": 99.88,
+      "shares_per_post": null,
+      "reposts_per_post": null,
+      "quotes_per_post": null,
+      "saves_per_post": null,
+      "interactions_per_post": 2349.92,
+      "engagement_rate": null,
+      "median_engagement_rate": null,
+      "engagement_rate_stddev": null,
+      "view_engagement_rate": null,
+      "comment_to_like_ratio": 0.044388,
+      "posts_per_week": 0.11,
+      "formats": [
+        {
+          "type": "image",
+          "counted_post_count": 15,
+          "views_per_post": null,
+          "interactions_per_post": 3099.13,
+          "engagement_rate": null
+        },
+        {
+          "type": "video",
+          "counted_post_count": 8,
+          "views_per_post": null,
+          "interactions_per_post": 1213.75,
+          "engagement_rate": null
+        },
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "oldest_post_at": "2022-12-09T02:55:52Z",
+    "newest_post_at": "2026-10-09T16:14:29Z",
+    "top_post_id": "t3_16y770f",
+    "bottom_post_id": "t3_1m2sh2k",
+    "platform_specific": {},
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4121d47591a9f54ebb037…",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1729,
+    "fetched_at": "2026-12-03T18:53:30Z",
+    "input": {
+      "kind": "profile",
+      "id": "t2_iqsg6",
+      "url": "https://www.reddit.com/user/Gal…"
+    },
+    "credits_remaining": 20082,
+    "client_request_id": null,
+    "warnings": [
+      {
+        "code": "fields_unavailable",
+        "message": "The account hides its follower …",
+        "doc_url": "https://socialtap.dev/apis/redd…",
+        "fields": [
+          "metrics.engagement_rate",
+          "metrics.median_engagement_rate",
+          "… 2 more item(s) truncated"
+        ]
+      }
+    ]
+  }
+}

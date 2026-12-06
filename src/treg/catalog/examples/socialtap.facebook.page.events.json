@@ -1,0 +1,146 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "27266556489676654",
+      "url": "https://www.facebook.com/events/27266556489676654/",
+      "name": "Senses Fail Presents Still Searching",
+      "description": null,
+      "status": "scheduled",
+      "start_at": "2026-12-04T23:00:00Z",
+      "end_at": null,
+      "time_zone": null,
+      "utc_offset_minutes": -300,
+      "is_online": false,
+      "place": {
+        "id": "345248550607",
+        "name": "Jannus Live",
+        "url": null,
+        "address": null,
+        "city": "St Petersburg",
+        "country_code": null,
+        "latitude": null,
+        "longitude": null
+      },
+      "hosts": [
+        {
+          "id": "100064687631616",
+          "username": "jannuslive",
+          "display_name": "Jannus Live",
+          "url": "https://www.facebook.com/jannuslive",
+          "avatar_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-1/905942869_1604767928356113_5028019450603193005_n.avif?stp=dst-jpg_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=f907e8&_nc_ohc=HBv-AinT4-MQ7kNvwFxImRz&_nc_oc=Ado-M4eUYeenu3MFFH9s3dGwhediZN9HnAkqBqScjNeHWRw31JIUCNeux8FUZK07AeY&_nc_zt=24&_nc_ht=scontent-iad6-1.xx&edm=ADwHzz8EAAAA&_nc_gid=lPOXbuqlHxWPDY7fNgwS7Q&oh=00_AQUtvsJMX30gHfer1irSLw1G4Qls9hrbw_fPbo_mSr9aBQ&oe=6B17916B",
+          "is_verified": false
+        }
+      ],
+      "cover_url": "https://scontent-iad3-1.xx.fbcdn.net/v/t39.99422-6/729991844_1711568810172045_2358400143004204063_n.png?stp=c189.0.1670.1152a_dst-jpg_tt6&cstp=mx1670x1152&ctp=s235x165&_nc_cat=104&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=239fc6&_nc_ohc=QTysjG6_BhAQ7kNvwEU6h_s&_nc_oc=Adp2js3fU2rI6OjagWhRfJQY95r2qGvF3kjhCJ3pPV83NjuriIhTZXI5REl5Ho8DyPk&_nc_zt=14&_nc_ht=scontent-iad3-1.xx&_nc_gid=MxFYvx2ZqvltpJ7ed0lEzw&_nc_ss=7b389&oh=00_AQWKGlreo4vRDXsD79AV5TxK_CRNFnyy6h7PfWcwjHwBtg&oe=6B1783D6",
+      "categories": [],
+      "ticket_url": null,
+      "parent_id": null,
+      "community_id": null,
+      "metrics": {
+        "attendee_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "ticket_provider": null,
+          "price_text": null,
+          "date_text": "Fri, Dec 4 at 6:00 PM EST",
+          "frequency": null,
+          "occurrence_count": null,
+          "city_id": null,
+          "metrics": {
+            "interested_count": null,
+            "response_count": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "categories"
+      ]
+    },
+    {
+      "platform": "facebook",
+      "id": "1312997714259043",
+      "url": "https://www.facebook.com/events/1312997714259043/",
+      "name": "STATE CHAMPS - 10 YEARS OF 'AROUND THE WORLD AND BACK'",
+      "description": null,
+      "status": "scheduled",
+      "start_at": "2026-12-05T23:00:00Z",
+      "end_at": null,
+      "time_zone": null,
+      "utc_offset_minutes": -300,
+      "is_online": false,
+      "place": {
+        "id": "345248550607",
+        "name": "Jannus Live",
+        "url": null,
+        "address": null,
+        "city": "St Petersburg",
+        "country_code": null,
+        "latitude": null,
+        "longitude": null
+      },
+      "hosts": [
+        {
+          "id": "100064687631616",
+          "username": "jannuslive",
+          "display_name": "Jannus Live",
+          "url": "https://www.facebook.com/jannuslive",
+          "avatar_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-1/905942869_1604767928356113_5028019450603193005_n.avif?stp=dst-jpg_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=f907e8&_nc_ohc=HBv-AinT4-MQ7kNvwFxImRz&_nc_oc=Ado-M4eUYeenu3MFFH9s3dGwhediZN9HnAkqBqScjNeHWRw31JIUCNeux8FUZK07AeY&_nc_zt=24&_nc_ht=scontent-iad6-1.xx&edm=ADwHzz8EAAAA&_nc_gid=lPOXbuqlHxWPDY7fNgwS7Q&oh=00_AQUtvsJMX30gHfer1irSLw1G4Qls9hrbw_fPbo_mSr9aBQ&oe=6B17916B",
+          "is_verified": false
+        }
+      ],
+      "cover_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.99422-6/724478936_1019905177085033_3213052145567573274_n.png?stp=c190.0.1668.1151a_dst-jpg_tt6&cstp=mx1668x1151&ctp=s235x165&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=239fc6&_nc_ohc=8qkGEAMphOUQ7kNvwFMsNn3&_nc_oc=Adpd3SdJZzQnH0dwETal8eyEWAB0i69s7oLczOoQq0zQR9eQbZ_TJ4rSDZrSJnJMp9w&_nc_zt=14&_nc_ht=scontent-iad6-1.xx&_nc_gid=MxFYvx2ZqvltpJ7ed0lEzw&_nc_ss=7b389&oh=00_AQUMJ3EvAR8m9VPHMEOUoZYNSVO7KTNm3xVDm0WhUEpccQ&oe=6B179325",
+      "categories": [],
+      "ticket_url": null,
+      "parent_id": null,
+      "community_id": null,
+      "metrics": {
+        "attendee_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "ticket_provider": null,
+          "price_text": null,
+          "date_text": "Sat, Dec 5 at 6:00 PM EST",
+          "frequency": null,
+          "occurrence_count": null,
+          "city_id": null,
+          "metrics": {
+            "interested_count": null,
+            "response_count": null
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "categories"
+      ]
+    },
+    "… 6 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gJjNoURNMQmlPir1oVyBAtRLntbk992fLKN9Xsfr-UGoMeOrEZC6ZH1956DFzRRvI8lQTG_qP4N22cwQEGcjTg3m7yPBNNDVsnQvMal10e9WHMnxKvF3VYWAw05SGgMDgOzBBqim5FjQlEjDuJj3cB9gcCiG9r5OBRmKr8VF9dEv_iCKnPFoJynmLN6SrKxGyknP4_SRLyQjsNh7wtfD4WAx34DRj0YuiM9kBFyyzoYhSV_f6KDgabSYDSA8EPV81zqV_E3WAevyuNo-bKA2vZ6mdb6yYYi48wgW25Kloaa9c0_DbSLCac_zFK__ugtca5ckUqSbFWGUF6R4D_pbE0FmB4w1Gua5mkESSHAEprV1AsxOhlMsgE8mg1tZN0Z4JdihwJ3mZ_mXWZQT3hpoRQJwNaYSBXPhQ94Wnq3COnCBmhfMbbeonRspsY-htW9236sbdVJTn37KRRAopWYo4JEon30SM5KWXNQcghItaSkg6WWA4… [1038 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:54:38Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42310272bdb050a47d04cd57dc",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 532,
+    "fetched_at": "2026-12-03T18:54:38Z",
+    "input": {
+      "kind": "profile",
+      "id": "100064687631616",
+      "url": "https://www.facebook.com/jannuslive"
+    },
+    "credits_remaining": 20035,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

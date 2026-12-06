@@ -1,0 +1,86 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "type": "hashtag",
+      "position": 0,
+      "url": "https://www.tiktok.com/tag/cooking",
+      "matched_url": "https://www.tiktok.com/tag/cooking",
+      "title": "cooking",
+      "snippet": "30-Minute Garlic Butter Steak Bites & Potatoes 🥩🥔🧄 If you need a quick and easy dinner idea, you have to try these garlic butter steak bites and potatoes!",
+      "profile": null,
+      "post": null,
+      "hashtag": {
+        "id": null,
+        "name": "cooking",
+        "url": "https://www.tiktok.com/tag/cooking",
+        "description": null,
+        "thumbnail_url": null,
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "type": "profile",
+      "position": 1,
+      "url": "https://www.tiktok.com/@cookinginthemidwest",
+      "matched_url": "https://www.tiktok.com/@cookinginthemidwest",
+      "title": "Luke Brown (@cookinginthemidwest)",
+      "snippet": "Cut 12 precooked breakfast sausages into fourths Pour muffin mix into two mini muffin trays only filling about half way. Put sausage into each muffin slightly pushing it down into the muffin mix.",
+      "profile": {
+        "id": null,
+        "username": "cookinginthemidwest",
+        "display_name": "Luke Brown",
+        "url": "https://www.tiktok.com/@cookinginthemidwest",
+        "bio": null,
+        "avatar_url": null,
+        "is_verified": null,
+        "metrics": {
+          "follower_count": null,
+          "following_count": null,
+          "post_count": null,
+          "total_like_count": null,
+          "total_view_count": null
+        }
+      },
+      "post": null,
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 17 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gLcKZiWVFQXWx9IENSfI1dZ2U1_Vjh0_EmFcASaTxvi42wj9cxxkCjc2gX-aisFKjIC8LH-UARIa_Z_jt8qmP3HYsr9rUDcvEdp66-AS_dVxjQk17gjurAH7X-xO3lbHZJTFNL5MRcVtFXN7g-_CS_q6pv06FbTxOksxSaMUd-NZYcU_Ne2-zz9Yo4jnOxneF4E2W8oN8gmAj5q6R58hSv4YO0C6hq9gyWnTp6y_c7zUJbRVTDZq8CXM4chndz5BlU1O_JJj44jQu7dGOdWCgAZlKCT2gaVr8T7QkexD7Q",
+    "next_cursor_expires_at": "2026-12-04T18:51:54Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3fb3777a0998776068f87d5fd5",
+    "platform": "tiktok",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 348,
+    "fetched_at": "2026-12-03T18:51:54Z",
+    "input": null,
+    "credits_remaining": 20176,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

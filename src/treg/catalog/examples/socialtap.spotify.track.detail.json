@@ -1,0 +1,125 @@
+{
+  "data": {
+    "platform": "spotify",
+    "id": "4uLU6hMCjMI75M1A2tKUQC",
+    "url": "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
+    "type": "audio",
+    "platform_type": "track",
+    "title": "Never Gonna Give You Up",
+    "text": null,
+    "link_url": null,
+    "language": null,
+    "published_at": "1987-11-12T00:00:00Z",
+    "author": {
+      "id": "0gxyHStUsqpMadRV0Di1Qt",
+      "username": null,
+      "display_name": "Rick Astley",
+      "url": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+      "avatar_url": "https://i.scdn.co/image/ab6761610000e5eb854861dff9a24a1ed3dfdc7d",
+      "is_verified": null
+    },
+    "coauthors": [],
+    "duration_ms": 213573,
+    "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b273255e131abc1410833be95673",
+    "media": [
+      {
+        "type": "audio",
+        "url": "https://p.scdn.co/mp3-preview/40a780b231e5ed130483bec7917b6c9a4f8a4708",
+        "expires_at": null,
+        "thumbnail_url": "https://i.scdn.co/image/ab67616d0000b273255e131abc1410833be95673",
+        "width": null,
+        "height": null,
+        "duration_ms": null,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": 1209157161,
+      "like_count": null,
+      "comment_count": null,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "spotify": {
+        "album_id": "6N9PS4QXF1D0OWPk0Sxtb4",
+        "album_title": "Whenever You Need Somebody",
+        "album_url": "https://open.spotify.com/album/6N9PS4QXF1D0OWPk0Sxtb4",
+        "album_type": "album",
+        "album_track_count": 10,
+        "release_date_precision": "day",
+        "disc_number": 1,
+        "track_number": 1,
+        "isrc": "GBARL9300135",
+        "label": "Sony Music CG",
+        "copyrights": [
+          {
+            "type": "p",
+            "text": "(P) 1987 Sony Music Entertainment UK Limited under exclusive license to BMG Rights Management (UK) Limited"
+          }
+        ],
+        "credits": [
+          {
+            "name": "Rick Astley",
+            "role": "Main Artist",
+            "group": "Artist",
+            "artist_id": "0gxyHStUsqpMadRV0Di1Qt"
+          },
+          {
+            "name": "Mike Stock",
+            "role": "Composer",
+            "group": "Composition & Lyrics",
+            "artist_id": "2JhG3QOWCDbDXNYhqFDSj1"
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "is_explicit": false,
+        "is_playable": true,
+        "playability_reason": "playable",
+        "popularity": 5,
+        "languages": [
+          "en"
+        ],
+        "music_video_count": 1,
+        "canonical_track_id": "0yNttAVwMr39qyODHNIkrY",
+        "added_at": null,
+        "added_by": null,
+        "bpm": null,
+        "musical_key": null,
+        "camelot_key": null,
+        "podcast_id": null,
+        "is_paywalled": null
+      }
+    },
+    "approximate_fields": [
+      "published_at"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d436a7a72bd9426c52d595fb321",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 688,
+    "fetched_at": "2026-12-03T18:55:58Z",
+    "input": {
+      "kind": "post",
+      "id": "4uLU6hMCjMI75M1A2tKUQC",
+      "url": "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC"
+    },
+    "credits_remaining": 19950,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

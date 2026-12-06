@@ -1,0 +1,51 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "14519845",
+    "url": "https://www.tiktok.com/effect/-14519845",
+    "name": "Bold Glamour",
+    "description": null,
+    "creator": {
+      "id": null,
+      "username": null,
+      "display_name": "Effect Assistant",
+      "url": null,
+      "avatar_url": null,
+      "is_verified": null
+    },
+    "is_official": true,
+    "icon_url": "https://lf16-effectcdn-us.tiktokcdn-us.com/obj/tiktok-loki-effect-oracle-tx/4712bb553f7a528d9e6ffeef6d943e82",
+    "media": [],
+    "published_at": "2023-02-24T10:32:30Z",
+    "metrics": {
+      "post_count": 305810081,
+      "total_view_count": 72241299661
+    },
+    "platform_specific": {
+      "tiktok": {
+        "creator_sec_uid": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": [
+      "media"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d3fbe6872798eed079e69579971",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 162,
+    "fetched_at": "2026-12-03T18:51:57Z",
+    "input": {
+      "kind": "effect",
+      "id": "14519845",
+      "url": "https://www.tiktok.com/effect/-14519845"
+    },
+    "credits_remaining": 20171,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

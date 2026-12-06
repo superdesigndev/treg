@@ -1,0 +1,66 @@
+{
+  "data": {
+    "platform": "linkbio",
+    "id": "-1154992",
+    "username": "msjennafischer",
+    "display_name": null,
+    "url": "https://lnk.bio/msjennafischer",
+    "type": "unknown",
+    "bio": null,
+    "avatar_url": "https://s3.us-west-2.amazonaws.com/cdn.lnk.bio/profilepics/-1154992_20210503548.jpg",
+    "banner_url": null,
+    "is_verified": false,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "https://www.instagram.com/msjennafischer",
+        "title": "@msjennafischer"
+      },
+      {
+        "url": "https://www.futureofpersonalhealth.com/campaign/cancer-care/",
+        "title": "From “The Office” to Cancer Survivor and Advocate"
+      },
+      "… 9 more item(s) truncated"
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": null,
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "linkbio": {
+        "linked_username": "msjennafischer",
+        "emails": [],
+        "phones": [],
+        "social_links": [],
+        "link_count": 10,
+        "custom_domain_url": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4421e3727dbd9c736667633ea9",
+    "platform": "linkbio",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 178,
+    "fetched_at": "2026-12-03T18:56:45Z",
+    "input": {
+      "kind": "profile",
+      "id": "-1154992",
+      "url": "https://lnk.bio/msjennafischer"
+    },
+    "credits_remaining": 19888,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

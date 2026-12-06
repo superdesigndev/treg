@@ -1,0 +1,304 @@
+{
+  "data": [
+    {
+      "platform": "googlemaps",
+      "id": "ChIJs8MdNo9ZwokRTPUHiArLC-o",
+      "name": "Rubirosa",
+      "url": "https://www.google.com/maps?cid=16864796475711288652",
+      "type": "venue",
+      "category": "Pizza restaurant",
+      "categories": [
+        "Pizza restaurant",
+        "Gluten-free restaurant",
+        "… 2 more item(s) truncated"
+      ],
+      "description": "Casual spot serving reinvented Italian-American classics and thin-crust pizzas, including the standout Tie Dye pizza, in a co…",
+      "address": "235 Mulberry St, New York, NY 10012",
+      "city": "New York",
+      "region": "New York",
+      "postal_code": "10012",
+      "country_code": "US",
+      "latitude": 40.722738299999996,
+      "longitude": -73.9961347,
+      "phone": "(212) 965-0500",
+      "website_url": "https://www.rubirosanyc.com/",
+      "price_range": null,
+      "rating": 4.7,
+      "is_claimed": true,
+      "business_status": "operational",
+      "opening_hours": [
+        {
+          "day": "monday",
+          "hours": "11 AM–11 PM",
+          "periods": [
+            {
+              "open": "11:00",
+              "close": "23:00"
+            }
+          ]
+        },
+        {
+          "day": "tuesday",
+          "hours": "11 AM–11 PM",
+          "periods": [
+            {
+              "open": "11:00",
+              "close": "23:00"
+            }
+          ]
+        },
+        "… 5 more item(s) truncated"
+      ],
+      "parent": null,
+      "images": [
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLew0U_fb1h9tY0oRLq9F3hXY3hMqNXB1DvpIVr7ezI7Pw0fmglwe-Xevt9mtriLzA2rynaaW0V0yJ…",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLew0U_fb1h9tY0oRLq9F3hXY3hMqNXB1DvpIVr7ezI7Pw0fmglwe-Xevt9mtriLzA2rynaaW0V0yJ…",
+          "width": 4032,
+          "height": 1908,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "account": {
+        "id": "113953887988897229772",
+        "username": null,
+        "display_name": "Rubirosa",
+        "url": "https://www.google.com/maps/contrib/113953887988897229772",
+        "avatar_url": "https://lh3.googleusercontent.com/-kTVQtKLThno/AAAAAAAAAAI/AAAAAAAAAAA/rSfs_OIRZR4/s44-p-k-no-ns-nd/photo.jpg",
+        "is_verified": null
+      },
+      "metrics": {
+        "post_count": null,
+        "review_count": 7909,
+        "image_count": 6966
+      },
+      "platform_specific": {
+        "googlemaps": {
+          "feature_id": "0x89c2598f361dc3b3:0xea0bcb0a8807f54c",
+          "cid": "16864796475711288652",
+          "kgmid": "/g/1tfcd2lv",
+          "category_id": "gcid:pizza_restaurant",
+          "street_address": "235 Mulberry St",
+          "neighborhood": "Manhattan",
+          "plus_code": null,
+          "time_zone": "America/New_York",
+          "price_text": null,
+          "rating_distribution": null,
+          "review_topics": [],
+          "attributes": [
+            {
+              "id": "/geo/type/establishment_poi/has_wheelchair_accessible_entrance",
+              "section": "Accessibility",
+              "name": "Wheelchair accessible entrance",
+              "is_available": true
+            },
+            {
+              "id": "/geo/type/establishment_poi/has_wheelchair_accessible_restroom",
+              "section": "Accessibility",
+              "name": "Wheelchair accessible restroom",
+              "is_available": true
+            },
+            "… 2 more item(s) truncated"
+          ],
+          "reservation_url": "https://party-request.tripleseat.com/venues/tg6hLyVc/",
+          "other_hours": []
+        }
+      },
+      "approximate_fields": [
+        "rating"
+      ],
+      "unknown_fields": [
+        "platform_specific.googlemaps.review_topics"
+      ]
+    },
+    {
+      "platform": "googlemaps",
+      "id": "ChIJ04qK9Y1ZwokRgw_VSJz_lAY",
+      "name": "Song' E Napule",
+      "url": "https://www.google.com/maps?cid=474284907482648451",
+      "type": "venue",
+      "category": "Pizza restaurant",
+      "categories": [
+        "Pizza restaurant",
+        "Italian restaurant"
+      ],
+      "description": "Intimate eatery serving brick oven pizzas and homemade Italian pastas such as gnocchi and linguini.",
+      "address": "132 W Houston St, New York, NY 10012",
+      "city": "New York",
+      "region": "New York",
+      "postal_code": "10012",
+      "country_code": "US",
+      "latitude": 40.727921599999995,
+      "longitude": -74.0014088,
+      "phone": "(212) 533-5025",
+      "website_url": "http://www.songenapule.us/",
+      "price_range": null,
+      "rating": 4.7,
+      "is_claimed": true,
+      "business_status": "operational",
+      "opening_hours": [
+        {
+          "day": "monday",
+          "hours": "12–11 PM",
+          "periods": [
+            {
+              "open": "12:00",
+              "close": "23:00"
+            }
+          ]
+        },
+        {
+          "day": "tuesday",
+          "hours": "12–11 PM",
+          "periods": [
+            {
+              "open": "12:00",
+              "close": "23:00"
+            }
+          ]
+        },
+        "… 5 more item(s) truncated"
+      ],
+      "parent": null,
+      "images": [
+        {
+          "type": "image",
+          "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLeUWl3Tg6QK8nBmj0nqCaHGU_OnaBP_oTfZ3f3NJ6ir5vSUdGRF8M1bVKreW3WTNV0A1xHTr5wVaE…",
+          "expires_at": null,
+          "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLeUWl3Tg6QK8nBmj0nqCaHGU_OnaBP_oTfZ3f3NJ6ir5vSUdGRF8M1bVKreW3WTNV0A1xHTr5wVaE…",
+          "width": 4032,
+          "height": 3024,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "account": {
+        "id": "113791890281510973768",
+        "username": null,
+        "display_name": "Song' E Napule",
+        "url": "https://www.google.com/maps/contrib/113791890281510973768",
+        "avatar_url": "https://lh6.googleusercontent.com/-uLihtzBf694/AAAAAAAAAAI/AAAAAAAAAAA/0I9U5BkpZBw/s44-p-k-no-ns-nd/photo.jpg",
+        "is_verified": null
+      },
+      "metrics": {
+        "post_count": null,
+        "review_count": 2753,
+        "image_count": 2828
+      },
+      "platform_specific": {
+        "googlemaps": {
+          "feature_id": "0x89c2598df58a8ad3:0x694ff9c48d50f83",
+          "cid": "474284907482648451",
+          "kgmid": "/g/11b6_th79f",
+          "category_id": "gcid:italian_restaurant",
+          "street_address": "132 W Houston St",
+          "neighborhood": "Manhattan",
+          "plus_code": null,
+          "time_zone": "America/New_York",
+          "price_text": null,
+          "rating_distribution": null,
+          "review_topics": [],
+          "attributes": [
+            {
+              "id": "/geo/type/establishment_poi/has_wheelchair_accessible_entrance",
+              "section": "Accessibility",
+              "name": "Wheelchair accessible entrance",
+              "is_available": true
+            },
+            {
+              "id": "/geo/type/establishment_poi/has_wheelchair_accessible_seating",
+              "section": "Accessibility",
+              "name": "Wheelchair accessible seating",
+              "is_available": true
+            },
+            "… 1 more item(s) truncated"
+          ],
+          "reservation_url": "https://www.opentable.com/restaurant/profile/1294174?ref=1068",
+          "other_hours": [
+            {
+              "label": "Delivery",
+              "opening_hours": [
+                {
+                  "day": "monday",
+                  "hours": "12–10 PM",
+                  "periods": [
+                    {
+                      "open": "12:00",
+                      "close": "22:00"
+                    }
+                  ]
+                },
+                {
+                  "day": "tuesday",
+                  "hours": "12–10 PM",
+                  "periods": [
+                    {
+                      "open": "12:00",
+                      "close": "22:00"
+                    }
+                  ]
+                },
+                "… 5 more item(s) truncated"
+              ]
+            },
+            {
+              "label": "Takeout",
+              "opening_hours": [
+                {
+                  "day": "monday",
+                  "hours": "12–9:30 PM",
+                  "periods": [
+                    {
+                      "open": "12:00",
+                      "close": "21:30"
+                    }
+                  ]
+                },
+                {
+                  "day": "tuesday",
+                  "hours": "12–9:30 PM",
+                  "periods": [
+                    {
+                      "open": "12:00",
+                      "close": "21:30"
+                    }
+                  ]
+                },
+                "… 5 more item(s) truncated"
+              ]
+            }
+          ]
+        }
+      },
+      "approximate_fields": [
+        "rating"
+      ],
+      "unknown_fields": [
+        "platform_specific.googlemaps.review_topics"
+      ]
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gF1J7MjWiCrmDAQnVT2IEgsFHYiKukY4vl5lZQhdAHlPk4UZFL-tNXA2bIUhoyycxW8s2SrQEZ4wZXmJTG2S4hkvhY8k-nfE00ORBkYeMDFj8PafemT2eF30iY…",
+    "next_cursor_expires_at": "2026-12-04T18:55:14Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42bc677ebeb8d2958cf70db18d",
+    "platform": "googlemaps",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 651,
+    "fetched_at": "2026-12-03T18:55:14Z",
+    "input": null,
+    "credits_remaining": 20005,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "data": {
+    "platform": "pinterest",
+    "id": "424605208526455283",
+    "username": "pinterest",
+    "display_name": "Pinterest",
+    "url": "https://www.pinterest.com/pinterest/",
+    "type": "unknown",
+    "bio": "Find your reason to go offline. 📌",
+    "avatar_url": "https://i.pinimg.com/280x280_RS/1c/b5/61/1cb561c8e7b9c709f78d110a4b5f0863.jpg",
+    "banner_url": "https://i.pinimg.com/originals/68/e2/7f/68e27f34a51fda06520a4eca1c31a982.jpg",
+    "is_verified": true,
+    "is_private": false,
+    "category": null,
+    "external_links": [
+      {
+        "url": "http://www.pinterest.com",
+        "title": null
+      }
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2012-08-16T06:25:03Z",
+    "metrics": {
+      "follower_count": 6273964,
+      "following_count": 316,
+      "post_count": 99358,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "pinterest": {
+        "playlist_count": 157,
+        "monthly_view_count": 10000000,
+        "all_following_count": 396,
+        "interest_following_count": 0,
+        "is_business_account": true,
+        "is_verified_merchant": false,
+        "is_website_verified": true,
+        "last_post_at": "2026-12-02T03:16:20Z"
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.pinterest.monthly_view_count"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4347a877d58a465f5133821ed2",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 514,
+    "fetched_at": "2026-12-03T18:55:49Z",
+    "input": {
+      "kind": "profile",
+      "id": "424605208526455283",
+      "url": "https://www.pinterest.com/pinterest/"
+    },
+    "credits_remaining": 19965,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

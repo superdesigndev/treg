@@ -1,0 +1,94 @@
+{
+  "data": [
+    {
+      "platform": "snapchat",
+      "id": "0d4dde1d-6b2e-416c-acd3-18ccd372b7f3",
+      "post_id": "W7_EDlXWTBiXAEEniNoMPwAAYaGNwemNsZWZ2AZZeV_r7AZZeV_rjAAAAAQ",
+      "parent_id": null,
+      "url": null,
+      "text": "Mami rocked Beata shocked 🤣😂😂😂",
+      "author": {
+        "id": "351c8de4-4250-4d8c-b589-d9338bc6203f",
+        "username": null,
+        "display_name": "Mahi",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": false
+      },
+      "published_at": "2025-04-26T03:06:01Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": true,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 328,
+        "reply_count": 13
+      },
+      "platform_specific": {
+        "snapchat": {
+          "author_user_id": "351c8de4-4250-4d8c-b589-d9338bc6203f"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "snapchat",
+      "id": "5e7ed093-2300-496c-ab09-019fad96ce51",
+      "post_id": "W7_EDlXWTBiXAEEniNoMPwAAYaGNwemNsZWZ2AZZeV_r7AZZeV_rjAAAAAQ",
+      "parent_id": null,
+      "url": null,
+      "text": "Good",
+      "author": {
+        "id": "d74315b9-164e-4a3b-929f-c19c12479f93",
+        "username": null,
+        "display_name": "Nasir",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": false
+      },
+      "published_at": "2026-10-21T15:21:52Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": false,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": 0
+      },
+      "platform_specific": {
+        "snapchat": {
+          "author_user_id": "d74315b9-164e-4a3b-929f-c19c12479f93"
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 22 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gAVk-qLAdOHCUzhP83_S78ed8UfvTk0H4i7PBNBox3VeAgie-dLpZvKlbyJ3rtRqZLFEVk-NomfKXao4PPAP6gxmzDrcfXq17_l0tvYaiKm_tfYmoV4rRbQdVNaomTOWncUh9ezacF5vi3VTPTHPnAweXRi6k92yYuCWR4RrEhzhXBdtHVZ_00Hc_mtpGngqv9Vh6jP5c4GR1Ja4VsjKVfrYutMisCIj-Ug3DO_m7fi0HQglfizrRuEk0owum2dQ6lfUhmYr0NI7EA21-MlrZ16j_1TGW690HI8bGwwRC15RNy8Zc3LjLnBQ7GJ1llW6L6hFOMCoLpz1EfgECzDQBjpFCA6oQ5uhGPWzM51f39AlH4vCcK8_FrN0wPHzKPxCiNlBXpe62jp_garas6upak0AcRBTvPhgoQyfwTvtCa_avJcqFfdiDl0KzlBK3XIqqMd0Ya5UJn95g9x7UPPHYLhgSrCugvjcViZ7Q0-IcvaO7w5a7… [862 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:58:18Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d458cec7aac8b37ef6b004eb106",
+    "platform": "snapchat",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 184,
+    "fetched_at": "2026-12-03T18:58:18Z",
+    "input": {
+      "kind": "post",
+      "id": "W7_EDlXWTBiXAEEniNoMPwAAYaGNwemNsZWZ2AZZeV_r7AZZeV_rjAAAAAQ",
+      "url": "https://www.snapchat.com/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYaGNwemNsZWZ2AZZeV_r7AZZeV_rjAAAAAQ"
+    },
+    "credits_remaining": 19880,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

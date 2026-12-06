@@ -1,0 +1,54 @@
+{
+  "data": {
+    "platform": "youtube",
+    "id": "PLXIclLvfETS3AgCnZg4N6QqHu_T27XKIq",
+    "url": "https://www.youtube.com/playlist?list=PLXIclLvfETS3AgCnZg4N6QqHu_T27XKIq",
+    "type": "playlist",
+    "platform_type": "playlist",
+    "title": "Lofi Hip Hop - Lofi beats to study - Study music / Relaxing Music",
+    "description": "I wish you all the best for your work. ❤️️\nI hope my playlist always helps you study good 😘\nCalm music lofi for Study.\n\nLofi Hip Hop - Lofi beats to study - Study music / Relaxing Music\n\nTag Playlist:\nstudy music,study music lofi,lofi,lo fi,lo-fi,lofi hiphop,lo-fi hiphop,beats to relax,music to study,relaxing music,chillhop,chilledcow,chilled cow,ambient study music,calm music,music for reading,focus music,work music,lo-fi hip hop radio,lofi hip hop radio,lofi hip hop,mimi lofi chill,lo fi hip h… [634 chars total]",
+    "owner": {
+      "id": "UCq9J_CUURRfbP7vm4VN_3xg",
+      "username": "mimilofichill",
+      "display_name": "Mimi Lofi Chill",
+      "url": "https://www.youtube.com/channel/UCq9J_CUURRfbP7vm4VN_3xg",
+      "avatar_url": "https://yt3.ggpht.com/HQs8Bet0yJvtN77N8qIorxtPmh-ZB_qcMAA27P8utiCQC7t8qsqWOuXFQ2XdES5RCcLbiLZW00M=s176-c-k-c0x00ffffff-no-rj",
+      "is_verified": null
+    },
+    "thumbnail_url": "https://i.ytimg.com/vi/A7uNvvAKsYU/hqdefault.jpg?sqp=-oaymwExCNACELwBSFryq4qpAyMIARUAAIhCGAHwAQH4Af4JgALQBYoCDAgAEAEYLCBMKH8wDw==&rs=AOn4CLBY365MAzWus80zB4CD7MaGAwP9mg",
+    "is_collaborative": null,
+    "created_at": null,
+    "metrics": {
+      "post_count": 76,
+      "follower_count": null
+    },
+    "platform_specific": {
+      "youtube": {
+        "view_count": 136265,
+        "updated_at": "2025-10-31T23:59:59Z",
+        "first_video_id": "A7uNvvAKsYU"
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.youtube.updated_at"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d40a67c7c7b85d873ff493cda43",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 197,
+    "fetched_at": "2026-12-03T18:52:56Z",
+    "input": {
+      "kind": "playlist",
+      "id": "PLXIclLvfETS3AgCnZg4N6QqHu_T27XKIq",
+      "url": "https://www.youtube.com/playlist?list=PLXIclLvfETS3AgCnZg4N6QqHu_T27XKIq"
+    },
+    "credits_remaining": 20116,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

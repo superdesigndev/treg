@@ -1,0 +1,138 @@
+{
+  "data": [
+    {
+      "platform": "amazon",
+      "id": "B08JHCVHTY",
+      "url": "https://www.amazon.com/dp/B08JHCVHTY",
+      "type": "product",
+      "title": "blink plus plan with monthly auto-renewal",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": null,
+      "price": 11.99,
+      "max_price": null,
+      "original_price": null,
+      "currency": "USD",
+      "availability": null,
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://images-na.ssl-images-amazon.com/images/I/31YHGbJsldL._AC_UL900_SR900,600_.png",
+      "media": [],
+      "attributes": [],
+      "shipping": {
+        "is_offered": null,
+        "fee": null
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "amazon": {
+          "brand": null,
+          "contributors": [],
+          "rating": 4.4,
+          "metrics": {
+            "rating_count": 282378,
+            "bought_past_month_count": null,
+            "offer_count": null,
+            "rating_distribution": null
+          },
+          "features": [],
+          "is_sponsored": null,
+          "categories": [],
+          "best_sellers_ranks": [],
+          "rank": 1,
+          "parent_asin": null,
+          "variants": [],
+          "availability_label": null,
+          "ships_from": null,
+          "deal": null
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.amazon.rating"
+      ],
+      "unknown_fields": [
+        "media",
+        "attributes",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "amazon",
+      "id": "B0GJTFXNRX",
+      "url": "https://www.amazon.com/dp/B0GJTFXNRX",
+      "type": "product",
+      "title": "Apple AirTag (2nd Generation): Tracker for Keychain, Wallet, and More; Locator with Sound; Simple One-Tap Setup with iPhone or iPad; Key Finder with up to 1.5X Precision Finding Range",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": null,
+      "price": 46.21,
+      "max_price": null,
+      "original_price": null,
+      "currency": "USD",
+      "availability": null,
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://images-na.ssl-images-amazon.com/images/I/61Qd9Z9caRL._AC_UL900_SR900,600_.jpg",
+      "media": [],
+      "attributes": [],
+      "shipping": {
+        "is_offered": null,
+        "fee": null
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "amazon": {
+          "brand": null,
+          "contributors": [],
+          "rating": 4.6,
+          "metrics": {
+            "rating_count": 13801,
+            "bought_past_month_count": null,
+            "offer_count": 3,
+            "rating_distribution": null
+          },
+          "features": [],
+          "is_sponsored": null,
+          "categories": [],
+          "best_sellers_ranks": [],
+          "rank": 2,
+          "parent_asin": null,
+          "variants": [],
+          "availability_label": null,
+          "ships_from": null,
+          "deal": null
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.amazon.rating"
+      ],
+      "unknown_fields": [
+        "media",
+        "attributes",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gEnPukE5QAQhJo-tXZfsX4mPqJ2o66pOChRTBzZ-Nv3hSb5b0_tp4cpONvpME2UIoghdKzb-GhqadzIuWzpiTbanOZLJqcRv1_IMlpuSsSYlVc5t91w4cvrXka37CbnQQGBwH2q0ZvOXkrGU1NyEOtlEhZIDGKaGyVSTRimNO2dvhrRd5fPCFkWenDY9yJJt5NOcEW0OJiZ12ohXu9oAgPLJsb9GVf99nOHaXFTBLo-F-Q17TKHX5GsV_Pp3UkTyWNFjOZ4BCYAcwDkwkgMEnvEyHLTzCPUQ-a2qGNVF_XHTgdcxDIV20znGkrQ6fOwA933SN0jSq6syjwUVAV8p3GXLkz9N19kXkujdkHyIJ-g-h5wCgIIkEp1J0ZIIH9q6kEtoYpnHoCeon6yHbXtUa6A0yc2gd1fxArBlwfemLkdaDojGUzVvmAzXN5cODPdPvmcQGFM5ymEgcRnWTMUmpifEKvEYDytKNLyszS38AHat-T3MU… [506 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:31Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43e55d7c54993e57bf58b545dd",
+    "platform": "amazon",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1575,
+    "fetched_at": "2026-12-03T18:56:31Z",
+    "input": null,
+    "credits_remaining": 19898,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

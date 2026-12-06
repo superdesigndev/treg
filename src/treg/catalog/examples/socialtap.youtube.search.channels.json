@@ -1,0 +1,106 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "UCBsbrudhKRrT9zs8iNOEjjw",
+      "username": "MarathonTheGame",
+      "display_name": "Marathon",
+      "url": "https://www.youtube.com/channel/UCBsbrudhKRrT9zs8iNOEjjw",
+      "type": "unknown",
+      "bio": "Explore the lost colony of Tau Ceti IV, scavenging valuable loot in a high-stakes survival first person shooter from the creators of ...",
+      "avatar_url": "https://yt3.ggpht.com/NUH9Z4rygvd4AsBi7HY1TxK7KLPwLH0Kbat-NIuVtSvCgULO97c6x6MOdTV7hKbGwt5RCLnuCxc=s176-c-k-c0x00ffffff-no-rj-mo",
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": 206000,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "keywords": [],
+          "is_official_artist_channel": false,
+          "is_subscriber_count_hidden": false,
+          "is_business_email_listed": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.follower_count",
+        "bio"
+      ],
+      "unknown_fields": [
+        "external_links",
+        "platform_specific.youtube.keywords"
+      ]
+    },
+    {
+      "platform": "youtube",
+      "id": "UCsHz7-4pMsCY_ZrsjHrx2-g",
+      "username": "stephenscullion262",
+      "display_name": "Stephen Scullion - Olympic marathoner",
+      "url": "https://www.youtube.com/channel/UCsHz7-4pMsCY_ZrsjHrx2-g",
+      "type": "unknown",
+      "bio": "Olympian and 2.09 marathon runner doing what I can to help thousands of runners out there who simply want to be better.",
+      "avatar_url": "https://yt3.ggpht.com/BWopveNIIpU9TurRuoB7S2XJB_MlYiTDM2wmSPmfnm9ouAPvPhl5_gkQ6kqldG-yWfHruSol=s176-c-k-c0x00ffffff-no-rj-mo",
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": 169000,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "keywords": [],
+          "is_official_artist_channel": false,
+          "is_subscriber_count_hidden": false,
+          "is_business_email_listed": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.follower_count",
+        "bio"
+      ],
+      "unknown_fields": [
+        "external_links",
+        "platform_specific.youtube.keywords"
+      ]
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gBMkXgwaoau5OK5jr6n1PHoUg_Ok8u4xhveRxST_0wZScdCvPe5uDwM0-QCiZdpFMpW1fsQRRXKuMj9Z3pwVAreDrhU9gjNzDLrPZK_kKkn7m5RdukSJNF4K3OsErJgqeehtdyVnR-b1lhlgHhlZUZavDLtPYKmDyHrWDRYjaIJ8pZnvPJD-abUyWDiujQQHX2XgArwB3LUKB7tYiVpvB8cyzKJaadLoZwrI2xtFcT8kdCwGj1Pvds4SMUFHcnx2Hkmuf6PITpAfGqiTTRquRwb7TQJEIn8QoX7Cx8h8RW1iyUSayS9CaDM2z350DeJoUMpxy3Ce4EhHID3EQ8vIY8jzZKs9Sv2yg0G6nEkA9AR6bVuNVAMEso548M2hiNra821idhseW7xhjhti1HO7c9RtBwBnw7w3fl4zeqq3bwXAFvwFj78tQ3J9c0fj4rz0LBnebSgsvI7FVbMU5TydcGdn2ce1kW9wLAVwJ8ZpfZ73eyqwZ… [1247 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:52Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40929577dbbd7e7e097af4eb54",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 460,
+    "fetched_at": "2026-12-03T18:52:52Z",
+    "input": null,
+    "credits_remaining": 20123,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

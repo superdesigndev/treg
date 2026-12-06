@@ -1,0 +1,161 @@
+{
+  "data": {
+    "platform": "linkedin",
+    "id": "1618054634",
+    "url": "https://www.linkedin.com/ad-library/detail/1618054634",
+    "advertiser": {
+      "id": "1371",
+      "username": null,
+      "display_name": "McKinsey & Company",
+      "url": "https://www.linkedin.com/company/1371",
+      "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQHUYDHTOOXs9w/company-logo_100_100/B4EZ8eP9xVIkAI-/0/1782918929735/mckinsey_logo?e=1798070400&v=beta&t=Y-J3AVfK9oB3AbAIsNdV4NXbKT3vcVjVKfOVR1TBPg8",
+      "is_verified": null
+    },
+    "paid_by": "Mckinsey & Company, Inc.",
+    "is_active": null,
+    "first_shown_at": "2026-10-30T00:00:00Z",
+    "last_shown_at": "2026-11-10T00:00:00Z",
+    "type": "image",
+    "publisher_platforms": [],
+    "creatives": [
+      {
+        "title": "See our full COP31 program",
+        "body": "COP31 will bring together global leaders at an important moment for the energy transition and sustainability, as growing energy demand, advancing climate technologies, and the need for greater resilience create new opportunities for businesses and investors. In Antalya, Turkey, McKinsey will be bringing these conversations together through a series of executive roundtables, panels, and fireside chats on November 9–13. Alongside leaders from across industries, we'll explore how to scale climate t… [765 chars total]",
+        "link_url": "https://www.mckinsey.com/capabilities/sustainability/how-we-help-clients/cop/agenda?cid=pls-pso-lkn-mbm-register2-cop-glb-cxo-mst",
+        "link_description": null,
+        "cta_text": "Register",
+        "media": [
+          {
+            "type": "image",
+            "url": "https://media.licdn.com/dms/image/v2/D4E10AQGIL3fJ7ZL76g/image-shrink_1280/B4EaGIprtMIgAc-/0/1793293991306/McKatCOP31Generic1920x1920pxpng?e=2147483647&v=beta&t=QNkoQzYbKqcN23t1ljf805eo4_IJRngJlRR5KoxFexU",
+            "expires_at": null,
+            "thumbnail_url": null,
+            "width": null,
+            "height": null,
+            "duration_ms": null,
+            "alt_text": "See our full COP31 program"
+          }
+        ]
+      }
+    ],
+    "languages": [],
+    "country_codes": [
+      "AD",
+      "AE",
+      "… 104 more item(s) truncated"
+    ],
+    "is_political": null,
+    "impressions": {
+      "lower_bound": 30000,
+      "upper_bound": 50000
+    },
+    "reach": null,
+    "audience_size": null,
+    "spend": null,
+    "platform_specific": {
+      "linkedin": {
+        "creative_type": "SPONSORED_STATUS_UPDATE",
+        "format": "Single Image Ad",
+        "is_deleted": false,
+        "poster": {
+          "id": "1371",
+          "username": null,
+          "display_name": "McKinsey & Company",
+          "url": "https://www.linkedin.com/company/1371",
+          "avatar_url": "https://media.licdn.com/dms/image/v2/D4E0BAQHUYDHTOOXs9w/company-logo_100_100/B4EZ8eP9xVIkAI-/0/1782918929735/mckinsey_logo?e=1798070400&v=beta&t=Y-J3AVfK9oB3AbAIsNdV4NXbKT3vcVjVKfOVR1TBPg8",
+          "is_verified": null
+        },
+        "poster_title": null,
+        "impressions_by_country": [
+          {
+            "country": "United Kingdom",
+            "country_code": "GB",
+            "share_percent": 16,
+            "is_under_one_percent": false
+          },
+          {
+            "country": "Turkey",
+            "country_code": "TR",
+            "share_percent": 8,
+            "is_under_one_percent": false
+          },
+          "… 104 more item(s) truncated"
+        ],
+        "targeting": {
+          "languages": {
+            "included": [
+              "English"
+            ],
+            "excluded": []
+          },
+          "locations": {
+            "included": [
+              "Türkiye",
+              "Asia",
+              "… 1 more item(s) truncated"
+            ],
+            "excluded": [
+              "India"
+            ]
+          },
+          "audience": {
+            "is_targeted": true,
+            "is_excluded": true
+          },
+          "demographic": {
+            "is_targeted": false,
+            "is_excluded": false
+          },
+          "company": {
+            "is_targeted": false,
+            "is_excluded": true
+          },
+          "education": {
+            "is_targeted": false,
+            "is_excluded": false
+          },
+          "job": {
+            "is_targeted": true,
+            "is_excluded": false
+          },
+          "member_interests": {
+            "is_targeted": true,
+            "is_excluded": false
+          }
+        },
+        "message": null,
+        "job": null,
+        "event": null,
+        "document": null,
+        "newsletter": null,
+        "company": null
+      }
+    },
+    "approximate_fields": [
+      "first_shown_at",
+      "impressions",
+      "… 2 more item(s) truncated"
+    ],
+    "unknown_fields": [
+      "languages",
+      "publisher_platforms"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d4178d67ea3b468757aa890e3ae",
+    "platform": "linkedin",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 524,
+    "fetched_at": "2026-12-03T18:53:51Z",
+    "input": {
+      "kind": "ad",
+      "id": "1618054634",
+      "url": "https://www.linkedin.com/ad-library/detail/1618054634"
+    },
+    "credits_remaining": 20062,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

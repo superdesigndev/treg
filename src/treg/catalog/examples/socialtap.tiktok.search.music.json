@@ -1,0 +1,86 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "type": "sound",
+      "position": 0,
+      "url": "https://www.tiktok.com/music/-6941206561528252417",
+      "matched_url": "https://www.tiktok.com/music/Ghost-6941206561528252417",
+      "title": "Justin Bieber - Ghost | TikTok",
+      "snippet": "Ghost song created by Justin Bieber. 80.7K videos. Watch the latest videos about Ghost on TikTok.",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": {
+        "id": null,
+        "url": "https://www.tiktok.com/music/-6941206561528252417",
+        "title": "Ghost",
+        "author_name": "Justin Bieber",
+        "is_original": null,
+        "cover_url": null,
+        "metrics": {
+          "post_count": 80700
+        }
+      },
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "sound.metrics.post_count"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "tiktok",
+      "type": "sound",
+      "position": 1,
+      "url": "https://www.tiktok.com/music/-6740875941716707330",
+      "matched_url": "https://www.tiktok.com/music/Sorry-6740875941716707330",
+      "title": "Justin Bieber - Sorry | TikTok",
+      "snippet": "Sorry song created by Justin Bieber. 723.9K videos. Watch the latest videos about Sorry on TikTok.",
+      "profile": null,
+      "post": null,
+      "hashtag": null,
+      "sound": {
+        "id": null,
+        "url": "https://www.tiktok.com/music/-6740875941716707330",
+        "title": "Sorry",
+        "author_name": "Justin Bieber",
+        "is_original": null,
+        "cover_url": null,
+        "metrics": {
+          "post_count": 723900
+        }
+      },
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {},
+      "approximate_fields": [
+        "sound.metrics.post_count"
+      ],
+      "unknown_fields": []
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.AB_IFGpQcgCAffc1hYMZ7zWm14kCtWdrH9NYbEcUhT1zOe5Psr3CBwyS0YDSDnCjztkyUOhtup9hSORfsldVdjSyLUGqXZVEjWbIfMYyRguzoagVrRSvPUj_FLsPivxT7B1C2t2Vd5AfE549kC5ozeOu6XlBqPwAczjS4BESdw0X8H1KHNLwOLUzReIabU748e9HPfyZow9G93poAjYN4oEBZPqxxVWRnGMrOpo1J0GB8K3RZ95HECwijnomcQjyd-jOcXKDaPPGiXYTTJgnXLvucB8HTEEQvG-F0TXKzdUKSJJI3VRXL8WsD0XEsJrf",
+    "next_cursor_expires_at": "2026-12-04T18:51:54Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3fabdd78b4b99396326928e95a",
+    "platform": "tiktok",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1627,
+    "fetched_at": "2026-12-03T18:51:54Z",
+    "input": null,
+    "credits_remaining": 20178,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,197 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "id": "yPYZpwSpKmA",
+      "url": "https://www.youtube.com/watch?v=yPYZpwSpKmA",
+      "type": "video",
+      "platform_type": "video",
+      "title": "Rick Astley - Together Forever (Official Video) [4K Remaster]",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": "2009-12-03T00:00:00Z",
+      "author": {
+        "id": "UCuAXFkgsw1L7xaCfnd5JJOw",
+        "username": null,
+        "display_name": "Rick Astley",
+        "url": "https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw",
+        "avatar_url": "https://yt3.ggpht.com/_ShEGOdg-t5YGJse14Ooq6FYBZqX_QSlhaTNjG06miYusm5lWm1UroLyVxnYtahADfRTVLtuVQ=s88-c-k-c0x00ffffff-no-rj",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 204000,
+      "thumbnail_url": "https://i.ytimg.com/vi/yPYZpwSpKmA/hqdefault.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.ytimg.com/vi/yPYZpwSpKmA/hqdefault.jpg",
+          "width": 480,
+          "height": 360,
+          "duration_ms": 204000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 209000000,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "category": null,
+          "keywords": [],
+          "chapters": [],
+          "description_links": [],
+          "is_unlisted": null,
+          "is_age_restricted": null,
+          "is_paywalled": null,
+          "is_live_now": false,
+          "live_started_at": null,
+          "live_ended_at": null,
+          "scheduled_start_at": null,
+          "author_subscriber_count": null,
+          "audio_language": null,
+          "is_edited": null,
+          "poll": null,
+          "attached_video": null,
+          "attached_playlist": null,
+          "shared_post": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "published_at",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "platform_specific.youtube.keywords",
+        "platform_specific.youtube.chapters",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "youtube",
+      "id": "X4dGtpUD3gA",
+      "url": "https://www.youtube.com/shorts/X4dGtpUD3gA",
+      "type": "video",
+      "platform_type": "short",
+      "title": "Rick Astley – Never Gonna Give You Up 1987 vs 2022 ✨ 35 Years Later  #rickastley #80smusic",
+      "text": null,
+      "link_url": null,
+      "language": null,
+      "published_at": null,
+      "author": {
+        "id": "UCNams1SbuNOhAhs83nwOjfg",
+        "username": null,
+        "display_name": null,
+        "url": "https://www.youtube.com/channel/UCNams1SbuNOhAhs83nwOjfg",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://i.ytimg.com/vi/X4dGtpUD3gA/hqdefault.jpg",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://i.ytimg.com/vi/X4dGtpUD3gA/hqdefault.jpg",
+          "width": 480,
+          "height": 360,
+          "duration_ms": null,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [
+        "rickastley",
+        "80smusic"
+      ],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 2900000,
+        "like_count": null,
+        "comment_count": null,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "youtube": {
+          "category": null,
+          "keywords": [],
+          "chapters": [],
+          "description_links": [],
+          "is_unlisted": null,
+          "is_age_restricted": null,
+          "is_paywalled": null,
+          "is_live_now": null,
+          "live_started_at": null,
+          "live_ended_at": null,
+          "scheduled_start_at": null,
+          "author_subscriber_count": null,
+          "audio_language": null,
+          "is_edited": null,
+          "poll": null,
+          "attached_video": null,
+          "attached_playlist": null,
+          "shared_post": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "hashtags",
+        "… 1 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "coauthors",
+        "platform_specific.youtube.keywords",
+        "… 2 more item(s) truncated"
+      ]
+    },
+    "… 28 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gMHMcDpxSvd11FjsXTZx0--Yadv7ny21rKY3qOADsNKmsobmq4koE2TdX0FlxFw7B4s2OZE1sXshvn7DmP1LZfsTPbBHDavfl9zak6WppXKkh54g-zZwVoHUMx6DVn-D8fdXLmIyAUJdGgCrjN61CC_rCFD3JIlIZbbtK9O6tI3Zm6dqX16wxiQJyt8MMZbuVbSyEEsclm34VAfP3nYZi___aov1ZSLTalNLlrw5gxAY-rE83peqXRbA2dp8WvPwSpvvQiii2oGm9HrqFpemnWd_2Xv5Nu3C7RC8mbuqkjXRjhoRAF4AyVUgh75Hbu6kzRSLzogDJ6hkqU4vUrqJwXDBidMgwVypGPJotZ3Ge4LCWLU8NJRCk6s7LiEhhlr3oGGekdCvrdAGqbODfh5d2nZjhmiupLFQjxfdbTz5VV9OP58ihBST0h49EF_Y1OoBMVvNLXxSYLhwJNuVk6WsIsRhUQLBaDT2gpKLc-ncLVu2KyeGi… [2354 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:52:53Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4096c072648b28bd9cb051f959",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 777,
+    "fetched_at": "2026-12-03T18:52:53Z",
+    "input": {
+      "kind": "video",
+      "id": "dQw4w9WgXcQ",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    },
+    "credits_remaining": 20120,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

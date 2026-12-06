@@ -1,0 +1,166 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "430266498",
+      "full_name": "goravel/framework",
+      "name": "framework",
+      "url": "https://github.com/goravel/framework",
+      "avatar_url": null,
+      "description": "The full-featured Golang Development Framework source code",
+      "owner": {
+        "id": "93197157",
+        "username": "goravel",
+        "display_name": null,
+        "url": "https://github.com/goravel",
+        "avatar_url": "https://avatars.githubusercontent.com/u/93197157?v=4",
+        "is_verified": null
+      },
+      "owner_type": "organization",
+      "homepage_url": "https://goravel.dev",
+      "programming_language": "Go",
+      "topics": [
+        "framework",
+        "go",
+        "… 4 more item(s) truncated"
+      ],
+      "license": {
+        "spdx_id": "MIT",
+        "name": "MIT License"
+      },
+      "default_branch": "master",
+      "is_fork": false,
+      "parent": null,
+      "is_archived": false,
+      "size_bytes": 9446400,
+      "created_at": "2021-11-21T03:45:43Z",
+      "updated_at": "2026-12-02T06:58:14Z",
+      "pushed_at": "2026-12-03T07:33:59Z",
+      "metrics": {
+        "star_count": 532,
+        "fork_count": 126,
+        "watcher_count": null,
+        "open_issue_count": null,
+        "open_pull_request_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "R_kgDOGaVYgg",
+          "license_key": "mit",
+          "is_disabled": false,
+          "is_template": false,
+          "is_mirror": false,
+          "mirror_url": null,
+          "is_issues_enabled": true,
+          "is_pull_requests_enabled": true,
+          "is_discussions_enabled": false,
+          "is_wiki_enabled": false,
+          "is_projects_enabled": false,
+          "is_pages_enabled": false,
+          "network_count": null,
+          "source": null,
+          "period_star_count": null,
+          "built_by": [],
+          "language_color": null
+        }
+      },
+      "approximate_fields": [
+        "size_bytes"
+      ],
+      "unknown_fields": [
+        "platform_specific.github.built_by"
+      ]
+    },
+    {
+      "platform": "github",
+      "id": "31504491",
+      "full_name": "labstack/echo",
+      "name": "echo",
+      "url": "https://github.com/labstack/echo",
+      "avatar_url": null,
+      "description": "High performance, minimalist Go web framework",
+      "owner": {
+        "id": "2624634",
+        "username": "labstack",
+        "display_name": null,
+        "url": "https://github.com/labstack",
+        "avatar_url": "https://avatars.githubusercontent.com/u/2624634?v=4",
+        "is_verified": null
+      },
+      "owner_type": "organization",
+      "homepage_url": "https://echo.labstack.com",
+      "programming_language": "Go",
+      "topics": [
+        "echo",
+        "go",
+        "… 11 more item(s) truncated"
+      ],
+      "license": {
+        "spdx_id": "MIT",
+        "name": "MIT License"
+      },
+      "default_branch": "master",
+      "is_fork": false,
+      "parent": null,
+      "is_archived": false,
+      "size_bytes": 7173120,
+      "created_at": "2015-03-01T17:43:01Z",
+      "updated_at": "2026-12-03T18:48:48Z",
+      "pushed_at": "2026-11-20T18:13:45Z",
+      "metrics": {
+        "star_count": 32887,
+        "fork_count": 2879,
+        "watcher_count": null,
+        "open_issue_count": null,
+        "open_pull_request_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "MDEwOlJlcG9zaXRvcnkzMTUwNDQ5MQ==",
+          "license_key": "mit",
+          "is_disabled": false,
+          "is_template": false,
+          "is_mirror": false,
+          "mirror_url": null,
+          "is_issues_enabled": true,
+          "is_pull_requests_enabled": true,
+          "is_discussions_enabled": true,
+          "is_wiki_enabled": true,
+          "is_projects_enabled": true,
+          "is_pages_enabled": false,
+          "network_count": null,
+          "source": null,
+          "period_star_count": null,
+          "built_by": [],
+          "language_color": null
+        }
+      },
+      "approximate_fields": [
+        "size_bytes"
+      ],
+      "unknown_fields": [
+        "platform_specific.github.built_by"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gPrxCGeZhSdknWGgTomUDnEMwV2Hr4Yukwa_yMeX8nar6apXxPSGlLnL3DzK77r4ksuMcGoG1aBGRWLLaka8ydLFGQ9pwBmcfYYFxE-W2RHuR2h0aOjnBsirhGJwWDshL16vPHZsyz0nAu-Pl41cTI75kLq6A3BYpZJk5XfmBEJ33Kk5OJaCCfYGSCniSr-QrBWPFk5mOrl3AaO2UlJqhFRkEi8jiGV0WcsNjc828y22TayWnC7oANf4TmwguEplJnDzd66Zokvmil7xzJx1ppq1iqvWTVrt_f409PBjQRb0IOVv5n91nX3ikl4A-uZ2ouYrQp8PgWLOG6WtCC0XUa5wEgnVLPvltmHIJTXbT6qAMTCj5qhC-y3Oa91To1XUuGVsTMW0Yc-93sYoX-ZzpuSnp7m3EQuV0CucWx2Ee7dSKimFqcMVt1QjNOImTNi5QiyhcVWzpeOU2w0Mw_QcF4FSkmz-yFRzDuRw7pP1VnrsQkYZq… [557 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:42Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43251a79c89279d635c862db71",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2238,
+    "fetched_at": "2026-12-03T18:55:42Z",
+    "input": null,
+    "credits_remaining": 19972,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

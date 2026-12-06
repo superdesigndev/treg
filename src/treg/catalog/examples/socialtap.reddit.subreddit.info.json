@@ -1,0 +1,61 @@
+{
+  "data": {
+    "platform": "reddit",
+    "id": "t5_2rc7j",
+    "name": "golang",
+    "title": "The Go Programming Language",
+    "description": "Ask questions and post articles about the Go programming language and related tools, events etc.",
+    "url": "https://www.reddit.com/r/golang/",
+    "avatar_url": "https://styles.redditmedia.com/t5_2rc7j/styles/communityIcon_wy4riduoe9k11.png?width=128&frame=1&auto=webp&s=a9c9b6dba0f0655d79102b24e34b9d04706eb0d6",
+    "banner_url": "https://styles.redditmedia.com/t5_2rc7j/styles/bannerBackgroundImage_k15p9ugyd9k11.png?frame=1&auto=webp&s=d0fe21082f615ee236e0aff56e7f3c884565c48a",
+    "privacy": "public",
+    "is_nsfw": false,
+    "categories": [],
+    "rules": [
+      {
+        "title": "Be friendly and welcoming.",
+        "description": "Post is not in keeping with an inclusive and friendly technical atmosphere."
+      },
+      {
+        "title": "Be patient.",
+        "description": "Remember that people have varying communication styles and that not everyone is using their native language. (Meaning and tone can be lost in translation.)"
+      },
+      "… 10 more item(s) truncated"
+    ],
+    "moderators": [],
+    "created_at": "2009-11-11T00:54:28Z",
+    "metrics": {
+      "member_count": null
+    },
+    "platform_specific": {
+      "reddit": {
+        "weekly_visitor_count": 68274,
+        "weekly_contribution_count": 704,
+        "member_nickname": "gophers",
+        "is_quarantined": false
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": [
+      "categories",
+      "moderators"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d41109875ffb7288ca3acd85ea9",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 582,
+    "fetched_at": "2026-12-03T18:53:24Z",
+    "input": {
+      "kind": "community",
+      "id": "t5_2rc7j",
+      "url": "https://www.reddit.com/r/golang/"
+    },
+    "credits_remaining": 20086,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

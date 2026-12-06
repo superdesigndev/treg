@@ -1,0 +1,317 @@
+{
+  "data": {
+    "platform": "facebook",
+    "id": "100044561550831",
+    "url": "https://www.facebook.com/NASA",
+    "profile": {
+      "platform": "facebook",
+      "id": "100044561550831",
+      "username": "NASA",
+      "display_name": "NASA - National Aeronautics and…",
+      "url": "https://www.facebook.com/NASA",
+      "type": "organization",
+      "bio": "Explore the universe and discov…",
+      "avatar_url": "https://scontent-iad6-1.xx.fbcd…",
+      "banner_url": "https://scontent-iad3-2.xx.fbcd…",
+      "is_verified": true,
+      "is_private": null,
+      "category": "Government organization",
+      "external_links": [
+        {
+          "url": "https://www.nasa.gov/nasa-app/",
+          "title": "nasa.gov/nasa-app"
+        },
+        {
+          "url": "https://www.nasa.gov/",
+          "title": "nasa.gov"
+        }
+      ],
+      "location": null,
+      "country_code": null,
+      "created_at": "2009-03-04T21:45:25Z",
+      "metrics": {
+        "follower_count": 28709859,
+        "following_count": 53,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "page_id": "54971236771",
+          "gender": null,
+          "alternate_name": null,
+          "is_memorialized": false,
+          "talking_about_count": 59486,
+          "were_here_count": null,
+          "email": "public-inquiries@hq.nasa.gov",
+          "phone": null,
+          "price_range": null,
+          "rating": null,
+          "recommend_percent": null,
+          "review_count": null,
+          "services": [],
+          "hours_status": null,
+          "business_hours": [],
+          "work": [],
+          "education": [],
+          "hometown": null,
+          "relationship": null,
+          "owner_name": "NATIONAL AERONAUTICS AND SPACE …",
+          "owner_location": "WASHINGTON DC, 20024 United Sta…",
+          "is_running_ads": false,
+          "is_political_advertiser": false,
+          "admin_countries": [
+            {
+              "country": "United States",
+              "count": 15
+            }
+          ],
+          "name_changes": [
+            {
+              "name": "NASA - National Aeronautics and…",
+              "changed_at": "2014-04-07T19:49:21Z"
+            }
+          ],
+          "instagram_username": null,
+          "instagram_follower_count": null,
+          "is_instagram_verified": null,
+          "is_deleted": null,
+          "ad_library_entity_type": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "posts": [
+      {
+        "post": {
+          "platform": "facebook",
+          "id": "1706139110881458",
+          "url": "https://www.facebook.com/NASA/p…",
+          "type": "image",
+          "platform_type": "post",
+          "title": null,
+          "text": "NASA's Hubble Space Telescope i…",
+          "link_url": null,
+          "language": null,
+          "published_at": "2026-12-02T21:23:09Z",
+          "author": {
+            "id": "100044561550831",
+            "username": "NASA",
+            "display_name": "NASA - National Aeronautics and…",
+            "url": "https://www.facebook.com/NASA",
+            "avatar_url": "https://scontent-ord5-1.xx.fbcd…",
+            "is_verified": true
+          },
+          "coauthors": [],
+          "duration_ms": null,
+          "thumbnail_url": "https://scontent-ord5-1.xx.fbcd…",
+          "media": [
+            {
+              "type": "image",
+              "url": "https://scontent-ord5-1.xx.fbcd…",
+              "expires_at": "2026-12-08T06:40:49Z",
+              "thumbnail_url": null,
+              "width": 2048,
+              "height": 1612,
+              "duration_ms": null,
+              "alt_text": "A bright, swirling galaxy as se…"
+            }
+          ],
+          "hashtags": [],
+          "mentions": [
+            "NASAHubble"
+          ],
+          "sound": null,
+          "is_pinned": null,
+          "is_sponsored": null,
+          "is_nsfw": null,
+          "rank": null,
+          "metrics": {
+            "view_count": null,
+            "like_count": 1992,
+            "comment_count": 105,
+            "share_count": 170,
+            "repost_count": null,
+            "quote_count": null,
+            "save_count": null
+          },
+          "platform_specific": {
+            "facebook": {
+              "feedback_id": "ZmVlZGJhY2s6cGZiaWQwMmFnemRmaGE…",
+              "video_id": null,
+              "reactions": [
+                {
+                  "type": "like",
+                  "count": 1561
+                },
+                {
+                  "type": "love",
+                  "count": 374
+                },
+                "… 5 more item(s) truncated"
+              ],
+              "shared_post": null,
+              "link": null,
+              "group": null,
+              "listing": null,
+              "is_attachment_unavailable": false
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": []
+        },
+        "is_counted": true,
+        "engagement_rate": 7.3e-05,
+        "view_engagement_rate": null,
+        "engagement_vs_median": 1.23,
+        "views_vs_median": null
+      },
+      {
+        "post": {
+          "platform": "facebook",
+          "id": "1705060510989318",
+          "url": "https://www.facebook.com/reel/1…",
+          "type": "video",
+          "platform_type": "reel",
+          "title": null,
+          "text": "As December arrives, 2026 comes…",
+          "link_url": null,
+          "language": null,
+          "published_at": "2026-12-01T20:04:40Z",
+          "author": {
+            "id": "100044561550831",
+            "username": "NASA",
+            "display_name": "NASA - National Aeronautics and…",
+            "url": "https://www.facebook.com/NASA",
+            "avatar_url": "https://scontent-ord5-1.xx.fbcd…",
+            "is_verified": true
+          },
+          "coauthors": [],
+          "duration_ms": 182677,
+          "thumbnail_url": "https://scontent-ord5-1.xx.fbcd…",
+          "media": [
+            {
+              "type": "video",
+              "url": "https://video-ord5-2.xx.fbcdn.n…",
+              "expires_at": "2026-12-08T03:42:18Z",
+              "thumbnail_url": "https://scontent-ord5-1.xx.fbcd…",
+              "width": 1920,
+              "height": 1080,
+              "duration_ms": 182677,
+              "alt_text": null
+            }
+          ],
+          "hashtags": [],
+          "mentions": [],
+          "sound": null,
+          "is_pinned": null,
+          "is_sponsored": null,
+          "is_nsfw": null,
+          "rank": null,
+          "metrics": {
+            "view_count": 124661,
+            "like_count": 1623,
+            "comment_count": 75,
+            "share_count": 281,
+            "repost_count": null,
+            "quote_count": null,
+            "save_count": null
+          },
+          "platform_specific": {
+            "facebook": {
+              "feedback_id": "ZmVlZGJhY2s6cGZiaWQwRDlqd0VjNER…",
+              "video_id": "1196498732708107",
+              "reactions": [
+                {
+                  "type": "like",
+                  "count": 1383
+                },
+                {
+                  "type": "love",
+                  "count": 207
+                },
+                "… 4 more item(s) truncated"
+              ],
+              "shared_post": null,
+              "link": null,
+              "group": null,
+              "listing": null,
+              "is_attachment_unavailable": false
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": []
+        },
+        "is_counted": true,
+        "engagement_rate": 5.9e-05,
+        "view_engagement_rate": 0.013621,
+        "engagement_vs_median": 1,
+        "views_vs_median": 1
+      },
+      "… 1 more item(s) truncated"
+    ],
+    "metrics": {
+      "sampled_post_count": 3,
+      "counted_post_count": 3,
+      "rated_post_count": 3,
+      "views_per_post": 124661,
+      "median_views_per_post": 124661,
+      "likes_per_post": 1545.67,
+      "comments_per_post": 78.33,
+      "shares_per_post": 180.33,
+      "reposts_per_post": null,
+      "quotes_per_post": null,
+      "saves_per_post": null,
+      "interactions_per_post": 1624,
+      "engagement_rate": 5.7e-05,
+      "median_engagement_rate": 5.9e-05,
+      "engagement_rate_stddev": 1.5e-05,
+      "view_engagement_rate": 0.013621,
+      "comment_to_like_ratio": 0.050679,
+      "posts_per_week": 6.72,
+      "formats": [
+        {
+          "type": "image",
+          "counted_post_count": 1,
+          "views_per_post": null,
+          "interactions_per_post": 2097,
+          "engagement_rate": 7.3e-05
+        },
+        {
+          "type": "text",
+          "counted_post_count": 1,
+          "views_per_post": null,
+          "interactions_per_post": 1077,
+          "engagement_rate": 3.8e-05
+        },
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "oldest_post_at": "2026-11-30T19:23:50Z",
+    "newest_post_at": "2026-12-02T21:23:09Z",
+    "top_post_id": "1706139110881458",
+    "bottom_post_id": "1703886537773382",
+    "platform_specific": {},
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d425d2c7a42bd83c643f31…",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2021,
+    "fetched_at": "2026-12-03T18:54:51Z",
+    "input": {
+      "kind": "profile",
+      "id": "100044561550831",
+      "url": "https://www.facebook.com/NASA"
+    },
+    "credits_remaining": 20025,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

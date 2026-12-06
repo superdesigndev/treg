@@ -1,0 +1,108 @@
+{
+  "data": [
+    {
+      "platform": "google",
+      "id": "AR02903092099014459393",
+      "username": null,
+      "display_name": "LULULEMON MEXICO",
+      "url": "https://adstransparency.google.com/advertiser/AR02903092099014459393",
+      "type": "unknown",
+      "bio": null,
+      "avatar_url": null,
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": null,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": "MX",
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": 17,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "google": {
+          "ads": {
+            "lower_bound": 17,
+            "upper_bound": 17
+          },
+          "legal_name": null,
+          "last_shown_at": null,
+          "is_election_advertiser": null,
+          "election": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    {
+      "platform": "google",
+      "id": "AR01382517811867287553",
+      "username": null,
+      "display_name": "lululemon HK Limited",
+      "url": "https://adstransparency.google.com/advertiser/AR01382517811867287553",
+      "type": "unknown",
+      "bio": null,
+      "avatar_url": null,
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": null,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": "HK",
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": 4000,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "google": {
+          "ads": {
+            "lower_bound": 4000,
+            "upper_bound": 5000
+          },
+          "legal_name": null,
+          "last_shown_at": null,
+          "is_election_advertiser": null,
+          "election": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.post_count"
+      ],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d42ad207702a1ca7123c3c4b89a",
+    "platform": "google",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 62,
+    "fetched_at": "2026-12-03T18:55:09Z",
+    "input": null,
+    "credits_remaining": 20010,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

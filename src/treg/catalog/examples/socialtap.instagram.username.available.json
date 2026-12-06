@@ -1,0 +1,34 @@
+{
+  "data": {
+    "platform": "instagram",
+    "id": "socialtap",
+    "username": "socialtap",
+    "url": "https://www.instagram.com/socialtap/",
+    "is_available": false,
+    "reason": "taken",
+    "message": "The username socialtap is not available.",
+    "suggestions": [
+      "soci.altap",
+      "socia_ltap",
+      "… 9 more item(s) truncated"
+    ],
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d4081d07eaa82c46514562d445e",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 811,
+    "fetched_at": "2026-12-03T18:52:48Z",
+    "input": {
+      "kind": "profile",
+      "id": "socialtap",
+      "url": "https://www.instagram.com/socialtap/"
+    },
+    "credits_remaining": 20132,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

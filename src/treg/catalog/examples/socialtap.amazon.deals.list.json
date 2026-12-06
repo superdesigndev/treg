@@ -1,0 +1,183 @@
+{
+  "data": [
+    {
+      "platform": "amazon",
+      "id": "B0GRK1N94H",
+      "url": "https://www.amazon.com/dp/B0GRK1N94H",
+      "type": "product",
+      "title": "Oura Ring 5 Smart Ring - Silver - Size 8 - Fitness & Sleep Tracker | World’s Smallest Smart Ring, Activity, Women's Health, AI Advisor, 1 Week Battery Life, IP68 Waterproof, Size Before You Buy",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": null,
+      "price": 299,
+      "max_price": null,
+      "original_price": 399,
+      "currency": "USD",
+      "availability": "in_stock",
+      "condition": "new",
+      "condition_label": null,
+      "thumbnail_url": "https://m.media-amazon.com/images/I/61aeK-6v1zL.jpg",
+      "media": [],
+      "attributes": [],
+      "shipping": {
+        "is_offered": null,
+        "fee": null
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "amazon": {
+          "brand": "OURA",
+          "contributors": [],
+          "rating": 4.4,
+          "metrics": {
+            "rating_count": 2906,
+            "bought_past_month_count": null,
+            "offer_count": null,
+            "rating_distribution": {
+              "one_star_count": 262,
+              "two_star_count": 58,
+              "three_star_count": 145,
+              "four_star_count": 232,
+              "five_star_count": 2209
+            }
+          },
+          "features": [],
+          "is_sponsored": null,
+          "categories": [],
+          "best_sellers_ranks": [],
+          "rank": null,
+          "parent_asin": null,
+          "variants": [],
+          "availability_label": null,
+          "ships_from": null,
+          "deal": {
+            "id": "e114e9d3",
+            "type": "best_deal",
+            "status": "available",
+            "badge": "25% off",
+            "label": "Limited time deal",
+            "ends_at": null,
+            "claimed_percent": null,
+            "original_price_label": "list",
+            "department_ids": [
+              "172282",
+              "493964"
+            ],
+            "coupon_price": null,
+            "coupon_id": null
+          }
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.amazon.rating",
+        "platform_specific.amazon.metrics.rating_distribution"
+      ],
+      "unknown_fields": [
+        "media",
+        "attributes",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "amazon",
+      "id": "B0CZPHPJLN",
+      "url": "https://www.amazon.com/dp/B0CZPHPJLN",
+      "type": "product",
+      "title": "Beats Solo 4 On-Ear Headphones, 50 Hours Battery Life - Slate Blue | Rich, Bass-Forward Sound Quality, Spatial Audio, USB-C Fast Fuel Charging, Compatible with Apple & Android Devices",
+      "description": null,
+      "category": null,
+      "category_id": null,
+      "seller": null,
+      "price": 99.95,
+      "max_price": null,
+      "original_price": 199.95,
+      "currency": "USD",
+      "availability": "in_stock",
+      "condition": "new",
+      "condition_label": null,
+      "thumbnail_url": "https://m.media-amazon.com/images/I/51ullEjK3TL.jpg",
+      "media": [],
+      "attributes": [],
+      "shipping": {
+        "is_offered": null,
+        "fee": null
+      },
+      "country_code": "US",
+      "platform_specific": {
+        "amazon": {
+          "brand": "Beats",
+          "contributors": [],
+          "rating": 4.6,
+          "metrics": {
+            "rating_count": 30839,
+            "bought_past_month_count": null,
+            "offer_count": null,
+            "rating_distribution": {
+              "one_star_count": 1542,
+              "two_star_count": 617,
+              "three_star_count": 925,
+              "four_star_count": 2159,
+              "five_star_count": 25596
+            }
+          },
+          "features": [],
+          "is_sponsored": null,
+          "categories": [],
+          "best_sellers_ranks": [],
+          "rank": null,
+          "parent_asin": null,
+          "variants": [],
+          "availability_label": null,
+          "ships_from": null,
+          "deal": {
+            "id": "d16443d5",
+            "type": "best_deal",
+            "status": "available",
+            "badge": "50% off",
+            "label": "Limited time deal",
+            "ends_at": null,
+            "claimed_percent": null,
+            "original_price_label": "list",
+            "department_ids": [
+              "172282",
+              "172541",
+              "… 1 more item(s) truncated"
+            ],
+            "coupon_price": null,
+            "coupon_id": null
+          }
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.amazon.rating",
+        "platform_specific.amazon.metrics.rating_distribution"
+      ],
+      "unknown_fields": [
+        "media",
+        "attributes",
+        "… 5 more item(s) truncated"
+      ]
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gE6l_rvnekZdeYFxE3fXSfzZdLW3n1ksLtd9jPrjKxTUxKB4Jd0Fv1Y4BKuAyNJrr3G4dCmLIbwN3zawZc99aVXG_qgt9kJ_1jROHaK9kodEdZA-NxZMk9fdHzka8tBqAw0tVCa-wYGqrsa4sQsz8hpPhd_2mrKioeJskBtVBOvKc4r9UbROHsUyhTyc6U9et5akApWaVyy5fX5oHKY-d3O2Y7qki4MCTx_i2yp0IYpRY2JyiFV-7FCz2kf6UOLPJHbPl5_5R9-pC4KR_-m0qhzAjcTBh2EqcWhUvMJYm_kpOqg5lTl6YR_Lg9omKIOjLL31recbV5oEkSKN31VZ4lTa6yu_ZHj_GpRJvH-frpbg1uptcKb6IJhke0F6R4jbRNNN77ffzRxY-DGJio0HEIy0-7Ft7xhS4czHg849MQ5V4BVtQnDvSRPqXRO67DpxAnQ6v1I8f40qINfJVoFrFK87UlCflM95HDhr1xYY32Gy-_2mB… [842 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:56:37Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4400ea7fae9c8fd8174de0df2a",
+    "platform": "amazon",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1071,
+    "fetched_at": "2026-12-03T18:56:37Z",
+    "input": null,
+    "credits_remaining": 19895,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "data": {
+    "platform": "reddit",
+    "id": "t3_1xg8vle",
+    "url": "https://www.reddit.com/r/nextfuckinglevel/comments/1xg8vle/second_woman_to_ever_lift_the_dinnie_stones_side/",
+    "type": "video",
+    "platform_type": "video",
+    "title": "Second woman to ever lift the dinnie stones side by side - Angelica Jardine.",
+    "text": "@angelica.jardine",
+    "link_url": null,
+    "language": "en",
+    "published_at": "2026-10-26T20:53:26Z",
+    "author": {
+      "id": "t2_1sj0lpmvov",
+      "username": "nigablackballsack",
+      "display_name": null,
+      "url": "https://www.reddit.com/user/nigablackballsack/",
+      "avatar_url": "https://styles.redditmedia.com/t5_et9db5/styles/profileIcon_vadirsfuzqqh1.jpeg?width=64&height=64&frame=1&auto=webp&crop=64%3A64%2Csmart&s=8351c8147f91cafe8a828f5650b4968ab2aa234d",
+      "is_verified": null
+    },
+    "coauthors": [],
+    "duration_ms": 16000,
+    "thumbnail_url": "https://external-preview.redd.it/second-woman-to-ever-lift-the-dinnie-stones-side-by-side-v0-ejF1cTIwYWFrdnhoMW911w7dOOzvSDJ63X4UCcnc7jG6BBgEHbGtbhrp40eW.png?format=pjpg&auto=webp&s=3d7af10b27071c166d230ab456448ee46e81b727",
+    "media": [
+      {
+        "type": "video",
+        "url": "https://packaged-media.redd.it/p2xzbbiakvxh1/pb/m2-res_854p.mp4?m=DASHPlaylist.mpd&c=wh_ben_en&var=sgpssan&v=1&e=1796338800&s=70d48a1fbd227e0946b118b6495607c88e21d47a",
+        "expires_at": "2026-12-03T23:00:00Z",
+        "thumbnail_url": "https://external-preview.redd.it/second-woman-to-ever-lift-the-dinnie-stones-side-by-side-v0-ejF1cTIwYWFrdnhoMW911w7dOOzvSDJ63X4UCcnc7jG6BBgEHbGtbhrp40eW.png?format=pjpg&auto=webp&s=3d7af10b27071c166d230ab456448ee46e81b727",
+        "width": 480,
+        "height": 854,
+        "duration_ms": 16000,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": false,
+    "is_nsfw": false,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": 109240,
+      "comment_count": 2111,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "reddit": {
+        "subreddit": {
+          "id": "t5_m0bnr",
+          "name": "nextfuckinglevel",
+          "url": "https://www.reddit.com/r/nextfuckinglevel/"
+        },
+        "score": 109240,
+        "upvote_ratio": 0.97140590393706,
+        "award_count": 15,
+        "flair": null,
+        "domain": "v.redd.it",
+        "link_url": null,
+        "is_spoiler": false,
+        "is_locked": false,
+        "is_archived": false,
+        "crosspost_of": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4100be718cb34b261c488d19d0",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 3141,
+    "fetched_at": "2026-12-03T18:53:23Z",
+    "input": {
+      "kind": "post",
+      "id": "t3_1xg8vle",
+      "url": "https://www.reddit.com/r/nextfuckinglevel/comments/1xg8vle/second_woman_to_ever_lift_the_dinnie_stones_side/"
+    },
+    "credits_remaining": 20088,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

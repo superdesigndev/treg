@@ -1,0 +1,51 @@
+{
+  "data": {
+    "platform": "x",
+    "id": "84839422",
+    "url": "https://x.com/i/lists/84839422",
+    "type": "playlist",
+    "platform_type": "list",
+    "title": "Official Twitter Accounts",
+    "description": "Accounts managed by Twitter, Inc.",
+    "owner": {
+      "id": "783214",
+      "username": "X",
+      "display_name": "X",
+      "url": "https://x.com/X",
+      "avatar_url": "https://pbs.twimg.com/profile_images/1955359038532653056/OSHY3ewP.jpg",
+      "is_verified": true
+    },
+    "thumbnail_url": null,
+    "is_collaborative": false,
+    "created_at": "2013-02-05T18:14:21Z",
+    "metrics": {
+      "post_count": null,
+      "follower_count": 1001
+    },
+    "platform_specific": {
+      "x": {
+        "member_count": 81,
+        "slug": "official-twitter-accounts"
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d40d3ec7ed18f5d596f21071161",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 93,
+    "fetched_at": "2026-12-03T18:53:08Z",
+    "input": {
+      "kind": "playlist",
+      "id": "84839422",
+      "url": "https://x.com/i/lists/84839422"
+    },
+    "credits_remaining": 20101,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

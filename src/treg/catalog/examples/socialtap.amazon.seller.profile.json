@@ -1,0 +1,117 @@
+{
+  "data": {
+    "platform": "amazon",
+    "id": "AN8LN2YPKS7DF",
+    "username": null,
+    "display_name": "DataVision Computer Video",
+    "url": "https://www.amazon.com/sp?seller=AN8LN2YPKS7DF",
+    "type": "unknown",
+    "bio": "Due to Datavision's longstanding relationships with all major manufacturers we are able to offer a broader selection of products than even the largest online retailer.\n\nDatavision is also an Authorized Retailer for all major manufacturers including Apple, Sony, SONOS, Dyson, Samsung, Wacom, Audio-Technica, JBL, LG and more.",
+    "avatar_url": "https://m.media-amazon.com/images/I/31M25Gjck3L.jpg",
+    "banner_url": null,
+    "is_verified": null,
+    "is_private": false,
+    "category": null,
+    "external_links": [],
+    "location": "55 W 39th Street, NEW YORK, NY, 10018, US",
+    "country_code": "US",
+    "created_at": null,
+    "metrics": {
+      "follower_count": null,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "amazon": {
+        "seller_feedback": {
+          "positive_percent": 77,
+          "last_30_days": {
+            "rating": 3.7,
+            "rating_count": 6,
+            "review_count": 6,
+            "rating_distribution": {
+              "one_star_count": 2,
+              "two_star_count": 0,
+              "three_star_count": 0,
+              "four_star_count": 0,
+              "five_star_count": 4
+            }
+          },
+          "last_90_days": {
+            "rating": 3.5,
+            "rating_count": 31,
+            "review_count": 31,
+            "rating_distribution": {
+              "one_star_count": 11,
+              "two_star_count": 0,
+              "three_star_count": 0,
+              "four_star_count": 1,
+              "five_star_count": 19
+            }
+          },
+          "last_12_months": {
+            "rating": 4.1,
+            "rating_count": 179,
+            "review_count": 179,
+            "rating_distribution": {
+              "one_star_count": 37,
+              "two_star_count": 3,
+              "three_star_count": 2,
+              "four_star_count": 9,
+              "five_star_count": 128
+            }
+          },
+          "lifetime": {
+            "rating": 4.7,
+            "rating_count": 144082,
+            "review_count": 144075,
+            "rating_distribution": {
+              "one_star_count": 4516,
+              "two_star_count": 1662,
+              "three_star_count": 2784,
+              "four_star_count": 11762,
+              "five_star_count": 123358
+            }
+          }
+        },
+        "seller_business": {
+          "legal_name": "DataVision Computer Video, Inc.",
+          "business_type": null,
+          "trade_register_number": null,
+          "vat_number": null,
+          "phone": null,
+          "email": null,
+          "address": "55 W 39th Street, NEW YORK, NY, 10018, US",
+          "customer_service_address": null,
+          "customer_service_phone": "888-888-2087"
+        },
+        "shop": null
+      }
+    },
+    "approximate_fields": [
+      "platform_specific.amazon.seller_feedback.positive_percent",
+      "platform_specific.amazon.seller_feedback.last_30_days.rating",
+      "… 3 more item(s) truncated"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d44060e7bc7a3ddcf93031547db",
+    "platform": "amazon",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1802,
+    "fetched_at": "2026-12-03T18:56:39Z",
+    "input": {
+      "kind": "profile",
+      "id": "AN8LN2YPKS7DF",
+      "url": "https://www.amazon.com/sp?seller=AN8LN2YPKS7DF"
+    },
+    "credits_remaining": 19894,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

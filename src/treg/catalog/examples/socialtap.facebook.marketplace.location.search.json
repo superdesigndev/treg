@@ -1,0 +1,110 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "108120015875983",
+      "name": "Austin",
+      "url": "https://www.facebook.com/marketplace/108120015875983/",
+      "type": "area",
+      "category": null,
+      "categories": [],
+      "description": null,
+      "address": "Austin, IL",
+      "city": "Chicago",
+      "region": null,
+      "postal_code": "60644-1112",
+      "country_code": null,
+      "latitude": 41.894086,
+      "longitude": -87.763202,
+      "phone": null,
+      "website_url": null,
+      "price_range": null,
+      "rating": null,
+      "is_claimed": null,
+      "business_status": null,
+      "opening_hours": [],
+      "parent": null,
+      "images": [],
+      "account": null,
+      "metrics": {
+        "post_count": null,
+        "review_count": null,
+        "image_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "checkin_count": 26788
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.facebook.checkin_count"
+      ],
+      "unknown_fields": [
+        "images"
+      ]
+    },
+    {
+      "platform": "facebook",
+      "id": "312180006098697",
+      "name": "Austin",
+      "url": "https://www.facebook.com/marketplace/312180006098697/",
+      "type": "area",
+      "category": null,
+      "categories": [],
+      "description": null,
+      "address": "Austin, GA",
+      "city": "Marietta",
+      "region": null,
+      "postal_code": "30060-1862",
+      "country_code": null,
+      "latitude": 33.955058,
+      "longitude": -84.529634,
+      "phone": null,
+      "website_url": null,
+      "price_range": null,
+      "rating": null,
+      "is_claimed": null,
+      "business_status": null,
+      "opening_hours": [],
+      "parent": null,
+      "images": [],
+      "account": null,
+      "metrics": {
+        "post_count": null,
+        "review_count": null,
+        "image_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "checkin_count": 315
+        }
+      },
+      "approximate_fields": [
+        "platform_specific.facebook.checkin_count"
+      ],
+      "unknown_fields": [
+        "images"
+      ]
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d4255607165bdb6dfafb64e703b",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 129,
+    "fetched_at": "2026-12-03T18:54:47Z",
+    "input": null,
+    "credits_remaining": 20028,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

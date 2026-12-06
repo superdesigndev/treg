@@ -1,0 +1,120 @@
+{
+  "data": [
+    {
+      "platform": "spotify",
+      "id": "6eUW0wxWtzkFdaEFsTJto6",
+      "url": "https://open.spotify.com/album/6eUW0wxWtzkFdaEFsTJto6",
+      "type": "single",
+      "title": "Whenever You Need Somebody",
+      "description": null,
+      "artist_name": "Rick Astley",
+      "artists": [
+        {
+          "id": "0gxyHStUsqpMadRV0Di1Qt",
+          "username": null,
+          "display_name": "Rick Astley",
+          "url": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+          "avatar_url": null,
+          "is_verified": null
+        }
+      ],
+      "cover_url": "https://i.scdn.co/image/ab67616d0000b27315ebbedaacef61af244262a8",
+      "released_at": "1987-01-01T00:00:00Z",
+      "label": null,
+      "upc": null,
+      "copyrights": [],
+      "genres": [],
+      "is_explicit": null,
+      "duration_ms": null,
+      "tracks": [],
+      "metrics": {
+        "track_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "release_date_precision": "year",
+          "is_pre_release": false,
+          "pre_release_ends_at": null,
+          "is_playable": true,
+          "popularity": null
+        }
+      },
+      "approximate_fields": [
+        "released_at"
+      ],
+      "unknown_fields": [
+        "genres",
+        "copyrights",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "spotify",
+      "id": "6CWdaSQN5rsdDkOrhFcZ0E",
+      "url": "https://open.spotify.com/album/6CWdaSQN5rsdDkOrhFcZ0E",
+      "type": "compilation",
+      "title": "The Best of Me",
+      "description": null,
+      "artist_name": "Rick Astley",
+      "artists": [
+        {
+          "id": "0gxyHStUsqpMadRV0Di1Qt",
+          "username": null,
+          "display_name": "Rick Astley",
+          "url": "https://open.spotify.com/artist/0gxyHStUsqpMadRV0Di1Qt",
+          "avatar_url": null,
+          "is_verified": null
+        }
+      ],
+      "cover_url": "https://i.scdn.co/image/ab67616d0000b273ad292ed19701d9f5c8cf71b6",
+      "released_at": "2019-01-01T00:00:00Z",
+      "label": null,
+      "upc": null,
+      "copyrights": [],
+      "genres": [],
+      "is_explicit": null,
+      "duration_ms": null,
+      "tracks": [],
+      "metrics": {
+        "track_count": null
+      },
+      "platform_specific": {
+        "spotify": {
+          "release_date_precision": "year",
+          "is_pre_release": false,
+          "pre_release_ends_at": null,
+          "is_playable": true,
+          "popularity": null
+        }
+      },
+      "approximate_fields": [
+        "released_at"
+      ],
+      "unknown_fields": [
+        "genres",
+        "copyrights",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gEpydVsytW1_Qw41oYgfXbn5cu4f-H_HgE2nLSe0YUNOndbUqyLlP2BgOCMF37tW_zG5kpy3vvBwdmZwhf1TD4JOerPZf_nhIry0i0ADHjbOEZ-gOJ8x_uAT_XJ94p4CoqEE44_Qzh6QhTHgUfi44CZnFOzjc5geG7IagdLkaiBl7lk4IEmoeCUFtGCr38yFDOxrqF-p4TQ9jQtnEhKJl-f40LqeCnLWEOe9uHimIjxQtdwctUOyMQ_GZigwft7NjiSZIvsj1T8Fy8hnklD377FWPhMtzDICot701Zn1pLrifE1ax8tY3nTyPwWvik4wse8IBMYrEfMGNLzv9pWPiKENcneg2AnHhd1DYEezl7Y36mn64FGEBv6PwqviTydQiJKLqlExNXHlKIp-g_ox8t8IC8xOIdFJO96RHWwhpVbApYirLewgh1T7z6MA-Ak0kbJCpquhfIFjOwmtjzlhxxrtMWRUZ61xGeixU1d8ls8Kc2Slb… [871 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:02Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43798c7187ba2c65314864b664",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 572,
+    "fetched_at": "2026-12-03T18:56:02Z",
+    "input": null,
+    "credits_remaining": 19945,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

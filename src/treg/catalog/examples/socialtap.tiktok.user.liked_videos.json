@@ -1,0 +1,211 @@
+{
+  "data": [
+    {
+      "platform": "tiktok",
+      "id": "7705827588635102494",
+      "url": "https://www.tiktok.com/@nataliireynoldss/video/7705827588635102494",
+      "type": "video",
+      "platform_type": "video",
+      "title": null,
+      "text": "mine forever ❤️",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-11-08T15:46:56Z",
+      "author": {
+        "id": "7526684415180768311",
+        "username": "nataliireynoldss",
+        "display_name": "Natalie Reynolds",
+        "url": "https://www.tiktok.com/@nataliireynoldss",
+        "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/6bcfffb13f1fe6c24ec856d41f21523c~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=6c6ebb3a&x-expires=1796493600&x-signature=lpsG91OIPymBfLWx3nS%2FpG8LkjY%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 11000,
+      "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/o4eV8ejHIeG4PhlIFOLuhIA6ICA2QAE9TYAqPA~tplv-tiktokx-origin.image?dr=9636&x-expires=1796493600&x-signature=HSPWNDA%2BE4M%2BSL5gYG5qzA5y6DA%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast5",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/o4eV8ejHIeG4PhlIFOLuhIA6ICA2QAE9TYAqPA~tplv-tiktokx-origin.image?dr=9636&x-expires=1796493600&x-signature=HSPWNDA%2BE4M%2BSL5gYG5qzA5y6DA%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast5",
+          "width": 720,
+          "height": 1280,
+          "duration_ms": 11000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": {
+        "id": "6675654006678866694",
+        "url": "https://www.tiktok.com/music/-6675654006678866694",
+        "title": "Snowman",
+        "author_name": "Sia",
+        "authors": [],
+        "is_original": false,
+        "duration_ms": 24000,
+        "cover_url": "https://p16-common.tiktokcdn-us.com/tos-alisg-v-2774/owWimAaGECpAYwJUg8EAAHPQrANRiZBAB3U0E~tplv-tiktokx-cropcenter:720:720.jpeg?dr=9584&t=4d5b0474&ps=933b5bde&shp=08d74b56&shcp=81f88b70&idc=useast5",
+        "play_url": "https://sf19.tiktokcdn-us.com/obj/tos-alisg-ve-2774/96f71b949dde4d84a78b1d4272305338",
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 43900000,
+        "like_count": 3100000,
+        "comment_count": 43500,
+        "share_count": 97800,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 158872
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAAyNHO9qCukUVWkljHxFkWgIPrHF57DWS6O2eAcJ98HSX5j0vn0X9z3_MpWK1Zdb4p",
+          "country_code": null,
+          "is_ad": false,
+          "is_ai_generated": false,
+          "location": null,
+          "music": {
+            "id": "6675654006678866694",
+            "title": "Snowman",
+            "author_name": "Sia",
+            "is_original": false,
+            "duration_ms": 24000,
+            "cover_url": "https://p16-common.tiktokcdn-us.com/tos-alisg-v-2774/owWimAaGECpAYwJUg8EAAHPQrANRiZBAB3U0E~tplv-tiktokx-cropcenter:720:720.jpeg?dr=9584&t=4d5b0474&ps=933b5bde&shp=08d74b56&shcp=81f88b70&idc=useast5",
+            "play_url": "https://sf19.tiktokcdn-us.com/obj/tos-alisg-ve-2774/96f71b949dde4d84a78b1d4272305338"
+          },
+          "author_follower_count": null,
+          "board": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "metrics.like_count",
+        "… 2 more item(s) truncated"
+      ],
+      "unknown_fields": [
+        "sound.authors"
+      ]
+    },
+    {
+      "platform": "tiktok",
+      "id": "7617097437886369037",
+      "url": "https://www.tiktok.com/@diljitdosanjh/video/7617097437886369037",
+      "type": "video",
+      "platform_type": "video",
+      "title": null,
+      "text": "BRAND NEW BANGER RANJHA 😍 🇮🇳 X 🇦🇺 X 🇫🇷 X 🇺🇸",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-03-14T13:09:13Z",
+      "author": {
+        "id": "7289621882989610027",
+        "username": "diljitdosanjh",
+        "display_name": "Shivaeya",
+        "url": "https://www.tiktok.com/@diljitdosanjh",
+        "avatar_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast5-avt-0068-tx/19ab9e75d2cb7105bcdb7364d595547b~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=b0e5a1d5&x-expires=1796493600&x-signature=LvInVmFFZgHAaL5NE4TdJT7iqn8%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 30000,
+      "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/o4DEAEsA3Qut3FtEuScfFnmfBnAACRg4qpIVAD~tplv-tiktokx-origin.image?dr=9636&x-expires=1796493600&x-signature=Ta%2F%2ByAYWVp6I1%2Bfz2Ng2RCS3vZw%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast5",
+      "media": [
+        {
+          "type": "video",
+          "url": null,
+          "expires_at": null,
+          "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/o4DEAEsA3Qut3FtEuScfFnmfBnAACRg4qpIVAD~tplv-tiktokx-origin.image?dr=9636&x-expires=1796493600&x-signature=Ta%2F%2ByAYWVp6I1%2Bfz2Ng2RCS3vZw%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast5",
+          "width": 576,
+          "height": 1024,
+          "duration_ms": 30000,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": {
+        "id": "7602243273784690705",
+        "url": "https://www.tiktok.com/music/-7602243273784690705",
+        "title": "Prosperidade Gravada no Éter",
+        "author_name": "Meditação Sonora",
+        "authors": [],
+        "is_original": false,
+        "duration_ms": 56000,
+        "cover_url": "https://p16-common.tiktokcdn-us.com/tos-alisg-v-2774/oAeQk8AaIEqNBDABJMptBDiBgI1wQQAfgCEFEZ~tplv-tiktokx-cropcenter:720:720.jpeg?dr=9584&t=4d5b0474&ps=933b5bde&shp=08d74b56&shcp=81f88b70&idc=useast5",
+        "play_url": "https://sf16.tiktokcdn-us.com/obj/tos-alisg-ve-2774/osve3ey2GDoTLbsahCIZTegFACgwQEcATIziIF",
+        "metrics": {
+          "post_count": null
+        }
+      },
+      "is_pinned": null,
+      "is_sponsored": true,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 1400000,
+        "like_count": 39600,
+        "comment_count": 373,
+        "share_count": 1507,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": 1557
+      },
+      "platform_specific": {
+        "tiktok": {
+          "author_sec_uid": "MS4wLjABAAAAKj-dBnpJzzG7lV1VPVSCv9ehd7kGs_zkXsc8j2CA_s1PJaPNaYgjR_XBbvGmZ6fI",
+          "country_code": null,
+          "is_ad": true,
+          "is_ai_generated": false,
+          "location": null,
+          "music": {
+            "id": "7602243273784690705",
+            "title": "Prosperidade Gravada no Éter",
+            "author_name": "Meditação Sonora",
+            "is_original": false,
+            "duration_ms": 56000,
+            "cover_url": "https://p16-common.tiktokcdn-us.com/tos-alisg-v-2774/oAeQk8AaIEqNBDABJMptBDiBgI1wQQAfgCEFEZ~tplv-tiktokx-cropcenter:720:720.jpeg?dr=9584&t=4d5b0474&ps=933b5bde&shp=08d74b56&shcp=81f88b70&idc=useast5",
+            "play_url": "https://sf16.tiktokcdn-us.com/obj/tos-alisg-ve-2774/osve3ey2GDoTLbsahCIZTegFACgwQEcATIziIF"
+          },
+          "author_follower_count": null,
+          "board": null
+        }
+      },
+      "approximate_fields": [
+        "metrics.view_count",
+        "metrics.like_count"
+      ],
+      "unknown_fields": [
+        "sound.authors"
+      ]
+    },
+    "… 24 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gJjF_k3aksQPMRkccExG7gFKaLAs0lk3Of15DsvBRh4i4PaGiM2XygGQKdipBeEul5Izc7c0Buax7whAr9kYc1Dszj_CUkauyiAVqGEi0_5Ibbv3dxT2iQRIgF37YDu9z4WOIwWckz9_O0LyepmCDuzpaxQ-7MJaiEI49CLyYUwQWNxEdpPCVybHkeLmrbs2M0TtW_6Mpl1djYkjKTe6H5ZHMAMiQhEX27CtX1VGij_KPo0pyQfyNZ8doTs0VeCSYnVGgmjHKZI4tA5F3sJf3U6nthGGZ3Y-8sUTigIgEXDPS6FhvIHVARQScVBGsN1BsdaoxgWO2NKHZA2J53l9ECgPwAe71Kb_K8CqisedrJ540rPJZN0huhknJB2vcWLa8p_YDjL9BGih7NSQMhw7uFnJvbLFHyroIXT3hNZw3SqGg4MGRtwt8TcEVUq80Ta1hjF_H0CiqFwUK9EQMgg5EZVTBw",
+    "next_cursor_expires_at": "2026-12-04T18:51:48Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3f91f574e8abb0c2b611982ddb",
+    "platform": "tiktok",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2560,
+    "fetched_at": "2026-12-03T18:51:48Z",
+    "input": {
+      "kind": "profile",
+      "id": "6811538513018012677",
+      "url": "https://www.tiktok.com/@sia"
+    },
+    "credits_remaining": 20185,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,94 @@
+{
+  "data": [
+    {
+      "platform": "instagram",
+      "id": "18156622150550314",
+      "post_id": "DeuOR-CjKE9",
+      "parent_id": null,
+      "url": "https://www.instagram.com/p/DeuOR-CjKE9/c/18156622150550314/",
+      "text": "Follow Oddity Dispatch for more of nature’s strangest secrets.",
+      "author": {
+        "id": "22501825681",
+        "username": "oddity.dispatch",
+        "display_name": null,
+        "url": "https://www.instagram.com/oddity.dispatch/",
+        "avatar_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.82787-19/939828512_18131392252745682_7038252637760527613_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=105&_nc_map=urlgen_bucketless&ig_cache_key=GCClBDjSF4K6Z2pAAP0cLNl75axhbmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=D5gKg7kEzdMQ7kNvwFX0u7S&_nc_oc=AdozYvVVP4CzlgplMHeZDkEvv1PdIreLuRizQypG-ZkMrs_O8VoASh9bezwBKVkdbsA&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=WMnFcbCTfsj… [612 chars total]",
+        "is_verified": false
+      },
+      "published_at": "2026-12-02T06:59:22Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "instagram": {
+          "gif_url": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "instagram",
+      "id": "18126042341514271",
+      "post_id": "DeuOR-CjKE9",
+      "parent_id": null,
+      "url": "https://www.instagram.com/p/DeuOR-CjKE9/c/18126042341514271/",
+      "text": "expediciones que te hacen tu mismo 😍",
+      "author": {
+        "id": "34111913754",
+        "username": "juancamilo.gonzalezc",
+        "display_name": null,
+        "url": "https://www.instagram.com/juancamilo.gonzalezc/",
+        "avatar_url": "https://scontent-iad3-1.cdninstagram.com/v/t51.82787-19/632166473_18087412916137755_1669094612914879256_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ig_cache_key=GEkYriUbr8X9Z0JAABg7Twu10CkXbmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=SqR_4-iRtFQQ7kNvwFwJf__&_nc_oc=AdoAmsNiMuuUCJ69sWeoq_I71PT_enalNrd5fozndknKM0-4Jbttelj2DkHT6CukQ8k&_nc_zt=24&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_gid=WMnFcbCTfsj… [612 chars total]",
+        "is_verified": false
+      },
+      "published_at": "2026-12-01T02:33:11Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": false,
+      "metrics": {
+        "like_count": 0,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "instagram": {
+          "gif_url": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gPYpNMne_lB1czkjnoI67za4kvgzPdU8lhWMXYcFr4b9AgHz0nbFSG0Y3yfvVLFJYkgJgeVB62M3IcZWLLu_qIyHR6beh9izrsIA1ZB3lWW3h_paNCSvf3kTu7iVBcXovVilxlMSmoA9RoRud0C0UTvcH8_8aedLPmLvTT0Obu86XoZdr0t3myGk8246UoXqc8OoqJYUDZtEv0LsFWT6zhzHU0gAINIwHNeRS1LFTs9HjF-hlD08uBOSpv4DHkz_JEUoWWy0A1YuROhn1f5gi7s4V-fckmRRBuiorm9h6ZdgFTeXHAnE0fdg4KnDzmG0T7H-o2UE-LPbpgdu-3LuzNA2hjPq0XbQu157oib-f-EeRMtV-LQYR1Uu-JmPIDjU8sQJcyEQAUhbx3J_43wxRgdprnMPkDzXHiw1WS5EQ0M_DVRs_TjN_Pop4A5LFs9-1nUw2Vyc5Mk-HtuEJaymGy-WdP1f__xDebvvqBqHreAeVuNDv… [541 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:52:10Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d3fedfe76bf9d716723f6c955a2",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 618,
+    "fetched_at": "2026-12-03T18:52:10Z",
+    "input": {
+      "kind": "post",
+      "id": "DeuOR-CjKE9",
+      "url": "https://www.instagram.com/p/DeuOR-CjKE9/"
+    },
+    "credits_remaining": 20158,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

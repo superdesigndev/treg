@@ -1,0 +1,56 @@
+{
+  "data": {
+    "platform": "spotify",
+    "id": "37i9dQZF1DXcBWIGoYBM5M",
+    "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+    "type": "playlist",
+    "platform_type": "playlist",
+    "title": "Today’s Top Hits",
+    "description": "The hottest 50. Cover: Jamie Miller",
+    "owner": {
+      "id": null,
+      "username": "spotify",
+      "display_name": "Spotify",
+      "url": "https://open.spotify.com/user/spotify",
+      "avatar_url": "https://i.scdn.co/image/ab6775700000ee8555c25988a6ac314394d3fbf5",
+      "is_verified": null
+    },
+    "thumbnail_url": "https://i.scdn.co/image/ab67706f00000002e348e0feea8739b7d101c3d2",
+    "is_collaborative": false,
+    "created_at": null,
+    "metrics": {
+      "post_count": 50,
+      "follower_count": 33500644
+    },
+    "platform_specific": {
+      "spotify": {
+        "follower_count": 33500644,
+        "is_collaborative": false,
+        "is_algorithmic": false,
+        "is_user_created": false,
+        "is_deleted_by_owner": false,
+        "created_at": null,
+        "updated_at": "2026-11-27T05:00:58Z"
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d436e5d7bbb9ad88922c8373e07",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 458,
+    "fetched_at": "2026-12-03T18:55:59Z",
+    "input": {
+      "kind": "playlist",
+      "id": "37i9dQZF1DXcBWIGoYBM5M",
+      "url": "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+    },
+    "credits_remaining": 19949,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

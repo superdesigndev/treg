@@ -1,0 +1,44 @@
+{
+  "data": {
+    "platform": "spotify",
+    "id": "2MAi0BvDc6GTFvKFPXnkCL",
+    "url": "https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL",
+    "title": "Lex Fridman Podcast",
+    "description": "Conversations that explore technology, history, philosophy, physics, mathematics, biology, chemistry, engineering, AI, robotics, programming, music, film, art, sports, psychology, neuroscience, geopolitics, business, economics, religion, astronomy, and the human condition with people from all walks of life.",
+    "publisher_name": "Lex Fridman",
+    "publisher": null,
+    "cover_url": "https://i.scdn.co/image/ab6765630000ba8a563ebb538d297875b10114b7",
+    "media_type": "mixed",
+    "show_type": "episodic",
+    "categories": [
+      "Technology"
+    ],
+    "is_explicit": null,
+    "rating": 4.749198766039655,
+    "latest_episode_at": "2026-12-01T23:58:00Z",
+    "metrics": {
+      "episode_count": 507,
+      "rating_count": 83309
+    },
+    "platform_specific": {},
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43673b73448a9ed7f85f537aaa",
+    "platform": "spotify",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 546,
+    "fetched_at": "2026-12-03T18:55:57Z",
+    "input": {
+      "kind": "podcast",
+      "id": "2MAi0BvDc6GTFvKFPXnkCL",
+      "url": "https://open.spotify.com/show/2MAi0BvDc6GTFvKFPXnkCL"
+    },
+    "credits_remaining": 19952,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

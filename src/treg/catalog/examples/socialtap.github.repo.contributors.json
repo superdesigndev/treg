@@ -1,0 +1,120 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "887",
+      "username": "mislav",
+      "display_name": null,
+      "url": "https://github.com/mislav",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/887?v=4",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "MDQ6VXNlcjg4Nw==",
+          "account_type": "user",
+          "company": null,
+          "email": null,
+          "twitter_username": null,
+          "public_repo_count": null,
+          "public_gist_count": null,
+          "is_site_admin": false,
+          "is_hireable": null,
+          "updated_at": null,
+          "archived_at": null,
+          "contribution_count": 2061,
+          "popular_repository": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    {
+      "platform": "github",
+      "id": "47394200",
+      "username": "BagToad",
+      "display_name": null,
+      "url": "https://github.com/BagToad",
+      "type": "person",
+      "bio": null,
+      "avatar_url": "https://avatars.githubusercontent.com/u/47394200?v=4",
+      "banner_url": null,
+      "is_verified": null,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "MDQ6VXNlcjQ3Mzk0MjAw",
+          "account_type": "user",
+          "company": null,
+          "email": null,
+          "twitter_username": null,
+          "public_repo_count": null,
+          "public_gist_count": null,
+          "is_site_admin": true,
+          "is_hireable": null,
+          "updated_at": null,
+          "archived_at": null,
+          "contribution_count": 1203,
+          "popular_repository": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links"
+      ]
+    },
+    "… 98 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gOnyAgblR5atG-fRZvDotFVbTL23QsphsHF1paFk0eydna0DuzX9anopE3FgKWcHjxu_hPPdO4r4Tln9qwdyoEIt8kdHlE5gmi2nFQdVOtFfeTnIqCXxJRwPjoMDuxxIAWRprZ2DOhyH5YCEzm5JuMXCMiU8j2AVe_mDUWp-_P32CpDFsIDbca0ZNpC1hZ327jecA7pN1I4iSTUmrw68UjmFPatLS0JpW8mbab2Ze5joKwaH61vXrGMMKh1ELyWJzNcf4p1-pUbyexnfdwhygk99R76NaIV3md18ZdtVs3S1JtVPO_MRkGl6Zlh8AA_fm-TMetX-wQeikUe60icOKYWeD8Tn4ECemQEGxXt6BqvqYgRbiXMaDx-udXIqfObTLzIYdSseK97FZsT4o-BB2nbZvviTTIRRlUONK7p3MoIG2-H-yrlxaFvMQbCyLvJLUrVcsfl42-lq3unVhzlmtNSgYiGXE6AdIVdv3I3kkxeWvlG27… [898 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:36Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4315097a0a9ff0daaa6e4378b4",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 737,
+    "fetched_at": "2026-12-03T18:55:36Z",
+    "input": {
+      "kind": "repository",
+      "id": "212613049",
+      "url": "https://github.com/cli/cli"
+    },
+    "credits_remaining": 19975,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

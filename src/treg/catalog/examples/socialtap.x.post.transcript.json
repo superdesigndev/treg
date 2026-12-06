@@ -1,0 +1,52 @@
+{
+  "data": {
+    "platform": "x",
+    "id": "1916982720317821050",
+    "url": "https://x.com/TheoVon/status/1916982720317821050",
+    "language": "en",
+    "source": "captions",
+    "is_auto_generated": true,
+    "available_languages": [
+      "en"
+    ],
+    "duration_ms": 84334,
+    "segments": [
+      {
+        "start_ms": 0,
+        "end_ms": 3620,
+        "text": "Since you're kind of like a leader in innovation and technology,"
+      },
+      {
+        "start_ms": 3879,
+        "end_ms": 10179,
+        "text": "In our world. How do know that what your convictions are?"
+      },
+      "… 31 more item(s) truncated"
+    ],
+    "text": "Since you're kind of like a leader in innovation and technology, In our world. How do know that what your convictions are? how to gauge if what your conviction is the best for everybody Like how can we figure it out It seems such challenge I mean look at end-of-the day There's still lot options things people could do Just because i build something doesn't means People gonna use Actually a lots thing Some of the things that i build Some them work, some don't And like I think part reason why The c… [1184 chars total]",
+    "platform_specific": {
+      "x": {
+        "video_post_id": "1916982720317821050",
+        "media_index": 0,
+        "caption_url": "https://video.twimg.com/subtitles/amplify_video/1916982111564926978/0/GmKm8GxpLL4vbVW9.vtt"
+      }
+    }
+  },
+  "meta": {
+    "request_id": "req_01a23d40e0317055a4177d94ed3312f8",
+    "platform": "x",
+    "source": "captions",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 300,
+    "fetched_at": "2026-12-03T18:53:11Z",
+    "input": {
+      "kind": "post",
+      "id": "1916982720317821050",
+      "url": "https://x.com/TheoVon/status/1916982720317821050"
+    },
+    "credits_remaining": 20097,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

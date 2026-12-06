@@ -1,0 +1,157 @@
+{
+  "data": {
+    "platform": "googlemaps",
+    "id": "ChIJCar0f49ZwokR6ozLV-dHNTE",
+    "name": "Katz's Delicatessen",
+    "url": "https://www.google.com/maps?cid=3545819340560108778",
+    "type": "venue",
+    "category": "Deli",
+    "categories": [
+      "Deli",
+      "American restaurant",
+      "… 3 more item(s) truncated"
+    ],
+    "description": "No-frills deli with theatrically cranky service serving mile-high sandwiches since 1888.",
+    "address": "205 E Houston St, New York, NY 10002",
+    "city": "New York",
+    "region": "New York",
+    "postal_code": "10002",
+    "country_code": "US",
+    "latitude": 40.722232999999996,
+    "longitude": -73.98742899999999,
+    "phone": "(212) 254-2246",
+    "website_url": "https://katzsdelicatessen.com/",
+    "price_range": null,
+    "rating": 4.5,
+    "is_claimed": true,
+    "business_status": "operational",
+    "opening_hours": [
+      {
+        "day": "monday",
+        "hours": "8 AM–11 PM",
+        "periods": [
+          {
+            "open": "08:00",
+            "close": "23:00"
+          }
+        ]
+      },
+      {
+        "day": "tuesday",
+        "hours": "8 AM–11 PM",
+        "periods": [
+          {
+            "open": "08:00",
+            "close": "23:00"
+          }
+        ]
+      },
+      "… 5 more item(s) truncated"
+    ],
+    "parent": null,
+    "images": [
+      {
+        "type": "image",
+        "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLf2k-ciskylWwTKiehLvDPsiJx0urg8qfy0qISnrraNXUnXNODiVhPX3hbSjmkSbYyuBndXm-Q4rmmZExpIQdv42raXRwyFECnLtJ-yIviDFbQFR1kBBcMv37Z7n5ZHucrVkkh1=w5376-h2688-k-no",
+        "expires_at": null,
+        "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLf2k-ciskylWwTKiehLvDPsiJx0urg8qfy0qISnrraNXUnXNODiVhPX3hbSjmkSbYyuBndXm-Q4rmmZExpIQdv42raXRwyFECnLtJ-yIviDFbQFR1kBBcMv37Z7n5ZHucrVkkh1=w114-h120-k-no-pi0.89727664-ya81.26019-ro-3.2008703-fo100",
+        "width": 5376,
+        "height": 2688,
+        "duration_ms": null,
+        "alt_text": null
+      },
+      {
+        "type": "image",
+        "url": "https://lh3.googleusercontent.com/grass-cs/AABkmLdHcXcGCe0aSK8WizAfzMtM8r5jH5IOZMOUjtOoRS-P7o3JjOHzCHWJPezgfTy_RxdmePAP2SeiOY9eg6b2qnivJCM3XjuooR3o9JRWV4ST4LXDyMl2E8_qOrPTTerIerqiZS5WKDnIJqRG=w1848-h2337-k-no",
+        "expires_at": null,
+        "thumbnail_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLdHcXcGCe0aSK8WizAfzMtM8r5jH5IOZMOUjtOoRS-P7o3JjOHzCHWJPezgfTy_RxdmePAP2SeiOY9eg6b2qnivJCM3XjuooR3o9JRWV4ST4LXDyMl2E8_qOrPTTerIerqiZS5WKDnIJqRG=w114-h144-k-no",
+        "width": 1848,
+        "height": 2337,
+        "duration_ms": null,
+        "alt_text": null
+      }
+    ],
+    "account": {
+      "id": "103429166294766916333",
+      "username": null,
+      "display_name": "Katz's Delicatessen",
+      "url": "https://www.google.com/maps/contrib/103429166294766916333",
+      "avatar_url": "https://lh4.googleusercontent.com/-U_nbqf9xIRw/AAAAAAAAAAI/AAAAAAAAAAA/2i8iS7LQQdQ/s44-p-k-no-ns-nd/photo.jpg",
+      "is_verified": null
+    },
+    "metrics": {
+      "post_count": null,
+      "review_count": 57108,
+      "image_count": 97175
+    },
+    "platform_specific": {
+      "googlemaps": {
+        "feature_id": "0x89c2598f7ff4aa09:0x313547e757cb8cea",
+        "cid": "3545819340560108778",
+        "kgmid": "/m/03tx_h",
+        "category_id": "gcid:deli",
+        "street_address": "205 E Houston St",
+        "neighborhood": "Manhattan",
+        "plus_code": "87G8P2C7+V2",
+        "time_zone": "America/New_York",
+        "price_text": null,
+        "rating_distribution": {
+          "one_star_count": 1898,
+          "two_star_count": 1473,
+          "three_star_count": 3455,
+          "four_star_count": 9032,
+          "five_star_count": 41250
+        },
+        "review_topics": [
+          {
+            "name": "pastrami",
+            "review_count": 9823
+          },
+          {
+            "name": "corned beef",
+            "review_count": 792
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "attributes": [
+          {
+            "id": "/geo/type/establishment_poi/has_wheelchair_accessible_entrance",
+            "section": "Accessibility",
+            "name": "Wheelchair accessible entrance",
+            "is_available": true
+          },
+          {
+            "id": "/geo/type/establishment_poi/has_wheelchair_accessible_restroom",
+            "section": "Accessibility",
+            "name": "Wheelchair accessible restroom",
+            "is_available": true
+          },
+          "… 2 more item(s) truncated"
+        ],
+        "reservation_url": null,
+        "other_hours": []
+      }
+    },
+    "approximate_fields": [
+      "rating"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d42bf1d70c696b7bf68e2a6990f",
+    "platform": "googlemaps",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 497,
+    "fetched_at": "2026-12-03T18:55:14Z",
+    "input": {
+      "kind": "place",
+      "id": "ChIJCar0f49ZwokR6ozLV-dHNTE",
+      "url": "https://www.google.com/maps?cid=3545819340560108778"
+    },
+    "credits_remaining": 20004,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

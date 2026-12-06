@@ -1,0 +1,121 @@
+{
+  "data": [
+    {
+      "platform": "x",
+      "id": "1889456445558759424",
+      "username": "hc_gu88888888",
+      "display_name": "Hc Gu",
+      "url": "https://x.com/hc_gu88888888",
+      "type": "unknown",
+      "bio": null,
+      "avatar_url": "https://pbs.twimg.com/profile_images/1889456701050593280/Xf85y2wu.png",
+      "banner_url": null,
+      "is_verified": false,
+      "is_private": false,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": "2025-02-11T23:29:16Z",
+      "metrics": {
+        "follower_count": 18,
+        "following_count": 4,
+        "post_count": 8,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "x": {
+          "verified_type": null,
+          "is_blue_verified": false,
+          "is_identity_verified": null,
+          "verified_at": null,
+          "listed_count": 5,
+          "media_count": 0,
+          "like_count": 3,
+          "highlighted_post_count": null,
+          "pinned_post_ids": [],
+          "professional_type": null,
+          "affiliation": null,
+          "is_possibly_sensitive": null,
+          "withheld_in_countries": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "x",
+      "id": "2119407035783741440",
+      "username": "QUANJACKSONTANG",
+      "display_name": "QUAN J TANG",
+      "url": "https://x.com/QUANJACKSONTANG",
+      "type": "unknown",
+      "bio": "http://b1gtang.org",
+      "avatar_url": "https://pbs.twimg.com/profile_images/2119408435259408384/T4B1gKls.jpg",
+      "banner_url": "https://pbs.twimg.com/profile_banners/2119407035783741440/1794801505",
+      "is_verified": false,
+      "is_private": false,
+      "category": null,
+      "external_links": [
+        {
+          "url": "http://b1gtang.org",
+          "title": "b1gtang.org"
+        }
+      ],
+      "location": null,
+      "country_code": null,
+      "created_at": "2026-11-08T12:31:53Z",
+      "metrics": {
+        "follower_count": 2,
+        "following_count": 50,
+        "post_count": 19,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "x": {
+          "verified_type": null,
+          "is_blue_verified": false,
+          "is_identity_verified": null,
+          "verified_at": null,
+          "listed_count": 0,
+          "media_count": 0,
+          "like_count": 17,
+          "highlighted_post_count": null,
+          "pinned_post_ids": [],
+          "professional_type": null,
+          "affiliation": null,
+          "is_possibly_sensitive": null,
+          "withheld_in_countries": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 198 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.AEVZLNzLAqW7nDYnM7J7lBZjdYXAGQ-cAJaIAGZg4ldxOD0ym9AYm6yQeGE9slHZYXbMcy8vToU92e1atztqsNHMRZsfi14tO7cAQ4uQYj-sBy4gD_2-FtObi-2QRwXleeXs3jcNNqlABajchMwfLUe3SfPiWABbLuXdu214mbEk4IvXNQzUNznPW-4g2g",
+    "next_cursor_expires_at": "2026-12-04T18:53:08Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40d47177ae86a4e2376c6431bf",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 202,
+    "fetched_at": "2026-12-03T18:53:08Z",
+    "input": {
+      "kind": "playlist",
+      "id": "84839422",
+      "url": "https://x.com/i/lists/84839422"
+    },
+    "credits_remaining": 20100,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

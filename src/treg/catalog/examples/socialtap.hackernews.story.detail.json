@@ -1,0 +1,66 @@
+{
+  "data": {
+    "platform": "hackernews",
+    "id": "8863",
+    "url": "https://news.ycombinator.com/item?id=8863",
+    "type": "link",
+    "platform_type": "story",
+    "title": "My YC app: Dropbox - Throw away your USB drive",
+    "text": null,
+    "link_url": "http://www.getdropbox.com/u/2/screencast.html",
+    "language": null,
+    "published_at": "2007-04-04T19:16:40Z",
+    "author": {
+      "id": "dhouston",
+      "username": "dhouston",
+      "display_name": null,
+      "url": "https://news.ycombinator.com/user?id=dhouston",
+      "avatar_url": null,
+      "is_verified": null
+    },
+    "coauthors": [],
+    "duration_ms": null,
+    "thumbnail_url": null,
+    "media": [],
+    "hashtags": [],
+    "mentions": [],
+    "sound": null,
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": null,
+      "like_count": 104,
+      "comment_count": 71,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "hackernews": {
+        "poll_options": []
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43bca275dd82cf3e8140c17c33",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 96,
+    "fetched_at": "2026-12-03T18:56:19Z",
+    "input": {
+      "kind": "post",
+      "id": "8863",
+      "url": "https://news.ycombinator.com/item?id=8863"
+    },
+    "credits_remaining": 19908,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

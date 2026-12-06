@@ -1,0 +1,157 @@
+{
+  "data": {
+    "platform": "applemusic",
+    "id": "1468058165",
+    "url": "https://music.apple.com/us/album/lover/1468058165",
+    "type": "album",
+    "title": "Lover",
+    "description": "There’s a reason Taylor Swift sounds so confident and cool on Lover, her seventh album and the most free-spirited yet. She’s in love—pure, steady, starry-eyed, shout-it-from-the-rooftops love. Arriving 13 years after her eponymous debut album—and following a string of songs that sometimes felt like battle scars from public breakups and celebrity feuds—this project comes off clear-eyed, thick-skinned, and grown-up. It may be a sign that the 29-year-old has entered a new phase of her life: She’s n… [1754 chars total]",
+    "artist_name": "Taylor Swift",
+    "artists": [
+      {
+        "id": "159260351",
+        "username": null,
+        "display_name": "Taylor Swift",
+        "url": "https://music.apple.com/us/artist/taylor-swift/159260351",
+        "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentity_U003a994af5c375f4c3aa96cd6ced4a700799-2026-09-25T04-00-05.358Z_cropped.png/1640x1640bb.jpg",
+        "is_verified": null
+      }
+    ],
+    "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/49/3d/ab/493dab54-f920-9043-6181-80993b8116c9/19UMGIM53909.rgb.jpg/3900x3900bb.jpg",
+    "released_at": "2019-08-23T00:00:00Z",
+    "label": "Taylor Swift",
+    "upc": "00602508005275",
+    "copyrights": [
+      {
+        "type": "p",
+        "text": "℗ 2019 Taylor Swift"
+      }
+    ],
+    "genres": [
+      "Pop"
+    ],
+    "is_explicit": false,
+    "duration_ms": 3711368,
+    "tracks": [
+      {
+        "id": "1468058169",
+        "url": "https://music.apple.com/us/album/i-forgot-that-you-existed/1468058165?i=1468058169",
+        "title": "I Forgot That You Existed",
+        "artist_name": "Taylor Swift",
+        "artists": [
+          {
+            "id": "159260351",
+            "username": null,
+            "display_name": "Taylor Swift",
+            "url": "https://music.apple.com/us/artist/taylor-swift/159260351",
+            "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentity_U003a994af5c375f4c3aa96cd6ced4a700799-2026-09-25T04-00-05.358Z_cropped.png/1640x1640bb.jpg",
+            "is_verified": null
+          }
+        ],
+        "track_number": 1,
+        "disc_number": 1,
+        "duration_ms": 170651,
+        "is_explicit": false,
+        "isrc": "USUG11901471",
+        "play_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/9c/e2/97/9ce2976a-b1c8-aa80-3e94-f4562cbad53e/mzaf_13898706762824220632.plus.aac.ep.m4a",
+        "metrics": {
+          "view_count": null
+        }
+      },
+      {
+        "id": "1468058171",
+        "url": "https://music.apple.com/us/album/cruel-summer/1468058165?i=1468058171",
+        "title": "Cruel Summer",
+        "artist_name": "Taylor Swift",
+        "artists": [
+          {
+            "id": "159260351",
+            "username": null,
+            "display_name": "Taylor Swift",
+            "url": "https://music.apple.com/us/artist/taylor-swift/159260351",
+            "avatar_url": "https://is1-ssl.mzstatic.com/image/thumb/AMCArtistImages221/v4/6d/67/88/6d67888b-9e7f-53af-7853-0f91d6fd2332/ami_U003aidentity_U003a994af5c375f4c3aa96cd6ced4a700799-2026-09-25T04-00-05.358Z_cropped.png/1640x1640bb.jpg",
+            "is_verified": null
+          }
+        ],
+        "track_number": 2,
+        "disc_number": 1,
+        "duration_ms": 178426,
+        "is_explicit": false,
+        "isrc": "USUG11901472",
+        "play_url": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/44/af/81/44af8168-9609-1b85-5048-ada08dceacf3/mzaf_5595361395314573470.plus.aac.ep.m4a",
+        "metrics": {
+          "view_count": null
+        }
+      },
+      "… 16 more item(s) truncated"
+    ],
+    "metrics": {
+      "track_count": 18
+    },
+    "platform_specific": {
+      "applemusic": {
+        "storefront": "us",
+        "rank": null,
+        "editorial_summary": "A love letter to love itself.",
+        "content_rating": null,
+        "audio_traits": [
+          "atmos",
+          "lossless",
+          "… 2 more item(s) truncated"
+        ],
+        "is_complete": true,
+        "is_prerelease": false,
+        "is_mastered_for_itunes": true,
+        "more_by_artist": [
+          {
+            "id": "1440933849",
+            "kind": "album",
+            "url": "https://music.apple.com/us/album/reputation/1440933849",
+            "title": "reputation",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/eb/e6/06/ebe606da-e00f-82d3-47f3-b79904eed541/17UM1IM24651.rgb.jpg/6000x6000bb.jpg",
+            "released_at": "2017-11-10T00:00:00Z",
+            "track_count": 15,
+            "duration_ms": null,
+            "is_explicit": false
+          },
+          {
+            "id": "1742057774",
+            "kind": "album",
+            "url": "https://music.apple.com/us/album/the-tortured-poets-department-the-anthology/1742057774",
+            "title": "THE TORTURED POETS DEPARTMENT: THE ANTHOLOGY",
+            "artist_name": "Taylor Swift",
+            "cover_url": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a4/86/59/a486593a-53c9-1c2a-5122-8f25339f7359/24UMGIM44778.rgb.jpg/3000x3000bb.jpg",
+            "released_at": "2024-04-19T00:00:00Z",
+            "track_count": 31,
+            "duration_ms": null,
+            "is_explicit": true
+          },
+          "… 13 more item(s) truncated"
+        ],
+        "other_versions": []
+      }
+    },
+    "approximate_fields": [
+      "released_at"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d4380b27879b2d5a76551a58518",
+    "platform": "applemusic",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 294,
+    "fetched_at": "2026-12-03T18:56:03Z",
+    "input": {
+      "kind": "album",
+      "id": "1468058165",
+      "url": "https://music.apple.com/us/album/lover/1468058165"
+    },
+    "credits_remaining": 19942,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "data": {
+    "platform": "youtube",
+    "id": "3cWm9B_0_kI",
+    "url": "https://www.youtube.com/shorts/3cWm9B_0_kI",
+    "type": "video",
+    "platform_type": "short",
+    "title": "How Many People To Stop Ronaldo?",
+    "text": null,
+    "author": {
+      "id": "UCX6OQ3DkcsbYNE6H8uQQuVA",
+      "username": "MrBeast",
+      "display_name": "MrBeast",
+      "url": "https://www.youtube.com/@MrBeast",
+      "avatar_url": null,
+      "is_verified": null
+    },
+    "published_at": "2024-12-27T19:00:00Z",
+    "duration_ms": 20000,
+    "thumbnail_url": "https://i.ytimg.com/vi/3cWm9B_0_kI/maxresdefault.jpg?sqp=-oaymwEoCIAKENAF8quKqQMcGADwAQH4AbYIgAKAD4oCDAgAEAEYRiBlKA8wDw==&rs=AOn4CLD2HeSN5ZikYi7hBi3SC7913d9CWQ",
+    "files": [
+      {
+        "item_index": 0,
+        "type": "video",
+        "url": "https://rr2---sn-oguesnd6.googlevideo.com/videoplayback?expire=1796345573&ei=hboRa8LbKoaSkucP0tX1yAE&ip=104.28.166.211&id=o-AIA2ZIzcpmVKyetR3hohSN-xkwVQyLXa8pY6KNgGS1Rt&itag=18&source=youtube&requiressl=yes&xpc=EgVo2aDSNQ%3D%3D&met=1796323973%2C&mh=1U&mm=18%2C29&mn=sn-oguesnd6%2Csn-oguelnsk&ms=aub%2Crdu&mv=m&mvi=2&pl=24&rms=aub%2Caub&pcm2=no&initcwndbps=2523125&bui=AZFAFb-AoIHcZBUeaha94hgh784amnmNZuTHf6z6HkSCOzmbe0FftBvHhGHwfU78KZBR1cG0khBGWxwQ&spc=nfZ8ZpHpqWLSS__Mvvn_wqecbZt4djjMhLV5WTn6BMifqcq… [1159 chars total]",
+        "expires_at": "2026-12-04T00:52:53Z",
+        "mime_type": "video/mp4",
+        "size_bytes": 1524730,
+        "width": 360,
+        "height": 640,
+        "duration_ms": 20373,
+        "bitrate_kbps": 599,
+        "frame_rate": 30,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "is_watermarked": false,
+        "is_video_only": false,
+        "thumbnail_url": "https://i.ytimg.com/vi/3cWm9B_0_kI/maxresdefault.jpg?sqp=-oaymwEoCIAKENAF8quKqQMcGADwAQH4AbYIgAKAD4oCDAgAEAEYRiBlKA8wDw==&rs=AOn4CLD2HeSN5ZikYi7hBi3SC7913d9CWQ"
+      },
+      {
+        "item_index": 0,
+        "type": "video",
+        "url": "https://rr2---sn-oguesnd6.googlevideo.com/videoplayback?expire=1796345573&ei=hboRa8LbKoaSkucP0tX1yAE&ip=104.28.166.211&id=o-AIA2ZIzcpmVKyetR3hohSN-xkwVQyLXa8pY6KNgGS1Rt&itag=313&source=youtube&requiressl=yes&xpc=EgVo2aDSNQ%3D%3D&met=1796323973%2C&mh=1U&mm=18%2C29&mn=sn-oguesnd6%2Csn-oguelnsk&ms=aub%2Crdu&mv=m&mvi=2&pl=24&rms=aub%2Caub&pcm2=no&initcwndbps=2523125&bui=AZFAFb92tfRwsBZNOGCL3kUMs9wuoQcobZw3BQGv_DtWQTMpkYh7DNR7YX-TIJ_LthTN2mI9FzVu0MwO&spc=nfZ8ZpHqqWLSS__Mvvn_wqecbZt5djjMhLV5WTn6BMifqc… [1146 chars total]",
+        "expires_at": "2026-12-04T00:52:53Z",
+        "mime_type": "video/webm",
+        "size_bytes": 44656666,
+        "width": 2160,
+        "height": 3840,
+        "duration_ms": 20333,
+        "bitrate_kbps": 17570,
+        "frame_rate": 30,
+        "video_codec": "vp9",
+        "audio_codec": null,
+        "is_watermarked": false,
+        "is_video_only": true,
+        "thumbnail_url": "https://i.ytimg.com/vi/3cWm9B_0_kI/maxresdefault.jpg?sqp=-oaymwEoCIAKENAF8quKqQMcGADwAQH4AbYIgAKAD4oCDAgAEAEYRiBlKA8wDw==&rs=AOn4CLD2HeSN5ZikYi7hBi3SC7913d9CWQ"
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "platform_specific": {},
+    "approximate_fields": [
+      "duration_ms"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d409a2272549f734855f75b31b7",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1644,
+    "fetched_at": "2026-12-03T18:52:55Z",
+    "input": {
+      "kind": "video",
+      "id": "3cWm9B_0_kI",
+      "url": "https://www.youtube.com/shorts/3cWm9B_0_kI"
+    },
+    "credits_remaining": 20119,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "data": {
+    "platform": "kick",
+    "id": "clip_01J3EW5QM919XZAQMSTAK1JEK2",
+    "url": "https://kick.com/rdjavi/clips/clip_01J3EW5QM919XZAQMSTAK1JEK2",
+    "language": "es",
+    "source": "asr",
+    "is_auto_generated": true,
+    "available_languages": [],
+    "duration_ms": 15000,
+    "segments": [
+      {
+        "start_ms": 0,
+        "end_ms": 1080,
+        "text": "¿Qué esta vaina que está sonando?"
+      },
+      {
+        "start_ms": 1680,
+        "end_ms": 1900,
+        "text": "Ey."
+      },
+      "… 8 more item(s) truncated"
+    ],
+    "text": "¿Qué esta vaina que está sonando? Ey. ¿Y qué, y esa música que pusieron ahí? No se bajen, no se bajen, no se bajen, no se bajen. ¿Pero cómo no nos vamos a bajar? La sema. Dios. Veríamos Dios mío, qué respiración. Chaleco, manga en los chaleco, manga en los chaleco.",
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d43a20376108f810082606c1570",
+    "platform": "kick",
+    "source": "asr",
+    "is_cached": false,
+    "credits_charged": 4,
+    "latency_ms": 1929,
+    "fetched_at": "2026-12-03T18:56:14Z",
+    "input": {
+      "kind": "post",
+      "id": "clip_01J3EW5QM919XZAQMSTAK1JEK2",
+      "url": "https://kick.com/rdjavi/clips/clip_01J3EW5QM919XZAQMSTAK1JEK2"
+    },
+    "credits_remaining": 19917,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

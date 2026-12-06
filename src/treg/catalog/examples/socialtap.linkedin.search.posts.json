@@ -1,0 +1,135 @@
+{
+  "data": [
+    {
+      "platform": "linkedin",
+      "type": "post",
+      "position": 0,
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7016054696352116736",
+      "matched_url": "https://www.linkedin.com/posts/danielzamudio_playbook-salesprocess-salesenablement-activity-7016054696352116736-gQgv",
+      "title": "Daniel Zamudio on LinkedIn: #playbook #salesprocess #salesenablement ...",
+      "snippet": "Your “sales process playbook” should codify and provide guidance on what your sellers should say, ask, do, use, and know at each stage of your sales process.",
+      "profile": null,
+      "post": {
+        "id": null,
+        "url": "https://www.linkedin.com/feed/update/urn:li:activity:7016054696352116736",
+        "title": null,
+        "text": "Your “sales process playbook” should codify and provide guidance on what your sellers should say, ask, do, use, and know at each stage of your sales process.",
+        "published_at": "2023-01-03T14:56:31Z",
+        "author": {
+          "id": null,
+          "username": "danielzamudio",
+          "display_name": "Daniel Zamudio",
+          "url": null,
+          "avatar_url": null,
+          "is_verified": null
+        },
+        "thumbnail_url": null,
+        "metrics": {
+          "view_count": null,
+          "like_count": null,
+          "comment_count": null,
+          "share_count": null,
+          "repost_count": null,
+          "quote_count": null,
+          "save_count": null
+        }
+      },
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "linkedin": {
+          "kind": null,
+          "tagline": null,
+          "headline": null,
+          "location": null,
+          "company": null,
+          "school": null,
+          "connection_count": null
+        }
+      },
+      "approximate_fields": [
+        "post.author.display_name",
+        "post.text"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "linkedin",
+      "type": "post",
+      "position": 1,
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7364329941192044545",
+      "matched_url": "https://www.linkedin.com/posts/garrettawolfe_creating-a-sales-enablement-playbook-is-one-activity-7364329941192044545-ZQtx",
+      "title": "How to create a Sales Enablement Playbook for your team",
+      "snippet": "Login to LinkedIn to keep in touch with people you know, share ideas, and build your career.",
+      "profile": null,
+      "post": {
+        "id": null,
+        "url": "https://www.linkedin.com/feed/update/urn:li:activity:7364329941192044545",
+        "title": null,
+        "text": "Login to LinkedIn to keep in touch with people you know, share ideas, and build your career.",
+        "published_at": "2025-08-21T16:18:00Z",
+        "author": {
+          "id": null,
+          "username": "garrettawolfe",
+          "display_name": null,
+          "url": null,
+          "avatar_url": null,
+          "is_verified": null
+        },
+        "thumbnail_url": null,
+        "metrics": {
+          "view_count": null,
+          "like_count": null,
+          "comment_count": null,
+          "share_count": null,
+          "repost_count": null,
+          "quote_count": null,
+          "save_count": null
+        }
+      },
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "linkedin": {
+          "kind": null,
+          "tagline": null,
+          "headline": null,
+          "location": null,
+          "company": null,
+          "school": null,
+          "connection_count": null
+        }
+      },
+      "approximate_fields": [
+        "post.text"
+      ],
+      "unknown_fields": []
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gBkLYLFzlsgK7A818_JKcFXwCDdjbTOC6NEHcsc6hGhWiOkXauBvtkbrdkgukCCzdmCcz92_XmTVCapak-l6yEJY6dTdtFekJIRskrqZgaTOn28LmqnzK0WMefftUWJ5bNodDHppFkC7thOrcJjZg2Wtb14A1zXRMOIR-1-YsdcbcCuKtFyCopiti_mtBFziMd-_o7Srkl6bWpGtuCbrjY5GEG1srHRedsOmsVj7z_VaO3IVlw7wLd47OL8bCry8oQoXJAGgPkosGHaWpH5wdF4gJTUuqgoXgNriQjwr7ZTdZ50",
+    "next_cursor_expires_at": "2026-12-04T18:53:49Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d41726472d8b2f0b2dd394dc5cd",
+    "platform": "linkedin",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 712,
+    "fetched_at": "2026-12-03T18:53:49Z",
+    "input": null,
+    "credits_remaining": 20064,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

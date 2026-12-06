@@ -1,0 +1,309 @@
+{
+  "data": {
+    "platform": "youtube",
+    "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+    "url": "https://www.youtube.com/@NASA",
+    "profile": {
+      "platform": "youtube",
+      "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+      "username": "NASA",
+      "display_name": "NASA",
+      "url": "https://www.youtube.com/@NASA",
+      "type": "unknown",
+      "bio": "NASA's mission is to pioneer th…",
+      "avatar_url": "https://yt3.googleusercontent.c…",
+      "banner_url": "https://yt3.googleusercontent.c…",
+      "is_verified": true,
+      "is_private": false,
+      "category": null,
+      "external_links": [
+        {
+          "url": "https://www.nasa.gov",
+          "title": "nasa.gov"
+        },
+        {
+          "url": "https://x.com/nasa",
+          "title": "X"
+        },
+        "… 4 more item(s) truncated"
+      ],
+      "location": null,
+      "country_code": null,
+      "created_at": "2008-06-03T07:00:00Z",
+      "metrics": {
+        "follower_count": 15100000,
+        "following_count": null,
+        "post_count": 6211,
+        "total_like_count": null,
+        "total_view_count": 1140400366
+      },
+      "platform_specific": {
+        "youtube": {
+          "keywords": [
+            "nasa",
+            "space",
+            "… 18 more item(s) truncated"
+          ],
+          "is_official_artist_channel": false,
+          "is_subscriber_count_hidden": false,
+          "is_business_email_listed": null
+        }
+      },
+      "approximate_fields": [
+        "created_at",
+        "metrics.follower_count"
+      ],
+      "unknown_fields": []
+    },
+    "posts": [
+      {
+        "post": {
+          "platform": "youtube",
+          "id": "TQUqnOtUC_M",
+          "url": "https://www.youtube.com/watch?v…",
+          "type": "video",
+          "platform_type": "video",
+          "title": "2026 Thanksgiving Message from …",
+          "text": "NASA astronauts Anil Menon, Luk…",
+          "link_url": null,
+          "language": null,
+          "published_at": "2026-11-23T19:01:03Z",
+          "author": {
+            "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+            "username": "NASA",
+            "display_name": "NASA",
+            "url": "https://www.youtube.com/channel…",
+            "avatar_url": "https://yt3.googleusercontent.c…",
+            "is_verified": null
+          },
+          "coauthors": [],
+          "duration_ms": 166000,
+          "thumbnail_url": "https://i.ytimg.com/vi/TQUqnOtU…",
+          "media": [
+            {
+              "type": "video",
+              "url": null,
+              "expires_at": null,
+              "thumbnail_url": "https://i.ytimg.com/vi/TQUqnOtU…",
+              "width": 480,
+              "height": 360,
+              "duration_ms": 166000,
+              "alt_text": null
+            }
+          ],
+          "hashtags": [],
+          "mentions": [],
+          "sound": null,
+          "is_pinned": null,
+          "is_sponsored": null,
+          "is_nsfw": null,
+          "rank": null,
+          "metrics": {
+            "view_count": 82714,
+            "like_count": 1642,
+            "comment_count": null,
+            "share_count": null,
+            "repost_count": null,
+            "quote_count": null,
+            "save_count": null
+          },
+          "platform_specific": {
+            "youtube": {
+              "category": null,
+              "keywords": [],
+              "chapters": [],
+              "description_links": [
+                "https://www.nasa.gov/blogs/spac…",
+                "https://go.nasa.gov/4jxMLp9"
+              ],
+              "is_unlisted": null,
+              "is_age_restricted": null,
+              "is_paywalled": null,
+              "is_live_now": null,
+              "live_started_at": null,
+              "live_ended_at": null,
+              "scheduled_start_at": null,
+              "author_subscriber_count": null,
+              "audio_language": null,
+              "is_edited": null,
+              "poll": null,
+              "attached_video": null,
+              "attached_playlist": null,
+              "shared_post": null
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": [
+            "coauthors",
+            "platform_specific.youtube.keywo…",
+            "… 1 more item(s) truncated"
+          ]
+        },
+        "is_counted": true,
+        "engagement_rate": null,
+        "view_engagement_rate": null,
+        "engagement_vs_median": null,
+        "views_vs_median": 0.55
+      },
+      {
+        "post": {
+          "platform": "youtube",
+          "id": "224QFgY9PTM",
+          "url": "https://www.youtube.com/watch?v…",
+          "type": "video",
+          "platform_type": "video",
+          "title": "The Europa Concept (Official NA…",
+          "text": "What mysteries await on Europa?…",
+          "link_url": null,
+          "language": null,
+          "published_at": "2026-11-23T16:20:05Z",
+          "author": {
+            "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+            "username": "NASA",
+            "display_name": "NASA",
+            "url": "https://www.youtube.com/channel…",
+            "avatar_url": "https://yt3.googleusercontent.c…",
+            "is_verified": null
+          },
+          "coauthors": [],
+          "duration_ms": 88000,
+          "thumbnail_url": "https://i.ytimg.com/vi/224QFgY9…",
+          "media": [
+            {
+              "type": "video",
+              "url": null,
+              "expires_at": null,
+              "thumbnail_url": "https://i.ytimg.com/vi/224QFgY9…",
+              "width": 480,
+              "height": 360,
+              "duration_ms": 88000,
+              "alt_text": null
+            }
+          ],
+          "hashtags": [],
+          "mentions": [],
+          "sound": null,
+          "is_pinned": null,
+          "is_sponsored": null,
+          "is_nsfw": null,
+          "rank": null,
+          "metrics": {
+            "view_count": 1672002,
+            "like_count": 29077,
+            "comment_count": null,
+            "share_count": null,
+            "repost_count": null,
+            "quote_count": null,
+            "save_count": null
+          },
+          "platform_specific": {
+            "youtube": {
+              "category": null,
+              "keywords": [],
+              "chapters": [],
+              "description_links": [
+                "https://plus.nasa.gov/video/the…",
+                "https://nasa.gov/europaconcept",
+                "… 1 more item(s) truncated"
+              ],
+              "is_unlisted": null,
+              "is_age_restricted": null,
+              "is_paywalled": null,
+              "is_live_now": null,
+              "live_started_at": null,
+              "live_ended_at": null,
+              "scheduled_start_at": null,
+              "author_subscriber_count": null,
+              "audio_language": null,
+              "is_edited": null,
+              "poll": null,
+              "attached_video": null,
+              "attached_playlist": null,
+              "shared_post": null
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": [
+            "coauthors",
+            "platform_specific.youtube.keywo…",
+            "… 1 more item(s) truncated"
+          ]
+        },
+        "is_counted": true,
+        "engagement_rate": null,
+        "view_engagement_rate": null,
+        "engagement_vs_median": null,
+        "views_vs_median": 11.09
+      },
+      "… 28 more item(s) truncated"
+    ],
+    "metrics": {
+      "sampled_post_count": 30,
+      "counted_post_count": 30,
+      "rated_post_count": 0,
+      "views_per_post": 328088.53,
+      "median_views_per_post": 150820.5,
+      "likes_per_post": 7160.53,
+      "comments_per_post": null,
+      "shares_per_post": null,
+      "reposts_per_post": null,
+      "quotes_per_post": null,
+      "saves_per_post": null,
+      "interactions_per_post": null,
+      "engagement_rate": null,
+      "median_engagement_rate": null,
+      "engagement_rate_stddev": null,
+      "view_engagement_rate": null,
+      "comment_to_like_ratio": null,
+      "posts_per_week": 1.17,
+      "formats": [
+        {
+          "type": "video",
+          "counted_post_count": 30,
+          "views_per_post": 328088.53,
+          "interactions_per_post": null,
+          "engagement_rate": null
+        }
+      ]
+    },
+    "oldest_post_at": "2026-06-03T00:00:00Z",
+    "newest_post_at": "2026-11-23T19:01:03Z",
+    "top_post_id": null,
+    "bottom_post_id": null,
+    "platform_specific": {},
+    "approximate_fields": [
+      "metrics.views_per_post",
+      "metrics.median_views_per_post",
+      "… 5 more item(s) truncated"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d40a193746c88bf9f42fa5…",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 626,
+    "fetched_at": "2026-12-03T18:52:56Z",
+    "input": {
+      "kind": "profile",
+      "id": "UCLA_DiR1FfKNvjuUpBHmylQ",
+      "url": "https://www.youtube.com/@NASA"
+    },
+    "credits_remaining": 20118,
+    "client_request_id": null,
+    "warnings": [
+      {
+        "code": "fields_unavailable",
+        "message": "None of the 30 counted posts sh…",
+        "doc_url": "https://socialtap.dev/apis/yout…",
+        "fields": [
+          "metrics.interactions_per_post",
+          "metrics.engagement_rate",
+          "… 9 more item(s) truncated"
+        ]
+      }
+    ]
+  }
+}

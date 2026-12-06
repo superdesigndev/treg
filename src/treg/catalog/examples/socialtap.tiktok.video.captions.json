@@ -1,0 +1,46 @@
+{
+  "data": {
+    "platform": "tiktok",
+    "id": "7047596209028074758",
+    "url": "https://www.tiktok.com/@hankgreen1/video/7047596209028074758",
+    "language": "en",
+    "source": "captions",
+    "is_auto_generated": false,
+    "available_languages": [
+      "en"
+    ],
+    "duration_ms": 21000,
+    "segments": [
+      {
+        "start_ms": 44,
+        "end_ms": 704,
+        "text": "One of the things"
+      },
+      {
+        "start_ms": 704,
+        "end_ms": 1843,
+        "text": "I don't love about our society"
+      },
+      "… 10 more item(s) truncated"
+    ],
+    "text": "One of the things I don't love about our society and don't get me wrong, there's lots of things. One of the things, though, is that you can definitely have a tippity top but as far as I can tell you cannot have a bippity bottom. Who decided this, right? Can we undecide it? I think we need bippity bottoms.",
+    "platform_specific": {}
+  },
+  "meta": {
+    "request_id": "req_01a23d3f7e8d788ba68c366841df75c1",
+    "platform": "tiktok",
+    "source": "captions",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 311,
+    "fetched_at": "2026-12-03T18:51:41Z",
+    "input": {
+      "kind": "video",
+      "id": "7047596209028074758",
+      "url": "https://www.tiktok.com/@hankgreen1/video/7047596209028074758"
+    },
+    "credits_remaining": 20192,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

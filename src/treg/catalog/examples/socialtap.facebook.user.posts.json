@@ -1,0 +1,180 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "1706139110881458",
+      "url": "https://www.facebook.com/NASA/posts/1706139110881458",
+      "type": "image",
+      "platform_type": "post",
+      "title": null,
+      "text": "NASA's Hubble Space Telescope is gazing into the universe 24 hours a day, 7 days a week.\n\nWhat did Hubble see on your birthday — or another date that's dear to you? Take a look: https://go.nasa.gov/4tzs13W",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-02T21:23:09Z",
+      "author": {
+        "id": "100044561550831",
+        "username": "NASA",
+        "display_name": "NASA - National Aeronautics and Space Administration",
+        "url": "https://www.facebook.com/NASA",
+        "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.30808-1/243095782_416661036495945_3843362260429099279_n.png?stp=cp0_dst-png&cstp=mx800x800&ctp=s80x80&_nc_cat=1&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=eV6JCcgzymUQ7kNvwFl4k-e&_nc_oc=AdqsmzdcDNaDw8zzfzezSYJjpcKt2l9Rzn40y7yguGZXvNFVMjr3oPo799zgM3EcuDk&_nc_zt=24&_nc_ht=scontent-ord5-1.xx&_nc_gid=OaEnsjnsPIjT8Nf5S9EgvQ&_nc_ss=7b389&oh=00_AQWsEYAVy-ipBvuu_Fx7zCCsdkwszEVsLWasPB_kmiwUig&oe=6B1793D5",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.99422-6/932906129_1801447137754500_6079947355379756930_n.png?stp=dst-jpg_tt6&cstp=mx2048x1612&ctp=s2048x1612&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=127cfc&_nc_ohc=odGnAv0SergQ7kNvwGBPTvU&_nc_oc=AdrZfYAK7K-xVTxbe-3gioutpcEM6hchDyShxJks_ljl4ffKJ4YZsYeOIBcy_0uwgYs&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=OaEnsjnsPIjT8Nf5S9EgvQ&_nc_ss=7b389&oh=00_AQWUNem7JU_dywTZJpqPmVN7jKiHPvoqRm22i0zBgRg74g&oe=6B17A671",
+      "media": [
+        {
+          "type": "image",
+          "url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.99422-6/932906129_1801447137754500_6079947355379756930_n.png?stp=dst-jpg_tt6&cstp=mx2048x1612&ctp=s2048x1612&_nc_cat=111&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=127cfc&_nc_ohc=odGnAv0SergQ7kNvwGBPTvU&_nc_oc=AdrZfYAK7K-xVTxbe-3gioutpcEM6hchDyShxJks_ljl4ffKJ4YZsYeOIBcy_0uwgYs&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=OaEnsjnsPIjT8Nf5S9EgvQ&_nc_ss=7b389&oh=00_AQWUNem7JU_dywTZJpqPmVN7jKiHPvoqRm22i0zBgRg74g&oe=6B17A671",
+          "expires_at": "2026-12-08T06:40:49Z",
+          "thumbnail_url": null,
+          "width": 2048,
+          "height": 1612,
+          "duration_ms": null,
+          "alt_text": "A bright, swirling galaxy as seen from above. Red and gray dusty spirals spring out from the center."
+        }
+      ],
+      "hashtags": [],
+      "mentions": [
+        "NASAHubble"
+      ],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 1992,
+        "comment_count": 105,
+        "share_count": 170,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "feedback_id": "ZmVlZGJhY2s6cGZiaWQwMmFnemRmaGExcmZ4c3p6SjF1SzZUbk41b3lMNXd3Tk1OVHJyVVR5emoxYVFaRjlvWjJxZnczYkxvSGVKd2hndzFs",
+          "video_id": null,
+          "reactions": [
+            {
+              "type": "like",
+              "count": 1561
+            },
+            {
+              "type": "love",
+              "count": 374
+            },
+            "… 5 more item(s) truncated"
+          ],
+          "shared_post": null,
+          "link": null,
+          "group": null,
+          "listing": null,
+          "is_attachment_unavailable": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "facebook",
+      "id": "1705060510989318",
+      "url": "https://www.facebook.com/reel/1196498732708107/",
+      "type": "video",
+      "platform_type": "reel",
+      "title": null,
+      "text": "As December arrives, 2026 comes to a close. Here’s what’s up in the sky as we wrap up the year:\n- Our planet gives Europa Clipper a boost\n- The Geminids decorate the night\n- The winter solstice occurs on Dec. 21\n\nhttps://go.nasa.gov/48SS10I",
+      "link_url": null,
+      "language": null,
+      "published_at": "2026-12-01T20:04:40Z",
+      "author": {
+        "id": "100044561550831",
+        "username": "NASA",
+        "display_name": "NASA - National Aeronautics and Space Administration",
+        "url": "https://www.facebook.com/NASA",
+        "avatar_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.30808-1/243095782_416661036495945_3843362260429099279_n.png?stp=cp0_dst-png&cstp=mx800x800&ctp=s80x80&_nc_cat=1&ccb=1-7&_nc_sid=2d3e12&_nc_ohc=eV6JCcgzymUQ7kNvwFl4k-e&_nc_oc=AdqsmzdcDNaDw8zzfzezSYJjpcKt2l9Rzn40y7yguGZXvNFVMjr3oPo799zgM3EcuDk&_nc_zt=24&_nc_ht=scontent-ord5-1.xx&_nc_gid=OaEnsjnsPIjT8Nf5S9EgvQ&_nc_ss=7b389&oh=00_AQWsEYAVy-ipBvuu_Fx7zCCsdkwszEVsLWasPB_kmiwUig&oe=6B1793D5",
+        "is_verified": true
+      },
+      "coauthors": [],
+      "duration_ms": 182677,
+      "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t15.5256-10/908343068_1480873470896615_3156882744423449028_n.jpg?stp=dst-jpg_tt6&cstp=mx1920x1080&ctp=s960x960&_nc_cat=107&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=be8305&_nc_ohc=Zj8GuYy7POEQ7kNvwGyowmN&_nc_oc=AdppomAuR1js0HREf1G7XJVNNKBP6ZVq6gYvNLWhQbzcz1ECrNhJGIFETwEMS3xH8C0&_nc_zt=23&_nc_ht=scontent-ord5-1.xx&_nc_gid=OaEnsjnsPIjT8Nf5S9EgvQ&_nc_ss=7b389&oh=00_AQVIauMg7R3EFxkmd4R7ll9rzLj-8rx81_bj2jhlUKRnPg&oe=6B178950",
+      "media": [
+        {
+          "type": "video",
+          "url": "https://video-ord5-2.xx.fbcdn.net/o1/v/t2/f2/m366/AQON_mcV9kkkT4iyzSqQTRZVYxFDwN2lCZ7LP6KLCeJkAiPD4hTvji15hLdd_eoCarDsO1Nz4m_WUb7Ak3xXLNefQOBtZC0nccC86jBuzh3ZOg.mp4?_nc_cat=110&_nc_sid=5e9851&_nc_ht=video-ord5-2.xx.fbcdn.net&_nc_ohc=3VLrJTRJQd8Q7kNvwGgwoLQ&efg=eyJ2ZW5jb2RlX3RhZyI6Inhwdl9wcm9ncmVzc2l2ZS5GQUNFQk9PSy4uQzMuMTI4MC5kYXNoX2gyNjQtYmFzaWMtZ2VuMl83MjBwIiwieHB2X2Fzc2V0X2lkIjozMDQxMTAxMzY5NTY5ODk4LCJhc3NldF9hZ2VfZGF5cyI6MSwidmlfdXNlY2FzZV9pZCI6MTAxMjIsImR1cmF0aW9uX3MiOjE4MiwidXJsZ2VuX3NvdXJ… [1233 chars total]",
+          "expires_at": "2026-12-08T03:42:18Z",
+          "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t15.5256-10/908343068_1480873470896615_3156882744423449028_n.jpg?stp=dst-jpg_tt6&cstp=mx1920x1080&ctp=s960x960&_nc_cat=107&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=be8305&_nc_ohc=Zj8GuYy7POEQ7kNvwGyowmN&_nc_oc=AdppomAuR1js0HREf1G7XJVNNKBP6ZVq6gYvNLWhQbzcz1ECrNhJGIFETwEMS3xH8C0&_nc_zt=23&_nc_ht=scontent-ord5-1.xx&_nc_gid=OaEnsjnsPIjT8Nf5S9EgvQ&_nc_ss=7b389&oh=00_AQVIauMg7R3EFxkmd4R7ll9rzLj-8rx81_bj2jhlUKRnPg&oe=6B178950",
+          "width": 1920,
+          "height": 1080,
+          "duration_ms": 182677,
+          "alt_text": null
+        }
+      ],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": 124601,
+        "like_count": 1623,
+        "comment_count": 75,
+        "share_count": 281,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "facebook": {
+          "feedback_id": "ZmVlZGJhY2s6cGZiaWQwRDlqd0VjNERmcXVaZmVWWFZTcGhXZ3BUcGpkckhrYTZvdXhMcFFWYTJXYTFZMnVzN2NlcW5xcGF2Nm5BOTQ0U2w=",
+          "video_id": "1196498732708107",
+          "reactions": [
+            {
+              "type": "like",
+              "count": 1383
+            },
+            {
+              "type": "love",
+              "count": 207
+            },
+            "… 4 more item(s) truncated"
+          ],
+          "shared_post": null,
+          "link": null,
+          "group": null,
+          "listing": null,
+          "is_attachment_unavailable": false
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gCx3T6tDg4Ogwqc2p8uysen3ueUdx1MXK8rAtoSKUkAQwIsmlWToJjByDsGd0ihEHLCNYEr8qmQsQDku4Cv9wo80FgRGK-5tmaXcpUwpiO6ZWvWNOtO2vMfMjq8tlKu3QsN3lAeXl7Grcz8_2VD4DSXcXihbm11x6K13XqLIYVgx4JYcH3CcxsXVaCiTo9JOiAb_EreYIpkupurV43ByRhi_uLkp5InHy6xrKVg03BE5bGVr3GaTs4a_KFRbLU2mKprXpqRzfYJfysmd7oS5hk1CnNvAikVbDFT7w-_aHRozKvcrnJGYiYkhKKFY-R9Rg67N73ri45_MHBKmKt2w9nFcQIVMqxObiROzjcZLEhDx_gCLtUjSTgYJb6dU_xHW2BnoUlHBIu3UZaD3IDcRWyBShPzpjXMTHCxDd5cmXpUTfuOCQfxjnRF04vWthm15rPV3bXsLNBoIzTXHagVZJxL1aH6gOcI1InI7lA72U-P2Lbh1A… [1113 chars total]",
+    "next_cursor_expires_at": "2026-12-03T19:54:29Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4209bc758d9f21f218da03799d",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1530,
+    "fetched_at": "2026-12-03T18:54:29Z",
+    "input": {
+      "kind": "profile",
+      "id": "100044561550831",
+      "url": "https://www.facebook.com/nasa"
+    },
+    "credits_remaining": 20042,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

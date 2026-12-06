@@ -1,0 +1,82 @@
+{
+  "data": [
+    {
+      "platform": "instagram",
+      "id": "18145966027591735",
+      "url": "https://www.instagram.com/stories/highlights/18145966027591735/",
+      "type": "playlist",
+      "platform_type": "highlight",
+      "title": "MAX POWER",
+      "description": null,
+      "owner": {
+        "id": "528817151",
+        "username": "nasa",
+        "display_name": "NASA",
+        "url": "https://www.instagram.com/nasa/",
+        "avatar_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.2885-19/29090066_159271188110124_1152068159029641216_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=1&ig_cache_key=GBLhuwEsG5c225AAAAAAAADj9-wPbkULAAAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=Ec-H3YG5AFwQ7kNvwHL0xOy&_nc_oc=Adq6Orb2eTYj18oNjJglmSLS0XMl_afBxAq3Dpg7TRIj_aw3VtLBdEa4VGIevAvvpDs&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_ss=7b789&_nc_ct=RQosPBUCFQIAAAA&oh=00_AQXCsS1rg… [549 chars total]",
+        "is_verified": true
+      },
+      "thumbnail_url": "https://scontent-iad6-1.cdninstagram.com/v/t58.9792-6/892543954_2745207605911193_3609967545310090114_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=109&_nc_map=urlgen_bucketless&ccb=7-5&_nc_sid=acbce5&_nc_ohc=PrH9jZYKVccQ7kNvwEGRR9E&_nc_oc=Adr3vGw1TWB4LvoWQ80R49PAt8K8ZdcAcZCYXHivf_s0oY5z90vT5s7QztEOdazLmqU&_nc_zt=14&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=OfNC0RnMeiGN0uep6aHMsA&_nc_ss=7b789&oh=00_AQVabRppMCCdWvMkixAed4xdsQa2uMDQr6PQwIbGmAXnIg&oe=6B139EC9",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": null,
+        "follower_count": null
+      },
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "instagram",
+      "id": "18195781759377100",
+      "url": "https://www.instagram.com/stories/highlights/18195781759377100/",
+      "type": "playlist",
+      "platform_type": "highlight",
+      "title": "Roman",
+      "description": null,
+      "owner": {
+        "id": "528817151",
+        "username": "nasa",
+        "display_name": "NASA",
+        "url": "https://www.instagram.com/nasa/",
+        "avatar_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.2885-19/29090066_159271188110124_1152068159029641216_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=1&ig_cache_key=GBLhuwEsG5c225AAAAAAAADj9-wPbkULAAAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=Ec-H3YG5AFwQ7kNvwHL0xOy&_nc_oc=Adq6Orb2eTYj18oNjJglmSLS0XMl_afBxAq3Dpg7TRIj_aw3VtLBdEa4VGIevAvvpDs&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_ss=7b789&_nc_ct=RQosPBUCFQIAAAA&oh=00_AQXCsS1rg… [549 chars total]",
+        "is_verified": true
+      },
+      "thumbnail_url": "https://scontent-iad3-1.cdninstagram.com/v/t51.71878-15/785745361_1537318174532484_931463605431094788_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=7-5&_nc_sid=acbce5&_nc_ohc=4g1yder-vIAQ7kNvwEf-fpz&_nc_oc=AdrTSXzVxl951n5gpEebwGmACszQXfhPYa1cQF3Lw2L9T0m4nOocLjuh9Gq9lw3RzE0&_nc_zt=23&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_gid=OfNC0RnMeiGN0uep6aHMsA&_nc_ss=7b789&oh=00_AQUVT-yzg5NjxPAyO3YLxsP22Jj8jJu4b4yTigiS5N3R3A&oe=6B17A6BB",
+      "is_collaborative": null,
+      "created_at": null,
+      "metrics": {
+        "post_count": null,
+        "follower_count": null
+      },
+      "platform_specific": {},
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "end"
+  },
+  "meta": {
+    "request_id": "req_01a23d3ff9317f5a8593938c638d6776",
+    "platform": "instagram",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 127,
+    "fetched_at": "2026-12-03T18:52:12Z",
+    "input": {
+      "kind": "profile",
+      "id": "528817151",
+      "url": "https://www.instagram.com/nasa/"
+    },
+    "credits_remaining": 20155,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

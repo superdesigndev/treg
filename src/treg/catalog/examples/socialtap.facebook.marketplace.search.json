@@ -1,0 +1,138 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "id": "1493679949559163",
+      "url": "https://www.facebook.com/marketplace/item/1493679949559163/",
+      "type": "listing",
+      "title": "Couch",
+      "description": null,
+      "category": null,
+      "category_id": "1583634935226685",
+      "seller": {
+        "id": "pfbid02xCq2A9XoZxSEjvSCpCdLnMi3D3ADuNvxXaiGLzprvrqFyj6JRR9McfdPYuuL6Zrml",
+        "username": null,
+        "display_name": "Theodore Perumal",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "price": 0,
+      "max_price": 0,
+      "original_price": null,
+      "currency": "USD",
+      "availability": "in_stock",
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.84726-6/928791241_1702123874856752_438541153511933536_n.jpg?stp=c315.0.540.540a_dst-jpg_p180x540_tt6&_nc_cat=104&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=92e707&_nc_ohc=_NtJoseRS6YQ7kNvwETUIyH&_nc_oc=AdqA9fUpKN-T3ocecn8bF9d8AACC39TtTUf4osTRjDEMSDhwoQiniOnLccllU6PiMvM&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=i1tcG2x-XUb-V3_Qy5R_bQ&_nc_ss=7b389&oh=00_AQVjJmSMmJkncSRmVAJkuZ4j6moYFH_J2LVcjv8wEch3bw&oe=6B17A396",
+      "media": [],
+      "attributes": [],
+      "shipping": {
+        "is_offered": false,
+        "fee": null
+      },
+      "country_code": null,
+      "platform_specific": {
+        "facebook": {
+          "location": "Austin, TX",
+          "location_id": "106224666074625",
+          "published_at": "2026-11-28T17:53:54Z",
+          "is_local_pickup": true,
+          "latitude": null,
+          "longitude": null,
+          "delivery_types": [
+            "in_person"
+          ],
+          "is_buy_now_enabled": null,
+          "seller_rating": null,
+          "seller_rating_count": null,
+          "price_period": null,
+          "postal_code": null,
+          "seller_joined_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "attributes",
+        "media"
+      ]
+    },
+    {
+      "platform": "facebook",
+      "id": "4693669047528687",
+      "url": "https://www.facebook.com/marketplace/item/4693669047528687/",
+      "type": "listing",
+      "title": "FREE COUCH",
+      "description": null,
+      "category": null,
+      "category_id": "1583634935226685",
+      "seller": {
+        "id": "pfbid0sQTErmcSb2oTAEb5nQjCH62WzrpEgquGdw6U5b6QWYbbJJ5SU9eE52XeSE8VQQojl",
+        "username": null,
+        "display_name": "Graceful Gatherings",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "price": 0,
+      "max_price": 0,
+      "original_price": null,
+      "currency": "USD",
+      "availability": "in_stock",
+      "condition": null,
+      "condition_label": null,
+      "thumbnail_url": "https://scontent-ord5-1.xx.fbcdn.net/v/t39.84726-6/855667165_2124503601504616_5808909950624246321_n.jpg?stp=c0.87.526.526a_dst-jpg_p526x395_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=92e707&_nc_ohc=aWdrpyJzFOoQ7kNvwGPfDTv&_nc_oc=AdqZSdNqFc7PGa8HmG6GZjaCWeg0q_mSDMB9iQdG435H8P3zlLeG2q1yIg5eeA_3Ciw&_nc_zt=14&_nc_ht=scontent-ord5-1.xx&_nc_gid=i1tcG2x-XUb-V3_Qy5R_bQ&_nc_ss=7b389&oh=00_AQUOVkbzdlAAx62f5yCWE4DoFhX55Gyj3-mxiYXazOfGyQ&oe=6B179542",
+      "media": [],
+      "attributes": [],
+      "shipping": {
+        "is_offered": false,
+        "fee": null
+      },
+      "country_code": null,
+      "platform_specific": {
+        "facebook": {
+          "location": "Austin, TX",
+          "location_id": "106224666074625",
+          "published_at": "2026-10-19T18:58:06Z",
+          "is_local_pickup": true,
+          "latitude": null,
+          "longitude": null,
+          "delivery_types": [
+            "in_person"
+          ],
+          "is_buy_now_enabled": null,
+          "seller_rating": null,
+          "seller_rating_count": null,
+          "price_period": null,
+          "postal_code": null,
+          "seller_joined_at": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "attributes",
+        "media"
+      ]
+    },
+    "… 13 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gLUYPoWSvu991kYcwY7MNl4cqiTohdRCyxRXAutWXifQwQM5YASrxtWXQyX2evO7_nowMvwmWzE9FnZn0DOn1XKlUmPhH1IQSsUZ_004DaMym8-77jMSHBE7-LOC5cttzG_V9rGdrmXP5dP95DAG3Pldmn9CE1FP4ddwxQgN39QfsfKsY_vL0pe55XN1uKJovaI1aIjOXscYMsNzzrMupyGIJ-7l-s591bEQJdHNeCnmB89AC7Dguf4Sev4HTe8_-Nwua9_jsmPPhxcPZrqVb9PR8y9tnOf3S9Li-eumSrtTvJWGyD45YbnvQ3e_9hojR2C9Uo0sSa31m6oLCGO4l9t_9wPw7r9ELhqKDlkCMyCh4ichcI1aj_-9rMYXKq7VqyJdGiWfLd1orNDkKeQP2bXPndSJH8aHrIBKxjsCB-ddQNvnuFAmezYoo-9P00mQuoOE1D1w5OzEIRVbL7A7OBP3hxG4BuKMhP29_5NQAPj1AUmLE… [1519 chars total]",
+    "next_cursor_expires_at": "2026-12-03T21:54:47Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4251187486b36bfe76afa3e8c9",
+    "platform": "facebook",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1048,
+    "fetched_at": "2026-12-03T18:54:47Z",
+    "input": null,
+    "credits_remaining": 20029,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

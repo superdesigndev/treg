@@ -1,0 +1,181 @@
+{
+  "data": [
+    {
+      "platform": "github",
+      "id": "VictoriaMetrics/VictoriaMetrics#12106",
+      "url": "https://github.com/VictoriaMetrics/VictoriaMetrics/issues/12106",
+      "repository": {
+        "id": null,
+        "full_name": "VictoriaMetrics/VictoriaMetrics",
+        "url": "https://github.com/VictoriaMetrics/VictoriaMetrics"
+      },
+      "number": 12106,
+      "is_pull_request": false,
+      "title": "Intermittent VMAgent memory leak after kafka certificate rotation",
+      "text": "### Describe the bug\n\nWhen a certificate rotation occurs, sometimes a producer isn't closed because a delivery report is in flight.  The never-closed producer keeps emitting stats events that nobody reads. This leads to memory use growthin until the vmagent OOMs.  This also keeps vmagent from gracefully shutting down.\n\n### To Reproduce\n\nEnvironment (full manifest and setup commands attached: vmagent-kafka-certreload-repro.yaml):\n- victoriametrics/vmagent:v1.148.7-enterprise (official image)\n- Ka… [1788 chars total]",
+      "state": "open",
+      "state_reason": null,
+      "labels": [
+        "bug",
+        "enterprise",
+        "… 3 more item(s) truncated"
+      ],
+      "author": {
+        "id": "292156641",
+        "username": "brentteal",
+        "display_name": null,
+        "url": "https://github.com/brentteal",
+        "avatar_url": "https://avatars.githubusercontent.com/u/292156641?v=4",
+        "is_verified": null
+      },
+      "assignees": [
+        {
+          "id": "18450869",
+          "username": "f41gh7",
+          "display_name": null,
+          "url": "https://github.com/f41gh7",
+          "avatar_url": "https://avatars.githubusercontent.com/u/18450869?v=4",
+          "is_verified": null
+        }
+      ],
+      "milestone": null,
+      "is_draft": null,
+      "is_locked": false,
+      "published_at": "2026-12-03T15:34:24Z",
+      "updated_at": "2026-12-03T15:51:53Z",
+      "closed_at": null,
+      "closed_by": null,
+      "merged_at": null,
+      "merged_by": null,
+      "base_branch": null,
+      "head_branch": null,
+      "head_repository": null,
+      "metrics": {
+        "comment_count": 0,
+        "reaction_count": 0,
+        "like_count": 0,
+        "changed_file_count": null,
+        "added_line_count": null,
+        "deleted_line_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "I_kwDOCP9j9c8AAAABk6deMg",
+          "author_association": "none",
+          "issue_type": null,
+          "lock_reason": null,
+          "reactions": {
+            "thumbs_up_count": 0,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 0,
+            "confused_count": 0,
+            "heart_count": 0,
+            "rocket_count": 0,
+            "eyes_count": 0
+          },
+          "sub_issue_count": 0,
+          "completed_sub_issue_count": 0,
+          "parent_issue_id": null,
+          "review_comment_count": null,
+          "commit_count": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "github",
+      "id": "honeycombio/symbolic-go#31",
+      "url": "https://github.com/honeycombio/symbolic-go/issues/31",
+      "repository": {
+        "id": null,
+        "full_name": "honeycombio/symbolic-go",
+        "url": "https://github.com/honeycombio/symbolic-go"
+      },
+      "number": 31,
+      "is_pull_request": false,
+      "title": "Memory leak in NewSourceMapCache",
+      "text": "Hi! I found a memory leak in NewSourceMapCache while load testing source_map_symbolicator in our collector.\n\n**Versions**\n\n- symbolic-go v0.0.8 (same code on main)\n- sourcemapprocessor v1.0.4, collector v0.160.0\n\n**What happens**\n\n`NewSourceMapCache` copies the source and the source map with `C.CString`, but the copies are never freed. The finalizer only frees the `SymbolicSourceMapCache`, so every call leaks the size of both inputs.\n\nAs far as I can tell, `symbolic_sourcemapcache_from_bytes` do… [1292 chars total]",
+      "state": "open",
+      "state_reason": null,
+      "labels": [
+        "type: bug"
+      ],
+      "author": {
+        "id": "32014211",
+        "username": "touaiti",
+        "display_name": null,
+        "url": "https://github.com/touaiti",
+        "avatar_url": "https://avatars.githubusercontent.com/u/32014211?v=4",
+        "is_verified": null
+      },
+      "assignees": [],
+      "milestone": null,
+      "is_draft": null,
+      "is_locked": false,
+      "published_at": "2026-10-28T08:17:23Z",
+      "updated_at": "2026-10-28T08:17:23Z",
+      "closed_at": null,
+      "closed_by": null,
+      "merged_at": null,
+      "merged_by": null,
+      "base_branch": null,
+      "head_branch": null,
+      "head_repository": null,
+      "metrics": {
+        "comment_count": 0,
+        "reaction_count": 0,
+        "like_count": 0,
+        "changed_file_count": null,
+        "added_line_count": null,
+        "deleted_line_count": null
+      },
+      "platform_specific": {
+        "github": {
+          "node_id": "I_kwDONEWrW88AAAABahwtSQ",
+          "author_association": "none",
+          "issue_type": null,
+          "lock_reason": null,
+          "reactions": {
+            "thumbs_up_count": 0,
+            "thumbs_down_count": 0,
+            "laugh_count": 0,
+            "hooray_count": 0,
+            "confused_count": 0,
+            "heart_count": 0,
+            "rocket_count": 0,
+            "eyes_count": 0
+          },
+          "sub_issue_count": 0,
+          "completed_sub_issue_count": 0,
+          "parent_issue_id": null,
+          "review_comment_count": null,
+          "commit_count": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gHxAlV1KME1giHsumRXGdtpGK7l2kTHvb3qhBkiK__CldNS8uTtKt-3IdgImEE-X9kF5nZ0k8mlGRqOHYFoON5HPcDiZVxJUOIgRjJ0deXbDZVGO6ziqKSgtq89Dtoa92l1Ppp6uLNZGf8AtIwZDFuZHTw2v9O95cZ2IbQoelQjk2cPpEIUS6HONw-ZYavXrgXhXiaSDhY1kDr0-HdcQH_eCRSjTyKLqQJw6tXKotJFqUF6Va0dmhhJLvR1rj195-AmbflnHNQLb3opqqDeGorUAST1D3IalT3lZPA_dtlQri-nL2K8H5-ugVTYvUR88m23K7XZ-GzHu_ELseRtO6-KtidrBYYRJEHjx17c6l_Oi3Vs3r1Zp1oO71AypIbGo6-EFa4xoq-Bs7kpWdftG7iOebnfnDNR3Eqr6tUlmMMgN_FFrex710K_WeezIXHiYhBA8n4xAHAB5kvfDJtSivzGvx2rJgpa7_KrAEZ4GkBRdrlNfV… [547 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:39Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4318167485a73a6804596cd942",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 2674,
+    "fetched_at": "2026-12-03T18:55:39Z",
+    "input": null,
+    "credits_remaining": 19974,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

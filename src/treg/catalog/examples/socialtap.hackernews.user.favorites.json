@@ -1,0 +1,122 @@
+{
+  "data": [
+    {
+      "platform": "hackernews",
+      "id": "49535752",
+      "url": "https://news.ycombinator.com/item?id=49535752",
+      "type": "link",
+      "platform_type": "story",
+      "title": "A note on subscription prices from LWN",
+      "text": null,
+      "link_url": "https://lwn.net/Articles/1090585/",
+      "language": null,
+      "published_at": "2026-09-02T13:17:12Z",
+      "author": {
+        "id": "rwky",
+        "username": "rwky",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=rwky",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 733,
+        "comment_count": 151,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poll_options": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "hackernews",
+      "id": "48794568",
+      "url": "https://news.ycombinator.com/item?id=48794568",
+      "type": "link",
+      "platform_type": "story",
+      "title": "My road trip with the do-gooding cactus smugglers",
+      "text": null,
+      "link_url": "https://economist.com/1843/2026/03/06/my-road-trip-with-the-do-gooding-cactus-smugglers",
+      "language": null,
+      "published_at": "2026-07-05T14:30:44Z",
+      "author": {
+        "id": "andsoitis",
+        "username": "andsoitis",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=andsoitis",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 42,
+        "comment_count": 5,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poll_options": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 28 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gFXgmMik6OKaRzIZOEbya0xXzr3uL1Fx3S2BHFuZZIsv2KSMmElt9Erl_KeiZLjPiqyN4xvYhQ8WsfC0c4DOMoUCX2DbbfoGYyTCVXHJxFLn0eUZzwaaNntyz3lijss_Qmk9BWEwM3cUbJjA1EBzk0Mpd-Zoar9-ruKocAUWRdRAyLmA-4TjpZVMucDeCyMzoSWnIwxPeI9TV95kuPjljxaw9jF-G75ihLZFmrkGKxJ09lVgRAxzz3ONb7ULgQGopVl0TwBeMogR769EjFjSYdugNHJ6lcw69SURnnomnaLwyLJ1tAldNY-9huJL1WvOk-IRdaXpJkyCxd_2jnxhfI5Cy978p4BqW8zQ0zL2B9ZjlOTfT5rREzM09mD8zrBEyleDLdr26MtozZVjD_6PAj3ZLUmp",
+    "next_cursor_expires_at": "2026-12-04T18:56:22Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43c75d74bab5ce641dc4354ae5",
+    "platform": "hackernews",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 475,
+    "fetched_at": "2026-12-03T18:56:22Z",
+    "input": {
+      "kind": "profile",
+      "id": "simonw",
+      "url": "https://news.ycombinator.com/user?id=simonw"
+    },
+    "credits_remaining": 19902,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

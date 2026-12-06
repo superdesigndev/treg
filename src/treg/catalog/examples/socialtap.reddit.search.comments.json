@@ -1,0 +1,132 @@
+{
+  "data": [
+    {
+      "platform": "reddit",
+      "id": "t1_19te50y3k7req",
+      "post_id": "t3_1y8uehq",
+      "parent_id": null,
+      "url": "https://www.reddit.com/r/golang/comments/1y8uehq/ide_says_variable_declared_above_and_used_in_if/19te50y3k7req/",
+      "text": "The 2nd last line\n\nvideoFileExists = true\n\nis assignment, not use.\n\nIn golang, `use` means the value is being used.",
+      "author": {
+        "id": null,
+        "username": "js1943",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/js1943/",
+        "avatar_url": "https://i.redd.it/snoovatar/avatars/7986d8c5-b081-4d30-83a1-a3c82851ff9f.png",
+        "is_verified": null
+      },
+      "published_at": "2026-11-30T00:53:50Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": 46,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": "t5_2rc7j",
+            "name": "golang",
+            "url": "https://www.reddit.com/r/golang/"
+          },
+          "score": 46,
+          "depth": null,
+          "award_count": null,
+          "distinguished": null,
+          "is_collapsed": null,
+          "is_deleted": null,
+          "more_replies_count": null,
+          "reply_to_author": null,
+          "post": {
+            "title": "IDE says Variable declared above and used in if statement is not used",
+            "url": "https://www.reddit.com/r/golang/comments/1y8uehq/ide_says_variable_declared_above_and_used_in_if/",
+            "score": 16,
+            "comment_count": 9,
+            "published_at": "2026-11-30T00:47:51Z",
+            "is_nsfw": false,
+            "is_spoiler": false
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "reddit",
+      "id": "t1_19ss2gmz64wlc",
+      "post_id": "t3_1xynq3w",
+      "parent_id": null,
+      "url": "https://www.reddit.com/r/cybersecurity/comments/1xynq3w/critical_java_vulnerability_discovered_nis_issues/19ss2gmz64wlc/",
+      "text": "But but but PHP!!!\n\nHate to say it, but I did warn people when they were ragging on PHP that it was just the start. It just so happened to be a big target so was always going to be the first. Glad I do a lot of my stuff in Golang now, but if you think your language is some holy relic that's safe you're in for a bad 2026 and 2027...",
+      "author": {
+        "id": null,
+        "username": "ProudlyGeek",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/ProudlyGeek/",
+        "avatar_url": "https://i.redd.it/snoovatar/avatars/nftv2_bmZ0X2VpcDE1NToxMzdfYjFlOTlmZjk4YTlmYTNlMjYwYmNhNjA5ZTVhZmRkNmQwZTJhYzk3Nl8xMzI1_rare_9bdacddb-c5e9-4191-84fb-782761c7f71e.png",
+        "is_verified": null
+      },
+      "published_at": "2026-11-17T15:59:34Z",
+      "edited_at": null,
+      "is_edited": null,
+      "is_pinned": null,
+      "is_liked_by_author": null,
+      "is_by_post_author": null,
+      "metrics": {
+        "like_count": 95,
+        "reply_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": "t5_2u559",
+            "name": "cybersecurity",
+            "url": "https://www.reddit.com/r/cybersecurity/"
+          },
+          "score": 95,
+          "depth": null,
+          "award_count": null,
+          "distinguished": null,
+          "is_collapsed": null,
+          "is_deleted": null,
+          "more_replies_count": null,
+          "reply_to_author": null,
+          "post": {
+            "title": "Critical Java vulnerability discovered; NIS issues urgent inspection advisory to public institutions",
+            "url": "https://www.reddit.com/r/cybersecurity/comments/1xynq3w/critical_java_vulnerability_discovered_nis_issues/",
+            "score": 342,
+            "comment_count": 49,
+            "published_at": "2026-11-17T15:43:29Z",
+            "is_nsfw": false,
+            "is_spoiler": false
+          }
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gNxtvocHvaRKC28Atpz6QjOLN9iN9tHOtG94OZ-5ujg9fp4d-CkEDPYavIBcBK7QFG66mh5uqC_pqcr_iyIDJv-EfUOwNx4dA6a9f_um78ED5FImvrCqkzPTqDeqa5n-43aZCAKM2_09RxkTGzgzC99DI2MhRFMaodPLRo0x9SkAo6HxNYiXbHq2gdJ6KmHG6sRgbQl0z_LevMY87QpaVzRu0rM0UGN86vdhk7NKIaSewdgTaxvdvTm-_mfMpC7oxQ4no5I_liBaEb6zvANay_Cce283lExZQ8fSOUmk7ClrA2fpZSDJ1do_siJHdeFhp7NaVwSCGJ8CMEiskpDkxi7yyx24y53mxP1mJrguqP9KzPbKtsZi2pVHWL-_8AAMmXhvLbVEtEkm_BSoy9HdSgk9ggerlT478Egp6LSjancIV2WCiZ68RmMPXAFWLSdKdDAhNSmRRoaHg1b69q-3L-f9wWENC6GMtDxWxwF4jNww2AoS_… [582 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:53:27Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d411d9c77d083995f03b30d0d3b",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 495,
+    "fetched_at": "2026-12-03T18:53:27Z",
+    "input": null,
+    "credits_remaining": 20084,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

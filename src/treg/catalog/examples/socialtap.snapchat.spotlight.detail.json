@@ -1,0 +1,113 @@
+{
+  "data": {
+    "platform": "snapchat",
+    "id": "W7_EDlXWTBiXAEEniNoMPwAAYaGNwemNsZWZ2AZZeV_r7AZZeV_rjAAAAAQ",
+    "url": "https://www.snapchat.com/@daffa6.8/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYaGNwemNsZWZ2AZZeV_r7AZZeV_rjAAAAAQ",
+    "type": "video",
+    "platform_type": "spotlight",
+    "title": null,
+    "text": "#fypシviralシ #fypspotlight not act like real life 😘😜",
+    "link_url": null,
+    "language": null,
+    "published_at": "2025-04-22T16:32:26Z",
+    "author": {
+      "id": "afeb0c0b-273a-49d4-94a3-6f3f1584ee39",
+      "username": "daffa6.8",
+      "display_name": "ابوبکر حسین 🌹🥀🌷",
+      "url": "https://www.snapchat.com/@daffa6.8",
+      "avatar_url": "https://cf-st.sc-cdn.net/aps/bolt/aHR0cHM6Ly9jZi1zdC5zYy1jZG4ubmV0L2QvdTVNUmlPNnJ2cDFtd1Fod2VyMzFGP2JvPUVna3lBUVJJQWxBWllBRSUzRCZ1Yz0yNQ._RS0,640_FMjpeg",
+      "is_verified": false
+    },
+    "coauthors": [],
+    "duration_ms": 42130,
+    "thumbnail_url": "https://bolt-gcdn.sc-cdn.net/u/e4fHbb6ODjiAYHM74opai.256.IRZXSOY?mo=GkMaCTIBdEgCUC5gAVoQRGZMYXJnZVRodW1ibmFpbKIBEAiAAiILEgAqB0lSWlhTT1miARAImgoiCxIAKgdJUlpYU09Z&uc=46",
+    "media": [
+      {
+        "type": "video",
+        "url": "https://bolt-gcdn.sc-cdn.net/u/e4fHbb6ODjiAYHM74opai.27.IRZXSOY?mo=GlEaCTIBdEgCUC5gAVoQU3BvdGxpZ2h0U2hhcmluZ6IBLAgbEhsKGQiMs_gBIAFKDgoJZiQjHh0ZHh0bEPQDaAIiCxIAKgdJUlpYU09ZkAOSyQI%3D&uc=46",
+        "expires_at": null,
+        "thumbnail_url": "https://bolt-gcdn.sc-cdn.net/u/e4fHbb6ODjiAYHM74opai.256.IRZXSOY?mo=GkMaCTIBdEgCUC5gAVoQRGZMYXJnZVRodW1ibmFpbKIBEAiAAiILEgAqB0lSWlhTT1miARAImgoiCxIAKgdJUlpYU09Z&uc=46",
+        "width": null,
+        "height": null,
+        "duration_ms": 42130,
+        "alt_text": null
+      }
+    ],
+    "hashtags": [
+      "fypシviralシ",
+      "fypspotlight"
+    ],
+    "mentions": [],
+    "sound": {
+      "id": null,
+      "url": null,
+      "title": "Original Sound",
+      "author_name": "daffa6.8",
+      "authors": [],
+      "is_original": true,
+      "duration_ms": null,
+      "cover_url": "https://cf-st.sc-cdn.net/d/6YKRUxipwtyh6YMgtaJbK?bo=Eg0aABoAMgEESAJQCGAB&uc=8",
+      "play_url": null,
+      "metrics": {
+        "post_count": null
+      }
+    },
+    "is_pinned": null,
+    "is_sponsored": null,
+    "is_nsfw": null,
+    "rank": null,
+    "metrics": {
+      "view_count": 9348770,
+      "like_count": 111180,
+      "comment_count": 2015,
+      "share_count": null,
+      "repost_count": null,
+      "quote_count": null,
+      "save_count": null
+    },
+    "platform_specific": {
+      "snapchat": {
+        "recommend_count": 4213,
+        "is_attributed": true,
+        "embedded_text": "میرا دوست آنلائن ویڈیوز دیکھنے کے بعد 😂🤣",
+        "generated_title": "Ketchup Cleaning Hack Gone Wrong! | A Family's Funny Kitchen Moment",
+        "generated_description": "A young man attempts a kitchen hack using paper towels to clean ketchup, but his mother's reaction turns it into a hilarious family moment. Watch the unexpected twist unfold!",
+        "keywords": [
+          "friend reaction",
+          "online videos",
+          "… 8 more item(s) truncated"
+        ],
+        "transcript": null,
+        "transcript_url": null,
+        "lens": null,
+        "place": {
+          "id": "779956d6-a681-11e8-a81c-2f7ecfe557d0",
+          "name": "Multan",
+          "category": "City",
+          "url": "https://www.snapchat.com/place/multan/779956d6-a681-11e8-a81c-2f7ecfe557d0"
+        }
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": [
+      "sound.authors"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d43aa5177c08b5a799dcc12d16a",
+    "platform": "snapchat",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 454,
+    "fetched_at": "2026-12-03T18:56:14Z",
+    "input": {
+      "kind": "post",
+      "id": "W7_EDlXWTBiXAEEniNoMPwAAYaGNwemNsZWZ2AZZeV_r7AZZeV_rjAAAAAQ",
+      "url": "https://www.snapchat.com/@daffa6.8/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYaGNwemNsZWZ2AZZeV_r7AZZeV_rjAAAAAQ"
+    },
+    "credits_remaining": 19915,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

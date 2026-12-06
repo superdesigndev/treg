@@ -1,0 +1,330 @@
+{
+  "data": {
+    "platform": "x",
+    "id": "1134828…",
+    "url": "https:/…",
+    "profile": {
+      "platform": "x",
+      "id": "1134828…",
+      "username": "NASA",
+      "display_name": "NASA",
+      "url": "https:/…",
+      "type": "organiz…",
+      "bio": "Making …",
+      "avatar_url": "https:/…",
+      "banner_url": "https:/…",
+      "is_verified": true,
+      "is_private": false,
+      "category": null,
+      "external_links": [
+        {
+          "url": "http://…",
+          "title": "nasa.go…"
+        }
+      ],
+      "location": "Pale Bl…",
+      "country_code": null,
+      "created_at": "2007-12…",
+      "metrics": {
+        "follower_count": 92013428,
+        "following_count": 115,
+        "post_count": 74606,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "x": {
+          "verified_type": "governm…",
+          "is_blue_verified": true,
+          "is_identity_verified": false,
+          "verified_at": "2009-08…",
+          "listed_count": 96892,
+          "media_count": 28273,
+          "like_count": 17133,
+          "highlighted_post_count": 297,
+          "pinned_post_ids": [],
+          "professional_type": null,
+          "affiliation": null,
+          "is_possibly_sensitive": false,
+          "withheld_in_countries": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "posts": [
+      {
+        "post": {
+          "platform": "x",
+          "id": "2128238…",
+          "url": "https:/…",
+          "type": "image",
+          "platform_type": "post",
+          "title": null,
+          "text": "Our @NA…",
+          "link_url": null,
+          "language": "en",
+          "published_at": "2026-12…",
+          "author": {
+            "id": "1134828…",
+            "username": "NASA",
+            "display_name": "NASA",
+            "url": "https:/…",
+            "avatar_url": "https:/…",
+            "is_verified": true
+          },
+          "coauthors": [],
+          "duration_ms": null,
+          "thumbnail_url": "https:/…",
+          "media": [
+            {
+              "type": "image",
+              "url": "https:/…",
+              "expires_at": null,
+              "thumbnail_url": null,
+              "width": 2948,
+              "height": 2321,
+              "duration_ms": null,
+              "alt_text": "A brigh…"
+            }
+          ],
+          "hashtags": [],
+          "mentions": [
+            "NASAHub…"
+          ],
+          "sound": null,
+          "is_pinned": false,
+          "is_sponsored": null,
+          "is_nsfw": false,
+          "rank": null,
+          "metrics": {
+            "view_count": 1069016,
+            "like_count": 6165,
+            "comment_count": 190,
+            "share_count": null,
+            "repost_count": 806,
+            "quote_count": 123,
+            "save_count": 740
+          },
+          "platform_specific": {
+            "x": {
+              "author_metrics": {
+                "follower_count": 92013428,
+                "following_count": 115,
+                "post_count": 74606,
+                "total_like_count": null,
+                "total_view_count": null
+              },
+              "is_author_blue_verified": true,
+              "author_verified_type": "governm…",
+              "conversation_id": "2128238…",
+              "reply_to_post_id": null,
+              "reply_to_author": null,
+              "quoted_post_id": null,
+              "quoted_post": null,
+              "reposted_post_id": null,
+              "reposted_post": null,
+              "edit_post_ids": [
+                "2128238…"
+              ],
+              "is_edited": false,
+              "source": null,
+              "cashtags": [],
+              "links": [
+                {
+                  "url": "https:/…",
+                  "title": "go.nasa…"
+                }
+              ],
+              "media_variants": [],
+              "poll": null,
+              "card": null,
+              "article": null,
+              "community": null
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": []
+        },
+        "is_counted": true,
+        "engagement_rate": 6.9e-05,
+        "view_engagement_rate": 0.005945,
+        "engagement_vs_median": 1.93,
+        "views_vs_median": 1.25
+      },
+      {
+        "post": {
+          "platform": "x",
+          "id": "2127855…",
+          "url": "https:/…",
+          "type": "video",
+          "platform_type": "post",
+          "title": null,
+          "text": "As Dece…",
+          "link_url": null,
+          "language": "en",
+          "published_at": "2026-12…",
+          "author": {
+            "id": "1134828…",
+            "username": "NASA",
+            "display_name": "NASA",
+            "url": "https:/…",
+            "avatar_url": "https:/…",
+            "is_verified": true
+          },
+          "coauthors": [],
+          "duration_ms": 182665,
+          "thumbnail_url": "https:/…",
+          "media": [
+            {
+              "type": "video",
+              "url": "https:/…",
+              "expires_at": null,
+              "thumbnail_url": "https:/…",
+              "width": 1920,
+              "height": 1080,
+              "duration_ms": 182665,
+              "alt_text": null
+            }
+          ],
+          "hashtags": [],
+          "mentions": [],
+          "sound": null,
+          "is_pinned": false,
+          "is_sponsored": null,
+          "is_nsfw": false,
+          "rank": null,
+          "metrics": {
+            "view_count": 922494,
+            "like_count": 2482,
+            "comment_count": 171,
+            "share_count": null,
+            "repost_count": 416,
+            "quote_count": 37,
+            "save_count": 141
+          },
+          "platform_specific": {
+            "x": {
+              "author_metrics": {
+                "follower_count": 92013428,
+                "following_count": 115,
+                "post_count": 74606,
+                "total_like_count": null,
+                "total_view_count": null
+              },
+              "is_author_blue_verified": true,
+              "author_verified_type": "governm…",
+              "conversation_id": "2127855…",
+              "reply_to_post_id": null,
+              "reply_to_author": null,
+              "quoted_post_id": null,
+              "quoted_post": null,
+              "reposted_post_id": null,
+              "reposted_post": null,
+              "edit_post_ids": [
+                "2127855…"
+              ],
+              "is_edited": false,
+              "source": null,
+              "cashtags": [],
+              "links": [
+                {
+                  "url": "https:/…",
+                  "title": "go.nasa…"
+                }
+              ],
+              "media_variants": [
+                {
+                  "media_index": 0,
+                  "url": "https:/…",
+                  "content_type": "applica…",
+                  "bitrate": null
+                },
+                {
+                  "media_index": 0,
+                  "url": "https:/…",
+                  "content_type": "video/m…",
+                  "bitrate": 288000
+                },
+                "… 3 mor…"
+              ],
+              "poll": null,
+              "card": null,
+              "article": null,
+              "community": null
+            }
+          },
+          "approximate_fields": [],
+          "unknown_fields": []
+        },
+        "is_counted": true,
+        "engagement_rate": 2.9e-05,
+        "view_engagement_rate": 0.002876,
+        "engagement_vs_median": 0.8,
+        "views_vs_median": 1.08
+      },
+      "… 18 mo…"
+    ],
+    "metrics": {
+      "sampled_post_count": 20,
+      "counted_post_count": 12,
+      "rated_post_count": 12,
+      "views_per_post": 921522,
+      "median_views_per_post": 855918,
+      "likes_per_post": 3608.25,
+      "comments_per_post": 213,
+      "shares_per_post": null,
+      "reposts_per_post": 501.75,
+      "quotes_per_post": 81.67,
+      "saves_per_post": 294.92,
+      "interactions_per_post": 3821.25,
+      "engagement_rate": 4.2e-05,
+      "median_engagement_rate": 3.6e-05,
+      "engagement_rate_stddev": 2.2e-05,
+      "view_engagement_rate": 0.00415,
+      "comment_to_like_ratio": 0.059031,
+      "posts_per_week": 9.66,
+      "formats": [
+        {
+          "type": "image",
+          "counted_post_count": 7,
+          "views_per_post": 973393.57,
+          "interactions_per_post": 4680,
+          "engagement_rate": 5.1e-05
+        },
+        {
+          "type": "link",
+          "counted_post_count": 3,
+          "views_per_post": 814906.67,
+          "interactions_per_post": 2164.67,
+          "engagement_rate": 2.4e-05
+        },
+        "… 1 mor…"
+      ]
+    },
+    "oldest_post_at": "2026-11…",
+    "newest_post_at": "2026-12…",
+    "top_post_id": "2126362…",
+    "bottom_post_id": "2127782…",
+    "platform_specific": {},
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a…",
+    "platform": "x",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 181,
+    "fetched_at": "2026-12…",
+    "input": {
+      "kind": "profile",
+      "id": "1134828…",
+      "url": "https:/…"
+    },
+    "credits_remaining": 20097,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

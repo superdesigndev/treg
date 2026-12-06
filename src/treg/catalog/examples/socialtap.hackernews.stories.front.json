@@ -1,0 +1,118 @@
+{
+  "data": [
+    {
+      "platform": "hackernews",
+      "id": "50750642",
+      "url": "https://news.ycombinator.com/item?id=50750642",
+      "type": "link",
+      "platform_type": "story",
+      "title": "Huang Says He Had Security Clearance but Did Not Report His Affair",
+      "text": null,
+      "link_url": "https://www.nytimes.com/2026/12/03/business/jensen-huang-security-clearance-testimony.html",
+      "language": null,
+      "published_at": "2026-12-03T18:54:06Z",
+      "author": {
+        "id": "cdrnsf",
+        "username": "cdrnsf",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=cdrnsf",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": 1,
+      "metrics": {
+        "view_count": null,
+        "like_count": 1,
+        "comment_count": 0,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poll_options": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "hackernews",
+      "id": "50750639",
+      "url": "https://news.ycombinator.com/item?id=50750639",
+      "type": "link",
+      "platform_type": "story",
+      "title": "Programming in English",
+      "text": null,
+      "link_url": "https://cymatics.art",
+      "language": null,
+      "published_at": "2026-12-03T18:53:46Z",
+      "author": {
+        "id": "calebm",
+        "username": "calebm",
+        "display_name": null,
+        "url": "https://news.ycombinator.com/user?id=calebm",
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": null,
+      "is_sponsored": null,
+      "is_nsfw": null,
+      "rank": 2,
+      "metrics": {
+        "view_count": null,
+        "like_count": 1,
+        "comment_count": 1,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poll_options": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 8 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.ABbA6sJxULUNj77iCQWxBw9ttuwz60graaYyYsZurx24tol4MsV6EjTtuBqxHFca7i3b03ylB4Ypt6Fm_5f0Cw6K25K2meiVu-RooA6ROlPj3ryzvzmXPEHpmqqHiFD0vThfwjsYLSDmkYwwHhghjWNXgpXT45VjBCw3rRAuhUQsclruv7yFPPA_XCV90b54ID1ZBVM-Y_UyIBmjPBN0NS6EyV8wYPEaTmGzml4NvfpMJH8GRmh7_3Xr1yJ4jK6-_TNmuc1b12nf08EZrGmsk3Nbb_NMghwQq4i46921KBjEOWHgI3MGfBxY2O1kbiS9-SnK9So",
+    "next_cursor_expires_at": "2026-12-04T18:56:18Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43b57c7709b11c6b10ab9ab790",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 833,
+    "fetched_at": "2026-12-03T18:56:18Z",
+    "input": null,
+    "credits_remaining": 19910,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

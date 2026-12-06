@@ -1,0 +1,36 @@
+{
+  "data": {
+    "platform": "github",
+    "repository": {
+      "id": null,
+      "full_name": "cli/cli",
+      "url": "https://github.com/cli/cli"
+    },
+    "url": "https://github.com/cli/cli/blob/trunk/README.md",
+    "raw_url": "https://raw.githubusercontent.com/cli/cli/trunk/README.md",
+    "path": "README.md",
+    "ref": "trunk",
+    "format": "markdown",
+    "text": "# GitHub CLI\n\nGitHub CLI, or the gh CLI, is GitHub on the command line. It brings pull requests, issues, and other GitHub concepts to the terminal next to where you are already working with `git` and your code.\n\n> [!IMPORTANT]\n> GitHub CLI's PGP signing key rotation for Linux package repositories is effective September 5, 2026; users experiencing package installation or update problems can find solutions in the [public announcement](https://github.com/cli/cli/issues/13118).\n\n![screenshot of gh p… [6282 chars total]",
+    "platform_specific": {},
+    "approximate_fields": [],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d430ea2717c97d4962ef3f81003",
+    "platform": "github",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 598,
+    "fetched_at": "2026-12-03T18:55:35Z",
+    "input": {
+      "kind": "repository",
+      "id": null,
+      "url": "https://github.com/cli/cli"
+    },
+    "credits_remaining": 19977,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

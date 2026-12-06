@@ -1,0 +1,150 @@
+{
+  "data": [
+    {
+      "platform": "reddit",
+      "id": "t3_1yc1hm1",
+      "url": "https://www.reddit.com/r/golang/comments/1yc1hm1/why_does_go_get_so_much_hate_lets_discuss/",
+      "type": "text",
+      "platform_type": "text",
+      "title": "Why does go get so much hate? Let's discuss",
+      "text": "Go's simplicity is great for large projects, but it might feel limiting for those seeking more complex features. What are your thoughts?",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-12-03T18:29:03Z",
+      "author": {
+        "id": "t2_1t2kbchmm3",
+        "username": "MX8Reza",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/MX8Reza/",
+        "avatar_url": "https://preview.redd.it/snoovatar/avatars/d3208c98-b0e0-4b23-b04f-3b3169ec6cf5-headshot.png?width=64&height=64&crop=smart&auto=webp&s=b1dfd20edf84415aba78e8078ba6382ffaffcddb",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": false,
+      "is_sponsored": false,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": null,
+        "comment_count": 12,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": "t5_2rc7j",
+            "name": "golang",
+            "url": "https://www.reddit.com/r/golang/"
+          },
+          "score": null,
+          "upvote_ratio": 0.10526315789473684,
+          "award_count": 0,
+          "flair": null,
+          "domain": "self.golang",
+          "link_url": null,
+          "is_spoiler": false,
+          "is_locked": false,
+          "is_archived": false,
+          "crosspost_of": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "reddit",
+      "id": "t3_1ybtu9m",
+      "url": "https://www.reddit.com/r/golang/comments/1ybtu9m/context_cancellation_vs_explicit_job_states_in_a/",
+      "type": "text",
+      "platform_type": "text",
+      "title": "Context cancellation vs explicit job states in a distributed worker pool — how do you draw the line?",
+      "text": "We've been running a Go-based task queue for about a year and I keep going back and forth on where to draw the boundary between context cancellation and our own job-state machine. Early on we passed a context with timeout straight from the dispatcher into each worker, which felt idiomatic, but then retries made it messy: the context was already cancelled by the time we wanted to re-enqueue, so the state transition had to happen in the parent goroutine anyway. What we've settled on is using conte… [848 chars total]",
+      "link_url": null,
+      "language": "en",
+      "published_at": "2026-12-03T13:16:56Z",
+      "author": {
+        "id": "t2_2rpped9fe5",
+        "username": "Cliffhex6",
+        "display_name": null,
+        "url": "https://www.reddit.com/user/Cliffhex6/",
+        "avatar_url": "https://www.redditstatic.com/avatars/defaults/v2/avatar_default_5.png",
+        "is_verified": null
+      },
+      "coauthors": [],
+      "duration_ms": null,
+      "thumbnail_url": null,
+      "media": [],
+      "hashtags": [],
+      "mentions": [],
+      "sound": null,
+      "is_pinned": false,
+      "is_sponsored": false,
+      "is_nsfw": false,
+      "rank": null,
+      "metrics": {
+        "view_count": null,
+        "like_count": 5,
+        "comment_count": 6,
+        "share_count": null,
+        "repost_count": null,
+        "quote_count": null,
+        "save_count": null
+      },
+      "platform_specific": {
+        "reddit": {
+          "subreddit": {
+            "id": "t5_2rc7j",
+            "name": "golang",
+            "url": "https://www.reddit.com/r/golang/"
+          },
+          "score": 5,
+          "upvote_ratio": 1,
+          "award_count": 0,
+          "flair": "help",
+          "domain": "self.golang",
+          "link_url": null,
+          "is_spoiler": false,
+          "is_locked": false,
+          "is_archived": false,
+          "crosspost_of": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 22 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gG2zmLHkun529hieFDm4nK3QvpFHyCybTl9_4lzWBjg67fX0VLjlsj1htfpg7q_NxFSHvWT8_5O1FAp5Lhx1AkFIOZV_XW47nhdBYk0vFW9pVP78i0djIsqEpTJUJAknYobU4xNqfSsgQ9M9Isy9QeT0jVAXmBckdZzLN6ZL3bKHdCDGw5xPC-YR9V9RX3OoA1Hy20i3o1UBqS4dLVNeO1kH-dEf2wAABlnOqJtk3hJ23sHyFkFNqhzVZpcntr4B4gfDef0PyWzhgdYGe6Gp4wHAjOqB6wfr5FPvaWGkGANgA9G5yxjwrONVIa7bqqQSB7REDwJRy5-nwnSK7gnlhwbmVk1SUwc42Ufl0xK1rDLrnr7_Fwk5ScWCOXD7PQ",
+    "next_cursor_expires_at": "2026-12-03T19:53:14Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d40e77a7166995ee1643fff9719",
+    "platform": "reddit",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 740,
+    "fetched_at": "2026-12-03T18:53:14Z",
+    "input": {
+      "kind": "community",
+      "id": "t5_2rc7j",
+      "url": "https://www.reddit.com/r/golang/"
+    },
+    "credits_remaining": 20093,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "data": [
+    {
+      "platform": "pinterest",
+      "id": "424605139808130665",
+      "url": "https://www.pinterest.com/pinterest/trending-fashion-gifts-on-sale/",
+      "type": "collection",
+      "platform_type": "board",
+      "title": "Trending fashion gifts on sale",
+      "description": "Shop the trending pieces, accessories, and style picks everyone’s eyeing, now at a better price.",
+      "owner": {
+        "id": "424605208526455283",
+        "username": "pinterest",
+        "display_name": "Pinterest",
+        "url": "https://www.pinterest.com/pinterest/",
+        "avatar_url": "https://i.pinimg.com/280x280_RS/1c/b5/61/1cb561c8e7b9c709f78d110a4b5f0863.jpg",
+        "is_verified": true
+      },
+      "thumbnail_url": "https://i.pinimg.com/474x/58/90/c4/5890c40b72e08618af0ff8b5c0096bfd.jpg",
+      "is_collaborative": false,
+      "created_at": "2026-11-06T20:27:51Z",
+      "metrics": {
+        "post_count": 89,
+        "follower_count": 4238157
+      },
+      "platform_specific": {
+        "pinterest": {
+          "follower_count": 4238157,
+          "created_at": "2026-11-06T20:27:51Z",
+          "privacy": "public",
+          "collaborator_count": 0,
+          "collaborators": [],
+          "section_count": 0,
+          "interests": [],
+          "board": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.pinterest.interests"
+      ]
+    },
+    {
+      "platform": "pinterest",
+      "id": "424605139808130353",
+      "url": "https://www.pinterest.com/pinterest/kitchen-gamechangers-under-50/",
+      "type": "collection",
+      "platform_type": "board",
+      "title": "Kitchen gamechangers under $50",
+      "description": "\"Wait, you haven't tried this before?\" Prepare to be the talk of the town this holiday with these simple-yet-impressive kitchen gifts.",
+      "owner": {
+        "id": "424605208526455283",
+        "username": "pinterest",
+        "display_name": "Pinterest",
+        "url": "https://www.pinterest.com/pinterest/",
+        "avatar_url": "https://i.pinimg.com/280x280_RS/1c/b5/61/1cb561c8e7b9c709f78d110a4b5f0863.jpg",
+        "is_verified": true
+      },
+      "thumbnail_url": "https://i.pinimg.com/474x/84/03/fb/8403fb07456ac8ba26897a7aaba53fc6.jpg",
+      "is_collaborative": true,
+      "created_at": "2026-11-03T21:36:44Z",
+      "metrics": {
+        "post_count": 64,
+        "follower_count": 4238186
+      },
+      "platform_specific": {
+        "pinterest": {
+          "follower_count": 4238186,
+          "created_at": "2026-11-03T21:36:44Z",
+          "privacy": "public",
+          "collaborator_count": 1,
+          "collaborators": [
+            {
+              "id": "911838393212817054",
+              "username": "food",
+              "display_name": "Food",
+              "url": "https://www.pinterest.com/food/",
+              "avatar_url": "https://i.pinimg.com/280x280_RS/f2/71/57/f271574cc186534ccab506be9ce03570.jpg",
+              "is_verified": true
+            }
+          ],
+          "section_count": 0,
+          "interests": [],
+          "board": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "platform_specific.pinterest.interests"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gP-OQ5j8D8a0NZkH9FeH996YqWl3iy9kp9BCiTNlGJxHLthOhBpVxwSJxW2Om5thOB1lVom5xb3uRB0pE4VCEuLrxDpVPDxqhsJT4Rn8LsoQj-vBxVZTy8LQr0VIclIaDW2dTmJa4i_gFxeNqxMrI0fky61Y6-qHH9j9omk0vPuuJKjaY4OJ5C2VLSvM7EcDDphRMUmcJG8S_U-CLsk2GySFJPb4e_op5ZfgYVh2j1bvdBRhVjFLArf4SxQ6_bpcoHXZUyNqv7f3yTDVAvNQ5N1aZHUeBDbQ8AkZ5dKWW-rB3KwvQ5lTCEWbo3QowoTbOGo3g7Cr0qdjueXt7Y6KJEsBQO5ABghU1TfmOj3YmC9K8WuSC7y4ioXo9qizDywYiCNRSpB18m4_rFQXH43KpW5cZ3aOg16P7dFDfFpJhAxbXrjAvMYAhO7-qN4eSZ4yzF1IX9s2dTyJu24PEl7s0cgZudiinCathunk2LVZ1Rr2i8MxN… [745 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:55:45Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d4337bb7f00bf95a017738fced9",
+    "platform": "pinterest",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 514,
+    "fetched_at": "2026-12-03T18:55:45Z",
+    "input": {
+      "kind": "profile",
+      "id": "424605208526455283",
+      "url": "https://www.pinterest.com/pinterest/"
+    },
+    "credits_remaining": 19968,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

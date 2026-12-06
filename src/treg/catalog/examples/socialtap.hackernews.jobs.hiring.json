@@ -1,0 +1,149 @@
+{
+  "data": [
+    {
+      "platform": "hackernews",
+      "id": "50104234",
+      "url": "https://news.ycombinator.com/item?id=50104234",
+      "title": "Full-stack Engineer (Elixir, Phoenix LiveView, React)",
+      "employer": {
+        "id": null,
+        "username": null,
+        "display_name": "Treat Health",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "description": "Treat Health | Full-stack Engineer (Elixir, Phoenix LiveView, React) | Helsinki, Finland | ONSITE | Full-time | Compensation in the link below\n\nTreat Health is building healthcare where the right care takes minutes, not days. You describe your concern in your own words, our smart intake asks the follow-up questions a doctor would ask, and a licensed doctor reviews the whole picture and decides on the care. Prescriptions and records go straight to Kanta, Finland's national health archive.\n\nRight … [1447 chars total]",
+      "locations": [
+        {
+          "name": "Helsinki, Finland",
+          "city": null,
+          "region": null,
+          "country_code": null
+        }
+      ],
+      "workplace_type": "on_site",
+      "employment_types": [
+        "full_time"
+      ],
+      "seniority": null,
+      "salary": null,
+      "industries": [],
+      "job_functions": [],
+      "skills": [],
+      "benefits": [],
+      "published_at": "2026-10-15T14:30:58Z",
+      "expires_at": null,
+      "is_closed": null,
+      "is_easy_apply": false,
+      "apply_url": "https://treat.health/en/careers/full-stack-engineer/",
+      "metrics": {
+        "applicant_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poster": {
+            "id": "onnimonni",
+            "username": "onnimonni",
+            "display_name": null,
+            "url": "https://news.ycombinator.com/user?id=onnimonni",
+            "avatar_url": null,
+            "is_verified": null
+          },
+          "thread": {
+            "id": "49922569",
+            "title": "Ask HN: Who is hiring? (October 2026)",
+            "url": "https://news.ycombinator.com/item?id=49922569"
+          },
+          "header": "Treat Health | Full-stack Engineer (Elixir, Phoenix LiveView, React) | Helsinki, Finland | ONSITE | Full-time | Compensation in the link below",
+          "is_visa_sponsored": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "hackernews",
+      "id": "50095921",
+      "url": "https://news.ycombinator.com/item?id=50095921",
+      "title": "Senior Backend Engineer, Medical Data Pipeline (Python + Rust)",
+      "employer": {
+        "id": null,
+        "username": null,
+        "display_name": "NeuralFrame",
+        "url": null,
+        "avatar_url": null,
+        "is_verified": null
+      },
+      "description": "NeuralFrame | Senior Backend Engineer, Medical Data Pipeline (Python + Rust) | REMOTE (US only, US time zones; no visa sponsorship) | Full-time | $170k–$210k + 0.1%–0.25% equity\n\nWe build software that hospitals, cancer registries and researchers use. You'd own the pipeline that pulls data from hospital systems and transforms it for analytics and research.\n\nWhere Rust fits: part of our hospital data acquisition layer, the code that talks to hospital systems, is written in Rust. You'd work on bot… [1383 chars total]",
+      "locations": [],
+      "workplace_type": "remote",
+      "employment_types": [
+        "full_time"
+      ],
+      "seniority": null,
+      "salary": {
+        "min": 170000,
+        "max": 210000,
+        "currency": "USD",
+        "period": "year",
+        "is_estimated": false
+      },
+      "industries": [],
+      "job_functions": [],
+      "skills": [],
+      "benefits": [],
+      "published_at": "2026-10-14T21:53:28Z",
+      "expires_at": null,
+      "is_closed": null,
+      "is_easy_apply": false,
+      "apply_url": "https://wellfound.com/jobs/4829721-senior-backend-software-engineer-medical-data-pipeline",
+      "metrics": {
+        "applicant_count": null
+      },
+      "platform_specific": {
+        "hackernews": {
+          "poster": {
+            "id": "kscan1992",
+            "username": "kscan1992",
+            "display_name": null,
+            "url": "https://news.ycombinator.com/user?id=kscan1992",
+            "avatar_url": null,
+            "is_verified": null
+          },
+          "thread": {
+            "id": "49922569",
+            "title": "Ask HN: Who is hiring? (October 2026)",
+            "url": "https://news.ycombinator.com/item?id=49922569"
+          },
+          "header": "NeuralFrame | Senior Backend Engineer, Medical Data Pipeline (Python + Rust) | REMOTE (US only, US time zones; no visa sponsorship) | Full-time | $170k–$210k + 0.1%–0.25% equity",
+          "is_visa_sponsored": false
+        }
+      },
+      "approximate_fields": [
+        "salary.period"
+      ],
+      "unknown_fields": []
+    },
+    "… 65 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.gCrnQ3oTM8gziZTQSM7_Y6luiGdoEINEoxwilINowNEAs2QVFliJ4a14HDxBO6K6fqJ8EbCXHNArg3jgm1Lu89LCEZ8mu32ZT2e78f9vFSXV-NylQ_VydALWHk49yykOgrBgoDQS8y2WiHzEUqLvS6BzyhQixLoAuGKcHnv6CPDBBQJdOnLxm4irgQ9XwWsFLPlBc27x3sFU7t2OWjn41giIjk-61era0A3PwtJvYKSzbyFWZyW6fAJ9HwKv6H-bVsN1UKDUKwt-im3YXLENbjrRUGGOH-nkNPdnOpC_NPtb4SkU11vRxosfZX2ruJLf-x5IjF61sZncFHpt-j7tUsEO-jcJKkVtbT9HfM_sg-q5QEAypTxJ9u6Eewae6PYGbxFqOVD3HPb6JVjhLzMi21PqhR7Be-oAq_8V8Xjqs8EJoNrLj6eQYocZ8y7l7TKRVPGp5tnJE9__Tl7_Rp6-QY9Qiv9SU2nS9RHnIG9ySBYuDf2YL… [727 chars total]",
+    "next_cursor_expires_at": "2026-12-04T18:56:18Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d43b8e674a2a47942fa94648934",
+    "platform": "hackernews",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 885,
+    "fetched_at": "2026-12-03T18:56:18Z",
+    "input": null,
+    "credits_remaining": 19909,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

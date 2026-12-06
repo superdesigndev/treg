@@ -1,0 +1,130 @@
+{
+  "data": [
+    {
+      "platform": "facebook",
+      "type": "post",
+      "position": 0,
+      "url": "https://www.facebook.com/cookingwithbrendagantt/videos/1900138927362315",
+      "matched_url": "https://www.facebook.com/cookingwithbrendagantt/videos/1900138927362315",
+      "title": "Cooking with Brenda Gantt | Facebook",
+      "snippet": "We're going to have chicken fingers, biscuits, baked sweet potatoes, and green beans that are fresh.",
+      "profile": null,
+      "post": {
+        "id": null,
+        "url": "https://www.facebook.com/cookingwithbrendagantt/videos/1900138927362315",
+        "title": null,
+        "text": "We're going to have chicken fingers, biscuits, baked sweet potatoes, and green beans that are fresh.",
+        "published_at": null,
+        "author": {
+          "id": null,
+          "username": "cookingwithbrendagantt",
+          "display_name": "Cooking with Brenda Gantt",
+          "url": "https://www.facebook.com/cookingwithbrendagantt",
+          "avatar_url": null,
+          "is_verified": null
+        },
+        "thumbnail_url": null,
+        "metrics": {
+          "view_count": null,
+          "like_count": null,
+          "comment_count": null,
+          "share_count": null,
+          "repost_count": null,
+          "quote_count": null,
+          "save_count": null
+        }
+      },
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "facebook": {
+          "account_type": null,
+          "like_count": null,
+          "talking_about_count": null,
+          "were_here_count": null,
+          "place": null
+        }
+      },
+      "approximate_fields": [
+        "post.text"
+      ],
+      "unknown_fields": []
+    },
+    {
+      "platform": "facebook",
+      "type": "post",
+      "position": 1,
+      "url": "https://www.facebook.com/Cookinginthemidwest/videos/3871621739645094",
+      "matched_url": "https://www.facebook.com/Cookinginthemidwest/videos/this-is-my-i-dont-feel-like-cooking-but-im-the-adult-and-i-still-have-to-feed-ya/3871621739645094",
+      "title": "This is my “I don't feel like cooking… but I'm the adult and ...",
+      "snippet": "…Texas Roadhouse Classic Steak sauce. Season with smoked paprika, onion powder, and garlic powder. Stir well. Refrigerate until ready to use the sauce!",
+      "profile": null,
+      "post": {
+        "id": null,
+        "url": "https://www.facebook.com/Cookinginthemidwest/videos/3871621739645094",
+        "title": null,
+        "text": "This is my “I don't feel like cooking… but I'm the adult and",
+        "published_at": null,
+        "author": {
+          "id": null,
+          "username": "Cookinginthemidwest",
+          "display_name": null,
+          "url": "https://www.facebook.com/Cookinginthemidwest",
+          "avatar_url": null,
+          "is_verified": null
+        },
+        "thumbnail_url": null,
+        "metrics": {
+          "view_count": null,
+          "like_count": null,
+          "comment_count": null,
+          "share_count": null,
+          "repost_count": null,
+          "quote_count": null,
+          "save_count": null
+        }
+      },
+      "hashtag": null,
+      "sound": null,
+      "place": null,
+      "community": null,
+      "details": null,
+      "platform_specific": {
+        "facebook": {
+          "account_type": null,
+          "like_count": null,
+          "talking_about_count": null,
+          "were_here_count": null,
+          "place": null
+        }
+      },
+      "approximate_fields": [
+        "post.text"
+      ],
+      "unknown_fields": []
+    },
+    "… 10 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": true,
+    "next_cursor": "c1.ADI6-pK4WqQFrKYgrblH9XN2lFMvpeDfrAkim9sd3l4AMqCp77vfl9NbtouDkZDhlHNlu-O9arb51OJOGOuy2zdIUNAVk6oAbCsWR8uwdBgyxFPmFzgAXFsAwrkel1lcZS7dzRmlMJgKnOlUVRX3dReN9Uu7PrC4N91SsHi0lKw2_YNsOlvJ86zV3rqKYeKKQZT0W-a2MXc6kq4ihQ_UJnlt6UFnk0Mx9ZR7IFewt4BxoN02YDD4cu3MlGOxvIRgAZ2ihWHtLpt-TKnBVCtmYrrsqF4m1A8G1-3526La6wVLLoNIxoqfuzjvxcc9zUSazb0bbNL5Kz3Mf-faEqq1dTcT_g",
+    "next_cursor_expires_at": "2026-12-04T18:54:30Z",
+    "end_reason": null
+  },
+  "meta": {
+    "request_id": "req_01a23d42100e717ebd30a5906b91b3af",
+    "platform": "facebook",
+    "source": "web_search",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1152,
+    "fetched_at": "2026-12-03T18:54:30Z",
+    "input": null,
+    "credits_remaining": 20041,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

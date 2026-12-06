@@ -1,0 +1,91 @@
+{
+  "data": {
+    "platform": "instagram",
+    "id": "767",
+    "name": "The Standard, High Line",
+    "url": "https://www.instagram.com/explore/locations/767/the-standard-high-line/",
+    "type": "venue",
+    "category": "Hotel",
+    "categories": [
+      "Hotel"
+    ],
+    "description": null,
+    "address": "848 Washington St",
+    "city": null,
+    "region": null,
+    "postal_code": "10014",
+    "country_code": null,
+    "latitude": 40.74061,
+    "longitude": -74.00791,
+    "phone": null,
+    "website_url": null,
+    "price_range": 3,
+    "rating": null,
+    "is_claimed": null,
+    "business_status": null,
+    "opening_hours": [],
+    "parent": null,
+    "images": [
+      {
+        "type": "image",
+        "url": "https://scontent-iad3-1.cdninstagram.com/v/t51.82787-15/626497919_18559351216038401_9086769333717288659_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=104&_nc_map=urlgen_bucketless&ig_cache_key=MzgyNDQ5MDk0NTA5MzU3MTQwMw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMTA1NC5zZHIucmVndWxhcl9waG90by5DMy5BUyJ9&_nc_ohc=I8ZkFFY9CWkQ7kNvwEkQpNh&_nc_oc=AdqDhMpzawzlHLhIq9pXosuOxS30cuHy7_WlPSKSFQnaUJ-1NQlkrwrZokiQIDAVQ2Y&_nc_zt=23&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_… [630 chars total]",
+        "expires_at": "2026-12-08T06:00:47Z",
+        "thumbnail_url": null,
+        "width": 1054,
+        "height": 1316,
+        "duration_ms": null,
+        "alt_text": null
+      },
+      {
+        "type": "image",
+        "url": "https://scontent-iad3-1.cdninstagram.com/v/t51.82787-15/901074566_18652072405040623_8165092025826645539_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=111&_nc_map=urlgen_bucketless&ig_cache_key=NDAyNzUxODUyNTU1NzM4MDg1MA%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMjgxMy5zZHIucmVndWxhcl9waG90by5DMy5BUyJ9&_nc_ohc=n3i6Dt74UCcQ7kNvwGnoWz_&_nc_oc=Adp0c9hZpxrGkiA__6bfj2fuojgM2AvDGEvQGfZS_H2Hw9YEw-JYUGIe2mMDDnkM5D4&_nc_zt=23&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_… [630 chars total]",
+        "expires_at": "2026-12-08T06:49:36Z",
+        "thumbnail_url": null,
+        "width": 2813,
+        "height": 3647,
+        "duration_ms": null,
+        "alt_text": null
+      },
+      "… 13 more item(s) truncated"
+    ],
+    "account": {
+      "id": "47087041514",
+      "username": "thestandardhighline",
+      "display_name": null,
+      "url": "https://www.instagram.com/thestandardhighline/",
+      "avatar_url": "https://scontent-iad3-1.cdninstagram.com/v/t51.2885-19/417936216_918658966510990_5379268959704848506_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=106&_nc_map=urlgen_bucketless&ig_cache_key=GFgz6RiOXV71g0MDAHoYfkaeAKdKbkULAAAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=hkLiBgAtNxkQ7kNvwEApda6&_nc_oc=AdpoNksHc720-dnW9RrkFMU79VDxvDM8rYeFqB1rd20ogtcXdlpAUpfVkfHe4NtnoMU&_nc_zt=24&_nc_ht=scontent-iad3-1.cdninstagram.com&_nc_ss=7b789&_nc_ct=RQ… [578 chars total]",
+      "is_verified": null
+    },
+    "metrics": {
+      "post_count": 195271,
+      "review_count": null,
+      "image_count": null
+    },
+    "platform_specific": {
+      "instagram": {
+        "facebook_place_id": null
+      }
+    },
+    "approximate_fields": [],
+    "unknown_fields": [
+      "opening_hours"
+    ]
+  },
+  "meta": {
+    "request_id": "req_01a23d3fff92768fa606c30101f8a334",
+    "platform": "instagram",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 1038,
+    "fetched_at": "2026-12-03T18:52:15Z",
+    "input": {
+      "kind": "place",
+      "id": "767",
+      "url": "https://www.instagram.com/explore/locations/767/the-standard-high-line/"
+    },
+    "credits_remaining": 20154,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

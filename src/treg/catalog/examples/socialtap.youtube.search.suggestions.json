@@ -1,0 +1,56 @@
+{
+  "data": [
+    {
+      "platform": "youtube",
+      "text": "marathon training",
+      "type": "query",
+      "position": 0,
+      "url": "https://www.youtube.com/results?search_query=marathon+training",
+      "profile": null,
+      "hashtag": null,
+      "platform_specific": {
+        "youtube": {
+          "entity": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    {
+      "platform": "youtube",
+      "text": "marathon trailer",
+      "type": "query",
+      "position": 1,
+      "url": "https://www.youtube.com/results?search_query=marathon+trailer",
+      "profile": null,
+      "hashtag": null,
+      "platform_specific": {
+        "youtube": {
+          "entity": null
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": []
+    },
+    "… 12 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d40948d7271a186803101c1c454",
+    "platform": "youtube",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 81,
+    "fetched_at": "2026-12-03T18:52:52Z",
+    "input": null,
+    "credits_remaining": 20122,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

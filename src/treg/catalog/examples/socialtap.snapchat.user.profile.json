@@ -1,0 +1,167 @@
+{
+  "data": {
+    "platform": "snapchat",
+    "id": "cb983b26-c537-474b-9699-065309205ea2",
+    "username": "nasa",
+    "display_name": "NASA",
+    "url": "https://www.snapchat.com/@nasa",
+    "type": "organization",
+    "bio": "Explore the universe and discover our home planet with official NASA snaps.",
+    "avatar_url": "https://cf-st.sc-cdn.net/aps/bolt/aHR0cHM6Ly9jZi1zdC5zYy1jZG4ubmV0L2QvUVg2VHZkaDBHNUMzcXVidWhWaTJhP2JvPUVnMGFBQm9BTWdFRVNBSlFHV0FCJnVjPTI1._RS0,90_FMjpeg",
+    "banner_url": "https://cf-st.sc-cdn.net/aps/bolt/aHR0cHM6Ly9jZi1zdC5zYy1jZG4ubmV0L2QvalRSaVBkS2NYWmJlV0w4dXNPeWNtP2JvPUVna3lBUVJJQWxBWllBRSUzRCZ1Yz0yNQ._RS0,1080_FMjpeg",
+    "is_verified": true,
+    "is_private": false,
+    "category": "Government Org",
+    "external_links": [
+      {
+        "url": "https://www.nasa.gov",
+        "title": null
+      }
+    ],
+    "location": null,
+    "country_code": null,
+    "created_at": "2019-05-22T17:38:27Z",
+    "metrics": {
+      "follower_count": 749600,
+      "following_count": null,
+      "post_count": null,
+      "total_like_count": null,
+      "total_view_count": null
+    },
+    "platform_specific": {
+      "snapchat": {
+        "user_id": "92ea5bae-4f78-4611-ba8c-a60235ac2b49",
+        "snapcode_url": "https://gcp.api.snapchat.com/web/deeplink/snapcode?username=nasa&type=SVG&bitmoji=enable",
+        "category_id": "public-profile-category-v3-business-group",
+        "subcategory_id": "public-profile-subcategory-v3-government-org",
+        "is_story_live": false,
+        "is_spotlights_public": true,
+        "is_highlights_shown": true,
+        "last_updated_at": "2026-10-12T16:36:39Z",
+        "story": null,
+        "highlights": [
+          {
+            "id": "ddf02468-ae16-4fc6-b1bc-bde7e1e22218",
+            "title": "Moon Joy",
+            "thumbnail_url": "https://cf-st.sc-cdn.net/d/wAUDrJs74QBAl504N3DhT.410?mo=GjUaFDIBBDoBfUIGCMWw5M4GSAJQXmABUMUBWhBEZkxhcmdlVGh1bWJuYWlsogEHCJoDIgISAA%3D%3D&uc=94",
+            "url": "https://www.snapchat.com/@nasa/highlight/ddf02468-ae16-4fc6-b1bc-bde7e1e22218",
+            "snaps": [
+              {
+                "id": null,
+                "type": "video",
+                "media_url": "https://cf-st.sc-cdn.net/d/wAUDrJs74QBAl504N3DhT.1322?mo=GlcaFDIBBDoBfUIGCMWw5M4GSAJQXmABUMIBWgdEZk1lZGlhogEuCKoKEiUKIwiFuBsgATDgAzjUBkABSg4KCRwFBwgHBwkJBxD0A1CQTmgCIgISAJADkE4%3D&uc=94",
+                "preview_url": "https://cf-st.sc-cdn.net/d/wAUDrJs74QBAl504N3DhT.410?mo=GjUaFDIBBDoBfUIGCMWw5M4GSAJQXmABUMUBWhBEZkxhcmdlVGh1bWJuYWlsogEHCJoDIgISAA%3D%3D&uc=94",
+                "posted_at": "2026-04-10T15:32:54Z"
+              },
+              {
+                "id": null,
+                "type": "video",
+                "media_url": "https://cf-st.sc-cdn.net/d/h2ao1JvA4lER8PICU97Gc.1322?mo=GlcaFDIBBDoBfUIGCMaw5M4GSAJQXmABUMIBWgdEZk1lZGlhogEuCKoKEiUKIwiZ_h4gATDgAzjUBkABSg4KCWUqPz0-DQ0LERD0A1CQTmgCIgISAJADkE4%3D&uc=94",
+                "preview_url": "https://cf-st.sc-cdn.net/d/h2ao1JvA4lER8PICU97Gc.410?mo=GjUaFDIBBDoBfUIGCMaw5M4GSAJQXmABUMUBWhBEZkxhcmdlVGh1bWJuYWlsogEHCJoDIgISAA%3D%3D&uc=94",
+                "posted_at": "2026-04-10T15:32:54Z"
+              },
+              "… 7 more item(s) truncated"
+            ]
+          },
+          {
+            "id": "7479819b-d2de-44ff-a394-8db45a27c8d6",
+            "title": "Full Capsule",
+            "thumbnail_url": "https://cf-st.sc-cdn.net/d/C7eHkq29ayMBY0xtSF9ej.410.IRZXSOY?mo=Gj4aFDIBBDoBfUIGCJT73s4GSAJQXmABUMUBWhBEZkxhcmdlVGh1bWJuYWlsogEQCJoDIgsSACoHSVJaWFNPWQ%3D%3D&uc=94",
+            "url": "https://www.snapchat.com/@nasa/highlight/7479819b-d2de-44ff-a394-8db45a27c8d6",
+            "snaps": [
+              {
+                "id": null,
+                "type": "video",
+                "media_url": "https://cf-st.sc-cdn.net/d/C7eHkq29ayMBY0xtSF9ej.1322.IRZXSOY?mo=GmMaFDIBBDoBfUIGCJX73s4GSAJQXmABUMIBWgdEZk1lZGlhogE5CKoKEicKJQiHstsBIAEw4AM41AZAAUoOCglwHCAdHTApMCAQ9ANQ-vMCaAIiCxIAKgdJUlpYU09ZkAP68wI%3D&uc=94",
+                "preview_url": "https://cf-st.sc-cdn.net/d/C7eHkq29ayMBY0xtSF9ej.410.IRZXSOY?mo=Gj4aFDIBBDoBfUIGCJT73s4GSAJQXmABUMUBWhBEZkxhcmdlVGh1bWJuYWlsogEQCJoDIgsSACoHSVJaWFNPWQ%3D%3D&uc=94",
+                "posted_at": "2026-04-05T21:51:39Z"
+              }
+            ]
+          },
+          "… 8 more item(s) truncated"
+        ],
+        "spotlights": [
+          {
+            "id": "W7_EDlXWTBiXAEEniNoMPwAAYeG9xcGd0ZWd3AZ14BVv0AZ14BQkrAAAAAQ",
+            "url": "https://www.snapchat.com/@nasa/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYeG9xcGd0ZWd3AZ14BVv0AZ14BQkrAAAAAQ",
+            "caption": null,
+            "thumbnail_url": "https://cf-st.sc-cdn.net/d/1z1p5kZtkBheBrRMCmyGi.256.IRZXSOY?mo=GkYaCTIBBEgCUC5gAVCgAVoQRGZMYXJnZVRodW1ibmFpbKIBEAiAAiILEgAqB0lSWlhTT1miARAImgoiCxIAKgdJUlpYU09Z&uc=46",
+            "type": "video",
+            "media_url": "https://cf-st.sc-cdn.net/d/1z1p5kZtkBheBrRMCmyGi.27.IRZXSOY?mo=GmAaCTIBBEgCUC5gAVCiAVoQU3BvdGxpZ2h0U2hhcmluZ6IBOAgbEicKJQitz60DIAEwnAQ4wAdAAUoOCgl_EBAQEBEREw8Q9ANQoqoFaAIiCxIAKgdJUlpYU09ZkAOiqgU%3D&uc=46",
+            "published_at": "2026-04-10T15:31:29Z",
+            "duration_ms": 87330,
+            "width": 540,
+            "height": 960,
+            "metrics": {
+              "view_count": 25306,
+              "like_count": 2364,
+              "comment_count": 147,
+              "share_count": 166,
+              "recommend_count": 122
+            }
+          },
+          {
+            "id": "W7_EDlXWTBiXAEEniNoMPwAAYdHBmbG9hdHR0AZ1ytS-RAZ1ytSiwAAAAAQ",
+            "url": "https://www.snapchat.com/@nasa/spotlight/W7_EDlXWTBiXAEEniNoMPwAAYdHBmbG9hdHR0AZ1ytS-RAZ1ytSiwAAAAAQ",
+            "caption": null,
+            "thumbnail_url": "https://cf-st.sc-cdn.net/d/jspypYdgsWceo4YzSltMj.256.IRZXSOY?mo=GkYaCTIBBEgCUC5gAVCgAVoQRGZMYXJnZVRodW1ibmFpbKIBEAiAAiILEgAqB0lSWlhTT1miARAImgoiCxIAKgdJUlpYU09Z&uc=46",
+            "type": "video",
+            "media_url": "https://cf-st.sc-cdn.net/d/jspypYdgsWceo4YzSltMj.27.IRZXSOY?mo=GmEaCTIBBEgCUC5gAVCiAVoQU3BvdGxpZ2h0U2hhcmluZ6IBOQgbEigKJgjvza0DIAEwnAQ4wAdAAUoPCgqxASojIhodIRoaEPQDUPbIBGgCIgsSACoHSVJaWFNPWZAD9sgE&uc=46",
+            "published_at": "2026-04-09T14:46:08Z",
+            "duration_ms": 74870,
+            "width": 540,
+            "height": 960,
+            "metrics": {
+              "view_count": 25999,
+              "like_count": 1588,
+              "comment_count": 105,
+              "share_count": 55,
+              "recommend_count": 85
+            }
+          },
+          "… 5 more item(s) truncated"
+        ],
+        "related_accounts": [
+          {
+            "id": "9e2952fe-4a97-43d5-b20a-5a2fa2e2a1cd",
+            "username": "whitehouse",
+            "display_name": "The White House",
+            "url": "https://www.snapchat.com/@whitehouse",
+            "avatar_url": "https://cf-st.sc-cdn.net/aps/bolt/aHR0cHM6Ly9jZi1zdC5zYy1jZG4ubmV0L2QvWW1tSUZkY2JlZTNrZVl5bVlQbEpxP2JvPUVnMGFBQm9BTWdFRVNBSlFDR0FCJnVjPTg._RS0,640_FMpng",
+            "is_verified": true
+          },
+          {
+            "id": "a0f96d01-d4c8-4172-b8bf-50f592e6f49f",
+            "username": "ilikerockets",
+            "display_name": "Destin Smarter Every Day",
+            "url": "https://www.snapchat.com/@ilikerockets",
+            "avatar_url": "https://cf-st.sc-cdn.net/aps/bolt/aHR0cHM6Ly9jZi1zdC5zYy1jZG4ubmV0L2QvWW1tSUZkY2JlZTNrZVl5bVlQbEpxP2JvPUVnMGFBQm9BTWdFRVNBSlFDR0FCJnVjPTg._RS0,640_FMpng",
+            "is_verified": false
+          },
+          "… 1 more item(s) truncated"
+        ]
+      }
+    },
+    "approximate_fields": [
+      "metrics.follower_count"
+    ],
+    "unknown_fields": []
+  },
+  "meta": {
+    "request_id": "req_01a23d43a9bb7eb0a84976f197a6ec1c",
+    "platform": "snapchat",
+    "source": "page",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 100,
+    "fetched_at": "2026-12-03T18:56:14Z",
+    "input": {
+      "kind": "profile",
+      "id": "cb983b26-c537-474b-9699-065309205ea2",
+      "url": "https://www.snapchat.com/@nasa"
+    },
+    "credits_remaining": 19916,
+    "client_request_id": null,
+    "warnings": []
+  }
+}

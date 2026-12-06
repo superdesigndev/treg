@@ -1,0 +1,98 @@
+{
+  "data": [
+    {
+      "platform": "threads",
+      "id": "28829152388",
+      "username": "nasa",
+      "display_name": "NASA",
+      "url": "https://www.threads.com/@nasa",
+      "type": "unknown",
+      "bio": "Making the seemingly impossible, possible. ✨",
+      "avatar_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.82787-19/669747085_18089786557960389_922072622069351626_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=101&_nc_map=urlgen_bucketless&ig_cache_key=GI2H6yfFkNmlkERAAMqEjhcq3MsMbmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=43db74&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xNTAuQzMifQ%3D%3D&_nc_ohc=z6XdH8MUyIYQ7kNvwGYuCDk&_nc_oc=AdoZTTgw4VTtWoDPeqQBQksOhJvqXI3BaJMNN0fPcluVUwe9_IgHfyFyH6jUeWiz7Ew&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=ZsFP6_MhUg… [613 chars total]",
+      "banner_url": null,
+      "is_verified": true,
+      "is_private": null,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "threads": {
+          "interest_tags": [],
+          "verified_link_urls": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links",
+        "platform_specific.threads.interest_tags",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    {
+      "platform": "threads",
+      "id": "15462459792",
+      "username": "na.sa60r",
+      "display_name": "Na Sa",
+      "url": "https://www.threads.com/@na.sa60r",
+      "type": "unknown",
+      "bio": "half Z half Y",
+      "avatar_url": "https://scontent-iad6-1.cdninstagram.com/v/t51.82787-19/843089740_18146232163515793_1282226135227107714_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=109&_nc_map=urlgen_bucketless&ig_cache_key=GEyHQDKRPR7q5ndAAIIJ71-gYcsRbmNDAQAB1501500j-ccb7-5&ccb=7-5&_nc_sid=43db74&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xNTAuQzMifQ%3D%3D&_nc_ohc=RhrU_wLvM9AQ7kNvwFG-SIs&_nc_oc=Adr3pixV_HYrCi7rSHF3VhJlaekg-14zm71Q68MMrqRbdB1L2AxRaZm2F1xQjYO_TO8&_nc_zt=24&_nc_ht=scontent-iad6-1.cdninstagram.com&_nc_gid=ZsFP6_MhU… [614 chars total]",
+      "banner_url": null,
+      "is_verified": false,
+      "is_private": null,
+      "category": null,
+      "external_links": [],
+      "location": null,
+      "country_code": null,
+      "created_at": null,
+      "metrics": {
+        "follower_count": null,
+        "following_count": null,
+        "post_count": null,
+        "total_like_count": null,
+        "total_view_count": null
+      },
+      "platform_specific": {
+        "threads": {
+          "interest_tags": [],
+          "verified_link_urls": []
+        }
+      },
+      "approximate_fields": [],
+      "unknown_fields": [
+        "external_links",
+        "platform_specific.threads.interest_tags",
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 84 more item(s) truncated"
+  ],
+  "page": {
+    "has_more": false,
+    "next_cursor": null,
+    "next_cursor_expires_at": null,
+    "end_reason": "platform_limit"
+  },
+  "meta": {
+    "request_id": "req_01a23d41cbea7d4282c59e6336d11385",
+    "platform": "threads",
+    "source": "api",
+    "is_cached": false,
+    "credits_charged": 1,
+    "latency_ms": 553,
+    "fetched_at": "2026-12-03T18:54:12Z",
+    "input": null,
+    "credits_remaining": 20049,
+    "client_request_id": null,
+    "warnings": []
+  }
+}
