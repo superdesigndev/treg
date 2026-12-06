@@ -378,10 +378,13 @@ def _words(value) -> tuple[str, ...]:
     """A name's words, sorted, case and accents folded: punctuation, spacing and order are
     formatting, a repeated word is not (`Johnson & Johnson` is not `Johnson`). Only the combining
     diacritical marks Latin, Greek and Cyrillic letters carry as accents go; a kana voicing mark
-    stays (`ガトー` is not `カトー`), and a composed and decomposed spelling still match."""
+    stays (`ガトー` is not `カトー`), and a composed and decomposed spelling still match. Any other
+    combining mark belongs to its word: a Devanagari or Bengali vowel sign is a letter of the name
+    (`कमला` is not `कमल`)."""
     text = unicodedata.normalize("NFKD", str(value)).casefold()
     text = unicodedata.normalize("NFC", "".join(c for c in text if not "\u0300" <= c <= "\u036f"))
-    return tuple(sorted(re.findall(r"\w+", text))) or (text.strip(),)
+    words = re.sub(r"[^\w\s]", lambda m: m[0] if unicodedata.category(m[0])[0] == "M" else " ", text).split()
+    return tuple(sorted(words)) or (text.strip(),)
 
 
 def _subject(key: str, value):

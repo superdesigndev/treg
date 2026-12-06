@@ -1087,9 +1087,9 @@ hands back the nested call's own), so the archived answer can be read later by e
   normalisation (a scheme's default port, read as a number, and escaped unreserved characters go;
   path, query and fragment stay, case included, since they name a tenant on a shared host; a
   LinkedIn page compares by its path, in any case), names by their words, a repeated word counted
-  (`Johnson & Johnson` is not `Johnson`) and a Latin accent folded but a kana voicing mark kept
-  (`ガトー` is not `カトー`). Off unless the caller sends the header; catalog_get names the fields and the
-  header when the contract sets `complete`.
+  (`Johnson & Johnson` is not `Johnson`) and a Latin accent folded but any other combining mark kept
+  in its word (`ガトー` is not `カトー`, `कमला` is not `कमल`). Off unless the caller sends the header;
+  catalog_get names the fields and the header when the contract sets `complete`.
 - `verdict` declares the per-call word stored on `CallRecord.verdict`: `from` field, closed `words`,
   `map`. It is read only from an answer that fills the required output, and is independent of
   `miss`. `verdict.decisive` (opt-in via `X-Treg-Route-Decisive`) keeps a non-deciding answer as
