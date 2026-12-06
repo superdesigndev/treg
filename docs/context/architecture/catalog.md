@@ -1075,23 +1075,24 @@ hands back the nested call's own), so the archived answer can be read later by e
   domain matches any page on its host and port; two pages on one host stay apart) waits for another
   provider to report the same subject. A value the caller sent must be matched; one the router
   derived from it only has to fit (a name split is a guess; a full name joined from the caller's
-  first and last name must hold every word of both in order, a middle name aside). Two such answers
-  agree when no identifier both report contradicts (a homepage fits a page on its host, a LinkedIn
-  page's numeric id its vanity name, though against the question that pair still waits for a second
-  provider; a name never contradicts, since `IBM` is `International Business Machines`), they report
-  one identifier other than a site or a name part the same (a domain or website is shared by a
-  group's brands, a hospital and its foundation, a host's tenants; a first or last name by many
-  people), and each one's departure from the question is an identifier the other reports with the
-  same value (for a first or last name, the same full name, since providers split one differently).
-  A shared host, group page or the asked name alone never confirms. Links (a domain, website, `url`,
-  `*_url` or `*_handle`) compare after RFC 3986 normalisation (a scheme's default port, read as a
-  number, and escaped unreserved characters go; path, query and fragment stay; a site's keep their
-  case, since they name a tenant on a shared host, while a profile link (`url`, `*_url`, `*_handle`)
-  names an account and compares in any case; a LinkedIn page compares by its path), names word for
-  word in order, a repeated word counted (`Johnson & Johnson` is not `Johnson`, `Lee Morgan Jordan`
-  is not `Jordan Morgan Lee`) and a Latin accent folded but any other combining mark kept in its
-  word (`ガトー` is not `カトー`, `कमला` is not `कमल`). Off unless the caller sends the header;
-  catalog_get names the fields and the header when the contract sets `complete`.
+  first and last name must start with the whole first name and end with the whole last, a middle
+  name only between them). Two such answers agree when no identifier both report contradicts (a
+  homepage fits a page on its host, a LinkedIn page's numeric id its vanity name, though against the
+  question that pair still waits for a second provider; a name never contradicts, since `IBM` is
+  `International Business Machines`), they report one identifier other than a site or a name part
+  the same (a domain or website is shared by a group's brands, a hospital and its foundation, a
+  host's tenants; a first or last name by many people), and each one's departure from the question
+  is an identifier the other reports with the same value (for a first or last name, the same full
+  name, since providers split one differently). A shared host, group page or the asked name alone
+  never confirms. Links (a domain, website, `url`, `*_url` or `*_handle`) compare after RFC 3986
+  normalisation (a scheme's default port, read as a number, and escaped unreserved characters go;
+  path, query and fragment stay; a site's keep their case, since they name a tenant on a shared
+  host, while a profile link (`url`, `*_url`, `*_handle`) names an account and compares in any case;
+  a LinkedIn page compares by its path), names word for word in order, a repeated word counted
+  (`Johnson & Johnson` is not `Johnson`, `Lee Morgan Jordan` is not `Jordan Morgan Lee`) and a Latin
+  accent folded but any other combining mark kept in its word (`ガトー` is not `カトー`, `कमला` is not
+  `कमल`). Off unless the caller sends the header; catalog_get names the fields and the header when
+  the contract sets `complete`.
 - `verdict` declares the per-call word stored on `CallRecord.verdict`: `from` field, closed `words`,
   `map`. It is read only from an answer that fills the required output, and is independent of
   `miss`. `verdict.decisive` (opt-in via `X-Treg-Route-Decisive`) keeps a non-deciding answer as

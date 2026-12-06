@@ -454,18 +454,20 @@ class _OtherSubject:
     departs: frozenset
 
 
-def _departs(key: str, value, asked, sent: bool) -> bool:
+def _departs(key: str, value, asked, sent: bool, identity: dict) -> bool:
     """The answer's value names another subject than the caller's. A value the caller sent must be
     matched (a homepage matches a page on its host). One the router derived from it only has to fit:
     `Mary Jane Johnson` split into `Mary` and `Johnson` is a guess, so `Mary Jane` and `Johnson`
     still ask about her. A full name joined from the `first_name` and `last_name` the caller sent
-    holds every word they sent in that order, so the answer's must too (a middle name may be
-    added)."""
+    keeps both whole: the answer's must start with every word of the first name and end with every
+    word of the last, a middle name only between them (`Jordan Morgan Lee` for `Jordan` / `Lee`,
+    never `Morgan Jordan Lee`, `Jordan Lee Morgan`, or `Jordan van der Meer` for `van Meer`)."""
     if sent:
         return not _same(key, value, asked) and not _same_site(key, value, asked)
-    if key == "full_name":
-        rest = iter(_words(value))
-        return not all(word in rest for word in _words(asked))
+    if key == "full_name" and identity.get("first_name") and identity.get("last_name"):
+        words, first, last = _words(value), _words(identity["first_name"]), _words(identity["last_name"])
+        return not (len(words) >= len(first) + len(last)
+                    and words[:len(first)] == first and words[len(words) - len(last):] == last)
     return not _compatible(key, value, asked)
 
 
@@ -476,7 +478,7 @@ def _other_subject(contract, identity: dict, given: dict, core: dict) -> _OtherS
     sent = {k for k, v in (given or {}).items() if v not in (None, "")}
     ids = {k: core[k] for k in contract.output if k in contract.identity_specs and core.get(k) not in (None, "")}
     departs = frozenset(k for k in ids if identity.get(k) not in (None, "")
-                        and _departs(k, ids[k], identity[k], k in sent))
+                        and _departs(k, ids[k], identity[k], k in sent, identity))
     return _OtherSubject(ids, departs) if departs else None
 
 
