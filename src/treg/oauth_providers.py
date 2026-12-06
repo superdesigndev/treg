@@ -2196,6 +2196,31 @@ PIAPI = OAuthProvider(
     probe_path="/account/info",  # free; a bad key answers 401 {"message":"Failed to verify api key"}
 )
 
+FRAMESURFER = OAuthProvider(
+    service="framesurfer",
+    display_name="FrameSurfer",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your FrameSurfer API key (fs_...)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://framesurfer.com/api-keys",
+    setup_action_label="Get your FrameSurfer API key",
+    setup_steps=(
+        "Sign in to FrameSurfer and start a paid plan (the API does not run on free credits).",
+        "Open the account menu, then API, and create a key.",
+        "Copy the key; it is shown once.",
+    ),
+    setup_note="Pictures, clips and music spend FrameSurfer credits; the account check, the model list and price quotes are free. Basic runs the fast video models (up to 2.5 credits a second); Standard and Premium run every model.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Generate pictures, short video clips and instrumental music across 16 image and 11 video models through one credit-priced API.",
+    base_url="https://framesurfer.com/api/v1",
+    docs_url="https://framesurfer.com/docs/api",
+    probe_path="/account",  # free; a bad key answers 401 invalid_api_key
+)
+
 TINYFISH = OAuthProvider(
     service="tinyfish",
     display_name="TinyFish",
@@ -4773,7 +4798,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
         REPLICATE,
-        REAPI, PIAPI, GOOGLE_AI, TINYFISH,
+        REAPI, PIAPI, FRAMESURFER, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
