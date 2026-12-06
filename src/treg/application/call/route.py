@@ -454,18 +454,21 @@ class _OtherSubject:
     departs: frozenset
 
 
-def _departs(key: str, value, asked, sent: bool, identity: dict) -> bool:
+def _departs(key: str, value, asked, sent: bool, parts: dict) -> bool:
     """The answer's value names another subject than the caller's. A value the caller sent must be
     matched (a homepage matches a page on its host). One the router derived from it only has to fit:
     `Mary Jane Johnson` split into `Mary` and `Johnson` is a guess, so `Mary Jane` and `Johnson`
-    still ask about her. A full name joined from the `first_name` and `last_name` the caller sent
-    keeps both whole: the answer's must start with every word of the first name and end with every
-    word of the last, a middle name only between them (`Jordan Morgan Lee` for `Jordan` / `Lee`,
-    never `Morgan Jordan Lee`, `Jordan Lee Morgan`, or `Jordan van der Meer` for `van Meer`)."""
+    still ask about her. A full name joined from the name parts the caller sent (`parts`) keeps each
+    whole: the answer's starts with every word of a sent first name and ends with every word of a
+    sent last name, other words only between or past them (`Jordan Morgan Lee` for `Jordan` / `Lee`,
+    never `Morgan Jordan Lee`, `Jordan Lee Morgan`, or `Jordan van der Meer` for `van Meer`;
+    `Jean-Luc Martin` for `Jean-Luc` alone, never `Jean` or `Luc Jean`; `Sukarno` for `Sukarno` as
+    a last name alone)."""
     if sent:
         return not _same(key, value, asked) and not _same_site(key, value, asked)
-    if key == "full_name" and identity.get("first_name") and identity.get("last_name"):
-        words, first, last = _words(value), _words(identity["first_name"]), _words(identity["last_name"])
+    if key == "full_name" and parts:
+        words = _words(value)
+        first, last = (_words(parts[k]) if parts.get(k) else () for k in _NAME_PARTS)
         return not (len(words) >= len(first) + len(last)
                     and words[:len(first)] == first and words[len(words) - len(last):] == last)
     return not _compatible(key, value, asked)
@@ -477,8 +480,9 @@ def _other_subject(contract, identity: dict, given: dict, core: dict) -> _OtherS
     match someone else's: `_confirms` tells them apart by a second provider."""
     sent = {k for k, v in (given or {}).items() if v not in (None, "")}
     ids = {k: core[k] for k in contract.output if k in contract.identity_specs and core.get(k) not in (None, "")}
+    parts = {k: identity[k] for k in _NAME_PARTS if k in sent}
     departs = frozenset(k for k in ids if identity.get(k) not in (None, "")
-                        and _departs(k, ids[k], identity[k], k in sent, identity))
+                        and _departs(k, ids[k], identity[k], k in sent, parts))
     return _OtherSubject(ids, departs) if departs else None
 
 
