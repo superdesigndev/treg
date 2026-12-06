@@ -2393,6 +2393,14 @@ def test_http_error_is_true_only_for_a_4xx_or_5xx_status(status, error):
     ("stripe radar rules", ["https://reddit.com/x"], False),
     ("site:ovhcloud.com vps", [], False),
     ("site:ovhcloud.com vps", [None], False),
+    ("site.ovhcloud.com vps price", ["https://www.reddit.com/r/x", "https://en.wiktionary.org/wiki/vps"], True),
+    ("site.ovhcloud.com vps price", ["https://www.ovhcloud.com/en/vps/"], False),
+    ("site.ovhcloud.com vps price", ["https://us.ovhcloud.com/vps"], False),
+    ("  site.a.com/blog pricing", ["https://b.com/x"], True),
+    ("  site.a.com/blog pricing", ["https://a.com/blog/p"], False),
+    ("site.com pricing", ["https://example.com/x"], False),
+    ("website.ovhcloud.com vps", ["https://reddit.com/x"], False),
+    ("vps -site.ovhcloud.com", ["https://reddit.com/x"], False),
 ])
 def test_no_result_on_site_is_true_only_when_every_row_is_off_the_requested_site(q, links, off):
     rows = [{"title": "t"} if u is None else {"url": u} for u in links]
@@ -2429,9 +2437,15 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     off_site = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
                                         identity={"q": "site:ovhcloud.com vps price"})
     assert off_site.kind == "miss" and "question_miss" in off_site.why
+    typo = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
+                                    identity={"q": "site.ovhcloud.com vps price"})
+    assert typo.kind == "miss" and "question_miss" in typo.why
     plain = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
                                      identity={"q": "vps price"})
     assert plain.kind == "hit"
+    # a search for the domain site.com is not a site restriction
+    assert call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
+                                    identity={"q": "site.com pricing"}).kind == "hit"
     assert call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform").kind == "hit", \
         "without the question (a replay record) nothing is judged"
 

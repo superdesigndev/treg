@@ -550,8 +550,11 @@ def test_site_keeps_rows_on_the_questions_site():
     rows = [{"link": "https://www.a.com/blog/post"}, {"url": "https://a.com/shop"}, {"url": "https://b.com/blog"}]
     r = _apply("q", "site", ["url", "link"], "pricing site:a.com/blog", rows)
     assert r.rows == rows[:1] and r.removed == 2
-    # a question without `site:` is not judged at all
+    typo = _apply("q", "site", ["url", "link"], "pricing site.a.com/blog", rows)
+    assert typo.rows == rows[:1] and typo.removed == 2
+    # a question without `site:` or a `site.host` host is not judged at all
     assert _apply("q", "site", ["url", "link"], "pricing", rows) is None
+    assert _apply("q", "site", ["url", "link"], "pricing site.com", rows) is None
 
 
 @pytest.mark.parametrize("q,link", [

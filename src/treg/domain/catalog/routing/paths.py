@@ -704,7 +704,10 @@ def count_with(items: Any, path: Any) -> int | None:
     return sum(1 for item in items if get_path(item, path) not in (None, "", [], {}))
 
 
-_SITE = re.compile(r"(?:^|[\s(])site:([^\s()]+)", re.I)
+_SITE = re.compile(
+    r"(?:^|[\s(])site(?::|\.(?=[^\s()]+\.))([^\s()]+)",
+    re.I,
+)
 
 
 def host_path(url: str) -> tuple[str, str]:
@@ -718,7 +721,9 @@ def host_path(url: str) -> tuple[str, str]:
 
 def site_restrictions(q: Any) -> list[tuple[str, str]]:
     """The sites a question restricts results to (`site:stripe.com`, `site:a.com/blog`, several
-    joined by OR); a negated `-site:` is not a restriction."""
+    joined by OR). A `site.host` token is the same restriction when the part after the first
+    dot itself contains a dot (`site.stripe.com`, not a search for the domain `site.com`).
+    A negated `-site:` or `-site.host` is not a restriction."""
     if not isinstance(q, str):
         return []
     return [(h, p) for h, p in (host_path(s) for s in _SITE.findall(q)) if h]
@@ -733,8 +738,8 @@ def on_site(site: tuple[str, str], link: tuple[str, str]) -> bool:
 
 def no_result_on_site(q: Any, rows: Any) -> bool:
     """True when the question restricts results to sites (`site_restrictions`) and not one row's
-    link is on any of them (`on_site`). A question with no `site:`, no rows, or no row with a
-    readable link is never judged."""
+    link is on any of them (`on_site`). A question with no `site:` or `site.host` restriction, no
+    rows, or no row with a readable link is never judged."""
     if not isinstance(rows, list) or not rows:
         return False
     sites = site_restrictions(q)

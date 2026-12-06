@@ -328,10 +328,10 @@ def domain(sent: Any, value: Any) -> bool | None:
 
 
 def site(sent: Any, value: Any) -> bool | None:
-    """True when the row's link is on a site the question's `site:` restricts to. None when the
-    question has no such restriction, a restriction is not one readable host (`site:.edu`,
-    `site:*.a.com`), or the link cannot be read as the page (a redirect `/url?q=` link, a
-    percent-encoded address)."""
+    """True when the row's link is on a site the question's `site:` (or `site.host`) restricts to.
+    None when the question has no such restriction, a restriction is not one readable host
+    (`site:.edu`, `site:*.a.com`), or the link cannot be read as the page (a redirect `/url?q=`
+    link, a percent-encoded address)."""
     sites = P.site_restrictions(sent)
     if not sites or any(not _host(h) or "%" in h + p for h, p in sites):
         return None

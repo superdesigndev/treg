@@ -1118,8 +1118,9 @@ hands back the nested call's own), so the archived answer can be read later by e
 - `question_miss` is a miss rule that also sees the question: `child_outcome` evaluates it on the
   caller's identity merged with the child's core output, beside the adapter's own `miss` (both can
   be true), and an answer it marks true is a miss with `why` naming `question_miss`. It names no
-  provider; `no_result_on_site(q, results)` judges a `site:` question whose rows are all on other
-  sites. A call without an identity (a replay record) is not judged by it. Such an answer walks
+  provider; `no_result_on_site(q, results)` judges a `site:` question (or a `site.host` typo whose
+  host has a further dot) whose rows are all on other sites. A call without an identity (a replay
+  record) is not judged by it. Such an answer walks
   on to the end, as a `site:` search needs (the next provider may hold the site), unless the
   contract declares `question_miss_bound: true`: then, on a waterfall, an answer ruled out by the
   question alone (or with the adapter's own miss) is kept like a weak hit and bounded like one
@@ -1513,7 +1514,7 @@ an invalid extra never disables the primary.
   Canada"), or nothing comparable is unchecked. Noise words go first ("Greater … Area", "New York
   City" is "New York").
   `domain` takes the domain or a subdomain, the part after `@` of an address, a port and a
-  trailing dot aside; `site` reads `site:`
+  trailing dot aside; `site` reads `site:` or a `site.host` typo
   from `q` (`on_site`, as `no_result_on_site`) and judges nothing it cannot read (`site:.edu`,
   `site:*.a.com`, a `/url?` redirect link, a percent-encoded address); `within_days` compares the
   row's date as a UTC day. For a contract without a `row` the loader refuses a field no verified
