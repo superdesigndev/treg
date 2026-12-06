@@ -22,6 +22,7 @@ from test_routing import _example, _relay_by_provider
 
 COMPANY = "/call/treg.companies.enrich"
 PERSON = "/call/treg.people.enrich"
+FACEBOOK = "/call/treg.facebook.user.profile"
 ACME_LI = "https://www.linkedin.com/company/acme"
 _IDS = ("name", "domain", "website", "linkedin_url")
 
@@ -70,6 +71,10 @@ def _ocean(p: dict) -> dict:
     return doc
 
 
+def _scrapecreators(f: dict) -> dict:
+    return {**_example("scrapecreators.x.v1-facebook-profile"), **f}
+
+
 # provider (its env name), the relay's host key, how its body is built
 PROVIDERS = {
     "prospeo": ("prospeo", _prospeo),
@@ -79,6 +84,7 @@ PROVIDERS = {
     "apollo": ("apollo", _apollo),
     "icypeas": ("icypeas", _icypeas),
     "oceanio": ("ocean.io", _ocean),
+    "scrapecreators": ("scrapecreators", _scrapecreators),
 }
 
 
@@ -177,6 +183,13 @@ CASES = [
     ("25b a homepage with no port and a page on the default port, one provider", COMPANY,
      {"website": "https://directory.example"},
      {"prospeo": _co("Other Company", None, "https://directory.example:443/brand")}, 200, ("name", "Other Company")),
+    ("26 a profile URL with and without www, one provider", FACEBOOK,
+     {"url": "https://facebook.com/mantraindianfolsom"},
+     {"scrapecreators": {"name": "Mantraindian", "url": "https://www.facebook.com/mantraindianfolsom"}},
+     200, ("name", "Mantraindian")),
+    ("26b another profile on the same site, one provider", FACEBOOK,
+     {"url": "https://facebook.com/someoneelse"},
+     {"scrapecreators": {"name": "Mantraindian", "url": "https://www.facebook.com/mantraindianfolsom"}}, 502, None),
     ("21 a port that is not the scheme's default", COMPANY, {"website": "https://acme.example"},
      {"prospeo": _co("Gamma LLC", None, "https://directory.example:443/brand"),
       "companyenrich": _co("Beta LLC", None, "https://directory.example:80/brand")}, 502, None),

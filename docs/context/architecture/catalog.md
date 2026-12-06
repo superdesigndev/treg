@@ -1078,8 +1078,8 @@ hands back the nested call's own), so the archived answer can be read later by e
   Two such answers agree when no identifier both report
   contradicts (a homepage fits a page on its host; a name fits one holding all its words), and each
   one's departure from the question is an identifier the other reports with the same value. A
-  shared host, group page or the asked name alone never confirms. Links compare after RFC 3986
-  normalisation (a scheme's default port and escaped unreserved characters go; path, query and
+  shared host, group page or the asked name alone never confirms. Links (a domain, website, `url`,
+  `*_url` or `*_handle`) compare after RFC 3986 normalisation (a scheme's default port and escaped unreserved characters go; path, query and
   fragment stay, since they name a tenant on a shared host; a LinkedIn page compares by its path),
   names by their words, a repeated word counted (`Johnson & Johnson` is not `Johnson`). Off unless the caller sends the header; catalog_get names the fields and
   the header when the contract sets `complete`.

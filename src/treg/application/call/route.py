@@ -342,7 +342,7 @@ _DEFAULT_PORT = {"http": "80", "https": "443"}
 
 def _is_link(key: str) -> bool:
     """An identity key whose value is a link (a domain, a URL, a profile handle), not free text."""
-    return key in _DOMAIN_IDENTITY_KEYS or key.endswith(("_url", "_handle"))
+    return key in _DOMAIN_IDENTITY_KEYS or key == "url" or key.endswith(("_url", "_handle"))
 
 
 def _is_name(key: str) -> bool:
