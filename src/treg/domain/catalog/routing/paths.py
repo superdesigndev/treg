@@ -464,8 +464,6 @@ def iso_country(v: Any) -> str | None:
     return _country_code(v)
 
 
-# Names providers write that `countries.json` spells another way, as `_fold` leaves them.
-# Hand-kept: add a name when a provider's answer shows one.
 _COUNTRY_ALIASES = {
     "uk": "gb", "u k": "gb", "great britain": "gb", "britain": "gb", "england": "gb", "scotland": "gb",
     "wales": "gb", "usa": "us", "u s": "us", "u s a": "us", "united states of america": "us",

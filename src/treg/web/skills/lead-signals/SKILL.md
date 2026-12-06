@@ -55,8 +55,8 @@ Job change has two shapes, and they use different tools:
   title at the same employer is a promotion. Confirm a move before you report it: someone with
   several current roles (a board seat, a side project) can show another of them. Call again with
   the header `X-Treg-Route-Prefer: harvestapi`, which lists every position, and look for the
-  employer you hold among the current ones in `raw`. A job-change detector makes the same
-  comparison for tens of times the price.
+  employer you hold among the current ones in `raw`; do the same when the answer has no employer
+  or no title. A job-change detector makes the same comparison for tens of times the price.
 - **People you do not hold yet** ("new CFOs at mid-market companies"). Use a people search that
   filters on a recent job change; the routed `treg.people.search` has no such filter. Today
   ContactOut's people search has it (`recently_changed_jobs: true`): count first, which is free and

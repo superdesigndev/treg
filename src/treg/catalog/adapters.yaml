@@ -1590,7 +1590,7 @@ adapters:
           founded: "matches[0].company.founded",
           location: "place(matches[0].company.locations[0].city, matches[0].company.locations[0].country)",
           linkedin_url: "matches[0].company.linkedin_url",
-          country: "coalesce(country_alpha2(matches[0].company.locations[0].country_code), country_alpha2(matches[0].company.locations[0].country))"}
+          country: "coalesce(country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country_code')), country_alpha2(matches[0].company.locations[0].country_code), country_alpha2(matches[0].company.locations[0].country))"}
   pdl.companies.enrich:
     accepts: [[domain]]
     in:  {domain: queryParams.website}
@@ -3346,7 +3346,7 @@ adapters:
           industry: "element.industries[0].name",
           location: "join(element.locations[0].parsed.city, element.locations[0].parsed.country)",
           domain: "host(element.website)",
-          country: "coalesce(country_alpha2(element.locations[0].parsed.countryCode), country_alpha2(element.locations[0].country))"}
+          country: "coalesce(country_alpha2(get(flagged(element.locations, 'headquarter'), 'parsed.countryCode')), country_alpha2(get(flagged(element.locations, 'headquarter'), 'country')), country_alpha2(element.locations[0].parsed.countryCode), country_alpha2(element.locations[0].country))"}
     miss: "element.id == null"
   harvestapi.linkedin.post.get:
     accepts: [[url]]

@@ -596,7 +596,7 @@ contracts:
       last_name: {type: string}
       headline: {type: string}
       title: {type: string, note: "current job title, where the provider lists positions; null otherwise"}
-      company: {type: string, note: "current employer's name: of several current positions, the one the headline names, else the first listed. A provider that returns no position list gives the employer the profile shows at its top, which can be a newer side role. Compare it with the employer you hold to see a job change; confirm a difference with a provider that lists positions (`X-Treg-Route-Prefer: harvestapi`) before calling it a move"}
+      company: {type: string, note: "current employer's name: of several current positions, the one the headline names, else the first listed. A provider that returns no position list gives the employer the profile shows at its top, which can be a newer side role, and one that returns no employer leaves this null. Compare it with the employer you hold to see a job change; confirm a difference in an answer whose `raw` lists every position before calling it a move"}
       location: {type: string, analytics: value}
       followers: {type: integer}
       connections: {type: integer}

@@ -292,7 +292,7 @@ capabilities:
   instagram.account.insights: "Reach, profile views & audience metrics"
   instagram.media.insights: "Reach, saves & engagement for one post"
   linkedin.user.post.create: "Publish a post to your feed"
-  linkedin.user.profile: "Get a member's profile — the role and employer they hold now, to check if a contact changed job or got a promotion"
+  linkedin.user.profile: "Get a member's profile, where a job change or promotion shows"
   youtube.channel.profile: "A channel's profile & lifetime stats"
 
   # --- Enrichment (B2B data) --------------------------------------------------------------------
@@ -1131,7 +1131,7 @@ capabilities:
   people.identity.resolve: "Resolve an email or profile to linked identities"
   people.lookalike: "Find contacts similar to seed profiles"
   people.school.clean: "Clean and standardize a school name"
-  people.signals: "Track job changes & promotions — detect that a contact changed jobs or was promoted"
+  people.signals: "Track job changes & promotions — a contact who changed jobs or was promoted"
   people.title.enrich: "Normalize & enrich a job title"
 
   # pinterest
