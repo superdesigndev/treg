@@ -1440,6 +1440,33 @@ HUNTER = OAuthProvider(
     probe_path="/account",  # free — consumes no search/verification/enrichment credits
 )
 
+BATCHEDITS = OAuthProvider(
+    service="batchedits",
+    display_name="BatchEdits",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your BatchEdits API key",
+    # BatchEdits also takes Authorization: Bearer; x-api-key keeps the key out of URLs.
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://batchedits.com/dashboard/settings",
+    setup_action_label="Get your BatchEdits API key",
+    setup_steps=(
+        "Sign in to BatchEdits and open Settings.",
+        "Create an API key under API keys and copy it.",
+    ),
+    setup_note="Each edit uses one video credit from the plan; importing, styles, status and downloads are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Edit videos in bulk: captions, silence and filler-word cuts, 9:16 crop, zooms and B-roll, in a style copied from any reel.",
+    base_url="https://batchedits.com/api/v1",
+    docs_url="https://batchedits.com/docs/api",
+    probe_path="/styles",  # free, read-only; a bad key gets 401 {"error": "Invalid Token or API Key. ..."}
+)
+
+
 DANSUGC = OAuthProvider(
     service="dansugc",
     display_name="DansUGC",
@@ -4796,7 +4823,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, BATCHEDITS, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
