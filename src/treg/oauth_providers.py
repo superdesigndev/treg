@@ -4120,6 +4120,32 @@ VILLAGE = OAuthProvider(
     probe_path="/v2/user/me",  # free; a bad token gets HTTP 401 (verified live 2026-10-07)
 )
 
+RIVALSNAPSHOT = OAuthProvider(
+    service="rivalsnapshot",
+    display_name="RivalSnapshot",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your RivalSnapshot API key (rs_live_…)",
+    # RivalSnapshot also accepts `Authorization: Bearer <key>`.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://rivalsnapshot.com/developers#key",
+    setup_action_label="Get a free RivalSnapshot API key",
+    setup_steps=(
+        "Enter your email at https://rivalsnapshot.com/developers#key (or POST https://rivalsnapshot.com/api/v1/keys with {\"email\": \"you@example.com\"}); the key is emailed to you.",
+        "Optional: add prepaid credit with POST https://rivalsnapshot.com/api/v1/credits {\"amount_usd\": 10}, sending the key as X-API-Key; it returns a card checkout link.",
+    ),
+    setup_note="A new key gets $0.25 of trial credit on first use. Only a returned market is charged; misses and errors are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="The local market for a trade in any US town: every competitor on Google Maps with rating, reviews, phone and website, the top-3 map pack and the AI Overview read.",
+    base_url="https://rivalsnapshot.com/api/v1",
+    docs_url="https://rivalsnapshot.com/developers",
+    probe_path="/key",  # free; a bad key gets HTTP 401 (verified live 2026-12-02)
+)
+
 ATLY = OAuthProvider(
     service="atly",
     display_name="Atly",
@@ -4808,7 +4834,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON, RIVALSNAPSHOT,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
