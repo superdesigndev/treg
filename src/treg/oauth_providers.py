@@ -817,6 +817,32 @@ LINKEDIN = OAuthProvider(
     identity_ref_format="urn:li:person:{id}",
 )
 
+POSTFAST = OAuthProvider(
+    service="postfast",
+    display_name="PostFast",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your PostFast workspace API key",
+    # PostFast reads the key only from this header, sent bare.
+    token_header="pf-api-key",
+    token_format="{secret}",
+    setup_url="https://app.postfa.st/dashboard",
+    setup_action_label="Get your PostFast API key",
+    setup_steps=(
+        "Sign in to PostFast and click API in the sidebar. It opens your workspace's API tab, which a workspace admin sees.",
+        "Click Generate API Key and copy the key. It is shown once, and generating a new one turns the old one off.",
+    ),
+    setup_note="Every call is included with your PostFast plan; the key acts on its one workspace.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Schedule posts to your own social accounts, and read their analytics and comments.",
+    base_url="https://api.postfa.st",
+    docs_url="https://postfa.st/docs",
+    probe_path="/social-media/my-social-accounts",  # a missing or invalid key gets a 403 here
+)
+
 POSTIZ = OAuthProvider(
     service="postiz",
     display_name="Postiz",
@@ -4783,6 +4809,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, VILLAGE,
+        # Social media API-key providers
+        POSTFAST,
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
