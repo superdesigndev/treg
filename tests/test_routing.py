@@ -7,6 +7,7 @@ import asyncio
 from copy import deepcopy
 import json
 import logging
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -3603,6 +3604,91 @@ async def test_two_pages_on_one_shared_host_stay_two_companies(clients, platform
                            headers={"X-Treg-Route-Complete": "1"})
     assert len(seen) == 1 and r.status_code == 502, r.text
     get_settings.cache_clear()
+
+
+async def test_one_provider_naming_another_host_for_a_domain_lookup_is_not_a_hit(clients, platform_on, monkeypatch):
+    """A provider whose only link to the company is a page on another host answers about another
+    company: one provider cannot confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadmagic")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADMAGIC", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("leadmagic.companies.enrich")
+    doc["websiteUrl"] = "https://other.example/about"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"leadmagic": [(200, doc)] * 2}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"domain": "acme.example"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert seen and r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
+def _leaves(doc, path=()):
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            yield from _leaves(v, (*path, k))
+    elif isinstance(doc, list):
+        for n, v in enumerate(doc):
+            yield from _leaves(v, (*path, n))
+    else:
+        yield path, doc
+
+
+def _with(doc, *changes):
+    """A copy of the answer with each (path, value) set."""
+    doc = deepcopy(doc)
+    for path, value in changes:
+        node = doc
+        for step in path[:-1]:
+            node = node[step]
+        node[path[-1]] = value
+    return doc
+
+
+def _source(adapter, doc, field, marker, other):
+    """The path the adapter reads `field` from: the string leaf that, set to `marker`, comes out as
+    `field` and not as `other` (which a derived field would); else, for a field the example
+    leaves out, the plain path its `coalesce(...)` names first."""
+    for path, value in _leaves(doc):
+        if isinstance(value, str):
+            out = adapter.from_upstream(_with(doc, (path, marker))) or {}
+            if out.get(field) == marker and out.get(other) != marker:
+                return lambda v, p=path: [(p, v)]
+    m = re.match(r"coalesce\(([\w.]+(?:\[\d+\][\w.]*)*),", adapter.out_map[field])
+    if not m:
+        return None
+    steps = [int(n) if n else k for k, n in re.findall(r"(\w+)|\[(\d+)\]", m.group(1))]
+    if steps[-1] == 0:
+        return lambda v, p=tuple(steps[:-1]): [(p, None if v is None else [v])]
+    return lambda v, p=tuple(steps): [(p, v)]
+
+
+def test_companies_enrich_website_and_domain_fill_each_other():
+    """An answer that carries one of the two still gives both: a website without a domain gives its
+    host, a domain without a website gives its homepage on that same host."""
+    from pathlib import Path
+    cat = catalog_store.load()
+    examples = Path(catalog_store.__file__).parents[2] / "catalog" / "examples"
+    page, host = "https://www.web-only.example/about", "www.dom-only.example"
+    checked = 0
+    for ep in cat.endpoints:
+        adapter = cat.adapters.get(ep["id"])
+        if ep.get("capability") != "companies.enrich" or adapter is None \
+                or not {"domain", "website"} <= set(adapter.out_map) or not (examples / f"{ep['id']}.json").exists():
+            continue
+        doc = json.loads((examples / f"{ep['id']}.json").read_text())
+        dom = _source(adapter, doc, "domain", "dom-marker.example", "website")
+        web = _source(adapter, doc, "website", "https://web-marker.example/", "domain")
+        assert dom or web, ep["id"]
+        if web:
+            out = adapter.from_upstream(_with(doc, *web(page), *(dom(None) if dom else []))) or {}
+            assert (out.get("domain"), out.get("website")) == ("web-only.example", page), ep["id"]
+            checked += 1
+        if dom:
+            out = adapter.from_upstream(_with(doc, *dom(host), *(web(None) if web else []))) or {}
+            assert (out.get("domain"), out.get("website")) == (host, f"https://{host}"), ep["id"]
+            checked += 1
+    assert checked >= 40
 
 
 # ---- web.extract: crawl4ai first by default -------------------------------------------------------
