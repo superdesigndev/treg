@@ -817,6 +817,35 @@ LINKEDIN = OAuthProvider(
     identity_ref_format="urn:li:person:{id}",
 )
 
+TARENO = OAuthProvider(
+    service="tareno",
+    display_name="Tareno",
+    auth_kind="key",
+    token_label="Tareno API key",
+    token_placeholder="tk_live_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    required_headers=(("Accept", "application/json, text/event-stream"), ("X-Tareno-MCP-Response", "json")),
+    setup_url="https://tareno.co/dashboard/settings",
+    setup_action_label="Get your Tareno API key",
+    setup_steps=(
+        "Sign in to Tareno and open Settings, then API Keys.",
+        "Create an API key with the scopes for your workflow: read for inspection, publish for posting; extra research/AI scopes require explicit authorization.",
+    ),
+    setup_note="Requires a Tareno API-enabled plan. Calls use the account allowance; AI credits and Clip Studio minutes are separate. Approve publishing before execution.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Research content, create AI clips, manage media, draft, schedule, publish and analyze your social posts.",
+    base_url="https://tareno.co/api",
+    docs_url="https://tareno.co/docs/api",
+    probe_path="/external/me",
+    identity_path="/external/me",
+    identity_id_path="id",
+    identity_label_path="email",
+)
+
+
 POSTIZ = OAuthProvider(
     service="postiz",
     display_name="Postiz",
@@ -4766,7 +4795,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, TARENO, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
