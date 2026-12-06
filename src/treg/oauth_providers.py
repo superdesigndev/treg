@@ -4216,6 +4216,34 @@ COINGECKO = OAuthProvider(
 )
 
 
+ENTERGRAM = OAuthProvider(
+    service="entergram",
+    display_name="Entergram",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Entergram API key (egpk_...)",
+    token_header="X-API-Key",
+    token_format="{secret}",  # raw key, no Bearer prefix
+    setup_url="https://app.entergram.com",
+    setup_action_label="Get your Entergram API key",
+    setup_steps=(
+        "Open your Entergram workspace and go to Settings > Developers > API.",
+        "Create a key with the read scopes you need (chats, messages, contacts, tickets) and copy it.",
+    ),
+    # Keys are workspace-scoped and always expire; an expired key answers 401 API_KEY_EXPIRED.
+    setup_note="API keys need a Pro workspace and always carry an expiry date. The hosted MCP server is free for up to 2 Telegram accounts.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Community",
+    summary="Telegram CRM: your connected Telegram accounts' chats, messages, contacts and tickets.",
+    base_url="https://api.entergram.com",
+    docs_url="https://api.entergram.com/docs",
+    # Free probe; a bad or expired key answers 401 with a JSON problem body.
+    probe_path="/v1/me",
+)
+
+
 POLYGON = OAuthProvider(
     service="polygon",
     display_name="Polygon.io",
@@ -4815,6 +4843,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Community: Telegram CRM (own workspace data)
+        ENTERGRAM,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
