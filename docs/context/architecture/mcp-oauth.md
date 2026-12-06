@@ -237,6 +237,14 @@ compacted response size and timing. Search measures the final response, includin
 annotations. Discovery events share the bearer distinct ID with `catalog_search_judged` and use team
 slugs already available to the tool, without additional database or HTTP requests.
 
+The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals.
+For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
+showed the invitation and why it was dropped if suppressed. Explicit `compare` and `call_result`
+calls queue `mcp_compare_called` and `mcp_call_result_called` with their mode and outcome. These
+events reuse the same caller attribution. Refusals take team attribution from the identity claim
+when available and endpoint details from the catalog. Invitation and read events can also use a
+team slug the tool already resolved. The events carry no caller argument text or response body.
+
 `X-Treg-Meta` ([money](money.md)) is read off the MCP transport and forwarded, deliberately not a
 tool argument: a model asked to pass a customer id will omit it somewhere in a chain, and a billing
 figure you cannot reconcile is worse than none. It is also in `call`'s extra-header filter, so a
