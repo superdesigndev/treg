@@ -2086,9 +2086,13 @@ async def test_call_rejects_invalid_max_cost_usd_before_relay(clients, platform_
 
 
 @pytest.mark.parametrize(("status", "detail", "headers", "hint"), [
-    (200, {}, {"X-Treg-Upstream-Failed": "status=error", "X-Treg-Cost-Micro": "1250"},
+    (200, {}, {"X-Treg-Upstream-Failed": "status=error", "X-Treg-Cost-Micro": "1250",
+               "X-Treg-Hint": "compare"},
      "The provider returned no match. cost_usd shows what was billed."),
-    (200, {}, {"X-Treg-Idempotent-Replay": "true"}, "this is the stored answer"),
+    (200, {}, {"X-Treg-Idempotent-Replay": "true", "X-Treg-Hint": "compare"},
+     "this is the stored answer"),
+    (200, {}, {"X-Treg-Served-Via": "overflow:relay", "X-Treg-Hint": "compare"},
+     "served through the overflow relay"),
     (404, {}, {"X-Treg-Review-Pending-Text": "Pending provider review."}, "Pending provider review."),
     (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "the team's prepaid balance"),
     (403, {"error": "funds_required"}, {"X-Treg-Error": "1"}, "treg won't pay for this call"),
@@ -2099,7 +2103,7 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
     from treg import mcp
 
     response = httpx.Response(status, json={"detail": detail}, headers={
-        "X-Treg-Result-State": "empty", **headers,
+        "X-Treg-Result-State": "empty", "X-Treg-Call-Id": "call_empty_priority", **headers,
     })
 
     class Client:
@@ -2115,15 +2119,91 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
     async def org(_client):
         return 1, "example", None
 
+    async def fail_inline(*_args, **_kwargs):
+        raise AssertionError("_inline_comparison must not run when invitations are blocked")
+
     monkeypatch.setattr(mcp, "_api", api)
     monkeypatch.setattr(mcp, "_resolve_org", org)
+    monkeypatch.setattr(mcp, "_inline_comparison", fail_inline)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     result = await mcp.call("tomba.people.email.find", ctx=ctx)
     assert result["result_state"] == "empty"
     assert result["hint"].startswith(hint)
+    assert "compare" not in result
     if "X-Treg-Upstream-Failed" in headers:
         assert result["upstream_failed"] == "status=error"
         assert result["cost_usd"] == 0.00125
+        assert result["hint"] == hint
+
+
+@pytest.mark.parametrize("kind", ["compare", "compare_missing", "review", "mark", "feedback"])
+async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch, kind):
+    from treg import analytics, hints
+    from treg.application import compare
+    from treg.application.call import service as call_service
+    from treg.config import get_settings
+    from treg.infra import kv
+
+    from test_compare import _compare_on, _org_id, _seed
+    from test_marketplace_call import _fake_relay
+    from test_mcp_directory import _call_tool, paired_mcp_session
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "SYNTHETIC-TOMBA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA_SECRET", "SYNTHETIC-TOMBA-SECRET")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tomba")
+    get_settings.cache_clear()
+    events = []
+    monkeypatch.setattr(analytics, "capture", lambda *args, **kw: events.append((args, kw)))
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data":{"email":null}}'))
+    try:
+        cid = None
+        if kind in ("compare", "compare_missing"):
+            _compare_on(monkeypatch)
+            monkeypatch.setattr(hints, "sampled", lambda _kind, _ref: False)
+            org_id = await _org_id(clients)
+            await kv.store().set_flag(compare.ready_key(org_id), 60)
+            if kind == "compare":
+                cid = await _seed(org_id, first="b", call_ref=f"empty-inline-{kind}")
+        else:
+            monkeypatch.setattr(hints, "sampled", lambda candidate, _ref: candidate == kind)
+
+        args = {
+            "endpoint_id": "tomba.people.email.find",
+            "params": {"full_name": "Example Person", "domain": "example.com"},
+            "idempotency_key": f"empty-invite-{kind}",
+        }
+        async with paired_mcp_session() as client:
+            result = await _call_tool(client, "call", args, clients.headers["X-Treg-Token"], path="/mcp/")
+
+        empty_prefix = "The provider returned no match. cost_usd shows what was billed."
+        assert result["status"] == 200, result
+        assert result["result_state"] == "empty"
+        assert result["routed_tool"] == "treg.people.email.find"
+        assert "try other providers automatically" in result["suggestion"]
+        assert result["hint"].startswith(empty_prefix)
+
+        if kind == "compare":
+            assert result["compare"] == {
+                "comparison_id": cid, "capability": "web.search", "input": '{"q":"x"}',
+                "answer_1": '"answer B"', "answer_2": '"answer A"',
+            }
+            assert result["hint"] == f"{empty_prefix} {hints.compare_inline_hint(cid)}"
+        elif kind == "compare_missing":
+            assert "compare" not in result
+            assert result["hint"] == empty_prefix
+        elif kind == "review":
+            assert result["hint"] == f"{empty_prefix} {hints.review_hint(result['call_id'])}"
+        elif kind == "mark":
+            assert result["hint"] == f"{empty_prefix} {hints.mark_hint(result['call_id'])[1]}"
+        elif kind == "feedback":
+            assert result["hint"] == f"{empty_prefix} {hints.HINT}"
+
+        attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
+        assert len(attached) == 1
+        assert attached[0]["kind"] == ("compare" if kind == "compare_missing" else kind)
+        assert attached[0]["call_id"] == result["call_id"]
+    finally:
+        get_settings.cache_clear()
 
 
 async def test_team_call_tools_expose_result_state_in_output_schema():

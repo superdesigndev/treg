@@ -99,6 +99,8 @@ async def test_direct_catalog_get(clients, posthog_events, path, source, endpoin
         assert type(duration) is int and duration >= 0
         assert props == {
             "source": source, "mcp_client": host, "mcp_user_agent": LEGACY_UA[:100],
+            "mcp_caller": search_experiment.caller_key(token),
+            "$process_person_profile": False, "$geoip_disable": True,
             "auth_kind": "identity", "outcome": "ok", "status_code": 200,
             "endpoint_id": endpoint_id, "capability": ep["capability"], "provider": ep["provider"],
             "kind": ep["kind"], "hub_listed": None, "has_routed_alternative": alternative,
@@ -349,6 +351,7 @@ async def test_catalog_get_survives_failed_capture(clients, monkeypatch, path):
     await _warm_catalog(clients, DIRECT_ID)
     async with paired_mcp_session() as client:
         expected = await _get(client, token, DIRECT_ID, path=path)
+        monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite")
         monkeypatch.setattr(analytics, "capture", fail)
         actual = await _get(client, token, DIRECT_ID, path=path)
     assert actual == expected

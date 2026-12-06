@@ -887,6 +887,11 @@ the CLI use that order while still sorting responses from older servers.
   failed refresh keeps stale entries without renewing their age and backs off. A cold process
   answers without reliability weighting; `observed` is `null` when no acceptable entry exists. No
   cross-instance correctness depends on the cache.
+- A refresh reads the latency samples as text (`CAST(... AS TEXT)`, since asyncpg decodes a json
+  column on the event loop) and decodes, merges and publishes them in a worker thread
+  (`asyncio.to_thread`). A full window is millions of samples and seconds of CPU; run on the loop,
+  it held every request of the process, and the shared store's short timeouts fired together
+  (`kv unavailable: TimeoutError`) though the store had answered.
 - The fold (`application/catalog_stats.py`, run by `treg-worker catalog stats`) walks `callrecord`
   by primary key from `EndpointStatCursor` into one `EndpointDayStat` per endpoint per UTC day:
   counts, last success, hit and verdict tallies, and a bounded uniform latency reservoir. Rows
@@ -1069,9 +1074,27 @@ hands back the nested call's own), so the archived answer can be read later by e
   turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
   asked after every adapter that can. When the list is empty, under half the contract's output is
   the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
-  domain matches any page on its host; two pages on one host stay apart) waits for another
-  provider to report the same identifier. Off unless the caller sends the header; catalog_get names
-  the fields and the header when the contract sets `complete`.
+  domain matches any page on its host and port; two pages on one host stay apart) waits for another
+  provider to report the same subject. A value the caller sent must be matched; one the router
+  derived from it only has to fit (a name split is a guess; a full name joined from the name parts
+  the caller sent must start with the whole first name it sent and end with the whole last name it
+  sent, other words only between or past them). Two such answers agree when no identifier both
+  report contradicts (a homepage fits a page on its host, a LinkedIn page's numeric id its vanity
+  name, though against the question that pair still waits for a second provider; a name never
+  contradicts, since `IBM` is `International Business Machines`), they report one identifier other
+  than a site or a name part the same (a domain or website is shared by a group's brands, a hospital
+  and its foundation, a host's tenants; a first or last name by many people), and each one's
+  departure from the question is an identifier the other reports with the same value (for a first or
+  last name, the same full name, since providers split one differently). A shared host, group page
+  or the asked name alone never confirms. Links (a domain, website, `url`, `*_url` or `*_handle`)
+  compare after RFC 3986 normalisation (a scheme's default port, read as a number, and escaped
+  unreserved characters go; path, query and fragment stay; a site's keep their case, since they name
+  a tenant on a shared host, while a profile link (`url`, `*_url`, `*_handle`) names an account and
+  compares in any case; a LinkedIn page compares by its path), names word for word in order, a
+  repeated word counted (`Johnson & Johnson` is not `Johnson`, `Lee Morgan Jordan` is not `Jordan
+  Morgan Lee`) and a Latin accent folded but any other combining mark kept in its word (`ガトー` is not
+  `カトー`, `कमला` is not `कमल`). Off unless the caller sends the header; catalog_get names the fields
+  and the header when the contract sets `complete`.
 - `verdict` declares the per-call word stored on `CallRecord.verdict`: `from` field, closed `words`,
   `map`. It is read only from an answer that fills the required output, and is independent of
   `miss`. `verdict.decisive` (opt-in via `X-Treg-Route-Decisive`) keeps a non-deciding answer as
@@ -1372,7 +1395,17 @@ an invalid extra never disables the primary.
     `error` attempt in it is unbilled (`route._unbill` marks its deferred hold to release), so the
     caller pays for the misses only. The same holds for the miss that ends a walk under
     `X-Treg-Route-Waterfall: 0`. Only a call where no provider answered a miss is 502
-    `route_failed`. A single outage turned every all-miss call into a 502 before, so one failing
+    `route_failed`, except when every request that left was answered by its provider's rate limit
+    and every other candidate was stopped before sending (the cost ceiling, treg's rate window,
+    the team's own refusals): nobody failed and nobody answered, so the call is 429
+    `provider_rate_limited`, uncharged, with `tried` and the shortest wait anyone named (a
+    provider's `Retry-After` or time to its reset, treg's window; 1 s only when none did). A 429
+    the capacity table reads as an empty balance, an out-of-credit phrase or a provider's own
+    `unknown` signature (Hirebase's remaining allowance) is not a rate limit. Nor is
+    `share_busy`, treg's local refusal while taking a place on its account, which keeps a
+    candidate from ever being asked; or a provider skipped as used up, or a candidate whose
+    direct attempt reached the provider before its overflow was refused. Providers the caller
+    excluded never enter the plan, so they are absent from `tried`. A single outage turned every all-miss call into a 502 before, so one failing
     provider failed a whole high-volume capability.
   - **Child guards.** Two guards keep one failing child from stalling or failing a routed call.
     *Time bound*: each synchronous child (`execute_child` and its body read) runs

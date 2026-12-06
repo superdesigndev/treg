@@ -7,7 +7,8 @@ compensation are the ordinary ones, untouched. The parent assembles the answer: 
 core `output` (via the child's adapter), the child's `raw` body, and `_treg: {served_by, tried}`.
 
 Fallback follows the overflow rules: on an ERROR (our 5xx/503, a vendor 5xx/429/402) the next
-candidate is tried, at most two extra, idempotent contracts only; a caller-caused refusal (4xx)
+candidate is tried, at most two extra, idempotent contracts only (when every request sent met a
+vendor rate limit, the call answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
 stops at once — it would be the same 4xx everywhere — unless the endpoint's YAML declares that
 status as its "no result" answer (`miss: {status: 404}`), which is a MISS. A declared
 `not_found:` (the target itself does not exist) ends the call with that answer. Child-local treg authorization failures and
@@ -86,9 +87,12 @@ import asyncio
 import base64
 import hashlib
 import json
+import math
 import re
 import logging
+import string
 import unicodedata
+from collections import Counter
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -334,35 +338,187 @@ def _can_answer_fully(contract, adapter) -> bool:
     return 2 * len(set(adapter.out_map) & set(contract.output)) >= len(contract.output)
 
 
-def _subject(key: str, value) -> str:
-    """A comparable form of an identity value: the profile handle for a LinkedIn URL, else the text
-    without a URL's scheme, `www.` and trailing slash (the identity's URL is normalised, a provider's echo is not)."""
+_UNRESERVED = frozenset(string.ascii_letters + string.digits + "-._~")
+_DEFAULT_PORT = {"http": "80", "https": "443"}
+
+
+def _is_link(key: str) -> bool:
+    """An identity key whose value is a link (a domain, a URL, a profile handle), not free text."""
+    return key in _DOMAIN_IDENTITY_KEYS or key == "url" or key.endswith(("_url", "_handle"))
+
+
+def _is_name(key: str) -> bool:
+    """An identity key that holds a name: free text, compared by its words."""
+    return key == "name" or key.endswith("_name")
+
+
+def _url_subject(value, *, path_only: bool = False) -> str:
+    """A URL as one comparable string, per RFC 3986 (section 6.2.2): scheme and host lower-cased (the
+    path, query and fragment keep their case: `/Team` and `/team` are two tenants), a
+    port read as a number and dropped only when it is the scheme's default (none given reads as
+    https; `http://a:80` and `https://a:443` are `http://a` and `https://a`, one site), escaped
+    unreserved characters decoded; then without the scheme, `www.` and a trailing slash. The path,
+    query and fragment stay: on a shared host they name the tenant. `path_only` drops the query and
+    fragment too (a LinkedIn page is its path)."""
+    text = str(value).strip()
+    m = re.match(r"([a-z][a-z0-9+.-]*)://", text, re.I)
+    scheme, text = (m[1].lower(), text[m.end():]) if m else ("https", text)
+    authority, tail = re.match(r"([^/?#]*)(.*)", text, re.S).groups()
+    host, port = re.fullmatch(r"(.*?)(?::(\d*))?", authority.rsplit("@", 1)[-1].lower()).groups()
+    host = host[4:] if host.startswith("www.") else host
+    port = str(int(port)) if port else None
+    if port == _DEFAULT_PORT.get(scheme):
+        port = None
+    tail = re.sub(r"%([0-9a-fA-F]{2})",
+                  lambda e: c if (c := chr(int(e[1], 16))) in _UNRESERVED else e[0].upper(), tail)
+    path, rest = re.match(r"([^?#]*)(.*)", tail, re.S).groups()
+    rest = "" if path_only or rest in ("?", "#") else rest
+    return f"{host}{':' + port if port else ''}{path.rstrip('/')}{rest}"
+
+
+def _words(value) -> tuple[str, ...]:
+    """A name's words in order, case and accents folded: punctuation and spacing are formatting,
+    a repeated word and the order of the words are not (`Johnson & Johnson` is not `Johnson`,
+    `Lee Morgan Jordan` is not `Jordan Morgan Lee`). Only the combining
+    diacritical marks Latin, Greek and Cyrillic letters carry as accents go; a kana voicing mark
+    stays (`ガトー` is not `カトー`), and a composed and decomposed spelling still match. Any other
+    combining mark belongs to its word: a Devanagari or Bengali vowel sign is a letter of the name
+    (`कमला` is not `कमल`)."""
+    text = unicodedata.normalize("NFKD", str(value)).casefold()
+    text = unicodedata.normalize("NFC", "".join(c for c in text if not "\u0300" <= c <= "\u036f"))
+    words = re.sub(r"[^\w\s]", lambda m: m[0] if unicodedata.category(m[0])[0] == "M" else " ", text).split()
+    return tuple(words) or (text.strip(),)
+
+
+def _subject(key: str, value):
+    """A comparable form of an identity value: the profile handle for a LinkedIn URL, a normalised
+    URL for any other link, a name's words, else the text itself. A site's link keeps the case of
+    its path, which can name a tenant on a shared host; a profile link (`url`, `*_url`, `*_handle`)
+    names an account, whose name the platforms read in any case (`facebook.com/MantraIndianFolsom`
+    is `facebook.com/mantraindianfolsom`), so it compares case-folded."""
     if key == "linkedin_url" or key.endswith("_handle"):
-        return (P.linkedin_handle(value) or str(value)).strip("/").lower()
-    return re.sub(r"^(?:https?://)?(?:www\.)?", "", str(value).strip().lower()).rstrip("/")
+        page = _url_subject(value, path_only=True) if "/" in str(value) else str(value).strip()
+        return (P.linkedin_handle(page) or page).strip("/").casefold()
+    if key in _DOMAIN_IDENTITY_KEYS:
+        return _url_subject(value)
+    if _is_link(key):
+        return _url_subject(value).casefold()
+    if _is_name(key):
+        return _words(value)
+    return str(value).strip().lower()
 
 
 def _same_site(key: str, a, b) -> bool:
     """A company website or domain where one side names only the host: a caller's
     `stripe.com/about` and a provider's `https://stripe.com` name one company. Two pages on one host
     (`sites.google.com/view/acme`, `.../view/beta`) stay apart."""
-    if key not in _DOMAIN_IDENTITY_KEYS or not (h := P.host(str(a))) or h != P.host(str(b)):
+    if key not in _DOMAIN_IDENTITY_KEYS or not (site := _site(a)) or site != _site(b):
         return False
-    return h in (_subject(key, a), _subject(key, b))
+    return site in (_subject(key, a), _subject(key, b))
 
 
-def _other_subject(contract, identity: dict, core: dict) -> str | None:
-    """The identifier an answer reports for its subject when it differs from the one asked (an
-    identity field the contract also returns), else None. A renamed profile reports its new handle,
-    a wrong match someone else's: `_complete_check` tells them apart by a second provider."""
-    for k in contract.output:
-        if k in contract.identity_specs and identity.get(k) not in (None, "") and core.get(k) not in (None, ""):
-            if _subject(k, core[k]) != _subject(k, identity[k]) and not _same_site(k, core[k], identity[k]):
-                return _subject(k, core[k])
-    return None
+def _site(value) -> str:
+    """A link's host with its effective port: `https://a.example:443` and `a.example` are one
+    site, `https://a.example:8443` another."""
+    return re.match(r"[^/?#]*", _url_subject(value))[0]
+
+
+def _same(key: str, a, b) -> bool:
+    """Two values name one subject: equal once normalised."""
+    return _subject(key, a) == _subject(key, b)
+
+
+def _compatible(key: str, a, b) -> bool:
+    """Two values may name one subject: the same, a homepage and a page on its host, or a name whose
+    words are all in the other (`Patrick Collison`, `Patrick J. Collison`)."""
+    if _same(key, a, b) or _same_site(key, a, b):
+        return True
+    if _is_name(key):
+        wa, wb = Counter(_words(a)), Counter(_words(b))
+        return wa <= wb or wb <= wa
+    return False
+
+
+def _id_and_vanity(key: str, a, b) -> bool:
+    """A LinkedIn page's numeric id and a vanity name: LinkedIn serves one page under both, so
+    between two answers the pair neither contradicts nor confirms. Against the question it is
+    unverified, so a single answer that pairs them waits for a second provider."""
+    if key != "linkedin_url" and not key.endswith("_handle"):
+        return False
+    return _subject(key, a).isdigit() != _subject(key, b).isdigit()
+
+
+@dataclass(frozen=True)
+class _OtherSubject:
+    """An answer about another subject than the one asked: every identifier it reports (`ids`), and
+    those that name another subject than the caller did (`departs`)."""
+    ids: dict
+    departs: frozenset
+
+
+def _departs(key: str, value, asked, sent: bool, parts: dict) -> bool:
+    """The answer's value names another subject than the caller's. A value the caller sent must be
+    matched (a homepage matches a page on its host). One the router derived from it only has to fit:
+    `Mary Jane Johnson` split into `Mary` and `Johnson` is a guess, so `Mary Jane` and `Johnson`
+    still ask about her. A full name joined from the name parts the caller sent (`parts`) keeps each
+    whole: the answer's starts with every word of a sent first name and ends with every word of a
+    sent last name, other words only between or past them (`Jordan Morgan Lee` for `Jordan` / `Lee`,
+    never `Morgan Jordan Lee`, `Jordan Lee Morgan`, or `Jordan van der Meer` for `van Meer`;
+    `Jean-Luc Martin` for `Jean-Luc` alone, never `Jean` or `Luc Jean`; `Sukarno` for `Sukarno` as
+    a last name alone)."""
+    if sent:
+        return not _same(key, value, asked) and not _same_site(key, value, asked)
+    if key == "full_name" and parts:
+        words = _words(value)
+        first, last = (_words(parts[k]) if parts.get(k) else () for k in _NAME_PARTS)
+        return not (len(words) >= len(first) + len(last)
+                    and words[:len(first)] == first and words[len(words) - len(last):] == last)
+    return not _compatible(key, value, asked)
+
+
+def _other_subject(contract, identity: dict, given: dict, core: dict) -> _OtherSubject | None:
+    """The answer's subject when an identifier it reports differs from the one asked (an identity
+    field the contract also returns), else None. A renamed profile reports its new handle, a wrong
+    match someone else's: `_confirms` tells them apart by a second provider."""
+    sent = {k for k, v in (given or {}).items() if v is not None and not (isinstance(v, str) and not v.strip())}
+    ids = {k: core[k] for k in contract.output if k in contract.identity_specs and core.get(k) not in (None, "")}
+    parts = {k: identity[k] for k in _NAME_PARTS if k in sent and identity.get(k) not in (None, "")}
+    departs = frozenset(k for k in ids if identity.get(k) not in (None, "")
+                        and _departs(k, ids[k], identity[k], k in sent, parts))
+    return _OtherSubject(ids, departs) if departs else None
+
+
+def _confirms(a: _OtherSubject, b: _OtherSubject) -> bool:
+    """Two answers about another subject name the same one when nothing they both report
+    contradicts (`_compatible`, `_id_and_vanity`; a name never does, since `IBM` and `International Business Machines
+    Corporation` are one company), they report one identifier other than a site or a name part the
+    same (a site is shared by a group's brands, a hospital and its foundation, a host's tenants; a
+    first or last name by many people), and each one's departure from the question is backed by
+    the other (`_backs`). A shared host, page or asked name never stands in
+    for the new identity itself."""
+    shared = a.ids.keys() & b.ids.keys()
+    if not all(_is_name(k) or _compatible(k, a.ids[k], b.ids[k]) or _id_and_vanity(k, a.ids[k], b.ids[k])
+               for k in shared):
+        return False
+    if not any(k not in _DOMAIN_IDENTITY_KEYS + _NAME_PARTS and _same(k, a.ids[k], b.ids[k]) for k in shared):
+        return False
+    return all(any(_backs(k, one, other) for k in one.departs) for one, other in ((a, b), (b, a)))
+
+
+def _backs(key: str, one: _OtherSubject, other: _OtherSubject) -> bool:
+    """`other` reports the identifier through which `one` departs with the same value. A first or
+    last name is a split of the full name, which providers make differently, so a departure through
+    one is backed by the same full name, not by the part: `Mary Jane` / `Johnson` and `Mary` /
+    `Jane Johnson` both name `Mary Jane Johnson`, while a `John` shared by two full names backs
+    nothing."""
+    if key in _NAME_PARTS:
+        full = one.ids.get("full_name"), other.ids.get("full_name")
+        return None not in full and _same("full_name", *full)
+    return key in other.ids and _same(key, one.ids[key], other.ids[key])
 
 
 _DOMAIN_IDENTITY_KEYS = ("domain", "company_domain", "website")
+_NAME_PARTS = ("first_name", "last_name")
 
 
 def _ad_hashes(output: dict | None, field_name: str, outcome: str) -> dict:
@@ -1255,6 +1411,33 @@ async def _async_cost(parent: CallContext, child_ref: str, fallback: int = 0) ->
     return int(settled) if settled is not None else fallback
 
 
+_WAITABLE_429 = ("burst", "quota", "unknown")
+
+
+def _upstream_rate_limit(provider: str, response: UpstreamResponse, raw: bytes) -> tuple[bool, int | None]:
+    """Is this provider 429 a rate limit the caller can wait out, and the seconds it named (its
+    Retry-After, or the time left to a reset it gave), None when it named none. A 429 the capacity
+    table reads as an empty balance, or that only quotes an out-of-credit phrase, is not one."""
+    now = datetime.now(UTC).replace(tzinfo=None)
+    signal = classify_capacity(provider, response.status, response.raw_headers, body=raw, now=now)
+    if signal is None or signal.kind not in _WAITABLE_429 or (signal.kind == "unknown" and signal.signature):
+        # A provider's own `unknown` signature names something waiting does not fix (Hirebase's
+        # "only M of your plan's included N remain": a smaller request fits now, the same never).
+        return False, None
+    if signal.retry_after_s is not None:
+        return True, signal.retry_after_s
+    if signal.resets_at is not None:
+        return True, max(0, math.ceil((signal.resets_at - now).total_seconds()))
+    return signal.kind != "quota", None
+
+
+def _unsent(not_sent: set[int], child: CallContext, attempt: Attempt) -> None:
+    """Record a skipped candidate as never sent, unless its child already reached the provider (a
+    direct attempt before an overflow refused for its price, say)."""
+    if not (child.reached_provider or child.dispatched):
+        not_sent.add(id(attempt))
+
+
 def _header(response: UpstreamResponse, name: str) -> str | None:
     wanted = name.lower().encode("latin-1")
     for k, v in response.raw_headers:
@@ -1526,9 +1709,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     weak_hits = 0
     wall_seen = False   # a question_miss or strict-emptied answer was kept: every later answer counts toward the bound
     best: tuple[int, tuple[Candidate, dict, dict, bytes]] | None = None   # best WEAK answer seen
-    other_subject: list[tuple[str, tuple]] = []   # X-Treg-Route-Complete: answers about another identifier, never returned unconfirmed
+    other_subject: list[tuple[_OtherSubject, tuple]] = []   # X-Treg-Route-Complete: answers about another subject, never returned unconfirmed
     cost_capped = False            # true when any candidate was skipped due to max-cost ceiling
     rate_waits: list[int] = []     # retry_after_s of candidates skipped by treg's own rate window
+    rate_limited: dict[int, int | None] = {}  # id(attempt) -> wait, for a provider's own waitable 429
+    not_sent: set[int] = set()     # id(attempt) of candidates skipped before their request left
     admission_refusals: list[admission.AdmissionDenied] = []  # treg money the team may not use
     header_refusals: list[CallFailure] = []  # a parent header one provider refuses on treg's key
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
@@ -1570,6 +1755,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         n, cand = queue.pop(0)
         if options.max_cost_micro is not None and spent + (cand.price_micro or 0) > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
+            not_sent.add(id(tried[-1]))
             cost_capped = True
             continue
         if rejected_by and (cand.endpoint["provider"] in rejected_by or not _free_on_failure(cand)):
@@ -1633,6 +1819,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 held = (exc.detail or {}).get("estimated_cost_micro") if isinstance(exc.detail, dict) else None
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
                                      _over_ceiling(held, (options.max_cost_micro or 0) - spent)))
+                _unsent(not_sent, child, tried[-1])
                 cost_capped = True
                 continue
             if exc.kind == "org_endpoint_quota_exceeded":
@@ -1642,6 +1829,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     raise
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "endpoint call allowance exhausted"))
+                _unsent(not_sent, child, tried[-1])
                 continue
             if exc.kind == "provider_capacity":
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
@@ -1652,11 +1840,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # would read beside treg's): this provider only, not the job.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, f"treg's key does not take {header} here"))
+                _unsent(not_sent, child, tried[-1])
                 header_refusals.append(exc)
                 continue
             if exc.kind == "provider_rate_limited":
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "treg's account is at its rate limit"))
+                _unsent(not_sent, child, tried[-1])
                 rate_waits.append(exc.retry_after_s or 1)
                 continue
             if exc.kind == "admission_denied":
@@ -1664,6 +1854,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # the team's own key may still serve it, so this spends no error allowance.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "treg's money is not available to this team here"))
+                _unsent(not_sent, child, tried[-1])
                 admission_refusals.append(exc)
                 continue
             if exc.kind in _GLOBAL_REFUSALS or exc.kind in _TEAM_BUSY:
@@ -1678,6 +1869,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # here is a provider's failure, so it spends no error allowance.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, f"refused by treg: {exc.kind}"))
+                _unsent(not_sent, child, tried[-1])
                 team_busy.append(exc)
                 if len(team_busy) >= MAX_TEAM_BUSY_TRIES:
                     break
@@ -1872,6 +2064,10 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if outcome.kind == "error":
             errors += 1
             tried.append(_errored(errored, child.call_ref, Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, charged, raw[:120].decode("utf-8", "replace"))))
+            if response.status == 429:
+                limited, wait = _upstream_rate_limit(cand.endpoint["provider"], response, raw)
+                if limited:
+                    rate_limited[id(tried[-1])] = wait
             if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
                 break
             continue
@@ -1950,20 +2146,20 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `X-Treg-Route-Complete`: an answer carrying under half the contract's output fields is
         # weak like a short list (the fullest one wins if nothing better turns up), and an answer
         # whose subject identifier differs from the one asked waits for another provider to report
-        # the same identifier: a renamed profile is confirmed, a match on someone else is not.
+        # the same subject (`_confirms`): a renamed profile is confirmed, a match on someone else is not.
         thin = other = None
         if options.complete and options.waterfall and not weak:
             thin = _thin(plan.contract, core)
             if thin:
                 n_rows = _filled(plan.contract, core)   # the fullest weak answer wins
             else:
-                other = _other_subject(plan.contract, plan.identity, core)
+                other = _other_subject(plan.contract, plan.identity, given, core)
         detail = (f"{have} < min_results {options.min_results}" if weak else f"thin answer: {thin}" if thin
                   else "reports another subject; needs a second provider" if other else "")
         tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "weak" if weak or thin or other else "hit",
                              response.status, charged, detail, ignored=ignored))
         if other is not None:
-            agreed = next((h for v, h in other_subject if v == other
+            agreed = next((h for v, h in other_subject if _confirms(v, other)
                            and h[0].endpoint["provider"] != cand.endpoint["provider"]), None)
             if agreed is None:
                 other_subject.append((other, (cand, doc, core, raw)))
@@ -2037,6 +2233,20 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "tried": [t.view() for t in tried],
                 "message": f"every candidate for {ep['id']} is at treg's rate limit; nothing was "
                            f"charged, try again in {wait} s"}, retry_after_s=wait)
+        if rate_limited and spent == 0 and all(id(t) in rate_limited or id(t) in not_sent for t in tried):
+            # Every request that left was answered by its provider's rate limit, and every other
+            # candidate was stopped before sending (the cost ceiling, treg's rate window, the
+            # team's own refusals): nothing failed and nobody answered the question, so the caller
+            # gets the rate limit with the shortest wait anyone named, not a 502.
+            waits = [w for w in rate_limited.values() if w is not None] + rate_waits
+            wait = max(1, min(waits)) if waits else 1
+            _summarize(parent, tried_count=len(tried))
+            _audit_parent(parent, ep, 429, 0, audit_client)
+            raise GatewayFailed("provider_rate_limited", status_code=429, detail={
+                "error": "provider_rate_limited", "endpoint_id": ep["id"], "retry_after_s": wait,
+                "tried": [t.view() for t in tried], "charged_micro": 0,
+                "message": f"every provider asked for {ep['id']} answered with its rate limit; nothing "
+                           f"was charged, try again in {wait} s"}, retry_after_s=wait)
         if team_busy and all(t.outcome == "skipped" for t in tried):
             # Only treg's own busy refusals stopped the call: answer that, with its Retry-After,
             # rather than a route_failed that blames the providers.
