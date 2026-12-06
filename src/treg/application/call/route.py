@@ -353,7 +353,8 @@ def _is_name(key: str) -> bool:
 def _url_subject(value, *, path_only: bool = False) -> str:
     """A URL as one comparable string, per RFC 3986 (section 6.2.2): scheme and host lower-cased (the
     path, query and fragment keep their case: `/Team` and `/team` are two tenants), a
-    port dropped only when it is the scheme's default (none given reads as https), escaped
+    port read as a number and dropped only when it is the scheme's default (none given reads as
+    https; `http://a:80` and `https://a:443` are `http://a` and `https://a`, one site), escaped
     unreserved characters decoded; then without the scheme, `www.` and a trailing slash. The path,
     query and fragment stay: on a shared host they name the tenant. `path_only` drops the query and
     fragment too (a LinkedIn page is its path)."""
@@ -363,7 +364,8 @@ def _url_subject(value, *, path_only: bool = False) -> str:
     authority, tail = re.match(r"([^/?#]*)(.*)", text, re.S).groups()
     host, port = re.fullmatch(r"(.*?)(?::(\d*))?", authority.rsplit("@", 1)[-1].lower()).groups()
     host = host[4:] if host.startswith("www.") else host
-    if port in ("", _DEFAULT_PORT[scheme] if scheme in _DEFAULT_PORT else ""):
+    port = str(int(port)) if port else None
+    if port == _DEFAULT_PORT.get(scheme):
         port = None
     tail = re.sub(r"%([0-9a-fA-F]{2})",
                   lambda e: c if (c := chr(int(e[1], 16))) in _UNRESERVED else e[0].upper(), tail)
