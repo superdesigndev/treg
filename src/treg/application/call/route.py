@@ -7,8 +7,8 @@ compensation are the ordinary ones, untouched. The parent assembles the answer: 
 core `output` (via the child's adapter), the child's `raw` body, and `_treg: {served_by, tried}`.
 
 Fallback follows the overflow rules: on an ERROR (our 5xx/503, a vendor 5xx/429/402) the next
-candidate is tried, at most two extra, idempotent contracts only (when every attempt made was a
-vendor 429, the call answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
+candidate is tried, at most two extra, idempotent contracts only (when every request sent met a
+vendor rate limit, the call answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
 stops at once — it would be the same 4xx everywhere — unless the endpoint's YAML declares that
 status as its "no result" answer (`miss: {status: 404}`), which is a MISS. A declared
 `not_found:` (the target itself does not exist) ends the call with that answer. Child-local treg authorization failures and
@@ -87,6 +87,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import math
 import re
 import logging
 import unicodedata
@@ -1256,10 +1257,22 @@ async def _async_cost(parent: CallContext, child_ref: str, fallback: int = 0) ->
     return int(settled) if settled is not None else fallback
 
 
-def _upstream_wait(provider: str, response: UpstreamResponse, raw: bytes) -> int:
-    """Seconds a provider's 429 asked us to wait (its Retry-After or reset header), at least 1."""
-    signal = classify_capacity(provider, response.status, response.raw_headers, body=raw)
-    return max(1, (signal.retry_after_s if signal is not None else None) or 1)
+_WAITABLE_429 = ("burst", "quota", "unknown")
+
+
+def _upstream_rate_limit(provider: str, response: UpstreamResponse, raw: bytes) -> tuple[bool, int | None]:
+    """Is this provider 429 a rate limit the caller can wait out, and the seconds it named (its
+    Retry-After, or the time left to a reset it gave), None when it named none. A 429 the capacity
+    table reads as an empty balance, or that only quotes an out-of-credit phrase, is not one."""
+    now = datetime.now(UTC).replace(tzinfo=None)
+    signal = classify_capacity(provider, response.status, response.raw_headers, body=raw, now=now)
+    if signal is None or signal.kind not in _WAITABLE_429:
+        return False, None
+    if signal.retry_after_s is not None:
+        return True, signal.retry_after_s
+    if signal.resets_at is not None:
+        return True, max(0, math.ceil((signal.resets_at - now).total_seconds()))
+    return signal.kind != "quota", None
 
 
 def _header(response: UpstreamResponse, name: str) -> str | None:
@@ -1536,7 +1549,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     other_subject: list[tuple[str, tuple]] = []   # X-Treg-Route-Complete: answers about another identifier, never returned unconfirmed
     cost_capped = False            # true when any candidate was skipped due to max-cost ceiling
     rate_waits: list[int] = []     # retry_after_s of candidates skipped by treg's own rate window
-    upstream_waits: list[int] = []  # retry_after_s of attempts the provider answered with a 429
+    rate_limited: dict[int, int | None] = {}  # id(attempt) -> wait, for a provider's own waitable 429
+    not_sent: set[int] = set()     # id(attempt) of candidates skipped before their request left
     admission_refusals: list[admission.AdmissionDenied] = []  # treg money the team may not use
     header_refusals: list[CallFailure] = []  # a parent header one provider refuses on treg's key
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
@@ -1641,6 +1655,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 held = (exc.detail or {}).get("estimated_cost_micro") if isinstance(exc.detail, dict) else None
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
                                      _over_ceiling(held, (options.max_cost_micro or 0) - spent)))
+                not_sent.add(id(tried[-1]))
                 cost_capped = True
                 continue
             if exc.kind == "org_endpoint_quota_exceeded":
@@ -1650,6 +1665,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     raise
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "endpoint call allowance exhausted"))
+                not_sent.add(id(tried[-1]))
                 continue
             if exc.kind == "provider_capacity":
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
@@ -1660,11 +1676,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # would read beside treg's): this provider only, not the job.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, f"treg's key does not take {header} here"))
+                not_sent.add(id(tried[-1]))
                 header_refusals.append(exc)
                 continue
             if exc.kind == "provider_rate_limited":
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "treg's account is at its rate limit"))
+                not_sent.add(id(tried[-1]))
                 rate_waits.append(exc.retry_after_s or 1)
                 continue
             if exc.kind == "admission_denied":
@@ -1672,6 +1690,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # the team's own key may still serve it, so this spends no error allowance.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, "treg's money is not available to this team here"))
+                not_sent.add(id(tried[-1]))
                 admission_refusals.append(exc)
                 continue
             if exc.kind in _GLOBAL_REFUSALS or exc.kind in _TEAM_BUSY:
@@ -1686,6 +1705,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 # here is a provider's failure, so it spends no error allowance.
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped",
                                      exc.status_code, 0, f"refused by treg: {exc.kind}"))
+                not_sent.add(id(tried[-1]))
                 team_busy.append(exc)
                 if len(team_busy) >= MAX_TEAM_BUSY_TRIES:
                     break
@@ -1881,7 +1901,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             errors += 1
             tried.append(_errored(errored, child.call_ref, Attempt(cand.endpoint["id"], cand.endpoint["provider"], "error", response.status, charged, raw[:120].decode("utf-8", "replace"))))
             if response.status == 429:
-                upstream_waits.append(_upstream_wait(cand.endpoint["provider"], response, raw))
+                limited, wait = _upstream_rate_limit(cand.endpoint["provider"], response, raw)
+                if limited:
+                    rate_limited[id(tried[-1])] = wait
             if errors > MAX_ERROR_FALLBACKS or not plan.contract.idempotent:
                 break
             continue
@@ -2047,12 +2069,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 "tried": [t.view() for t in tried],
                 "message": f"every candidate for {ep['id']} is at treg's rate limit; nothing was "
                            f"charged, try again in {wait} s"}, retry_after_s=wait)
-        if upstream_waits and spent == 0 and all(
-                t.outcome == "skipped" or (t.outcome == "error" and t.status == 429) for t in tried):
-            # Every provider asked answered "too many requests" and the rest were never asked (the
-            # caller's own exclude or cost ceiling, treg's rate window): nothing failed and nobody
-            # answered the question, so the caller gets the rate limit with a wait, not a 502.
-            wait = min(upstream_waits + rate_waits)
+        if rate_limited and spent == 0 and all(id(t) in rate_limited or id(t) in not_sent for t in tried):
+            # Every request that left was answered by its provider's rate limit, and every other
+            # candidate was stopped before sending (the cost ceiling, treg's rate window, the
+            # team's own refusals): nothing failed and nobody answered the question, so the caller
+            # gets the rate limit with the shortest wait anyone named, not a 502.
+            waits = [w for w in rate_limited.values() if w is not None] + rate_waits
+            wait = max(1, min(waits)) if waits else 1
             _summarize(parent, tried_count=len(tried))
             _audit_parent(parent, ep, 429, 0, audit_client)
             raise GatewayFailed("provider_rate_limited", status_code=429, detail={
