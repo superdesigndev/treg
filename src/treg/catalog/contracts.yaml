@@ -848,8 +848,11 @@ contracts:
     idempotent: true
     # The three with the fullest current postings at the lowest price per job. MobiusEngine and
     # JobsPipe match a company name in part, so they take title searches only (adapters.yaml); a
-    # name goes to Hirebase first, then the other whole-name indexes.
-    prefer: [mobiusengine-jobs, hirebase, jobspipe]
+    # name goes to Hirebase first, then the other whole-name indexes. A title search asks JobsPipe
+    # before Hirebase: it is the cheaper job at the routed price and finds one more often
+    # (published hit rate 65.8% against 38.0% on 2026-12-05), and a title search is the only request
+    # it takes, so a name or domain still starts at Hirebase.
+    prefer: [mobiusengine-jobs, jobspipe, hirebase]
     # Strict filters: a job row whose own place or posting date breaks the one sent leaves output.
     row_filters:
       location: {test: place, field: [location, location_raw, locations_derived]}

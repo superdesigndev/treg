@@ -1836,6 +1836,21 @@ async def test_the_routed_quote_ranks_the_children_the_router_skips_last(clients
     assert tomba["skipped"] == "not platform-eligible and no own key" and tomba["accepts"]
 
 
+def test_a_routed_jobspipe_search_holds_one_credit_a_job():
+    """The adapter never asks for technologies (`const`), so the two-row price table is fixed to
+    its one-credit row: the child ranks and holds at one credit a job, not at the two-credit
+    ceiling a caller's `include_technologies: true` would need."""
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    kid = "jobspipe.jobs.search"
+    ad = cat.adapters[kid]
+    assert ad.const["body.include_technologies"] is False
+    held = call_route.const_table_price(cat, cat.by_id[kid], ad, {"title": "data engineer", "limit": 10}, ad.accepts[0])
+    one_credit = call_cost.price(cat.by_id[kid], cat, {"queryParams": {}, "body": {"include_technologies": False, "limit": 1}})[0]
+    ceiling = call_cost.price(cat.by_id[kid], cat, {"queryParams": {}, "body": {"include_technologies": True, "limit": 10}})[0]
+    assert held == 10 * one_credit and ceiling == 2 * held, (held, one_credit, ceiling)
+
+
 async def test_the_routed_quote_prices_and_orders_children_as_the_router_does(clients: AsyncClient, enrichment_on):
     """A price table the adapter's `const` fixes to one row is quoted at that row, not at its
     fallback ceiling, and the contract's `ask_last` places those providers last, as a call does."""
