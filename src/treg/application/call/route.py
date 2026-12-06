@@ -444,9 +444,12 @@ def _departs(key: str, value, asked, sent: bool) -> bool:
     """The answer's value names another subject than the caller's. A value the caller sent must be
     matched (a homepage matches a page on its host). One the router derived from it only has to fit:
     `Mary Jane Johnson` split into `Mary` and `Johnson` is a guess, so `Mary Jane` and `Johnson`
-    still ask about her, while a full name joined from `first_name` and `last_name` is checked."""
+    still ask about her. A full name joined from the `first_name` and `last_name` the caller sent
+    holds every word they sent, so the answer's must too (a middle name may be added)."""
     if sent:
         return not _same(key, value, asked) and not _same_site(key, value, asked)
+    if key == "full_name":
+        return not Counter(_words(asked)) <= Counter(_words(value))
     return not _compatible(key, value, asked)
 
 
