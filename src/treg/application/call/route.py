@@ -90,6 +90,7 @@ import re
 import logging
 import string
 import unicodedata
+from collections import Counter
 from contextlib import nullcontext
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -370,11 +371,12 @@ def _url_subject(value, *, path_only: bool = False) -> str:
     return f"{host}{':' + port if port else ''}{path.rstrip('/')}{rest}"
 
 
-def _words(value) -> frozenset[str]:
-    """A name's words, case and accents folded: punctuation, spacing and order are formatting."""
+def _words(value) -> tuple[str, ...]:
+    """A name's words, sorted, case and accents folded: punctuation, spacing and order are
+    formatting, a repeated word is not (`Johnson & Johnson` is not `Johnson`)."""
     text = unicodedata.normalize("NFKD", str(value)).casefold()
     text = "".join(c for c in text if not unicodedata.combining(c))
-    return frozenset(re.findall(r"\w+", text)) or frozenset({text.strip()})
+    return tuple(sorted(re.findall(r"\w+", text))) or (text.strip(),)
 
 
 def _subject(key: str, value):
@@ -410,7 +412,7 @@ def _compatible(key: str, a, b) -> bool:
     if _same(key, a, b) or _same_site(key, a, b):
         return True
     if _is_name(key):
-        wa, wb = _words(a), _words(b)
+        wa, wb = Counter(_words(a)), Counter(_words(b))
         return wa <= wb or wb <= wa
     return False
 

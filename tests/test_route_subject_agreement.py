@@ -169,6 +169,8 @@ CASES = [
      {"first_name": "Mary", "last_name": "Johnson", "domain": "acme.example"},
      {"apollo": _person("Mary Jane Johnson", None, None, "https://www.linkedin.com/in/maryjohnson")},
      200, ("full_name", "Mary Jane Johnson")),
+    ("24 a repeated word is part of the name, one provider", COMPANY, {"name": "Johnson & Johnson"},
+     {"prospeo": _co("Johnson", "johnson.example", "https://johnson.example")}, 502, None),
     ("21 a port that is not the scheme's default", COMPANY, {"website": "https://acme.example"},
      {"prospeo": _co("Gamma LLC", None, "https://directory.example:443/brand"),
       "companyenrich": _co("Beta LLC", None, "https://directory.example:80/brand")}, 502, None),
