@@ -2207,6 +2207,29 @@ def test_a_title_search_drops_a_child_that_cannot_send_the_title():
     assert unscoped(cat.adapters["leadsforge.people.search"], contract, domain_only) == ()
 
 
+@pytest.mark.parametrize("headline, company", [
+    ("Chairman and CEO at Microsoft", "Microsoft Corporation"), ("Investor", "University of Chicago"),
+    (None, "University of Chicago")])
+def test_main_role_is_the_current_position_the_headline_names(headline, company):
+    """A chief executive with a board seat lists both as current: the headline says which is the job."""
+    roles = [{"co": "University of Chicago", "now": True}, {"co": "Microsoft Corporation", "now": True},
+             {"co": "Sun", "now": False}]
+    doc = {"roles": roles, "headline": headline}
+    assert P.evaluate("get(main_role(roles, headline, 'co', 'now'), 'co')", doc) == company
+    dated = [{"co": "Arc", "end": {"text": "Present"}}, {"co": "Stripe", "end": "Present"}, {"co": "Sun", "end": "2009"}]
+    assert P.evaluate("get(main_role(roles, headline, 'co', 'end'), 'co')", {"roles": dated, "headline": "Stripe CEO, ex Sun"}) == "Stripe"
+
+
+@pytest.mark.parametrize("written, code", [
+    ("us", "US"), ("United Kingdom", "GB"), ("Turkey", "TR"), ("The Netherlands", "NL"), ("U.K.", "GB"),
+    ("Reunion", "RE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
+    ("California", None), ("EMEA", None), ("", None), (None, None), (["US"], None)])
+def test_country_alpha2_reads_a_providers_country_field(written, code):
+    """A company answer's country comes out as one code however the provider spells it, and a
+    value that is no country comes out empty rather than as a guess."""
+    assert P.evaluate("country_alpha2(x)", {"x": written}) == code
+
+
 @pytest.mark.parametrize("country, sent", [
     ("United Kingdom", "gb"), ("GB", "gb"), ("uk", "gb"), ("spain", "es"), ("Narnia", "Narnia"), (None, None)])
 def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
@@ -3581,10 +3604,12 @@ async def test_a_website_with_a_path_matches_the_providers_homepage(clients, pla
     get_settings.cache_clear()
     seen = []
     doc = _example("crawl4ai.companies.enrich")
+    doc["data"]["country"] = "United States"
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"crawl4ai": [(200, doc)]}, seen))
     r = await clients.post("/call/treg.companies.enrich", json={"website": "https://stripe.com/about"},
                            headers={"X-Treg-Route-Complete": "1"})
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
+    assert r.json()["output"]["country"] == "US"
     assert [s[0] for s in seen] == ["crawl4ai"]
     get_settings.cache_clear()
 
