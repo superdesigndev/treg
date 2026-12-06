@@ -31,7 +31,7 @@ endpoints:
       past_job_title: &id003
         type: array
         items: {type: string}
-        note: "a title the person held before; with job_title and current_titles_only, people who moved from one role to the other"
+        note: "a title the person held before; with job_title, people who moved from one role to the other"
       job_function: &id004
         type: array
         items: {type: string}
@@ -105,7 +105,7 @@ endpoints:
         type: boolean
       recently_changed_jobs: &id028
         type: boolean
-        note: "true keeps people whose current job started within the last 3 calendar months: new hires and people promoted into the title"
+        note: "true keeps people who recently started their current role, new hires and people promoted into the title; ContactOut documents the window as the last 3 months, and rows date roles by year"
       is_currently_working: &id029
         type: boolean
       detailed_experience: &id030
@@ -256,8 +256,8 @@ endpoints:
   method: POST
   path: /v1/people/search
   name: Search people by title, company or recent job change
-  summary: Search people by job title and company, or only those who recently changed jobs, hired or
-    promoted into a title in the last 3 months. Returns profiles with dated work history.
+  summary: Search people by job title and company, or only those who recently changed jobs, newly
+    hired or promoted into a title. Returns profiles with their work history by year.
   input:
     bodyType: json
     body:

@@ -51,11 +51,12 @@ Job change has two shapes, and they use different tools:
 - **People you already hold** (customers, champions, contacts on won and lost deals). Keep each
   person's profile URL, employer and title. Each run, read the profile with the routed
   `treg.linkedin.user.profile` (a fraction of a cent) and compare `output.company` and `output.title`
-  (`output.headline` when the provider lists no title) with what you hold: a new employer is a move,
-  a new title at the same employer is a promotion. Someone with several current roles (a board
-  seat, a second company) shows the one their headline names: when the employer differs, look for
-  yours among the current positions in `raw` before calling it a move. A job-change detector makes
-  the same comparison for tens of times the price.
+  (`output.headline` when the title is empty) with what you hold: a new employer is a move, a new
+  title at the same employer is a promotion. Confirm a move before you report it: someone with
+  several current roles (a board seat, a side project) can show another of them. Call again with
+  the header `X-Treg-Route-Prefer: harvestapi`, which lists every position, and look for the
+  employer you hold among the current ones in `raw`. A job-change detector makes the same
+  comparison for tens of times the price.
 - **People you do not hold yet** ("new CFOs at mid-market companies"). Use a people search that
   filters on a recent job change; the routed `treg.people.search` has no such filter. Today
   ContactOut's people search has it (`recently_changed_jobs: true`): count first, which is free and
@@ -67,8 +68,10 @@ Software reviews are a page read, not a dedicated tool: send the product's revie
 `https://www.capterra.com/p/<id>/<product>/reviews/` (search the web for the product's page when you
 do not know it). Each review carries the reviewer's name or just a title, company size, date and
 what they like and dislike; the company is rarely named, so find it from the name and title. Check
-the answer holds dated reviews: when it holds only the page's summary, call again with the header
-`X-Treg-Route-Exclude: <the provider that served>`.
+the answer holds whole reviews (what they like and dislike, or pros and cons), not only the page's
+summary or its highlighted one-line quotes, which is what a Capterra page can give. When it does
+not, call again with the header `X-Treg-Route-Exclude: <_treg.provider of the answer>`, the
+provider's name and not the endpoint id.
 
 Anything else is a composition. A page change: scrape the page, keep a hash, compare next run. Custom
 intent: a Google search such as `"migrating from <competitor>"`. Repo stars: GitHub with the team's own
