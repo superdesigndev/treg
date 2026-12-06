@@ -413,10 +413,13 @@ def _same(key: str, a, b) -> bool:
 
 
 def _compatible(key: str, a, b) -> bool:
-    """Two values may name one subject: the same, a homepage and a page on its host, or a name whose
+    """Two values may name one subject: the same, a homepage and a page on its host, a LinkedIn
+    page's numeric id and a vanity name (LinkedIn serves one company under both), or a name whose
     words are all in the other (`Patrick Collison`, `Patrick J. Collison`)."""
     if _same(key, a, b) or _same_site(key, a, b):
         return True
+    if key == "linkedin_url" or key.endswith("_handle"):
+        return _subject(key, a).isdigit() != _subject(key, b).isdigit()
     if _is_name(key):
         wa, wb = Counter(_words(a)), Counter(_words(b))
         return wa <= wb or wb <= wa
