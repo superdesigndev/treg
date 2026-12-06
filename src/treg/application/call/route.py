@@ -423,21 +423,24 @@ class _OtherSubject:
     departs: frozenset
 
 
-def _asked(identity: dict, given: dict) -> dict:
-    """What the caller asked about: the identity it sent, and links the router derived from it (a
-    domain from a website or email, a LinkedIn URL from a handle). A name split the router derived
-    (`Mary Jane Johnson` into `Mary` and `Johnson`) is a guess, not part of the question."""
-    sent = {k for k, v in (given or {}).items() if v not in (None, "")}
-    return {k: v for k, v in identity.items() if v not in (None, "") and (k in sent or _is_link(k))}
+def _departs(key: str, value, asked, sent: bool) -> bool:
+    """The answer's value names another subject than the caller's. A value the caller sent must be
+    matched (a homepage matches a page on its host). One the router derived from it only has to fit:
+    `Mary Jane Johnson` split into `Mary` and `Johnson` is a guess, so `Mary Jane` and `Johnson`
+    still ask about her, while a full name joined from `first_name` and `last_name` is checked."""
+    if sent:
+        return not _same(key, value, asked) and not _same_site(key, value, asked)
+    return not _compatible(key, value, asked)
 
 
-def _other_subject(contract, asked: dict, core: dict) -> _OtherSubject | None:
+def _other_subject(contract, identity: dict, given: dict, core: dict) -> _OtherSubject | None:
     """The answer's subject when an identifier it reports differs from the one asked (an identity
     field the contract also returns), else None. A renamed profile reports its new handle, a wrong
     match someone else's: `_confirms` tells them apart by a second provider."""
+    sent = {k for k, v in (given or {}).items() if v not in (None, "")}
     ids = {k: core[k] for k in contract.output if k in contract.identity_specs and core.get(k) not in (None, "")}
-    departs = frozenset(k for k in ids if k in asked and not _same(k, ids[k], asked[k])
-                        and not _same_site(k, ids[k], asked[k]))
+    departs = frozenset(k for k in ids if identity.get(k) not in (None, "")
+                        and _departs(k, ids[k], identity[k], k in sent))
     return _OtherSubject(ids, departs) if departs else None
 
 
@@ -2047,7 +2050,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if thin:
                 n_rows = _filled(plan.contract, core)   # the fullest weak answer wins
             else:
-                other = _other_subject(plan.contract, _asked(plan.identity, given), core)
+                other = _other_subject(plan.contract, plan.identity, given, core)
         detail = (f"{have} < min_results {options.min_results}" if weak else f"thin answer: {thin}" if thin
                   else "reports another subject; needs a second provider" if other else "")
         tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "weak" if weak or thin or other else "hit",

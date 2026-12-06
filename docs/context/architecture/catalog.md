@@ -1073,8 +1073,9 @@ hands back the nested call's own), so the archived answer can be read later by e
   asked after every adapter that can. When the list is empty, under half the contract's output is
   the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
   domain matches any page on its host; two pages on one host stay apart) waits for another
-  provider to report the same subject. "Asked" is what the caller sent plus links derived from it,
-  never a name split the router guessed. Two such answers agree when no identifier both report
+  provider to report the same subject. A value the caller sent must be matched; one the router
+  derived from it only has to fit (a name split is a guess, a name joined from its parts is not).
+  Two such answers agree when no identifier both report
   contradicts (a homepage fits a page on its host; a name fits one holding all its words), and each
   one's departure from the question is an identifier the other reports with the same value. A
   shared host, group page or the asked name alone never confirms. Links compare after RFC 3986
