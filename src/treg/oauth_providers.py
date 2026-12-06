@@ -4745,6 +4745,32 @@ HIREBASE = OAuthProvider(
 )
 
 
+HIMALAYAS = OAuthProvider(
+    service="himalayas",
+    display_name="Himalayas",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="hml_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://himalayas.app/signup/developer",
+    setup_action_label="Get your free Himalayas API key",
+    setup_steps=(
+        "Create a free developer account at himalayas.app/signup/developer.",
+        "Create an API key in your developer dashboard and copy it (starts with hml_).",
+    ),
+    setup_note="Free to use with attribution; an API key raises request limits above anonymous access.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Search and browse verified remote job postings with salary ranges, seniority, location restrictions, timezone overlap and live open/closed job checks.",
+    base_url="https://himalayas.app",
+    docs_url="https://himalayas.app/docs/remote-jobs-api",
+    probe_path="/jobs/api?limit=1",  # free; an invalid key gets HTTP 401
+)
+
+
 # Lever's Postings API serves every published posting without a key. The API key Lever documents
 # applies only to the application POST, which is not listed.
 LEVER = OAuthProvider(
@@ -4798,7 +4824,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, HIMALAYAS, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
