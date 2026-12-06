@@ -483,8 +483,7 @@ def _confirms(a: _OtherSubject, b: _OtherSubject) -> bool:
     Corporation` are one company), they report one identifier other than a site or a name part the
     same (a site is shared by a group's brands, a hospital and its foundation, a host's tenants; a
     first or last name by many people), and each one's departure from the question is backed by
-    the other: an identifier other than a name part through which it departs is one the other
-    reports with the same value. A shared host, page or asked name never stands in
+    the other (`_backs`). A shared host, page or asked name never stands in
     for the new identity itself."""
     shared = a.ids.keys() & b.ids.keys()
     if not all(_is_name(k) or _compatible(k, a.ids[k], b.ids[k]) or _id_and_vanity(k, a.ids[k], b.ids[k])
@@ -492,9 +491,19 @@ def _confirms(a: _OtherSubject, b: _OtherSubject) -> bool:
         return False
     if not any(k not in _DOMAIN_IDENTITY_KEYS + _NAME_PARTS and _same(k, a.ids[k], b.ids[k]) for k in shared):
         return False
-    return all(any(k not in _NAME_PARTS and k in other.ids and _same(k, one.ids[k], other.ids[k])
-                   for k in one.departs)
-               for one, other in ((a, b), (b, a)))
+    return all(any(_backs(k, one, other) for k in one.departs) for one, other in ((a, b), (b, a)))
+
+
+def _backs(key: str, one: _OtherSubject, other: _OtherSubject) -> bool:
+    """`other` reports the identifier through which `one` departs with the same value. A first or
+    last name backs it only inside the same full name: `Mary Jane` and `Johnson` in two answers for
+    `Mary Jane Johnson` agree, a shared `John` alone does not."""
+    if key not in other.ids or not _same(key, one.ids[key], other.ids[key]):
+        return False
+    if key not in _NAME_PARTS:
+        return True
+    full = one.ids.get("full_name"), other.ids.get("full_name")
+    return None not in full and _same("full_name", *full)
 
 
 _DOMAIN_IDENTITY_KEYS = ("domain", "company_domain", "website")
