@@ -4761,6 +4761,36 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+
+UPSPRING = OAuthProvider(
+    service="upspring",
+    display_name="Upspring",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Upspring API key (upk_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.upspring.ai",
+    setup_action_label="Get your Upspring API key",
+    setup_steps=(
+        "Sign up or sign in at app.upspring.ai. A REST key is issued in seconds, with no sales call.",
+        "Copy the key that starts with upk_.",
+    ),
+    setup_note=(
+        "Self-serve: anyone can register at app.upspring.ai and get a token immediately. "
+        "Upspring plans bill in credits: 1 credit for lists and searches, 3 for one ad or landing page, 5 for an advertiser brief, resolve or compare. "
+        "The key check on GET /v1/docs is unmetered. An invalid key returns 401 public-api-invalid-key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Live ads and advertiser intelligence across 15M+ domains, with spend and traffic tiers.",
+    base_url="https://public-api.upspring.ai",
+    docs_url="https://public-api.upspring.ai/v1/docs/ui",
+    probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4789,7 +4819,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC,
+        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }

@@ -1,0 +1,6 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cross-platform ads">
+  <!-- Not a brand: ads across networks, drawn as a megaphone. -->
+  <path fill="#D9573F" d="M3 9.6c0-.9.7-1.6 1.6-1.6H8l8.6-4.6c.7-.4 1.4.1 1.4.9v15.4c0 .8-.7 1.3-1.4.9L8 16H4.6c-.9 0-1.6-.7-1.6-1.6z"/>
+  <path fill="#D9573F" opacity=".62" d="M6.4 16.6h3l1.2 4.1c.2.7-.3 1.3-1 1.3H8.9c-.5 0-.9-.3-1-.8z"/>
+  <rect x="19.4" y="10.1" width="2.4" height="3.8" rx="1.2" fill="#D9573F" opacity=".62"/>
+</svg>
