@@ -1068,8 +1068,10 @@ hands back the nested call's own), so the archived answer can be read later by e
   asked after every adapter that can. When the list is empty, under half the contract's output is
   the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
   domain matches any page on its host; two pages on one host stay apart) waits for another
-  provider to report the same identifier. Off unless the caller sends the header; catalog_get names
-  the fields and the header when the contract sets `complete`.
+  provider to report the same subject: the two agree when they share an identifier and every
+  identifier both report (what the caller sent, plus domain, website and LinkedIn) agrees. Off
+  unless the caller sends the header; catalog_get names the fields and the header when the
+  contract sets `complete`.
 - `verdict` declares the per-call word stored on `CallRecord.verdict`: `from` field, closed `words`,
   `map`. It is read only from an answer that fills the required output, and is independent of
   `miss`. `verdict.decisive` (opt-in via `X-Treg-Route-Decisive`) keeps a non-deciding answer as

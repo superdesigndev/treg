@@ -3628,6 +3628,20 @@ _ACME_LI = "https://www.linkedin.com/company/acme"
     ({"name": "Acme LLC"},
      {"name": "Gamma LLC", "domain": None, "website": "https://group.example/brands"},
      {"name": "Beta LLC", "domain": None, "website": "https://group.example/brands"}, None),
+    # One shared group homepage, two LinkedIn pages.
+    ({"domain": "acme.example", "linkedin_url": _ACME_LI},
+     {"name": "Gamma LLC", "domain": None, "website": "https://group.example/",
+      "linkedin_url": "https://www.linkedin.com/company/gamma"},
+     {"name": "Beta LLC", "domain": None, "website": "https://group.example/",
+      "linkedin_url": "https://www.linkedin.com/company/beta"}, None),
+    # A name lookup both answer with one other company and no link at all.
+    ({"name": "Acme LLC"},
+     {"name": "Newco", "domain": None, "website": None},
+     {"name": "Newco", "domain": None, "website": None}, "Newco"),
+    # One URL spelled two ways: a default port, an escaped letter.
+    ({"website": "https://old.example"},
+     {"name": "Stripe", "domain": "stripe.com", "website": "https://stripe.com:443/jobs"},
+     {"name": "Stripe", "domain": "stripe.com", "website": "https://stripe.com/%6Aobs"}, "Stripe"),
     # One renamed company: the same name and domain, a homepage and a page on it.
     ({"website": "https://old.example"},
      {"name": "Newco", "domain": "new.example", "website": "https://new.example"},
@@ -3659,6 +3673,23 @@ async def test_two_providers_confirm_a_company_only_when_they_name_the_same_one(
         assert r.status_code == 200 and r.json()["output"]["name"] == agreed, r.text
     else:
         assert r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
+async def test_one_provider_naming_another_host_for_a_domain_lookup_is_not_a_hit(clients, platform_on, monkeypatch):
+    """A provider whose only link to the company is a page on another host answers about another
+    company: one provider cannot confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadmagic")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADMAGIC", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("leadmagic.companies.enrich")
+    doc["websiteUrl"] = "https://other.example/about"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"leadmagic": [(200, doc)] * 2}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"domain": "acme.example"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert seen and r.status_code == 502, r.text
     get_settings.cache_clear()
 
 

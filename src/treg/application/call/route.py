@@ -334,12 +334,20 @@ def _can_answer_fully(contract, adapter) -> bool:
     return 2 * len(set(adapter.out_map) & set(contract.output)) >= len(contract.output)
 
 
+_UNRESERVED = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+
 def _subject(key: str, value) -> str:
     """A comparable form of an identity value: the profile handle for a LinkedIn URL, else the text
-    without a URL's scheme, `www.` and trailing slash (the identity's URL is normalised, a provider's echo is not)."""
+    without a URL's scheme, `www.`, default port, fragment and trailing slash, with escaped unreserved
+    characters decoded (the identity's URL is normalised, a provider's echo is not)."""
+    text = str(value).strip().split("#", 1)[0]
     if key == "linkedin_url" or key.endswith("_handle"):
-        return (P.linkedin_handle(value) or str(value)).strip("/").lower()
-    return re.sub(r"^(?:https?://)?(?:www\.)?", "", str(value).strip().lower()).rstrip("/")
+        return (P.linkedin_handle(text) or text).strip("/").lower()
+    text = re.sub(r"^(?:https?://)?(?:www\.)?", "", text.lower())
+    text = re.sub(r"^([^/?]*):(?:443|80)(?=[/?]|$)", r"\1", text)
+    text = re.sub(r"%([0-9a-f]{2})", lambda m: c if (c := chr(int(m[1], 16))) in _UNRESERVED else m[0], text)
+    return text.rstrip("/")
 
 
 def _same_site(key: str, a, b) -> bool:
@@ -351,15 +359,30 @@ def _same_site(key: str, a, b) -> bool:
     return h in (_subject(key, a), _subject(key, b))
 
 
-def _other_subject(contract, identity: dict, core: dict) -> str | None:
-    """The identifier an answer reports for its subject when it differs from the one asked (an
-    identity field the contract also returns), else None. A renamed profile reports its new handle,
-    a wrong match someone else's: `_complete_check` tells them apart by a second provider."""
-    for k in contract.output:
-        if k in contract.identity_specs and identity.get(k) not in (None, "") and core.get(k) not in (None, ""):
-            if _subject(k, core[k]) != _subject(k, identity[k]) and not _same_site(k, core[k], identity[k]):
-                return _subject(k, core[k])
-    return None
+# Identifiers compared between two answers even when the caller did not send them: each names one
+# subject. Free text (a name) and a person's employer domain are compared only when asked.
+_LINK_KEYS = ("domain", "website", "linkedin_url", "linkedin_handle")
+
+
+def _other_subject(contract, identity: dict, core: dict) -> dict | None:
+    """The identifiers an answer reports for its subject when one differs from the one asked (an
+    identity field the contract also returns), else None: every field the caller sent and every link
+    identifier the answer gives. A renamed profile reports its new handle, a wrong match someone
+    else's: `_same_subject` tells them apart by a second provider."""
+    keys = [k for k in contract.output if k in contract.identity_specs and core.get(k) not in (None, "")]
+    asked = [k for k in keys if identity.get(k) not in (None, "")]
+    if not any(_subject(k, core[k]) != _subject(k, identity[k]) and not _same_site(k, core[k], identity[k])
+               for k in asked):
+        return None
+    return {k: _subject(k, core[k]) for k in keys if k in asked or k in _LINK_KEYS}
+
+
+def _same_subject(a: dict, b: dict) -> bool:
+    """Two answers about another subject confirm each other when they share an identifier and every
+    identifier both report agrees (a homepage agrees with a page on its host), so a shared host or
+    page never hides a conflicting profile, query or domain."""
+    shared = a.keys() & b.keys()
+    return bool(shared) and all(a[k] == b[k] or _same_site(k, a[k], b[k]) for k in shared)
 
 
 _DOMAIN_IDENTITY_KEYS = ("domain", "company_domain", "website")
@@ -1526,7 +1549,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     weak_hits = 0
     wall_seen = False   # a question_miss or strict-emptied answer was kept: every later answer counts toward the bound
     best: tuple[int, tuple[Candidate, dict, dict, bytes]] | None = None   # best WEAK answer seen
-    other_subject: list[tuple[str, tuple]] = []   # X-Treg-Route-Complete: answers about another identifier, never returned unconfirmed
+    other_subject: list[tuple[dict, tuple]] = []   # X-Treg-Route-Complete: answers about another identifier, never returned unconfirmed
     cost_capped = False            # true when any candidate was skipped due to max-cost ceiling
     rate_waits: list[int] = []     # retry_after_s of candidates skipped by treg's own rate window
     admission_refusals: list[admission.AdmissionDenied] = []  # treg money the team may not use
@@ -1963,7 +1986,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "weak" if weak or thin or other else "hit",
                              response.status, charged, detail, ignored=ignored))
         if other is not None:
-            agreed = next((h for v, h in other_subject if v == other
+            agreed = next((h for v, h in other_subject if _same_subject(v, other)
                            and h[0].endpoint["provider"] != cand.endpoint["provider"]), None)
             if agreed is None:
                 other_subject.append((other, (cand, doc, core, raw)))
