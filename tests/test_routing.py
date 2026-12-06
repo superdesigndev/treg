@@ -865,7 +865,7 @@ async def test_a_table_row_the_adapter_fixes_ranks_the_child_at_that_row(clients
     ("companyenrich.people.search", {"company_domain": "example.com", "limit": 25}, 490_000, 19_600),
     ("companyenrich.companies.similar", {"domain": "example.com"}, 490_000, 49_000),
     ("companyenrich.companies.enrich", {"domain": "example.com"}, 9_800, 0),
-    ("jobspipe.jobs.search", {"title": "engineer", "limit": 25}, 49_000, 0),
+    ("jobspipe.jobs.search", {"title": "engineer", "limit": 25}, 33_250, 0),
     ("moz.web.url.metrics", {"target": "example.com"}, 6_667, 0),
     ("tavily.web.search", {"q": "example"}, 8_000, 8_000),
     ("tavily.web.map", {"url": "https://example.com", "limit": 10}, 8_000, 0),
@@ -2183,6 +2183,21 @@ async def test_the_routed_quote_ranks_the_children_the_router_skips_last(clients
     assert skipped == sorted(skipped) and any(skipped) and not skipped[0]
     tomba = next(c for c in plan if c["endpoint_id"] == "tomba.people.email.find")
     assert tomba["skipped"] == "not platform-eligible and no own key" and tomba["accepts"]
+
+
+def test_a_routed_jobspipe_search_holds_one_credit_a_job():
+    """The adapter never asks for technologies (`const`), so the two-row price table is fixed to
+    its one-credit row: the child ranks and holds at one credit a job, not at the two-credit
+    ceiling a caller's `include_technologies: true` would need."""
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    kid = "jobspipe.jobs.search"
+    ad = cat.adapters[kid]
+    assert ad.const == {"body.include_technologies": False}
+    held = call_cost.price(cat.by_id[kid], cat, {"body": ad.to_upstream({"title": "data engineer", "limit": 10}, ["title"])[1]})[0]
+    one_credit = call_cost.price(cat.by_id[kid], cat, {"queryParams": {}, "body": {"include_technologies": False, "limit": 1}})[0]
+    ceiling = call_cost.price(cat.by_id[kid], cat, {"queryParams": {}, "body": {"include_technologies": True, "limit": 10}})[0]
+    assert held == 10 * one_credit and ceiling == 2 * held, (held, one_credit, ceiling)
 
 
 async def test_the_routed_quote_prices_and_orders_children_as_the_router_does(clients: AsyncClient, enrichment_on):
