@@ -478,9 +478,9 @@ def _other_subject(contract, identity: dict, given: dict, core: dict) -> _OtherS
     """The answer's subject when an identifier it reports differs from the one asked (an identity
     field the contract also returns), else None. A renamed profile reports its new handle, a wrong
     match someone else's: `_confirms` tells them apart by a second provider."""
-    sent = {k for k, v in (given or {}).items() if v not in (None, "")}
+    sent = {k for k, v in (given or {}).items() if v is not None and not (isinstance(v, str) and not v.strip())}
     ids = {k: core[k] for k in contract.output if k in contract.identity_specs and core.get(k) not in (None, "")}
-    parts = {k: identity[k] for k in _NAME_PARTS if k in sent}
+    parts = {k: identity[k] for k in _NAME_PARTS if k in sent and identity.get(k) not in (None, "")}
     departs = frozenset(k for k in ids if identity.get(k) not in (None, "")
                         and _departs(k, ids[k], identity[k], k in sent, parts))
     return _OtherSubject(ids, departs) if departs else None
