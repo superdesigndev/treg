@@ -88,13 +88,15 @@ def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
         async for chunk in request.body_stream():
             body += chunk
         seen.append((provider, request.method, dict(request.query_items), json.loads(body) if body else None))
-        status, doc = answers[provider].pop(0)
+        status, doc, *extra = answers[provider].pop(0)
         payload = json.dumps(doc).encode()
         async def _s():
             yield payload
         async def _c():
             return None
-        return UpstreamResponse(status, ((b"content-type", b"application/json"),), _s(), _c)
+        headers = ((b"content-type", b"application/json"),) + tuple(
+            (k.encode(), v.encode()) for k, v in (extra[0] if extra else {}).items())
+        return UpstreamResponse(status, headers, _s(), _c)
     return _relay
 
 
@@ -1891,6 +1893,60 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
     assert lead and lead[0]["outcome"] == "skipped" and "used up" in lead[0].get("detail", "")
     assert all(t["outcome"] in ("miss", "skipped") for t in d["_treg"]["tried"])
     get_settings.cache_clear()
+
+
+PERSONAL = "treg.people.email.find.personal"
+PERSONAL_ID = {"linkedin_url": "https://www.linkedin.com/in/someone"}
+FIBER_BUSY = (429, {"error": "Too Many Requests"}, {"Retry-After": "7"})
+
+
+async def test_a_providers_429_falls_over_to_the_next_provider(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY], "aviato": [(200, {"emails": [{"email": "p@gmail.com"}]})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["output"]["email"] == "p@gmail.com" and d["_treg"]["served_by"] == "aviato.people.email.find.personal"
+    assert [(t["provider"], t["outcome"], t["status"]) for t in d["_treg"]["tried"]] == [
+        ("fiber-ai", "error", 429), ("aviato", "hit", 200)]
+
+
+async def test_every_provider_asked_at_its_rate_limit_is_a_429_with_its_wait_not_a_502(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    """Live: a caller that left one provider in its plan got 502 `route_failed` for every call
+    while that provider answered 429. Nobody failed and nobody answered the question: the caller
+    gets the rate limit and the provider's wait, uncharged."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"fiber": [FIBER_BUSY]}, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 429, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "provider_rate_limited" and detail["retry_after_s"] == 7
+    assert r.headers["Retry-After"] == "7"
+    assert [(t["provider"], t["outcome"], t["status"]) for t in detail["tried"]] == [("fiber-ai", "error", 429)]
+    assert [p for p, *_ in seen] == ["fiber"]
+    assert await _balance(clients) == before
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+
+
+async def test_a_429_beside_a_providers_failure_is_still_route_failed(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY], "aviato": [(503, {"message": "down"})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID)
+    assert r.status_code == 502, r.text
+    assert r.json()["detail"]["error"] == "route_failed"
 
 
 async def test_a_miss_with_a_provider_down_on_the_way_is_an_incomplete_miss(
