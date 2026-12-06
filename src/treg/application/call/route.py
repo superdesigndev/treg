@@ -396,9 +396,15 @@ def _same_site(key: str, a, b) -> bool:
     """A company website or domain where one side names only the host: a caller's
     `stripe.com/about` and a provider's `https://stripe.com` name one company. Two pages on one host
     (`sites.google.com/view/acme`, `.../view/beta`) stay apart."""
-    if key not in _DOMAIN_IDENTITY_KEYS or not (h := P.host(str(a))) or h != P.host(str(b)):
+    if key not in _DOMAIN_IDENTITY_KEYS or not (site := _site(a)) or site != _site(b):
         return False
-    return h in (_subject(key, a), _subject(key, b))
+    return site in (_subject(key, a), _subject(key, b))
+
+
+def _site(value) -> str:
+    """A link's host with its effective port: `https://a.example:443` and `a.example` are one
+    site, `https://a.example:8443` another."""
+    return re.match(r"[^/?#]*", _url_subject(value))[0]
 
 
 def _same(key: str, a, b) -> bool:
