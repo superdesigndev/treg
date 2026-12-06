@@ -152,10 +152,6 @@ def test_expression_language():
     assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",
                                                       "1,500,000", "$0", 0, -5, "N/A", None, True)] \
         == [9443867423, 55475000, 26400000, 2700000, 130000, 9400000000, 1500000, None, None, None, None, None, None]
-    assert [P.homepage_host(v) for v in ("https://www.stripe.com/", "stripe.com", "https://stripe.com/#about",
-                                         "https://sites.google.com/view/acme", "https://directory.example?company=a",
-                                         "https://stripe.com/jobs", None)] \
-        == ["stripe.com", "stripe.com", "stripe.com", None, None, None, None]
     assert [P.host(v) for v in ("https://www.example.com:8443/", "https://www.example.com#about", "example.com?x=1",
                                 "http://user@example.com/a", "WWW.Example.com", "https://[2001:db8::1]/",
                                 "https://[2001:db8::2]:8443/x", "", None)] \
@@ -3707,13 +3703,12 @@ def _source(adapter, doc, field, marker, other):
 
 
 def test_companies_enrich_website_and_domain_fill_each_other():
-    """An answer that carries one of the two still gives both: a homepage without a domain gives its
-    host, a domain without a website gives its homepage on that same host. A website naming a page
-    gives no domain: its host may be shared by many companies."""
+    """An answer that carries one of the two still gives both: a website without a domain gives its
+    host, a domain without a website gives its homepage on that same host."""
     from pathlib import Path
     cat = catalog_store.load()
     examples = Path(catalog_store.__file__).parents[2] / "catalog" / "examples"
-    home, page, host = "https://www.web-only.example/", "https://www.web-only.example/about", "www.dom-only.example"
+    page, host = "https://www.web-only.example/about", "www.dom-only.example"
     checked = 0
     for ep in cat.endpoints:
         adapter = cat.adapters.get(ep["id"])
@@ -3725,10 +3720,8 @@ def test_companies_enrich_website_and_domain_fill_each_other():
         web = _source(adapter, doc, "website", "https://web-marker.example/", "domain")
         assert dom or web, ep["id"]
         if web:
-            out = adapter.from_upstream(_with(doc, *web(home), *(dom(None) if dom else []))) or {}
-            assert adapter.from_upstream(_with(doc, *web(page), *(dom(None) if dom else []))).get("domain") is None, \
-                ep["id"]
-            assert (out.get("domain"), out.get("website")) == ("web-only.example", home), ep["id"]
+            out = adapter.from_upstream(_with(doc, *web(page), *(dom(None) if dom else []))) or {}
+            assert (out.get("domain"), out.get("website")) == ("web-only.example", page), ep["id"]
             checked += 1
         if dom:
             out = adapter.from_upstream(_with(doc, *dom(host), *(web(None) if web else []))) or {}
