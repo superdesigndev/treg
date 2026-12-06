@@ -388,14 +388,18 @@ def _words(value) -> tuple[str, ...]:
 
 
 def _subject(key: str, value):
-    """A comparable form of an identity value: the profile handle for a LinkedIn URL (LinkedIn
-    ignores its case), a normalised
-    URL for any other link, a name's words, else the text itself."""
+    """A comparable form of an identity value: the profile handle for a LinkedIn URL, a normalised
+    URL for any other link, a name's words, else the text itself. A site's link keeps the case of
+    its path, which can name a tenant on a shared host; a profile link (`url`, `*_url`, `*_handle`)
+    names an account, whose name the platforms read in any case (`facebook.com/MantraIndianFolsom`
+    is `facebook.com/mantraindianfolsom`), so it compares case-folded."""
     if key == "linkedin_url" or key.endswith("_handle"):
         page = _url_subject(value, path_only=True) if "/" in str(value) else str(value).strip()
-        return (P.linkedin_handle(page) or page).strip("/").lower()
-    if _is_link(key):
+        return (P.linkedin_handle(page) or page).strip("/").casefold()
+    if key in _DOMAIN_IDENTITY_KEYS:
         return _url_subject(value)
+    if _is_link(key):
+        return _url_subject(value).casefold()
     if _is_name(key):
         return _words(value)
     return str(value).strip().lower()
