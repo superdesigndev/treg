@@ -1,0 +1,124 @@
+# Every endpoint reads the Rankwise workspace the connected key belongs to, so every row is
+# own_account: it runs only on a team's own Rankwise key, never on treg's.
+#
+# A key reaches one workspace. rankwise.ai-search.domains.list names the domains it tracks, and
+# each per-domain row takes one of them as `domain`. The test requests use tryrankwise.com, so the
+# verifying key's workspace must track that domain.
+#
+# DELIBERATELY ABSENT: POST /api/v1/audits (spends a plan credit and needs a key created with the
+# audit:run scope), the write routes (pause and resume, add keywords, replace articles, move planner
+# cards), and the content routes (keywords, articles, planner, Search Console summary), which are
+# the workspace's content plan rather than AI visibility data. GET /api/v1/key is the probe.
+provider: rankwise
+source:
+  docs: https://tryrankwise.com/api-docs
+  openapi: https://tryrankwise.com/openapi.json
+  curated: '2026-12-04'
+limits: "120 requests a minute and 10,000 a UTC day per key; every answer carries RateLimit headers"
+pricing_url: https://tryrankwise.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://tryrankwise.com/pricing', checked: '2026-12-04', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with every Rankwise plan and the trial; a read spends no Rankwise credits"}
+
+proposed_capabilities:
+  ai-search.domains.list: "List the domains you track for AI visibility"
+  ai-search.citations.list: "List which AI answers cite your domain, by question and engine"
+  ai-search.scorecard.detail: "Get a domain's AI visibility score per dimension, with fixes"
+  ai-search.events.list: "List AI visibility changes: citations won and lost, goals reached"
+
+endpoints:
+  # --- Account ------------------------------------------------------------------------------
+  - id: rankwise.account.usage
+    added: '2026-12-04'
+    kind: account
+    domain: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /usage
+    name: "Rankwise plan, credits, limits and key scopes"
+    summary: "Get your Rankwise plan, credit balance and plan limits, plus this key's scopes, rate-limit windows and toolset access"
+    test_request: {queryParams: {}}
+    docs_url: https://tryrankwise.com/api-docs#endpoints
+
+  # --- AI visibility ------------------------------------------------------------------------
+  - id: rankwise.ai-search.domains.list
+    added: '2026-12-04'
+    capability: ai-search.domains.list
+    platform: ai-search
+    scope: own_account
+    method: GET
+    path: /sites
+    name: "Rankwise tracked domains: site id, domains, pause state"
+    summary: "List the Rankwise site this key reaches, with its tracked domains and whether automatic articles are on and paused"
+    test_request: {queryParams: {}}
+    docs_url: https://tryrankwise.com/api-docs#endpoints
+
+  - id: rankwise.ai-search.citations.list
+    added: '2026-12-04'
+    capability: ai-search.citations.list
+    platform: ai-search
+    scope: own_account
+    method: GET
+    path: /citations
+    name: "AI citations by domain: per question, engine, cited URLs"
+    summary: "Get a tracked domain's latest citation status for each question and AI engine: cited or not, position, the URLs each engine cited, and the citation rate"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "a domain your workspace tracks, from rankwise.ai-search.domains.list; a scheme, www. and any path are dropped", example: "tryrankwise.com"}
+    test_request: {queryParams: {domain: "tryrankwise.com"}}
+    miss: {status: [404], when: {path: response.error.code, op: equals, value: domain_not_found}, ok_when: {path: response.queries, op: empty}, means: "the workspace does not track this domain, or tracks no questions for it"}
+    note: "`searchVolume` is monthly Google search volume, not AI prompt volume. A question not checked yet counts in `queriesNotProbed` and is neither cited nor not cited."
+    docs_url: https://tryrankwise.com/api-docs#endpoints
+
+  - id: rankwise.ai-search.mentions.multi_target
+    added: '2026-12-04'
+    capability: ai-search.mentions.multi_target
+    platform: ai-search
+    scope: own_account
+    method: GET
+    path: /share-of-voice
+    name: "AI share of voice by domain vs competitors"
+    summary: "Get a tracked domain's latest measured AI share of voice: its share, citations and mentions, and a leaderboard of competitor domains with theirs"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "a domain your workspace tracks, from rankwise.ai-search.domains.list; a scheme, www. and any path are dropped", example: "tryrankwise.com"}
+    test_request: {queryParams: {domain: "tryrankwise.com"}}
+    miss: {status: [404], when: {path: response.error.code, op: equals, value: domain_not_found}, ok_when: {path: response.measured, op: equals, value: false}, means: "the workspace does not track this domain, or no snapshot was captured for it yet"}
+    note: "When `measured` is false no snapshot exists yet: every number is null, not zero, and `note` says why."
+    docs_url: https://tryrankwise.com/api-docs#endpoints
+
+  - id: rankwise.ai-search.scorecard.detail
+    added: '2026-12-04'
+    capability: ai-search.scorecard.detail
+    platform: ai-search
+    scope: own_account
+    method: GET
+    path: /dimensions
+    name: "AI visibility scorecard by domain: dimension scores, fixes"
+    summary: "Get a tracked domain's latest AI visibility score from 0 to 100 per dimension, such as AI crawler access, schema and freshness, with its confidence and recommended fixes"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "a domain your workspace tracks, from rankwise.ai-search.domains.list; a scheme, www. and any path are dropped", example: "tryrankwise.com"}
+    test_request: {queryParams: {domain: "tryrankwise.com"}}
+    miss: {status: [404], when: {path: response.error.code, op: equals, value: domain_not_found}, ok_when: {path: response.dimensions, op: empty}, means: "the workspace does not track this domain, or it has no scores yet"}
+    note: "A low-confidence score is a hint, not a finding."
+    docs_url: https://tryrankwise.com/api-docs#endpoints
+
+  - id: rankwise.ai-search.events.list
+    added: '2026-12-04'
+    capability: ai-search.events.list
+    platform: ai-search
+    scope: own_account
+    method: GET
+    path: /events
+    name: "AI visibility events: citations won and lost, goals"
+    summary: "List your workspace's AI visibility events, newest first: citations won and lost, fixes proposed and goals reached, each with its domain and detail"
+    input:
+      queryParams:
+        since: {type: string, required: false, note: "an ISO-8601 time; returns events created at or after it", example: "2026-12-01T00:00:00Z"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, note: "events to return", example: 10}
+    test_request: {queryParams: {limit: 1}}
+    note: "`payload` differs by `type`. To poll, pass `since` as the newest `createdAt` you hold."
+    docs_url: https://tryrankwise.com/api-docs#endpoints
