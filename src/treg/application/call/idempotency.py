@@ -774,11 +774,15 @@ class IdempotencyTrimResult:
     stopped: str = ""
 
 
+_TRIM_BODY_BUDGET_BYTES = 32 * 1024 * 1024  # 32 MiB: safe default for a 512 MiB cron
+
+
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
                                 make_session=session_maker, make_read_session=read_session_maker,
-                                clock=time.monotonic) -> IdempotencyTrimResult:
+                                clock=time.monotonic,
+                                trim_body_budget_bytes: int = _TRIM_BODY_BUDGET_BYTES) -> IdempotencyTrimResult:
     """Drop a live retry row's own copy of an answer the archive holds byte for byte.
 
     Without this the same answer is stored twice, once per table, for a day. A row qualifies when its call's `CallRecord`
@@ -807,11 +811,17 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     go to `make_read_session`, the replica when one is configured: both are random reads over large
     tables, and both are checked again by the update itself (`archive.answer_on_file`, the row's
     own state), so a replica behind the primary only leaves a row for a later pass.
+
+    `trim_body_budget_bytes`: the byte budget for fetching response bodies in one chunk (default
+    32 MiB). Bodies are fetched in chunks to avoid loading a full page of large bodies at once,
+    which can exceed the cron's memory limit when a page holds many 2 MB answers.
     """
     if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
         raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
     if after < 0 or (max_seconds is not None and not (math.isfinite(max_seconds) and max_seconds > 0)):
         raise ValueError("after must be >= 0 and max_seconds a finite positive number")
+    if trim_body_budget_bytes < 1024:  # at least 1 KiB (allow small values for tests)
+        raise ValueError("trim_body_budget_bytes must be >= 1 KiB")
     log = logging.getLogger("treg.idempotency")
 
     async def bound(db):
@@ -891,35 +901,71 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                     on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
             if wanted:
-                bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
-                                           .where(IdempotentCall.id.in_(wanted)))).all()
-                same = sorted((b.id, len(b.response_body)) for b in bodies
-                              if b.response_body is not None
-                              and archive.content_hash(b.response_body) == wanted[b.id][1])
-                if same and not dry_run:
-                    # Hold the keys only for the updates below, after the bodies are read and
-                    # hashed, so row retention cannot delete an answer between the check above and
-                    # the trim, and a recorder (which locks the key) waits for the updates only. A
-                    # key someone else holds is left for the next trim.
-                    held = await archive.lock_keys_for_share(db, {wanted[i][0] for i, _ in same})
-                    undecided |= {i for i, _ in same if wanted[i][0] not in held}
-                    same = [(i, size) for i, size in same if wanted[i][0] in held]
-                for n, (row_id, size) in enumerate(same):
+                # Query byte sizes first with octet_length to plan memory-bounded chunks.
+                # This avoids loading all response_body values at once, which can exceed the
+                # cron's memory limit when a page holds many large bodies (OOM incident 2026-12-06).
+                size_rows = (await db.execute(select(
+                    IdempotentCall.id,
+                    func.octet_length(IdempotentCall.response_body).label("body_size"),
+                ).where(IdempotentCall.id.in_(wanted)))).all()
+                id_to_size = {r.id: r.body_size or 0 for r in size_rows}
+                # Plan chunks: each chunk fetches bodies until the next one would exceed the budget.
+                chunks: list[list[int]] = []
+                chunk: list[int] = []
+                chunk_bytes = 0
+                total_body_bytes = sum(id_to_size.values())
+                for row_id in sorted(id_to_size):
+                    size = id_to_size[row_id]
+                    if chunk and chunk_bytes + size > trim_body_budget_bytes:
+                        chunks.append(chunk)
+                        chunk, chunk_bytes = [], 0
+                    chunk.append(row_id)
+                    chunk_bytes += size
+                if chunk:
+                    chunks.append(chunk)
+                if chunks:
+                    log.info(
+                        "idempotency trim page: ids=%d total_body_bytes=%d chunks=%d budget=%d",
+                        len(id_to_size), total_body_bytes, len(chunks), trim_body_budget_bytes)
+                # Process each chunk: fetch bodies, hash, hold keys, update.
+                for chunk_ids in chunks:
                     if left() <= 0:
-                        undecided |= {i for i, _ in same[n:]}
+                        undecided |= set(chunk_ids)
+                        for later_chunk in chunks[chunks.index(chunk_ids) + 1:]:
+                            undecided |= set(later_chunk)
                         out_of_time = True
                         break
-                    if dry_run:
-                        trimmed, freed = trimmed + 1, freed + size
-                        continue
-                    key_hash, body_hash = wanted[row_id]
-                    done = (await db.execute(update(IdempotentCall).where(
-                        IdempotentCall.id == row_id, IdempotentCall.status == "done",
-                        IdempotentCall.response_body.is_not(None), IdempotentCall.archive_content_hash.is_(None),
-                        archive.answer_on_file(key_hash, body_hash),
-                    ).values(response_body=None, archive_key_hash=key_hash, archive_content_hash=body_hash)
-                    .execution_options(synchronize_session=False))).rowcount
-                    trimmed, freed = trimmed + done, freed + (size if done else 0)
+                    bodies = (await db.execute(select(IdempotentCall.id, IdempotentCall.response_body)
+                                               .where(IdempotentCall.id.in_(chunk_ids)))).all()
+                    same = sorted((b.id, len(b.response_body)) for b in bodies
+                                  if b.response_body is not None
+                                  and archive.content_hash(b.response_body) == wanted[b.id][1])
+                    if same and not dry_run:
+                        # Hold the keys only for the updates below, after the bodies are read and
+                        # hashed, so row retention cannot delete an answer between the check above and
+                        # the trim, and a recorder (which locks the key) waits for the updates only. A
+                        # key someone else holds is left for the next trim.
+                        held = await archive.lock_keys_for_share(db, {wanted[i][0] for i, _ in same})
+                        undecided |= {i for i, _ in same if wanted[i][0] not in held}
+                        same = [(i, size) for i, size in same if wanted[i][0] in held]
+                    for n, (row_id, size) in enumerate(same):
+                        if left() <= 0:
+                            undecided |= {i for i, _ in same[n:]}
+                            out_of_time = True
+                            break
+                        if dry_run:
+                            trimmed, freed = trimmed + 1, freed + size
+                            continue
+                        key_hash, body_hash = wanted[row_id]
+                        done = (await db.execute(update(IdempotentCall).where(
+                            IdempotentCall.id == row_id, IdempotentCall.status == "done",
+                            IdempotentCall.response_body.is_not(None), IdempotentCall.archive_content_hash.is_(None),
+                            archive.answer_on_file(key_hash, body_hash),
+                        ).values(response_body=None, archive_key_hash=key_hash, archive_content_hash=body_hash)
+                        .execution_options(synchronize_session=False))).rowcount
+                        trimmed, freed = trimmed + done, freed + (size if done else 0)
+                    if out_of_time:
+                        break
                 await db.commit()
         before = resume_after
         if decided:

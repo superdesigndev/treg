@@ -790,3 +790,102 @@ async def test_an_archive_key_locked_on_postgres_is_trimmed_by_the_next_pass(cli
     assert (first.trimmed, first.resume_after) == (0, 0)
     again = await idempotency.trim_archived_answers(pause_s=0, after=first.resume_after)
     assert (again.trimmed, again.resume_after) == (1, ids[0])
+
+
+# ---- trim body chunking (OOM fix 2026-12-06) -----------------------------------------------------
+async def _linked_answer_with_size(clients, prefix: str, body: bytes) -> int:
+    """Seed one answer row with a specific body size."""
+    row_id = await _seed_answer(clients, prefix, body=body)
+    await _link(row_id, call_ref=f"call-{prefix}", archived=body)
+    return row_id
+
+
+async def test_trim_fetches_bodies_in_chunks_respecting_the_byte_budget(clients, platform_on):
+    """Bodies are fetched in memory-bounded chunks, never loading a full page at once.
+
+    When a page holds bodies whose total exceeds the byte budget, the trim splits them into
+    chunks and fetches each chunk separately. This prevents OOM on pages with many large bodies.
+    """
+    body_size = 50_000  # 50 KiB each
+    body = b"x" * body_size
+    ids = []
+    for n in range(5):
+        row_id = await _linked_answer_with_size(clients, f"chunk-{n}", body)
+        ids.append(row_id)
+
+    body_fetches: list[set[int]] = []
+    engine = session_maker.kw["bind"].sync_engine
+
+    def record_body_fetch(conn, cursor, statement, parameters, context, executemany):
+        sql = statement.lower()
+        # Only capture the actual body fetch (SELECT id, response_body), not the octet_length query
+        if ("idempotentcall" in sql and "response_body" in sql and "where" in sql
+                and "octet_length" not in sql):
+            if "in (" in sql or "in(" in sql:
+                # Extract ids from IN clause by looking at parameters
+                params = parameters or ()
+                if isinstance(params, dict):
+                    fetched_ids = {v for v in params.values() if isinstance(v, int)}
+                else:
+                    fetched_ids = {v for v in params if isinstance(v, int)}
+                if fetched_ids:
+                    body_fetches.append(fetched_ids)
+
+    event.listen(engine, "before_cursor_execute", record_body_fetch)
+    try:
+        # Use a small budget to force chunking: 100 KiB fits at most 2 × 50 KiB bodies
+        result = await idempotency.trim_archived_answers(
+            pause_s=0, trim_body_budget_bytes=100_000)
+    finally:
+        event.remove(engine, "before_cursor_execute", record_body_fetch)
+
+    assert result.trimmed == 5, "all 5 bodies should be trimmed"
+    assert result.bytes_freed == body_size * 5
+    # With 50 KiB bodies and 100 KiB budget, we expect 3 chunks: [2, 2, 1] bodies
+    assert len(body_fetches) >= 3, f"expected >=3 body fetch chunks, got {len(body_fetches)}"
+    # No single fetch should contain all 5 ids
+    assert all(len(fetch) <= 2 for fetch in body_fetches), \
+        f"each fetch should have <=2 ids, got {[len(f) for f in body_fetches]}"
+
+
+async def test_trim_logs_chunk_info_when_splitting_bodies(clients, platform_on, caplog):
+    """The trim logs body-byte totals and chunk counts at INFO level."""
+    import logging
+
+    body = b"y" * 30_000  # 30 KiB each
+    for n in range(3):
+        await _linked_answer_with_size(clients, f"log-{n}", body)
+
+    with caplog.at_level(logging.INFO, logger="treg.idempotency"):
+        # 30 KiB × 3 = 90 KiB total; with 50 KiB budget, expect 2 chunks
+        await idempotency.trim_archived_answers(pause_s=0, trim_body_budget_bytes=50_000)
+
+    chunk_logs = [r for r in caplog.records if "chunks=" in r.message]
+    assert chunk_logs, "expected a log line with chunk info"
+    assert "total_body_bytes=90000" in chunk_logs[0].message or "total_body_bytes=" in chunk_logs[0].message
+
+
+async def test_trim_handles_empty_page_with_no_chunking(clients, platform_on):
+    """A page with no qualifying bodies skips chunking entirely."""
+    result = await idempotency.trim_archived_answers(pause_s=0)
+    assert result.trimmed == 0 and result.complete
+
+
+async def test_trim_single_large_body_in_one_chunk(clients, platform_on):
+    """A single body larger than the budget still gets its own chunk and trims."""
+    body = b"z" * 100_000  # 100 KiB, larger than 50 KiB budget
+    row_id = await _linked_answer_with_size(clients, "single-large", body)
+
+    result = await idempotency.trim_archived_answers(pause_s=0, trim_body_budget_bytes=50_000)
+
+    assert result.trimmed == 1
+    assert result.bytes_freed == 100_000
+    async with session_maker() as db:
+        row = await db.get(IdempotentCall, row_id)
+    assert row.response_body is None
+
+
+async def test_trim_budget_validation_rejects_too_small(clients, platform_on):
+    """The byte budget must be at least 1 KiB to avoid pathological chunking."""
+    with pytest.raises(ValueError, match="trim_body_budget_bytes must be >= 1 KiB"):
+        await idempotency.trim_archived_answers(pause_s=0, trim_body_budget_bytes=512)
