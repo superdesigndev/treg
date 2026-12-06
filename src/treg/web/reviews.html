@@ -688,6 +688,16 @@
   .leaf .ic.brand img { width: 30px; height: 30px; border-radius: 8px; display: block; }
   .hub .tag .pm { display: inline-grid; place-items: center; width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
   .hub .tag .pm svg { width: 14px; height: 14px; }
+  /* ---------- scroll reveals (only once the script has marked the page, so nothing hides without JS) ---------- */
+  .rv-ready .rv { opacity: 0; transform: translate3d(0, 22px, 0); filter: blur(4px);
+    transition: opacity .75s cubic-bezier(.2,.7,.2,1), transform .75s cubic-bezier(.2,.7,.2,1), filter .75s cubic-bezier(.2,.7,.2,1);
+    transition-delay: var(--rv-d, 0ms); will-change: opacity, transform; }
+  .rv-ready .rv.rv-l { transform: translate3d(-26px, 0, 0); }
+  .rv-ready .rv.rv-r { transform: translate3d(26px, 0, 0); }
+  .rv-ready .rv.rv-s { transform: scale(.96); }
+  .rv-ready .rv.rv-o { transform: none; filter: none; }
+  .rv-ready .rv.in { opacity: 1; transform: none; filter: none; }
+  @media (prefers-reduced-motion: reduce) { .rv-ready .rv { opacity: 1; transform: none; filter: none; transition: none; } }
 </style>
 <script src="/captcha.js" defer></script>
 </head>
@@ -1970,6 +1980,61 @@
     });
   });
   function arr(n) { return Array.prototype.slice.call(n); }
+})();
+</script>
+<script>
+/* ---------- scroll reveals: headings, then their content, staggered as each part comes into view ---------- */
+(function () {
+  'use strict';
+  if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var q = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+  function mark(els, kind, step, start) {
+    els.forEach(function (el, i) {
+      el.classList.add('rv'); if (kind) el.classList.add(kind);
+      el.style.setProperty('--rv-d', ((start || 0) + Math.min(i, 9) * (step || 0)) + 'ms');
+    });
+  }
+  /* section openers */
+  q('.section > .who, .section > h2, .cta-final > h2').forEach(function (h) { mark([h]); });
+  mark(q('.section > .lede'), null, 0, 90);
+  /* the review wall and the platforms */
+  mark(q('#wall .wall-pills, #wall .wall, #wall .wall-note'), null, 80, 120);
+  mark(q('#coverage .cov-big'), 'rv-s', 0, 60);
+  mark(q('#coverage .cov-tabs'), null, 0, 120);
+  mark(q('#covGrid .pcard'), null, 45, 120);
+  mark(q('#coverage .cov-cite'), null, 0, 100);
+  /* pipeline (its wires light up on their own), theme report, tickets */
+  /* the pipeline's wires are drawn from where its cards sit, so these only fade */
+  mark(q('#tree .leaf').sort(function (a, b) { return a.getAttribute('data-k') - b.getAttribute('data-k'); }), 'rv-o', 60, 80);
+  mark(q('#tree .hub'), 'rv-o', 0, 120);
+  mark(q('#report .dossier'), 'rv-s', 0, 100);
+  mark(q('#tickets .tk-h, #tickets .tk-q'), 'rv-l', 70, 60);
+  mark(q('#tickets .tk-card, #tickets .tk-more'), 'rv-r', 120, 160);
+  mark(q('#tickets .fineprint, #pricing .fineprint'), null, 0, 100);
+  /* pricing, install, related */
+  mark(q('#pricing .pr-row'), null, 50, 80);
+  mark(q('#install .prompt-tabs, #install .cmd, #install .ctas'), null, 80, 80);
+  mark(q('#related .rel > a'), null, 70, 80);
+  document.documentElement.classList.add('rv-ready');
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+  q('.rv').forEach(function (el) { io.observe(el); });
+
+  /* the big number counts up the first time it shows */
+  var big = document.querySelector('#coverage .cov-big .v');
+  if (big && /^2\.5B\+$/.test(big.textContent.trim())) {
+    var done = false;
+    new IntersectionObserver(function (es, ob) {
+      if (!es[0].isIntersecting || done) return; done = true; ob.disconnect();
+      var t0 = performance.now();
+      (function step(now) {
+        var k = Math.min(1, (now - t0) / 1100), e = 1 - Math.pow(1 - k, 3);
+        big.textContent = (2.5 * e).toFixed(1) + 'B+';
+        if (k < 1) requestAnimationFrame(step);
+      })(t0);
+    }, { threshold: 0.4 }).observe(big);
+  }
 })();
 </script>
 <script src="/sitetrack.js"></script>
