@@ -514,6 +514,7 @@ contracts:
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
       founded: {type: integer, analytics: value}
       location: {type: string, analytics: value}
+      country: {type: string, note: "headquarters country as an ISO 3166-1 alpha-2 code (US, GB); absent when the provider names none", analytics: value}
       linkedin_url: {type: string}
       revenue: {type: string, note: "annual revenue, an amount or a range as the provider states it; not converted to one scale", analytics: value}
       naics: {type: string, note: "one NAICS code the provider reports, the first it lists, made finer only within that code's own branch; not always the primary industry, and a few providers give only the 2-digit sector", analytics: value}
@@ -594,6 +595,8 @@ contracts:
       first_name: {type: string}
       last_name: {type: string}
       headline: {type: string}
+      title: {type: string, note: "current job title, where the provider lists positions; otherwise read `headline`"}
+      company: {type: string, note: "current employer's name as the profile shows it today: compare it with the employer you hold to see a job change"}
       location: {type: string, analytics: value}
       followers: {type: integer}
       connections: {type: integer}

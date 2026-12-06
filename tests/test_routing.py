@@ -3580,10 +3580,12 @@ async def test_a_website_with_a_path_matches_the_providers_homepage(clients, pla
     get_settings.cache_clear()
     seen = []
     doc = _example("crawl4ai.companies.enrich")
+    doc["data"]["country"] = "United States"
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"crawl4ai": [(200, doc)]}, seen))
     r = await clients.post("/call/treg.companies.enrich", json={"website": "https://stripe.com/about"},
                            headers={"X-Treg-Route-Complete": "1"})
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
+    assert r.json()["output"]["country"] == "US"
     assert [s[0] for s in seen] == ["crawl4ai"]
     get_settings.cache_clear()
 

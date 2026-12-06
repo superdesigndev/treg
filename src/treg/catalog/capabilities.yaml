@@ -221,7 +221,7 @@ capabilities:
   web.monitor.activity: "A web-page monitor's checks and changes"
   web.monitor.delete: "Delete a web-page change monitor"
   web.search: "Search the open web by meaning or keyword"
-  web.extract: "Extract clean content from web pages"
+  web.extract: "Extract clean content from web pages — any public page, such as a G2 or Capterra software reviews page"
   web.extract.structured: "Extract typed JSON from one web page"
   web.extract.batch: "Scrape a bounded list of web pages"
   web.screenshot: "Capture a rendered web page image"
@@ -292,7 +292,7 @@ capabilities:
   instagram.account.insights: "Reach, profile views & audience metrics"
   instagram.media.insights: "Reach, saves & engagement for one post"
   linkedin.user.post.create: "Publish a post to your feed"
-  linkedin.user.profile: "Get a member's profile"
+  linkedin.user.profile: "Get a member's profile — current title and employer, to check whether a contact changed jobs or was promoted"
   youtube.channel.profile: "A channel's profile & lifetime stats"
 
   # --- Enrichment (B2B data) --------------------------------------------------------------------
@@ -1131,7 +1131,7 @@ capabilities:
   people.identity.resolve: "Resolve an email or profile to linked identities"
   people.lookalike: "Find contacts similar to seed profiles"
   people.school.clean: "Clean and standardize a school name"
-  people.signals: "Track job changes & promotions"
+  people.signals: "Track job changes & promotions — check whether a contact changed jobs or was promoted"
   people.title.enrich: "Normalize & enrich a job title"
 
   # pinterest
@@ -1316,6 +1316,7 @@ capabilities:
 # Short titles people scan on a platform shelf, only where a compared job's description runs long.
 # The description above stays whole: agents read it, and search ranks on it.
 capability_titles:
+  linkedin.user.profile: "Get a member's profile"
   people.enrich: "Enrich a person's profile"
   people.email.find: "Find a person's work email"
   people.email.verify: "Verify an email address"

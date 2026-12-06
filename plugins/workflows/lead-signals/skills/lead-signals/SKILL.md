@@ -37,13 +37,32 @@ the catalog ranks best now.
 | Posts and complaints | "search linkedin posts", "search reddit posts", "search x posts" | HarvestAPI, AnyAPI, ScrapeCreators | first-person pain, last 7 days, names you or a competitor | vendors, recruiters, consultants selling to the same crowd |
 | Post engagers | "linkedin post comments", "post reactions" | HarvestAPI, Fetchin | commented beats reacted; title fits | the author's colleagues, "great post" |
 | Reviews | "google reviews" | Serper, AnyAPI | low stars about the job you do | reviews older than a quarter |
+| Software reviews | "g2 reviews", "capterra reviews" | the routed `treg.web.extract` | a recent review of a competitor or of the tool you replace, from a title and company size that fit; what they dislike | reviews older than a quarter, the vendor's own staff |
 | Hiring | "job postings" | HarvestAPI, PredictLeads, Apollo | a role that implies your product, last 30 days, several roles | staffing firms, evergreen reposts |
-| Job change | "job change" | Datagma, LeadMagic | moved in the last 90 days into a company that fits; a former user | moves inside the same group |
+| Job change | "job change", "recently changed jobs" | AnyAPI, ContactOut, LeadMagic | moved or promoted in the last 90 days into a company that fits; a former user | moves inside the same group |
 | Funding | "funding rounds" | PredictLeads, Aviato | last 90 days, stage fits your price | debt read as growth |
 | Tech adoption | "technology users", "tech stack" | PredictLeads, Tomba | a tool added or removed recently: a competitor or an integration | tags every site has |
 | Headcount | "headcount", "workforce" | CompanyEnrich, Akta | direction and rate in your buyer's team | jumps from an acquisition |
 | News | "company news" | PredictLeads, Akta | launch, acquisition, exec hire, last 30 days | syndicated duplicates |
 | Ads | "ads library" | Meta Ad Library, Adyntel | live campaigns: budget and an offer to position against | |
+
+Job change has two shapes, and they use different tools:
+
+- **People you already hold** (customers, champions, contacts on won and lost deals). Keep each
+  person's profile URL, employer and title. Each run, read the profile with the routed
+  `treg.linkedin.user.profile` (a fraction of a cent) and compare `output.company` and `output.title`
+  (`output.headline` when the provider lists no title) with what you hold: a new employer is a move,
+  a new title at the same employer is a promotion. A job-change detector makes the same comparison
+  for tens of times the price.
+- **People you do not hold yet** ("new CFOs at mid-market companies"). Use a people search that
+  filters on a recent job change: send the title and the filter, and read each row's dated work
+  history. A previous role at the same company is a promotion; one elsewhere is an outside hire.
+
+Software reviews are a page read, not a dedicated tool: send the product's reviews page to
+`treg.web.extract`, `https://www.g2.com/products/<product>/reviews` or
+`https://www.capterra.com/p/<id>/<product>/reviews/` (search the web for the product's page when you
+do not know it). Each review carries the reviewer's name, title, company size, date, rating and what
+they like and dislike; the company is rarely named, so find it from the name and title.
 
 Anything else is a composition. A page change: scrape the page, keep a hash, compare next run. Custom
 intent: a Google search such as `"migrating from <competitor>"`. Repo stars: GitHub with the team's own
