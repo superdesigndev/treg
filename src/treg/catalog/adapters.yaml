@@ -301,7 +301,7 @@ adapters:
           user_id: "coalesce(data.data.user.id, data.data.user.pk)", full_name: data.data.user.full_name,
           followers: "coalesce(data.data.user.edge_followed_by.count, data.data.user.follower_count)",
           following: "coalesce(data.data.user.edge_follow.count, data.data.user.following_count)",
-          posts_count: "coalesce(data.data.user.edge_owner_to_timeline_media.count, data.data.user.media_count)",
+          posts_count: "coalesce(null_if(data.data.user.edge_owner_to_timeline_media.count, 0), null_if(data.data.user.media_count, 0))",
           is_verified: data.data.user.is_verified, is_private: data.data.user.is_private, biography: data.data.user.biography}
   tikhub.x.instagram-v1-fetch-user-info-by-username-v2:
     accepts: [[username]]
@@ -309,7 +309,7 @@ adapters:
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
           followers: "coalesce(data.edge_followed_by.count, data.follower_count)",
           following: "coalesce(data.edge_follow.count, data.following_count)",
-          posts_count: "coalesce(data.edge_owner_to_timeline_media.count, data.media_count)",
+          posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
   tikhub.x.instagram-v1-fetch-user-info-by-username-v3:
     accepts: [[username]]
@@ -317,7 +317,7 @@ adapters:
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
           followers: "coalesce(data.edge_followed_by.count, data.follower_count)",
           following: "coalesce(data.edge_follow.count, data.following_count)",
-          posts_count: "coalesce(data.edge_owner_to_timeline_media.count, data.media_count)",
+          posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
   tikhub.x.instagram-v1-fetch-user-info-by-id:
     accepts: [[user_id]]
@@ -325,7 +325,7 @@ adapters:
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
           followers: "coalesce(data.edge_followed_by.count, data.follower_count)",
           following: "coalesce(data.edge_follow.count, data.following_count)",
-          posts_count: "coalesce(data.edge_owner_to_timeline_media.count, data.media_count)",
+          posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
   tikhub.x.instagram-v1-fetch-user-info-by-id-v2:
     accepts: [[user_id]]
@@ -333,7 +333,7 @@ adapters:
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
           followers: "coalesce(data.edge_followed_by.count, data.follower_count)",
           following: "coalesce(data.edge_follow.count, data.following_count)",
-          posts_count: "coalesce(data.edge_owner_to_timeline_media.count, data.media_count)",
+          posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
   tikhub.x.instagram-v3-get-user-profile:
     accepts: [[username]]
@@ -341,7 +341,7 @@ adapters:
     out: {username: data.username, user_id: "coalesce(data.id, data.pk)", full_name: data.full_name,
           followers: "coalesce(data.edge_followed_by.count, data.follower_count)",
           following: "coalesce(data.edge_follow.count, data.following_count)",
-          posts_count: "coalesce(data.edge_owner_to_timeline_media.count, data.media_count)",
+          posts_count: "coalesce(null_if(data.edge_owner_to_timeline_media.count, 0), null_if(data.media_count, 0))",
           is_verified: data.is_verified, is_private: data.is_private, biography: data.biography}
   justoneapi.instagram.user.profile:
     accepts: [[username]]
