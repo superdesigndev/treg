@@ -1,5 +1,5 @@
 # Upspring public API listing for treg. Prices are in Upspring credits at the
-# treg partner rate of $0.05 per credit (see fx.yaml), per endpoint as metered
+# public Starter rate (see fx.yaml), per endpoint as metered
 # from x-credits-remaining. Empty lists and 404s on charged routes are charged.
 # Do not write `added:`, `verified:`, or example_response; maintainers add those.
 provider: upspring
@@ -28,7 +28,7 @@ proposed_capabilities:
   ads.taxonomy.categories: "Get one vertical's categories and dimension vocabularies"
 defaults:
   provenance: {source: observed, source_url: 'https://www.upspring.ai/pricing', checked: '2026-12-06', confidence: verified}
-  price: {value: '1', currency: credit, per: 1, unit: call, note: "Credits at the treg partner rate of $0.05 per credit."}
+  price: {value: '1', currency: credit, per: 1, unit: call}
   bill: {miss: charged}
 endpoints:
   - id: upspring.ads.taxonomy.verticals
