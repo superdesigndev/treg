@@ -3336,6 +3336,36 @@ CLORO = OAuthProvider(
 )
 
 
+FICHARIO = OAuthProvider(
+    service="fichario",
+    display_name="Fichário",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Fichário API key (fch_live_… or fch_free_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://fichario.app/chave",
+    setup_action_label="Get your Fichário API key",
+    setup_steps=(
+        "Open fichario.app/chave, enter your email and confirm the 6-digit code: the free key (300 calls a day) is shown once.",
+        "For higher limits, subscribe at fichario.app/precos: the same key is upgraded.",
+        "Copy the key and paste it here.",
+    ),
+    setup_note="Brazilian company registry data (CNPJ). The key check at /api/v1/chave is free and spends no quota.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Look up any Brazilian company by CNPJ and search the 28 million active ones by name, "
+        "activity code (CNAE), state and city: registration record, competitors, public tenders, "
+        "consumer complaints and market size."
+    ),
+    base_url="https://fichario.app",
+    docs_url="https://fichario.app/api",
+    probe_path="/api/v1/chave",  # free, spends no quota; an invalid key gets a 401 here
+)
+
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
     display_name="CompanyEnrich",
@@ -4811,7 +4841,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FICHARIO, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,
