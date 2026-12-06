@@ -11,20 +11,23 @@ proposed_capabilities:
   video-gen.seedance-1-lite.from_text: "Generate a Seedance 1 Lite video from text or an image"
   video-gen.veo-3-1-fast.generate: "Generate a Veo 3.1 Fast video from text, optionally from a starting image"
 # Replicate answers a submission with both a dynamic `urls.get` and the stable official path
-# `GET /v1/predictions/{id}`; the static form is used so the CLI polls a catalog id (served on any
-# credential tier) rather than an absolute URL, which the relay only accepts for a team's own tool.
-async:
-  id_from: id
-  poll:
-    endpoint: replicate.predictions.get
-    param: {in: pathParams, name: id}
-  status:
-    path: status
-    success: [succeeded]
-    failure: [failed, canceled]
-  result:
-    path: output
-  interval: 2
+# `GET /v1/predictions/{id}`. The generated rows of replicate.extended.yaml poll `urls.get` (the
+# default below); the rows in this file poll the static form, so the CLI polls a catalog id (served
+# on any credential tier) rather than an absolute URL, which the relay only accepts for a team's own
+# tool.
+defaults:
+  async:
+    id_from: id
+    poll:
+      url_from: urls.get
+      url_hosts: [api.replicate.com]
+    status:
+      path: status
+      success: [succeeded]
+      failure: [failed, canceled]
+    result:
+      path: output
+    interval: 2
 endpoints:
   - id: replicate.image-gen.flux-schnell
     capability: image-gen.flux-schnell.from_text
@@ -48,21 +51,26 @@ endpoints:
       bodyType: json
     test_request:
       body: {input: {prompt: "A small red kite above a calm beach.", num_outputs: 1, aspect_ratio: "1:1", output_format: webp}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.input.num_outputs: 1}, value: 0.003}
-        - {when: {body.input.num_outputs: 2}, value: 0.006}
-        - {when: {body.input.num_outputs: 3}, value: 0.009}
-        - {when: {body.input.num_outputs: 4}, value: 0.012}
-      fallback: {value: 0.012, note: "Four outputs at $0.003 each are the explicit request maximum."}
+        - {when: [{path: body.input.num_outputs, op: equals, value: 1}], value: '0.003'}
+        - {when: [{path: body.input.num_outputs, op: equals, value: 2}], value: '0.006'}
+        - {when: [{path: body.input.num_outputs, op: equals, value: 3}], value: '0.009'}
+        - {when: [{path: body.input.num_outputs, op: equals, value: 4}], value: '0.012'}
+      fallback: {value: '0.012', note: Four outputs at $0.003 each are the explicit request maximum.}
       currency: USD
-      settle: table
+      note: Replicate lists FLUX Schnell at $3 per thousand output images.
+    provenance:
       source: docs
       source_url: https://replicate.com/black-forest-labs/flux-schnell
-      checked: 2026-09-01
+      checked: '2026-09-01'
       confidence: documented
-      note: "Replicate lists FLUX Schnell at $3 per thousand output images."
+    async: &catalog_poll
+      id_from: id
+      poll: {endpoint: replicate.predictions.get, param: {in: pathParams, name: id}}
+      status: {path: status, success: [succeeded], failure: [failed, canceled]}
+      result: {path: output}
+      interval: 2
     verified: 2026-09-01
     added: '2026-09-04'
     example_response: examples/replicate.image-gen.flux-schnell.json
@@ -92,20 +100,28 @@ endpoints:
       bodyType: json
     test_request:
       body: {input: {prompt: "A paper boat crosses a quiet pond.", duration: 4, resolution: 480p, aspect_ratio: "16:9"}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.input.resolution: 480p}, value: 0.018, times: body.input.duration}
-        - {when: {body.input.resolution: 720p}, value: 0.036, times: body.input.duration}
-        - {when: {body.input.resolution: 1080p}, value: 0.072, times: body.input.duration}
-      fallback: {value: 0.864, note: "Twelve seconds at the highest documented 1080P rate is the explicit request maximum."}
+        - when: [{path: body.input.resolution, op: equals, value: 480p}]
+          value: '0.018'
+          times: body.input.duration
+        - when: [{path: body.input.resolution, op: equals, value: 720p}]
+          value: '0.036'
+          times: body.input.duration
+        - when: [{path: body.input.resolution, op: equals, value: 1080p}]
+          value: '0.072'
+          times: body.input.duration
+      fallback:
+        value: '0.864'
+        note: Twelve seconds at the highest documented 1080P rate is the explicit request maximum.
       currency: USD
-      settle: table
+      note: Replicate charges per second of output video, with a resolution-specific rate.
+    provenance:
       source: docs
       source_url: https://replicate.com/bytedance/seedance-1-lite
-      checked: 2026-09-01
+      checked: '2026-09-01'
       confidence: documented
-      note: "Replicate charges per second of output video, with a resolution-specific rate."
+    async: *catalog_poll
     docs_url: https://replicate.com/bytedance/seedance-1-lite/api
 
   - id: replicate.video-gen.veo-3.1-fast
@@ -133,19 +149,25 @@ endpoints:
       bodyType: json
     test_request:
       body: {input: {prompt: "A paper boat crosses a quiet pond.", duration: 4, resolution: 720p, aspect_ratio: "16:9", generate_audio: false}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.input.generate_audio: false}, value: 0.10, times: body.input.duration}
-        - {when: {body.input.generate_audio: true}, value: 0.15, times: body.input.duration}
-      fallback: {value: 1.20, note: "Eight seconds with audio at $0.15 per second is the explicit request maximum."}
+        - when: [{path: body.input.generate_audio, op: equals, value: false}]
+          value: '0.1'
+          times: body.input.duration
+        - when: [{path: body.input.generate_audio, op: equals, value: true}]
+          value: '0.15'
+          times: body.input.duration
+      fallback:
+        value: '1.2'
+        note: Eight seconds with audio at $0.15 per second is the explicit request maximum.
       currency: USD
-      settle: table
+      note: Replicate charges $0.10 per second without audio and $0.15 per second with audio.
+    provenance:
       source: docs
       source_url: https://replicate.com/google/veo-3.1-fast
-      checked: 2026-09-01
+      checked: '2026-09-01'
       confidence: documented
-      note: "Replicate charges $0.10 per second without audio and $0.15 per second with audio."
+    async: *catalog_poll
     docs_url: https://replicate.com/google/veo-3.1-fast/api
 
   - id: replicate.predictions.get
@@ -159,12 +181,12 @@ endpoints:
     summary: "Read a prediction's status; a succeeded prediction carries its output URL(s) in `output`. Copy outputs promptly: Replicate removes prediction data after a retention window."
     resource_ownership:
       requires: {kind: "poll:replicate.predictions.get", param: id}
-    async: false
     input:
       pathParams:
         id: {type: string, required: true, example: "j5swnw9ghhrzw0d0c3csppxamg"}
     test_request: {pathParams: {id: "j5swnw9ghhrzw0d0c3csppxamg"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Prediction status checks are free."}
+    price: {value: '0', currency: USD, unit: call, note: Prediction status checks are free.}
+    async: null
     verified: 2026-09-02
     added: '2026-09-04'
     example_response: examples/replicate.predictions.get.json
@@ -194,20 +216,22 @@ endpoints:
       bodyType: json
     test_request:
       body: {input: {prompt: "A clean editorial illustration of a paper airplane.", resolution: 1K, aspect_ratio: "1:1", output_format: jpg}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.input.resolution: 1K}, value: 0.15}
-        - {when: {body.input.resolution: 2K}, value: 0.15}
-        - {when: {body.input.resolution: 4K}, value: 0.30}
-      fallback: {value: 0.301, note: "One 4K image at the documented rate, rounded up a tenth of a cent to clear float comparison."}
+        - {when: [{path: body.input.resolution, op: equals, value: 1K}], value: '0.15'}
+        - {when: [{path: body.input.resolution, op: equals, value: 2K}], value: '0.15'}
+        - {when: [{path: body.input.resolution, op: equals, value: 4K}], value: '0.3'}
+      fallback:
+        value: '0.301'
+        note: One 4K image at the documented rate, rounded up a tenth of a cent to clear float comparison.
       currency: USD
-      settle: table
+      note: 'Replicate''s model page prices per output image: $0.15 at 1K or 2K, $0.30 at 4K. One image per prediction. A fallback-model run (allow_fallback_model, not listed) is priced differently.'
+    provenance:
       source: docs
       source_url: https://replicate.com/google/nano-banana-pro
-      checked: 2026-09-14
+      checked: '2026-09-14'
       confidence: documented
-      note: "Replicate's model page prices per output image: $0.15 at 1K or 2K, $0.30 at 4K. One image per prediction. A fallback-model run (allow_fallback_model, not listed) is priced differently."
+    async: *catalog_poll
     verified: 2026-09-14
     added: '2026-09-04'
     example_response: examples/replicate.image-gen.nano-banana-pro.json
@@ -238,20 +262,28 @@ endpoints:
       bodyType: json
     test_request:
       body: {input: {prompt: "A clean editorial illustration of a paper airplane.", quality: low, aspect_ratio: "1:1", number_of_images: 1, output_format: webp}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.input.quality: low}, value: 0.012, times: body.input.number_of_images}
-        - {when: {body.input.quality: medium}, value: 0.047, times: body.input.number_of_images}
-        - {when: {body.input.quality: high}, value: 0.128, times: body.input.number_of_images}
-      fallback: {value: 0.513, note: "Four high-quality images at the documented rate ($0.512), rounded up to clear float comparison."}
+        - when: [{path: body.input.quality, op: equals, value: low}]
+          value: '0.012'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: medium}]
+          value: '0.047'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: high}]
+          value: '0.128'
+          times: body.input.number_of_images
+      fallback:
+        value: '0.513'
+        note: Four high-quality images at the documented rate ($0.512), rounded up to clear float comparison.
       currency: USD
-      settle: table
+      note: Replicate's model page prices per output image by quality tier; times number_of_images.
+    provenance:
       source: docs
       source_url: https://replicate.com/openai/gpt-image-2
-      checked: 2026-09-14
+      checked: '2026-09-14'
       confidence: documented
-      note: "Replicate's model page prices per output image by quality tier; times number_of_images."
+    async: *catalog_poll
     verified: 2026-09-14
     added: '2026-09-04'
     example_response: examples/replicate.image-gen.gpt-image-2.json
@@ -282,22 +314,34 @@ endpoints:
       bodyType: json
     test_request:
       body: {input: {prompt: "A clean editorial illustration of a paper airplane.", quality: low, aspect_ratio: "1:1", number_of_images: 1, output_format: webp}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.input.quality: low}, value: 0.012, times: body.input.number_of_images}
-        - {when: {body.input.quality: medium}, value: 0.047, times: body.input.number_of_images}
-        - {when: {body.input.quality: high}, value: 0.128, times: body.input.number_of_images}
-        - {when: {body.input.quality: xhigh}, value: 0.25, times: body.input.number_of_images}
-        - {when: {body.input.quality: max}, value: 0.50, times: body.input.number_of_images}
-      fallback: {value: 2.001, note: "Four max-quality images at the documented rate ($2.00), rounded up to clear float comparison."}
+        - when: [{path: body.input.quality, op: equals, value: low}]
+          value: '0.012'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: medium}]
+          value: '0.047'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: high}]
+          value: '0.128'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: xhigh}]
+          value: '0.25'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: max}]
+          value: '0.5'
+          times: body.input.number_of_images
+      fallback:
+        value: '2.001'
+        note: Four max-quality images at the documented rate ($2.00), rounded up to clear float comparison.
       currency: USD
-      settle: table
+      note: Replicate's model page prices per output image by quality tier; times number_of_images.
+    provenance:
       source: docs
       source_url: https://replicate.com/openai/gpt-image-2.5-flare
-      checked: 2026-09-14
+      checked: '2026-09-14'
       confidence: documented
-      note: "Replicate's model page prices per output image by quality tier; times number_of_images."
+    async: *catalog_poll
     verified: 2026-09-14
     added: '2026-09-14'
     example_response: examples/replicate.image-gen.gpt-image-2-5-flare.json
@@ -328,22 +372,34 @@ endpoints:
       bodyType: json
     test_request:
       body: {input: {prompt: "A clean editorial illustration of a paper airplane.", quality: low, aspect_ratio: "1:1", number_of_images: 1, output_format: webp}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.input.quality: low}, value: 0.012, times: body.input.number_of_images}
-        - {when: {body.input.quality: medium}, value: 0.047, times: body.input.number_of_images}
-        - {when: {body.input.quality: high}, value: 0.128, times: body.input.number_of_images}
-        - {when: {body.input.quality: xhigh}, value: 0.25, times: body.input.number_of_images}
-        - {when: {body.input.quality: max}, value: 0.50, times: body.input.number_of_images}
-      fallback: {value: 2.001, note: "Four max-quality images at the documented rate ($2.00), rounded up to clear float comparison."}
+        - when: [{path: body.input.quality, op: equals, value: low}]
+          value: '0.012'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: medium}]
+          value: '0.047'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: high}]
+          value: '0.128'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: xhigh}]
+          value: '0.25'
+          times: body.input.number_of_images
+        - when: [{path: body.input.quality, op: equals, value: max}]
+          value: '0.5'
+          times: body.input.number_of_images
+      fallback:
+        value: '2.001'
+        note: Four max-quality images at the documented rate ($2.00), rounded up to clear float comparison.
       currency: USD
-      settle: table
+      note: Replicate's model page prices per output image by quality tier; times number_of_images.
+    provenance:
       source: docs
       source_url: https://replicate.com/openai/gpt-image-2.5-sunburst
-      checked: 2026-09-14
+      checked: '2026-09-14'
       confidence: documented
-      note: "Replicate's model page prices per output image by quality tier; times number_of_images."
+    async: *catalog_poll
     verified: 2026-09-14
     added: '2026-09-14'
     example_response: examples/replicate.image-gen.gpt-image-2-5-sunburst.json
