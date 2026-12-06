@@ -3606,24 +3606,54 @@ async def test_two_pages_on_one_shared_host_stay_two_companies(clients, platform
     get_settings.cache_clear()
 
 
-async def test_two_providers_on_one_shared_host_do_not_confirm_each_other(clients, platform_on, monkeypatch):
-    """Two providers answering two different pages of one shared host share only the host, which
-    names no company: neither confirms the other."""
+_ACME_LI = "https://www.linkedin.com/company/acme"
+
+
+@pytest.mark.parametrize("ask, gamma, beta, agreed", [
+    # Two tenants of one shared host, with their own LinkedIn pages.
+    ({"domain": "acme.example", "linkedin_url": _ACME_LI},
+     {"name": "Gamma LLC", "domain": None, "website": "https://sites.google.com/view/gamma",
+      "linkedin_url": "https://www.linkedin.com/company/gamma"},
+     {"name": "Beta LLC", "domain": None, "website": "https://sites.google.com/view/beta",
+      "linkedin_url": "https://www.linkedin.com/company/beta"}, None),
+    # One directory host, told apart only by the query.
+    ({"website": "https://acme.example"},
+     {"name": "Gamma LLC", "domain": None, "website": "https://directory.example?company=gamma"},
+     {"name": "Beta LLC", "domain": None, "website": "https://directory.example?company=beta"}, None),
+    # Two explicit domains behind one shared group page.
+    ({"website": "https://acme.example"},
+     {"name": "Gamma LLC", "domain": "gamma.example", "website": "https://group.example/our-brands"},
+     {"name": "Beta LLC", "domain": "beta.example", "website": "https://group.example/our-brands"}, None),
+    # One renamed company: the same name and domain, a homepage and a page on it.
+    ({"website": "https://old.example"},
+     {"name": "Newco", "domain": "new.example", "website": "https://new.example"},
+     {"name": "Newco", "domain": "new.example", "website": "https://new.example/about"}, "Newco"),
+])
+async def test_two_providers_confirm_a_company_only_when_its_identifiers_agree(
+        clients, platform_on, monkeypatch, ask, gamma, beta, agreed):
+    """Under `X-Treg-Route-Complete`, an answer about another company than the one asked waits for
+    a second provider, and the two confirm each other only when every identifier both report agrees."""
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "prospeo,companyenrich")
     monkeypatch.setenv("TREG_PLATFORM_KEY_PROSPEO", "test-key")
     monkeypatch.setenv("TREG_PLATFORM_KEY_COMPANYENRICH", "test-key")
     monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
     get_settings.cache_clear()
-    gamma = _example("prospeo.companies.enrich")
-    gamma["company"].update(name="Gamma LLC", domain=None, website="https://sites.google.com/view/gamma")
-    beta = _example("companyenrich.companies.enrich")
-    beta.update(name="Beta LLC", domain=None, website="https://sites.google.com/view/beta")
+    first = _example("prospeo.companies.enrich")
+    first["company"].update(gamma)
+    second = _example("companyenrich.companies.enrich")
+    second.update({k: v for k, v in beta.items() if k != "linkedin_url"})
+    second["socials"] = {**(second.get("socials") or {}), "linkedinUrl": beta.get("linkedin_url")}
+    first["company"]["linkedin_url"] = gamma.get("linkedin_url")
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"prospeo": [(200, gamma)], "companyenrich": [(200, beta)]}, seen))
-    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://acme.example"},
+        {"prospeo": [(200, first)] * 3, "companyenrich": [(200, second)] * 3}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json=ask,
                            headers={"X-Treg-Route-Complete": "1", "X-Treg-Route-Prefer": "prospeo,companyenrich"})
-    assert sorted(s[0] for s in seen) == ["companyenrich", "prospeo"] and r.status_code == 502, r.text
+    assert {s[0] for s in seen} == {"companyenrich", "prospeo"}, r.text
+    if agreed:
+        assert r.status_code == 200 and r.json()["output"]["name"] == agreed, r.text
+    else:
+        assert r.status_code == 502, r.text
     get_settings.cache_clear()
 
 
