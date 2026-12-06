@@ -2176,8 +2176,12 @@ so nothing settled is written into a day that has ended, and an open hold's row 
 `tag_spent_since` reads the cursor, then in one statement: `TagSpend` before the rolled days, the
 rolled days from `TagSpendDay`, every **open hold's** row dated in the rolled days (correlated per
 hold of the team on `hold_id`, since an unsettled row lives exactly as long as its hold, and every
-close goes through `_claim_hold` with its tag rows; a join or `IN` lets a generic plan scan the
-rolled range instead), `TagSpend` from `next_day` on, and the queued charges. A run that rolls a day
+close goes through `_claim_hold` with its tag rows), `TagSpend` from `next_day` on, and the queued
+charges. The per-hold lookup leaves `org_id` out on purpose: the tag's index leads with it, so
+without it PostgreSQL can only find a hold's rows through `ix_tagspend_hold_id`. With it, or as a
+join or `IN`, a large table's statistics make scanning the tag's rolled days look cheaper, and the
+planner did that once per open hold (the team's allowance hold included), so the read grew with
+the month and the team's concurrency until the spend pass's statement timeout cut it. A run that rolls a day
 up between the cursor read and the statement leaves that day read from `TagSpend`, counted once. A
 window starting mid-day takes only whole days from the rollup. With no cursor, or a window the
 rollup does not reach (the daily cap: today is never rolled up), the read is the plain `TagSpend`

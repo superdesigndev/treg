@@ -223,3 +223,58 @@ async def test_a_transaction_the_rollups_role_cannot_see_counts_as_open(postgres
                 await db.execute(text(f'REVOKE CONNECT ON DATABASE "{url.database}" FROM {role}'))
                 await db.execute(text(f"DROP ROLE {role}"))
             await db.commit()
+
+
+async def test_the_cap_read_finds_open_holds_by_hold_id_not_by_the_tags_rolled_days(postgres):
+    """Each open hold of the team is one lookup by `hold_id`. On a large table the statistics
+    undercount distinct `hold_id`s and overcount how selective one tag's rolled days are, so with
+    `org_id` in that lookup the planner scanned the rolled days of the tag's own index once per
+    hold (the team's allowance hold included): a busy tag's month times the team's open holds,
+    on every capped call. The statistics below make that plan the cheaper-looking one."""
+    from sqlalchemy import event
+
+    from treg.models import Hold
+
+    org_id = await _team()
+    async with session_maker() as db:
+        db.add_all([_row(org_id, MONTH + timedelta(days=d, minutes=m), 1)
+                    for d in range(5) for m in range(0, 1440, 3)])
+        db.add_all([Hold(id=f"open-{i}", org_id=org_id, amount_micro=1,
+                         created_at=MONTH + timedelta(days=5, hours=1)) for i in range(20)])
+        # Other teams and values, so the planner's estimate for one tag's rows is as small as
+        # production's.
+        await db.execute(text(
+            "INSERT INTO tagspend (org_id, dim, val, hold_id, amount_micro, settled, created_at) "
+            "SELECT -1 - g % 500, 'customer', 'v' || g % 97, md5(g::text), 1, true, "
+            "CAST(:month AS timestamp) + g * interval '5 second' FROM generate_series(1, 100000) g"), {"month": MONTH})
+        await db.commit()
+    await rollup.refresh(session_maker, now=MONTH + timedelta(days=5, hours=2), wait_s=0)
+    async with session_maker() as db:
+        await db.execute(text("ALTER TABLE tagspend ALTER hold_id SET (n_distinct = 3000)"))
+        await db.execute(text("ANALYZE tagspend"))
+        await db.commit()
+    seen: list[tuple[str, tuple]] = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if "tagspendday" in statement:
+            seen.append((statement, parameters))
+
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        async with session_maker() as db:
+            await money.tag_spent_since(db, org_id, "customer", "c1", MONTH)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    statement, parameters = seen[-1]
+    async with session_maker() as db:
+        conn = await db.connection()
+        plan = "\n".join(row[0] for row in (await conn.exec_driver_sql(
+            "EXPLAIN " + statement, parameters)).all())
+        await db.execute(text("ALTER TABLE tagspend ALTER hold_id RESET (n_distinct)"))
+        await db.commit()
+    start = plan.index("SubPlan")
+    end = plan.find("InitPlan", start)
+    per_hold = plan[start:end if end != -1 else None]
+    assert "ix_tagspend_hold_id" in per_hold, plan
+    assert "ix_tagspend_org_dim_val_created" not in per_hold, plan
