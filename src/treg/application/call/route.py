@@ -419,17 +419,23 @@ def _same(key: str, a, b) -> bool:
 
 
 def _compatible(key: str, a, b) -> bool:
-    """Two values may name one subject: the same, a homepage and a page on its host, a LinkedIn
-    page's numeric id and a vanity name (LinkedIn serves one company under both), or a name whose
+    """Two values may name one subject: the same, a homepage and a page on its host, or a name whose
     words are all in the other (`Patrick Collison`, `Patrick J. Collison`)."""
     if _same(key, a, b) or _same_site(key, a, b):
         return True
-    if key == "linkedin_url" or key.endswith("_handle"):
-        return _subject(key, a).isdigit() != _subject(key, b).isdigit()
     if _is_name(key):
         wa, wb = Counter(_words(a)), Counter(_words(b))
         return wa <= wb or wb <= wa
     return False
+
+
+def _id_and_vanity(key: str, a, b) -> bool:
+    """A LinkedIn page's numeric id and a vanity name: LinkedIn serves one page under both, so
+    between two answers the pair neither contradicts nor confirms. Against the question it is
+    unverified, so a single answer that pairs them waits for a second provider."""
+    if key != "linkedin_url" and not key.endswith("_handle"):
+        return False
+    return _subject(key, a).isdigit() != _subject(key, b).isdigit()
 
 
 @dataclass(frozen=True)
@@ -466,14 +472,15 @@ def _other_subject(contract, identity: dict, given: dict, core: dict) -> _OtherS
 
 def _confirms(a: _OtherSubject, b: _OtherSubject) -> bool:
     """Two answers about another subject name the same one when nothing they both report
-    contradicts (`_compatible`; a name never does, since `IBM` and `International Business Machines
+    contradicts (`_compatible`, `_id_and_vanity`; a name never does, since `IBM` and `International Business Machines
     Corporation` are one company), they report one identifier other than a site the same (a site is
     shared by a group's brands, a hospital and its foundation, a host's tenants), and each one's
     departure from the question is backed by the other: an identifier through which it departs is
     one the other reports with the same value. A shared host, page or asked name never stands in
     for the new identity itself."""
     shared = a.ids.keys() & b.ids.keys()
-    if not all(_is_name(k) or _compatible(k, a.ids[k], b.ids[k]) for k in shared):
+    if not all(_is_name(k) or _compatible(k, a.ids[k], b.ids[k]) or _id_and_vanity(k, a.ids[k], b.ids[k])
+               for k in shared):
         return False
     if not any(k not in _DOMAIN_IDENTITY_KEYS and _same(k, a.ids[k], b.ids[k]) for k in shared):
         return False
