@@ -21,7 +21,7 @@ endpoints:
   method: POST
   path: /v1/people/count
   name: Count people by title, company or recent job change
-  summary: Count the profiles a people search would match, including people who recently changed jobs.
+  summary: Count the profiles matching a people search, including people who recently changed jobs.
   input:
     bodyType: json
     body:

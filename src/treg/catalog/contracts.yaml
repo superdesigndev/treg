@@ -582,7 +582,7 @@ contracts:
     idempotent: true
 
   linkedin.user.profile:
-    summary: "Get a LinkedIn member's public profile from a profile URL or handle — treg picks the provider and names the one that served"
+    summary: "Get a LinkedIn member's public profile from a profile URL or handle, for a job change or promotion — treg picks the provider and names the one that served"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -1633,7 +1633,7 @@ contracts:
     idempotent: true
 
   web.extract:
-    summary: "Extract clean content from one web page — provider-native rows in `pages`"
+    summary: "Extract clean content from one web page, such as a G2 or Capterra software reviews page — provider-native rows in `pages`"
     identity:
       - {url: {type: string, format: url}}
     filters: {}

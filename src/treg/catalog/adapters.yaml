@@ -1588,7 +1588,7 @@ adapters:
           description: "matches[0].company.description.raw[0]", industry: "matches[0].company.industry",
           employees: "coalesce(matches[0].company.legion_employee_count, matches[0].company.size)",
           founded: "matches[0].company.founded",
-          location: "place(matches[0].company.locations[0].city, matches[0].company.locations[0].country)",
+          location: "coalesce(place(get(flagged(matches[0].company.locations, 'primary'), 'city'), get(flagged(matches[0].company.locations, 'primary'), 'country')), place(matches[0].company.locations[0].city, matches[0].company.locations[0].country))",
           linkedin_url: "matches[0].company.linkedin_url",
           country: "coalesce(country_alpha2(get(flagged(matches[0].company.locations, 'primary'), 'country_code')), country_alpha2(matches[0].company.locations[0].country_code), country_alpha2(matches[0].company.locations[0].country))"}
   pdl.companies.enrich:
@@ -3344,7 +3344,7 @@ adapters:
     out: {name: element.name, description: element.description, website: element.website,
           followers: element.followerCount, employees: element.employeeCount, linkedin_url: element.linkedinUrl,
           industry: "element.industries[0].name",
-          location: "join(element.locations[0].parsed.city, element.locations[0].parsed.country)",
+          location: "coalesce(join(get(flagged(element.locations, 'headquarter'), 'parsed.city'), get(flagged(element.locations, 'headquarter'), 'parsed.country')), join(element.locations[0].parsed.city, element.locations[0].parsed.country))",
           domain: "host(element.website)",
           country: "coalesce(country_alpha2(get(flagged(element.locations, 'headquarter'), 'parsed.countryCode')), country_alpha2(get(flagged(element.locations, 'headquarter'), 'country')), country_alpha2(element.locations[0].parsed.countryCode), country_alpha2(element.locations[0].country))"}
     miss: "element.id == null"
