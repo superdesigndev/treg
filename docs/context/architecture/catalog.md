@@ -1076,7 +1076,7 @@ hands back the nested call's own), so the archived answer can be read later by e
   provider to report the same subject. A value the caller sent must be matched; one the router
   derived from it only has to fit (a name split is a guess, a name joined from its parts is not).
   Two such answers agree when no identifier both report contradicts (a homepage fits a page on
-  its host; a name fits one holding all its words), they report one identifier other than a site
+  its host; a name never contradicts, since `IBM` is `International Business Machines`), they report one identifier other than a site
   the same (a domain or website is shared by a group's brands, a hospital and its foundation, a
   host's tenants), and each one's departure from the question is an identifier the other reports
   with the same value. A shared host, group page or the asked name alone never confirms. Links (a

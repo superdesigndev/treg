@@ -454,13 +454,14 @@ def _other_subject(contract, identity: dict, given: dict, core: dict) -> _OtherS
 
 def _confirms(a: _OtherSubject, b: _OtherSubject) -> bool:
     """Two answers about another subject name the same one when nothing they both report
-    contradicts (`_compatible`), they report one identifier other than a site the same (a site is
+    contradicts (`_compatible`; a name never does, since `IBM` and `International Business Machines
+    Corporation` are one company), they report one identifier other than a site the same (a site is
     shared by a group's brands, a hospital and its foundation, a host's tenants), and each one's
     departure from the question is backed by the other: an identifier through which it departs is
     one the other reports with the same value. A shared host, page or asked name never stands in
     for the new identity itself."""
     shared = a.ids.keys() & b.ids.keys()
-    if not all(_compatible(k, a.ids[k], b.ids[k]) for k in shared):
+    if not all(_is_name(k) or _compatible(k, a.ids[k], b.ids[k]) for k in shared):
         return False
     if not any(k not in _DOMAIN_IDENTITY_KEYS and _same(k, a.ids[k], b.ids[k]) for k in shared):
         return False
