@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 import re
+from datetime import datetime
 from typing import Any
 from urllib.parse import unquote_plus
 
@@ -68,6 +69,13 @@ def split_last(name: Any) -> str | None:
         return None
     parts = name.strip().split()
     return parts[-1] if len(parts) > 1 else None
+
+
+def after(v: Any, sep: Any) -> str | None:
+    """`after('Business Services/Advertising', '/')` → 'Advertising'; None without the separator."""
+    if not isinstance(v, str) or not isinstance(sep, str) or not sep or sep not in v:
+        return None
+    return v.split(sep, 1)[1].strip() or None
 
 
 def one_place(v: Any) -> str | None:
@@ -143,6 +151,76 @@ def texts(v: Any) -> str | None:
 
 def has_type(items: Any, kind: Any) -> bool:
     return isinstance(items, list) and any(isinstance(i, dict) and i.get("type") == kind for i in items)
+
+
+def of_type(items: Any, kind: Any) -> dict | None:
+    """`of_type(socials, 'linkedin')` — the first object in a list whose `type` is `kind`."""
+    if not isinstance(items, list):
+        return None
+    return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
+
+
+def year(v: Any) -> int | None:
+    """`year('2016-01-01T00:00:00Z')` → 2016: the year of a number, of text that is only a four-digit
+    year, or of an ISO date or date-time. A year outside 1000-9999 (a provider's `0`, `0000-00-00`) and
+    any other text (`2000 or 2001`) give None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        y = v
+    elif isinstance(v, str) and re.fullmatch(r"\d{4}", v.strip()):
+        y = int(v.strip())
+    elif isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v.strip()):
+        try:
+            y = datetime.fromisoformat(v.strip()).year
+        except ValueError:
+            return None
+    else:
+        return None
+    return y if 1000 <= y <= 9999 else None
+
+
+# LinkedIn's company size buckets, by their lower bound.
+_LINKEDIN_SIZES = {1: "1-10", 2: "2-10", 11: "11-50", 51: "51-200", 201: "201-500", 501: "501-1000",
+                   1001: "1001-5000", 5001: "5001-10000", 10001: "10001+"}
+
+
+def linkedin_size(v: Any) -> str | None:
+    """`linkedin_size(51)` → '51-200': a LinkedIn company size bucket from its lower bound, as some
+    providers send it. Any other number passes through as text; 0 and anything else give None."""
+    if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+        return None
+    return _LINKEDIN_SIZES.get(v, str(v))
+
+
+_USD = re.compile(r"\$?\s*(\d+(?:\.\d+)?)\s*([KMB]?)", re.I)
+_USD_SCALE = {"": 1, "K": 10**3, "M": 10**6, "B": 10**9}
+
+
+def usd(v: Any) -> int | None:
+    """`usd('$2.7M')` → 2700000: whole US dollars from a number, digits (`'26400000'`) or a short
+    amount (`'130K'`, `'$9.4B'`). Zero, a negative and any other text give None: providers write 0
+    for an amount they do not know."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        n = v
+    elif isinstance(v, str) and (m := _USD.fullmatch(v.strip().replace(",", ""))):
+        n = float(m.group(1)) * _USD_SCALE[m.group(2).upper()]
+    else:
+        return None
+    return round(n) if n > 0 else None
+
+
+def finest(codes: Any) -> str | None:
+    """`finest(['52', '521', '521110'])` → '521110': the first code of a list, refined to the
+    longest later code in its own branch (one that starts with it); a code of another branch is
+    never taken for a finer one (`['54151', '513210']` → '54151')."""
+    found = [str(c) for c in codes if isinstance(c, (str, int)) and not isinstance(c, bool) and str(c)] \
+        if isinstance(codes, list) else []
+    if not found:
+        return None
+    return max((c for c in found if c.startswith(found[0])), key=len)
 
 
 def length(items: Any) -> int | None:
@@ -300,10 +378,14 @@ _FREE_MAIL = frozenset({
 
 
 def host(v: Any) -> str | None:
-    """`https://www.stripe.com/about` → `stripe.com`; a bare domain passes through."""
+    """`https://www.stripe.com:8443/about#team` → `stripe.com`: the host name alone, without a
+    port, user, path, query or fragment; an IPv6 literal keeps its brackets (`[2001:db8::1]`); a
+    bare domain passes through."""
     if not isinstance(v, str) or not v:
         return None
-    s = re.sub(r"^[a-z]+://", "", v.strip().lower()).split("/")[0].split("?")[0]
+    s = re.split(r"[/?#]", re.sub(r"^[a-z][a-z0-9+.-]*://", "", v.strip().lower()), maxsplit=1)[0]
+    s = s.rsplit("@", 1)[-1]
+    s = s[:s.index("]") + 1] if s.startswith("[") and "]" in s else s.split(":", 1)[0]
     return s[4:] if s.startswith("www.") else s or None
 
 
@@ -357,6 +439,24 @@ def _country_code(v: Any) -> str | None:
     if key in names:
         return key
     return next((code for code, name in names.items() if name.lower() == key), None)
+
+
+def address_country(address: Any, country: Any) -> str | None:
+    """`address_country('San Francisco, 94041, US', 'United States')` → 'San Francisco, 94041, United
+    States': an address with its country named once. A last part that is the country's code becomes
+    its name; an address that already names the country stays as it is; otherwise the country is
+    appended. Either part alone passes through."""
+    addr = address.strip() if isinstance(address, str) and address.strip() else None
+    land = country.strip() if isinstance(country, str) and country.strip() else None
+    if addr is None or land is None:
+        return addr or land
+    parts = [p.strip() for p in addr.split(",")]
+    code = _country_code(land)
+    if code and parts[-1].lower() == code:
+        return ", ".join(parts[:-1] + [land])
+    if _says(addr, land):
+        return addr
+    return f"{addr}, {land}"
 
 
 def iso_country(v: Any) -> str | None:
@@ -882,7 +982,7 @@ def starts_with(v: Any, prefix: Any) -> bool:
     return isinstance(v, str) and prefix is not None and v.startswith(str(prefix))
 
 
-TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "len": length,
+TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": choose, "split_first": split_first, "split_last": split_last, "after": after, "one_place": one_place, "join": join, "phrase": phrase, "people_text": people_text, "place": place, "texts": texts, "has_type": has_type, "of_type": of_type, "year": year, "linkedin_size": linkedin_size, "usd": usd, "finest": finest, "address_country": address_country, "len": length,
               "dfs_country": dfs_country, "dfs_keyword": dfs_keyword, "dfs_keyword_text": dfs_keyword_text,
               "dfs_location": dfs_location, "seranking_source": seranking_source, "lower": lower, "upper": upper,
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
@@ -924,7 +1024,8 @@ def evaluate(expr: str, doc: Any) -> Any:
         rv = _literal(right)
         if rv is _MISSING:
             rv = evaluate(right, doc)
-        return (lv == rv) if op == "==" else (lv != rv)
+        same = lv == rv and (isinstance(lv, bool) is isinstance(rv, bool))
+        return same if op == "==" else not same
     m = _DIV.match(e)
     if m and not _CALL.match(e):
         v = evaluate(m.group(1), doc)

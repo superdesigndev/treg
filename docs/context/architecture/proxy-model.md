@@ -146,7 +146,14 @@ Before `relay()`, on the platform tier only (`service`):
    HMAC-SHA256(`TREG_CLIENT_ID_SECRET`, provider + team id), replacing a caller value under that
    name. The provider can split usage per customer on treg's account without learning the team, and
    two providers' codes for one team differ. Unset secret or no declaration: nothing changes.
-9. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
+9. `relay.tag_partner` sets the header the provider file names in `partner_header` to the
+   deployment's partner name for the account the call uses, replacing a caller value under that
+   name: the provider's entry in `TREG_PLATFORM_PARTNERS` on the primary account, the account's own
+   `platform_partner` in `TREG_PLATFORM_ACCOUNTS` on an extra one, and never the
+   primary's name on another account. The provider attributes that account's traffic to the
+   deployment. The name is configuration, not catalog data, so a deployment without it sends
+   nothing. No name or no declaration: nothing changes.
+10. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
    `relay()` forwards it like any other pair.
 
 A team's own key relays `Idempotency-Key`, `User-Agent` and the client header verbatim.
@@ -257,8 +264,7 @@ idempotent replay, a task record or the archive sees it:
 What the archive keeps from treg's key is masked with treg's own credentials for the provider,
 every account's (`platform_answer_mask`): on a marked row the call path records the masked answer
 and terminal task evidence is stored masked (`asynctasks._finish_terminal`, whose settlement
-still reads the provider's bytes; any other row's is stored as received); off the call path the
-refresh worker masks every row's refreshed answer before it records (`archive._refresh_call`).
+still reads the provider's bytes; any other row's is stored as received).
 Every reader that shows stored bytes masks them on the way out as well, on every row, which
 covers copies kept before this: `GET /calls/{id}/result` (`service.stored_answer_for_caller`,
 then the reported-charge strip for a metered row), the activity feed's task view
@@ -299,11 +305,30 @@ be rendered. A marked row's free answer on treg's key never streams unread
 metered one. Meta's Graph read rows are own-key catalog rows, so their pages are held and masked
 on every archive setting.
 
+**An end user's connection** has one rule more. A provider that declares `issued_token` (the shape of
+the access tokens it issues) has each of them, and every `access_token` value, replaced with `***` in
+every answer of any status (`service._without_issued_tokens`, before anything else reads the answer).
+The answer is asked for as identity and read whole, up to 8 MiB; one that cannot be read fails the
+call (`response_buffer_limit`, 502) and is never relayed.
+
 A keyless agent-payments call is the one case where treg removes a non-`x-treg-` header the caller
 sent: its payment credential or wallet proof (`Authorization: Payment …`, `PAYMENT-SIGNATURE`,
 `X-PAYMENT`, `SIGN-IN-WITH-X`), through
 `routers.call._paid_call` and `agent_payments.consumes`. A request with any treg credential relays
 those headers unchanged.
+
+### Direct call result guidance
+
+The metered hand-off in `service._execute_call` sets `X-Treg-Result-State: empty` when the
+catalog result's `hit` is false. This includes a declared HTTP miss and a 2xx error with an empty
+result. Deferred tasks, spooled or unread streaming bodies, and overflow replies skip this
+classification header. Both direct exits replace or remove upstream copies of the header.
+
+`routers.call._relay_answer` removes upstream `X-Treg-Routed-Tool`. With routed discovery enabled,
+`_routed_alternative` emits it for a direct catalog child on success, a miss, 429, or 5xx.
+`run_call_input` emits it on typed provider and upstream pool availability failures in
+`_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
+The header suggests a separate call with that route's inputs.
 
 ### The provider's reported charge
 
@@ -748,6 +773,8 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   `resolve.own_key_fallback_offered` asks the ladder's pure offers (no database) whether treg's key
   or a keyless route could serve the row at all; an OAuth row (only the team's grant serves it) or
   one treg cannot price never starts a child, so Activity gains no failed second row.
+  A call as an end user (`X-Treg-End-User`, end-user-connections.md) on an account provider is
+  refused by the child's resolution before anything is sent, so it keeps the end user's own answer.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request
   through `execute_call` as a child, `{call_ref}:fallback`, with `CallInput.own_key_fallback` set:
   resolution starts below both own-key tiers (`skip_own_key`), so the child is the anonymous or

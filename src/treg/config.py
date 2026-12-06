@@ -81,6 +81,10 @@ def _parse_platform_pools(raw: str) -> dict[str, dict[str, dict[str, str]]]:
                 "platform_* settings")
         pools[provider.lower()] = {label: {k: v.strip() for k, v in a.items()}
                                    for label, a in accounts.items()}
+        for label, account in pools[provider.lower()].items():
+            for name, value in account.items():
+                if name == PARTNER_SETTING:
+                    _partner_name(value, f"platform_accounts[{provider!r}][{label!r}].{name}")
     return pools
 
 
@@ -88,6 +92,34 @@ def platform_setting_name(provider: str) -> str:
     """The Settings attribute holding treg's own key for `provider` — the string a `platform_setting`
     binding carries, and the only form of a platform credential that ever leaves this module."""
     return "platform_key_" + (provider or "").lower().replace("-", "_")
+
+
+# An extra account's own partner name, in its `platform_accounts` entry.
+PARTNER_SETTING = "platform_partner"
+_PARTNER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def _partner_name(value: str, where: str) -> str:
+    if value and not _PARTNER_NAME.fullmatch(value):
+        raise ValueError(f"{where} must be a partner name of letters, digits, '.', '_' and '-'")
+    return value
+
+
+@lru_cache
+def _parse_platform_partners(raw: str) -> dict[str, str]:
+    """`TREG_PLATFORM_PARTNERS` parsed: {provider: the name that provider knows the primary account by}."""
+    if not raw.strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        raise ValueError("platform_partners must be a JSON object") from None
+    if not isinstance(parsed, dict) or not all(
+            re.fullmatch(r"[a-z0-9][a-z0-9-]*", provider) and isinstance(name, str) and name
+            for provider, name in parsed.items()):
+        raise ValueError("platform_partners must map lowercase providers to partner names")
+    return {provider: _partner_name(name, f"platform_partners[{provider!r}]")
+            for provider, name in parsed.items()}
 
 
 @lru_cache
@@ -680,6 +712,7 @@ class Settings(BaseSettings):
     platform_key_trestleiq: str = ""       # raw key; exact lowercase x-api-key header
     platform_key_hlrlookup: str = ""         # JSON body api_key; prepaid lookup credits, 1 per mobile lookup
     platform_key_hlrlookup_secret: str = ""  # JSON body api_secret paired with it — BOTH must be set
+    platform_key_datalegion: str = ""  # API-Key header; prepaid credits per product, no balance endpoint
     platform_key_descovo: str = ""  # Bearer key; monthly plan credits, free balance on /v1/credits
     platform_key_surfe: str = ""  # Bearer key; free balance on GET /v1/credits (totalMobile)
     platform_key_upcell: str = ""  # raw Authorization header; free balance on /v1/enrich/usageStats
@@ -798,6 +831,11 @@ class Settings(BaseSettings):
     # usage per customer without learning who the customer is. Empty = the header is never sent;
     # rotating it gives every team a new code.
     client_id_secret: str = ""
+    # The names providers know this deployment's accounts by, as JSON {provider: name}: what the
+    # relay sends in the header a provider's catalog file names in `partner_header` (rewrite 8). An
+    # extra account names its own as `platform_partner` in `platform_accounts`. A provider absent
+    # here gets no header.
+    platform_partners: str = ""
     shadow_salt: str = ""
     # Candidate calls at once, per second, and the per-call time limit.
     shadow_concurrency: int = 16
@@ -1045,8 +1083,7 @@ class Settings(BaseSettings):
     # the archive is for API JSON answers, not downloads. Statistics still record size_bytes.
     archive_max_body_bytes: int = 2_000_000
     # A request body above this size is kept on its archive key as a sha256 and a size only. The
-    # key hash is taken from the caller's body, so a hit still answers; the refresh worker cannot
-    # re-ask such a question and skips it.
+    # key hash is taken from the caller's body, so a hit still answers.
     archive_max_request_body_bytes: int = Field(default=64 * 1024, ge=0)
     # What happens to an endpoint WITHOUT a judged `cache:` field: "transient" keeps every answer
     # body as short-lived cache; "forbidden" is the keep-nothing posture. A judged forbidden (a
@@ -1057,11 +1094,6 @@ class Settings(BaseSettings):
     # endpoints loads as `cache: forbidden` and `response_retention: forbidden`, whatever its
     # catalog row says. Read when the catalog loads, so a change takes a restart.
     no_cache_providers: str = ""
-    # The refresh worker (serve mode only): how often it scans for due keys, and how many
-    # refresh calls ONE provider may spend per UTC day. A refresh is treg's own vendor spend with
-    # no caller attached, so the cap is the brake — 0 disables refreshing without touching serving.
-    archive_refresh_interval_s: int = 300
-    archive_refresh_daily_cap: int = 0
     # The pruner (profit-shaped: a stored body is inventory, and inventory that cannot sell goes
     # first). Runs whenever the archive records (shadow or serve); 0 batch disables it.
     archive_prune_interval_s: int = 3600
@@ -1174,6 +1206,13 @@ class Settings(BaseSettings):
     agent_payments_max_verifications_minute: int = Field(default=600, ge=1)
     # Keyless requests with no payment, per client IP per minute: each one is priced.
     agent_payments_max_quotes_per_ip_minute: int = Field(default=120, ge=1)
+    # A team's end users (docs/context/architecture/end-user-connections.md): how many one team may
+    # hold, and how many connect links one team may make per minute.
+    # `end_user_paused_providers`: comma-separated provider ids no team's end users may connect or be
+    # called through, whatever the team's own list says. Teams' own connections are unaffected.
+    end_user_paused_providers: str = ""
+    end_users_max_per_team: int = Field(default=10_000, ge=1)
+    end_user_links_per_team_minute: int = Field(default=60, ge=1)
 
     @property
     def agent_payments_stripe_key(self) -> str:
@@ -1246,6 +1285,7 @@ class Settings(BaseSettings):
     # Additive Claude directory MCP. Default OFF so deploying code cannot publish a new connector
     # surface before its production Inspector and custom-connector gates have passed.
     claude_connector_enabled: bool = False
+    mcp_skills_enabled: bool = False
 
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
     # and staging deployments, not on the public product surface. Explicitly enable it where an
@@ -1537,6 +1577,12 @@ class Settings(BaseSettings):
                 raise ValueError("paused_provider_messages must map service ids to non-empty strings")
         return v
 
+    @field_validator("platform_partners")
+    @classmethod
+    def _platform_partners_shape(cls, v: str) -> str:
+        _parse_platform_partners(v)
+        return v
+
     @field_validator("platform_accounts")
     @classmethod
     def _platform_accounts_shape(cls, v: str) -> str:
@@ -1692,6 +1738,14 @@ class Settings(BaseSettings):
         values = _parse_platform_pools(self.platform_accounts).get(provider, {}).get(label, {})
         return values.get(setting, "")
 
+    def platform_partner(self, provider: str, account: str | None) -> str:
+        """The partner name `provider` knows an account by: the primary's without an account, the
+        named account's own otherwise, and "" when that one holds none. The primary's name on
+        another account would attribute its traffic to the wrong account."""
+        if account is None:
+            return _parse_platform_partners(self.platform_partners).get((provider or "").lower(), "")
+        return self.platform_credential(PARTNER_SETTING, account)
+
     def platform_credential_values(self, setting: str) -> tuple[str, ...]:
         """Every value `setting` holds across treg's accounts: what error-body masking hides."""
         own = (getattr(self, setting, "") or "").strip()
@@ -1725,6 +1779,10 @@ class Settings(BaseSettings):
         """OAuth providers whose registry-connect calls are metered (comma-separated
         `TREG_OAUTH_BILLED_PROVIDERS`). Empty = the current free behavior."""
         return frozenset(p.strip().lower() for p in self.oauth_billed_providers.split(",") if p.strip())
+
+    @property
+    def end_user_paused_set(self) -> frozenset[str]:
+        return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
 
     @property
     def oauth_review_pending_set(self) -> frozenset[str]:

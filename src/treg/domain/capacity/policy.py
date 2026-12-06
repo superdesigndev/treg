@@ -25,6 +25,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "forager": ("monthly_quota", "quota_reset", "api"),
     "millionphones": ("credits", "subscription", "api"),
     "descovo": ("monthly_quota", "quota_reset", "api"),
+    "datalegion": ("credits", "manual", "manual"),
     "upcell": ("credits", "manual", "api"),
     "surfe": ("credits", "manual", "api"),
     "hirebase": ("monthly_quota", "quota_reset", "api"),
@@ -141,7 +142,9 @@ _RATE_LIMITS: dict[str, dict] = {
     "theirstack": {"limit": 4, "window_s": 1, "source": "docs"},
     # Throttles at about 10 requests a second per key (429 "Request was throttled", Retry-After: 1).
     "forager": {"limit": 5, "window_s": 1, "source": "policy"},
-    "descovo": {"limit": 120, "window_s": 60, "source": "docs"},  # per key; X-RateLimit-* headers on every call
+    "descovo": {"limit": 120, "window_s": 60, "source": "docs"},
+    # Per account and route, shared by the account's keys; search, discover and count have their own lower buckets.
+    "datalegion": {"limit": 100, "window_s": 60, "source": "docs"},  # per key; X-RateLimit-* headers on every call
     "millionphones": {"limit": 300, "window_s": 60, "source": "docs"},  # Pro plan; RateLimit-* headers on every call
     "jobspipe": {"limit": 10, "window_s": 1, "source": "docs"},  # Builder plan; RateLimit-* headers on every call
     "hirebase": {"limit": 100, "window_s": 60, "source": "docs"},  # per key; task reads have their own 600 per 60 s
@@ -244,7 +247,7 @@ _RATE_LIMITS: dict[str, dict] = {
     # GetLeads.io's per-account allowance (documented default: 100 a minute), shared by the
     # account's keys; a batch of items is one request. Change this and the GetLeads.io line in
     # `_CONCURRENCY` together when the account's allowance changes.
-    "getleadsio": {"limit": 300, "window_s": 60, "source": "policy"},
+    "getleadsio": {"limit": 500, "window_s": 60, "source": "policy"},
 }
 # Defaults `_RATE_LIMITS` used to carry. A stored policy still holding one of these exactly was
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
@@ -255,7 +258,8 @@ _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
                 {"limit": 1200, "window_s": 60, "source": "docs"}),
     "filtrat-finder": ({"limit": 110, "window_s": 60, "source": "docs"},
                        {"limit": 250, "window_s": 60, "source": "docs"}),
-    "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},),
+    "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},
+                   {"limit": 300, "window_s": 60, "source": "policy"}),
     "tinyfish": ({"limit": 30, "window_s": 60, "source": "docs"},
                  {"limit": 100, "window_s": 60, "source": "account"}),
 }
@@ -273,6 +277,12 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # Email Verifier publishes no limit; its 429s carry x-ratelimit-limit 20 per minute, far below
     # the documented 1,000/min for other APIs. A provider-wide 20/min would slow every other route.
     "contactout.people.email.verify": {"limit": 20, "window_s": 60, "source": "headers"},
+    # Data Legion allows searches, plain-English discovery and counts 10 a minute each, against 100
+    # for enrichment and the helpers.
+    **{f"datalegion.{name}": {"limit": 10, "window_s": 60, "source": "docs"} for name in (
+        "people.search", "people.search.natural_language", "people.search.count",
+        "companies.search", "companies.search.natural_language", "companies.search.count",
+    )},
     # Company pages on treg's finder key have their own allowance, apart from finder searches.
     "filtrat-finder.companies.enrich": {"limit": 600, "window_s": 60, "source": "docs"},
     # MillionPhones counts /verifyEmail apart from its other routes; treg's account allows it 2,500

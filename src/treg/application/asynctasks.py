@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 import httpx
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from .. import archive, audit, call_events as event_sink, oauth_providers
 from ..config import TREG_USER_AGENT
@@ -25,7 +26,7 @@ from ..infra.db import session_maker
 from ..infra import money_admission
 from ..infra.money_session import money_session
 from ..infra.upstream.relay import relay
-from ..models import AsyncResourceRecord, AsyncTaskRecord, CallTask, Hold, Org, Tool
+from ..models import AsyncResourceRecord, AsyncTaskRecord, CallTask, EndUserJob, Hold, Org, Tool
 from ..timeutil import utcnow_naive
 from . import call_events as call_event_app
 from .call import cost as call_cost, keyslots
@@ -205,6 +206,72 @@ async def remember_platform_resources(
                 added += 1
         await db.commit()
     return added
+
+
+def _polled_by(provider: str, endpoint_id: str) -> list[dict]:
+    """The async descriptors this endpoint polls for."""
+    return [descriptor for ep in catalog_store.load().endpoints
+            if ep.get("provider") == provider and (descriptor := ep.get("async") or {})
+            and (descriptor.get("poll") or {}).get("endpoint") == endpoint_id]
+
+
+def names_jobs(mk) -> bool:
+    """Whether this endpoint's answer can name a job, task or result that another call reads by id."""
+    rule = mk.resource_ownership or {}
+    return bool(mk.async_descriptor or rule.get("produces") or rule.get("returns")
+                or _polled_by(mk.provider, mk.endpoint_id))
+
+
+def jobs_named(mk, document: object) -> set[tuple[str, str]]:
+    """The (kind, id) of every job, task and result this answer names. The kinds are those
+    `resource_ownership.requires` and the async descriptors use."""
+    rule = mk.resource_ownership or {}
+    jobs = set()
+    for item in (rule.get("produces") or []) + (rule.get("returns") or []):
+        for value in _dotted(document, item["path"]):
+            found = (parse_qs(urlsplit(str(value)).query).get(item["query"], [])
+                     if item.get("query") else [value])
+            jobs |= {(item["kind"], str(v)) for v in found
+                     if isinstance(v, (str, int)) and not isinstance(v, bool) and v != ""}
+    descriptor = mk.async_descriptor or {}
+    if descriptor:
+        try:
+            task_id = asynctasks.extract_submission(descriptor, document).task_id
+        except asynctasks.ExtractionError:
+            task_id = None
+        if task_id is not None:
+            result = descriptor.get("result") or {}
+            jobs.add((f"poll:{(descriptor.get('poll') or {}).get('endpoint')}", task_id))
+            if (result.get("fetch_param") or {}).get("value_from") == descriptor.get("id_from"):
+                jobs.add((f"fetch:{result.get('fetch')}", task_id))
+    for answered in [descriptor, *_polled_by(mk.provider, mk.endpoint_id)]:
+        if (result_id := _result_id(answered, document)) is not None:
+            jobs.add((f"fetch:{answered['result']['fetch']}", result_id))
+    return jobs
+
+
+async def remember_end_user_jobs(mk, org_id: int, end_user_id: int, body: bytes) -> None:
+    """Record the jobs an answer named to an end user: only that end user may read them by id."""
+    try:
+        jobs = jobs_named(mk, json.loads(body))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return
+    if not jobs:
+        return
+    async with session_maker() as db:
+        known = set((await db.execute(select(EndUserJob.kind, EndUserJob.resource_id).where(
+            EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
+            EndUserJob.provider == mk.provider,
+            EndUserJob.resource_id.in_({resource_id for _, resource_id in jobs}),
+        ))).tuples())
+        if jobs <= known:
+            return
+        db.add_all(EndUserJob(org_id=org_id, end_user_id=end_user_id, provider=mk.provider,
+                              kind=kind, resource_id=resource_id) for kind, resource_id in jobs - known)
+        try:
+            await db.commit()
+        except IntegrityError:  # a poll at the same moment wrote the same rows
+            await db.rollback()
 
 
 async def observe_owned_poll(call_id: str, status_code: int, body: bytes, *,

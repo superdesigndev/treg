@@ -101,7 +101,7 @@ the team's CallRecord before resolving its archive reference. A hash is an ident
 access credential. Upstream answers are retained under the existing archive policy. On a catalog
 row marked `echoes_credential`, an answer that echoes treg's PLATFORM credential is stored masked,
 as its caller receives it (`evidence.AnswerMask`: by the call path and for terminal task
-evidence), and the refresh worker masks every row's refreshed answer. On any other row a provider
+evidence). On any other row a provider
 that echoes treg's PLATFORM credential in a 2xx body is not sanitized by these guards: the answer
 is relayed as received, stored as received on a call on treg's key, and served so on other teams'
 hits; mark the row `echoes_credential` (and judge that provider's `cache` with it in mind).

@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import hub as hub_app
+from ..application.call.resolve import END_USER_HEADER
 from ..config import get_settings
 from ..domain.hub import ManifestError
 from ..domain.identity.access import Caller, _require_can_register, require_member, require_superadmin
@@ -34,6 +35,15 @@ def _require_hub(caller: Caller | None = None) -> None:
     if not hub_app.enabled_for(caller.org.slug if caller is not None else None,
                                caller.email if caller is not None else None):
         raise HTTPException(status_code=404, detail="Not Found")
+
+
+def _refuse_end_user(request: Request) -> None:
+    """Publishing runs the recipe on the team's own accounts, and a test run is kept where the whole
+    team reads it, so neither may be asked for in an end user's name."""
+    if END_USER_HEADER in request.headers:
+        raise HTTPException(status_code=422, detail={
+            "error": "end_user_unsupported",
+            "message": f"{END_USER_HEADER} does not work on hub tools; call a catalog tool by its id"})
 
 
 class PublishIn(BaseModel):
@@ -121,6 +131,7 @@ async def publish_hub_tool(
     """Create (or add a version to) a hub tool: validate the four files, store the version, run
     check.json once for real on the maker's balance. Live on pass; `failed` with the reason on
     fail — the version is kept so the maker can read what happened."""
+    _refuse_end_user(request)
     return await _publish(body, request, caller, db, must_exist=False)
 
 
@@ -131,6 +142,7 @@ async def update_hub_tool(
 ) -> dict:
     """A new version of an existing tool of yours (the same body as POST). The newest live
     version serves by default; `<id>@N` pins an older one for 30 days after a newer one lands."""
+    _refuse_end_user(request)
     base, _ = hub_app.split_id(tool_id)
     if isinstance(body.manifest, dict) and body.manifest.get("name") != base.split(".", 1)[-1]:
         raise HTTPException(status_code=422, detail={
@@ -269,6 +281,7 @@ async def run_hub_folder(
     db: AsyncSession = Depends(get_session),
 ) -> Response:
     _require_hub(caller)
+    _refuse_end_user(request)
     _require_can_register(caller)
     from ..application.call.service import create_call_context, execute_call
     from ..application.call.types import CallFailure, CallInput, CallerSnapshot

@@ -2798,6 +2798,73 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "end_user_connect",
+    "path": "/end-users/{external_id}/connect"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "end_users_list",
+    "path": "/end-users"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "end_user_detail",
+    "path": "/end-users/{external_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PUT"
+    ],
+    "name": "end_user_limits",
+    "path": "/end-users/{external_id}/limits"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "end_user_connection_remove",
+    "path": "/end-users/{external_id}/connections/{provider}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "end_user_remove",
+    "path": "/end-users/{external_id}"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "oauth_pick_page",
+    "path": "/oauth/pick"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "oauth_pick",
+    "path": "/oauth/pick"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "GET",
       "HEAD"
     ],
@@ -3057,6 +3124,14 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "POST"
+    ],
+    "name": "admin_set_end_users",
+    "path": "/admin/orgs/{org_id}/end-users"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "DELETE"
     ],
     "name": "admin_delete_org",
@@ -3150,6 +3225,14 @@
     ],
     "name": "catalog_endpoint_access",
     "path": "/catalog/endpoints/{endpoint_id}/access"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "catalog_endpoints_access",
+    "path": "/catalog/endpoints/access"
   },
   {
     "kind": "APIRoute",

@@ -1095,9 +1095,10 @@ def check_spooled_response(ep: dict, effective_async: object, where: str,
 
 def check_resource_ownership(rule: object, where: str, input_schema: object,
                              errors: list[str]) -> None:
-    """Validate declarative ownership of opaque ids on treg's shared provider account."""
-    if not isinstance(rule, dict) or not rule or set(rule) - {"requires", "produces"}:
-        fail(errors, where, "resource_ownership must contain only requires and/or produces")
+    """Validate declarative ownership of opaque ids. `produces` names ids a team owns on treg's shared
+    provider account; `returns` names ids kept only for the end user they were given to."""
+    if not isinstance(rule, dict) or not rule or set(rule) - {"requires", "produces", "returns"}:
+        fail(errors, where, "resource_ownership must contain only requires, produces and/or returns")
         return
     required = rule.get("requires")
     if required is not None:
@@ -1113,17 +1114,20 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
                          else (f"pathParams.{name}", f"queryParams.{name}"))
             if not any(field in fields for field in locations):
                 fail(errors, where, f"resource_ownership requires undeclared parameter '{name}'")
-    produced = rule.get("produces")
-    if produced is not None:
-        if not isinstance(produced, list) or not produced:
-            fail(errors, where, "resource_ownership.produces must be a non-empty list")
-        else:
-            for item in produced:
-                if (not isinstance(item, dict) or set(item) != {"kind", "path"}
-                        or not isinstance(item.get("kind"), str) or not item["kind"].strip()
-                        or not isinstance(item.get("path"), str)
-                        or not PRODUCES_PATH.fullmatch(item["path"])):
-                    fail(errors, where, "each resource_ownership.produces item needs exactly kind and JSON path")
+    for field, optional in (("produces", {"optional"}), ("returns", {"query"})):
+        items = rule.get(field)
+        if items is None:
+            continue
+        if not isinstance(items, list) or not items:
+            fail(errors, where, f"resource_ownership.{field} must be a non-empty list")
+            continue
+        for item in items:
+            if (not isinstance(item, dict) or set(item) - optional != {"kind", "path"}
+                    or item.get("optional", True) is not True
+                    or not all(isinstance(v, str) and v.strip() for k, v in item.items() if k != "optional")
+                    or not PRODUCES_PATH.fullmatch(item["path"])):
+                fail(errors, where, f"each resource_ownership.{field} item needs exactly kind and JSON path"
+                     f", and may have {' or '.join(optional)}")
 
 
 def check_managed_resource(rule: object, where: str, input_schema: object,
@@ -1218,12 +1222,12 @@ def check_ceiling_param(rule, where: str, errors: list[str], *, prefix: str) -> 
 _CLIENT_HEADER_NAME = re.compile(r"x-[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
-def check_client_header(name, where: str, errors: list[str]) -> None:
-    """The header a provider reads treg's per-team code from: a lower-case `x-` name that cannot
-    collide with treg's own headers or a credential."""
+def check_client_header(name, where: str, errors: list[str], key: str = "client_header") -> None:
+    """A header treg fills on its own key (`client_header`, `partner_header`): a lower-case `x-`
+    name that cannot collide with treg's own headers or a credential."""
     if (not isinstance(name, str) or not _CLIENT_HEADER_NAME.fullmatch(name)
             or name.startswith("x-treg-") or name in {"x-api-key", "x-forwarded-for", "x-real-ip"}):
-        fail(errors, where, "client_header must be a lower-case x- header name, not x-treg-* or a credential header")
+        fail(errors, where, f"{key} must be a lower-case x- header name, not x-treg-* or a credential header")
 
 
 def check_provider_query_params(block, where: str, errors: list[str]) -> None:
@@ -1936,6 +1940,10 @@ def main(argv: list[str]) -> int:
             check_provider_query_params(data.get("queryParams"), name, errors)
         if "client_header" in data:
             check_client_header(data.get("client_header"), name, errors)
+        if "partner_header" in data:
+            check_client_header(data.get("partner_header"), name, errors, key="partner_header")
+            if data.get("partner_header") == data.get("client_header"):
+                fail(errors, name, "partner_header and client_header must name different headers")
         proposed = set(data.get("proposed_capabilities") or {})
         known = capabilities | proposed
 

@@ -190,6 +190,9 @@ class OAuthProvider:
     # `appsecret_proof` = HMAC-SHA256(app secret, token). Declared on the profiles that ride treg's
     # Meta app; `appsecret_proof()` below decides when one is owed.
     appsecret_proof: bool = False
+    # The shape of the access tokens this platform writes into its own answers. A call on an end
+    # user's connection never returns one (`evidence.hide_issued_tokens`).
+    issued_token: str = ""
     # One logical catalog provider can expose explicit, separate grants. Each method selects a
     # protocol profile without changing the provider id or duplicating its endpoint catalog.
     authorization_methods: tuple[OAuthAuthorizationMethod, ...] = ()
@@ -571,6 +574,9 @@ GOOGLE_ANALYTICS = OAuthProvider(
     # properties are nested one level down inside each account summary.
     resource_label="property",
     resource_label_plural="properties",
+    catalog_targets=(
+        CatalogTarget(host="analyticsadmin.googleapis.com", base_url="https://analyticsadmin.googleapis.com"),
+    ),
     discover_base_url="https://analyticsadmin.googleapis.com",
     discover_path="/v1beta/accountSummaries",
     discover_key="accountSummaries",
@@ -614,6 +620,12 @@ GOOGLE_BUSINESS_PROFILE = OAuthProvider(
         "Your listings, reviews and local posts. Read what customers are saying and reply as the business."
     ),
     base_url="https://mybusinessaccountmanagement.googleapis.com",
+    catalog_targets=tuple(
+        CatalogTarget(host=f"{api}.googleapis.com", base_url=f"https://{api}.googleapis.com")
+        for api in ("businessprofileperformance", "mybusiness", "mybusinessbusinessinformation",
+                    "mybusinessnotifications", "mybusinessplaceactions", "mybusinessqanda",
+                    "mybusinessverifications")
+    ),
     docs_url="https://developers.google.com/my-business",
     resource_label="account",
     # base_url is mybusinessaccountmanagement, so the probe and the listing share a path here.
@@ -881,7 +893,7 @@ X = OAuthProvider(
     # becomes a manual-reconnect chore in ~2 hours.
     scopes={
         "read": ["tweet.read", "users.read", "offline.access"],
-        "write": ["tweet.read", "tweet.write", "users.read", "offline.access"],
+        "write": ["tweet.read", "tweet.write", "media.write", "users.read", "offline.access"],
     },
     client_id_setting="x_client_id",
     client_secret_setting="x_client_secret",
@@ -1000,6 +1012,9 @@ _META_BIZ_PAGE_LISTS = ("owned_pages.data", "client_pages.data")
 # holds. https://developers.facebook.com/docs/graph-api/guides/error-handling
 _META_PERMISSION_REFUSAL = ("error.code", (10, 200))
 
+# https://developers.facebook.com/docs/facebook-login/guides/access-tokens
+_META_ISSUED_TOKEN = r"(?:EAA|IGA|IGQ)[A-Za-z0-9_-]{30,}"
+
 FACEBOOK = OAuthProvider(
     service="facebook",
     display_name="Facebook Pages",
@@ -1026,6 +1041,7 @@ FACEBOOK = OAuthProvider(
     client_id_setting="meta_client_id",
     client_secret_setting="meta_client_secret",
     appsecret_proof=True,
+    issued_token=_META_ISSUED_TOKEN,
     review_scopes=(
         ("page-engagement", ("pages_manage_engagement", "pages_read_user_content")),
         ("page-messages", ("pages_messaging",)),
@@ -1100,6 +1116,7 @@ INSTAGRAM = OAuthProvider(
     },
     client_id_setting="instagram_client_id",
     client_secret_setting="instagram_client_secret",
+    issued_token=_META_ISSUED_TOKEN,
     category="Social media",
     summary=(
         "Your Instagram media, comments and insights, plus publishing to your account."
@@ -1258,6 +1275,7 @@ META_ADS = OAuthProvider(
     client_id_setting="meta_client_id",
     client_secret_setting="meta_client_secret",
     appsecret_proof=True,
+    issued_token=_META_ISSUED_TOKEN,
     category="Advertising",
     summary=(
         "Ad accounts, campaigns and performance across Facebook and Instagram, with full campaign management."
@@ -3788,6 +3806,34 @@ SURFE = OAuthProvider(
 )
 
 
+DATALEGION = OAuthProvider(
+    service="datalegion", display_name="Data Legion", auth_kind="key",
+    token_label="API key", token_placeholder="your Data Legion API key",
+    token_header="API-Key", token_format="{secret}",
+    setup_url="https://www.datalegion.ai/dashboard/api-keys",
+    setup_action_label="Get your Data Legion API key",
+    setup_steps=("Sign up at Data Legion; a new team starts on a free trial.",
+                 "Open API Keys in the dashboard, create a key and copy it."),
+    setup_note=(
+        "One credit is one record returned; a lookup or search that finds nothing is free, and so "
+        "are counts and the clean, validate and hash helpers. The fields and the price per credit "
+        "come from the products the team bought (Base or Premium, with or without contact data)."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Enrich a person or company, search people and companies by filters, SQL or a "
+        "plain-English description, count a search for free, and clean, validate or hash identifiers."
+    ),
+    base_url="https://api.datalegion.ai",
+    docs_url="https://www.datalegion.ai/docs/introduction",
+    # Free: 200 {"valid": true, ...} for a good key; 401 {"error": "unauthorized"} for a bad one.
+    probe_path="/utility/validate",
+    probe_method="POST",
+    probe_json={"full_name": "Jane Roe"},
+)
+
+
 MILLIONPHONES = OAuthProvider(
     service="millionphones", display_name="MillionPhones", auth_kind="key",
     token_label="API key", token_placeholder="mp_live_...",
@@ -4765,7 +4811,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,
@@ -4962,6 +5008,7 @@ SCOPE_LABELS: dict[str, str] = {
     "users.read": "See profiles, including your own",
     "offline.access": "Stay connected without asking you to sign in again",
     "tweet.write": "Post, reply and delete as you",
+    "media.write": "Upload pictures and videos for your posts",
     # TikTok
     "user.info.basic": "See your account's basic profile",
     "user.info.profile": "See your display name, bio and avatar",
@@ -5175,8 +5222,7 @@ def listing() -> list[dict]:
     ]
 
 
-# One authoritative builder for every caller - the call path and the archive's refresh worker -
-# so the worker never imports the routers.
+# One authoritative builder for every caller.
 def platform_bindings(provider, account: str | None = None) -> list[dict]:
     """Tier 4's injection: the SAME header/param shape a pasted key of this provider gets
     (`_provider_bindings`), except the value is named rather than carried — `relay` reads

@@ -20,7 +20,15 @@
           "name3": "Software Development",
           "name2": "software"
         }
-      ]
+      ],
+      "company_social_links": {
+        "linkedin": {
+          "url": "https://www.linkedin.com/company/example"
+        }
+      },
+      "company_profile": {
+        "date_founded": "2000"
+      }
     },
     "company_metrics": {},
     "company_detected_technologies": [],

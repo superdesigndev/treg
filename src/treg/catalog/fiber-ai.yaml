@@ -506,6 +506,9 @@ endpoints:
     path: /v1/github-to-linkedin/trigger
     name: "Resolve GitHub usernames to LinkedIn profiles (async)"
     summary: "Start GitHub to LinkedIn lookup"
+    resource_ownership:
+      produces:
+        - {kind: "poll:fiber-ai.people.github.to_linkedin.poll", path: output.githubAgentRunId}
     input:
       bodyType: json
       body:
@@ -539,6 +542,8 @@ endpoints:
     path: /v1/github-to-linkedin/polling
     name: "Poll a GitHub-to-LinkedIn lookup job"
     summary: "Poll GitHub to LinkedIn lookup"
+    resource_ownership:
+      requires: {kind: "poll:fiber-ai.people.github.to_linkedin.poll", param: githubAgentRunId, in: body}
     input:
       bodyType: json
       body:

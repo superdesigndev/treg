@@ -177,9 +177,13 @@ the whole answer), optional `checked`, `evidence_call_id`, a private `note` and 
 
 `application.call.invite.invitation(context, status, replayed, accepts)` runs in
 `routers.call._relay_answer` before the response streams. The router skips invitation selection
-on `X-Treg-Upstream-Failed` and `X-Treg-Served-Via: overflow:*` responses, so failed upstream
+on `X-Treg-Upstream-Failed`, classified metered buffered 2xx error responses
+(`context.result_error`, including partial-error bodies and error-shaped misses whose
+`results.classify` state is `"error"`, propagated through own-key fallback), and
+`X-Treg-Served-Via: overflow:*` responses, so failed upstream
 envelopes and overflow-relayed calls spend no invitation budget and never collide with MCP's
-single hint slot.
+single hint slot. Unclassified, streamed, spooled, or unmetered own-key 2xx answers are not
+body-classified on this path.
 `hints.accepted_kinds` parses the invitation kinds a client displays from `X-Treg-Hints`.
 An omitted header selects `LEGACY_KINDS` (review and feedback) for a named runtime and
 `UNNAMED_KINDS` (feedback) for an unnamed caller. An empty header opts out of every kind.
@@ -447,7 +451,7 @@ cron. A listed capability short of two verified vendors is logged and skipped. E
     team's question. The adapter's values go to the relay unformatted (a `false` reaches the vendor
     as `false`), the body as `route._child_body`, path parameters dropped as the call path drops
     them, with the call path's rewrites: treg's User-Agent, the provider's client header for the
-    team (`tag_shared_client`) and its ceiling parameter at the router's default ceiling
+    team (`tag_shared_client`), its partner header (`tag_partner`) and its ceiling parameter at the router's default ceiling
     (`service.ceiling_query`). `body_read` is offered as the call path offers it (a key that goes in
     the JSON body is injected from it). No router, no fallback, no overflow, no hold, no ledger
     entry, no archive record, no capacity mark. Calls are `CALL_GAP_S` apart. The catalog price of

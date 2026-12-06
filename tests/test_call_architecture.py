@@ -50,6 +50,10 @@ _DATAPLANE_DERIVED_WRITES = {
         (reserve._platform_reserve, "billing.maybe_schedule_autotopup"),
         (billing.maybe_schedule_autotopup, "loop.create_task"),
     ),
+    "end_user_call_slot": (
+        (service._execute_call, "take_end_user_slot"),
+        (authorize.take_end_user_slot, "end_user_rules.take_call_slot"),
+    ),
     "public_demo_ratestore_hit": (
         (authorize.authorize_call, "publicdemo_policy.enforce_public_demo_ip_cap"),
     ),
@@ -105,6 +109,10 @@ _DATAPLANE_DERIVED_WRITES = {
     ),
     "async_resource_ownership": (
         (service._execute_call, "async_task_app.remember_platform_resources"),
+    ),
+    # Which end user a job id was given to, on every tier: only they may read the job.
+    "end_user_job_ownership": (
+        (service._remember_end_user_jobs, "async_task_app.remember_end_user_jobs"),
     ),
     # `/tasks/{call_id}` follows the task an async answer names for the team that made the call, on
     # every tier: a team's own key has no hold and no AsyncTaskRecord, and a routed caller holds
@@ -256,6 +264,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "money_admission_lease",
     "archive_body_object",
     "auto_topup_task",
+    "end_user_call_slot",
     "public_demo_ratestore_hit",
     "first_call_adconversion_outbox",
     "lazy_stale_hold_reap",
@@ -266,6 +275,7 @@ _EXPECTED_DATAPLANE_WRITES = frozenset({
     "overflow_budget_reservation",
     "async_result_ownership",
     "async_resource_ownership",
+    "end_user_job_ownership",
     "call_task_record",
     "provider_resource_ownership",
     "member_daily_cap_slot",

@@ -121,6 +121,8 @@ async def _compare_waiting(context: CallContext) -> bool:
     """The caller can compare, the team has a pair waiting, and its invitation budget has room."""
     settings = get_settings()
     caller = context.input.caller
+    if getattr(context.meta, "end_user_id", None) is not None:
+        return False
     if not compare.caller_allowed(caller) or not compare.configured():
         return False
     store = kv.store()

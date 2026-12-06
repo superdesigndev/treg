@@ -56,6 +56,10 @@ class Org(SQLModel, table=True):
     # /call + reads, and may never act as a user (see identity.access.require_member /
     # require_identity).
     public_demo: bool = Field(default=False)
+    # Hosts an end user may be sent back to after connecting an account through this team's connect
+    # link (exact host, https only). Null or empty: no return redirect, the callback page says done.
+    connect_return_hosts: list | None = Field(
+        default=None, sa_column=Column("connect_return_hosts", JSON, nullable=True))
     # Prepaid balance in micro-USD (1e-6 USD), MATERIALIZED as sum(CreditBlock.remaining) minus the
     # open Holds. It exists as a column, not a query, because it is the hot-path spend gate: one
     # conditional UPDATE against this integer is what stops concurrent agent calls racing past zero
@@ -169,6 +173,19 @@ class Org(SQLModel, table=True):
     # call its own key failed sets this. Appended last, like the columns above.
     own_key_fallback_disabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    # Whether the team may connect its own customers and call as them (end-user-connections.md).
+    # Only a super-admin sets it: those customers consent to treg's own apps. Appended last.
+    end_users_enabled: bool = Field(
+        default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    # The providers those customers may connect. Null or empty: none. Only a super-admin sets it.
+    end_user_providers: list | None = Field(
+        default=None, sa_column=Column("end_user_providers", JSON, nullable=True))
+    # Of those, the ones the team turned off itself.
+    end_user_providers_off: list | None = Field(
+        default=None, sa_column=Column("end_user_providers_off", JSON, nullable=True))
+    # What every end user gets per UTC day, unless their own row says otherwise. NULL = no limit.
+    end_user_daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
+    end_user_calls_per_day: int | None = Field(default=None)
 
 
 class OrgFlowControlVersion(SQLModel, table=True):
@@ -741,6 +758,9 @@ class CallRecord(SQLModel, table=True):
     # another poller's terminal answer, a body the call path changed before delivery (the provider's
     # reported charge removed) or a ticket never match, and count as archive unavailable.
     served_content_hash: str | None = Field(default=None)
+    # The end user the call named (`EndUser.id`, X-Treg-End-User). On an account provider it ran on
+    # that end user's connection. A logical reference: the row outlives the end user. Appended last.
+    end_user_id: int | None = Field(default=None)
 
 
 class RunRecord(SQLModel, table=True):
@@ -854,6 +874,10 @@ class PendingOAuth(SQLModel, table=True):
     # the callback cannot tell "renew this Slack workspace" from "attach a second Slack workspace",
     # and has to guess.
     replaces_secret_id: int | None = Field(default=None)
+    # Set when this consent is for one of the team's end users, not for the team itself.
+    end_user_id: int | None = Field(default=None)
+    # Where the callback sends the end user afterwards; empty keeps the "you can close this tab" page.
+    return_url: str = Field(default="")
     status: str = Field(default="pending")  # pending | done | error
     secret_id: int | None = Field(default=None)
     detail: str = Field(default="")
@@ -900,7 +924,47 @@ class Secret(SQLModel, table=True):
     # Whether an oauth credential can be renewed unattended, recorded with each write so listing
     # connections never opens one. Null on rows written before it existed.
     refreshable: bool | None = Field(default=None)
+    # The team's end user this connection belongs to (`EndUser.id`); null for a team connection.
+    # An end-user connection is never picked for a call that does not name that end user.
+    end_user_id: int | None = Field(default=None, index=True)
 
+    created_at: NaiveUTC = Field(default_factory=_now)
+
+
+class EndUser(SQLModel, table=True):
+    """One of a team's own customers, who connects accounts through the team's connect links and
+    never signs in to treg. `external_id` is the team's own id for them, opaque to treg."""
+
+    __table_args__ = (UniqueConstraint("org_id", "external_id", name="uq_enduser_org_external_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    org_id: int = Field(index=True)
+    external_id: str
+    # The team's own readable name for them ("Acme Corp"), sent with a connect link; optional.
+    label: str | None = Field(default=None)
+    # Who made the first connect link for them: the member's or agent key's email.
+    created_by: str = Field(default="")
+    created_at: NaiveUTC = Field(default_factory=_now)
+    # Their own limits. NULL = the team's (`Org.end_user_*`), -1 = no limit.
+    daily_cap_micro: int | None = Field(default=None, sa_type=BigInteger)
+    calls_per_day: int | None = Field(default=None)
+    # Counted only while a call limit applies to them.
+    calls_today: int = Field(default=0, sa_column=Column("calls_today", Integer, nullable=False, server_default="0"))
+    calls_today_day: date | None = Field(default=None)
+
+
+class EndUserJob(SQLModel, table=True):
+    """A job, task or result id that an answer gave to one end user. Only that end user may read it."""
+
+    __table_args__ = (UniqueConstraint(
+        "org_id", "end_user_id", "provider", "kind", "resource_id", name="uq_enduserjob_owner"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    org_id: int
+    end_user_id: int = Field(index=True)
+    provider: str
+    kind: str
+    resource_id: str
     created_at: NaiveUTC = Field(default_factory=_now)
 
 
@@ -2411,7 +2475,7 @@ class ArchiveKey(SQLModel, table=True):
 
     The key hash comes from `archive.cache_key`: method + endpoint + canonical URL/query/body,
     credentials and transport noise excluded. One row carries everything the timer learner and the
-    refresh worker need about this question: when it was last fetched, how it has changed across
+    pruner need about this question: when it was last fetched, how it has changed across
     refetches, how often callers ask (heat), and which JSON paths turned out to be noise.
 
     **Scoped by the key itself.** Every catalog answer the policy allows is recorded, whichever
@@ -2420,8 +2484,8 @@ class ArchiveKey(SQLModel, table=True):
     an own-credential answer lives under an org-scoped key (or a connection-scoped one on an
     `own_account` endpoint) that nobody else ever computes, and reaches the public key only where
     the endpoint declares `cache.sharing: public`. `scope` names that kind of key ("org", "conn",
-    NULL = public, including every key from before the column) so the refresh worker skips the
-    private ones. `ArchiveKeyOrg` remembers which teams have paid for which question so a repeat
+    NULL = public, including every key from before the column).
+    `ArchiveKeyOrg` remembers which teams have paid for which question so a repeat
     hit can be priced.
 
     Timer state is AIMD (grow slowly on stability, shrink fast on change): `ttl_s` is the current
@@ -2446,11 +2510,11 @@ class ArchiveKey(SQLModel, table=True):
     stable_seen: int = Field(default=0)            # positive observations classified stable
     last_changed_at: NaiveUTC | None = Field(default=None)
     volatile_paths: list = Field(default_factory=list, sa_column=Column(JSON))
-    # Demand (what earns a refresh)
+    # Demand (what the pruner reads)
     heat: float = Field(default=0.0)               # decayed request rate, updated on each hit/miss
     last_requested_at: NaiveUTC | None = Field(default=None)
     created_at: NaiveUTC = Field(default_factory=_now)
-    # The pre-injection request shape, stored so the refresh worker can re-ask the exact question.
+    # The pre-injection request shape of the question.
     # Credentials cannot appear here: injection happens inside the relay, after this shape is
     # fixed. Declared LAST to match the migration's ALTER TABLE append position. `req_body` is
     # read only through `archive.stored_request_body`: a large body is a marker, not the bytes.
@@ -2514,7 +2578,7 @@ class ArchiveSnapshot(SQLModel, table=True):
     body_of: int | None = Field(default=None)
     size_bytes: int = Field(default=0)             # of the raw body, even when deduplicated
     fetched_at: NaiveUTC = Field(default_factory=_now, index=True)
-    # Who triggered the fetch: "caller" (a real request) | "refresh" (worker) | "sample" (learner).
+    # Who triggered the fetch: "caller" (a real request) | "async_terminal" (a task's answer).
     origin: str = Field(default="caller")
     # How `body` is stored on disk: NULL = raw bytes (all rows before 0014), "zlib" = compressed.
     # Readers unpack; size_bytes and content_hash always describe the RAW bytes. Declared LAST to

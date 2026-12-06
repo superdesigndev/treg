@@ -161,6 +161,8 @@ passes in, and ends its read transaction before either.
 - The adapter updates both `access_token` and `token` so either `secret_field` stays fresh, stamps a
   fallback `expires_at` when the provider omits `expires_in` (else every call refreshes), and treats
   a naive ISO `expiry` as UTC.
+- **Early renewal.** Instagram renews only a token that still works, so an `ig_refresh_token` grant is
+  renewed 30 days before it expires. A failed early try keeps the stored token and waits an hour.
 - **Dialect snapshots.** The blob records the grant's `client_id_param` (TikTok reads `client_key`)
   and `token_endpoint_auth_method` (X and Pinterest demand HTTP Basic) at mint time, so a refresh
   months later speaks the dialect the grant was minted with. A legacy blob without the method tries
@@ -251,6 +253,9 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
   since a registry connect's member is never the app owner. A BYO connect is never metered: the
   callback stamps `secret.provider` only in registry mode, and that attribution is the whole
   detection.
+- **End users.** A team's own customers can connect through the registry apps, and a call acts as
+  one of them with `X-Treg-End-User`; their connections carry `secret.end_user_id` and never serve
+  a team call. See [end-user-connections](end-user-connections.md).
 - **Connecting persists the provider's `base_url` and `host` on the team's tool.** Changing the
   registry's base URL affects new connections and direct catalog calls only; a host migration must
   find provider-created tools through their connection binding and leave manually registered tools

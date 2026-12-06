@@ -20,7 +20,7 @@ from .. import jsontext
 from ..domain import asynctasks
 from ..domain.governance.access import pinned_tag_predicates
 from ..infra.db import session_maker
-from ..models import CallTask
+from ..models import CallTask, EndUser, EndUserJob
 from ..timeutil import utcnow_naive
 from .call.evidence import _decompress_for_scan
 from .call.types import BytesBody, CallerSnapshot, CallInput, EmptyBody, UpstreamResponse
@@ -35,13 +35,27 @@ _DROPPED_LOOK_HEADERS = frozenset({
 })
 
 
-async def find(call_id: str, org_id: int, pinned_tags: dict | None) -> CallTask | None:
-    """The team's task for `call_id`; a pinned caller sees only tasks made under its pin."""
+async def find(call_id: str, org_id: int, pinned_tags: dict | None,
+               end_user: str | None = None) -> CallTask | None:
+    """The team's task for `call_id`; a pinned caller sees only tasks made under its pin, and a
+    request for an end user only a task an answer gave to that end user."""
     async with session_maker() as db:
         row = (await db.execute(select(CallTask).where(
             CallTask.call_id == call_id, CallTask.org_id == org_id,
             *pinned_tag_predicates(CallTask.tags, pinned_tags)))).scalar_one_or_none()
-        return row.model_copy() if row is not None else None
+        if row is None or (end_user is not None and pollable(row)
+                           and not await _gave_to(db, row, end_user)):
+            return None
+        return row.model_copy()
+
+
+async def _gave_to(db, task: CallTask, end_user: str) -> bool:
+    poll = (task.descriptor or {}).get("poll") or {}
+    return (await db.execute(select(EndUserJob.id).join(
+        EndUser, EndUser.id == EndUserJob.end_user_id).where(
+        EndUser.org_id == task.org_id, EndUser.external_id == end_user.strip(),
+        EndUserJob.org_id == task.org_id, EndUserJob.kind == f"poll:{poll.get('endpoint')}",
+        EndUserJob.resource_id == task.task_id).limit(1))).first() is not None
 
 
 def same_submission(task: CallTask, body: bytes) -> bool:

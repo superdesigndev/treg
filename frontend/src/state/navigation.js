@@ -2,12 +2,12 @@
 // The tab slugs an address may carry, per view: internal tab name → what the address says.
 const TAB_SLUGS = {
   activity: { feed: 'calls', usage: 'usage' },
-  orgs: { members: 'members', keys: 'keys', projects: 'projects', policy: 'policy', billing: 'billing', showcase: 'showcase', sso: 'sso', danger: 'settings' },
+  orgs: { members: 'members', keys: 'keys', projects: 'projects', policy: 'policy', billing: 'billing', showcase: 'showcase', auth: 'managed-auth', sso: 'sso', danger: 'settings' },
 }
 
 // A plain function, not only a method: the page preloader (views.ts) reads the address before the
 // dashboard exists, through viewFromHash called on an empty object.
-export function parseTabHash(hash){ const m=/^#?(activity|orgs)(?:\/([a-z]+))?(?:\?(.*))?$/.exec(hash||'');
+export function parseTabHash(hash){ const m=/^#?(activity|orgs)(?:\/([a-z-]+))?(?:\?(.*))?$/.exec(hash||'');
   if(!m) return null;
   const tab=m[2] ? Object.entries(TAB_SLUGS[m[1]]).find(([,slug])=>slug===m[2])?.[0] : undefined;
   const key=new URLSearchParams(m[3]||'').get('key');

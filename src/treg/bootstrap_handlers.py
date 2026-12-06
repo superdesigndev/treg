@@ -102,7 +102,8 @@ async def _mark_treg_own_errors(request: Request, exc: StarletteHTTPException):
         resp = JSONResponse(
             {"detail": exc.detail,
              "hint": f"Sign in with `treg login`, or use a current key from {base}."},
-            status_code=401, headers=exc.headers)
+            status_code=401,
+            headers={**(exc.headers or {}), "X-Treg-Error-Code": exc.detail.replace(" ", "_")})
     else:
         resp = await http_exception_handler(request, exc)
     if split_call_path(request.url.path):

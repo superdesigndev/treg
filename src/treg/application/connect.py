@@ -2,29 +2,33 @@
 
 import asyncio
 from dataclasses import dataclass
+import hashlib
 from datetime import timedelta
 import json
 import logging
 import re
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import crypto, health, oauth_providers
+from .. import crypto, health, oauth_providers, ratestore
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from ..domain.connections import authorization as connection_authorization
+from ..domain.connections import end_users as end_user_rules
 from ..domain.connections import refresh as connection_refresh
 from ..domain.connections.oauth_flow import consent_url, is_loopback, pkce_challenge_hex
+from ..domain.connections.team_secrets import select_team_secrets
 from ..infra import credential_cipher
 from ..infra.db import session_maker
 from ..infra.oauth_exchange import HTTPXOAuthExchangePort
 from ..infra.oauth_refresh import HTTPXOAuthRefreshPort
 from ..infra.upstream.injectors import ensure_base64
 from ..infra.upstream.ssrf import AddressLookupTimedOut
-from ..models import HubTool, Invite, Membership, PendingOAuth, Secret, Tool
+from ..models import EndUser, HubTool, Invite, Membership, Org, PendingOAuth, Secret, Tool, User
 from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 
@@ -43,7 +47,7 @@ async def _free_connection_name(base: str, org_id: int, db: AsyncSession) -> str
     taken = set((await db.execute(
         select(Tool.name).where(Tool.org_id == org_id)
     )).scalars().all()) | set((await db.execute(
-        select(Secret.name).where(Secret.org_id == org_id)
+        select_team_secrets(Secret.name).where(Secret.org_id == org_id)
     )).scalars().all())
     if base not in taken:
         return base
@@ -203,7 +207,7 @@ async def _backfill_provider_extra_tools() -> int:
     """
     async with session_maker() as db:
         provider_secrets = (await db.execute(
-            select(Secret).where(Secret.provider != "")
+            select_team_secrets().where(Secret.provider != "")
         )).scalars().all()
         candidates = [
             (secret, provider)
@@ -317,14 +321,139 @@ class ConnectError(Exception):
 @dataclass(frozen=True)
 class OAuthCallbackOutcome:
     kind: str
+    # Set when the consent came from an end user's connect link with a return URL: the browser goes
+    # there instead of seeing treg's page.
+    return_redirect: str = ""
+    # The consent came from an end user's connect link: that person has no terminal to return to.
+    for_end_user: bool = False
+    # The end user must still choose the account the connection acts on (a Facebook Page): the
+    # browser goes to the picker with this single-use token before anything else.
+    pick_token: str = ""
+    # The team whose connect link it was, for the page an end user sees.
+    org_id: int | None = None
+
+
+# An end user picks their Page in the same browser visit, right after consent; the choice is
+# reachable only with this token, which the callback hands to that browser alone.
+END_USER_PICK_NS = "end_user_pick"
+END_USER_PICK_TTL_S = 15 * 60
+
+
+def needs_end_user_pick(profile, secret: Secret) -> bool:
+    """Whether calls on this end-user connection cannot work until an account is chosen: the
+    provider derives a per-resource token (Facebook Pages) or requires discovery (Instagram via a
+    Page). A Google site or an ad account is optional: those calls name it themselves."""
+    return bool(profile and (profile.discovery_required or profile.resource_token_path)
+                and not secret.resource_ref)
+
+
+def _outcome(kind: str, pending: PendingOAuth | None) -> OAuthCallbackOutcome:
+    if pending is None:
+        return OAuthCallbackOutcome(kind)
+    if not pending.return_url:
+        return OAuthCallbackOutcome(
+            kind, for_end_user=pending.end_user_id is not None, org_id=pending.org_id)
+    ok = kind in {"connected", "done"}
+    return OAuthCallbackOutcome(kind, end_user_rules.return_redirect(
+        pending.return_url, treg_connect="connected" if ok else "failed",
+        provider=pending.provider, reason="" if ok else kind,
+    ), for_end_user=True)
+
+
+async def _replayed(pending: PendingOAuth, db: AsyncSession) -> OAuthCallbackOutcome:
+    """The result of a callback opened again. An account choice still open is not a connection, and
+    the picker is never reopened from here: the state is in the link, which others may hold."""
+    if pending.status != "done":
+        return _outcome("already_failed", pending)
+    provider = oauth_providers.get(pending.provider) if pending.end_user_id is not None else None
+    row = await db.get(Secret, pending.secret_id) if provider and pending.secret_id else None
+    if row is not None and needs_end_user_pick(
+            provider.profile_for_authorization(pending.authorization_method), row):
+        return _outcome("choice_unfinished", pending)
+    return _outcome("done", pending)
+
+
+async def team_name(org_id: int) -> str:
+    """What an end user's page calls the team. A team never named is called by its owner's email,
+    which an end user must not see."""
+    async with session_maker() as db:
+        name = (await db.execute(select(Org.name).where(Org.id == org_id))).scalar_one()
+    return name if name and "@" not in name else "This app"
+
+
+END_USER_LINK_RATE_NS = "end_user_links"
+
+
+async def _limit_end_user_links(org_id: int) -> None:
+    """One team's connect links per minute: each one is a pending row and a consent page."""
+    async with session_maker() as db:
+        await ratestore.sweep(db, END_USER_LINK_RATE_NS)
+        ok = await ratestore.rate_check(
+            db, END_USER_LINK_RATE_NS,
+            [(f"org:{org_id}", get_settings().end_user_links_per_team_minute)], 60, atomic=True)
+        await db.commit()
+    if not ok:
+        raise ConnectError("end_user_rate_limited",
+                           "too many connect links for this team; wait a minute and try again")
+
+
+async def _end_user(org_id: int, external_id: str, owner: str, label: str | None,
+                    db: AsyncSession) -> EndUser:
+    """The team's end user with this id, created on first use; a label sent now replaces the old."""
+    query = select(EndUser).where(EndUser.org_id == org_id, EndUser.external_id == external_id)
+    found = (await db.execute(query)).scalars().first()
+    if found is None:
+        held = (await db.execute(select(func.count()).select_from(EndUser).where(
+            EndUser.org_id == org_id))).scalar_one()
+        limit = get_settings().end_users_max_per_team
+        if held >= limit:
+            raise ConnectError("end_user_limit", (
+                f"this team already has {limit} end users; remove some before adding more"))
+        try:
+            async with db.begin_nested():
+                found = EndUser(org_id=org_id, external_id=external_id, created_by=owner, label=label)
+                db.add(found)
+            return found
+        except IntegrityError:
+            found = (await db.execute(query)).scalars().one()
+    if label is not None:
+        found.label = label
+    return found
+
+
+def _end_user_capability(provider: oauth_providers.OAuthProvider) -> str:
+    """The least an end user is asked for: `read`, where the provider's default sign-in method has it."""
+    default = provider.connect_default_capability
+    if "read" not in provider.scopes:
+        return default
+    same_method = provider.authorization_for_capability("read") == provider.authorization_for_capability(default)
+    return "read" if same_method else default
 
 
 async def start_oauth_connection(
     *, org_id: int, owner: str, name: str, provider_name: str | None,
     capability: str | None, connection_id: int | None, client_id: str,
     client_secret: str, auth_uri: str, token_uri: str, scopes: list[str],
-    redirect_uri: str | None,
+    redirect_uri: str | None, end_user_external_id: str = "", return_url: str = "",
+    end_user_label: str | None = None,
 ) -> dict:
+    if end_user_external_id:
+        async with session_maker() as db:
+            if not (await db.execute(select(Org.end_users_enabled).where(Org.id == org_id))).scalar_one():
+                raise ConnectError("end_users_disabled", end_user_rules.DISABLED)
+        try:
+            end_user_rules.valid_external_id(end_user_external_id)
+            end_user_label = end_user_rules.valid_label(end_user_label)
+        except end_user_rules.EndUserRuleError as exc:
+            raise ConnectError("invalid_end_user", str(exc)) from None
+        await _limit_end_user_links(org_id)
+        if not provider_name:
+            raise ConnectError("invalid_provider", "an end user connects through treg's app: supply `provider`")
+        if connection_id is not None:
+            raise ConnectError("invalid_provider", "an end user's connection is replaced by connecting again")
+        name = ""
+    elif return_url:
+        raise ConnectError("invalid_return_url", "return_url is only for an end user's connect link")
     if name:
         name = _valid_tool_name(name)
     async with session_maker() as db:
@@ -358,7 +487,8 @@ async def start_oauth_connection(
                     "invalid_provider",
                     _public_nothing_to_connect(provider),
                 )
-            chosen_capability = capability or provider.connect_default_capability
+            chosen_capability = capability or (
+                _end_user_capability(provider) if end_user_external_id else provider.connect_default_capability)
             try:
                 scopes = provider.scopes_for(chosen_capability)
                 authorization = provider.authorization_for_capability(chosen_capability)
@@ -410,8 +540,8 @@ async def start_oauth_connection(
         # made to overwrite a Google one.
         replaces_id = None
         if connection_id is not None:
-            target = (await db.execute(select(Secret).where(
-                Secret.id == connection_id, Secret.org_id == org_id
+            target = (await db.execute(select_team_secrets().where(
+                Secret.id == connection_id, Secret.org_id == org_id,
             ))).scalars().first()
             if target is None:
                 raise ConnectError("unknown_connection", "unknown connection")
@@ -435,6 +565,21 @@ async def start_oauth_connection(
             replaces_id = target.id
             name = target.name
 
+        end_user_id = None
+        if end_user_external_id:
+            org = await db.get(Org, org_id)
+            if off := end_user_rules.provider_off(
+                    provider_name or "", org.end_user_providers if org else None,
+                    get_settings().end_user_paused_set, org.end_user_providers_off if org else None):
+                raise ConnectError("end_user_provider_off", off)
+            try:
+                return_url = end_user_rules.valid_return_url(
+                    return_url, org.connect_return_hosts if org else None)
+            except end_user_rules.EndUserRuleError as exc:
+                raise ConnectError("invalid_return_url", str(exc)) from None
+            end_user = await _end_user(org_id, end_user_external_id, owner, end_user_label, db)
+            end_user_id = end_user.id  # the callback finds the connection this one replaces
+
         state = crypto.new_token()
         treg_callback = f"{get_settings().public_url.rstrip('/')}/oauth/callback"
         # The code must come back to treg's OWN callback — a body-supplied redirect_uri pointing elsewhere
@@ -453,15 +598,34 @@ async def start_oauth_connection(
             scope_separator=scope_sep, long_lived_exchange=long_lived,
             long_lived_exchange_style=long_lived_style if provider_name else "",
             replaces_secret_id=replaces_id,
+            end_user_id=end_user_id, return_url=return_url,
         )
         db.add(pending)
         await db.commit()
-        return {
+        out = {
             "state": state,
             "consent_url": consent_url(pending),
             "redirect_uri": redirect_uri,
             "connect_guidance": connect_guidance,
         }
+        if end_user_external_id:
+            out["end_user"] = end_user_external_id
+            out["provider"] = provider_name
+            out["expires_in_seconds"] = health.OAUTH_PENDING_TTL_MIN * 60
+        return out
+
+
+async def _end_user_off(pending: PendingOAuth, db: AsyncSession) -> str:
+    """Why this link may not connect its end user now, or "". A team's own link always may."""
+    if pending.end_user_id is None:
+        return ""
+    enabled, allowed, team_off = (await db.execute(
+        select(Org.end_users_enabled, Org.end_user_providers, Org.end_user_providers_off)
+        .where(Org.id == pending.org_id))).one()
+    if not enabled:
+        return end_user_rules.DISABLED
+    return end_user_rules.provider_off(
+        pending.provider or "", allowed, get_settings().end_user_paused_set, team_off)
 
 
 async def complete_oauth_connection(
@@ -478,15 +642,25 @@ async def complete_oauth_connection(
         if pending.status != "pending":
             # A browser re-load re-hits this URL with a now-spent code; re-exchanging would fail and
             # flip a successful connect's status to "error". Return the terminal result without redoing it.
-            return OAuthCallbackOutcome("done" if pending.status == "done" else "already_failed")
+            return await _replayed(pending, db)
         if _as_naive(pending.created_at) < _utcnow_naive() - timedelta(minutes=health.OAUTH_PENDING_TTL_MIN):
             pending.status, pending.detail = "error", "expired"  # an old state must not stay redeemable
             await db.commit()
-            return OAuthCallbackOutcome("expired")
+            return _outcome("expired", pending)
         if error or not code:
             pending.status, pending.detail = "error", (error or "no authorization code")[:200]
             await db.commit()
-            return OAuthCallbackOutcome("authorization_failed")
+            return _outcome("authorization_failed", pending)
+        if pending.end_user_id is not None and (await db.execute(
+                select(Membership.id).join(User, User.id == Membership.user_id).where(
+                    Membership.org_id == pending.org_id, User.email == pending.owner))).first() is None:
+            pending.status, pending.detail = "error", "the member who made this link left the team"
+            await db.commit()
+            return _outcome("authorization_failed", pending)
+        if off := await _end_user_off(pending, db):
+            pending.status, pending.detail = "error", off[:200]
+            await db.commit()
+            return _outcome("turned_off", pending)
 
     try:
         client = client_factory()
@@ -514,34 +688,52 @@ async def complete_oauth_connection(
             if current is not None and current.status == "pending":
                 current.status, current.detail = "error", "token exchange failed"
                 await db.commit()
-        return OAuthCallbackOutcome("exchange_failed")
+        return _outcome("exchange_failed", pending)
 
     reselect: tuple[int, str, str] | None = None
     sealed_blob = await credential_cipher.seal(json.dumps(blob), org_id=pending.org_id)
     # Phase 2 stores the result and provisions local rows. Re-read the pending row so two callback
     # deliveries cannot create two credentials after both complete their provider requests.
+    current = select(PendingOAuth).where(PendingOAuth.state == state)
+    if pending.end_user_id is not None:
+        current = current.with_for_update()  # a disconnect cancels this link or removes what it saves
     async with session_maker() as db:
-        pending = (
-            await db.execute(select(PendingOAuth).where(PendingOAuth.state == state))
-        ).scalar_one_or_none()
+        pending = (await db.execute(current)).scalar_one_or_none()
         if pending is None:
             return OAuthCallbackOutcome("invalid")
         if pending.status != "pending":
-            return OAuthCallbackOutcome("done" if pending.status == "done" else "already_failed")
+            return await _replayed(pending, db)
+        if off := await _end_user_off(pending, db):
+            pending.status, pending.detail = "error", off[:200]
+            await db.commit()
+            return _outcome("turned_off", pending)
         try:
             # A consent either REPLACES one named connection or ADDS another. `replaces_secret_id` says
             # which, decided back at /oauth/start where the user's intent was known.
             secret = None
-            if pending.replaces_secret_id is not None:
-                secret = (await db.execute(select(Secret).where(
-                    Secret.id == pending.replaces_secret_id, Secret.org_id == pending.org_id
+            if pending.end_user_id is not None:
+                # One connection per end user per provider grant, found now rather than when the
+                # link was made: two links consented in turn leave one connection, the newest grant.
+                slot = (await db.execute(select(Secret).where(
+                    Secret.org_id == pending.org_id, Secret.end_user_id == pending.end_user_id,
+                    Secret.provider == (pending.provider or ""),
+                    Secret.authorization_method == (pending.authorization_method or ""),
+                ).order_by(Secret.id.desc()))).scalars().all()
+                secret = slot[0] if slot else None
+                for extra in slot[1:]:
+                    await db.delete(extra)
+            elif pending.replaces_secret_id is not None:
+                secret = (await db.execute(select_team_secrets().where(
+                    Secret.id == pending.replaces_secret_id, Secret.org_id == pending.org_id,
                 ))).scalars().first()
                 # Deleted between consent and callback: fall through and add it back rather than 500.
             if secret is None:
                 secret = Secret(
                     org_id=pending.org_id,
-                    name=await _free_connection_name(pending.name, pending.org_id, db),
-                    owner=pending.owner,
+                    # An end user's connection is found by (end user, provider), never by name.
+                    name=pending.name if pending.end_user_id is not None
+                    else await _free_connection_name(pending.name, pending.org_id, db),
+                    owner=pending.owner, end_user_id=pending.end_user_id,
                     kind="oauth", value=sealed_blob, refreshable=connection_refresh.is_refreshable(blob),
                 )
                 db.add(secret)
@@ -569,14 +761,19 @@ async def complete_oauth_connection(
             # thing they can do is make a real proxied call.
             if identity is not None:
                 secret.resource_ref, secret.resource_name = identity
+            elif profile and profile.has_identity and pending.end_user_id is not None:
+                # The new grant may be another account: never show it under the old one's name.
+                secret.resource_ref, secret.resource_name = "", ""
             if profile and profile.identity_required and identity is None:
                 secret.health_status = "setup_required"
                 secret.health_detail = (
                     profile.identity_missing_detail
                     or "The provider did not return a usable account. Confirm the account setup, then connect again."
                 )
-            elif profile and profile.can_autoprovision:
-                await _autoprovision_provider_tool(profile, secret, pending, db)
+            elif profile and (profile.can_autoprovision or pending.end_user_id is not None):
+                # An end user's connection is reached through the catalog, never a tool of its own.
+                if pending.end_user_id is None:
+                    await _autoprovision_provider_tool(profile, secret, pending, db)
                 if identity is not None:
                     secret.health_status = "ok"
                     secret.health_detail = "The provider returned a usable account."
@@ -587,30 +784,110 @@ async def complete_oauth_connection(
             print(f"[oauth] connection storage failed for state {state}: {exc}")
             pending.status, pending.detail = "error", "connection storage failed"
             await db.commit()
-            return OAuthCallbackOutcome("exchange_failed")
+            return _outcome("exchange_failed", pending)
+    grant = _grant_mark(sealed_blob)
     if reselect is not None:
         await _reselect_after_reconnect(*reselect, org_id=pending.org_id,
-                                        client_factory=client_factory, provider=profile)
-    return OAuthCallbackOutcome("connected")
+                                        client_factory=client_factory, provider=profile,
+                                        end_user_grant=grant if pending.end_user_id is not None else "")
+    if pending.end_user_id is None:
+        return _outcome("connected", pending)
+    token = crypto.new_token()
+    async with session_maker() as db:
+        # Read after any reselection: a reconnect whose grant lost the chosen Page asks again.
+        row = await db.get(Secret, secret.id, with_for_update=True)
+        if row is None or not needs_end_user_pick(profile, row):
+            return _outcome("connected", pending)
+        if _grant_mark(row.value) != grant:
+            # A newer consent replaced this grant: its own browser chooses, this one never may.
+            return _outcome("choice_unfinished", pending)
+        # Until the choice is made the connection cannot serve calls: say so where the team
+        # looks (Needs attention), in case the end user closes the tab first.
+        row.health_status = "setup_required"
+        row.health_detail = f"The end user has not chosen a {profile.resource_label} yet."
+        row.health_checked_at = _utcnow_naive()
+        await ratestore.sweep(db, END_USER_PICK_NS)
+        await ratestore.kv_put(db, END_USER_PICK_NS, token, {
+            "secret_id": secret.id, "org_id": pending.org_id,
+            "provider": pending.provider, "return_url": pending.return_url,
+            "grant": grant,
+        }, END_USER_PICK_TTL_S)
+        await db.commit()
+    return OAuthCallbackOutcome("pick", for_end_user=True, pick_token=token)
+
+
+def _grant_mark(sealed_value: str) -> str:
+    return hashlib.sha256(sealed_value.encode()).hexdigest()
+
+
+async def end_user_pick_choices(*, token: str, client_factory) -> dict:
+    """The accounts the end user behind `token` may choose between, listed live. A token belongs
+    to the consent that made it: once a newer consent replaced the grant, it has expired."""
+    async with session_maker() as db:
+        held = await ratestore.kv_get(db, END_USER_PICK_NS, token)
+        row = await db.get(Secret, held["secret_id"]) if held else None
+        current = _grant_mark(row.value) if row is not None else None
+        await db.commit()
+    if not held or current != held.get("grant"):
+        raise ConnectError("unknown_state", "this choice has expired; start the connect again")
+    listing = await list_connection_resources(
+        secret_id=held["secret_id"], org_id=held["org_id"], client_factory=client_factory,
+        end_user=True, picked_grant=held["grant"])
+    return {**listing, "team": await team_name(held["org_id"])}
+
+
+async def end_user_pick(*, token: str, resource_ref: str, client_factory) -> OAuthCallbackOutcome:
+    """Bind the end user's connection to the account they chose, then end the token. Only an
+    account the live listing returns may be chosen."""
+    listing = await end_user_pick_choices(token=token, client_factory=client_factory)
+    match = next((r for r in listing["resources"] if str(r["id"]) == resource_ref), None)
+    if match is None:
+        raise ConnectError("invalid_resource", f"choose one of the listed {listing['resource_plural']}")
+    async with session_maker() as db:
+        held = await ratestore.kv_take(db, END_USER_PICK_NS, token)
+        await db.commit()
+    if not held:
+        raise ConnectError("unknown_state", "this choice has expired; start the connect again")
+    try:
+        await select_connection_resource(
+            secret_id=held["secret_id"], resource_ref=resource_ref,
+            resource_name=str(match.get("label") or ""), org_id=held["org_id"],
+            client_factory=client_factory, end_user=True, picked_grant=held["grant"])
+    except Exception:
+        # Taking the token kept two submits from both binding; a failed binding gives it back, so
+        # a retry needs no new consent.
+        async with session_maker() as db:
+            await ratestore.kv_put(db, END_USER_PICK_NS, token, held, END_USER_PICK_TTL_S)
+            await db.commit()
+        raise
+    if not held.get("return_url"):
+        return OAuthCallbackOutcome("connected", for_end_user=True, org_id=held["org_id"])
+    return OAuthCallbackOutcome("connected", end_user_rules.return_redirect(
+        held["return_url"], treg_connect="connected", provider=held.get("provider", "")),
+        for_end_user=True)
 
 
 async def _reselect_after_reconnect(
     secret_id: int, resource_ref: str, resource_name: str, *, org_id: int, client_factory,
-    provider,
+    provider, end_user_grant: str,
 ) -> None:
-    """Derive the selected resource's call token from a reconnected grant.
+    """Derive the selected resource's call token from a reconnected grant. `end_user_grant`: the
+    grant of an end user's own consent; a newer consent's grant is left alone.
 
     When the new grant no longer reaches the resource, the connection stays on its root token
     and asks for a new selection instead of keeping a binding with nothing behind it."""
     try:
         await select_connection_resource(
             secret_id=secret_id, resource_ref=resource_ref, resource_name=resource_name,
-            org_id=org_id, client_factory=client_factory,
+            org_id=org_id, client_factory=client_factory, end_user=bool(end_user_grant),
+            picked_grant=end_user_grant,
         )
     except Exception as exc:  # noqa: BLE001 - the reconnect already committed; report, don't 500
         print(f"[oauth] reselecting the resource after reconnect failed: {exc}")
         async with session_maker() as db:
-            secret = await _owned_connection(secret_id, org_id, db)
+            secret = await _owned_connection(secret_id, org_id, db, end_user=bool(end_user_grant))
+            if end_user_grant and _grant_mark(secret.value) != end_user_grant:
+                return
             secret.health_status = "setup_required"
             secret.health_detail = (
                 f"Reconnected, but the selected {provider.resource_label} is no longer "
@@ -734,7 +1011,7 @@ async def connect_with_pasted_secret(
     sealed = await credential_cipher.seal(token, org_id=org_id)
     async with session_maker() as db:
         secret = (await db.execute(
-            select(Secret).where(Secret.org_id == org_id, Secret.provider == provider.service)
+            select_team_secrets().where(Secret.org_id == org_id, Secret.provider == provider.service)
         )).scalars().first()
         if secret is None:
             secret = Secret(
@@ -792,10 +1069,14 @@ async def get_oauth_status(*, state: str, org_id: int) -> dict:
         }
 
 
-async def _owned_connection(secret_id: int, org_id: int, db: AsyncSession) -> Secret:
+async def _owned_connection(
+    secret_id: int, org_id: int, db: AsyncSession, *, end_user: bool = False,
+) -> Secret:
+    """One connection of the team; an end user's only for that end user's own connect (`end_user`)."""
     secret = (
         await db.execute(
-            select(Secret).where(Secret.id == secret_id, Secret.org_id == org_id)
+            (select(Secret) if end_user else select_team_secrets())
+            .where(Secret.id == secret_id, Secret.org_id == org_id)
         )
     ).scalars().first()
     if secret is None or (secret.kind != "oauth" and not secret.provider):
@@ -835,7 +1116,7 @@ async def list_connections(*, org_id: int) -> list[dict]:
     async with session_maker() as db:
         rows = (
             await db.execute(
-                select(Secret).where(
+                select_team_secrets().where(
                     Secret.org_id == org_id,
                     # A connection is "something a registry connect produced", NOT "an oauth blob".
                     # Bring-your-own-token providers (Slack) store a plain string with kind "env".
@@ -893,11 +1174,11 @@ async def list_connections(*, org_id: int) -> list[dict]:
 
 
 async def _connection_for_upstream(
-    *, secret_id: int, org_id: int, client,
+    *, secret_id: int, org_id: int, client, end_user: bool = False,
 ) -> tuple[Secret, str]:
     """Load one connection and delegate freshness to the single domain implementation."""
     async with session_maker() as db:
-        secret = await _owned_connection(secret_id, org_id, db)
+        secret = await _owned_connection(secret_id, org_id, db, end_user=end_user)
         _refuse_paused(secret.provider)
         await db.commit()  # end the read before the credential opens over the network
         try:
@@ -920,12 +1201,15 @@ def _with_appsecret_proof(provider, client_id: str, token: str, url: str) -> str
 
 
 async def list_connection_resources(
-    *, secret_id: int, org_id: int, client_factory,
+    *, secret_id: int, org_id: int, client_factory, end_user: bool = False, picked_grant: str = "",
 ) -> dict:
+    """`picked_grant`: the grant an end user's picker belongs to; no other grant's accounts are listed."""
     client = client_factory()
     secret, raw = await _connection_for_upstream(
-        secret_id=secret_id, org_id=org_id, client=client,
+        secret_id=secret_id, org_id=org_id, client=client, end_user=end_user,
     )
+    if picked_grant and _grant_mark(secret.value) != picked_grant:
+        raise ConnectError("unknown_state", "this choice has expired; start the connect again")
     provider = oauth_providers.get(secret.provider)
     if provider is not None:
         provider = provider.profile_for_authorization(
@@ -1013,7 +1297,7 @@ async def list_connection_resources(
         await _enrich_resource_labels(provider, resources, token, client)
 
     async with session_maker() as db:
-        current = await _owned_connection(secret_id, org_id, db)
+        current = await _owned_connection(secret_id, org_id, db, end_user=end_user)
         if current.value != secret.value:
             raise ConnectError(
                 "connection_changed",
@@ -1025,7 +1309,10 @@ async def list_connection_resources(
             current.health_detail = (
                 provider.empty_resource_detail or "No usable account was returned."
             )
-        else:
+        elif not (current.end_user_id is not None and current.health_status == "setup_required"
+                  and needs_end_user_pick(provider, current)):
+            # An end user's connection waiting for its choice stays in Needs attention until
+            # end_user_pick binds one; showing the choices is not making it.
             current.health_status, current.health_detail = "ok", "listed upstream resources"
         current.health_checked_at = _utcnow_naive()
         if current.resource_ref and not current.resource_name:
@@ -1049,13 +1336,16 @@ async def list_connection_resources(
 
 async def select_connection_resource(
     *, secret_id: int, resource_ref: str, resource_name: str, org_id: int, client_factory,
+    end_user: bool = False, picked_grant: str = "",
 ) -> dict:
+    """`picked_grant`: the grant an end user's picker belongs to. Their choice binds only that grant
+    and marks the connection ready in the same commit."""
     provider = None
     source_value = ""
     setup_fields: dict[str, str] | None = None
     client = client_factory()
     secret, _ = await _connection_for_upstream(
-        secret_id=secret_id, org_id=org_id, client=client,
+        secret_id=secret_id, org_id=org_id, client=client, end_user=end_user,
     )
     provider = oauth_providers.get(secret.provider) if secret.provider else None
     if provider is not None:
@@ -1077,7 +1367,13 @@ async def select_connection_resource(
         stored_fields = await _sealed_with_resource_call_token(source_value, org_id, setup_fields)
 
     async with session_maker() as db:
-        secret = await _owned_connection(secret_id, org_id, db)
+        secret = await _owned_connection(secret_id, org_id, db, end_user=end_user)
+        if picked_grant:
+            if _grant_mark(secret.value) != picked_grant:
+                raise ConnectError("unknown_state", "this choice has expired; start the connect again")
+            if secret.health_status == "setup_required":
+                secret.health_status, secret.health_detail = "ok", f"{provider.resource_label} chosen"
+                secret.health_checked_at = _utcnow_naive()
         if setup_fields is not None:
             # A reconnect can replace the OAuth blob while the provider call is in flight. Do not
             # combine a derived credential from the old grant with the new root credential.
@@ -1295,7 +1591,7 @@ async def supply_extra_credential(
 
         name = f"{provider.service}-{provider.extra_credential_name}"
         extra = (await db.execute(
-            select(Secret).where(Secret.org_id == org_id, Secret.name == name)
+            select_team_secrets().where(Secret.org_id == org_id, Secret.name == name)
         )).scalars().first()
         if extra is None:
             extra = Secret(org_id=org_id, name=name, owner=owner, kind="env", value=sealed)
@@ -1374,7 +1670,7 @@ async def _rename_tools(
     The old names stop resolving; nothing aliases them. A live hub recipe that `uses` an old name
     blocks the rename, because a published version is a contract and is never rewritten."""
     taken = {t.name for t in tools if t.name not in renames} | set((await db.execute(
-        select(Secret.name).where(Secret.org_id == org_id, Secret.id.not_in(keep))  # type: ignore[union-attr]
+        select_team_secrets(Secret.name).where(Secret.org_id == org_id, Secret.id.not_in(keep))  # type: ignore[union-attr]
     )).scalars().all())
     if clash := sorted((set(renames.values()) | also) & taken):
         raise ConnectError("name_taken", f"{clash[0]!r} is already used in this team")
@@ -1438,7 +1734,7 @@ async def rename_tool(*, tool_id: int, name: str, org_id: int) -> None:
         if tool is None or tool.name == name:
             return
         bound = {b.get("secret_id") for b in (tool.bindings or [])}
-        connection = (await db.execute(select(Secret.id).where(
+        connection = (await db.execute(select_team_secrets(Secret.id).where(
             Secret.org_id == org_id, Secret.id.in_(bound), Secret.name == tool.name,  # type: ignore[union-attr]
             or_(Secret.kind == "oauth", Secret.provider != ""),
         ))).scalars().first()
@@ -1465,7 +1761,8 @@ async def run_connection_health(
 
 async def list_connection_health(*, org_id: int, visible_ids_for) -> list[dict]:
     async with session_maker() as db:
-        rows = (await db.execute(select(Secret).where(Secret.org_id == org_id))).scalars().all()
+        rows = (await db.execute(select_team_secrets().where(
+            Secret.org_id == org_id))).scalars().all()
         visible = await visible_ids_for(db)
         if visible is not None:  # same visibility rule as /secrets — health mustn't leak hidden keys
             rows = [s for s in rows if s.id in visible]

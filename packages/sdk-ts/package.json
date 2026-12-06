@@ -1,0 +1,47 @@
+{
+  "name": "@superdesign/treg-sdk",
+  "version": "0.1.2",
+  "description": "treg SDK: call the tool catalog and your own tools, and let your end users connect their accounts and call tools as them.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "typescript": "5.6.3"
+  },
+  "license": "Apache-2.0",
+  "homepage": "https://treg.to",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/superdesigndev/treg.git",
+    "directory": "packages/sdk-ts"
+  },
+  "keywords": [
+    "treg",
+    "sdk",
+    "oauth",
+    "agents",
+    "tools",
+    "mcp"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

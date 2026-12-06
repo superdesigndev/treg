@@ -65,7 +65,7 @@ _IDEM_SCOPE_SEP = "\x1f"
 
 
 def _scoped_idempotency_key(
-    key: str, meta: CallMeta, *, pinned_tags: dict | None = None,
+    key: str, meta: CallMeta, *, pinned_tags: dict | None = None, end_user: str = "",
 ) -> str:
     """The caller's label, PARTITIONED by the primary tag.
 
@@ -86,6 +86,9 @@ def _scoped_idempotency_key(
     if not key:
         return key
     scoped = f"{meta.primary_val}{_IDEM_SCOPE_SEP}{key}" if meta.primary_val else key
+    if end_user:
+        # A control character no tag value may carry: `customer=end_user:x` can never reach it.
+        scoped = f"\x1eend_user\x1e{end_user}{_IDEM_SCOPE_SEP}{scoped}"
     if pinned_tags:
         pins = json.dumps(pinned_tags, sort_keys=True, separators=(",", ":"))
         return f"pins:{pins}{_IDEM_SCOPE_SEP}{scoped}"

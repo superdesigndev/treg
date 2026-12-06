@@ -23,7 +23,8 @@ source:
 #     core file does not list.
 #  2. The HTTP status is 200 even when the call failed. Two status codes matter:
 #       - the envelope `status_code` (20000 = OK)
-#       - the per-task `tasks[0].status_code` (20000 = OK; 40501/40400/... = this task failed)
+#       - the per-task `tasks[0].status_code` (20000 = OK; 40102 "No Search Results." is a billed
+#         empty answer on SERP rows that accept it; 40501/40400/... = task failed)
 #     A task can fail inside an HTTP 200 + envelope-20000 response, so validity is checked with
 #     the `expect` in `defaults:` below, on every endpoint that does not declare its own.
 #  3. Every response carries its own price: envelope `cost` and per-task `tasks[0].cost`, both USD.
@@ -157,9 +158,8 @@ endpoints:
       confidence: verified
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
-      when:
-        - {path: response.tasks.0.result.0.items, op: present}
-        - {path: response.tasks.0.result.0.items, op: empty}
+      when: {path: response.tasks.0.result.0.items, op: empty}
+      means: "no items (null or empty list): an empty answer the provider still bills"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.web.backlinks.list.json
@@ -243,9 +243,8 @@ endpoints:
       confidence: verified
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
-      when:
-        - {path: response.tasks.0.result.0.items, op: present}
-        - {path: response.tasks.0.result.0.items, op: empty}
+      when: {path: response.tasks.0.result.0.items, op: empty}
+      means: "no items (null or empty list): an empty answer the provider still bills"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.web.anchors.list.json
@@ -287,9 +286,8 @@ endpoints:
       confidence: verified
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
-      when:
-        - {path: response.tasks.0.result.0.items, op: present}
-        - {path: response.tasks.0.result.0.items, op: empty}
+      when: {path: response.tasks.0.result.0.items, op: empty}
+      means: "no items (null or empty list): an empty answer the provider still bills"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.web.url.metrics.json
@@ -374,11 +372,14 @@ endpoints:
       source_url: https://api.dataforseo.com/v3/appendix/user_data
       checked: '2026-07-28'
       confidence: verified
+    expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
       when:
-        - {path: response.tasks.0.result.0.items, op: present}
-        - {path: response.tasks.0.result.0.items, op: empty}
+        any:
+          - {path: response.tasks.0.status_code, op: equals, value: 40102}
+          - {path: response.tasks.0.result.0.items, op: empty}
+      means: "no search results (task 40102) or no items: an empty answer the provider still bills"
     # trailing slash deliberately omitted: with it, the path is a 40-char run of [A-Za-z0-9/] and
     # catalog_validate.py's credential-leak regex false-positives on it. Both forms serve HTTP 200.
     verified: 2026-07-28
@@ -470,8 +471,11 @@ endpoints:
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
       when:
-        - {path: response.tasks.0.result.0.items, op: present}
         - {path: response.tasks.0.result.0.items, op: empty}
+        - any:
+            - {path: response.tasks.0.result.0.seed_keyword_data, op: absent}
+            - {path: response.tasks.0.result.0.seed_keyword_data, op: empty}
+      means: "no keyword ideas and no seed_keyword_data: an empty answer the provider still bills"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.google.keywords.ideas.json

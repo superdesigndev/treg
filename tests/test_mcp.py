@@ -2083,3 +2083,52 @@ async def test_call_rejects_invalid_max_cost_usd_before_relay(clients, platform_
         assert r.json()["result"]["isError"] and "max_cost_usd" in out["_text"]
     else:
         assert out["error"] == "max_cost_usd must be a finite positive number"
+
+
+@pytest.mark.parametrize(("status", "detail", "headers", "hint"), [
+    (200, {}, {"X-Treg-Upstream-Failed": "status=error", "X-Treg-Cost-Micro": "1250"},
+     "The provider returned no match. cost_usd shows what was billed."),
+    (200, {}, {"X-Treg-Idempotent-Replay": "true"}, "this is the stored answer"),
+    (404, {}, {"X-Treg-Review-Pending-Text": "Pending provider review."}, "Pending provider review."),
+    (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "the team's prepaid balance"),
+    (403, {"error": "funds_required"}, {"X-Treg-Error": "1"}, "treg won't pay for this call"),
+])
+async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status, detail, headers, hint):
+    import httpx
+
+    from treg import mcp
+
+    response = httpx.Response(status, json={"detail": detail}, headers={
+        "X-Treg-Result-State": "empty", **headers,
+    })
+
+    class Client:
+        headers = {}
+
+        async def request(self, *args, **kwargs):
+            return response
+
+    @asynccontextmanager
+    async def api(_token, **_kwargs):
+        yield Client()
+
+    async def org(_client):
+        return 1, "example", None
+
+    monkeypatch.setattr(mcp, "_api", api)
+    monkeypatch.setattr(mcp, "_resolve_org", org)
+    ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
+    result = await mcp.call("tomba.people.email.find", ctx=ctx)
+    assert result["result_state"] == "empty"
+    assert result["hint"].startswith(hint)
+    if "X-Treg-Upstream-Failed" in headers:
+        assert result["upstream_failed"] == "status=error"
+        assert result["cost_usd"] == 0.00125
+
+
+async def test_team_call_tools_expose_result_state_in_output_schema():
+    from treg import mcp
+
+    tools = {t.name: t for t in await mcp.mcp.list_tools()}
+    for name in ("call", "call_media"):
+        assert tools[name].output_schema["properties"]["result_state"]["anyOf"][0]["const"] == "empty"
