@@ -389,6 +389,15 @@ def host(v: Any) -> str | None:
     return s[4:] if s.startswith("www.") else s or None
 
 
+def homepage_host(v: Any) -> str | None:
+    """`https://www.stripe.com/` → `stripe.com`, as `host()`; None for a URL naming a page or a
+    query (`sites.google.com/view/acme`, `directory.example?company=acme`), whose host can be
+    shared by many companies and so is not theirs to stand for."""
+    if not isinstance(v, str) or re.search(r"\?|[^:/]/[^#]", re.sub(r"^[a-z][a-z0-9+.-]*://", "", v.strip().lower())):
+        return None
+    return host(v)
+
+
 def fmt(template: Any, *args: Any) -> str | None:
     """`fmt('https://www.instagram.com/{}', username)` — a URL from a key. None if any arg is missing."""
     if not isinstance(template, str) or any(a is None for a in args):
@@ -988,7 +997,7 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
-              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code,
+              "email_domain": email_domain, "host": host, "homepage_host": homepage_host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
               "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "flagged": flagged, "past_titles": past_titles}
