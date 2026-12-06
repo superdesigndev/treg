@@ -1,0 +1,311 @@
+# unverified: every endpoint acts on the connected Unsora account, so it needs a treg connection
+# to an Unsora API key before it can be called.
+#
+# Unsora is a social media scheduler. One Unsora account holds the social accounts its owner
+# connected (Instagram, TikTok, YouTube, Facebook, LinkedIn, X, Threads,
+# Pinterest, Bluesky, Google Business Profile). An account's `id` from unsora.accounts.list is what
+# every post takes. The usual flow: list accounts, upload media from a URL, then create the post
+# with `scheduled_at` (scheduled) or without it (a draft you publish with unsora.post.publish).
+#
+# Connecting a social account is unsora.account.connect: it returns the platform's sign-in link,
+# which the account owner opens in a browser.
+#
+# DELIBERATELY ABSENT: the signed-URL upload pair (unsora.media.upload covers files from a URL) and
+# the AI generation routes (they spend the account's Unsora credits).
+provider: unsora
+source:
+  docs: https://tryunsora.com/docs/api-guide
+  curated: '2026-12-04'
+
+limits: "60 requests a minute per API key; a post goes to 1-10 connected accounts"
+pricing_url: https://tryunsora.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://tryunsora.com/pricing', checked: '2026-12-04', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Unsora plan"}
+
+proposed_capabilities:
+  unsora.accounts.list: "List your connected social accounts"
+  unsora.account.connect: "Create a link to connect a new social account"
+  unsora.pinterest.boards: "List a Pinterest account's boards to pin to"
+  unsora.tiktok.creator-info: "Get a TikTok account's posting options"
+  unsora.post.create: "Schedule a post or save a draft to your social accounts"
+  unsora.posts.list: "List your scheduled, published and failed posts"
+  unsora.post.detail: "Get a post's status and per-account results"
+  unsora.post.update: "Change a post's caption, time or accounts"
+  unsora.post.delete: "Delete a scheduled or draft post"
+  unsora.post.publish: "Publish a post now"
+  unsora.post.retry: "Retry a post on the accounts where it failed"
+  unsora.analytics.summary: "Get engagement totals for your recent posts"
+  unsora.analytics.refresh: "Refresh your posts' metrics from the platforms"
+  unsora.media.upload: "Upload an image or video from a URL for your posts"
+  unsora.media.list: "List your uploaded media"
+
+endpoints:
+  - id: unsora.unsora.accounts.list
+    added: '2026-12-04'
+    capability: unsora.accounts.list
+    platform: unsora
+    scope: own_account
+    method: GET
+    path: /accounts
+    name: "Your Unsora social accounts — id, platform, name"
+    summary: "List the social accounts connected to your Unsora account, with the id every post takes, the platform and the account name"
+    input:
+      note: "connect new accounts in the Unsora dashboard; YouTube accounts have provider google"
+    test_request: {queryParams: {}}
+    docs_url: https://tryunsora.com/docs/api-reference/accounts/get_accounts
+
+  - id: unsora.unsora.account.connect
+    added: '2026-12-04'
+    kind: action
+    capability: unsora.account.connect
+    platform: unsora
+    scope: own_account
+    method: POST
+    path: /accounts/connect
+    name: "Unsora link to connect a new social account"
+    summary: "Create a sign-in link that connects a new social account to your Unsora account; send it to whoever owns the account"
+    input:
+      body:
+        platform: {type: string, required: true, enum: [youtube, tiktok, instagram, instagram_facebook, facebook, threads, bluesky, pinterest, linkedin, x, google_business], example: "instagram"}
+        shared: {type: boolean, required: false, default: true, note: "true: anyone who opens it connects an account with no Unsora login; false: for the key's owner, ending on their accounts page"}
+        reconnect_account_id: {type: string, required: false, note: "an account id from unsora.accounts.list whose sign-in expired; reconnecting takes no new slot"}
+        handle: {type: string, required: false, note: "Bluesky only, e.g. alice.bsky.social"}
+      note: "the link works for one hour; the account then appears in unsora.accounts.list. Needs a free account slot on the Unsora plan (403 ACCOUNT_LIMIT_REACHED otherwise)"
+    unverified: "creates a sign-in link for the connected account; connecting needs a person to sign in to the platform"
+    docs_url: https://tryunsora.com/docs/api-reference/accounts/connect
+
+  - id: unsora.unsora.pinterest.boards
+    added: '2026-12-04'
+    capability: unsora.pinterest.boards
+    platform: unsora
+    scope: own_account
+    method: GET
+    path: /accounts/{accountId}/pinterest/boards
+    name: "Unsora Pinterest boards by account id"
+    summary: "List the boards a connected Pinterest account can pin to, with id, name and privacy"
+    input:
+      pathParams:
+        accountId: {type: string, required: true, note: "a Pinterest account id from unsora.accounts.list"}
+      note: "pass a board id as settings.pinterest.boardId in unsora.post.create"
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://tryunsora.com/docs/api-reference/accounts/pinterest-boards
+
+  - id: unsora.unsora.tiktok.creator-info
+    added: '2026-12-04'
+    capability: unsora.tiktok.creator-info
+    platform: unsora
+    scope: own_account
+    method: GET
+    path: /accounts/{accountId}/tiktok/creator-info
+    name: "Unsora TikTok posting options by account id"
+    summary: "Get the privacy levels a TikTok account may post with, whether comments, duets and stitches are off, its maximum video length and whether it can post now"
+    input:
+      pathParams:
+        accountId: {type: string, required: true, note: "a TikTok account id from unsora.accounts.list"}
+      note: "read this before a TikTok post: settings.tiktok.privacy_level must be one of its privacy_level_options"
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://tryunsora.com/docs/api-reference/accounts/tiktok-creator-info
+
+  - id: unsora.unsora.post.create
+    added: '2026-12-04'
+    kind: action
+    capability: unsora.post.create
+    platform: unsora
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule an Unsora post or save a draft to your accounts"
+    summary: "Schedule one post to 1-10 of your social accounts across platforms, or save it as a draft, with media, per-account captions and per-platform settings"
+    input:
+      body:
+        caption: {type: string, required: true, note: "post text for every account without a customCaption", example: "New drop is live 🚀"}
+        accounts:
+          type: array
+          required: true
+          items: {type: object}
+          note: "1-10 items {id, customCaption?, title?}; id from unsora.accounts.list, title is the YouTube video title"
+          example: [{id: "your-account-id"}]
+        media:
+          type: object
+          required: false
+          note: "omit for a text post. A video {type: video, url, cover_url?}, a slideshow {type: slideshow, urls: [...]}, or an array of {type: VIDEO|IMAGE|THUMBNAIL, url}. Use URLs from unsora.media.upload"
+          example: {type: "video", url: "https://example.com/clip.mp4"}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 date-time with a UTC offset, at least 2 minutes ahead; omit to save a draft", example: "2026-12-14T10:00:00Z"}
+        timezone: {type: string, required: false, note: "IANA name stored for display, e.g. Europe/Berlin; does not change how scheduled_at is read"}
+        type: {type: string, required: false, enum: [VIDEO, IMAGE, CAROUSEL, TEXT], note: "overrides the type inferred from media"}
+        settings: {type: object, required: false, note: "per-platform options: instagram {cover_url}, tiktok {privacy_level, disable_comment, is_aigc, ...}, youtube {privacyStatus, tags, categoryId, madeForKids}, pinterest {boardId, title, link}, google_business {cta_type, cta_url}"}
+      note: "a scheduled post is checked on create: media must match the post type and each platform's rules, else 400 naming the account. Send an Idempotency-Key header to make a retry safe"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the connected account's Unsora plan; scheduling needs an active plan"}
+    docs_url: https://tryunsora.com/docs/api-reference/posts/create_post
+
+  - id: unsora.unsora.posts.list
+    added: '2026-12-04'
+    capability: unsora.posts.list
+    platform: unsora
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your Unsora posts — status, accounts, schedule"
+    summary: "List your posts newest first, with caption, media, schedule, status and each account's result, filtered by status or type"
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [DRAFT, SCHEDULED, PUBLISHING, PUBLISHED, PARTIALLY_PUBLISHED, FAILED]}
+        type: {type: string, required: false, enum: [VIDEO, IMAGE, CAROUSEL, TEXT]}
+        sort: {type: string, required: false, enum: [created, updated], note: "updated lists just-published and failed posts first"}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 20}
+    test_request: {queryParams: {page: 1, limit: 5}}
+    docs_url: https://tryunsora.com/docs/api-reference/posts/list_posts
+
+  - id: unsora.unsora.post.detail
+    added: '2026-12-04'
+    capability: unsora.post.detail
+    platform: unsora
+    scope: own_account
+    method: GET
+    path: /posts/{id}
+    name: "Unsora post by id — status, per-account links and errors"
+    summary: "Get one post with its status and, per account, whether it published, the published URL and any error"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from unsora.post.create or unsora.posts.list"}
+      note: "after unsora.post.publish or unsora.post.retry, poll this until status is PUBLISHED, PARTIALLY_PUBLISHED or FAILED"
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://tryunsora.com/docs/api-reference/posts/get_post
+
+  - id: unsora.unsora.post.update
+    added: '2026-12-04'
+    kind: action
+    capability: unsora.post.update
+    platform: unsora
+    scope: own_account
+    method: PUT
+    path: /posts/{id}
+    name: "Update an Unsora post by id — caption, time, accounts"
+    summary: "Change the caption, schedule, time zone or accounts of a post that is not published yet; only the fields sent change"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from unsora.posts.list"}
+      body:
+        mainCaption: {type: string, required: false, note: "the new caption"}
+        scheduledFor: {type: string, required: false, note: "ISO 8601 date-time at least 1 minute ahead; an empty string returns the post to draft"}
+        timezone: {type: string, required: false}
+        accounts: {type: array, required: false, items: {type: object}, note: "replaces the account list: [{accountId, customCaption?, title?}]; accounts that already published are kept"}
+      note: "media, post type and platform settings cannot change: delete the post and create a new one"
+    unverified: "write action: changes a post in the connected account"
+    docs_url: https://tryunsora.com/docs/api-reference/posts/update_post
+
+  - id: unsora.unsora.post.delete
+    added: '2026-12-04'
+    kind: action
+    capability: unsora.post.delete
+    platform: unsora
+    scope: own_account
+    method: DELETE
+    path: /posts/{id}
+    name: "Delete an Unsora post by id"
+    summary: "Delete a post and its per-account records; content already published stays on the platforms"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from unsora.posts.list"}
+    unverified: "write action: deletes a post in the connected account"
+    docs_url: https://tryunsora.com/docs/api-reference/posts/delete_post
+
+  - id: unsora.unsora.post.publish
+    added: '2026-12-04'
+    kind: action
+    capability: unsora.post.publish
+    platform: unsora
+    scope: own_account
+    method: POST
+    path: /posts/{id}/publish
+    name: "Publish an Unsora post now by id"
+    summary: "Start publishing a draft, scheduled or failed post to every account that has not published it yet; answers at once with status PUBLISHING"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id from unsora.post.create or unsora.posts.list"}
+      note: "publishing runs in the background: poll unsora.post.detail for the outcome"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    docs_url: https://tryunsora.com/docs/api-reference/posts/publish
+
+  - id: unsora.unsora.post.retry
+    added: '2026-12-04'
+    kind: action
+    capability: unsora.post.retry
+    platform: unsora
+    scope: own_account
+    method: POST
+    path: /posts/{id}/retry
+    name: "Retry an Unsora post's failed accounts by id"
+    summary: "Publish a failed or partly published post again to the accounts that have not published it; accounts that did are not posted twice"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a FAILED or PARTIALLY_PUBLISHED post id"}
+      note: "poll unsora.post.detail for the outcome"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    docs_url: https://tryunsora.com/docs/api-reference/posts/retry
+
+  - id: unsora.unsora.analytics.summary
+    added: '2026-12-04'
+    capability: unsora.analytics.summary
+    platform: unsora
+    scope: own_account
+    method: GET
+    path: /posts/analytics/summary
+    name: "Unsora post analytics — views, likes, comments by account"
+    summary: "Get engagement totals for posts published in the last 7-90 days, per account and platform"
+    input:
+      queryParams:
+        days: {type: integer, required: false, min: 7, max: 90, default: 30, example: 30}
+      note: "figures come from stored snapshots; call unsora.analytics.refresh first for fresh numbers"
+    test_request: {queryParams: {days: 7}}
+    docs_url: https://tryunsora.com/docs/api-reference/analytics/summary
+
+  - id: unsora.unsora.analytics.refresh
+    added: '2026-12-04'
+    kind: action
+    capability: unsora.analytics.refresh
+    platform: unsora
+    scope: own_account
+    method: POST
+    path: /posts/analytics/refresh
+    name: "Refresh Unsora post metrics from the platforms"
+    summary: "Fetch current metrics from the platforms for posts published in the last 90 days and store them; posts read in the last 15 minutes are skipped"
+    unverified: "write action: polls the connected platforms and stores new snapshots"
+    docs_url: https://tryunsora.com/docs/api-reference/analytics/refresh
+
+  - id: unsora.unsora.media.upload
+    added: '2026-12-04'
+    kind: action
+    capability: unsora.media.upload
+    platform: unsora
+    scope: own_account
+    method: POST
+    path: /uploads
+    name: "Upload media to Unsora by URL"
+    summary: "Copy an image or video (up to 200 MB) from a public URL into your Unsora media library and get the URL a post's media takes"
+    input:
+      body:
+        url: {type: string, required: true, note: "a public http or https URL", example: "https://example.com/photo.jpg"}
+        fileName: {type: string, required: false}
+        contentType: {type: string, required: false, note: "MIME type override, e.g. image/png"}
+    unverified: "write action: stores a file in the connected account's media library"
+    docs_url: https://tryunsora.com/docs/api-reference/uploads/create
+
+  - id: unsora.unsora.media.list
+    added: '2026-12-04'
+    capability: unsora.media.list
+    platform: unsora
+    scope: own_account
+    method: GET
+    path: /uploads
+    name: "Your Unsora media library — uploaded files and URLs"
+    summary: "List the files you uploaded or used in posts, newest first, with name, type and URL"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, example: 20}
+    test_request: {queryParams: {page: 1, limit: 5}}
+    docs_url: https://tryunsora.com/docs/api-reference/uploads/list
