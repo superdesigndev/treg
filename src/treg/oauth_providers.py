@@ -4761,6 +4761,37 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+# 2pr.io is reached through its remote MCP server (JSON-RPC 2.0 on one address). A personal MCP token
+# from 2pr.io Preferences rides as a Bearer header; tools/list is free and lists the tools without
+# running any, so it is the key check: a revoked or made-up token gets HTTP 401
+# {"detail": "Invalid or revoked MCP token."}.
+TWOPR = OAuthProvider(
+    service="2pr",
+    display_name="2pr.io",
+    auth_kind="key",
+    token_label="MCP token",
+    token_placeholder="mcp_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://2pr.io/app/preferences",
+    setup_action_label="Create a 2pr.io MCP token",
+    setup_steps=(
+        "Sign in to 2pr.io and open Preferences.",
+        "Under MCP tokens, create a token and copy it.",
+    ),
+    setup_note="MCP access is included with a 2pr.io PRO or Team plan; an account without one gets HTTP 403. Listing the tools is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Draft LinkedIn posts in your own voice, schedule or publish them, draft replies to comments and read your post analytics.",
+    base_url="https://2pr.io/api",
+    docs_url="https://2pr.io/docs/mcp",
+    probe_path="/mcp",
+    probe_method="POST",
+    probe_json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4775,7 +4806,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, TWOPR,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
