@@ -1,0 +1,349 @@
+provider: groundsocial
+source:
+  docs: https://groundsocial.dev/docs
+  openapi: https://api.groundsocial.dev/openapi.json
+  curated: '2026-11-30'
+limits: "No per-key rate limit; the credit balance and each key's daily and monthly spend caps are the only limits"
+pricing_url: https://groundsocial.dev/pricing
+
+# Every answer carries `x-credits-charged`, the exact bill for the call: 0 on a 404 not-found, a
+# 4xx input error or a 5xx upstream error, which Groundsocial refunds in the same request.
+defaults:
+  settle: {reported: {header: x-credits-charged, unit: credit}}
+  provenance: {source: docs, source_url: 'https://groundsocial.dev/pricing', checked: '2026-11-30', confidence: documented}
+
+endpoints:
+  # --- Account ------------------------------------------------------------------------------
+  - id: groundsocial.account.usage
+    added: '2026-11-30'
+    kind: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    path: /v1/account
+    name: "Check credit balance"
+    summary: "Return the account's remaining credit balance and the calling key's id and scopes."
+    test_request:
+      queryParams: {}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: null
+    settle: null
+    docs_url: https://groundsocial.dev/docs/authentication
+
+  # --- Reddit -------------------------------------------------------------------------------
+  - id: groundsocial.reddit.search.posts
+    added: '2026-11-30'
+    capability: reddit.search.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /v1/reddit/search/posts
+    name: "Search Reddit posts"
+    summary: "Search posts across Reddit or inside one subreddit, in Reddit's own Listing JSON: title, body, author, score, comment count, permalink."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 512, note: "search words", example: "postgres vs mysql"}
+        subreddit: {type: string, required: false, maxLength: 64, note: "search only this subreddit, without r/", example: "PostgreSQL"}
+        sort: {type: string, required: false, enum: [relevance, new, top, comments, hot], note: "default relevance", example: "relevance"}
+        t: {type: string, required: false, enum: [hour, day, week, month, year, all], note: "time window for sort=top; default day", example: "month"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "posts per page, default 25", example: 25}
+        match: {type: string, required: false, enum: [any, exact], note: "exact keeps only posts whose title or text contains q as a whole phrase", example: "exact"}
+        after: {type: string, required: false, maxLength: 32, note: "the previous page's data.after"}
+    test_request:
+      queryParams: {q: "postgres vs mysql", limit: 1}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "an empty page is still billed"}
+    bill: {miss: charged}
+    miss: {when: {path: response.data.children, op: empty}}
+    docs_url: https://groundsocial.dev/docs/api/reddit-search-posts
+
+  - id: groundsocial.reddit.post.comments
+    added: '2026-11-30'
+    capability: reddit.post.comments
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /v1/reddit/posts/{id}
+    name: "Reddit post with its comment tree"
+    summary: "Fetch one Reddit post with its full comment tree, up to 500 top-level comments, in Reddit's own JSON."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id (1y1u285), fullname (t3_1y1u285) or post URL", example: "1y1u285"}
+      queryParams:
+        sort: {type: string, required: false, enum: [confidence, top, new, controversial, old, qa], note: "comment order, default confidence", example: "top"}
+        limit: {type: integer, required: false, min: 1, max: 500, note: "top-level comments", example: 50}
+    test_request:
+      pathParams: {id: "1y1u285"}
+      queryParams: {limit: 5}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such post, or it was removed"}
+    docs_url: https://groundsocial.dev/docs/api/reddit-post-get
+
+  - id: groundsocial.reddit.subreddit.posts
+    added: '2026-11-30'
+    capability: reddit.subreddit.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /v1/reddit/subreddits/{name}/posts
+    name: "Subreddit posts"
+    summary: "List a subreddit's posts by hot, new, top, rising or controversial, up to 100 a page."
+    input:
+      pathParams:
+        name: {type: string, required: true, note: "subreddit name, with or without r/; all and popular work too", example: "PostgreSQL"}
+      queryParams:
+        sort: {type: string, required: false, enum: [hot, new, top, rising, controversial, best], note: "default hot", example: "new"}
+        t: {type: string, required: false, enum: [hour, day, week, month, year, all], note: "time window for top and controversial", example: "week"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "posts per page, default 25", example: 25}
+        after: {type: string, required: false, maxLength: 32, note: "the previous page's data.after"}
+    test_request:
+      pathParams: {name: "PostgreSQL"}
+      queryParams: {sort: "new", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such subreddit"}
+    docs_url: https://groundsocial.dev/docs/api/reddit-subreddit-posts
+
+  - id: groundsocial.reddit.subreddit.info
+    added: '2026-11-30'
+    capability: reddit.subreddit.info
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /v1/reddit/subreddits/{name}
+    name: "Subreddit details"
+    summary: "Fetch a subreddit's description, rules, subscriber count, weekly visitors and flags."
+    input:
+      pathParams:
+        name: {type: string, required: true, note: "subreddit name, with or without r/", example: "PostgreSQL"}
+    test_request:
+      pathParams: {name: "PostgreSQL"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such subreddit"}
+    docs_url: https://groundsocial.dev/docs/api/reddit-subreddit-get
+
+  # --- X ------------------------------------------------------------------------------------
+  - id: groundsocial.x.user.profile
+    added: '2026-11-30'
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/x/users/{username}
+    name: "X profile"
+    summary: "Fetch a public X profile: bio, follower, following and post counts, verification and pinned post."
+    input:
+      pathParams:
+        username: {type: string, required: true, note: "handle with or without @, or a profile URL", example: "NASA"}
+    test_request:
+      pathParams: {username: "NASA"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such account, or it is suspended"}
+    docs_url: https://groundsocial.dev/docs/api/x-user-get
+
+  - id: groundsocial.x.user.posts
+    added: '2026-11-30'
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/x/users/{username}/tweets
+    name: "X account's latest posts"
+    summary: "List an X account's latest posts, newest first (about 20), with views, likes, reposts and media."
+    input:
+      pathParams:
+        username: {type: string, required: true, note: "handle with or without @, or a profile URL", example: "NASA"}
+      queryParams:
+        since: {type: string, required: false, note: "YYYY-MM-DD (UTC) or ISO 8601; only posts on or after it", example: "2026-11-01"}
+        until: {type: string, required: false, note: "YYYY-MM-DD (UTC) or ISO 8601; only posts on or before it", example: "2026-11-30"}
+    test_request:
+      pathParams: {username: "NASA"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such account, or it is suspended"}
+    docs_url: https://groundsocial.dev/docs/api/x-user-tweets
+
+  - id: groundsocial.x.post.detail
+    added: '2026-11-30'
+    capability: x.post.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/x/tweets/{id}
+    name: "X post"
+    summary: "Fetch one X post with its author, view, like and repost counts, media, quoted post and top replies."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post id or an x.com / twitter.com post URL", example: "1585341984679469056"}
+    test_request:
+      pathParams: {id: "1585341984679469056"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such post, or it was deleted"}
+    docs_url: https://groundsocial.dev/docs/api/x-tweet-get
+
+  # --- TikTok -------------------------------------------------------------------------------
+  - id: groundsocial.tiktok.user.profile
+    added: '2026-11-30'
+    capability: tiktok.user.profile
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/users/{handle}
+    name: "TikTok profile"
+    summary: "Fetch a public TikTok profile: bio, links, verification, follower, like and video counts."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: "handle with or without @, or a profile URL", example: "nasa"}
+    test_request:
+      pathParams: {handle: "nasa"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such TikTok account"}
+    docs_url: https://groundsocial.dev/docs/api/tiktok-user-get
+
+  - id: groundsocial.tiktok.user.videos
+    added: '2026-11-30'
+    capability: tiktok.user.videos
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/users/{handle}/videos
+    name: "TikTok account's videos"
+    summary: "List a TikTok account's videos, latest, most popular or oldest first, about 35 a page, with play, like and comment counts."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: "handle with or without @, or a profile URL", example: "nasa"}
+      queryParams:
+        sort: {type: string, required: false, enum: [latest, popular, oldest], note: "default latest", example: "popular"}
+        cursor: {type: string, required: false, note: "the previous page's cursor"}
+    test_request:
+      pathParams: {handle: "nasa"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such TikTok account"}
+    docs_url: https://groundsocial.dev/docs/api/tiktok-user-videos
+
+  # --- Instagram ----------------------------------------------------------------------------
+  - id: groundsocial.instagram.user.profile
+    added: '2026-11-30'
+    capability: instagram.user.profile
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/users/{username}
+    name: "Instagram profile"
+    summary: "Fetch a public Instagram profile: bio, links, follower and post counts, highlights and its latest posts."
+    input:
+      pathParams:
+        username: {type: string, required: true, note: "username with or without @, or a profile URL", example: "natgeo"}
+      queryParams:
+        trim: {type: string, required: false, enum: ['true', 'false'], note: "true returns the profile only, without recent posts", example: 'true'}
+    test_request:
+      pathParams: {username: "natgeo"}
+      queryParams: {trim: 'true'}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such Instagram account"}
+    docs_url: https://groundsocial.dev/docs/api/instagram-user-get
+
+  # --- YouTube ------------------------------------------------------------------------------
+  - id: groundsocial.youtube.video.captions
+    added: '2026-11-30'
+    capability: youtube.video.captions
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/videos/{id}/transcript
+    name: "YouTube transcript"
+    summary: "Fetch a YouTube video's or Short's transcript as timestamped segments and full text, in a chosen language."
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a video or Short id, or any URL of it", example: "dQw4w9WgXcQ"}
+      queryParams:
+        language: {type: string, required: false, note: "ISO 639-1 code (en, es, pt-BR)", example: "en"}
+    test_request:
+      pathParams: {id: "dQw4w9WgXcQ"}
+      queryParams: {language: "en"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such video, or it has no captions"}
+    docs_url: https://groundsocial.dev/docs/api/youtube-video-transcript
+
+  - id: groundsocial.youtube.search.videos
+    added: '2026-11-30'
+    capability: youtube.search.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/search
+    name: "Search YouTube"
+    summary: "Search YouTube videos, Shorts, channels or playlists with sort, upload-date, duration and region filters."
+    input:
+      queryParams:
+        q: {type: string, required: true, note: "search words", example: "sourdough starter"}
+        type: {type: string, required: false, enum: [all, video, short, channel, playlist, movie], note: "default all", example: "video"}
+        sort: {type: string, required: false, enum: [relevance, popular, date, rating], note: "default relevance", example: "date"}
+        upload_date: {type: string, required: false, enum: [hour, today, week, month, year], example: "month"}
+        duration: {type: string, required: false, enum: [short, medium, long], example: "medium"}
+        region: {type: string, required: false, note: "ISO 3166-1 alpha-2 country", example: "US"}
+        language: {type: string, required: false, note: "ISO 639-1 code", example: "en"}
+    test_request:
+      queryParams: {q: "sourdough starter", type: "video"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty page is still billed"}
+    bill: {miss: charged}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://groundsocial.dev/docs/api/youtube-search-videos
+
+  # --- Threads ------------------------------------------------------------------------------
+  - id: groundsocial.threads.search.posts
+    added: '2026-11-30'
+    capability: threads.search.posts
+    platform: threads
+    scope: any_account
+    method: GET
+    path: /v1/threads/search/posts
+    name: "Search Threads posts"
+    summary: "Search public Threads posts by keyword, top or newest first, with like, reply and repost counts."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, note: "search text", example: "coffee"}
+        sort: {type: string, required: false, enum: [top, recent], note: "default top", example: "recent"}
+    test_request:
+      queryParams: {q: "coffee"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty page is still billed"}
+    bill: {miss: charged}
+    miss: {when: {path: response.posts, op: empty}}
+    docs_url: https://groundsocial.dev/docs/api/threads-search-posts
+
+  - id: groundsocial.threads.user.profile
+    added: '2026-11-30'
+    capability: threads.user.profile
+    platform: threads
+    scope: any_account
+    method: GET
+    path: /v1/threads/users/{username}
+    name: "Threads profile"
+    summary: "Fetch a public Threads profile: bio, links, follower count and verification."
+    input:
+      pathParams:
+        username: {type: string, required: true, note: "username with or without @, or a profile URL", example: "zuck"}
+    test_request:
+      pathParams: {username: "zuck"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such Threads account"}
+    docs_url: https://groundsocial.dev/docs/api/threads-user-get
+
+  # --- LinkedIn -----------------------------------------------------------------------------
+  - id: groundsocial.linkedin.company.profile
+    added: '2026-11-30'
+    capability: linkedin.company.profile
+    platform: linkedin
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/companies/{company}
+    name: "LinkedIn company page"
+    summary: "Fetch a LinkedIn company or showcase page: industry, size, employee count, followers, headquarters, website and similar pages."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "the universal name after /company/ or /showcase/, or the page URL", example: "microsoft"}
+      queryParams:
+        page_type: {type: string, required: false, enum: [company, showcase], note: "showcase for a /showcase/ page given by name", example: "company"}
+    test_request:
+      pathParams: {company: "microsoft"}
+    price: {value: '5', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no such company page"}
+    docs_url: https://groundsocial.dev/docs/api/linkedin-company-get
