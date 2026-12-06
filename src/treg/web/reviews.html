@@ -21,7 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Geist+Pixel&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&display=swap">
 <style>
-  /* Deep Blueprint × Electric Sky (base tokens; testable via ?palette=cobalt). Default edition is Archival Paper × Swiss Vermilion below. */
+  /* Base tokens; the page ships the Archival Paper × Swiss Vermilion edition below (<html data-palette="vermilion">). */
   :root {
     --bg: #08101E; --bg-deep: #060B15; --nav-bg: rgba(8,16,30,.84); --hero-glow: #13284A;
     --panel: #0F1B2E; --panel2: #15253E; --tile: #1D3152; --strip-bg: #112038; --viz-bg: #0B1526; --code-bg: #070E1A;
@@ -38,19 +38,6 @@
     --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
     --pixel: "Geist Pixel", "Geist Mono", ui-monospace, monospace;
     --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
-  }
-  /* Alternative testable palette: Midnight Slate × Signal Amber (?palette=amber) */
-  :root[data-palette="amber"] {
-    --bg: #0C1017; --bg-deep: #090C12; --nav-bg: rgba(12,16,23,.82); --hero-glow: #1B2436;
-    --panel: #131924; --panel2: #192130; --tile: #222C3E; --strip-bg: #151C28; --viz-bg: #0E141E; --code-bg: #0A0E16;
-    --ink: #F4F2EC; --soft: rgba(244,242,236,.68); --muted: #8E99AD; --line: rgba(226,232,240,.14); --line-strong: rgba(226,232,240,.34);
-    --accent: #FFB020; --accent-hover: #FFC454; --onaccent: #0C1017;
-    --accent-soft: rgba(255,176,32,.11); --accent-mid: rgba(255,176,32,.42); --accent-border: rgba(255,176,32,.55); --accent-glow: rgba(255,176,32,.18);
-    --green: #38D9A9; --red: #FF6B6B; --bad: #FF6B6B; --bad-soft: rgba(255,107,107,.10); --bad-border: rgba(255,107,107,.45);
-    --stars: #FFB020; --open: #38D9A9; --amber: #FFB020; --bar-track: rgba(255,255,255,.08); --wire-idle: rgba(226,232,240,.22);
-    --chip-bg: rgba(19,25,36,.94); --chip-on-bg: rgba(45,35,14,.92); --chip-box: rgba(244,242,236,.45); --dot-off: #5E6A80; --dot-idle: #F4F2EC;
-    --btn-bg: #1F293A; --btn-border: #334158; --btn-hover: #2A374E; --btn-ink: #E5E9F0;
-    --shadow-stage: 0 40px 120px -50px var(--accent-glow), 0 30px 80px -40px rgba(0,0,0,.85);
   }
   /* DEFAULT: Warm Archival Paper × Swiss Signal Vermilion (set on <html data-palette="vermilion">) */
   :root[data-palette="vermilion"] {
@@ -657,6 +644,35 @@
     .marquee .track { animation: none; }
     .marquee .track .dup-card { display: none; }
   }
+  @media (max-width: 640px) { .vizsvg { height: auto; aspect-ratio: 720 / 320; } }
+
+  /* ---------- reviews in, ticket out ---------- */
+  .tk { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+  .tk-cluster { display: grid; gap: 10px; }
+  .tk-h { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .03em; text-transform: uppercase; margin: 0 2px 2px; }
+  .tk-q { padding: 12px 16px 10px; }
+  .tk-q .qcard-body { font-size: 16px; margin-top: 8px; }
+  .tk-q .qcard-foot { margin-top: 8px; padding-top: 8px; }
+  .tk-q mark, .tk mark { background: var(--accent-soft); color: var(--ink); border-radius: 3px; padding: 0 2px; box-shadow: inset 0 -2px 0 var(--accent-mid); }
+  .tk-ref { font-family: var(--mono); font-size: 11.5px; color: var(--accent); font-weight: 500; }
+  .tk-side { position: sticky; top: 90px; display: grid; gap: 14px; }
+  .tk-card { background: #fff; border: 1px solid var(--line-strong); border-radius: 16px; padding: 22px 24px; box-shadow: 0 1px 0 rgba(23,21,19,.06), 0 30px 70px -40px rgba(23,21,19,.35); }
+  .tk-top { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 11.5px; letter-spacing: .04em; color: var(--muted); }
+  .tk-n { color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 999px; padding: 2px 9px; }
+  .tk-card h3 { font-family: var(--display); font-weight: 500; font-size: 28px; letter-spacing: -.02em; margin: 14px 0 2px; color: var(--ink); }
+  .tk-sub { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+  .tk-sec { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .tk-sec small { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+  .tk-sec p { margin: 0; color: var(--ink); font-size: 15.5px; line-height: 1.5; }
+  .tk-sec ul { margin: 0; padding-left: 18px; color: var(--ink); font-size: 15px; line-height: 1.6; }
+  .tk-more { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
+  .tk-more small { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .tk-more ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  .tk-more li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--ink); }
+  .tk-more li:first-child { border-top: 0; }
+  .tk-more li span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  #tickets .fineprint a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  @media (max-width: 900px) { .tk { grid-template-columns: 1fr; } .tk-side { position: static; order: -1; } }
 </style>
 <script src="/captcha.js" defer></script>
 </head>
@@ -665,7 +681,7 @@
 <nav class="nav" id="nav">
   <span class="wordmark"><span class="wm-agents"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/people-search/codex.png" alt="Codex" title="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw" title="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes" title="Hermes"></span> <span class="wm-x" style="color:var(--muted);font-weight:400">×</span> <a href="/" style="display:inline-flex;align-items:center;gap:10px;color:inherit;text-decoration:none" aria-label="treg home"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#F3F2EA"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#0A0A0B"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#0A0A0B"/></svg> treg</a> <span style="color:var(--muted);font-weight:400">/</span> <span style="font-weight:500">Reviews API</span></span>
   <span style="display:flex;gap:8px">
-    <span class="nav-links"><a href="#wall">Live reviews</a><a href="#coverage">2.5B+ Coverage</a><a href="#research">Pipeline</a><a href="#report">Themes</a><a href="#pricing">Pricing</a><a href="/skills/review-analysis/SKILL.md">Skill</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> Open source</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener" aria-label="treg on X"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.451-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117l11.966 15.644Z"/></svg></a><a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener" aria-label="treg on Discord"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418Z"/></svg></a></span>
+    <span class="nav-links"><a href="#wall">Live reviews</a><a href="#coverage">2.5B+ Coverage</a><a href="#research">Pipeline</a><a href="#report">Themes</a><a href="#tickets">Tickets</a><a href="#pricing">Pricing</a><a href="/skills/review-analysis/SKILL.md">Skill</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> Open source</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener" aria-label="treg on X"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.451-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117l11.966 15.644Z"/></svg></a><a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener" aria-label="treg on Discord"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.317 4.37a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.058a.082.082 0 0 0 .031.056 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418Z"/></svg></a></span>
     <a class="pill dark" href="/app?ref=reviews" id="ctaNav">Set up treg</a>
   </span>
 </nav>
@@ -684,8 +700,8 @@
 <div class="demo-wrap">
   <div class="stage" id="stage" aria-label="Interactive review analysis stage with switchable jobs and filters">
     <div class="modebar">
-      <div class="modes" role="tablist" aria-label="Demo scenario">
-        <button type="button" class="mbtn" role="tab" data-demo="edge" aria-selected="true">Find your edge <s>Perplexity · $0.135</s></button>
+      <div class="modes">
+        <span class="mbtn" data-demo="edge" aria-selected="true">Find your edge <s>Perplexity · $0.135</s></span>
       </div>
       <span class="mode-tag" id="modeTag"><i></i><span id="modeTagTxt">Real run · 4 Dec 2026 · $0.135 total</span></span>
     </div>
@@ -875,8 +891,8 @@
 
   <div class="dossier" id="tbl">
     <div class="dos-top">
-      <div class="dos-modes" role="tablist" aria-label="Theme report dataset">
-        <button type="button" class="mbtn" role="tab" data-demo="edge" aria-selected="true">Find your edge <s>Perplexity · $0.135</s></button>
+      <div class="dos-modes">
+        <span class="mbtn" data-demo="edge" aria-selected="true">Find your edge <s>Perplexity · $0.135</s></span>
       </div>
       <div class="dos-cost">
         <span class="dos-cost-v">$0.135</span>
@@ -928,6 +944,59 @@
     </div>
   </div>
 </section>
+
+<section class="section" id="tickets" style="padding-top:40px">
+  <h2>12 reviews in.<br><span class="hl2">One ticket out.</span></h2>
+  <p class="lede">The skill’s last step, on the same run. Reviews that ask for one thing become a ticket your agent can pick up, and every line of it points back to a review.</p>
+  <div class="tk">
+    <div class="tk-cluster">
+      <div class="tk-h"><span>12 Perplexity reviews ask for read-aloud</span><span>6 shown</span></div>
+      <article class="qcard tk-q">
+        <div class="qcard-top"><span class="pm" data-logo="google_play"></span><span class="qcard-src">Google Play</span><span class="tk-ref">[1]</span><span class="qcard-right"><span class="qcard-stars">★★★★<em>★</em></span></span></div>
+        <p class="qcard-body">“Please consider making the <mark>Read Aloud button free</mark> …”</p>
+        <div class="qcard-foot"><span>11 Oct 2026 · reviewer redacted</span><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=83a4dea3-546b-4d3c-8ade-1c497d40f7dd" target="_blank" rel="noopener nofollow">view original ↗</a></div>
+      </article>
+      <article class="qcard tk-q">
+        <div class="qcard-top"><span class="pm" data-logo="google_play"></span><span class="qcard-src">Google Play</span><span class="qcard-right"><span class="qcard-stars">★★★★★<em></em></span></span></div>
+        <p class="qcard-body">“Will you build a <mark>read-aloud text-to-speech (TTS) button</mark> …”</p>
+        <div class="qcard-foot"><span>20 Nov 2026 · reviewer redacted</span><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=631d1c2b-e5bd-4e6c-8859-201336038046" target="_blank" rel="noopener nofollow">view original ↗</a></div>
+      </article>
+      <article class="qcard tk-q">
+        <div class="qcard-top"><span class="pm" data-logo="google_play"></span><span class="qcard-src">Google Play</span><span class="qcard-right"><span class="qcard-stars">★★★★★<em></em></span></span></div>
+        <p class="qcard-body">“need to have audio so <mark>I can hear what is on the screen</mark> thanks”</p>
+        <div class="qcard-foot"><span>13 Sep 2026 · reviewer redacted</span><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=b2cc3a19-01f0-401e-96f5-074a89808f01" target="_blank" rel="noopener nofollow">view original ↗</a></div>
+      </article>
+      <article class="qcard tk-q">
+        <div class="qcard-top"><span class="pm" data-logo="app_store"></span><span class="qcard-src">App Store</span><span class="tk-ref">[3]</span><span class="qcard-right"><span class="qcard-stars">★★★★★<em></em></span></span></div>
+        <p class="qcard-body">“I like the result to be spoken … <mark>I need to hear the result</mark>”</p>
+        <div class="qcard-foot"><span>26 Sep 2026 · reviewer redacted</span><span>App Store</span></div>
+      </article>
+      <article class="qcard tk-q">
+        <div class="qcard-top"><span class="pm" data-logo="google_play"></span><span class="qcard-src">Google Play</span><span class="tk-ref">[2]</span><span class="qcard-right"><span class="qcard-stars">★★★<em>★★</em></span></span></div>
+        <p class="qcard-body">“you have to pay for it to read it aloud. <mark>would be 5* if the audio worked for free</mark>”</p>
+        <div class="qcard-foot"><span>24 Nov 2026 · reviewer redacted</span><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=c0a475ce-76e8-4049-8df3-2ee540a9c0b8" target="_blank" rel="noopener nofollow">view original ↗</a></div>
+      </article>
+      <article class="qcard tk-q">
+        <div class="qcard-top"><span class="pm" data-logo="app_store"></span><span class="qcard-src">App Store</span><span class="qcard-right"><span class="qcard-stars">★★★<em>★★</em></span></span></div>
+        <p class="qcard-body">“… if you press <mark>speak aloud it need money</mark>”</p>
+        <div class="qcard-foot"><span>24 Nov 2026 · reviewer redacted</span><span>App Store</span></div>
+      </article>
+    </div>
+    <div class="tk-side">
+      <div class="tk-card">
+        <div class="tk-top"><span class="tk-id">TICKET · MORE FREE USE</span><span class="tk-n">12 reviews</span></div>
+        <h3>Offer free read-aloud</h3>
+        <div class="tk-sub">Free plan, behind a flag</div>
+        <div class="tk-sec"><small>Why</small><p>People want answers read aloud, and they want it free. Some can’t look at a screen while they work. <span class="tk-ref">[1]</span><span class="tk-ref">[2]</span><span class="tk-ref">[3]</span></p></div>
+        <div class="tk-sec"><small>Build</small><p>Add free read-aloud to every answer, behind a flag.</p></div>
+        <div class="tk-sec"><small>Done when</small><ul><li>Free accounts can play any answer</li><li>It works with screen readers</li></ul></div>
+      </div>
+      <div class="tk-more"><small>Also drafted from this run</small><ul><li><b>Show answer confidence</b><span>220 reviews · Sharper answers</span></li><li><b>Remind before renewal</b><span>97 reviews · Simpler billing</span></li><li><b>Show credits left</b><span>89 reviews · Credits that last</span></li><li><b>Cut answer load time</b><span>89 reviews · A faster app</span></li></ul></div>
+    </div>
+  </div>
+  <p class="fineprint">The reviews and counts are real, from the 4 Dec run. The tickets are an example of what the skill drafts from them when you ask (Step 8 of <a href="/skills/review-analysis/SKILL.md">SKILL.md</a>).</p>
+</section>
+
 
 <section class="section" id="pricing" style="padding-top:40px">
   <h2>No subscription.<br><span class="hl2">Pay as you go.</span></h2>
@@ -1020,14 +1089,8 @@
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 
-  /* ---------- optional ?hook= and ?palette= for evaluating hero & colourway options ---------- */
+  /* ---------- optional ?hook= for campaign headlines ---------- */
   var params = new URLSearchParams(location.search);
-  var pal = params.get('palette');
-  if (pal === 'amber' || pal === 'vermilion') {
-    document.documentElement.setAttribute('data-palette', pal);
-  } else if (pal === 'cobalt') {
-    document.documentElement.removeAttribute('data-palette');
-  }
   var HOOKS = {
     'scale': '2.5B+ Reviews',
     'default': 'Product Reviews Data',
