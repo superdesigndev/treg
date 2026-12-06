@@ -50,6 +50,7 @@ from ..application.call.types import (
 )
 from ..caller_metadata import _client_of
 from ..call_surface import split_call_path
+from ..client_identity import mcp_host
 from ..config import get_settings
 from ..ids import new_id
 from ..domain.catalog import store as catalog_store
@@ -373,8 +374,10 @@ def _capture_hint(request: Request, context, kind: str, variant: int | None = No
     """One event per invitation actually sent, on every surface: the response-rate denominator.
     Attachment is not display; the surface's `X-Treg-Client` says who was asked."""
     slug = context.input.caller.org.slug
+    client = _client_of(request)
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {
-        "kind": kind, "call_id": context.call_ref, "client": _client_of(request),
+        "kind": kind, "call_id": context.call_ref, "client": client,
+        **mcp_host(request.headers, client),
         "endpoint_id": catalog_endpoint(context),
         **({"variant": variant} if variant is not None else {}),
         **({"budget": context.review_budget, "credited_endpoint": review_endpoint(context)}

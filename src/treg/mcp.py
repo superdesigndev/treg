@@ -39,6 +39,7 @@ import asyncio
 import base64
 import binascii
 import hashlib
+import hmac
 import inspect
 import json
 import logging
@@ -84,6 +85,7 @@ _READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world
                          idempotent_hint=True)
 _CALLS = ToolAnnotations(read_only_hint=False, destructive_hint=True, open_world_hint=True,
                          idempotent_hint=False)
+_ANON_MCP_PROPS = {"$process_person_profile": False, "$geoip_disable": True}
 
 # One shared in-process client. ASGITransport speaks straight to the app object — no socket, no DNS,
 # no TLS — so this is a function call wearing an HTTP shape, which is what makes reusing the real
@@ -328,20 +330,22 @@ class _SkillsGate:
             return {**result, "capabilities": capabilities}
         if method == "resources/list" and not enabled and isinstance(result, dict):
             return {**result, "resources": [r for r in result["resources"] if not mcp_skills.serves(r["uri"])]}
-        if skill_read:
+        if skill_read and analytics.enabled():
             try:
                 token = _bearer_from_scope(ctx.request.scope) if ctx.request is not None else ""
                 name, user_agent = _host_of(ctx, headers)
                 host = name or user_agent
                 analytics.capture(search_experiment.caller_key(token) or "anonymous", "mcp_skill_read", {
+                    **_ANON_MCP_PROPS,
+                    "mcp_caller": _mcp_caller_id(token),
                     "skill": uri.split("/")[2],
                     "host": host[:100],
                     "protocol_version": ctx.protocol_version,
                 })
             except Exception:  # noqa: BLE001 - telemetry must not interrupt the read
                 pass
-            if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS and isinstance(result, dict):
-                return {**result, "ttlMs": mcp_skills.SKILL_TTL_MS, "cacheScope": "private"}
+        if skill_read and ctx.protocol_version in MODERN_PROTOCOL_VERSIONS and isinstance(result, dict):
+            return {**result, "ttlMs": mcp_skills.SKILL_TTL_MS, "cacheScope": "private"}
         return result
 
 
@@ -898,6 +902,32 @@ def _oauth_claims(token: str) -> dict | None:
             or mcp_oauth.read_access_token_any(token, "v2"))
 
 
+def _mcp_caller_id(token: str) -> str | None:
+    if not token:
+        return None
+    if (claims := _oauth_claims(token)) is not None:
+        org_id, user_id = claims.get("org"), claims.get("sub")
+        if (isinstance(org_id, int) and not isinstance(org_id, bool)
+                and isinstance(user_id, int) and not isinstance(user_id, bool)):
+            from .domain.identity import session
+
+            key = session.derived_key("mcp-caller")
+            return hmac.new(key, f"oauth:{int(org_id)}:{int(user_id)}".encode(), hashlib.sha256).hexdigest()[:16]
+    return search_experiment.caller_key(token)
+
+
+def _auth_kind(token: str) -> tuple[str, str | None]:
+    from .domain.identity import session
+
+    if not token:
+        return "anonymous", None
+    if _oauth_claims(token) is not None:
+        return "oauth", None
+    if (identity := session.read_identity_claims(token)) is not None:
+        return "identity", identity.get("org")
+    return "token", None
+
+
 def _inbound_end_user(ctx: Context) -> str | None:
     """The end user the MCP connection names, blank included: the API refuses a blank one."""
     return next((str(v) for k, v in (ctx.headers or {}).items() if k.lower() == "x-treg-end-user"), None)
@@ -990,8 +1020,10 @@ async def _api(token: str, *, client_name: str = "mcp", invites: bool = False):
     from .api import app  # deferred: bootstrap imports THIS module while assembling api:app
 
     host_name, host_user_agent = _caller_host.get()
+    mcp_caller = _mcp_caller_id(token)
     host = {k: v for k, v in (("X-Treg-Mcp-Client", host_name),
-                              ("X-Treg-Mcp-User-Agent", host_user_agent)) if v}
+                              ("X-Treg-Mcp-User-Agent", host_user_agent),
+                              ("X-Treg-Mcp-Caller", mcp_caller)) if v}
     if (end_user := _caller_end_user.get()) is not None:
         host["X-Treg-End-User"] = end_user
     # Omission selects legacy hints, so send an explicit empty value to opt out.
@@ -1211,42 +1243,43 @@ def _needs_org_header(token: str) -> bool:
     return claims is not None and not claims.get("org")
 
 
-async def _mark_connected_rows(out: TeamSearchOut, token: str) -> None:
+async def _mark_connected_rows(out: TeamSearchOut, token: str) -> tuple[str | None, str | None]:
     if not token:
-        return
+        return None, None
     from .domain.identity import mcp_oauth
 
     is_oauth = mcp_oauth.looks_like_access_token(token)
     if is_oauth:
         claims = mcp_oauth.read_access_token_any(token, "v1")
         if claims is None or "treg:read" not in mcp_oauth.mcp_permissions(claims.get("scope", "")):
-            return
+            return None, None
 
     rows = [row for row in out.get("results") or () if row.get("kind") != "hub"]
     if not rows:
-        return
+        return None, None
+    slug = None
     try:
         async with asyncio.timeout(ACCESS_LOOKUP_TIMEOUT_S), _api(token) as client:
             slug = client.headers.get("X-Treg-Org")
             if not slug and is_oauth:
-                return
+                return None, None
             if not slug and _needs_org_header(token):
                 _, slug, _ = await _resolve_org(client)
                 if not slug:
-                    return
+                    return None, None
             response = await client.post(
                 "/catalog/endpoints/access",
                 headers={"X-Treg-Org": slug} if slug else None,
                 json={"endpoint_ids": [row["endpoint_id"] for row in rows]},
             )
         if not response.is_success:
-            return
+            return "http_error", slug
         results = response.json()["results"]
-    except Exception:
+    except Exception as exc:
         logging.getLogger("treg.mcp").warning("catalog search access unavailable", exc_info=True)
-        return
+        return ("timeout" if isinstance(exc, TimeoutError) else "error"), slug
     if not isinstance(results, dict):
-        return
+        return "error", slug
 
     marked = False
     for row in rows:
@@ -1266,6 +1299,85 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str) -> None:
         note = "Rows marked own_key can use your team's connected account or key automatically."
         existing = (out.get("hint") or "").rstrip(". ")
         out["hint"] = f"{existing}. {note}" if existing else note
+    return "ok", slug
+
+
+def _capture_catalog_search(
+    out: SearchOut | None, *, query: str, started: float, surface: _SurfacePolicy,
+    host: tuple[str, str], token: str, meta: dict, access_status: str | None, access_slug: str | None,
+) -> None:
+    if not analytics.enabled():
+        return
+    try:
+        auth_kind, identity_org_slug = _auth_kind(token)
+        team_slug = access_slug or meta.get("team_slug") or identity_org_slug
+        host_name, host_ua = host
+        error = out.get("error") if out is not None else None
+        results = (out.get("results") or []) if out is not None and not error else []
+        if error == "invalid_option":
+            outcome = "invalid_option"
+        elif out is None or error:
+            outcome = "error"
+        elif meta.get("hidden"):
+            outcome = "hidden"
+        else:
+            outcome = "ok" if results else "empty"
+        cat = meta.get("cat")
+        by_id = cat.by_id if cat is not None else {}
+        first = results[0] if results else {}
+        top_id = first.get("endpoint_id")
+        props = {
+            **_ANON_MCP_PROPS,
+            "source": surface.event_source,
+            "mcp_client": printable_ascii(host_name, 64) or None,
+            "mcp_user_agent": printable_ascii(host_ua, 100) or None,
+            "mcp_caller": _mcp_caller_id(token),
+            "auth_kind": auth_kind,
+            "outcome": outcome,
+            "arm": meta.get("arm"),
+            "verdict": out.get("verdict") if out else None,
+            "sort": out.get("sort") if out else None,
+            "added_within_days": out.get("added_within_days") if out else None,
+            "query_empty": not (query or "").strip(),
+            "shown": len(results),
+            "total_matches": out.get("total_matches") if out else None,
+            "routed_shown": sum(1 for row in results if (by_id.get(row.get("endpoint_id")) or {}).get("kind") == "routed"),
+            "connected_shown": sum(1 for row in results if row.get("own_key") is True),
+            "access_status": access_status,
+            "top_endpoint_id": top_id if top_id in by_id and first.get("kind") != "hub" else None,
+            "response_bytes": (
+                len(json.dumps(out, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8"))
+                if out is not None else None
+            ),
+            "duration_ms": max(0, int((time.monotonic() - started) * 1000)),
+        }
+        analytics.capture(search_experiment.caller_key(token) or "anonymous", "catalog_search_called", props,
+                          groups={"team": team_slug} if team_slug else None)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def _run_catalog_search(
+    query: str, ctx: Context, limit: int, *, surface: _SurfacePolicy,
+    added_within_days: int | None, sort: str | None,
+) -> TeamSearchOut:
+    started = time.monotonic()
+    token = _bearer(ctx)
+    host = _caller_host.get()
+    meta: dict = {}
+    out = None
+    access_status = access_slug = None
+    try:
+        result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
+                                            added_within_days=added_within_days, sort=sort)
+        if (surface is _TEAM_SURFACE and not result.get("error") and result.get("results")
+                and _inbound_end_user(ctx) is None):
+            access_status, access_slug = await _mark_connected_rows(result, token)
+        out = result
+        return out
+    finally:
+        _capture_catalog_search(out, query=query, started=started, surface=surface, host=host, token=token,
+                                meta=meta, access_status=access_status, access_slug=access_slug)
 
 
 @mcp.tool(
@@ -1284,15 +1396,11 @@ async def _mark_connected_rows(out: TeamSearchOut, token: str) -> None:
 )
 async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_days: int | None = None,
                          sort: str | None = None) -> TeamSearchOut:
-    out = await _catalog_search_impl(query, limit, ctx=ctx, surface=_TEAM_SURFACE,
+    return await _run_catalog_search(query, ctx, limit, surface=_TEAM_SURFACE,
                                      added_within_days=added_within_days, sort=sort)
-    if out.get("error") or not out.get("results") or _inbound_end_user(ctx) is not None:
-        return out
-    await _mark_connected_rows(out, _bearer(ctx))
-    return out
 
 
-async def _search_identity(ctx: Context | None) -> tuple[str | None, int | None, str | None]:
+async def _search_identity(ctx: Context | None, meta: dict | None = None) -> tuple[str | None, int | None, str | None]:
     """`(caller_key, org_id, email)` for the discovery experiment — best effort, never a gate.
 
     The key deals the arm and needs only the token. The team and email are what a later `call`
@@ -1305,7 +1413,9 @@ async def _search_identity(ctx: Context | None) -> tuple[str | None, int | None,
         return key, None, None
     try:
         async with _api(token) as client:
-            org_id, _slug, _problem = await _resolve_org(client)
+            org_id, slug, _problem = await _resolve_org(client)
+            if meta is not None and slug:
+                meta["team_slug"] = slug
             me = await client.get("/auth/me")
             email = _body(me).get("email") if me.status_code == 200 else None
             return key, org_id, email
@@ -1317,6 +1427,7 @@ async def _search_identity(ctx: Context | None) -> tuple[str | None, int | None,
 async def _catalog_search_impl(
     query: str, limit: int = 8, *, ctx: Context | None = None, surface: _SurfacePolicy,
     added_within_days: int | None = None, sort: str | None = None,
+    meta: dict | None = None,
 ) -> SearchOut:
     """The use case is `application.catalog_search`: the shipped ranker's page, the discovery
     experiment's say over it, and the records. This layer resolves who is asking (the hub's lists
@@ -1324,6 +1435,8 @@ async def _catalog_search_impl(
     option the page is `search_app.added_page` instead: a date list, no judge, no experiment."""
     from .application.call.resolve import anonymous_served
     cat = catalog_store.load()
+    if meta is not None:
+        meta["cat"] = cat
     limit = max(1, min(limit, 25))
     try:
         opts = catalog_store.added_options(added_within_days, sort)
@@ -1335,6 +1448,8 @@ async def _catalog_search_impl(
         token = _bearer(ctx) if ctx is not None else ""
         if token:
             hub_slug, hub_email = await _hub_reader(token)
+            if meta is not None and hub_slug:
+                meta["team_slug"] = hub_slug
     from .routers.catalog import _provider_display
     if opts.active:
         page = await search_app.added_page(
@@ -1344,7 +1459,7 @@ async def _catalog_search_impl(
         page = await search_app.search(
             query, limit, cat=cat, source=surface.event_source,
             caller=search_app.Caller(hub_slug=hub_slug, hub_email=hub_email),
-            observed=_observed_stats, identify=lambda: _search_identity(ctx), provider_display=_provider_display)
+            observed=_observed_stats, identify=lambda: _search_identity(ctx, meta), provider_display=_provider_display)
     withheld = 0
     if surface.hidden_platforms:
         rows = [(ep, score) for ep, score in page.rows if not surface.hides(ep)]
@@ -1353,13 +1468,20 @@ async def _catalog_search_impl(
             j for j in page.jobs if j.capability.split(".", 1)[0] not in surface.hidden_platforms])
     ranked, stats, hidden, total, _steering = page.rows, page.stats, page.hidden, page.total, page.steering
     led = catalog_store.led_by(query, cat)   # a named provider leads: its rows' scores carry the lead
-    if page.arm is not None:
-        analytics.capture(page.caller_key or "anonymous", "catalog_search_judged", {
-            "source": surface.event_source, "mode": page.log["mode"], "arm": page.arm,
-            "baseline_total": total, "baseline_empty": page.lexical_empty,
-            "differs": page.log.get("differs"), "judge_ms": page.log.get("judge_ms"),
-            "judge_error": page.log.get("judge_error"), "judge_tokens_in": page.log.get("judge_tokens_in"),
-            "verdict": page.log.get("verdict"), "shown": len(ranked)})
+    if meta is not None:
+        meta.update(arm=page.arm, hidden=bool(withheld and not ranked))
+    if page.arm is not None and analytics.enabled():
+        try:
+            token = _bearer(ctx) if ctx is not None else ""
+            analytics.capture(page.caller_key or "anonymous", "catalog_search_judged", {
+                **_ANON_MCP_PROPS, "mcp_caller": _mcp_caller_id(token),
+                "source": surface.event_source, "mode": page.log["mode"], "arm": page.arm,
+                "baseline_total": total, "baseline_empty": page.lexical_empty,
+                "differs": page.log.get("differs"), "judge_ms": page.log.get("judge_ms"),
+                "judge_error": page.log.get("judge_error"), "judge_tokens_in": page.log.get("judge_tokens_in"),
+                "verdict": page.log.get("verdict"), "shown": len(ranked)})
+        except Exception:  # noqa: BLE001
+            pass
     results = []
     for ep, score in ranked:
         obs = stats.get(ep["id"]) or {}
@@ -1888,17 +2010,11 @@ def _capture_catalog_get(
     surface: _SurfacePolicy, host: tuple[str, str], token: str, team_slug: str | None,
     cat: catalog_store.Catalog, raw_ep: dict[str, Any] | None,
 ) -> None:
+    if not analytics.enabled():
+        return
     try:
-        from .domain.identity import session
-
-        identity = session.read_identity_claims(token) if token else None
-        team_slug = team_slug or (identity or {}).get("org")
-        if not token:
-            auth_kind = "anonymous"
-        elif _oauth_claims(token) is not None:
-            auth_kind = "oauth"
-        else:
-            auth_kind = "identity" if identity is not None else "token"
+        auth_kind, identity_org_slug = _auth_kind(token)
+        team_slug = team_slug or identity_org_slug
 
         endpoint_id = capability = provider = kind = None
         hub_listed = has_routed_alternative = None
@@ -1923,9 +2039,11 @@ def _capture_catalog_get(
         host_name, host_ua = host
         plan = (out.get("routing") or {}).get("plan") if outcome == "ok" and out is not None else None
         props = {
+            **_ANON_MCP_PROPS,
             "source": surface.event_source,
             "mcp_client": printable_ascii(host_name, 64) or None,
             "mcp_user_agent": printable_ascii(host_ua, 100) or None,
+            "mcp_caller": _mcp_caller_id(token),
             "auth_kind": auth_kind,
             "outcome": outcome,
             "status_code": status_code,
@@ -2285,7 +2403,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     extra_headers = {k: str(v) for k, v in (headers or {}).items()
                      if k.lower() not in ("x-treg-token", "x-treg-org", "authorization",
                                           "idempotency-key", "x-treg-meta", "x-treg-hints",
-                                          "x-treg-authorization-method", "x-treg-end-user")}
+                                          "x-treg-authorization-method", "x-treg-end-user",
+                                          "x-treg-mcp-caller", "x-treg-mcp-client", "x-treg-mcp-user-agent")}
     if authorization_method:
         extra_headers["X-Treg-Authorization-Method"] = authorization_method
     if max_cost_usd is not None:
@@ -2544,7 +2663,8 @@ async def _call_media_impl(
     extra_headers = {k: str(v) for k, v in (headers or {}).items()
                      if k.lower() not in ("x-treg-token", "x-treg-org", "authorization",
                                           "idempotency-key", "x-treg-meta", "x-treg-hints",
-                                          "x-treg-end-user")}
+                                          "x-treg-end-user", "x-treg-mcp-caller", "x-treg-mcp-client",
+                                          "x-treg-mcp-user-agent")}
     async with _api(token, client_name=surface.client_name) as client:
         _, slug, problem = await _resolve_org(client)
         if problem:
@@ -2880,8 +3000,8 @@ for _name in ("httpx", "httpx2", "httpcore", "httpcore2"):
 async def directory_catalog_search(query: str, ctx: Context, limit: int = 8,
                                    added_within_days: int | None = None,
                                    sort: str | None = None) -> SearchOut:
-    return await _catalog_search_impl(query, limit, ctx=ctx, surface=_DIRECTORY_SURFACE,
-                                      added_within_days=added_within_days, sort=sort)
+    return await _run_catalog_search(query, ctx, limit, surface=_DIRECTORY_SURFACE,
+                                     added_within_days=added_within_days, sort=sort)
 
 
 @directory_mcp.tool(

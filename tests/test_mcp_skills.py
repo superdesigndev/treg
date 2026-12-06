@@ -219,6 +219,7 @@ async def test_skills_challenge_anonymous_requests_and_accept_oauth_scopes(confi
 @pytest.mark.parametrize("version", VERSIONS[:2])
 async def test_only_successful_reads_capture_pseudonymous_analytics(configure_skills, monkeypatch, version):
     events = []
+    monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite")
     monkeypatch.setattr(mcp.analytics, "capture", lambda *args: events.append(args))
     token = "test-bearer-for-skill-analytics"
     async with _session() as client:
@@ -229,7 +230,11 @@ async def test_only_successful_reads_capture_pseudonymous_analytics(configure_sk
         assert events == []
 
         _result(await _rpc(client, version, "resources/read", {"uri": URI}, token=token))
-        assert events == [(hashlib.sha256(token.encode()).hexdigest()[:16], "mcp_skill_read", {
+        caller = hashlib.sha256(token.encode()).hexdigest()[:16]
+        assert events == [(caller, "mcp_skill_read", {
+            "$process_person_profile": False,
+            "$geoip_disable": True,
+            "mcp_caller": caller,
             "skill": "treg",
             "host": "test-host" if version == MODERN else "test-host/1",
             "protocol_version": version,

@@ -614,6 +614,12 @@ beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_c
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+`catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
+is present only when the first result is in the public catalog. It carries no query text.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
+The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
+OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
+token refreshes.
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
 class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`

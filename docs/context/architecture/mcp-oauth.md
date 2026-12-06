@@ -224,17 +224,18 @@ management route. `_call_url` also checks the final path stays under the call ro
 exception, read straight from `catalog_store` for speed, not permission.
 
 The in-process client stamps `X-Treg-Client: mcp` or `claude-connector` (attribution, never a gate)
-and forwards `X-Treg-Mcp-Client` (`clientInfo.name`) and `X-Treg-Mcp-User-Agent` as `_bearer` read
-them. `tool_called` and `call_intake_failed` record those only when `X-Treg-Client` names an MCP
-surface, so a direct `/call/` cannot pose as an MCP host. The stateless transport keeps no
+and forwards `X-Treg-Mcp-Client` (`clientInfo.name`), `X-Treg-Mcp-User-Agent` and the bearer-derived
+`X-Treg-Mcp-Caller`. `tool_called`, `call_intake_failed` and `hint_attached` record those when
+`X-Treg-Client` names an MCP surface. The call tools filter these three headers from their arguments.
+The stateless transport keeps no
 `initialize`, so `clientInfo` is known only from protocol revisions that carry it on every request;
 older clients are told apart by User-Agent. The internal request keeps httpx's own User-Agent (what an
 own-key upstream sees), and relay drops every `x-treg-*` header.
 
-`_capture_catalog_get` queues `catalog_get_called` on both surfaces with the lookup outcome,
-compacted response size and timing. It uses the same bearer digest as `catalog_search_judged`
-and groups by the team already available in verified identity claims or internal request headers.
-It adds no database or HTTP requests to the lookup.
+Both surfaces queue `catalog_get_called` and `catalog_search_called` with the tool outcome,
+compacted response size and timing. Search measures the final response, including any connected-key
+annotations. Discovery events share the bearer distinct ID with `catalog_search_judged` and use team
+slugs already available to the tool, without additional database or HTTP requests.
 
 `X-Treg-Meta` ([money](money.md)) is read off the MCP transport and forwarded, deliberately not a
 tool argument: a model asked to pass a customer id will omit it somewhere in a chain, and a billing
