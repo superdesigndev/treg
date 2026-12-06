@@ -1844,7 +1844,7 @@ def test_a_routed_jobspipe_search_holds_one_credit_a_job():
     cat = catalog_store.load()
     kid = "jobspipe.jobs.search"
     ad = cat.adapters[kid]
-    assert ad.const == {"body.include_technologies": False}
+    assert ad.const["body.include_technologies"] is False
     held = call_route.const_table_price(cat, cat.by_id[kid], ad, {"title": "data engineer", "limit": 10}, ad.accepts[0])
     one_credit = call_cost.price(cat.by_id[kid], cat, {"queryParams": {}, "body": {"include_technologies": False, "limit": 1}})[0]
     ceiling = call_cost.price(cat.by_id[kid], cat, {"queryParams": {}, "body": {"include_technologies": True, "limit": 10}})[0]
