@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from treg.application import asynctasks as task_app
 from treg.application.call import reserve as call_reserve
+from treg.application.call.intake import CallMeta
 from treg.application.call import settle as call_settle
 from treg.application.call.resolve import MarketplaceCall
 from treg.application.call.types import ReservationFailed
@@ -27,7 +28,9 @@ from treg.domain.identity.access import Caller
 from treg.infra import kv, money_admission
 from treg.infra.money_session import money_session
 from treg.infra.db import reset_db, session_maker
-from treg.models import AsyncTaskRecord, Hold, HubTool, IdempotentCall, LedgerEntry, Membership, Org, Tool, User
+from treg.models import (
+    AsyncTaskRecord, Hold, HubTool, IdempotentCall, LedgerEntry, Membership, Org, TagSpend, Tool, User,
+)
 from treg.timeutil import utcnow_naive
 
 from test_marketplace_call import EP, platform_on  # noqa: F401 - real call fixture
@@ -1416,9 +1419,40 @@ async def test_keyed_free_platform_call_keeps_its_hold(clients, icypeas_platform
     assert sorted(await _ledger_rows(response.headers["X-Treg-Call-Id"])) == ["reserve", "settle"]
 
 
-async def test_tagged_free_platform_call_keeps_its_hold(clients, icypeas_platform_on, monkeypatch):
+async def _tag_rows(call_ref: str) -> list[tuple[str, str, int, bool]]:
+    async with session_maker() as db:
+        return [tuple(row) for row in (await db.execute(
+            select(TagSpend.dim, TagSpend.val, TagSpend.amount_micro, TagSpend.settled)
+            .where(TagSpend.hold_id == call_ref))).all()]
+
+
+async def test_tagged_free_platform_call_with_no_tag_limit_takes_no_hold_but_is_counted(
+        clients, icypeas_platform_on, monkeypatch):
     await _allow_holdless(clients, monkeypatch)
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    probe = AdmissionProbe(monkeypatch)
+    probe.allow.set()
+    try:
+        response = await clients.post(
+            f"/call/{FREE_EP}", json=FREE_BODY, headers={"X-Treg-Meta": "customer=acme"})
+        assert response.status_code == 200, response.text
+        assert probe.calls == []
+    finally:
+        probe.close()
+    call_ref = response.headers["X-Treg-Call-Id"]
+    assert await _ledger_rows(call_ref) == []
+    assert await _tag_rows(call_ref) == [("customer", "acme", 0, True)]
+    usage = (await clients.get(f"/orgs/{org_id}/usage/by-tag?key=customer")).json()
+    assert [(row["value"], row["calls"], row["charged_micro"]) for row in usage["rows"]] == [
+        ("acme", 1, 0)]
+
+
+async def test_tagged_free_platform_call_keeps_its_hold_when_a_tag_budget_counts_it(
+        clients, icypeas_platform_on, monkeypatch):
+    await _allow_holdless(clients, monkeypatch)
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    budget = await clients.put(f"/orgs/{org_id}/budgets/customer/acme", json={"calls_per_day": 5})
+    assert budget.status_code == 200, budget.text
     probe = AdmissionProbe(monkeypatch)
     probe.allow.set()
     try:
@@ -1429,7 +1463,22 @@ async def test_tagged_free_platform_call_keeps_its_hold(clients, icypeas_platfor
         assert all(ids == [org_id] for _, ids in probe.calls)
     finally:
         probe.close()
-    assert sorted(await _ledger_rows(response.headers["X-Treg-Call-Id"])) == ["reserve", "settle"]
+    call_ref = response.headers["X-Treg-Call-Id"]
+    assert sorted(await _ledger_rows(call_ref)) == ["reserve", "settle"]
+    assert await _tag_rows(call_ref) == [("customer", "acme", 0, True)]
+
+
+def test_a_pinned_or_limited_tag_or_a_missing_reference_keeps_the_hold():
+    member = SimpleNamespace(membership=SimpleNamespace(pinned_tags=None))
+    pinned = SimpleNamespace(membership=SimpleNamespace(pinned_tags={"customer": "acme"}))
+    free = CallMeta(tags={"customer": "acme"}, tag_limited=False)
+    assert call_reserve._holdless_tags(member, CallMeta(tags={}), None)
+    assert call_reserve._holdless_tags(member, free, "ref-1")
+    assert not call_reserve._holdless_tags(member, free, None)
+    assert not call_reserve._holdless_tags(pinned, free, "ref-1")
+    assert not call_reserve._holdless_tags(
+        member, CallMeta(tags={"customer": "acme"}, tag_limited=True), "ref-1")
+    assert not call_reserve._holdless_tags(member, CallMeta(tags={"customer": "acme"}), "ref-1")
 
 
 async def test_free_platform_call_still_honours_an_exhausted_daily_cap(

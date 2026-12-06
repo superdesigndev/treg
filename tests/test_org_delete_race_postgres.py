@@ -374,3 +374,45 @@ async def test_a_single_audit_row_waits_for_a_deletion_and_finds_no_team(postgre
         go_on.set()
         assert await asyncio.wait_for(writer, 5) is False
     await deletion
+
+
+async def test_compare_settlement_and_team_deletion_do_not_deadlock(postgres):
+    from treg.application import compare
+    from treg.domain.feedback import comparisons
+    from treg.models import CallComparison
+
+    org_id = await _team()
+    call_ref = "delete-race-compare"
+    async with session_maker() as db:
+        comparisons.add(
+            db, org_id=org_id, user_email="reviewer@example.test", call_ref=call_ref,
+            capability="web.search", a_endpoint="vendor-a.web.search",
+            a_provider="vendor-a", b_provider="vendor-b", status=comparisons.PENDING,
+        )
+        await db.commit()
+
+    deletion = session_maker()
+    try:
+        row = (await deletion.execute(
+            select(CallComparison).where(CallComparison.call_ref == call_ref)
+        )).scalar_one()
+        await deletion.delete(row)
+        await deletion.flush()
+
+        settlement = asyncio.create_task(compare._finish(
+            session_maker, org_id, call_ref, {"status": comparisons.READY},
+        ))
+        await asyncio.sleep(0.2)
+        assert not settlement.done()
+
+        await teams.cascade_delete_org(await deletion.get(Org, org_id), deletion)
+        await deletion.commit()
+    finally:
+        await deletion.close()
+
+    assert await asyncio.wait_for(settlement, 5) is False
+    async with session_maker() as db:
+        assert await db.get(Org, org_id) is None
+        assert (await db.execute(
+            select(CallComparison).where(CallComparison.org_id == org_id)
+        )).scalars().all() == []

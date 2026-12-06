@@ -462,14 +462,15 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # Platform providers whose out-of-credit answer nobody has recorded in `_TABLE` yet. An acknowledged
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
+    "datalegion",  # documented 402 insufficient_credits, not yet observed
     "descovo",  # funded plan credits remain; its 402 error code is undocumented and unobserved
-    "upcell",  # what it answers with no credits left is undocumented and unobserved
     "surfe",  # mobile credits not emptied; its documented 402 was not forced (the bare 402 rule covers it)
     "adyntel",  # no balance endpoint; documented 402 does not uniquely prove wallet exhaustion
     "branddev", "brightdata", "coresignal", "crustdata",
     "diffbot", "exa", "fiber-ai", "finnhub", "justoneapi",
     "sumble",  # exhaustion not forced; no overflow route claimed
     "harvestapi",  # wallet exhaustion unobserved; no overflow route
+    "upspring",  # overage billed at month end; no out-of-credit answer documented or observed
     "quickenrich",  # subscription exhaustion not observed; do not spend the trial to force it
     "dropleads",  # free trial was not exhausted; no provider-specific 402 body recorded
     "limadata",  # Starter credits remain; no provider-specific empty-balance body was forced

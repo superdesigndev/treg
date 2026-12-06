@@ -1,16 +1,17 @@
-"""Share images (og:image) for public pages: one 1200x630 JPEG per page, in the site's own look.
+"""Render the site-wide PNG and page-specific JPEG share images at 1200x630.
 
 A page gets its own card when this script has written `src/treg/web/media/og/<path>.jpg`;
-`og_image_url` in routers/web.py then serves it, and every other page keeps the site-wide
+`og_image` in routers/web.py then selects it, and every other page keeps the site-wide
 `/media/og.png`. Run it again after a page's headline or subtitle changes.
 
+    uv run --frozen python scripts/og_images.py /                       # default site-wide PNG
     uv run --frozen python scripts/og_images.py /compare/treg-vs-clay   # one page
     uv run --frozen python scripts/og_images.py --group compare         # one group
     uv run --frozen python scripts/og_images.py --all                   # every page it knows
     uv run --frozen python scripts/og_images.py --all --dry-run         # list, write nothing
     uv run --frozen python scripts/og_images.py --list                  # pages, groups, layouts
 
-Layouts are the HTML templates below (`LAYOUTS`): "vs" (two products) and "page" (one headline).
+The "vs" and "page" layouts share a document shell. The "brand" layout uses assets/brand/og-card.html.
 A new look is one more template; a new group of pages is one more function in `GROUPS`.
 Rendering uses the Playwright Chromium that `frontend/` installs (`npm --prefix frontend ci`),
 and loads the site's Google fonts, so it needs the network.
@@ -77,11 +78,16 @@ def _logo_uri(web_path: str) -> str:
     return f"data:{mime};base64," + base64.b64encode(f.read_bytes()).decode()
 
 
+def _document(card: dict, body: str) -> str:
+    return (f'<!doctype html><html><head><meta charset="utf-8">{FONTS}<style>{BASE_CSS}'
+            f':root{{--them:{card.get("them", "rgba(99,102,241,.14)")}}}</style></head><body>{body}</body></html>')
+
+
 def _vs(card: dict) -> str:
     them = (f'<div class="tile{"" if card["logo_fills"] else " pad"}"><img src="{_logo_uri(card["logo"])}"/></div>'
             if card.get("logo") else "")
     size = 112 if len(card["name"]) <= 10 else 92 if len(card["name"]) <= 16 else 76
-    return f"""<div class="glow"></div><div class="frame">
+    return _document(card, f"""<div class="glow"></div><div class="frame">
   <div class="top">{TREG_MARK}treg<span class="path">{html.escape(card["path_label"])}</span></div>
   <div class="mid">
     <div class="logos"><div class="tile">{TREG_MARK}</div><div class="medal">vs</div>{them}</div>
@@ -89,21 +95,28 @@ def _vs(card: dict) -> str:
     <p class="sub">{html.escape(card["sub"])}</p>
   </div>
   <div class="foot"><b>●</b> 0% markup · one key for paid tools · treg.to</div>
-</div>"""
+</div>""")
 
 
 def _page(card: dict) -> str:
-    return f"""<div class="glow"></div><div class="frame">
+    return _document(card, f"""<div class="glow"></div><div class="frame">
   <div class="top">{TREG_MARK}treg<span class="path">{html.escape(card["path_label"])}</span></div>
   <div class="mid">
     <h1 style="font-size:{card.get("size", 96)}px">{html.escape(card["title"])}</h1>
     <p class="sub">{html.escape(card["sub"])}</p>
   </div>
   <div class="foot"><b>●</b> 0% markup · one key for paid tools · treg.to</div>
-</div>"""
+</div>""")
 
 
-LAYOUTS = {"vs": _vs, "page": _page}
+def _brand(_card: dict) -> str:
+    from treg.domain.catalog import store as catalog_store
+    endpoints, _ = catalog_store.headline_counts(catalog_store.load())
+    template = (ROOT / "assets" / "brand" / "og-card.html").read_text(encoding="utf-8")
+    return template.replace("{ENDPOINTS}", endpoints)
+
+
+LAYOUTS = {"vs": _vs, "page": _page, "brand": _brand}
 
 
 def _compare_cards() -> list[dict]:
@@ -133,17 +146,17 @@ def _launch_cards() -> list[dict]:
 
 
 # Each group lists its pages; add a function here to give another set of pages its own cards.
-GROUPS = {"compare": _compare_cards, "launches": _launch_cards}
+GROUPS = {
+    "compare": _compare_cards,
+    "launches": _launch_cards,
+    "site": lambda: [{"path": "/", "layout": "brand"}],
+}
 
 
 def out_file(path: str) -> Path:
+    if path == "/":
+        return WEB / "media" / "og.png"
     return OUT / ((path.strip("/") or "index") + ".jpg")
-
-
-def _html(card: dict) -> str:
-    body = LAYOUTS[card["layout"]](card)
-    return (f'<!doctype html><html><head><meta charset="utf-8">{FONTS}<style>{BASE_CSS}'
-            f':root{{--them:{card.get("them", "rgba(99,102,241,.14)")}}}</style></head><body>{body}</body></html>')
 
 
 _RENDER_JS = r"""
@@ -155,7 +168,9 @@ const jobs = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
   for (const j of jobs) {
     await page.goto('file://' + j.html, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: j.out, type: 'jpeg', quality: 88 });
+    const broken = await page.locator('img').evaluateAll(imgs => imgs.filter(i => !i.naturalWidth).map(i => i.src));
+    if (broken.length) throw new Error('Failed to load card images: ' + broken.join(', '));
+    await page.screenshot({ path: j.out, quality: j.out.endsWith('.jpg') ? 88 : undefined });
     console.log('wrote ' + j.rel);
   }
   await browser.close();
@@ -171,7 +186,7 @@ def render(cards: list[dict]) -> None:
         jobs = []
         for i, card in enumerate(cards):
             page = Path(tmp) / f"{i}.html"
-            page.write_text(_html(card), encoding="utf-8")
+            page.write_text(LAYOUTS[card["layout"]](card), encoding="utf-8")
             out = out_file(card["path"])
             out.parent.mkdir(parents=True, exist_ok=True)
             jobs.append({"html": str(page), "out": str(out), "rel": str(out.relative_to(ROOT))})

@@ -99,7 +99,7 @@ async def test_opt_in_skills_are_served_but_not_indexed(clients):
     """Served by URL with their placeholders filled (a page's prompt points agents at them), but kept
     out of the index so install.sh never installs them unasked: several spend real money per run."""
     indexed = [s["name"] for s in (await clients.get("/.well-known/skills/index.json")).json()["skills"]]
-    for name in ("rea-growth", "rea-marketing", "ai-ugc-video", "jev-memory"):
+    for name in ("rea-growth", "rea-marketing", "rea-seo", "ai-ugc-video", "jev-memory"):
         r = await clients.get(f"/skills/{name}/SKILL.md")
         assert r.status_code == 200, name
         assert yaml.safe_load(r.text.split("---\n", 2)[1])["name"] == name
@@ -129,7 +129,7 @@ def test_served_skills_name_only_endpoints_that_exist():
     skills = sorted((Path(__file__).resolve().parent.parent / "src/treg/web/skills").glob("*/SKILL.md"))
     named = {p.parent.name: set(re.findall(r"`([a-z0-9]+(?:\.[a-z0-9_-]+){2,})`", p.read_text(encoding="utf-8")))
              for p in skills}
-    assert len(named["rea-growth"]) > 20 and len(named["rea-marketing"]) > 20 and len(named["ai-ugc-video"]) >= 8
+    assert len(named["rea-growth"]) > 20 and len(named["rea-marketing"]) > 20 and len(named["rea-seo"]) > 20 and len(named["ai-ugc-video"]) >= 8
     assert {name: sorted(n - ids) for name, n in named.items() if n - ids} == {}
 
 

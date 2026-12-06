@@ -52,7 +52,8 @@ and an uncapped one outlives the instance that started it. No admin path uses th
 ## Rules the endpoints keep
 
 Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`, see
-[feedback](feedback.md)).
+[feedback](feedback.md), and the people opt-out list's `/admin/suppression*`, see
+[suppression](suppression.md)).
 
 - **Failure evidence** (`admin_errors`) returns `CallRecord.error_request`/`error_response`, the
   redacted capture of customer request content ([data-model](data-model.md)). It is super-admin, not

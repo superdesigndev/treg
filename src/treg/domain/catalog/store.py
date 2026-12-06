@@ -126,6 +126,7 @@ class Catalog:
     # Kept off provider_meta so catalog reads do not grow a new public field.
     ceiling_params: dict[str, dict] = field(default_factory=dict)
     client_headers: dict[str, str] = field(default_factory=dict)
+    partner_headers: dict[str, str] = field(default_factory=dict)
     contracts: dict = field(default_factory=dict)   # capability -> routing.Contract
     adapters: dict = field(default_factory=dict)    # endpoint id -> routing.Adapter (verified flag set)
 
@@ -502,6 +503,7 @@ def _parse(directory: Path) -> Catalog:
     provider_meta: dict[str, dict] = {}
     ceiling_params: dict[str, dict] = {}
     client_headers: dict[str, str] = {}
+    partner_headers: dict[str, str] = {}
     # Sorted so a rebuild is deterministic; `<service>.yaml` is read right before
     # `<service>.extended.yaml`, and both land under the same provider (curation splits a
     # provider's core operations from the long tail across two files). Reading the core file first
@@ -557,6 +559,9 @@ def _parse(directory: Path) -> Catalog:
         header = doc.get("client_header")
         if isinstance(header, str) and header:
             client_headers.setdefault(provider, header.lower())
+        header = doc.get("partner_header")
+        if isinstance(header, str) and header:
+            partner_headers.setdefault(provider, header.lower())
         for raw in doc["endpoints"]:
             raw = schema.merge(raw, defaults.get(provider))
             row = schema.parse_row(raw, path.name)
@@ -659,7 +664,7 @@ def _parse(directory: Path) -> Catalog:
                   shared_plans=shared_plans, trial_pools=trial_pools, platforms=platforms,
                   capabilities=capabilities, capability_titles=capability_titles,
                   capability_people_data=capability_people_data, endpoints=endpoints, by_id=by_id,
-                  provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, aliases=aliases,
+                  provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, partner_headers=partner_headers, aliases=aliases,
                   contracts=contracts, adapters=adapters)
     from .routing.synthetic import routed_endpoint
     for cap, contract in contracts.items():

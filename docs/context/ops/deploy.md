@@ -96,6 +96,10 @@ tasks. If `TREG_SECRET_KEY` is empty on a non-SQLite database, `verify_db()` rai
   (`DELETE FROM callcharge WHERE EXISTS (SELECT 1 FROM ledgerentry WHERE ledgerentry.call_id =
   callcharge.call_id AND ledgerentry.org_id = callcharge.org_id AND ledgerentry.kind =
   'settle')`).
+- **Rolling back past `0146` (end-user connections).** Older code takes a customer's connection for
+  the team's own. Once a team has the feature on, never run a build older than `0146` on that schema:
+  run the downgrade first, which deletes those connections. Turn the feature on for a first team only
+  when every service and worker runs `0146` or later.
 - **Rolling back past a revision.** A build cannot downgrade a revision it does not ship, and its
   `python -m treg upgrade` refuses a newer stamp, so a rollback deploy whose release phase runs
   `upgrade` fails there until the schema is back at that build's head. Downgrade first, with the
@@ -285,7 +289,8 @@ after the GIL came back and does not name the holder.
 ### Dashboard reports
 
 Team reports that aggregate whole windows of the audit and ledger tables (`/orgs/{id}/usage`,
-`/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`) take `get_report_session`, which opens
+`/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`), and `GET /calls` with its pages of whole
+audit rows, take `get_report_session`, which opens
 `read_session_maker` (the replica when configured, else the API pool). At most `_REPORT_SLOTS`
 reports run per process; a report that cannot get a slot within `_REPORT_WAIT_S`, or exceeds
 `_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, answers
@@ -374,6 +379,9 @@ meaning is not obvious from the field:
   mode relays a catalog request that breaks a declared type, enum or range as before and logs a
   `catalog_parameter_would_refuse` line; read those lines before turning on `refuse`, which answers
   them 400 ([proxy model](../architecture/proxy-model.md#catalog-request-checks)).
+- `TREG_TIME_ORDERED_IDS` (off by default) makes new ledger entry, credit block and call ids
+  time-ordered (UUID version 7) instead of random; old rows keep their ids, and turning it off
+  returns new ids to random ([data model](../architecture/data-model.md#callrecord-and-ledgerentry-indexes-are-throughput)).
 
 Credentials stay in the deployment secret store.
 
@@ -432,6 +440,12 @@ removes orphaned rows, which removing the cron would stop.
 ready to read the header, and keep the secret stable: changing it gives every team a new code at
 every provider.
 
+**Provider partner names.** A provider file's `partner_header` is filled only once
+`TREG_PLATFORM_PARTNERS`, a JSON object of provider to name, holds the name that provider issued
+for the deployment's account. An extra account in `TREG_PLATFORM_ACCOUNTS` names its own
+`platform_partner` or sends none. A value that is not such an object, or a name that is not
+letters, digits, `.`, `_` and `-`, stops startup.
+
 **Agent payments.** `TREG_AGENT_PAYMENTS_ENABLED` lets a caller with no treg credential pay a
 catalog call with MPP or x402. It needs `TREG_AGENT_PAYMENTS_SECRET` (32+ characters), at least one
 of `TREG_AGENT_PAYMENTS_MPP_ENABLED` / `TREG_AGENT_PAYMENTS_X402_ENABLED`, and each enabled rail's
@@ -479,8 +493,8 @@ clear is lost. Set it on
 every process that moves money (web and workers) with the same `TREG_KV_URL`: a process with it
 off credits a balance without clearing the mark, which then waits out its lifetime.
 
-`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose untagged free platform calls skip
-the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
+`TREG_HOLDLESS_FREE_ORG_IDS` (default `[]`) lists orgs whose free platform calls (untagged, or
+with tags no tag budget limits) skip the $0 hold, and with it money admission ([money](../architecture/money.md), "holdless").
 `TREG_HOLDLESS_FREE_ALL_ORGS` (default `false`) does the same for every org except those in
 `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`, which never skip the hold. To put one org back on the hold
 path, add it to `TREG_HOLDLESS_FREE_EXCLUDED_ORG_IDS`; removing it from the list works only while

@@ -222,6 +222,8 @@ async def test_v2_declares_exact_directory_contract():
     assert "method" not in tools["catalog_call_write"].input_schema["properties"]
     assert "authorization_method" in tools["catalog_call_read"].input_schema["properties"]
     assert "authorization_method" in tools["catalog_call_write"].input_schema["properties"]
+    for name in ("catalog_call_read", "catalog_call_write"):
+        assert "result_state" not in tools[name].output_schema["properties"]
     for tool in tools.values():
         assert tool.output_schema and tool.output_schema.get("properties")
         assert not tool.output_schema.get("required")
@@ -246,6 +248,31 @@ async def test_v2_does_not_advertise_or_serve_change_subscriptions():
     assert listened.json()["error"] == {
         "code": -32601, "message": "Method not found", "data": "subscriptions/listen",
     }
+
+
+async def test_v2_does_not_expose_team_skills(monkeypatch):
+    monkeypatch.setenv("TREG_MCP_SKILLS_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        assert get_settings().mcp_skills_enabled
+        async with directory_session() as client:
+            requests = (
+                (_modern_rpc, "server/discover", None),
+                (_rpc, "initialize", {
+                    "protocolVersion": "2025-11-25", "capabilities": {},
+                    "clientInfo": {"name": "directory-test", "version": "1"},
+                }),
+            )
+            for rpc, handshake, params in requests:
+                token = "opaque-test-token"
+                hello = await rpc(client, handshake, params, token=token)
+                assert "extensions" not in hello.json()["result"]["capabilities"]
+                listed = await rpc(client, "resources/list", token=token)
+                assert listed.json()["result"]["resources"] == []
+                refused = await rpc(client, "skills/list", token=token)
+                assert refused.json()["error"]["code"] == -32601
+    finally:
+        get_settings.cache_clear()
 
 
 async def test_v2_annotations_separate_safe_and_unsafe_calls():
@@ -921,3 +948,128 @@ async def test_review_pending_hint_stays_off_the_directory_surface(clients, monk
         assert (result.get('hint') == note) is shown
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(("kind", "status", "body", "endpoint", "method", "route", "guidance"), [
+    ("miss", 400, b'{"error":true,"error_code":"NO_MATCH"}',
+     "prospeo.people.email.find", "write", "treg.people.email.find", "try other providers automatically"),
+    ("paid_miss", 200, b'{"results":[],"usage":{"credits":1}}',
+     "tavily.web.search", "write", "treg.web.search", "try other providers automatically"),
+    ("rate_limit", 429, b'{"error":"too many requests"}',
+     "tomba.people.email.find", "read", "treg.people.email.find", "rate-limited"),
+    ("outage", 503, b'{"error":"service unavailable"}',
+     "tomba.people.email.find", "read", "treg.people.email.find", "automatic fallback"),
+    ("success", 200, b'{"data":{"email":"person@example.com"}}',
+     "tomba.people.email.find", "read", "treg.people.email.find", "Prefer it next time"),
+])
+async def test_call_result_guidance_matches_on_team_and_directory(
+    clients, monkeypatch, kind, status, body, endpoint, method, route, guidance,
+):
+    from treg.application.call import service
+    from treg.domain.catalog import store
+    from tests.test_marketplace_call import _fake_relay
+
+    provider = endpoint.split(".", 1)[0]
+    with monkeypatch.context() as env:
+        env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}", "TEST-PROVIDER-KEY")
+        env.setenv("TREG_PLATFORM_KEY_TOMBA_SECRET", "TEST-TOMBA-SECRET")
+        env.setenv("TREG_PLATFORM_PROVIDERS", provider)
+        get_settings.cache_clear()
+        env.setattr(service, "relay", _fake_relay(status, body))
+        ep = store.load().by_id[endpoint]
+        params = {
+            "prospeo.people.email.find": {
+                "enrich_mobile": False, "only_verified_email": True, "only_verified_mobile": False,
+                "data": {"linkedin_url": "https://www.linkedin.com/in/example-person"},
+            },
+            "tavily.web.search": {"query": "example query", "include_usage": True},
+            "tomba.people.email.find": {"full_name": "Example Person", "domain": "example.com"},
+        }[endpoint]
+        args = {"endpoint_id": endpoint, "params": params}
+        token = clients.headers["X-Treg-Token"]
+        try:
+            async with paired_mcp_session() as client:
+                team = await _call_tool(client, "call", args, token, path="/mcp/")
+                directory = await _call_tool(client, f"catalog_call_{method}", args, token)
+        finally:
+            get_settings.cache_clear()
+
+    assert "result_state" not in directory
+    for result in (team, directory):
+        assert result["status"] == status, result
+        assert result["routed_tool"] == route and guidance in result["suggestion"]
+        if kind != "success":
+            assert f"catalog_get(endpoint_id={route!r})" in result["suggestion"]
+        if status >= 400:
+            assert result["whose_error"] == "provider"
+        if kind.endswith("miss"):
+            assert "If the user allows other providers" in result["suggestion"]
+            assert "no match" in result["hint"] and "cost_usd shows what was billed" in result["hint"]
+        if kind == "miss":
+            assert ep["miss"]["means"] in result["hint"] and result["cost_usd"] == 0
+        if kind == "paid_miss":
+            assert result["cost_usd"] > 0 and "free" not in result["hint"]
+    if kind.endswith("miss"):
+        assert team["result_state"] == "empty"
+    else:
+        assert "result_state" not in team
+
+
+@pytest.mark.parametrize("kind", ["compare", "review"])
+async def test_paid_2xx_miss_composes_invitation_on_team_and_stays_silent_on_directory(
+    clients, monkeypatch, kind,
+):
+    from treg import analytics, hints
+    from treg.application import compare
+    from treg.application.call import service as call_service
+    from treg.infra import kv
+
+    from test_compare import _compare_on, _org_id, _seed
+    from test_marketplace_call import _fake_relay
+
+    with monkeypatch.context() as env:
+        env.setenv("TREG_PLATFORM_KEY_TAVILY", "TEST-TAVILY-KEY")
+        env.setenv("TREG_PLATFORM_PROVIDERS", "tavily")
+        get_settings.cache_clear()
+        events = []
+        env.setattr(analytics, "capture", lambda *args, **kw: events.append((args, kw)))
+        env.setattr(call_service, "relay", _fake_relay(200, b'{"results":[],"usage":{"credits":1}}'))
+        cid = None
+        if kind == "compare":
+            _compare_on(env)
+            env.setattr(hints, "sampled", lambda _kind, _ref: False)
+            org_id = await _org_id(clients)
+            await kv.store().set_flag(compare.ready_key(org_id), 60)
+            cid = await _seed(org_id, first="a", call_ref="paired-empty-compare")
+        else:
+            env.setattr(hints, "sampled", lambda candidate, _ref: candidate == "review")
+
+        base_args = {"endpoint_id": "tavily.web.search", "params": {"query": "example query", "include_usage": True}}
+        token = clients.headers["X-Treg-Token"]
+        try:
+            async with paired_mcp_session() as client:
+                team = await _call_tool(client, "call", {**base_args, "idempotency_key": f"team-{kind}"},
+                                        token, path="/mcp/")
+                directory = await _call_tool(client, "catalog_call_write",
+                                             {**base_args, "idempotency_key": f"v2-{kind}"}, token)
+        finally:
+            get_settings.cache_clear()
+
+    empty_prefix = "The provider returned no match. cost_usd shows what was billed."
+    assert team["status"] == 200 and directory["status"] == 200
+    assert team["result_state"] == "empty" and "result_state" not in directory
+    assert team["cost_usd"] > 0 and directory["cost_usd"] > 0
+    assert "try other providers automatically" in team["suggestion"]
+    assert "try other providers automatically" in directory["suggestion"]
+    assert directory["hint"] == empty_prefix
+    assert "compare" not in directory
+    if kind == "compare":
+        assert team["compare"]["comparison_id"] == cid
+        assert team["hint"] == f"{empty_prefix} {hints.compare_inline_hint(cid)}"
+    else:
+        assert "compare" not in team
+        assert team["hint"] == f"{empty_prefix} {hints.review_hint(team['call_id'])}"
+
+    attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
+    assert len(attached) == 1
+    assert attached[0]["kind"] == kind and attached[0]["call_id"] == team["call_id"]

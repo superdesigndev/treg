@@ -39,6 +39,8 @@ from ...models import (
     Bundle,
     CallRecord,
     CallTask,
+    EndUser,
+    EndUserJob,
     CapabilityPin,
     CreditBlock,
     DenyRule,
@@ -302,6 +304,7 @@ async def list_user_orgs(
             "role": membership.role,
             "active": org.id == current,
             "demo": org.demo,
+            "end_users_enabled": org.end_users_enabled,
             "tool_count": tool_counts.get(org.id, 0),
             "avatar_key": org.avatar_key,
         })
@@ -313,7 +316,7 @@ async def list_user_orgs(
 ORG_SCOPED_MODELS = (
     ArenaEvaluation, ArenaRun, WebArenaRun,
     TableDoc, TeamDatabase,
-    Tool, Secret, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
+    Tool, Secret, EndUserJob, EndUser, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
     ApiKeyEvent, ApiKey,
     ApiKeySpendDay,  # the spend rollup: a deleted team's history goes with it
     CallUsageDay,  # the call usage rollup, likewise

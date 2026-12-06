@@ -2323,11 +2323,12 @@ async def _hub_recent_runs(db: AsyncSession, tool_id: str, maker_org_id: int, *,
     `units` is the one integer read out of the stored output, nothing else leaves it."""
     from datetime import timedelta
     from sqlalchemy import func, select as _select
+    from ..application.hub.health import counts_as_run
     from ..models import HubRun
     now = _utcnow_naive()
     since = now - timedelta(days=30)
     where = (HubRun.tool_id == tool_id, HubRun.caller_org_id != maker_org_id,
-             HubRun.version > 0, HubRun.started_at >= since)
+             HubRun.version > 0, HubRun.started_at >= since, counts_as_run())
     rows = (await db.execute(
         _select(HubRun.started_at, HubRun.status, HubRun.duration_ms, HubRun.steps, HubRun.price_micro, HubRun.output)
         .where(*where).order_by(HubRun.started_at.desc()).limit(last))).all()
@@ -2354,12 +2355,13 @@ async def _hub_reliability(db: AsyncSession, tool_id: str, maker_org_id: int) ->
     """Runs by OTHERS, 30 days: count, success share, median duration. Counts only; never who."""
     from datetime import timedelta
     from sqlalchemy import select as _select
+    from ..application.hub.health import counts_as_run
     from ..models import HubRun
     since = _utcnow_naive() - timedelta(days=30)
     rows = (await db.execute(
         _select(HubRun.status, HubRun.duration_ms)
         .where(HubRun.tool_id == tool_id, HubRun.caller_org_id != maker_org_id,
-               HubRun.version > 0, HubRun.started_at >= since))).all()
+               HubRun.version > 0, HubRun.started_at >= since, counts_as_run()))).all()
     n = len(rows)
     ok = sum(1 for s, _ in rows if s == "ok")
     durs = sorted(d for _, d in rows if d)
@@ -3588,6 +3590,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/rankings", "rankings.html", "0.8"),
     ("/rea-growth", "rea-growth.html", "0.8"),
     ("/rea-marketing", "rea-marketing.html", "0.8"),
+    ("/rea-seo", "rea-seo.html", "0.8"),
     ("/social", "social-search.html", "0.8"),
     ("/jev", "jev.html", "0.8"),
     ("/follower-analysis", "follower-analysis.html", "0.8"),
@@ -3979,6 +3982,14 @@ async def rea_marketing_skill_md():
     return _serve_md("skills/rea-marketing/SKILL.md")
 
 
+@app.get("/skills/rea-seo/SKILL.md", include_in_schema=False)
+async def rea_seo_skill_md():
+    """The rea-seo skill: the /rea-seo flow (a company's Google traffic peeled into keywords, pages
+    and links, then the AI answers that name it, and the moves to copy). Opt-in like rea-growth:
+    kept out of the well-known index, so `treg skill bootstrap` (install.sh) never installs it."""
+    return _serve_md("skills/rea-seo/SKILL.md")
+
+
 @app.get("/skills/ai-ugc-video/SKILL.md", include_in_schema=False)
 async def ai_ugc_video_skill_md():
     """The ai-ugc-video skill: the /aigc flow (viral reference, locked assets, voices, shoot plan,
@@ -4240,6 +4251,22 @@ async def rea_marketing_page(request: Request):
     grades whether it worked and returns plays to copy; DJI's Black Friday is the example. Served
     like /rea-growth: canonical, in the sitemap, no-cache, relative asset paths."""
     return _static_page("rea-marketing.html", request)
+
+
+@app.get("/rea-seo", include_in_schema=False)
+async def rea_seo_page(request: Request):
+    """REA for SEO: reverse engineer a company's Google and AI search. The agent peels its traffic
+    into keywords, pages and links through treg, asks the AIs buyer questions, and returns the
+    moves to copy; Lovable is the example. Served like /rea-marketing: canonical, in the sitemap,
+    no-cache, relative asset paths."""
+    return _static_page("rea-seo.html", request)
+
+
+@app.get("/social-search", include_in_schema=False)
+async def social_search_redirect(request: Request):
+    """Keep old links and their campaign attribution when moving to /social."""
+    query = request.url.query
+    return RedirectResponse("/social" + (f"?{query}" if query else ""), status_code=301)
 
 
 @app.get("/social", include_in_schema=False)
@@ -4586,10 +4613,14 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
 # chronological (newest first), not alphabetical.
 _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
     # (slug, title, date, one-line blurb)
+    ("/rea-seo", "REA for SEO", "2026-12-02",
+     "Name a company; your agent takes its Google and AI search apart and hands you the moves to copy."),
     ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
      "Twelve steps from a Search Console baseline to a brief, a draft, internal links and mentions: a prompt in each, run in Claude Code."),
     ("/ai-ads", "The AI Ads Playbook", "2026-11-27",
      "Eleven steps from competitor ad research to a paused campaign: a prompt in each, run in Claude Code."),
+    ("/rea-marketing", "REA for Marketing", "2026-11-19",
+     "Name a brand and a season; your agent takes its campaign apart, channel by channel, and grades it."),
     ("/doomscroll", "Let Your Agent Doomscroll for You", "2026-11-19",
      "Name a topic and a time window; your agent reads six platforms and hands back the posts worth seeing."),
     ("/aigc", "AI Video Generation for Your Agent", "2026-11-11",

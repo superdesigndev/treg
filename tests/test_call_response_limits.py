@@ -21,7 +21,7 @@ from sqlmodel import select
 from treg.api import app
 from treg import audit, archive
 from treg.config import get_settings
-from treg.domain.catalog import store
+from treg.domain.catalog import results, store
 from treg.infra.db import session_maker
 from treg.models import (
     ArchiveSnapshot, AsyncResourceRecord, AsyncTaskRecord, CallRecord, Hold, IdempotentCall, LedgerEntry, Org,
@@ -61,6 +61,8 @@ async def wire(clients, monkeypatch):
             if state['status'] == 206:
                 self.send_header('Content-Range', f'bytes 0-{len(body)-1}/{len(body)}')
             self.send_header('ETag', '"synthetic-full-body"')
+            for name, value in state.get('headers', {}).items():
+                self.send_header(name, value)
             self.end_headers()
             try:
                 if state.get('pause'):
@@ -328,14 +330,15 @@ async def test_large_json_is_never_charged_from_missing_evidence(wire, large):
     assert row.cost_charged_micro == (0 if large else 1)
 
 
-async def test_free_reference_list_over_the_buffer_relays_whole(wire):
+async def test_free_reference_list_over_the_buffer_relays_whole(wire, monkeypatch):
     client, state = wire
-    state['type'] = 'application/json'
-    state['body'] = JSON_BODY
+    state.update(type='application/json', body=JSON_BODY, headers={'X-Treg-Result-State': 'empty'})
+    monkeypatch.setattr(results, 'classify', lambda *_: results.Result('empty', 'test_miss'))
     response = await client.get('/call/dataforseo.x.serp-google-locations-country',
                                 params={'country': 'us'})
     assert response.status_code == 200
     assert hashlib.sha256(response.content).digest() == hashlib.sha256(JSON_BODY).digest()
+    assert 'X-Treg-Result-State' not in response.headers
     await audit.drain()
     async with session_maker() as db:
         row = (await db.execute(select(CallRecord).where(
@@ -407,14 +410,17 @@ async def _gemini_call(client, **headers):
                              headers=headers)
 
 
-async def test_inline_media_answer_relays_whole_and_settles_on_token_meters(gemini):
+async def test_inline_media_answer_relays_whole_and_settles_on_token_meters(gemini, monkeypatch):
     from treg.domain import money
     client, state = gemini
+    state['headers'] = {'X-Treg-Result-State': 'empty'}
+    monkeypatch.setattr(results, 'classify', lambda *_: results.Result('empty', 'test_miss'))
     async with session_maker() as db:
         balance = (await db.get(Org, 1)).balance_micro
     response = await _gemini_call(client, **{'Idempotency-Key': 'synthetic-gemini'})
     assert response.status_code == 200, response.text[:500]
     assert hashlib.sha256(response.content).digest() == hashlib.sha256(GEMINI_BODY).digest()
+    assert 'X-Treg-Result-State' not in response.headers
     # 17*2 + (2098+159)*12 + 2000*108 = 243,118 micro-USD: exactly Google's token bill.
     charged = money.with_margin(243_118)
     assert response.headers['x-treg-cost-micro'] == str(charged)

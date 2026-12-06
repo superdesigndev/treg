@@ -46,6 +46,7 @@ sources:
   - src/treg/maintenance.py
   - src/treg/web/sitetrack.js
   - src/treg/models.py
+  - src/treg/ids.py
   - src/treg/alembic/versions/0052_async_task_hit.py
   - src/treg/alembic/versions/0031_archive_result_admission.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -136,6 +137,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `ApiKeySpendDay`, `ApiKeySpendCursor` | `application/key_spend_rollup.py` (`treg-worker spend rollup`) |
 | `CallUsageDay`, `CallUsageCursor` | `application/call_usage_rollup.py` (`treg-worker usage rollup`) |
 | `TagSpendDay`, `TagSpendRollupCursor` | `domain/money/tag_rollup.py`, run by `treg-worker tagspend rollup` ([money](money.md)) |
+| `PeopleSuppression` | `application/suppression.py`, through the staff routes |
 | `TrialUsage` | `domain/governance/trial_usage.py`, driven by the call runtime's trial places ([money](money.md), "Trial pools") |
 | `CapacityPolicy`, `CapacitySnapshot` | `treg-worker capacity sweep`, never the call path ([capacity](../ops/capacity.md)) |
 | `OverflowRoute` | `treg-worker overflow sync`; read-only to the call path |
@@ -369,6 +371,16 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   signature verifies, `unrecognized` for any other string, and null when no token was sent.
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
+- Id shape: `ids.new_id` mints the call id (`create_call_context`, and `_stamp_call_exit` for a
+  request refused early) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
+  characters, a random UUID (version 4) by default. With the deploy switch `time_ordered_ids`
+  (`TREG_TIME_ORDERED_IDS`, off by default) a new id is an RFC 9562 version 7 UUID
+  (`ids.uuid7_hex`): 48 bits of Unix milliseconds first, then random bits, so new rows land at the
+  right edge of the id indexes, not on a random leaf page. Rows written before keep their ids and
+  both kinds share the columns (unbounded text, no format check); the version digit keeps a new
+  id from equalling an old one. A child ref keeps its parent's prefix (`<ref>:r1`). Nothing reads
+  order from an id: it only breaks a tie after `created_at`, and ids inside one millisecond are
+  not ordered. Turning the switch off returns new ids to version 4.
 - `upstream_ms`: from sending the request until the answer is read (or headers arrive, when it
   streams on); excludes token refresh, archive lookup, retry sleeps and treg's work.
 - `verdict`: one word from the contract's closed list, never content ([catalog](catalog.md)).
@@ -518,6 +530,47 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
   are the operator's job ([deploy](../ops/deploy.md), Optional read replica).
 
+### Statements that commit on their own
+
+`autocommit_connection()` is an API-pool connection in `AUTOCOMMIT`: each statement is its own
+transaction, committed by the server before it answers. Use it for one conditional UPDATE of a
+row many concurrent requests update, where the row lock would otherwise last until this process
+sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
+per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
+for the WAL flush.
+
+### Commits that do not wait for the WAL
+
+`commit_loss_tolerant(session)` commits with `SET LOCAL synchronous_commit = off`: PostgreSQL
+returns before the commit record reaches disk, so the writer does not queue on the WAL flush.
+The commit is still atomic and visible at once; a primary crash can take back only the last few
+WAL-writer cycles of such commits, each whole. Any later synchronous commit flushes the WAL up to
+its own record, so a durable transaction that read one of these rows keeps it. SQLite commits
+plainly.
+
+It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
+`SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
+(`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), demand touches and
+running-total flushes, and the arena observations (`ArenaObservation`, `ArenaInsightState`). Each
+is already best-effort or recomputed, and a lost one costs a statistic or a cache entry a later
+call makes again.
+
+It is never for:
+
+- money (ledger, holds, credit blocks, the balance, call charges, tag spend, budgets): a balance
+  that went back after a caller was told it changed;
+- `ArchiveKeyOrg`, written inside the settle transaction;
+- `IdempotentCall`: a claim lost after the call started lets a retry under the same key run, and
+  be charged, a second time;
+- an archive recording that is not a caller's answer: a task's terminal answer
+  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll; and a
+  private recording (an org's or a connection's question) whose body
+  is already in object storage, since team erasure finds that object only through its snapshot;
+- the pruner, which pairs its rows with object deletes.
+
+`tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
+metered call to show reserve and settle stay synchronous.
+
 ## Alembic execution and the adoption floor
 
 All production schema execution goes through `maintenance._upgrade_schema`. An empty or stamped
@@ -544,7 +597,8 @@ never delay or fail a proxied response. A loop-bound semaphore limits active wri
 `_MAX_PENDING` sheds excess rows. Write failures and shed rows log at ERROR. `drain` loops until the
 queue is empty, including tasks added during shutdown. `_known_fields` filters telemetry against
 model fields so one new field cannot discard a row; schema and telemetry changes still land
-together. Audit is lossy analytics and diagnostics: money must use the synchronous ledger.
+together. Audit is lossy analytics and diagnostics: money must use the synchronous ledger. Each
+batch commits without waiting for the WAL flush ("Commits that do not wait for the WAL").
 
 ## Product analytics writer (`analytics.py`)
 
@@ -558,6 +612,22 @@ those report their losses into it. Server events never carry URLs, search data, 
 beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_called`'s
 `failure_kind` is likewise a fixed failure name, never the refusal's detail
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
+
+`catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+`catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
+is present only when the first result is in the public catalog. It carries no query text.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
+The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
+OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
+token refreshes.
+
+`mcp_call_refused` counts preflight refusals for the MCP call tools by fixed `failure_kind`.
+It records endpoint, provider and capability only for a resolved catalog row, plus a suggestion
+count for unknown endpoints. `mcp_hint_rendered` records whether a hint header became an invitation
+in the tool result, with a fixed drop reason when it did not. `mcp_compare_called` records explicit
+comparison reads and votes, and `mcp_call_result_called` records call history and result reads,
+including paging. These events use fixed outcome and reason values and omit caller argument text,
+private tool IDs, validation messages, vote explanations and response bodies.
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
 class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`

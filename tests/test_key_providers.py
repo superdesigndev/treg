@@ -47,6 +47,22 @@ async def test_octen_key_uses_unbilled_validation_probe(clients, monkeypatch):
     assert response.json()["health"] == "unknown"
 
 
+async def test_datalegion_key_uses_free_validate_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("POST", "/utility/validate")
+        assert json.loads(request.content) == {"full_name": "Jane Roe"}
+        if request.headers["api-key"] != "own-key":
+            return httpx.Response(401, json={"error": "unauthorized", "message": "Invalid API key."})
+        return httpx.Response(200, json={"valid": True, "errors": [], "warnings": []})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "datalegion", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "datalegion", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
 async def test_adyntel_connect_collects_both_credentials_before_provisioning(clients, monkeypatch):
     def probe(request):
         assert request.method == "POST"
@@ -772,15 +788,16 @@ async def test_the_routed_access_preview_tries_each_child_s_own_test_identity(mo
     sample = {"ats": "board-system", "board": "acme"}
     route = {"id": "treg.x", "capability": "x.y", "routed_children": ["board.list"], "test_request": {"body": {}}}
 
-    async def fake_plan(ep, identity, caller, options):
+    async def fake_plan(ep, identity, caller, options, *, credentials=None):
         hit = identity == sample
         cand = SimpleNamespace(tier="anonymous", endpoint={"id": "board.list", "provider": "board"}, price_micro=0,
-                               variant=("ats", "board"), view=lambda: {"endpoint_id": "board.list", "tier": "anonymous"})
+                               exhausted=False, variant=("ats", "board"),
+                               view=lambda: {"endpoint_id": "board.list", "tier": "anonymous"})
         return SimpleNamespace(candidates=[cand] if hit else [], dropped=[], variant=("ats", "board"))
     monkeypatch.setattr(A, "build_plan", fake_plan)
     catalog = SimpleNamespace(contracts={"x.y": SimpleNamespace(identity=[["ats", "board"]])},
                               adapters={"board.list": SimpleNamespace(test_identity=sample)})
-    out = await A._routed_access(route, SimpleNamespace(org_id=1, org=None), catalog)
+    out = await A._routed_access(route, SimpleNamespace(org_id=1, org=None), catalog, db=None, credentials=None)
     assert out["tier"] == "routed" and "board.list" in out["detail"], out
 
 
@@ -793,9 +810,11 @@ async def test_the_access_preview_finds_a_team_tool_on_a_row_s_own_host(clients)
     assert out["tier"] == "tool", out
 
 
-async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients):
+async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients, monkeypatch):
     """A `host` on a provider that approves no second host does not move the call (resolve keeps it on
     the main host), so the preview must not move either: a tool on that host is not what serves it."""
+    monkeypatch.setitem(P.REGISTRY, "google-analytics",
+                        dataclasses.replace(P.REGISTRY["google-analytics"], catalog_targets=()))
     sid = (await clients.post("/secrets", json={"name": "ga-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "my-ga-admin", "base_url": "https://analyticsadmin.googleapis.com",
                                                "secret_id": sid})).status_code == 200

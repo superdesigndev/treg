@@ -148,7 +148,7 @@ for _k in (
     "PLATFORM_KEY_FINANCIALDATASETS",
     "PLATFORM_KEY_ADYNTEL", "PLATFORM_EMAIL_ADYNTEL",
     "PLATFORM_KEY_KEENABLE", "PLATFORM_KEY_OLOSTEP",
-    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH",
+    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH", "PLATFORM_KEY_UPSPRING",
 ):
     os.environ[f"TREG_{_k}"] = ""  # the test upstream is an in-process ASGI transport, not real DNS
 
@@ -768,6 +768,8 @@ def _reset_call_path_caches():
         keyslots._rotation.clear()
         from treg.application import review_targets
         review_targets.reset()
+        from treg.application.call import suppression as call_suppression
+        call_suppression.reset()
         # The shared store's in-process fallback (the review-invitation budget): org ids restart
         # with every reset_db(), so a counter left over would ration the NEXT test's team.
         from treg.infra import kv

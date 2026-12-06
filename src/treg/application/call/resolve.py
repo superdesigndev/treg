@@ -11,9 +11,10 @@ from email import policy
 from email.parser import BytesParser
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -24,7 +25,9 @@ from ...domain.capacity.routes_view import view as overflow_routes_view
 from ...domain.capacity.view import view as capacity_view
 from ...domain.catalog import params, schema, store as catalog_store
 from ...domain.connections import authorization as connection_authorization
+from ...domain.connections import end_users as end_user_rules
 from ...domain.connections.refresh import expiry_state
+from ...domain.connections.team_secrets import get_team_secret, select_team_secrets
 from ...domain.governance import access as access_policy
 from ...domain.identity.access import Caller
 from ...domain.money import settlement as settlement_basis
@@ -33,16 +36,19 @@ from ...infra.db import session_maker
 from ...infra.upstream import pathsegment
 from ...domain.governance.access import pinned_tag_predicates
 from ...timeutil import utcnow_naive
-from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, Org, Secret, Tool
+from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, EndUser, EndUserJob, Org, Secret, Tool
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
-from .types import ResolutionFailed, ResolvedTarget, TrialPlace
+from .types import AuthorizationFailed, ResolutionFailed, ResolvedTarget, TrialPlace
 
 _param_log = logging.getLogger("treg.param_check")
 
 
 AUTHORIZATION_METHOD_HEADER = "X-Treg-Authorization-Method"
+# Public contract: the team's own id for one of its end users. A call naming one uses only that end
+# user's connection for an account provider, never the team's own.
+END_USER_HEADER = "X-Treg-End-User"
 
 
 @dataclass(frozen=True)
@@ -64,7 +70,30 @@ def _normalize_scheme(rest: str) -> str:
     return rest
 
 
-async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> ResolvedTarget:
+@dataclass
+class CatalogCredentials:
+    """A team's tool, secret, and capability pin rows, read once for a batch access preview."""
+
+    tools: list[Tool]
+    secrets: dict[int, Secret]
+    pins: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    async def load(cls, db: AsyncSession, org_id: int) -> CatalogCredentials:
+        tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
+        secrets = (await db.execute(select_team_secrets().where(Secret.org_id == org_id)
+                                    .order_by(Secret.id.desc()))).scalars().all()
+        pin_rows = (await db.execute(select(CapabilityPin).where(CapabilityPin.org_id == org_id)
+                                     .order_by(CapabilityPin.id))).scalars().all()
+        pins: dict[str, str] = {}
+        for pin in pin_rows:
+            pins.setdefault(pin.capability, pin.provider)
+        return cls(list(tools), {secret.id: secret for secret in secrets}, pins)
+
+
+async def _resolve_call(
+    rest: str, caller: Caller, db: AsyncSession, *, credentials: CatalogCredentials | None = None,
+) -> ResolvedTarget:
     """Resolve `/call/<rest>` to (tool, full upstream URL), scoped to the caller's org. Shapes:
 
     - URL-passthrough (agent-facing): rest is the real upstream URL. Resolve the tool by host
@@ -88,9 +117,12 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
         except ValueError as exc:  # malformed passthrough URL (e.g. unbalanced IPv6 brackets) → 400, not 500
             raise ResolutionFailed(
                 "invalid_target", status_code=400, detail="malformed upstream URL") from exc
-        on_host = (await db.execute(
-            select(Tool).where(Tool.host == host, Tool.org_id == org_id)
-        )).scalars().all()
+        if credentials is not None:
+            on_host = [t for t in credentials.tools if t.host == host]
+        else:
+            on_host = (await db.execute(
+                select(Tool).where(Tool.host == host, Tool.org_id == org_id)
+            )).scalars().all()
         candidates = [t for t in on_host if access_policy._tool_usable(caller, t)]  # can't use it → can't 409 on it
         # Match on a path-segment boundary, not a raw string prefix: base `.../v2` must NOT match
         # request `.../v20/...` (that would inject v2's credential onto an unregistered sibling path).
@@ -127,7 +159,7 @@ async def _resolve_call(rest: str, caller: Caller, db: AsyncSession) -> Resolved
             for t in top:
                 sids = {b.get("secret_id") for b in (t.bindings or []) if b.get("secret_id") is not None}
                 for sid in sids:
-                    s = await db.get(Secret, sid)
+                    s = credentials.secrets.get(sid) if credentials is not None else await get_team_secret(db, sid)
                     if s is not None and s.org_id == org_id and s.provider:
                         provider_owned.append(t)
                         break
@@ -334,15 +366,18 @@ def _authorization_method(secret: Secret) -> str:
 
 
 async def _marketplace_secret(
-    service: str, org_id: int, db: AsyncSession, methods: tuple[str, ...] = (),
+    service: str, org_id: int, db: AsyncSession | None, methods: tuple[str, ...] = (),
+    *, credentials: CatalogCredentials | None = None,
 ) -> Secret | None:
     """Tier 2's credential: an org secret tagged with this provider (registry connects), else one
     NAMED exactly for it (`treg secret add tikhub …`). Newest wins — a reconnect supersedes."""
+    if credentials is not None:
+        tagged_rows = [s for s in credentials.secrets.values() if s.provider == service]
+    else:
+        tagged_query = (select_team_secrets().where(Secret.org_id == org_id, Secret.provider == service)
+                        .order_by(Secret.id.desc()))
+        tagged_rows = (await db.execute(tagged_query if methods else tagged_query.limit(1))).scalars().all()
     if methods:
-        tagged_rows = (await db.execute(
-            select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
-            .order_by(Secret.id.desc())
-        )).scalars().all()
         # Rows are newest first. Preserve the first row for each method; assigning every row into
         # a comprehension would let the oldest reconnect overwrite the newest one.
         by_method: dict[str, Secret] = {}
@@ -352,16 +387,76 @@ async def _marketplace_secret(
             if method in by_method:
                 return by_method[method]
         return None
-    tagged = (await db.execute(
-        select(Secret).where(Secret.org_id == org_id, Secret.provider == service)
-        .order_by(Secret.id.desc())
-    )).scalars().first()
-    if tagged is not None:
-        return tagged
+    if tagged_rows:
+        return tagged_rows[0]
+    if credentials is not None:
+        return next((s for s in credentials.secrets.values() if s.name == service), None)
     return (await db.execute(
-        select(Secret).where(Secret.org_id == org_id, Secret.name == service)
+        select_team_secrets().where(Secret.org_id == org_id, Secret.name == service)
         .order_by(Secret.id.desc())
     )).scalars().first()
+
+
+class EndUserRef(NamedTuple):
+    id: int
+    external_id: str
+    daily_cap_micro: int | None = None  # effective limits; None = no limit
+    calls_per_day: int | None = None
+
+
+async def resolve_end_user(external_id: str, caller: Caller) -> EndUserRef:
+    """The team's end user a call names. A blank id is refused: it must never run the call on the
+    team's own account."""
+    org_id = caller.org_id
+    if not caller.org.end_users_enabled:
+        raise AuthorizationFailed("end_users_disabled", status_code=403, detail={
+            "error": "end_users_disabled", "message": end_user_rules.DISABLED})
+    try:
+        access_policy.require_end_user(caller)
+    except access_policy.AccessPolicyError as exc:
+        raise AuthorizationFailed("tool_access_denied", status_code=403, detail=exc.detail) from None
+    try:
+        end_user_rules.valid_external_id(external_id)
+    except end_user_rules.EndUserRuleError as exc:
+        raise ResolutionFailed("end_user_invalid", status_code=422, detail=str(exc)) from None
+    async with session_maker() as db:
+        found = (await db.execute(select(EndUser.id, EndUser.daily_cap_micro, EndUser.calls_per_day).where(
+            EndUser.org_id == org_id, EndUser.external_id == external_id))).first()
+    if found is None:
+        raise ResolutionFailed("end_user_not_connected", status_code=404, detail={
+            "error": "end_user_not_connected", "end_user": external_id,
+            "message": (f"end user {external_id!r} has no connections in this team: send them a "
+                        "connect link (POST /end-users/{id}/connect)"),
+        })
+    return EndUserRef(
+        found.id, external_id,
+        end_user_rules.effective_limit(found.daily_cap_micro, caller.org.end_user_daily_cap_micro),
+        end_user_rules.effective_limit(found.calls_per_day, caller.org.end_user_calls_per_day))
+
+
+def end_user_not_connected(external_id: str, display_name: str) -> ResolutionFailed:
+    return ResolutionFailed("end_user_not_connected", status_code=404, detail={
+        "error": "end_user_not_connected", "end_user": external_id,
+        "message": (f"end user {external_id!r} has not connected {display_name}: send them a "
+                    "connect link (POST /end-users/{id}/connect)"),
+    })
+
+
+async def end_user_secret(
+    service: str, org_id: int, end_user_id: int, db: AsyncSession, methods: tuple[str, ...] = (),
+) -> Secret | None:
+    """The end user's connection for this provider: the newest, in the first grant method that has one."""
+    rows = (await db.execute(
+        select(Secret).where(Secret.org_id == org_id, Secret.end_user_id == end_user_id,
+                             Secret.provider == service)
+        .order_by(Secret.id.desc())
+    )).scalars().all()
+    if not methods:
+        return rows[0] if rows else None
+    by_method: dict[str, Secret] = {}
+    for row in rows:
+        by_method.setdefault(_authorization_method(row), row)
+    return next((by_method[m] for m in methods if m in by_method), None)
 
 
 @dataclass
@@ -410,8 +505,10 @@ class MarketplaceCall:
     # A platform-key utility poll was authorized against this org-owned submission. The buffered
     # response may teach the same row its provider result/file id before the background worker runs.
     async_owner_call_id: str | None = None
-    # Reserved with no hold (`holdless_eligible` and an untagged caller): settle has nothing to close.
+    # Reserved with no hold (`holdless_eligible`, no tag that needs one): settle has nothing to close.
     holdless: bool = False
+    # (call_ref, caller tags) of a tagged holdless call: a billable settle writes its $0 tag rows.
+    holdless_tags: tuple[str, dict[str, str]] | None = None
     # (org_id, provider, UTC day) of the trial place this call took (`trial.take_place`), until
     # `trial.finish_place` keeps or returns it.
     trial_place: TrialPlace | None = None
@@ -425,6 +522,9 @@ class MarketplaceCall:
     # Its allowance charge was handed to the charge writer, which writes it whatever then happens
     # to the request: a cancel from here on keeps the call's idempotency claim.
     allowance_charged: bool = False
+    # The settle decided the provider was paid nothing for this call: no reported cost and no
+    # billable amount, whatever the team's balance then covered.
+    settled_free: bool = False
     # An overflow child reserve started for this parent: its `{call_ref}:overflow` hold may exist.
     overflow_hold_possible: bool = False
     # Admitted through an active capacity lock as its probe (domain.capacity.marks): a 2xx clears
@@ -1588,6 +1688,63 @@ def _enforce_catalog_body(ep: dict, body: bytes) -> tuple[str, str] | None:
     return None
 
 
+def _body_allowlist_detail(ep_id: str, fields: dict, document: dict, unknown: list[str],
+                           missing: list[str]) -> dict:
+    """The refusal names each refused key, the body fields the row takes (with their notes), and,
+    for a refused key a declared property lists in its `formerly` (the same meaning under an
+    earlier body), where it goes. A property of the same name is not enough: an upstream may
+    keep a name and change what it matches."""
+    declared = sorted(fields.items())
+    accepted = {name: (spec.get("note") or "") if isinstance(spec, dict) else "" for name, spec in declared}
+    nested: dict[str, list[str]] = {}
+    paths: dict[str, str] = {}
+    for name, spec in declared:
+        properties = spec.get("properties") if isinstance(spec, dict) else None
+        if isinstance(properties, dict):
+            nested[name] = sorted(properties)
+            for prop in nested[name]:
+                prop_spec = properties[prop]
+                for key in (prop_spec.get("formerly") or []) if isinstance(prop_spec, dict) else []:
+                    paths.setdefault(key, f"{name}.{prop}")
+    # an empty value is not moved: the new field may need at least one, and it filtered nothing
+    moves = {key: paths[key] for key in unknown
+             if key in paths and document.get(key) not in (None, "", [], {})}
+    children = {
+        name: [prop for prop, prop_spec in sorted(fields[name]["properties"].items())
+               if isinstance(prop_spec, dict) and prop_spec.get("required") is True]
+        for name in missing
+        if isinstance(fields.get(name), dict) and isinstance(fields[name].get("properties"), dict)
+    }
+    children = {name: props for name, props in children.items() if props}
+    parts = []
+    if unknown:
+        parts.append(f"{ep_id} does not take body field{'s' if len(unknown) > 1 else ''} "
+                     f"{', '.join(unknown)}.")
+    if missing:
+        parts.append(f"It requires body field{'s' if len(missing) > 1 else ''} {', '.join(missing)}.")
+    parts.extend(f"body.{name} requires: {', '.join(props)}." for name, props in children.items())
+    parts.append(f"Its body takes only: {', '.join(accepted)}.")
+    parts.extend(f"Send {key} as body.{path}." for key, path in moves.items())
+    if unknown:
+        parts.extend(f"body.{name} takes: {', '.join(props)}." for name, props in nested.items())
+        parts.extend(
+            f"body.{name}: {spec['note']}." for name, spec in declared
+            if isinstance(spec, dict) and "object" in params.types_of(spec) and spec.get("note")
+            and name not in nested
+        )
+    return {
+        "error": "catalog_parameter_invalid",
+        "endpoint_id": ep_id,
+        "message": " ".join(parts),
+        **({"undeclared": unknown} if unknown else {}),
+        **({"missing": missing} if missing else {}),
+        "accepted": accepted,
+        **({"move": moves} if moves else {}),
+        **({"requires": {name: [f"{name}.{prop}" for prop in props] for name, props in children.items()}}
+           if children else {}),
+    }
+
+
 def _enforce_strict_body(ep: dict, body: bytes) -> None:
     document = _strict_json_object(body, ep["id"])
     fields = (ep.get("input") or {}).get("body") or {}
@@ -1602,13 +1759,8 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
             raise ResolutionFailed(
                 "catalog_parameter_invalid", status_code=400,
                 parameter=f"body.{(unknown or missing)[0]}",
-                rule="undeclared" if unknown else "required", detail={
-                    "error": "catalog_parameter_invalid",
-                    "endpoint_id": ep["id"],
-                    "message": "Use only the declared body fields and include every required field.",
-                    **({"undeclared": unknown} if unknown else {}),
-                    **({"missing": missing} if missing else {}),
-                },
+                rule="undeclared" if unknown else "required",
+                detail=_body_allowlist_detail(ep["id"], fields, document, unknown, missing),
             )
         scalar_types = {
             "string": lambda value: isinstance(value, str),
@@ -2194,6 +2346,33 @@ async def _enforce_platform_async_ownership(
     raise _async_resource_denied(caller)
 
 
+async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_id: int,
+                                end_user_id: int, db: AsyncSession) -> None:
+    """An end user reads only a job, task or result that an earlier answer gave to them, whichever
+    key the call runs on."""
+    required = (ep.get("resource_ownership") or {}).get("requires") or {}
+    refs = _async_resource_refs(ep)
+    if not required and not refs:
+        return
+    named = [("resource", {"name": required["param"], "in": required.get("in")})] if required else []
+    value = _one_resource_value(ep, query, refs + named, body)
+    kinds = {f"{kind}:{ep['id']}" for kind, _ in refs} | ({required["kind"]} if required else set())
+    found = (await db.execute(select(EndUserJob.id).where(
+        EndUserJob.org_id == org_id, EndUserJob.end_user_id == end_user_id,
+        EndUserJob.provider == ep["provider"],
+        or_(and_(EndUserJob.kind.in_(kinds), EndUserJob.resource_id == value),
+            # The worker may finish a task no one polled: its result belongs to whoever started it.
+            and_(EndUserJob.kind.startswith("poll:"), EndUserJob.resource_id.in_(
+                select(AsyncTaskRecord.task_id).where(
+                    AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.provider == ep["provider"],
+                    AsyncTaskRecord.result_id == value)))),
+    ).limit(1))).first()
+    if found is None:
+        raise ResolutionFailed("async_resource_not_owned", status_code=404, detail={
+            "error": "async_resource_not_owned",
+            "message": "this end user did not start the job or result with this id"})
+
+
 def _async_resource_denied(caller: Caller) -> ResolutionFailed:
     return ResolutionFailed(
         "async_resource_not_owned",
@@ -2241,17 +2420,21 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) ->
 
 async def _provider_tool_grant(
     service: str, methods: tuple[str, ...], caller: Caller, db: AsyncSession,
-    endpoint: dict | None = None,
+    endpoint: dict | None = None, *, credentials: CatalogCredentials | None = None,
 ) -> tuple[Tool, Secret, str] | None:
     """Resolve a named catalog endpoint by provider and grant identity, not only by host.
 
     This is the generic fix for providers that share one upstream host. It stays in catalog-call
     resolution; the faithful relay still receives one resolved tool and knows no provider rules.
     """
-    tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
-    secrets = (await db.execute(select(Secret).where(
-        Secret.org_id == caller.org_id, Secret.provider == service,
-    ))).scalars().all()
+    if credentials is not None:
+        tools = credentials.tools
+        secrets = [secret for secret in credentials.secrets.values() if secret.provider == service]
+    else:
+        tools = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
+        secrets = (await db.execute(select_team_secrets().where(
+            Secret.org_id == caller.org_id, Secret.provider == service,
+        ))).scalars().all()
     secrets_by_id = {secret.id: secret for secret in secrets}
     provider = oauth_providers.get(service)
     connection_names = {
@@ -2328,8 +2511,7 @@ def _authorization_error(
 
 def _preflight_authorization(ep: dict, secret: Secret, method: str, authorization=None) -> None:
     required = connection_authorization.required_scopes(ep, authorization)
-    state = expiry_state(secret.expires_at, oauth.secret_is_refreshable(secret))
-    if state == "expired":
+    if _credential_expired(secret):
         raise _authorization_error(
             ep, method, code="authorization_expired",
             explanation=f"The {method} authorization has expired. A human must authorize it again.",
@@ -2352,6 +2534,24 @@ def _preflight_authorization(ep: dict, secret: Secret, method: str, authorizatio
             ),
             scopes=required, authorization=authorization,
         )
+
+
+def _credential_expired(secret: Secret) -> bool:
+    return expiry_state(secret.expires_at, False) == "expired" and not oauth.secret_is_refreshable(secret)
+
+
+def _catalog_provider_profile(ep: dict, provider):
+    endpoint_host = str(ep.get("host") or "").strip().lower()
+    if endpoint_host and provider.catalog_targets:
+        try:
+            return provider.profile_for_catalog_host(endpoint_host)
+        except ValueError as exc:
+            service = ep["provider"]
+            raise ResolutionFailed(
+                "injection_failed", status_code=502,
+                detail=f"{ep['id']} declares an upstream host that is not approved for {service}",
+            ) from exc
+    return provider
 
 
 @dataclass(frozen=True)
@@ -2466,6 +2666,7 @@ async def _resolve_catalog_tier(
     request_headers=None,
     authorization_method: str = "",
     skip_own_key: bool = False,
+    end_user: tuple[int, str] | None = None,
 ) -> MarketplaceCall:
     """Resolve a catalog call, selecting an explicit OAuth grant before host matching.
     `skip_own_key` (an own-key fallback's child) starts the ladder below both own-key tiers.
@@ -2508,11 +2709,32 @@ async def _resolve_catalog_tier(
     chosen_tool: Tool | None = None
     chosen_secret: Secret | None = None
     chosen_method = ""
-    if methods and skip_own_key:
-        # Only the team's own grant can serve an annotated endpoint; treg's key has nothing to add.
+    # An end user's call to an account provider runs on that end user's connection or not at all:
+    # never the team's tool, the team's connection, or a key of treg's.
+    as_end_user = end_user is not None and provider.auth_kind == "oauth"
+    if end_user is not None and end_user_rules.reads_team_account(ep, provider.auth_kind):
+        raise AuthorizationFailed("end_user_own_account", status_code=403, detail={
+            "error": "end_user_own_account", "endpoint_id": ep["id"],
+            "message": (f"{ep['id']} works on the team's own {provider.display_name} account, so it cannot "
+                        "run for an end user; call it without X-Treg-End-User to use the team's account")})
+    if (methods or as_end_user) and skip_own_key:
+        # Only the team's own grant (or its end user's) can serve this call; treg's key has nothing to add.
         raise ResolutionFailed("authorization_required", status_code=403,
                                detail=f"{ep['id']} is served only on the team's own authorization")
-    if methods:
+    if as_end_user:
+        if off := end_user_rules.provider_off(
+                service, caller.org.end_user_providers, get_settings().end_user_paused_set,
+                caller.org.end_user_providers_off):
+            raise AuthorizationFailed("end_user_provider_off", status_code=403, detail={
+                "error": "end_user_provider_off", "provider": service, "message": off})
+        chosen_secret = await end_user_secret(service, caller.org_id, end_user[0], db, methods)
+        if chosen_secret is None:
+            raise end_user_not_connected(end_user[1], provider.display_name)
+        chosen_method = _authorization_method(chosen_secret)
+        authorization = connection_authorization.method_spec(provider, chosen_method)
+        _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
+        provider = provider.profile_for_authorization(chosen_method)
+    elif methods:
         authorization = None
         grant = await _provider_tool_grant(service, methods, caller, db, endpoint=ep)
         if grant is not None:
@@ -2537,15 +2759,7 @@ async def _resolve_catalog_tier(
         _preflight_authorization(ep, chosen_secret, chosen_method, authorization)
         provider = provider.profile_for_authorization(chosen_method)
 
-    endpoint_host = str(ep.get("host") or "").strip().lower()
-    if endpoint_host and provider.catalog_targets:
-        try:
-            provider = provider.profile_for_catalog_host(endpoint_host)
-        except ValueError as exc:
-            raise ResolutionFailed(
-                "injection_failed", status_code=502,
-                detail=f"{ep['id']} declares an upstream host that is not approved for {service}",
-            ) from exc
+    provider = _catalog_provider_profile(ep, provider)
 
     written, consumed = _marketplace_upstream(ep, provider, query, chosen_method)
     upstream = pathsegment.without_dot_segments(written)
@@ -2554,6 +2768,8 @@ async def _resolve_catalog_tier(
     body = await read_body() if has_body else b""
     if (refused := _enforce_catalog_body(ep, body)) and not would:
         would.append(refused)
+    if end_user is not None and not as_end_user:
+        await _enforce_end_user_job(ep, query, body, caller.org_id, end_user[0], db)
     phash = _params_hash(ep["id"], query.multi_items(), body)
     # The catalog's estimate travels on EVERY tier - informational on tiers 1/2 (the provider bills
     # the org's own account; Activity shows "estimated") and the reserve amount on tier 4 only
@@ -2577,7 +2793,7 @@ async def _resolve_catalog_tier(
     if chosen_tool is not None:
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
-    if not methods and not skip_own_key:
+    if not methods and not skip_own_key and not as_end_user:
         for candidate in provider.tool_lookup_urls(written):
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db)
@@ -2809,6 +3025,7 @@ async def resolve_marketplace_target(
     authorization_method: str = "",
     log_would_refuse: bool = True,
     skip_own_key: bool = False,
+    end_user: tuple[int, str] | None = None,
 ) -> MarketplaceCall:
     if oauth_providers.is_paused(ep.get("provider")):
         raise provider_paused(ep["provider"], ep["id"])
@@ -2832,6 +3049,7 @@ async def resolve_marketplace_target(
             authorization_method=authorization_method,
             log_would_refuse=log_would_refuse,
             skip_own_key=skip_own_key,
+            end_user=end_user,
         )
 
 

@@ -14,7 +14,7 @@ from asyncpg.exceptions import CannotConnectNowError, TooManyConnectionsError
 from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from sqlmodel import SQLModel
 
@@ -309,6 +309,35 @@ background_session_maker = async_sessionmaker(
 # replica failing to connect/query raises normally and must never silently load the primary.
 read_session_maker = (async_sessionmaker(_read_engine, class_=AsyncSession, expire_on_commit=False)
                       if _read_db_url else session_maker)
+
+
+_NO_WAL_FLUSH_WAIT = text("SET LOCAL synchronous_commit = off")
+
+
+async def commit_loss_tolerant(session: AsyncSession) -> None:
+    """Commit a transaction that writes only rows a primary crash may lose, without waiting for
+    the WAL flush.
+
+    PostgreSQL reads `synchronous_commit` when the transaction commits, so `SET LOCAL` just before
+    `COMMIT` covers exactly this transaction. The commit is atomic and visible at once; what a
+    crash can take back is the last few WAL-writer cycles of such commits, never part of one. A
+    later synchronous commit flushes the WAL up to its own record, so a transaction that read one
+    of these rows and committed durably carries it with it. Never for a transaction that writes
+    money, an idempotency claim or anything a caller is promised (data-model.md, "Commits that do
+    not wait for the WAL"). SQLite: a plain commit."""
+    if session.get_bind().dialect.name == "postgresql":
+        await session.execute(_NO_WAL_FLUSH_WAIT)
+    await session.commit()
+
+
+@asynccontextmanager
+async def autocommit_connection() -> AsyncIterator[AsyncConnection]:
+    """An API-pool connection on which each statement is its own transaction: the database commits
+    it before it answers, so a row lock the statement takes is never held while this process gets
+    back to the connection to send `COMMIT`. The pool restores the default isolation level on
+    check-in."""
+    async with session_maker.kw["bind"].connect() as connection:
+        yield await connection.execution_options(isolation_level="AUTOCOMMIT")
 
 
 @asynccontextmanager

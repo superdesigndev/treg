@@ -1,0 +1,406 @@
+{
+  "matches": [
+    {
+      "company": {
+        "legion_id": "sandbox…",
+        "name": {
+          "cleaned": "sandbox…",
+          "raw": [
+            "Sandbox…",
+            "Sandbox…"
+          ],
+          "display": "Sandbox…"
+        },
+        "headline": {
+          "cleaned": "develop…",
+          "raw": [
+            "Develop…"
+          ]
+        },
+        "description": {
+          "cleaned": "sandbox…",
+          "raw": [
+            "Sandbox…"
+          ]
+        },
+        "domain": "sandbox…",
+        "industry": "softwar…",
+        "type": "public",
+        "size": "51-200",
+        "founded": 2018,
+        "linkedin_url": "https:/…",
+        "linkedin_id": "9876543…",
+        "linkedin_followers": 12500,
+        "linkedin_employee_count": 150,
+        "tickers": [
+          {
+            "symbol": "SBOX",
+            "exchange": "NASDAQ"
+          }
+        ],
+        "domains": [
+          {
+            "domain": "sandbox…"
+          }
+        ],
+        "socials": [
+          {
+            "network": "linkedi…",
+            "url": "https:/…",
+            "username": "sandbox…",
+            "id": "8000000…"
+          },
+          {
+            "network": "x",
+            "url": "https:/…",
+            "username": "sandbox…",
+            "id": "8000000…"
+          }
+        ],
+        "locations": [
+          {
+            "street_address": "100 mar…",
+            "address_line_2": "floor 2",
+            "city": "san fra…",
+            "state": "califor…",
+            "state_code": "US-CA",
+            "country": "united …",
+            "country_code": "US",
+            "continent": "north a…",
+            "continent_code": "NA",
+            "postal_code": "94105",
+            "geo": "37.79,-…",
+            "raw": [
+              "100 mar…"
+            ],
+            "current": true,
+            "primary": true,
+            "num_sources": 2,
+            "last_seen": "2026-02…"
+          }
+        ],
+        "legion_employee_count_by_month": [
+          {
+            "month": "2024-10",
+            "count": 106,
+            "net_change": null,
+            "growth_rate": null,
+            "hires": 2,
+            "departures": 2
+          },
+          {
+            "month": "2024-11",
+            "count": 108,
+            "net_change": 2,
+            "growth_rate": 0.0189,
+            "hires": 3,
+            "departures": 1
+          },
+          "… 22 mo…"
+        ],
+        "legion_employee_count": 142,
+        "legion_average_tenure": 2.8,
+        "legion_new_hire_count": {
+          "1m": 5,
+          "3m": 12,
+          "6m": 28,
+          "12m": 45
+        },
+        "legion_attrition_count": {
+          "1m": 2,
+          "3m": 6,
+          "6m": 14,
+          "12m": 22
+        },
+        "legion_employee_growth_rate": {
+          "1m": 0.021,
+          "3m": 0.042,
+          "6m": 0.099,
+          "12m": 0.162
+        },
+        "legion_turnover_rate": {
+          "1m": 0.014,
+          "3m": 0.042,
+          "6m": 0.099,
+          "12m": 0.155
+        },
+        "legion_seniority_distribution": {
+          "c_level": 1,
+          "owner": 0,
+          "partner": 0,
+          "vp": 3,
+          "director": 9,
+          "manager": 20,
+          "senior": 54,
+          "junior": 43,
+          "training": 2,
+          "intern": 7
+        },
+        "legion_job_function_distribution": {
+          "engineering": 60,
+          "information_technology": 4,
+          "product": 10,
+          "design": 4,
+          "sales": 17,
+          "marketing": 9,
+          "operations": 9,
+          "finance": 4,
+          "hr": 4,
+          "legal": 1,
+          "customer_success": 9,
+          "data": 6,
+          "executive": 3,
+          "social_services": 0,
+          "healthcare": 0,
+          "education": 0,
+          "trades": 0,
+          "transportation": 0,
+          "service": 0,
+          "other": 3
+        },
+        "legion_expense_category_distribution": {
+          "general_and_administrative": 17,
+          "research_and_development": 80,
+          "sales_and_marketing": 34,
+          "cost_of_services": 9,
+          "not_applicable": 3
+        },
+        "legion_tenure_distribution": {
+          "<1yr": 31,
+          "1-2yr": 37,
+          "2-5yr": 48,
+          "5-10yr": 18,
+          "10+yr": 7
+        },
+        "legion_education_distribution": {
+          "doctorate": 6,
+          "masters": 40,
+          "bachelors": 78,
+          "associates": 7,
+          "high_school": 4
+        },
+        "legion_seniority_growth_rate": {
+          "c_level": {
+            "1m": 0.0162,
+            "3m": 0.0486,
+            "6m": 0.0972,
+            "12m": 0.162
+          },
+          "owner": {
+            "1m": 0.0172,
+            "3m": 0.0506,
+            "6m": 0.1002,
+            "12m": 0.166
+          },
+          "partner": {
+            "1m": 0.0182,
+            "3m": 0.0526,
+            "6m": 0.1032,
+            "12m": 0.17
+          },
+          "vp": {
+            "1m": 0.0192,
+            "3m": 0.0546,
+            "6m": 0.1062,
+            "12m": 0.174
+          },
+          "director": {
+            "1m": 0.0202,
+            "3m": 0.0566,
+            "6m": 0.1092,
+            "12m": 0.178
+          },
+          "manager": {
+            "1m": 0.0212,
+            "3m": 0.0586,
+            "6m": 0.1122,
+            "12m": 0.182
+          },
+          "senior": {
+            "1m": 0.0222,
+            "3m": 0.0606,
+            "6m": 0.1152,
+            "12m": 0.186
+          },
+          "junior": {
+            "1m": 0.0232,
+            "3m": 0.0626,
+            "6m": 0.1182,
+            "12m": 0.19
+          },
+          "training": {
+            "1m": 0.0242,
+            "3m": 0.0646,
+            "6m": 0.1212,
+            "12m": 0.194
+          },
+          "intern": {
+            "1m": 0.0252,
+            "3m": 0.0666,
+            "6m": 0.1242,
+            "12m": 0.198
+          }
+        },
+        "legion_job_function_growth_rate": {
+          "engineering": {
+            "1m": 0.0162,
+            "3m": 0.0486,
+            "6m": 0.0972,
+            "12m": 0.162
+          },
+          "information_technology": {
+            "1m": 0.0172,
+            "3m": 0.0506,
+            "6m": 0.1002,
+            "12m": 0.166
+          },
+          "product": {
+            "1m": 0.0182,
+            "3m": 0.0526,
+            "6m": 0.1032,
+            "12m": 0.17
+          },
+          "design": {
+            "1m": 0.0192,
+            "3m": 0.0546,
+            "6m": 0.1062,
+            "12m": 0.174
+          },
+          "sales": {
+            "1m": 0.0202,
+            "3m": 0.0566,
+            "6m": 0.1092,
+            "12m": 0.178
+          },
+          "marketing": {
+            "1m": 0.0212,
+            "3m": 0.0586,
+            "6m": 0.1122,
+            "12m": 0.182
+          },
+          "operations": {
+            "1m": 0.0222,
+            "3m": 0.0606,
+            "6m": 0.1152,
+            "12m": 0.186
+          },
+          "finance": {
+            "1m": 0.0232,
+            "3m": 0.0626,
+            "6m": 0.1182,
+            "12m": 0.19
+          },
+          "hr": {
+            "1m": 0.0242,
+            "3m": 0.0646,
+            "6m": 0.1212,
+            "12m": 0.194
+          },
+          "legal": {
+            "1m": 0.0252,
+            "3m": 0.0666,
+            "6m": 0.1242,
+            "12m": 0.198
+          },
+          "customer_success": {
+            "1m": 0.0262,
+            "3m": 0.0686,
+            "6m": 0.1272,
+            "12m": 0.202
+          },
+          "data": {
+            "1m": 0.0272,
+            "3m": 0.0706,
+            "6m": 0.1302,
+            "12m": 0.206
+          },
+          "executive": {
+            "1m": 0.0282,
+            "3m": 0.0726,
+            "6m": 0.1332,
+            "12m": 0.21
+          },
+          "social_services": {
+            "1m": 0.0292,
+            "3m": 0.0746,
+            "6m": 0.1362,
+            "12m": 0.214
+          },
+          "healthcare": {
+            "1m": 0.0302,
+            "3m": 0.0766,
+            "6m": 0.1392,
+            "12m": 0.218
+          },
+          "education": {
+            "1m": 0.0312,
+            "3m": 0.0786,
+            "6m": 0.1422,
+            "12m": 0.222
+          },
+          "trades": {
+            "1m": 0.0322,
+            "3m": 0.0806,
+            "6m": 0.1452,
+            "12m": 0.226
+          },
+          "transportation": {
+            "1m": 0.0332,
+            "3m": 0.0826,
+            "6m": 0.1482,
+            "12m": 0.23
+          },
+          "service": {
+            "1m": 0.0342,
+            "3m": 0.0846,
+            "6m": 0.1512,
+            "12m": 0.234
+          },
+          "other": {
+            "1m": 0.0352,
+            "3m": 0.0866,
+            "6m": 0.1542,
+            "12m": 0.238
+          }
+        },
+        "legion_expense_category_growth_rate": {
+          "general_and_administrative": {
+            "1m": 0.0162,
+            "3m": 0.0486,
+            "6m": 0.0972,
+            "12m": 0.162
+          },
+          "research_and_development": {
+            "1m": 0.0172,
+            "3m": 0.0506,
+            "6m": 0.1002,
+            "12m": 0.166
+          },
+          "sales_and_marketing": {
+            "1m": 0.0182,
+            "3m": 0.0526,
+            "6m": 0.1032,
+            "12m": 0.17
+          },
+          "cost_of_services": {
+            "1m": 0.0192,
+            "3m": 0.0546,
+            "6m": 0.1062,
+            "12m": 0.174
+          },
+          "not_applicable": {
+            "1m": 0.0202,
+            "3m": 0.0566,
+            "6m": 0.1092,
+            "12m": 0.178
+          }
+        },
+        "num_sources": 8,
+        "last_seen": "2026-01…",
+        "build_version": "sandbox"
+      }
+    }
+  ],
+  "total": 3417,
+  "next_cursor": "hAmAB9J…"
+}

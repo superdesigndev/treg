@@ -248,7 +248,7 @@ async def test_catalog_call_explicitly_selects_each_instagram_authorization(
 async def test_access_dry_run_reports_each_instagram_grant_independently(
     clients: AsyncClient, instagram_apps,
 ):
-    await _complete(clients, {"provider": "instagram", "capability": "page-messages"})
+    connected = await _complete(clients, {"provider": "instagram", "capability": "page-messages"})
 
     direct = await clients.get(
         "/catalog/endpoints/instagram.x.user-messages/access",
@@ -257,10 +257,18 @@ async def test_access_dry_run_reports_each_instagram_grant_independently(
     assert direct.status_code == 200, direct.text
     assert direct.json()["tier"] == "none"
 
-    page = await clients.get(
-        "/catalog/endpoints/instagram.x.user-messages/access",
-        params={"authorization_method": "facebook-page"},
+    path = "/catalog/endpoints/instagram.x.user-messages/access"
+    params = {"authorization_method": "facebook-page"}
+    pending = await clients.get(path, params=params)
+    assert pending.status_code == 200, pending.text
+    assert pending.json()["tier"] == "none"
+
+    selected = await clients.post(
+        f"/connections/{connected['secret_id']}/resource",
+        json={"resource_ref": "IG-DIRECT", "resource_name": "direct_ig"},
     )
+    assert selected.status_code == 200, selected.text
+    page = await clients.get(path, params=params)
     assert page.status_code == 200, page.text
     assert page.json()["tier"] in {"tool", "credential"}
     assert page.json()["authorization_method"] == "facebook-page"

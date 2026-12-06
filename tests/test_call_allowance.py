@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+import sqlalchemy.exc
 from sqlalchemy import event, select, text, update
 from sqlalchemy.exc import DBAPIError
 
@@ -1905,17 +1906,17 @@ async def test_an_unbilled_tagged_take_writes_no_tag_rows(org_id, store, tagged_
         assert (await db.execute(select(TagSpend))).scalars().all() == []
 
 
-@pytest.mark.parametrize(("budget", "limited"), [
-    ({"val": "c1", "daily_cap_micro": 10_000}, True),
-    ({"val": "*", "monthly_cap_micro": 10_000}, True),
-    ({"val": "c1", "calls_per_day": 5}, True),
-    ({"val": "*", "calls_per_day": 0, "status": "active"}, True),
-    ({"val": "c1", "auto": True}, False),
-    ({"val": "c1"}, False),
-    ({"val": "*", "calls_per_day": -1}, False),
+@pytest.mark.parametrize(("budget", "limited", "counted"), [
+    ({"val": "c1", "daily_cap_micro": 10_000}, True, False),
+    ({"val": "*", "monthly_cap_micro": 10_000}, True, False),
+    ({"val": "c1", "calls_per_day": 5}, True, True),
+    ({"val": "*", "calls_per_day": 0, "status": "active"}, True, True),
+    ({"val": "c1", "auto": True}, False, False),
+    ({"val": "c1"}, False, False),
+    ({"val": "*", "calls_per_day": -1}, False, False),
 ])
-async def test_a_tag_budget_that_limits_the_call_keeps_it_on_its_own_hold(
-        org_id, store, tagged_on, skip_lines, budget, limited):
+async def test_only_a_tag_budget_that_counts_calls_keeps_the_call_on_its_own_hold(
+        org_id, store, tagged_on, skip_lines, budget, limited, counted):
     async with session_maker() as db:
         db.add(TagBudget(org_id=org_id, dim="customer", **budget))
         await db.commit()
@@ -1925,12 +1926,91 @@ async def test_a_tag_budget_that_limits_the_call_keeps_it_on_its_own_hold(
             await _tag_meta(caller, {"customer": "c1"})
         return
     meta = await _tag_meta(caller, {"customer": "c1"})
-    assert meta.tag_limited is limited
+    assert (meta.tag_limited, meta.tag_counted) == (limited, counted)
     mk = _call(org_id)
     await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
-    assert (mk.allowance_epoch is None) is limited
-    assert await _per_call_holds(org_id) == (["c-1"] if limited else [])
-    assert skip_lines() == ([_skip(org_id, "tag_budget", 1)] if limited else [])
+    assert (mk.allowance_epoch is None) is counted
+    assert await _per_call_holds(org_id) == (["c-1"] if counted else [])
+    assert skip_lines() == ([_skip(org_id, "tag_budget", 1)] if counted else [])
+
+
+async def test_a_spend_cap_refuses_a_take_that_would_pass_it(org_id, store, tagged_on, skip_lines):
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=1_000))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    first = _call(org_id)
+    await call_reserve._platform_reserve(first, caller, meta, "c-1", allow_allowance=True)
+    assert first.allowance_epoch
+    await call_settle._platform_settle(first, 200, observed_override=600)
+    second = _call(org_id)
+    with pytest.raises(ReservationFailed) as refused:
+        await call_reserve._platform_reserve(second, caller, meta, "c-2", allow_allowance=True)
+    assert refused.value.detail["error"] == "tag_spend_cap_reached"
+    assert refused.value.detail["spent_micro"] == 600
+    assert second.allowance_epoch is None and await _per_call_holds(org_id) == []
+
+
+async def test_a_spend_check_with_no_free_slot_keeps_the_call_on_its_hold(
+        org_id, store, tagged_on, skip_lines, monkeypatch):
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    monkeypatch.setattr(call_reserve, "_TAG_SPEND_SLOTS", 0)
+    monkeypatch.setattr(call_reserve, "_tag_spend_gate", None)
+    mk = _call(org_id)
+    await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
+    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
+    assert skip_lines() == [_skip(org_id, "tag_spend_busy", 1)]
+
+
+async def test_a_spend_check_that_cannot_read_keeps_the_call_on_its_hold(
+        org_id, store, tagged_on, skip_lines, monkeypatch):
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    real = ledger.tag_spent_since
+    reads = []
+
+    async def first_read_fails(*args, **kwargs):
+        reads.append(1)
+        if len(reads) == 1:
+            raise RuntimeError("statement timeout")
+        return await real(*args, **kwargs)
+    monkeypatch.setattr(ledger, "tag_spent_since", first_read_fails)
+    mk = _call(org_id)
+    await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
+    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
+    assert skip_lines() == [_skip(org_id, "tag_spend_busy", 1)]
+    assert call_reserve._tag_spend_slots()._value == call_reserve._TAG_SPEND_SLOTS
+
+
+async def test_a_spend_check_whose_checkout_fails_keeps_the_call_on_its_hold(
+        org_id, store, tagged_on, skip_lines, monkeypatch):
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    real = call_reserve.session_maker
+    opened = []
+
+    def checkout_times_out_once():
+        opened.append(1)
+        if len(opened) == 1:
+            raise sqlalchemy.exc.TimeoutError("QueuePool limit reached")
+        return real()
+    monkeypatch.setattr(call_reserve, "session_maker", checkout_times_out_once)
+    mk = _call(org_id)
+    await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
+    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
+    assert skip_lines() == [_skip(org_id, "tag_spend_busy", 1)]
+    assert call_reserve._tag_spend_slots()._value == call_reserve._TAG_SPEND_SLOTS
 
 
 async def test_a_childs_pre_flight_overrides_what_its_parents_found(org_id, store, tagged_on):
@@ -1948,18 +2028,21 @@ async def test_a_childs_pre_flight_overrides_what_its_parents_found(org_id, stor
         meta=parent, idempotency_header=None, method="GET", rest="", raw_query="",
         read_body=body, caller=caller, enforce_tag_budgets=call_reserve._enforce_tag_budgets,
         call_ref="intake:r1")).meta
-    assert child.tag_limited is True
+    assert (child.tag_limited, child.tag_counted) == (True, False)
 
 
-async def test_a_pinned_tokens_call_keeps_its_hold(org_id, store, tagged_on, skip_lines):
+async def test_a_pinned_tokens_call_takes_and_its_charge_carries_the_pin(
+        org_id, store, tagged_on, skip_lines):
     caller = await _caller(org_id)
     caller.membership.pinned_tags = {"customer": "c1"}
     meta = await _tag_meta(caller, {"customer": "c1"})
-    assert meta.tag_limited is False
     mk = _call(org_id)
     await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
-    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
-    assert skip_lines() == [_skip(org_id, "pinned", 1)]
+    assert mk.allowance_epoch and await _per_call_holds(org_id) == []
+    assert skip_lines() == []
+    await call_settle._platform_settle(mk, 200, observed_override=450)
+    async with session_maker() as db:
+        assert (await db.execute(select(CallCharge))).scalar_one().meta["tags"] == {"customer": "c1"}
 
 
 async def test_a_tag_on_an_undeclared_key_is_never_limited(org_id, store, tagged_on):
@@ -5669,6 +5752,25 @@ async def test_a_routed_child_whose_root_allows_it_is_judged_as_a_direct_call(
     assert call_reserve._allowance_skip(mk, caller, CallMeta(tags={}), call_ref, True) == reason
     assert call_reserve._allowance_skip(mk, caller, CallMeta(tags={"user": "u1"}), call_ref,
                                         True) == (reason or "tagged")
+
+
+async def test_a_spend_capped_routed_child_keeps_its_hold_so_its_sibling_sees_it(
+        org_id, store, tagged_on):
+    cap = ledger.with_margin(600) * 3 // 2
+    async with session_maker() as db:
+        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=cap))
+        await db.commit()
+    caller = await _caller(org_id)
+    meta = await _tag_meta(caller, {"customer": "c1"})
+    assert (meta.tag_limited, meta.tag_counted) == (True, False)
+    first = _call(org_id, deferred=[], routed_allowance=True)
+    assert call_reserve._allowance_skip(first, caller, meta, "root:r1", True) == "tag_budget"
+    await call_reserve._platform_reserve(first, caller, meta, "root:r1", allow_allowance=True)
+    assert first.allowance_epoch is None and await _per_call_holds(org_id) == ["root:r1"]
+    second = _call(org_id, deferred=[], routed_allowance=True)
+    with pytest.raises(ReservationFailed) as refused:
+        await call_reserve._platform_reserve(second, caller, meta, "root:r2", allow_allowance=True)
+    assert refused.value.detail["error"] == "tag_spend_cap_reached"
 
 
 async def test_a_routed_child_whose_root_does_not_allow_it_keeps_its_hold(org_id, store):

@@ -468,6 +468,12 @@ cost:
   customer on treg's one account. The loader keeps it on `Catalog.client_headers` (core file first);
   the validator requires a lower-case `x-` name that is not `x-treg-*` or a credential header. The
   relay fills it only on treg's shared key ([proxy-model](proxy-model.md)).
+- **`partner_header: x-<name>`**: the header the provider reads a partner's name from, to
+  attribute an account's traffic to the deployment that owns it. The file names only the header;
+  the name is one entry of the `TREG_PLATFORM_PARTNERS` setting, because it identifies one
+  deployment's account, so a provider's row is all a new one adds here. Same name rule as `client_header`,
+  and the two must differ. The loader keeps it on `Catalog.partner_headers`; the relay fills it
+  only on treg's shared key ([proxy-model](proxy-model.md)).
 - **Header `queryParams`**: optional query parameters every endpoint of the provider accepts. The
   loader merges them into each endpoint's `input.queryParams`; the endpoint's own name wins, and the
   core file's block wins over the extended file's, so one block in core covers both tiers. None may
@@ -686,7 +692,10 @@ takes every list item); `requires` binds a path/query parameter to a kind. On tr
 the same org owns that provider/kind/id. Ownership is only as trustworthy as the producer: a provider
 that dedupes on `Idempotency-Key` could hand one org another's job, which is why the relay
 re-scopes that header per org on treg's key ([proxy-model](proxy-model.md)). BYOK ignores this
-metadata. Formal descriptors also materialize poll/fetch ids under endpoint-namespaced kinds, and
+metadata, except in an end user's call ([end-user connections](end-user-connections.md)). `returns`
+names ids the same way (`query` takes one out of a returned URL) and is read only there. `optional:
+true` on a `produces` item marks a tool that only sometimes answers with a job: its finished answers
+are archived as usual, an answer naming a job is neither archived nor served from the archive. Formal descriptors also materialize poll/fetch ids under endpoint-namespaced kinds, and
 their utility rows declare matching `requires`, so a later catalog edit cannot silently turn a
 protected endpoint fail-open; `AsyncTaskRecord` stays the authority for older tasks. A catalog test
 rejects platform-eligible task/status/result reads that take a required id without this metadata
@@ -859,8 +868,9 @@ price when the deployment can relay it (`routers.catalog._overflow_disclosure`: 
 `overflow_price_unit`, `overflow_via`; MCP `catalog_get` lifts them) - the price a free endpoint can
 bill when treg's own account is out.
 
-Endpoint detail ranks siblings available on treg's key and approved hub tools together, followed by
-catalog siblings that require another credential. Within each group, the sort uses the Wilson
+Endpoint detail for catalog and hub tools lists the routed sibling first when routed discovery is
+enabled. The route selects a provider and can fall back automatically. Remaining siblings available
+on treg's key and approved hub tools rank together, ahead of catalog siblings that require another credential. Within each group, the sort uses the Wilson
 reliability band, then lower p50 latency, lower advertised USD price, and ascending endpoint ID.
 Reviews are displayed separately from the ranking. The HTTP detail's `siblings_ranked` flag lets
 the CLI use that order while still sorting responses from older servers.
@@ -875,6 +885,11 @@ the CLI use that order while still sorting responses from older servers.
   failed refresh keeps stale entries without renewing their age and backs off. A cold process
   answers without reliability weighting; `observed` is `null` when no acceptable entry exists. No
   cross-instance correctness depends on the cache.
+- A refresh reads the latency samples as text (`CAST(... AS TEXT)`, since asyncpg decodes a json
+  column on the event loop) and decodes, merges and publishes them in a worker thread
+  (`asyncio.to_thread`). A full window is millions of samples and seconds of CPU; run on the loop,
+  it held every request of the process, and the shared store's short timeouts fired together
+  (`kv unavailable: TimeoutError`) though the store had answered.
 - The fold (`application/catalog_stats.py`, run by `treg-worker catalog stats`) walks `callrecord`
   by primary key from `EndpointStatCursor` into one `EndpointDayStat` per endpoint per UTC day:
   counts, last success, hit and verdict tallies, and a bounded uniform latency reservoir. Rows
@@ -1056,9 +1071,28 @@ hands back the nested call's own), so the archived answer can be read later by e
   answer missing any is weak (the waterfall keeps looking; the fullest so far wins if nothing fuller
   turns up, at most `MAX_WEAK_FALLBACKS` extra providers); an adapter that cannot map them all is
   asked after every adapter that can. When the list is empty, under half the contract's output is
-  the thin bar. An answer whose subject identity differs from the one asked waits for another
-  provider to report the same identifier. Off unless the caller sends the header; catalog_get names
-  the fields and the header when the contract sets `complete`.
+  the thin bar. An answer whose subject identity differs from the one asked (a company homepage or
+  domain matches any page on its host and port; two pages on one host stay apart) waits for another
+  provider to report the same subject. A value the caller sent must be matched; one the router
+  derived from it only has to fit (a name split is a guess; a full name joined from the name parts
+  the caller sent must start with the whole first name it sent and end with the whole last name it
+  sent, other words only between or past them). Two such answers agree when no identifier both
+  report contradicts (a homepage fits a page on its host, a LinkedIn page's numeric id its vanity
+  name, though against the question that pair still waits for a second provider; a name never
+  contradicts, since `IBM` is `International Business Machines`), they report one identifier other
+  than a site or a name part the same (a domain or website is shared by a group's brands, a hospital
+  and its foundation, a host's tenants; a first or last name by many people), and each one's
+  departure from the question is an identifier the other reports with the same value (for a first or
+  last name, the same full name, since providers split one differently). A shared host, group page
+  or the asked name alone never confirms. Links (a domain, website, `url`, `*_url` or `*_handle`)
+  compare after RFC 3986 normalisation (a scheme's default port, read as a number, and escaped
+  unreserved characters go; path, query and fragment stay; a site's keep their case, since they name
+  a tenant on a shared host, while a profile link (`url`, `*_url`, `*_handle`) names an account and
+  compares in any case; a LinkedIn page compares by its path), names word for word in order, a
+  repeated word counted (`Johnson & Johnson` is not `Johnson`, `Lee Morgan Jordan` is not `Jordan
+  Morgan Lee`) and a Latin accent folded but any other combining mark kept in its word (`ガトー` is not
+  `カトー`, `कमला` is not `कमल`). Off unless the caller sends the header; catalog_get names the fields
+  and the header when the contract sets `complete`.
 - `verdict` declares the per-call word stored on `CallRecord.verdict`: `from` field, closed `words`,
   `map`. It is read only from an answer that fills the required output, and is independent of
   `miss`. `verdict.decisive` (opt-in via `X-Treg-Route-Decisive`) keeps a non-deciding answer as
@@ -1103,10 +1137,17 @@ hands back the nested call's own), so the archived answer can be read later by e
   being short ("OK", an address, a price), nor is a blank page (the row's own miss rule) or a
   structured answer (text starting with `{` or `[`). The rule runs on the event loop up to three
   times per child, so a page past 20,000 characters of text, 256,000 characters in all or 50,000
-  values is left unjudged without being read further. The contract rule does not change a child's
-  charge; a `per_success` child stops billing such a page only where its own adapter `miss` also
-  calls `wall_page` on its text field, and only those adapters count a wall against measured
-  reliability. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
+  values is left unjudged without being read further; on a list of pages it holds only when the
+  list is non-empty and every item is a wall (within the same total budget), and `pages_miss`
+  combines per-item emptiness, optional `lost_path` redirects, and `wall_page` across a batch so a
+  multi-URL response stays eligible for the archive whenever at least one page is usable. The contract rule does not change a child's
+  charge; an adapter's own `miss` calling `wall_page` or `pages_miss` on the same page object or
+  list counts a wall against measured reliability, keeps it out of the archive as found, and stays
+  aligned with `question_miss_bound`. Under `per_success`, an adapter miss also stops billing the page when
+  settlement reaches the generic adapter check, so a `per_success` adapter without an earlier
+  usage settlement calls it only where its provider does not bill a wall, while one whose charge
+  settlement reads elsewhere (per call, per result, a reported charge, or provider-specific usage
+  settlement) calls it and keeps the charge. A v2 row's miss calls it through its plugin (`branddev.scrape_miss`), with the
   same effect on reliability, but a row settled by `settle.reported` still bills the charge the
   provider reported for the wall (Context.dev consumes a credit), once the route answers.
 - `scoping` names identity keys that scope the answer (`company_domain`): a candidate whose adapter
@@ -1352,7 +1393,17 @@ an invalid extra never disables the primary.
     `error` attempt in it is unbilled (`route._unbill` marks its deferred hold to release), so the
     caller pays for the misses only. The same holds for the miss that ends a walk under
     `X-Treg-Route-Waterfall: 0`. Only a call where no provider answered a miss is 502
-    `route_failed`. A single outage turned every all-miss call into a 502 before, so one failing
+    `route_failed`, except when every request that left was answered by its provider's rate limit
+    and every other candidate was stopped before sending (the cost ceiling, treg's rate window,
+    the team's own refusals): nobody failed and nobody answered, so the call is 429
+    `provider_rate_limited`, uncharged, with `tried` and the shortest wait anyone named (a
+    provider's `Retry-After` or time to its reset, treg's window; 1 s only when none did). A 429
+    the capacity table reads as an empty balance, an out-of-credit phrase or a provider's own
+    `unknown` signature (Hirebase's remaining allowance) is not a rate limit. Nor is
+    `share_busy`, treg's local refusal while taking a place on its account, which keeps a
+    candidate from ever being asked; or a provider skipped as used up, or a candidate whose
+    direct attempt reached the provider before its overflow was refused. Providers the caller
+    excluded never enter the plan, so they are absent from `tried`. A single outage turned every all-miss call into a 502 before, so one failing
     provider failed a whole high-volume capability.
   - **Child guards.** Two guards keep one failing child from stalling or failing a routed call.
     *Time bound*: each synchronous child (`execute_child` and its body read) runs

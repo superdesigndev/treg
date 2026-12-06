@@ -1,10 +1,13 @@
 """Structured catalog reviews through the public HTTP boundary."""
+from datetime import timedelta
+
 import pytest
 from sqlmodel import select
 
 from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.models import CallRecord, CallReview, Feedback, LedgerEntry
+from treg.timeutil import utcnow_naive
 
 
 async def seed(clients, **values):
@@ -65,6 +68,16 @@ async def test_missing_and_ledger_only_are_retryable(clients):
     assert await rows() == []
 
 
+@pytest.mark.parametrize(('header', 'client'), [('Claude-Code/2.1.0', 'claude-code'), ('mcp-prior', 'mcp-prior')])
+async def test_review_normalizes_client_attribution(clients, header, client):
+    org = await seed(clients)
+    response = await clients.post('/reviews', headers={'X-Treg-Token': org['token'], 'X-Treg-Client': header},
+                                  json={'call_id': 'review-call', 'usefulness': 'useful'})
+    assert response.status_code == 201, response.text
+    row, = await rows()
+    assert row.client == client
+
+
 async def test_own_tool_cannot_be_reviewed(clients):
     org = await seed(clients, endpoint_id=None)
     assert (await submit(clients, org)).status_code == 400
@@ -74,16 +87,25 @@ async def test_own_tool_cannot_be_reviewed(clients):
 @pytest.mark.parametrize('child', [True, False])
 async def test_routed_attribution(clients, monkeypatch, child):
     monkeypatch.setattr(get_settings(), 'review_sample_rate', 1)
-    org = await seed(clients, endpoint_id='treg.search', provider='treg', credential_tier='routed')
+    # The children are written while the parent runs, before the parent's own row.
+    at = utcnow_naive()
+    org = await seed(clients, endpoint_id='treg.search', provider='treg', credential_tier='routed',
+                     created_at=at)
     async with session_maker() as db:
-        for ref, status, endpoint in [('review-call:r0', 503, 'failed.search'),
-                                      ('review-call:r1', 200 if child else 500, 'winner.search'),
-                                      # an async attempt's poll: the job endpoint, not what was asked
-                                      ('review-call:r1:p1', 200, 'winner.jobs.get'),
-                                      ('reviewXcall:r2', 200, 'unrelated.search')]:
+        for ref, status, endpoint, age in [
+                # the first attempt dates the run's start: its row, less its own duration
+                ('review-call:r0', 503, 'failed.search', 3),
+                ('review-call:r1', 200 if child else 500, 'winner.search', 2),
+                # an async attempt's poll: the job endpoint, not what was asked
+                ('review-call:r1:p1', 200, 'winner.jobs.get', 1),
+                ('reviewXcall:r2', 200, 'unrelated.search', 1),
+                # long before the parent started: not one of its attempts
+                ('review-call:r2', 200, 'stale.search', 3600)]:
             db.add(CallRecord(org_id=org['org_id'], user_email='tim@superdesign.dev',
                               tool_name='example', method='GET', path='/', call_ref=ref,
-                              status_code=status, endpoint_id=endpoint, provider=endpoint.split('.')[0]))
+                              status_code=status, endpoint_id=endpoint, provider=endpoint.split('.')[0],
+                              created_at=at - timedelta(seconds=age),
+                              duration_ms=1_000 if ref.endswith(':r0') else None))
         await db.commit()
     assert (await submit(clients, org)).status_code == 201
     row, = await rows()

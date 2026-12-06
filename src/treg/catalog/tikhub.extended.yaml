@@ -26927,6 +26927,9 @@ endpoints:
   path: /api/v1/youtube/web_v2/get_video_captions
   name: "YouTube video captions by video id or URL"
   summary: 'Youtube: get video captions (web_v2)'
+  resource_ownership:
+    produces:
+    - {kind: "poll:tikhub.x.youtube-web-v2-get-video-captions-result", path: data.job_id, optional: true}
   price: {value: '0.008', currency: USD, per: 1, unit: call}
   input:
     queryParams:
@@ -26967,7 +26970,8 @@ endpoints:
   capability: youtube.video.captions
 - id: tikhub.x.youtube-web-v2-get-video-captions-result
   added: '2026-07-28'
-  platform_blocked: "No shared-key job producer is available for this legacy result route; connect your own TikHub key."
+  resource_ownership:
+    requires: {kind: "poll:tikhub.x.youtube-web-v2-get-video-captions-result", param: job_id}
   platform: youtube
   method: GET
   path: /api/v1/youtube/web_v2/get_video_captions_result

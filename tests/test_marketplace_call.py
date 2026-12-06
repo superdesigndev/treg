@@ -3693,6 +3693,72 @@ def test_body_allowlist_requires_declared_fields_within_each_object():
         assert caught.value.kind == "catalog_parameter_invalid"
 
 
+def test_body_allowlist_refusal_names_the_key_and_the_shape_the_row_takes():
+    """A caller still sending the provider's old flat body (filters at the top level) to a row
+    whose body nests them under `filter` learns which keys were refused and where they go."""
+    ep = {"id": "sample.companies.search", "body_allowlist": True,
+          "input": {"body": {
+              "pageSize": {"type": "integer", "required": False},
+              "filter": {"type": "object", "required": False, "properties": {
+                  "technologies": {"type": "array", "required": False, "formerly": ["technologies"]},
+                  "country": {"type": "array", "required": False, "formerly": ["countries"]},
+                  "query": {"type": "string", "required": False}}},
+              "semantic": {"type": "object", "required": False, "note": "{query}"}}}}
+    call_resolution._enforce_catalog_body(ep, b'{"filter":{"technologies":["stripe"]}}')
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(
+            ep, b'{"pageSize":1,"technologies":["stripe"],"countries":["US"],"query":"Acme"}')
+    failure = caught.value
+    assert failure.status_code == 400 and failure.kind == "catalog_parameter_invalid"
+    assert (failure.parameter, failure.rule) == ("body.countries", "undeclared")
+    detail = failure.detail
+    assert detail["undeclared"] == ["countries", "query", "technologies"]
+    assert list(detail["accepted"]) == ["filter", "pageSize", "semantic"]
+    # filter.query declares no former key: an upstream may keep a name and change what it matches
+    assert detail["move"] == {"countries": "filter.country", "technologies": "filter.technologies"}
+    message = detail["message"]
+    assert "does not take body fields countries, query, technologies" in message
+    assert "Send technologies as body.filter.technologies." in message
+    assert "Send countries as body.filter.country." in message
+    assert "Send query as" not in message
+    assert "body.filter takes: country, query, technologies." in message
+    assert "body.semantic: {query}." in message
+    assert "stripe" not in json.dumps(detail) and "Acme" not in json.dumps(detail)
+    with pytest.raises(ResolutionFailed) as empty:
+        call_resolution._enforce_catalog_body(ep, b'{"countries":[],"technologies":["stripe"]}')
+    assert empty.value.detail["move"] == {"technologies": "filter.technologies"}
+    assert "Send countries as" not in empty.value.detail["message"]
+
+
+def test_body_allowlist_refusal_carries_the_note_of_a_union_typed_object_field():
+    ep = {"id": "sample.people.search", "body_allowlist": True,
+          "input": {"body": {
+              "cursor": {"type": ["object", "string"], "required": False,
+                         "note": "the previous answer's cursor, sent back whole"},
+              "limit": {"type": "integer", "required": False, "note": "rows"}}}}
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(ep, b'{"page":2}')
+    message = caught.value.detail["message"]
+    assert "body.cursor: the previous answer's cursor, sent back whole." in message
+    assert "body.limit: rows." not in message
+
+
+def test_body_allowlist_refusal_names_the_required_children_of_a_missing_object():
+    ep = {"id": "sample.companies.similar", "body_allowlist": True,
+          "input": {"body": {
+              "lookalike": {"type": "object", "required": True, "note": "the seed companies",
+                            "properties": {"domains": {"type": "array", "required": True},
+                                           "minScore": {"type": "number", "required": False}}},
+              "pageSize": {"type": "integer", "required": False}}}}
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(ep, b'{}')
+    detail = caught.value.detail
+    assert (caught.value.parameter, caught.value.rule) == ("body.lookalike", "required")
+    assert detail["missing"] == ["lookalike"]
+    assert detail["requires"] == {"lookalike": ["lookalike.domains"]}
+    assert "body.lookalike requires: domains." in detail["message"]
+
+
 async def test_an_answer_over_the_size_limit_is_not_kept_and_a_retry_never_runs_again(
         clients: AsyncClient, platform_on, monkeypatch):
     """Finding 5 (2026-09-21): retry rows kept every body whole for 24 h, up to 7.9 MB, while the

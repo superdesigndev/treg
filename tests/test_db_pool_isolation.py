@@ -38,6 +38,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # A view's reads of its caller: a short session opened after the route's own answer is complete.
     "routers/view.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
+    "application/end_users.py": {API},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use
     # short API-pool transactions on the request path.
     "application/enterprise_sso.py": {API},
@@ -69,6 +70,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/compare.py": {API},
     # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
     "application/review_targets.py": {API},
+    "application/suppression.py": {ADMIN},  # staff adds and reads of the opt-out list
+    "application/call/suppression.py": {API},  # the opt-out digests, one short read per worker a minute
     "application/media.py": {API},  # `treg host`: one short write, one short read, no upstream wait
     "application/catalog_find.py": {API},  # one rate-limit write, committed before the judge call
     "application/catalog_search.py": {API},  # the hub read and the per-caller judge cap, each closed before the judge
@@ -78,7 +81,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/onboard/__init__.py": {API},
     # The first-run lookup: a short write per finished step, never across a GitHub, LLM or call wait.
     "application/onboard/first_run.py": {API},
-    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API},
+    "application/call/authorize.py": {API}, "application/call/idempotency.py": {API, "read_session_maker"},
     "application/call/intake.py": {API}, "application/call/overflow.py": {API},
     "application/call/reserve.py": {API}, "application/call/resolve.py": {API},
     "application/call/route.py": {API}, "application/call/service.py": {API},
@@ -116,7 +119,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside `treg-worker reviews body-audit`; same reasoning as `worker.py`.
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
-    "application/key_spend_rollup.py": {API},
+    "application/key_spend_rollup.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker usage rollup`; same reasoning as `worker.py`.
     "application/call_usage_rollup.py": {API},
     # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
@@ -244,7 +247,6 @@ BACKGROUND_SITES = {
     "archive.py:flush_stats": "archive._store/_touch",
     "archive_bodies.py:_db_fallback": "archive._store/_touch",
     "archive.py:prune_once": "archive.prune_worker",
-    "archive.py:refresh_once": "archive.refresh_worker",
     "application/allowance_sweep.py:worker": "allowance_sweep.worker",
     "application/affiliates.py:worker": "affiliates.worker",
 }

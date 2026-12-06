@@ -1169,6 +1169,15 @@ wheels = [
 ]
 
 [[package]]
+name = "phonenumbers"
+version = "9.0.44"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ca/8e/ba0442ff8d93cc667c971fb592f5414a562481ff9d86855802719cbe7c00/phonenumbers-9.0.44.tar.gz", hash = "sha256:91f44c4085afcb86418b6339502a0957cd643238fad23dee314ea2008c0eaaa4", size = 2314610, upload-time = "2026-11-20T14:25:04.818Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d2/90/84558cf9f1be59a04f3e76788d65e2c68c980ac0895ec9438fae2ebf2c6c/phonenumbers-9.0.44-py2.py3-none-any.whl", hash = "sha256:8fddbbf98e6b7c4be02f96c132df6b9b1ff6a6976e6a338155bc79c04e5a509e", size = 2596212, upload-time = "2026-11-20T14:24:55.296Z" },
+]
+
+[[package]]
 name = "pillow"
 version = "13.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1966,6 +1975,7 @@ server = [
     { name = "mcp" },
     { name = "numpy" },
     { name = "obstore" },
+    { name = "phonenumbers" },
     { name = "pillow" },
     { name = "pydantic-settings", extra = ["aws-secrets-manager"] },
     { name = "pympp", extra = ["cdp", "tempo"] },
@@ -2002,6 +2012,7 @@ requires-dist = [
     { name = "mcp", marker = "extra == 'server'", specifier = ">=2" },
     { name = "numpy", marker = "extra == 'server'", specifier = ">=2.1" },
     { name = "obstore", marker = "extra == 'server'", specifier = ">=0.11,<0.12" },
+    { name = "phonenumbers", marker = "extra == 'server'", specifier = ">=9.0.44" },
     { name = "pillow", marker = "extra == 'server'", specifier = ">=11" },
     { name = "posthog", specifier = ">=7.47.3" },
     { name = "pydantic-settings", extras = ["aws-secrets-manager"], marker = "extra == 'server'", specifier = ">=2.5" },

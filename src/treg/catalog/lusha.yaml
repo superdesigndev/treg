@@ -49,6 +49,7 @@ source:
 # documented essentials rather than an exhaustive schema. Treat `note` as the contract.
 
 pricing_url: https://www.lusha.com/pricing/  # A no-match is free; a search that returns rows is not.
+partner_header: x-partner-name
 # Every priced answer reports its own bill in `billing.creditsCharged` (0 on a no-match), so that
 # figure is the bill, uncapped; a 2xx without a readable one settles at the hold.
 defaults:
