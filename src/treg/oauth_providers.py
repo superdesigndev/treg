@@ -3336,6 +3336,39 @@ CLORO = OAuthProvider(
 )
 
 
+SURFACEDBY = OAuthProvider(
+    service="surfacedby",
+    display_name="SurfacedBy",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="sk_live_...",
+    # SurfacedBy Console reads the key from the X-API-Key header, so it never lands in a URL.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://console.surfacedby.com/keys",
+    setup_action_label="Get your SurfacedBy API key",
+    setup_steps=(
+        "Sign up at console.surfacedby.com and add credits under Billing.",
+        "Open API keys, create a live key and copy it. The full key is shown only once.",
+    ),
+    setup_note=(
+        "A full AI visibility check spends 10 credits ($1) from your Console balance; a failed "
+        "check is refunded. Connecting spends nothing: the probe is the free balance route."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary=(
+        "Run a live AI visibility audit of any website: what ChatGPT, Perplexity and Gemini say "
+        "about the brand, who they recommend instead, which sources they cite and what to fix."
+    ),
+    base_url="https://api.surfacedby.com/api/v1/console",
+    docs_url="https://docs.surfacedby.com/v1/console/overview",
+    probe_path="/credits/balance",  # free; an invalid key gets a 401 invalid_api_key here
+)
+
+
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
     display_name="CompanyEnrich",
@@ -4808,7 +4841,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, SURFACEDBY, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
