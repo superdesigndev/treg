@@ -1966,6 +1966,27 @@ async def test_a_provider_naming_no_wait_does_not_shorten_anothers(
     assert r.json()["detail"]["retry_after_s"] == 17
 
 
+async def test_a_429_with_the_rest_over_the_cost_ceiling_is_a_429(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"fiber": [FIBER_BUSY]}, seen))
+    """The affordable provider is rate-limited and every other one is over the caller's ceiling,
+    so never asked: the caller gets the rate limit and its wait, not a 502."""
+    plan = (await clients.get(f"/catalog/endpoints/{PERSONAL}")).json()["routing"]["plan"]
+    fiber = next(c["usd"] for c in plan if c["endpoint_id"].startswith("fiber-ai."))
+    others = [c["usd"] for c in plan if not c["endpoint_id"].startswith("fiber-ai.") and c.get("usd")]
+    assert others and min(others) > fiber, plan
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Max-Cost": f"{(fiber + min(others)) / 2:.6f}"})
+    assert [p for p, *_ in seen] == ["fiber"], r.text
+    detail = r.json()["detail"]
+    assert r.status_code == 429, r.text
+    assert detail["retry_after_s"] == 7
+    assert [t["outcome"] for t in detail["tried"]][0] == "error"
+    assert any(t["outcome"] == "skipped" for t in detail["tried"][1:])
+
+
 async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
     clients: AsyncClient, enrichment_on, monkeypatch,
 ):

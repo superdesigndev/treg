@@ -1592,6 +1592,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         n, cand = queue.pop(0)
         if options.max_cost_micro is not None and spent + (cand.price_micro or 0) > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
+            not_sent.add(id(tried[-1]))
             cost_capped = True
             continue
         if rejected_by and (cand.endpoint["provider"] in rejected_by or not _free_on_failure(cand)):
