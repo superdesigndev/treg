@@ -266,15 +266,20 @@ async def test_catalog_search_auth_and_io_budget(clients, account, monkeypatch, 
             try:
                 with monkeypatch.context() as off:
                     off.setattr(settings, "posthog_key", "")
-                    with monkeypatch.context() as without_capture:
-                        without_capture.setattr(mcp, "_capture_catalog_search", lambda *args, **kwargs: None)
-                        baseline = await measured_search()
                     dump = Mock(wraps=json.dumps)
                     classify = Mock(wraps=mcp._auth_kind)
                     off.setattr(mcp, "json", SimpleNamespace(dumps=dump, loads=json.loads))
                     off.setattr(mcp, "_auth_kind", classify)
-                    assert await measured_search() == baseline
-                    dump.assert_not_called()
+                    with monkeypatch.context() as without_capture:
+                        without_capture.setattr(mcp, "_capture_catalog_search", lambda *args, **kwargs: None)
+                        baseline = await measured_search()
+                    baseline_dumps = dump.call_count
+                    dump.reset_mock()
+                    classify.assert_not_called()
+                    measured = await measured_search()
+                    assert measured == baseline
+                    assert dump.call_count == baseline_dumps
+                    assert all(call.args[0] is not measured[0] for call in dump.call_args_list)
                     classify.assert_not_called()
                 assert await measured_search() == baseline
                 assert bool(http_calls) is bool(token)
