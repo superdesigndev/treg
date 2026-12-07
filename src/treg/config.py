@@ -584,14 +584,17 @@ class Settings(BaseSettings):
     # A shared rate window on treg's own keys (domain/capacity/rate_observe.py). `observe` asks it
     # about every platform call that goes upstream and logs its verdicts; the buckets named in
     # `provider_rate_enforce` (comma-separated, `view.rate_bucket` keys without the `#account`
-    # suffix) are also refused when full. Both need a Redis TREG_KV_URL.
-    provider_rate_mode: Literal["off", "observe"] = "off"
+    # suffix) are also refused when full. `enforce` asks it about those buckets only. Both need a
+    # Redis TREG_KV_URL.
+    provider_rate_mode: Literal["off", "observe", "enforce"] = "off"
     provider_rate_enforce: str = ""
 
     @model_validator(mode="after")
     def _provider_rate_configuration(self):
-        if self.provider_rate_enforce.strip() and self.provider_rate_mode != "observe":
-            raise ValueError("TREG_PROVIDER_RATE_ENFORCE needs TREG_PROVIDER_RATE_MODE=observe")
+        if self.provider_rate_enforce.strip() and self.provider_rate_mode == "off":
+            raise ValueError("TREG_PROVIDER_RATE_ENFORCE needs TREG_PROVIDER_RATE_MODE=observe or enforce")
+        if self.provider_rate_mode == "enforce" and not self.provider_rate_enforce.strip():
+            raise ValueError("TREG_PROVIDER_RATE_MODE=enforce needs TREG_PROVIDER_RATE_ENFORCE")
         if self.provider_rate_mode != "off":
             try:
                 url = urlsplit(self.kv_url)
@@ -600,7 +603,7 @@ class Settings(BaseSettings):
             except ValueError:
                 valid = False
             if not valid:
-                raise ValueError("TREG_PROVIDER_RATE_MODE=observe requires a valid Redis kv_url")
+                raise ValueError(f"TREG_PROVIDER_RATE_MODE={self.provider_rate_mode} requires a valid Redis kv_url")
         return self
 
     # Flat bounties, not a percentage of top-ups. At 0% platform margin a percentage would be a

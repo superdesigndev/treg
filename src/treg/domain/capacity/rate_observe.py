@@ -3,7 +3,8 @@
 A platform call about to go upstream on a bucket with a declared rate asks the shared window
 (`infra/provider_rate.py`) whether it would be admitted. On a bucket named in
 `provider_rate_enforce` a full window refuses the call (`refuses`); everywhere else it is relayed
-unchanged. Every verdict is counted against what happened: the provider's status, or `refused`.
+unchanged, or never asked about when the mode is `enforce`. Every verdict is counted against what
+happened: the provider's status, or `refused`.
 Each process emits one `capacity` line `rate_observe` per bucket and rate about once a minute
 (`flush_worker`) and once more at shutdown; an abrupt exit loses the counts not yet emitted.
 `over_2xx` is what enforcing the declared rate costs: calls the provider served that the window
@@ -52,7 +53,13 @@ _tallies: dict[tuple[str, int, float], _Tally] = {}
 
 
 def enabled() -> bool:
-    return get_settings().provider_rate_mode == "observe"
+    return get_settings().provider_rate_mode != "off"
+
+
+def asks(bucket: str) -> bool:
+    """Whether a call on this bucket asks the shared window."""
+    mode = get_settings().provider_rate_mode
+    return mode == "observe" or mode == "enforce" and _enforced(bucket)
 
 
 _names: tuple[str, frozenset[str]] = ("", frozenset())
@@ -79,7 +86,7 @@ def unknown_enforced_names() -> list[str]:
 
 
 async def observe(provider: str, bucket: tuple[str, int, float] | None) -> Seen | None:
-    if bucket is None or not enabled():
+    if bucket is None or not asks(bucket[0]):
         return None
     key, limit, window_s = bucket
     admission = await provider_rate.admit(key, limit, window_s)

@@ -292,11 +292,13 @@ The shared window holds a declared rate across processes. It observes every buck
 numbers are checked against what providers actually serve, and refuses only on the buckets an
 operator lists once those numbers hold.
 
-`TREG_PROVIDER_RATE_MODE` = `off` (default) | `observe` turns it on; `TREG_PROVIDER_RATE_ENFORCE`
+`TREG_PROVIDER_RATE_MODE` = `off` (default) | `observe` | `enforce` turns it on (`enforce` asks the
+store only about the buckets listed, so no other call pays for it); `TREG_PROVIDER_RATE_ENFORCE`
 names the buckets it refuses on (`view.rate_bucket` keys without the `#account` suffix,
 case-insensitive, so one name covers every treg-owned account of that bucket; startup warns
 `event=provider_rate_enforce_unknown` for a name this build declares no rate for). Either needs a
-Redis `TREG_KV_URL`, and an enforce list needs `observe`; `Settings` refuses to start otherwise.
+Redis `TREG_KV_URL`, an enforce list needs a mode other than `off`, and `enforce` needs a list;
+`Settings` refuses to start otherwise.
 
 - A platform call about to go upstream (not an archive hit, never an own key) asks
   `infra/provider_rate.admit` inside relay's `before_outbound`, after relay's own pre-send refusals,

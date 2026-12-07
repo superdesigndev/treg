@@ -2142,7 +2142,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
 
                 relay_options = {}
                 if ((mk is not None and _quota_targets(request, mk.endpoint_id))
-                        or (platform_tier and rl is not None and rate_observe.enabled())):
+                        or (platform_tier and rl is not None and rate_observe.asks(rl[0]))):
                     relay_options["before_outbound"] = admit_outbound
                 else:
                     await admit_outbound()
