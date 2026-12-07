@@ -1787,14 +1787,10 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                         or (isinstance(maximum, (int, float)) and value > maximum)):
                     invalid = "range"
             if invalid:
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule=invalid, detail={
-                        "error": "catalog_parameter_invalid",
-                        "endpoint_id": ep["id"],
-                        "parameter": f"body.{name}",
-                        "message": f"{ep['id']} received an invalid value for body.{name}",
-                    },
-                )
+                # Strict JSON types also reject numeric strings and explicit nulls.
+                violation = params.check({**spec, "required": True}, None if invalid == "type" else value)
+                reason = violation[1] if violation else f"must meet the declared {invalid} constraint"
+                raise _parameter_refused(ep, f"body.{name}", invalid, reason)
     for name, spec in fields.items():
         if not isinstance(spec, dict) or spec.get("type") != "array":
             continue

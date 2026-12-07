@@ -408,10 +408,10 @@ class _OpenAIClientGate:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method not in ("tools/list", "initialize") or not _is_openai_client(
+        if ctx.method not in ("tools/list", "initialize", "server/discover") or not _is_openai_client(
                 getattr(getattr(ctx, "request", None), "headers", None)):
             return result
-        if ctx.method == "initialize":
+        if ctx.method in ("initialize", "server/discover"):
             if isinstance(result, dict):
                 return {**result, "instructions": _BASE_INSTRUCTIONS}
             return result.model_copy(update={"instructions": _BASE_INSTRUCTIONS})
@@ -779,6 +779,7 @@ class CallOut(TypedDict, total=False):
 
 class TeamCallOut(CallOut, total=False):
     result_state: Literal["empty"] | None
+    call_template: str | None
 
 
 class ResourcesOut(TypedDict, total=False):
@@ -801,8 +802,10 @@ class CallResultOut(TypedDict, total=False):
     detail: Any
 
 
-class MediaOut(TeamCallOut, total=False):
+class MediaOut(CallOut, total=False):
     """Structured metadata paired with native MCP audio content."""
+
+    result_state: Literal["empty"] | None
 
 
 class BalanceOut(TypedDict, total=False):
@@ -2245,6 +2248,27 @@ def _capture_catalog_get(
         pass
 
 
+def _catalog_recovery_visible(ep: dict, surface: _SurfacePolicy) -> bool:
+    return not (ep.get("status") or surface.hides(ep) or oauth_providers.is_paused(ep.get("provider")))
+
+
+def _paused_catalog_alternative(cat: catalog_store.Catalog, ep: dict, surface: _SurfacePolicy) -> dict | None:
+    capability = ep.get("capability")
+    parent = catalog_store.routed_parent(cat, capability) if catalog_store.routed_discovery_on() else None
+    if parent is not None and _catalog_recovery_visible(parent, surface) and any(
+        (child := cat.by_id.get(endpoint_id)) is not None and _catalog_recovery_visible(child, surface)
+        for endpoint_id in parent.get("routed_children") or ()
+    ):
+        return parent
+    siblings = [
+        (row, 0.0) for row in cat.for_capability(capability)
+        if row.get("kind") != "routed" and _catalog_recovery_visible(row, surface)
+    ]
+    if not siblings:
+        return None
+    return catalog_store.rerank(siblings, {}, cat)[0][0]
+
+
 async def _catalog_get_impl(
     endpoint_id: str, ctx: Context | None, *, surface: _SurfacePolicy
 ) -> CatalogGetOut:
@@ -2266,12 +2290,15 @@ async def _catalog_get_impl(
 
     if surface.hides(raw_ep):
         return finish({"error": f"{endpoint_id} is not available here: {_DIRECTORY_HIDDEN_NOTE}"}, "hidden")
-    if raw_ep is not None and catalog_store.paused(raw_ep):
+    if raw_ep is not None and oauth_providers.is_paused(raw_ep.get("provider")):
         # `provider` is a dict in this schema, so the typed code rides in `error`, the words in `detail`.
-        return finish({
+        paused: CatalogGetOut = {
             "error": "provider_paused",
             "detail": oauth_providers.paused_message(raw_ep["provider"]),
-        }, "paused")
+        }
+        if alternative := _paused_catalog_alternative(cat, raw_ep, surface):
+            paused["hints"] = [f"Try catalog_get(endpoint_id={alternative['id']!r}) for the same capability."]
+        return finish(paused, "paused")
     api_context = (_api(token) if surface is _TEAM_SURFACE
                    else _api(token, client_name=surface.client_name))
     try:
@@ -2293,14 +2320,12 @@ async def _catalog_get_impl(
         )
         raise
     if r is None or r.status_code == 404:
+        near = catalog_store.near_ids(endpoint_id, cat, keep=lambda ep: _catalog_recovery_visible(ep, surface))
         return finish({
             "error": f"unknown endpoint {endpoint_id!r}",
-            # Naming the near miss, not just the tool to go back to. An id one segment off is
-            # the common failure — and the loop breaks at its FIRST step, so an agent that only
-            # hears "search again" re-runs the same search and re-derives the same wrong id.
-            "hints": [catalog_store.unknown_id_hint(endpoint_id, cat),
-                      "or use catalog_search to find the right id"],
-            "did_you_mean": catalog_store.near_ids(endpoint_id, cat),
+            "hints": ["did you mean " + ", ".join(near) + "?" if near else
+                      'Use catalog_search(query="<what you want to do>") to find the endpoint id.'],
+            "did_you_mean": near,
         }, "unknown", r.status_code if r is not None else None)
     out = _body(r)
     if r.status_code != 200:
@@ -2527,7 +2552,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     is_hub = (ep is None and not catalog_only and hub_app.enabled()
               and hub_app.is_hub_id_shape(endpoint_id))
     if ep is None and not is_hub and (catalog_only or "/" not in endpoint_id):
-        near = catalog_store.near_ids(endpoint_id, cat)
+        near = catalog_store.near_ids(endpoint_id, cat, keep=lambda ep: _catalog_recovery_visible(ep, surface))
         refused("unknown_endpoint", did_you_mean_count=len(near))
         return {"error": f"unknown endpoint {endpoint_id!r}",
                 "hint": ("did you mean " + ", ".join(near) + "?" if near else
@@ -2825,6 +2850,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "duration_ms": compare_duration,
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, r, surface)
+    _call_recovery_guidance(out, r, ep, surface)
     return out
 
 
@@ -2886,6 +2912,149 @@ def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _Sur
         out["body"] = _without_purchase_pointers(out.get("body"))
         if is_balance_refusal(r.headers, out.get("body")):
             out["hint"] = surface.balance_hint
+
+
+_PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
+
+
+def _required_header_names(ep: dict[str, Any]) -> set[str]:
+    names: set[str] = set()
+    headers = (ep.get("input") or {}).get("headers")
+    if isinstance(headers, dict):
+        for name, spec in headers.items():
+            if isinstance(spec, dict) and spec.get("required"):
+                names.add(str(name).lower())
+    platform_rules = ep.get("platform_request")
+    if isinstance(platform_rules, dict):
+        for path, expected in platform_rules.items():
+            if str(path).startswith("headers.") and expected is not None:
+                names.add(str(path).split(".", 1)[1].lower())
+    return names
+
+
+def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None) -> str | None:
+    if ep.get("team_label") or ep.get("caller_email") or slot_kind == "headers":
+        return None
+    try:
+        template = _mcp_call_template(ep)
+        args = json.loads(template)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+    if not isinstance(args, dict):
+        return None
+    required_headers = _required_header_names(ep)
+    if required_headers:
+        raw_headers = args.get("headers")
+        template_headers = {str(k).lower() for k in raw_headers} if isinstance(raw_headers, dict) else set()
+        if not required_headers.issubset(template_headers):
+            return None
+    method = ep.get("method") or "GET"
+    reads_query = method in ("GET", "HEAD", "DELETE")
+    query_args = args.get("params" if reads_query else "query") or {}
+    provider = oauth_providers.get(ep.get("provider") or "")
+    cred_params = getattr(provider, "credential_path_params", frozenset()) if provider else frozenset()
+    path_names = [n for n in _PATH_PLACEHOLDER.findall(ep.get("path") or "") if n not in cred_params]
+    if any(n not in query_args for n in path_names):
+        return None
+    has_body_decl = bool((ep.get("input") or {}).get("body") or (ep.get("test_request") or {}).get("body"))
+    has_body_slot = any(k in args for k in ("body", "form", "uploads")) or (not reads_query and "params" in args)
+    if slot_kind == "body" and has_body_decl and not has_body_slot:
+        return None
+    return template
+
+
+def _call_recovery_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
+                            surface: _SurfacePolicy) -> None:
+    if (r.status_code not in (400, 402) or out.get("whose_error") != "treg"
+            or r.headers.get("X-Treg-Idempotent-Replay")):
+        return
+    body = out.get("body")
+    detail = body.get("detail") if isinstance(body, dict) else None
+    error = detail.get("error") if isinstance(detail, dict) else None
+    if r.status_code == 402:
+        if error == "route_max_cost":
+            ceiling = '`headers["X-Treg-Route-Max-Cost"]`'
+            if surface is _TEAM_SURFACE:
+                ceiling = f"`max_cost_usd` or {ceiling}"
+            out["hint"] = (f"The call exceeds its USD ceiling. Raise it with {ceiling} if the budget allows, "
+                           "or narrow the filters or result count if the endpoint supports them.")
+        return
+    if ep is None or ep.get("kind") == "hub":
+        return
+
+    method = ep.get("method") or "GET"
+    slot_kind: str | None = None
+    if isinstance(detail, dict):
+        param_root = str(detail.get("parameter") or "").partition(".")[0]
+        if param_root in ("pathParams", "queryParams") or any(
+            marker in str(detail.get(key) or "") for key in ("hint", "message")
+            for marker in ("pathParams.", "queryParams.", "--query ")
+        ):
+            slot_kind = "url"
+        elif param_root == "headers":
+            slot_kind = "headers"
+        elif param_root == "body" or "omit the request body" in str(detail.get("message") or ""):
+            slot_kind = "body"
+        elif param_root == "authorization_method":
+            slot_kind = "other"
+    elif isinstance(detail, str) and detail.startswith(f"{ep['id']} "):
+        # Every HTTP 400 string prefixed with the endpoint id comes from catalog method or parameter checks.
+        if detail.endswith(f"add --method {method}"):
+            error = "method_mismatch"
+        else:
+            error = "catalog_parameter_invalid"
+            if "--query " in detail or "(a path segment)" in detail or "(a path parameter" in detail:
+                slot_kind = "url"
+            elif " body" in detail or "request body" in detail:
+                slot_kind = "body"
+            else:
+                slot_kind = "other"
+    if error not in ("catalog_parameter_invalid", "method_mismatch"):
+        return
+    if error == "method_mismatch":
+        # Keep the caller's real arguments intact rather than suggesting a catalog example template.
+        out["hint"] = (
+            f"Use method={method!r} and keep your original arguments."
+            if surface is _TEAM_SURFACE
+            else f"Use catalog_get(endpoint_id={ep['id']!r}) to confirm the HTTP method."
+        )
+        return
+
+    if surface is _TEAM_SURFACE and (template := _recovery_call_template(ep, slot_kind)):
+        out["call_template"] = template
+        hint = "Use `call_template` for the retry arguments."
+    else:
+        hint = f"Use catalog_get(endpoint_id={ep['id']!r}) for the retry arguments."
+    if slot_kind == "url":
+        slot = "params" if method in ("GET", "HEAD", "DELETE") else "query"
+        hint = f"Send path and query parameters in `{slot}={{...}}`. {hint}"
+    elif slot_kind == "headers":
+        hint = f"Check the request headers in `headers={{...}}`. {hint}"
+    elif slot_kind == "body":
+        parts = catalog_store.call_template_parts(ep, merge_path_params=True)
+        inp_body = (ep.get("input") or {}).get("body")
+        has_body_decl = bool(inp_body or (ep.get("test_request") or {}).get("body"))
+        is_array = (
+            isinstance(parts.body, list)
+            or isinstance((ep.get("test_request") or {}).get("body"), list)
+            or (isinstance(inp_body, dict) and inp_body.get("type") == "array")
+        )
+        shape = "[...]" if is_array else "{...}"
+        if parts.body_type == "multipart":
+            hint = f"Send multipart fields in `form={{...}}` and `uploads=[...]`. {hint}"
+        elif method in ("GET", "HEAD", "DELETE"):
+            if has_body_decl:
+                hint = f"Send the request body in `body={shape}`. {hint}"
+            else:
+                hint = f"This {method} endpoint takes query parameters in `params={{...}}`, not a request body. {hint}"
+        elif parts.query_params:
+            hint = f"Send path and query parameters in `query={{...}}` and the request body in `body={shape}`. {hint}"
+        elif parts.body_type == "form":
+            hint = f"Send the form body fields in `params={{...}}`. {hint}"
+        else:
+            kind = "JSON array" if is_array else "JSON object"
+            hint = f"Send the {kind} body in `params={shape}`. {hint}"
+    out["hint"] = hint
 
 
 @org_traffic.mcp_adapter("call_media")
