@@ -384,6 +384,8 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
         assert ignored_filters(cat.adapters[eid], contract, asked, soft=False) == ()
     titled_q, _ = canonical_identity(contract, {"q": "backend engineer", "title": "Backend Engineer"})
     assert not unscoped(cat.adapters["icypeas.people.search"], contract, titled_q)
+    assert "q" not in ignored_filters(cat.adapters["icypeas.people.search"], contract, titled_q), \
+        "title carries q; it is not an ignored filter"
     # A bare q is still scoping: a company-only child cannot answer it
     q_only, _ = canonical_identity(contract, {"q": "executives"})
     assert unscoped(cat.adapters["icypeas.people.search"], contract, q_only) == ("q",)

@@ -1151,6 +1151,7 @@ adapters:
           profile_url: linkedin_url, email: work_email, email_status: email_status,
           summary: linkedin_headline}
   prospeo.people.search:
+    # Prospeo can send company websites and person_name_or_job_title on one call, so {company_domain, q} is a real variant.
     accepts: [[company_domain, title, q], [company_domain, q], [title, company_domain], [company_domain], [title], [q]]
     in: {q: body.filters.person_name_or_job_title,
          company_domain: body.filters.company.websites.include,

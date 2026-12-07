@@ -164,16 +164,14 @@ def _scope_used(adapter: Adapter, contract: Contract, identity: dict[str, Any]) 
 
 def _forgiven_stand_in(key: str, adapter: Adapter, contract: Contract, identity: dict[str, Any],
                        used: set[str]) -> bool:
-    """True when key is a stand-in the caller wrote and this adapter already hard-sends another
-    caller-supplied scoping key. Missing q on a company-domain child is then a looser in-scope
-    answer (an ignored filter), not a different question. A soft send (the company in Exa's query
-    text) does not count: those rows need not match the company."""
     stand_in = getattr(adapter, "_stand_in", None) or {}
-    if key not in stand_in or identity.get(key) in (None, ""):
+    if key in used or key not in stand_in or identity.get(key) in (None, ""):
         return False
     soft = set(getattr(adapter, "soft", None) or ())
-    return any(k in used and k not in soft and identity.get(k) not in (None, "")
-               for k in contract.scoping if k != key)
+    return any(
+        k in used and k not in soft and isinstance(identity.get(k), str) and identity[k]
+        for k in contract.scoping if k != key
+    )
 
 
 def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> tuple[str, ...]:
