@@ -467,6 +467,11 @@ On mainnet the x402 facilitator is Coinbase's
 (`TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.cdp.coinbase.com/platform/v2/x402`) and needs
 `TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID` and `_SECRET`, plus Base mainnet USDC as
 `TREG_AGENT_PAYMENTS_X402_ASSET` with `TREG_AGENT_PAYMENTS_X402_ASSET_NAME="USD Coin"`.
+Tempo's facilitator replaces it when `TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT` names the Tempo
+address to pay out to: then `TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.tempo.xyz/v1/x402`,
+`TREG_AGENT_PAYMENTS_X402_PAY_TO` is the Base deposit address its `GET /supported` names, no CDP key,
+and Tempo's API key (scope `mpp:write`) as `TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY` or, when empty,
+the Tempo RPC key.
 `TREG_AGENT_PAYMENTS_SETTLEMENT` is `wallet` (the recipients are treg's own wallet) or `stripe` (they
 are Stripe deposit addresses from `treg-worker agentpay stripe-address`; needs
 `TREG_AGENT_PAYMENTS_STRIPE_SECRET_KEY`, the key of the Stripe account with stablecoins enabled, or
