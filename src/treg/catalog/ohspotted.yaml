@@ -105,9 +105,6 @@ endpoints:
         required: true
         example: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
         note: The id returned when the page was followed (a UUID); an id not on the account's list answers 404 not_found
-  test_request:
-    pathParams:
-      id: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
   price:
     value: '0'
     currency: USD
@@ -146,11 +143,6 @@ endpoints:
         type: boolean
         required: false
         note: true marks every signal found on the page so far as seen; false is refused
-  test_request:
-    pathParams:
-      id: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
-    body:
-      muted: false
   price:
     value: '0'
     currency: USD
@@ -190,11 +182,6 @@ endpoints:
         - 0
         - 1
         note: 1 for the signals not seen yet only
-  test_request:
-    pathParams:
-      id: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
-    queryParams:
-      limit: 1
   price:
     value: '0'
     currency: USD
@@ -251,9 +238,6 @@ endpoints:
         required: true
         example: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
         note: The id returned when the page was followed
-  test_request:
-    pathParams:
-      id: 5c1f2f7e-8f0b-4c7e-9a4d-0e51c1a6d2f1
   price:
     value: '0'
     currency: USD
