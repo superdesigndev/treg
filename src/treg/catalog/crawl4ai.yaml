@@ -151,16 +151,15 @@ endpoints:
     platform: web
     domain: search
     scope: any_account
-    method: POST
+    method: GET
     path: /tools/search
     name: "Web search engine results for a query: title, URL, snippet"
     summary: "Live web search across several engines, ranked and cleaned: each result has a title, URL and snippet. When the live web returns fewer than 10 results, results from the Crawl4AI index fill the list. For follow-up questions, related queries and an entity card, use crawl4ai.web.search.rich."
     input:
-      bodyType: json
-      body:
+      queryParams:
         q: {type: string, required: true, note: "max 512 characters. site: and quoted phrases are read as hints, not filters: check each row's URL and snippet against them", example: "rust web crawler"}
       note: "For follow-up questions, related queries, an entity card, videos and news, use crawl4ai.web.search.rich."
-    test_request: {body: {q: "rust web crawler"}}
+    test_request: {queryParams: {q: "rust web crawler"}}
     cost:
       type: per_call
       value: 0.15
@@ -183,16 +182,15 @@ endpoints:
     platform: web
     domain: search
     scope: any_account
-    method: POST
+    method: GET
     path: /tools/search
     name: Search the web with rich results
     summary: "Web search plus a rich block: follow-up questions, related queries, an entity card, videos, news and discussions."
     input:
-      bodyType: json
-      body:
+      queryParams:
         q: {type: string, required: true, note: "max 512 characters. site: and quoted phrases are read as hints, not filters: check each row's URL and snippet against them", example: "why is the sky blue"}
         rich: {type: integer, required: true, enum: [1], example: 1}
-    test_request: {body: {q: "why is the sky blue", rich: 1}}
+    test_request: {queryParams: {q: "why is the sky blue", rich: 1}}
     cost:
       type: per_success
       value: 0.15
@@ -256,23 +254,21 @@ endpoints:
     platform: web
     domain: search
     scope: any_account
-    method: POST
+    method: GET
     path: /tools/answer
     # The answer service was rebuilt on 2026-10-07; calls before that measured the old one.
     observed_from: '2026-10-08'
     name: "Web search answer with sources and citations (research)"
-    body_allowlist: true
     summary: "Answers a question or a whole agent prompt (up to 4,000 characters) from the web's current top results, with the pages it drew on. Ask for JSON in the question, or pass a JSON Schema, and the answer is JSON of that shape. data.answer.source says whether the text is Google's own answer (google_ai_mode, google_ai_overview) or written from the pages (crawl4ai). data.answered is false, and free, when the pages hold no answer. Experimental: fields may be added."
     input:
-      bodyType: json
-      body:
+      queryParams:
         q: {type: string, required: true, note: "the question or prompt, up to 4,000 characters; say the shape you want inside it, e.g. 'answer with JSON only: {...}'", example: "who founded stripe"}
         schema: {type: string, required: false, note: "a JSON Schema object as a JSON string, up to 4,000 bytes; the answer is then JSON of exactly that shape (parse data.answer.text)"}
-        deep: {type: boolean, required: false, default: true, note: "true reads pages and writes an answer when the web has none; false returns only the web's own direct answer, else answered false"}
+        deep: {type: integer, required: false, enum: [0, 1], default: 1, note: "1 reads pages and writes an answer when the web has none; 0 returns only the web's own direct answer, else answered false"}
         gl: {type: string, required: false, note: "search country, e.g. us"}
         hl: {type: string, required: false, note: "search language, e.g. en"}
         nocache: {type: integer, required: false, enum: [1], note: "1 skips every cache"}
-    test_request: {body: {q: "who founded stripe"}}
+    test_request: {queryParams: {q: "who founded stripe"}}
     cost:
       type: per_success
       value: 2.15
@@ -295,20 +291,19 @@ endpoints:
     platform: google
     domain: serp
     scope: any_account
-    method: POST
+    method: GET
     path: /tools/answer
     name: Google AI Mode answer with citations for a question
     summary: "Google's own AI Mode / AI Overview answer for a question, word for word, with data.answer.source naming which. deep must be 0, so the text is never written by another model; data.answered is false, and free, when Google shows no direct answer. Text only: no product, place or ad cards."
-    body_allowlist: true
+    strict_query: true
     input:
-      bodyType: json
-      body:
+      queryParams:
         q: {type: string, required: true, note: "the question, up to 4,000 characters", example: "what is a stock split"}
         deep: {type: string, required: true, enum: ["0"], note: "must be 0: only Google's own answer"}
         gl: {type: string, required: false, note: "search country, e.g. us"}
         hl: {type: string, required: false, note: "search language, e.g. en"}
         nocache: {type: string, required: false, enum: ["1"], note: "1 skips every cache"}
-    test_request: {body: {q: "what is a stock split", deep: "0"}}
+    test_request: {queryParams: {q: "what is a stock split", deep: "0"}}
     cost:
       type: per_success
       value: 0.15
@@ -331,14 +326,13 @@ endpoints:
     platform: google
     domain: serp
     scope: any_account
-    method: POST
+    method: GET
     path: /tools/serp
     name: "Google search results (SERP): organic rank, AI overview"
     summary: "One Google results page as JSON: every organic result with its rank (position, and position_absolute counting the blocks above it), and each block Google showed (People also ask, local pack, videos, ...; the AI Overview when Google showed one: always with source=google, otherwise only when the answer came from Google directly, see the source parameter). Localised to a country, a language and optionally a city. When rows is empty, data.empty_reason says why: google_no_results (Google matched nothing) or rescue_no_results (another provider may still have results)."
-    body_allowlist: true
+    strict_query: true
     input:
-      bodyType: json
-      body:
+      queryParams:
         q: {type: string, required: true, note: "the query, up to 512 characters. Google's own page (source gg) reads site: and quoted phrases as hints, not filters: check each row's link and text against them", example: "best crm software"}
         country: {type: string, required: false, note: "two-letter Google country (gl), default us"}
         language: {type: string, required: false, note: "Google interface language (hl), e.g. en or pt-br; default en"}
@@ -348,7 +342,7 @@ endpoints:
         time: {type: string, required: false, enum: [hour, day, week, month, year], note: "Google's time filter"}
         fresh: {type: string, required: false, enum: ["1"], note: "1 skips the cache"}
         source: {type: string, required: false, enum: [auto, google], note: "auto (default) may answer from Crawl4AI's fallback page, which has no AI Overview; google answers from Google's own page only, with the AI Overview when Google shows one, and is a free 503 when Google cannot be reached. The answer's data.source names the page that answered: gg is Google's own, gs the fallback"}
-    test_request: {body: {q: "best crm software", country: us}}
+    test_request: {queryParams: {q: "best crm software", country: us}}
     cost:
       type: per_success
       value: 0.38
@@ -874,7 +868,7 @@ endpoints:
     platform: ai-search
     scope: any_account
     method: POST
-    path: /recipes/chatgpt-answer
+    path: /tools/chatgpt-answer
     name: ChatGPT's answer to a question
     summary: 'Get ChatGPT''s answer to one question as a logged-out visitor sees it, with the sources it cited: for
       brand and AI-search visibility checks.'
@@ -1182,7 +1176,7 @@ endpoints:
     platform: booking
     scope: any_account
     method: POST
-    path: /recipes/booking-hotel
+    path: /tools/booking-hotel
     name: One Booking.com hotel
     summary: 'Get one Booking.com hotel: stars, address, guest score per category, facilities, check-in times, nearby
       places and photos.'
@@ -1344,7 +1338,7 @@ endpoints:
     platform: etsy
     scope: any_account
     method: POST
-    path: /recipes/etsy-search
+    path: /tools/etsy-search
     name: Etsy search results
     summary: Search Etsy listings by keyword and get title, link, price, star rating, shop, free shipping and the
       Bestseller badge.
@@ -1841,7 +1835,7 @@ endpoints:
     platform: glassdoor
     scope: any_account
     method: POST
-    path: /recipes/glassdoor-jobs
+    path: /tools/glassdoor-jobs
     name: Jobs on Glassdoor for a search
     summary: 'List the jobs on Glassdoor''s first search page for a query: title, employer and rating, location, pay
       range and posting age.'
@@ -2078,7 +2072,7 @@ endpoints:
     platform: google
     scope: any_account
     method: POST
-    path: /recipes/google-shopping-product
+    path: /tools/google-shopping-product
     name: One Google Shopping product
     summary: 'Get one Google Shopping product: title, brand, price, every store''s offer, delivery, specifications
       and images.'
@@ -2251,7 +2245,7 @@ endpoints:
     platform: indeed
     scope: any_account
     method: POST
-    path: /recipes/indeed-jobs
+    path: /tools/indeed-jobs
     name: Indeed job search results
     summary: Search Indeed's US job listings (www.indeed.com) and get title, company, location, salary text, job type
       and posting age.
@@ -3792,7 +3786,7 @@ endpoints:
     platform: tiktok-shop
     scope: any_account
     method: POST
-    path: /recipes/tiktok-shop-product
+    path: /tools/tiktok-shop-product
     name: One TikTok Shop product
     summary: 'Get one TikTok Shop (US) product: price, units sold, rating, variants with prices, store, description
       and images.'
@@ -4085,7 +4079,7 @@ endpoints:
     platform: walmart
     scope: any_account
     method: POST
-    path: /recipes/walmart-product
+    path: /tools/walmart-product
     name: One Walmart product
     summary: 'Get one Walmart product: brand, price, stock, rating breakdown, seller, specifications, variants and
       latest reviews.'
@@ -4601,7 +4595,7 @@ endpoints:
     platform: yelp
     scope: any_account
     method: POST
-    path: /recipes/yelp-reviews
+    path: /tools/yelp-reviews
     name: Reviews of a Yelp business
     summary: List the recommended reviews on a Yelp business page, in Yelp's order, with stars, date, text, reviewer
       and reactions.
@@ -5156,7 +5150,7 @@ endpoints:
     capability: people.email.verify
     platform: people
     scope: any_account
-    method: POST
+    method: GET
     host: gate.crawl4ai.com
     path: /tools/verify
     name: E-mail verifier
@@ -5164,19 +5158,13 @@ endpoints:
       unknown, with confidence, reason words and the mail provider. Microsoft 365 catch-all domains get an
       account check that resolves many accept_all answers.'
     input:
-      bodyType: json
-      body:
+      queryParams:
         email:
           type: string
           required: true
           example: alex@example.com
           note: the address to check
-        check:
-          type: string
-          required: false
-          enum: [email]
-          default: email
-    body_allowlist: true
+    strict_query: true
     cost:
       type: per_success
       value: 1.5
@@ -5191,9 +5179,8 @@ endpoints:
         unknown and errors are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
-      body:
+      queryParams:
         email: nobody@no-such-domain-c4test.com
-        check: email
     verified: '2026-12-07'
     added: '2026-11-14'
     example_response: examples/crawl4ai.people.email.verify.json

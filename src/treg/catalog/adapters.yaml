@@ -734,8 +734,7 @@ adapters:
     verdicts: {accept_all: catch_all}
   crawl4ai.people.email.verify:
     accepts: [[email]]
-    in: {email: body.email}
-    const: {body.check: email}
+    in: {email: queryParams.email}
     out: {valid: "rows[0].status == 'valid'", status: "rows[0].status"}
     miss: "rows[0].status == null"
     verdicts: {accept_all: catch_all}
@@ -3461,9 +3460,9 @@ adapters:
           about: output.data.about, linkedin_url: output.data.url}
   crawl4ai.google.serp.organic:
     accepts: [[q]]
-    in: {q: body.q}
-    in_expr: {body.country: "lower(country)", body.language: "lower(language)", body.num: "at_most(ceil_to(limit, 10), 100)",
-              body.source: "choose(ai_overview, 'google', null)"}
+    in: {q: queryParams.q}
+    in_expr: {queryParams.country: "lower(country)", queryParams.language: "lower(language)", queryParams.num: "at_most(ceil_to(limit, 10), 100)",
+              queryParams.source: "choose(ai_overview, 'google', null)"}
     out: {results: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
   anyapi.google.serp.organic:
@@ -3711,7 +3710,7 @@ adapters:
     miss: "coalesce(results, []) == []"
   crawl4ai.web.search:
     accepts: [[q]]
-    in: {q: body.q}
+    in: {q: queryParams.q}
     out: {results: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
   firecrawl.web.search:
@@ -4107,7 +4106,7 @@ adapters:
   crawl4ai.web.search.rich:
     route: false
     accepts: [[q]]
-    in: {q: body.q}
+    in: {q: queryParams.q}
     out: {results: rows, count: "len(rows)"}
     miss: "coalesce(rows, []) == []"
   parallel.web.search.advanced:
@@ -4669,8 +4668,8 @@ adapters:
   crawl4ai.google.serp.ai_mode:
     route: false
     accepts: [[q]]
-    in: {q: body.q, country: body.gl}
-    const: {body.deep: "0"}
+    in: {q: queryParams.q, country: queryParams.gl}
+    const: {queryParams.deep: "0"}
     out: {answer: data.answer.text}
     miss: "coalesce(data.answer.text, null) == null"
   serpapi.x.google-ai-mode:
@@ -4692,7 +4691,7 @@ adapters:
   crawl4ai.web.answer:
     route: false
     accepts: [[q]]
-    in: {q: body.q}
+    in: {q: queryParams.q}
     out: {answer: data.answer.text, sources: data.answer.sources}
     miss: "coalesce(data.answer.text, null) == null"
   exa.web.answer:
