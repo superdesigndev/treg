@@ -91,6 +91,17 @@ async def test_update_result_vocabulary(clients, relay_on):
     assert "source" not in props and "path" not in props
 
 
+async def test_telemetry_cleanup_vocabulary(clients, relay_on):
+    r = await clients.post("/cli/events", json={"events": [{
+        "event": "cli_telemetry_cleanup", "distinct_id": INSTALL_ID,
+        "properties": {"files": 24126, "bytes": 641_000_000_000, "queue_bytes": 262_144, "cli_version": "1.0.0",
+                       "os": "Darwin", "arch": "arm64", "path": "/Users/a/.treg"}}]})
+    assert r.status_code == 204
+    assert relay_on[0]["properties"] == {
+        "files": 24126, "bytes": 641_000_000_000, "queue_bytes": 262_144, "cli_version": "1.0.0", "os": "Darwin",
+        "arch": "arm64", "$process_person_profile": False, "$geoip_disable": True, "$lib": "treg-cli"}
+
+
 @pytest.mark.parametrize("body", [b"not json", b'{"events": "x"}', b"[]",
                                   b'{"events": [' + b",".join([b"{}"] * 51) + b"]}"])
 async def test_malformed_batches_are_refused(clients, relay_on, body):
