@@ -12,8 +12,9 @@ it rewrites only the two marked blocks (proposed capabilities, endpoints) and ke
                     the endpoint's example (its own price per call; a failed call is free)
     ... --from FILE read the recipe list from a saved `GET /recipes` answer instead of the API
 
-Recipes that only run as jobs (`run: job`) are left out: the catalog row is a single call. A
-recipe input marked `secret` (a caller's own login cookies) is never declared, and
+A recipe that runs only as a job (`run: job`) answers 202 with `data.job_id`: its row is async and
+polls the shared job read (`crawl4ai.web.crawl.status`), settling from the finished job's
+`usage.cost`. A recipe input marked `secret` (a caller's own login cookies) is never declared, and
 `body_allowlist` keeps any undeclared field from being relayed.
 
 A row's summary, note and parameter notes come from TEXT, written to the catalog's rules for them
@@ -251,7 +252,7 @@ TEXT: dict[str, dict] = {
     "chatgpt-answer": {
         "summary": "Get ChatGPT's answer to one question as a logged-out visitor sees it, with the sources it "
                    "cited: for brand and AI-search visibility checks.",
-        "note": "A run takes 30 s to 2 minutes: allow the call that long.",
+        "note": "Runs as a job of 30 s to 2 minutes: the call answers at once with the job, and GET /tasks/{call_id} reads the answer when it is done.",
         "input": {"web_search": "lets ChatGPT search the web before it answers",
                   "country": "the country the question is asked from, like us"},
     },
@@ -619,7 +620,7 @@ TEXT: dict[str, dict] = {
     "tiktok-shop-product": {
         "summary": "Get one TikTok Shop (US) product: price, units sold, rating, variants with prices, store, "
                    "description and images.",
-        "note": "A run takes 1 to 3 minutes: allow the call that long.",
+        "note": "Runs as a job of 1 to 3 minutes: the call answers at once with the job, and GET /tasks/{call_id} reads the product when it is done.",
         "input": {"product": "the product's TikTok Shop URL or its id (the long number in the URL)"},
     },
     "tiktok-user-videos": {
@@ -853,14 +854,36 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
             test = {alt[0]: inputs[alt[0]]["example"]}
     if all(v.get("example") is not None for v in inputs.values() if v.get("required")):
         ep["test_request"] = {"body": test}     # a recipe with no required input runs on {}
+    if r.get("run") == "job":
+        _as_job(ep, PRICE.get(r["name"], DEFAULT_PRICE), today)
     if captured and captured.get("ok"):
         ep["verified"] = captured.get("verified", today)
         ep["example_response"] = f"examples/{ep['id']}.json"
+        if r.get("run") == "job":
+            ep["terminal_example_response"] = f"examples/{ep['id']}.terminal.json"
     elif "test_request" in ep:
         ep["unverified"] = (captured or {}).get("why") or "not run yet"
     else:
         ep["untestable"] = "the recipe lists no example for a required input"
     return ep
+
+
+def _as_job(ep: dict, price: float, today: str) -> None:
+    """A job recipe's row: the call answers 202 with the job id, and the finished job carries the
+    rows under `results` and the charge under `usage.cost`."""
+    del ep["async"], ep["cost"]
+    ep["price"] = {"value": f"{price:g}", "currency": "credit", "unit": "call",
+                   "note": (f"treg's account price: {price:g} credits a run; a run with no rows, a refused "
+                            "input and a failed run are free. The finished job's usage.cost settles the call.")}
+    ep["provenance"] = {"source": "observed", "source_url": f"{BASE}/tools", "checked": today, "confidence": "verified"}
+    ep["settle"] = {"usage": {"path": "response.usage.cost", "unit": "credit"}}
+    ep["miss"] = {"when": [{"path": "response.status", "op": "equals", "value": "done"},
+                           {"path": "response.results", "op": "empty"}]}
+    ep["async"] = {"id_from": "data.job_id",
+                   "poll": {"endpoint": "crawl4ai.web.crawl.status", "param": {"in": "pathParams", "name": "id"}},
+                   "status": {"path": "status", "progress": ["pending", "running", "paused"], "success": ["done"],
+                              "failure": ["failed", "cancelled"]},
+                   "result": {"path": "results"}, "interval": 10}
 
 
 def capture(r: dict, test: dict | None, key: str, people: bool = False) -> dict:
@@ -896,8 +919,6 @@ def main(argv: list[str]) -> int:
     for name in sorted(set(TEXT) - {r["name"] for r in listed}):
         print(f"{name}: TEXT names a recipe the list does not carry", file=sys.stderr)
     for r in sorted(listed, key=lambda r: CAPABILITY.get(r["name"], "~")):
-        if r.get("run") == "job":
-            continue
         cap = CAPABILITY.get(r["name"])
         if cap is None:
             print(f"skip {r['name']}: no capability mapped; add it to CAPABILITY", file=sys.stderr)

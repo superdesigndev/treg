@@ -4734,8 +4734,7 @@ adapters:
     route: false
     accepts: [[q]]
     in: {q: body.prompt, country: body.country}
-    out: {answer: "coalesce(rows[0].answer, rows[0].answer_text)", sources: "rows[0].sources"}
-    miss: "coalesce(rows[0].answer, rows[0].answer_text, null) == null"
+    out: {answer: "coalesce(results[0].answer, results[0].answer_text)", sources: "results[0].sources"}
 
   # ---- web.answer (call events only) ----
   crawl4ai.web.answer:
