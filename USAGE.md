@@ -311,12 +311,13 @@ find and every check is billed at its own price inside `X-Treg-Route-Max-Cost`, 
 included, so this costs more and takes longer. `catch_all`, `risky`, `unknown`, a check still running
 or one that could not run never rejects a hit. With `X-Treg-Route-Waterfall: 0` it is refused (422, unbilled).
 
-`X-Treg-Route-Verify: owner` on `treg.people.phone.find` is strict with a different check: whether a
-+1 number is registered to this person (`trestleiq.people.contact.verify`, verdict `match` or
+`X-Treg-Route-Verify: name` on `treg.people.phone.find` is strict with a different check: whether
+this person's name is on record for a +1 number (`trestleiq.people.contact.verify`, verdict `match` or
 `mismatch`). A `mismatch` is not returned and the next provider is asked. Send `full_name` with the
 LinkedIn URL or email when you have it; otherwise `treg.people.enrich` looks it up once, and its price
-is part of the first check's `cost_micro`. A number outside +1 (`not_us_number`), a person whose name
-was not found (`no_name`) or a check that could not run keeps the hit, unchecked. It does not check
+is part of the first check's `cost_micro`. A `match` can also be a relative on the same plan or a shared first name, so it is not
+proof of ownership. A number outside +1 (`not_us_number`), a person whose first and last name
+were not found (`no_name`) or a check that could not run keeps the hit, unchecked. It does not check
 that the line is live.
 
 `X-Treg-Route-Confirm: true` on `treg.people.email.find` counts a hit only once a second provider

@@ -163,8 +163,8 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   not read the body: split it into smaller requests, or send it uncompressed as UTF-8, then retry.
 - A found email or phone number is the provider's best match, not a confirmed one: verify it before
   anyone sends to it. For a phone, `X-Treg-Route-Verify` checks only that the line is live; its
-  `owner` value checks a +1 number is this person's and asks the next provider when it is not (send
-  `full_name` too). For any other number, call `millionphones.people.contact.verify` with their LinkedIn
+  `name` value looks past a +1 number on record under another name (send `full_name` too; a match can
+  still be a relative on the same plan). To check whose number it is, call `millionphones.people.contact.verify` with their LinkedIn
   profile (`social_url`) and the `phone_number`. On an email find where you sent a domain, also read `_treg.domain_match` —
   a LinkedIn-only provider often returns a former employer. `X-Treg-Route-Domain-Match: strict`
   keeps asking providers past an off-domain hit, each attempt at its own price.

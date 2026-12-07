@@ -23,8 +23,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   more such hits, and the call is a miss when none passes. Each find and each check is billed at its
   own price inside `X-Treg-Route-Max-Cost`. Without it nothing changes.
 
-- **`X-Treg-Route-Verify: owner` on the phone find.** An opt-in value: a +1 number that is not
-  registered to the person asked about is not returned, and the next providers are asked as under
+- **`X-Treg-Route-Verify: name` on the phone find.** An opt-in value: a +1 number on
+  record under another name is not returned, and the next providers are asked as under
   `strict`. Each find and each check (TrestleIQ, and a name lookup when you sent no `full_name`) is
   billed at its own price inside `X-Treg-Route-Max-Cost`. Without it nothing changes.
 
