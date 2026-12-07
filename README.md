@@ -186,7 +186,9 @@ so an agent can act on it without reading prose. Its `Retry-After` header says h
 wallet can pay for catalog calls one at a time over HTTP, with MPP (Tempo) or x402 (Base): a
 `/call/<id>` without a treg token answers 402 with the payment challenge, and a client such as pympp
 or the mppx library pays it and sends the call again. What the call does not use stays as that
-wallet's credit for its next calls; it is never paid back as money. The agent-facing rules are in
+wallet's credit for its next calls; it is never paid back as money. On x402 a wallet spends that
+credit by signing in with the `sign-in-with-x` (SIWX) extension instead of paying again
+([SIWX](https://docs.x402.org/extensions/sign-in-with-x.md)). The agent-facing rules are in
 the skill's "Pay with a wallet" section, the design in
 [agent payments](docs/context/architecture/agent-payments.md).
 
