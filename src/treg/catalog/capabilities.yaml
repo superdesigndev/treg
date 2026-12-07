@@ -322,6 +322,7 @@ capabilities:
   linkedin.profile.from_email: "Find a person's LinkedIn profile from their email address"
   people.audience.email_hash: "Get a person's emails as hashes ready for ad platform audiences — LinkedIn Matched Audiences, Meta Custom Audiences, Google Customer Match"
   creators.socials.connected: "List a creator's accounts on other platforms"
+  creators.profile: "Get a creator's profile, contacts and stats"
 
   # --- Ad platforms & libraries -----------------------------------------------------------------
   meta-ads.library.search: "Search publicly running ads"
@@ -1414,3 +1415,4 @@ capability_people_data:
   linkedin.post.detail: false
   linkedin.search.jobs: false
   linkedin.search.posts: false
+  creators.profile: false
