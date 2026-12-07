@@ -28,6 +28,9 @@ descriptor (`task_id` + poll endpoint) so the caller can resume; `cost_micro` is
 word in the contract's `check.reject` is a miss and the waterfall goes on, at most two more such
 hits and at most three values checked in all, each find and each check at its own price. When none passes the call is a miss. A check that
 could not run, is still pending or is unsure never rejects a hit.
+`X-Treg-Route-Verify: name` is strict with another check, the contract's `check_name` (a phone
+find: TrestleIQ has the person's name on the number, its owner or someone else on the same plan). That check needs a name: the one the
+caller sent, or one looked up once as the child `:n`, whose cost is part of the first check's.
 
 `X-Treg-Route-Ad-Hashes` adds a hit's email as ad-platform upload hashes in `_treg.ad_hashes`,
 computed here at no charge; the find's answer is not altered.
@@ -129,6 +132,7 @@ from ...domain.catalog.routing import row_filters
 from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
 from ...domain.catalog.schema.v2 import is_v2
+from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found,
                                                  flags_off, invalid_identity, miss_status)
 from ...domain.catalog.routing.plan import (
@@ -657,6 +661,7 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
 
 
 CURSOR_MAX = 512  # chars of a provider cursor `output.next_cursor` carries; longer stays in `raw`
+NAME_MAX_COST_MICRO = 50_000   # the most a name check spends to learn the person's name
 DEFAULT_MAX_COST_MICRO = 1_000_000  # $1.00 per routed call unless the caller says otherwise — a runaway guard, not a budget
 
 
@@ -671,6 +676,7 @@ class RouteOptions:
     strict_filters: bool = False  # drop any candidate that cannot express a filter the caller sent
     verify: bool = False     # after a hit, run the contract's check (`X-Treg-Route-Verify`)
     verify_strict: bool = False  # a hit the check rejects is a miss (`X-Treg-Route-Verify: strict`)
+    verify_name: bool = False  # strict, with the contract's `check_name` (`X-Treg-Route-Verify: name`)
     confirm: bool = False    # a hit needs a second provider's same answer (`X-Treg-Route-Confirm`)
     decisive: bool = False   # a hit needs a deciding verdict word (`X-Treg-Route-Decisive`)
     quality: bool = False    # ask providers in order of measured answer quality (`X-Treg-Route-Quality`)
@@ -713,7 +719,8 @@ class RouteOptions:
         return cls(waterfall=wf not in ("0", "false", "no", "off"),
                    max_cost_micro=max_cost, prefer=_list(get(PREFER_HEADER)), exclude=_list(get(EXCLUDE_HEADER)),
                    min_results=mr, merge=mg in ("1", "true", "yes", "on"), strict_filters=sf in ("1", "true", "yes", "on"),
-                   verify=vf in ("1", "true", "yes", "on", "strict"), verify_strict=vf == "strict",
+                   verify=vf in ("1", "true", "yes", "on", "strict", "name"), verify_strict=vf in ("strict", "name"),
+                   verify_name=vf == "name",
                    confirm=cf in ("1", "true", "yes", "on"),
                    decisive=dc in ("1", "true", "yes", "on"), quality=ql in ("1", "true", "yes", "on"),
                    upgrade=up or None, complete=cp in ("1", "true", "yes", "on"), domain_strict=dm in ("strict", "true", "1", "yes", "on"),
@@ -1629,20 +1636,30 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `fill_limit_when`: the caller's `limit` is how many rows it wants, so a shorter answer
         # goes on to the next provider and the rows add up, within MAX_WEAK_FALLBACKS and the cost cap.
         options.min_results, options.merge = target, True
-    if options.verify and (contract is None or contract.check is None):
+    if options.verify_name and (contract is None or contract.check_name is None or not options.waterfall):
+        # Refused before anything is planned or held, like strict below.
+        owned = sorted(f"treg.{cap}" for cap, c in catalog_store.load().contracts.items() if c.check_name)
+        raise ResolutionFailed("catalog_parameter_invalid", status_code=422, rule="unsupported", detail={
+            "error": "route_verify_unsupported", "endpoint_id": ep["id"],
+            "message": (f"{VERIFY_HEADER}: name needs the waterfall; drop {WATERFALL_HEADER}: 0. "
+                        if contract and contract.check_name else
+                        f"{VERIFY_HEADER}: name works only on {', '.join(owned)}. ")
+                       + "Nothing was charged."})
+    check = (contract.check_name if options.verify_name else contract.check) if contract else None
+    if options.verify and check is None:
         # Refused before anything is planned or held: an agent must not believe a check ran.
         checked = sorted(f"treg.{cap}" for cap, c in catalog_store.load().contracts.items() if c.check)
         raise ResolutionFailed("catalog_parameter_invalid", status_code=422, rule="unsupported", detail={
             "error": "route_verify_unsupported", "endpoint_id": ep["id"],
             "message": f"{VERIFY_HEADER} works only on {', '.join(checked)}; {ep['id']} has no check. "
                        "Nothing was charged."})
-    if options.verify_strict and not (contract.check.reject and options.waterfall):
+    if options.verify_strict and not (check.reject and options.waterfall):
         # Refused before anything is planned or held, like confirm: an agent must not believe a
         # rejected hit was looked past.
         strict = sorted(f"treg.{cap}" for cap, c in catalog_store.load().contracts.items() if c.check and c.check.reject)
         raise ResolutionFailed("catalog_parameter_invalid", status_code=422, rule="unsupported", detail={
             "error": "route_verify_unsupported", "endpoint_id": ep["id"],
-            "message": (f"{VERIFY_HEADER}: strict needs the waterfall; drop {WATERFALL_HEADER}: 0. " if contract.check.reject else
+            "message": (f"{VERIFY_HEADER}: strict needs the waterfall; drop {WATERFALL_HEADER}: 0. " if check.reject else
                         f"{VERIFY_HEADER}: strict works only on {', '.join(strict)}. ")
                        + "Nothing was charged."})
     if options.confirm and (contract is None or not contract.confirm or not options.waterfall):
@@ -1745,6 +1762,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
+    # X-Treg-Route-Verify: name: who was asked about; the check looks `full_name` up once when it was not sent.
+    # The identity's own `full_name` may be derived from a first or last name alone.
+    person = {**plan.identity, "full_name": _full_name(given)}
     checks: dict[str, dict] = {}   # X-Treg-Route-Verify: strict: value found -> its check, each value checked once
     failed_checks: list[dict] = []   # X-Treg-Route-Verify: strict: the check of every hit it rejected, in order
     strict_emptied: list[tuple] = []   # X-Treg-Route-Strict-Filters: answers whose every row broke a sent filter
@@ -2163,14 +2183,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             winner = (cand, doc if doc is not None else {}, {}, raw)
             break
         if options.verify_strict:
-            check = plan.contract.check
             value = _check_key(check, core)
             repeat = value in checks
             if not repeat:
                 remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
                 admitted = set(parent.quota_admissions)
                 checks[value], check_cost = await _run_check(parent, check, core, remaining, pending, execute_child,
-                                                             upstream_client, len(checks) + 1)
+                                                             upstream_client, len(checks) + 1, person)
                 # A later check is another call to the same endpoint: it takes its own allowance.
                 parent.quota_admissions.intersection_update(admitted | set(parent.quota_pending))
                 spent += check_cost
@@ -2383,12 +2402,12 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         upgrade, better, upgrade_cost = await _run_upgrade(parent, ep, options.upgrade, output, remaining,
                                                            execute_child, upstream_client)
         spent += upgrade_cost
-        if better is not None and options.verify_strict and (key := _check_key(plan.contract.check, better[0])) not in checks:
+        if better is not None and options.verify_strict and (key := _check_key(check, better[0])) not in checks:
             remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
-            checks[key], check_cost = await _run_check(parent, plan.contract.check, better[0], remaining, pending,
-                                                       execute_child, upstream_client, len(checks) + 1)
+            checks[key], check_cost = await _run_check(parent, check, better[0], remaining, pending,
+                                                       execute_child, upstream_client, len(checks) + 1, person)
             spent += check_cost
-        if better is not None and options.verify_strict and _rejected(plan.contract.check, checks[key]):
+        if better is not None and options.verify_strict and _rejected(check, checks[key]):
             # The first answer passed its check and stands.
             better, upgrade = None, {**upgrade, "upgraded": False, "reason": "check_rejected", "verification": checks[key]}
         if better is not None:
@@ -2435,7 +2454,6 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
               if plan.contract.advice_unverified and output and output.get("verified") is not True else "")
     advice_locked = False  # a check's disagree/skip advice wins over domain-mismatch advice
     verification = None
-    check = plan.contract.check
     if options.verify and check is not None and winner_outcome in ("hit", "weak"):
         # The find's holds stay open in `pending` while the check runs: a cancellation releases
         # them with everything else, and `run_routed` still closes each exactly once.
@@ -2443,7 +2461,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if verification is None:
             remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
             verification, check_cost = await _run_check(parent, check, output, remaining, pending, execute_child,
-                                                        upstream_client, len(checks) + 1)
+                                                        upstream_client, len(checks) + 1, person)
             spent += check_cost
         if verification["checked"]:
             advice = ""   # the verdict answers what the advice suggests
@@ -2571,7 +2589,7 @@ def _rejected(check, verdict: dict) -> bool:
 
 
 async def _run_check(parent: CallContext, check, output: dict, remaining: int | None, pending: list,
-                     execute_child, upstream_client, nth: int = 1) -> tuple[dict, int]:
+                     execute_child, upstream_client, nth: int = 1, person: dict | None = None) -> tuple[dict, int]:
     """The contract's check on a hit, as an ordinary call: (`_treg.verification`, money it moved).
     `nth` counts this call's checks: the first child is `:v`, a later one `:v2`, `:v3`.
 
@@ -2585,6 +2603,33 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         return _unchecked("no_checker"), 0
     if check.when and not P.evaluate(check.when, {check.field: value}):
         return _unchecked(check.skip_reason), 0
+    excluded = {p.strip().lower() for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode()
+                for p in v.decode("latin-1").split(",")}
+    if ep["provider"].lower() in excluded:
+        return _unchecked("excluded"), 0   # the caller ruled this checker out
+    if check.name_from:
+        # The check compares the hit with a person's name, so the name comes first.
+        person = {} if person is None else person
+        name_cost = 0
+        if not person.get("full_name") and "name_lookup" not in person:
+            budget = remaining
+            access = await _check_access(ep, parent.input.caller)   # a name is no use without the check it is for
+            if access["tier"] in ("none", "restricted"):
+                return _unchecked("no_checker" if access["tier"] == "none" else "not_allowed"), 0
+            if remaining is not None and access.get("metered"):
+                budget = remaining - _check_price(cat, ep)
+                if budget < 0:
+                    return _unchecked("over_cost_limit"), 0
+            person["name_lookup"] = True   # asked once a call, found or not
+            person["full_name"], name_cost = await _find_name(parent, check.name_from, person, budget, pending,
+                                                              execute_child, upstream_client)
+        if not _whole_name(person.get("full_name")):
+            return {**_unchecked("no_name"), "cost_micro": name_cost}, name_cost
+        if remaining is not None:
+            remaining = max(0, remaining - name_cost)
+        view, cost = await _run_check(parent, replace(check, name_from=""), {**output, "full_name": person["full_name"]},
+                                      remaining, pending, execute_child, upstream_client, nth, person)
+        return {**view, "cost_micro": view["cost_micro"] + name_cost}, cost + name_cost
     routed = ep.get("kind") == "routed"
     if routed:
         query, body = {}, {check.field: value}
@@ -2593,7 +2638,7 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         contract = cat.contracts.get(ep.get("capability"))
         if adapter is None or not adapter.verified or contract is None:
             return _unchecked("no_checker"), 0
-        identity, variant = canonical_identity(contract, {check.field: value})
+        identity, variant = canonical_identity(contract, {check.field: value, "full_name": output.get("full_name")})
         if variant is None:
             return _unchecked("no_checker"), 0
         query, body = adapter.to_upstream(identity, variant)
@@ -2651,6 +2696,72 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         return {**_unchecked("checker_failed"), "cost_micro": cost}, cost
     word = catalog_results.verdict(ep["id"], response.status, raw)
     return {"verdict": word or "unknown", "checked": True, "served_by": ep["id"], "cost_micro": cost}, cost
+
+
+def _full_name(fields: dict) -> str | None:
+    """The full name these fields state: `full_name`, or both parts joined. None when it is only the
+    one part that is there, which can be two words (a first name `Mary Ann`, a last name `De La Cruz`)."""
+    full, first, last = (" ".join(v.split()) if isinstance(v := fields.get(k), str) else ""
+                         for k in ("full_name", "first_name", "last_name"))
+    if first and last:
+        return full or f"{first} {last}"
+    return full if full and full.casefold() != (first or last).casefold() else None
+
+
+def _whole_name(name) -> bool:
+    """Whether a name can rule a number out: TrestleIQ reads a lone word as a surname, so a first name
+    alone (`Jon`), or with an initial (`Jon S.`), would reject the person's own number."""
+    words = name.split() if isinstance(name, str) else []
+    return len(words) >= 2 and len(words[-1].strip(".")) > 1
+
+
+def _check_price(cat, ep: dict) -> int:
+    """What the check reserves on treg's key, in micro-dollars, margin included."""
+    return with_margin(cost_at(cat.cost_view(ep.get("cost"), ep["provider"]), {}, cat.adapters.get(ep["id"])) or 0)
+
+
+async def _check_access(ep: dict, caller) -> dict:
+    """Which credential the check itself would run on, as catalog access answers it for this endpoint.
+    A team tool on the provider's host counts only where it covers the endpoint's path."""
+    from .access import catalog_endpoint_access   # it imports this module
+    try:
+        async with session_maker() as db:
+            return await catalog_endpoint_access(endpoint_id=ep["id"], authorization_method="", caller=caller, db=db)
+    except CallFailure as exc:
+        return {"tier": "restricted" if exc.kind in _CANDIDATE_LOCAL_FAILURES else "none"}
+
+
+async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining: int | None, pending: list,
+                     execute_child, upstream_client) -> tuple[str | None, int]:
+    """The full name of the person a find asked about, from the routed `endpoint`, as an ordinary
+    linked child `:n`: (name or None, money it moved). Like the check, it leaves its holds in the
+    find's `pending`, and a failure costs the find nothing."""
+    ep = catalog_store.load().by_id.get(endpoint)
+    key = next((k for k in ("linkedin_url", "email") if person.get(k)), None)
+    if ep is None or key is None:
+        return None, 0
+    ceiling = NAME_MAX_COST_MICRO if remaining is None else min(remaining, NAME_MAX_COST_MICRO)
+    # A provider the caller excluded is not asked for the name either.
+    exclude = tuple((k, v) for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode())
+    child = CallContext(input=_child_input(parent, ep, {}, {key: person[key]}, ceiling, exclude),
+                        call_ref=f"{parent.call_ref}:n", meta=parent.meta, deferred_settles=pending,
+                        routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
+                        quota_admissions=parent.quota_admissions, quota_pending=parent.quota_pending)
+    before = len(pending)
+    try:
+        response = await execute_child(child, upstream_client)
+        doc = json.loads(await _read(response))
+    except Exception as exc:  # no name is no check, never a failed find
+        for item in pending[before:]:
+            item.billable = False
+        if not isinstance(exc, CallFailure):
+            log.warning("name lookup %s failed after %s", endpoint, parent.call_ref, exc_info=True)
+        return None, 0
+    if response.status == 202:
+        return None, 0   # still running: its hold settles with its own task
+    cost = int(_header(response, "X-Treg-Cost-Micro") or 0)
+    found = (doc.get("output") or {}) if 200 <= response.status < 300 and isinstance(doc, dict) else {}
+    return _full_name(found), cost
 
 
 def _name_key(name) -> str | None:

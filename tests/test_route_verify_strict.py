@@ -169,12 +169,15 @@ async def test_strict_is_refused_unbilled_where_it_cannot_work(clients: AsyncCli
     assert seen == [] and await _balance(clients) == before
 
 
-def test_reject_words_are_the_checkers_own():
+def test_every_contracts_checks_name_real_words_and_sources():
     cat = catalog_store.load()
     for contract in cat.contracts.values():
-        if contract.check and contract.check.reject:
-            checker = cat.contracts[cat.by_id[contract.check.endpoint]["capability"]]
-            assert set(contract.check.reject) <= set(checker.verdict_words), contract.capability
+        for check in filter(None, (contract.check, contract.check_name)):
+            checker = cat.contracts[cat.by_id[check.endpoint]["capability"]]
+            assert set(check.reject) <= set(checker.verdict_words), contract.capability
+            if check.name_from:
+                source = cat.by_id[check.name_from]
+                assert source["kind"] == "routed" and "full_name" in cat.contracts[source["capability"]].output, contract.capability
 
 
 def test_reject_is_a_list_of_words():

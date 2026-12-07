@@ -135,7 +135,9 @@ Everything else in this file is guidance; these are the contract, and they win o
    reservation and charge, and reports it in `_treg.verification`; the find's answer is not altered. With
    `X-Treg-Route-Verify: strict`, every hit is checked so before it counts: one the check rejects (the
    contract's `check.reject`) is billed as usual and not returned, and the next provider is asked, at most
-   two more such hits; when none passes, the call is a miss. With
+   two more such hits; when none passes, the call is a miss. `X-Treg-Route-Verify: name` on a phone find
+   does the same with the contract's `check_name` (is the person's name on record for the number); when the caller sent no
+   name, one more linked child looks it up, with its own reservation and charge. With
    `X-Treg-Route-Confirm`, an email find keeps asking providers after a hit until another returns the
    same address, each attempt billed as usual, and reports it in `_treg.confirmation`; the answer
    returned is the first provider's, unaltered. With `X-Treg-Route-Decisive`, an email check keeps
