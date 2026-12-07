@@ -4,7 +4,7 @@
  */
 
 export const DEFAULT_BASE_URL = "https://treg.to";
-export const SDK_VERSION = "0.1.2";
+export const SDK_VERSION = "0.1.3";
 
 export type Query = Record<string, string | number | boolean | Array<string | number | boolean> | null | undefined>;
 
