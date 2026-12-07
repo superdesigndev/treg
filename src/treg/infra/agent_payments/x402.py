@@ -19,9 +19,6 @@ STRIPE_NETWORK = {"eip155:8453": "base", "eip155:84532": "base"}
 # pay that authorization out anywhere else. Buyers that do not bind still pay.
 TEMPO_SETTLEMENT = "tempoSettlement"
 TEMPO_BINDING = {"tempoSettlementBinding": "nonce-v1"}
-# The answers after which Tempo's record of the payout may be trusted while it is still pending:
-# the transfer settled (now or by an earlier settle of the same payment).
-TEMPO_SETTLED = "payment_conflict"
 # Block timestamps and our clock disagree a little; this is the margin around the window.
 EXPIRY_GRACE = timedelta(seconds=60)
 
@@ -215,8 +212,9 @@ class X402Rail:
             raise PaymentRejected("settlement_unknown", "the facilitator did not answer") from exc
         transaction = result.get("transaction") or ""
         if self._tempo_settlement and transaction:
-            if not _settled(result):
-                # Another failure that names a transaction: the reconciler waits for the payout.
+            if not result.get("success"):
+                # A failure that names a transaction, `payment_conflict` included (an earlier
+                # settle with other terms): the reconciler waits for the confirmed payout.
                 raise PaymentRejected("settlement_unknown", result.get("errorReason") or "settlement unclear")
             await self._paid_to_us(transaction, verified.amount_micro)
             return Settlement(reference=transaction, receipt_headers=(
@@ -288,7 +286,7 @@ class X402Rail:
         if transaction:
             try:
                 await self._paid_to_us(transaction, payment.amount_micro, settlement,
-                                       confirmed=not _settled(result))
+                                       confirmed=not result.get("success"))
             except PaymentRejected as exc:
                 if exc.code == "settlement_unknown":
                     return Lookup("pending", reason=exc.message)
@@ -366,7 +364,3 @@ class X402Rail:
                 or record["fee"]):
             return Lookup("absent", reference=transaction, reason="payout_mismatch")
         return Lookup("landed", reference=transaction)
-
-
-def _settled(result: dict) -> bool:
-    return bool(result.get("success")) or result.get("errorReason") == TEMPO_SETTLED

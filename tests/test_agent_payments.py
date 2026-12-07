@@ -2349,24 +2349,25 @@ async def test_through_tempo_the_reconciler_never_credits_a_payout_to_another_ad
     assert await _entries(row.payer_address) == []
 
 
-async def test_through_tempo_a_conflict_on_our_own_payout_still_credits(
+async def test_through_tempo_a_conflict_credits_only_once_the_payout_is_confirmed(
         anon: AsyncClient, payments_on, facilitator, tempo_payouts, monkeypatch):
-    """Tempo answers `payment_conflict` when a payment is settled again with other terms; the record
-    decides whose payout it is."""
-    monkeypatch.setattr(call_service, "relay", _fake_relay(200))
-    _, _, http = tempo_payouts
+    """Tempo answers `payment_conflict` when a payment was settled before with other terms, which
+    does not show that earlier settle succeeded: the call waits, the reconciler decides."""
+    calls: list = []
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, calls=calls))
+    payouts, _, http = tempo_payouts
     agent_payments.configure([_tempo_rail(facilitator, http)])
-
-    async def conflict(payload, requirements):
-        return {"success": False, "errorReason": "payment_conflict", "transaction": "0x" + "ab" * 32,
-                "network": requirements["network"]}
-
-    monkeypatch.setattr(facilitator, "settle", conflict)
+    await _tempo_answer(monkeypatch, facilitator, "payment_conflict")
     challenge = await anon.get(f"/call/{EP}?aweme_id=7")
     credential, payer = _x402_credential(challenge)
     r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
-    assert r.status_code == 200, r.text
-    assert (await _row()).reference == "0x" + "ab" * 32
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "payment_outcome_unknown"
+    assert calls == [] and await _entries(payer) == []
+    await _age_all()
+    assert (await agent_payments.reconcile()).reasons == {"payout_pending": 1}   # ours, not paid yet
+    payouts["0x" + "ef" * 32] = {**TEMPO_PENDING, "status": "confirmed", "transaction": "0x" + "7e" * 32}
+    assert (await agent_payments.reconcile()).landed == 1
+    assert ((await _row()).status, (await _row()).reference) == ("settled", "0x" + "ef" * 32)
     assert await _balance(payer) > 0
 
 
