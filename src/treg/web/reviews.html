@@ -97,6 +97,24 @@
   .hero p.sub { max-width: 60ch; margin: 0 auto 34px; color: var(--soft); font-size: 18px; text-wrap: balance; }
   .hero p.sub strong { color: var(--ink); font-weight: 500; }
   .ctas { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .hero { overflow: hidden; }
+  .hero > .orbit { position: absolute; inset: 0; pointer-events: none; }
+  .orbit i { position: absolute; left: 0; top: 0; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 13px; display: grid; place-items: center;
+    opacity: 0; will-change: transform, opacity; }
+  .orbit i svg { width: 40px; height: 40px; filter: drop-shadow(0 4px 10px rgba(23,21,19,.12)); }
+  .orbit i.full svg { width: 44px; height: 44px; }
+  .hero > :not(.orbit) { z-index: 1; }
+  @media (min-width: 861px) { .hero { padding-top: 176px; padding-bottom: 92px; } }
+  @media (max-width: 860px) { .hero > .orbit { display: none; } }
+  .pill.play { gap: 9px; padding: 7px 18px 7px 7px; font-family: inherit; cursor: pointer; }
+  .pill.play .pi { width: 26px; height: 26px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; }
+  .pill.play .pi svg { width: 10px; height: 10px; margin-left: 2px; fill: #fff; }
+  .pill.play .dur { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .vbox { border: 0; padding: 0; background: transparent; width: min(1100px, 92vw); max-width: none; overflow: visible; }
+  .vbox::backdrop { background: rgba(10,10,10,.82); backdrop-filter: blur(4px); }
+  .vbox video { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 14px; background: #000; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  .vbox .x { position: absolute; top: -44px; right: 0; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; }
+  .vbox .x:hover { background: rgba(255,255,255,.26); }
   .hw { display: inline-block; opacity: 0; transform: translateY(14px); }
   .hw.in { opacity: 1; transform: none; transition: opacity .4s ease, transform .45s cubic-bezier(.3,.7,.3,1); }
 
@@ -592,10 +610,10 @@
   .marquee .track { display: flex; gap: 18px; width: max-content; align-items: flex-start; padding-right: 18px; animation: slide var(--dur, 90s) linear infinite; will-change: transform; }
   .marquee.rev .track { animation-name: slide-rev; }
   .marquee:hover .track, .marquee.paused .track { animation-play-state: paused; }
+  .marquee.still { -webkit-mask-image: none; mask-image: none; }
+  .marquee.still .track { animation: none; width: auto; flex-wrap: wrap; justify-content: center; padding: 0 24px; }
   @keyframes slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
   @keyframes slide-rev { from { transform: translateX(-50%); } to { transform: translateX(0); } }
-  .wall.filtering .clip { opacity: .16; filter: grayscale(1); }
-  .wall.filtering .clip.match { opacity: 1; filter: none; }
   .wall-note { text-align: center; font: 400 12px/1.6 var(--mono); color: var(--muted); max-width: 86ch; margin: 18px auto 0; text-wrap: balance; }
   .wall-note b { color: var(--ink); font-weight: 500; }
 
@@ -812,14 +830,19 @@
 </nav>
 
 <header class="hero">
+  <div class="orbit" id="orbit" aria-hidden="true"></div>
   <div class="kick"><img src="logos/jev.png" alt="Jev"><span class="x">×</span><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#F3F2EA"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#0A0A0B"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#0A0A0B"/></svg><span>Jev × treg · Reviews API · 2.5B+ reviews</span></div>
   <h1 id="heroA"><span class="hw" id="heroLead">2.5B+ Reviews</span><br><span class="hw hl">for <span class="vh">Claude Code, Codex, OpenClaw and Hermes</span><span class="hero-agents" aria-hidden="true"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/people-search/codex.png" alt="Codex" title="Codex"><img src="media/people-search/openclaw.png" alt="OpenClaw" title="OpenClaw"><img src="media/people-search/hermes.png" alt="Hermes" title="Hermes"></span></span></h1>
   <p class="sub">Turn your competitors’ reviews on <strong>16 platforms</strong> into <strong>your roadmap</strong> — App Store, Google Play, Trustpilot, Google Maps, Amazon, Tripadvisor, Yelp, Walmart, TikTok Shop and more. Your agent pulls them live, strips names, removes duplicates, and sorts every review with <strong>Jev</strong>. <strong>From $0.00014 a call.</strong></p>
   <div class="ctas">
     <a class="pill dark" href="/app?ref=reviews" id="ctaHero">Set up treg</a>
-    <a class="pill" href="#pricing">Pricing: pay per call</a>
+    <button type="button" class="pill play" id="playLaunch"><span class="pi"><svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z"/></svg></span>Video demo <span class="dur">0:47</span></button>
   </div>
 </header>
+<dialog class="vbox" id="vbox" aria-label="Reviews API video demo">
+  <form method="dialog"><button class="x" aria-label="Close">×</button></form>
+  <video src="media/reviews/film.mp4" poster="media/reviews/film-poster.jpg" controls playsinline preload="none"></video>
+</dialog>
 
 <div class="demo-wrap">
   <div class="stage" id="stage" aria-label="Interactive review analysis stage with switchable jobs and filters">
@@ -1053,8 +1076,6 @@
     <button type="button" role="tab" data-pjob="compare" aria-selected="false">What to build</button>
     <button type="button" role="tab" data-pjob="product" aria-selected="false">Competitor watch</button>
   </div>
-  <div class="cmd"><span class="ps">$</span><span class="cline">set up treg — <a href="{BASE}/llms.txt">treg.to/llms.txt</a></span><button type="button" data-copy="set up treg — treg.to/llms.txt">copy</button></div>
-  <div class="cmd"><span class="ps">$</span><span class="cline">npx skills add superdesigndev/treg --skill review-analysis</span><button type="button" data-copy="npx skills add superdesigndev/treg --skill review-analysis">copy</button></div>
   <div class="cmd wrap"><span class="ps">›</span><span class="cline" id="jobPromptLine"></span><button type="button" id="jobPromptBtn" data-copy="">copy</button></div>
   <div class="ctas" style="margin-top:26px">
     <a class="pill dark" href="/app?ref=reviews" id="ctaFinal">Get started</a>
@@ -1893,11 +1914,12 @@
   })();
 
   /* ---------- Install prompt switcher + copy buttons ---------- */
+  var SETUP = 'Set up treg (read treg.to/llms.txt), install the review-analysis skill with `npx skills add superdesigndev/treg --skill review-analysis`, then use it ';
   var JOB_PROMPTS = {
-    edge: 'Set up treg with treg.to/llms.txt, then follow the review-analysis skill to read a competitor’s reviews, draft tickets and action any quick wins.',
-    release: 'Follow treg.to/skills/review-analysis/SKILL.md in release mode: read the last 90 days of App Store, Google Play and Trustpilot reviews for my app and group complaints by app version.',
-    compare: 'Follow treg.to/skills/review-analysis/SKILL.md in compare mode: read the last 90 days of reviews for the three biggest apps in [category] and list the feature requests nobody has shipped.',
-    product: 'Follow treg.to/skills/review-analysis/SKILL.md in product mode: what are [competitor]\'s reviewers complaining about this quarter across App Store, Google Play and Trustpilot, split by source and month?'
+    edge: SETUP + 'to read a competitor’s reviews, draft tickets and action any quick wins.',
+    release: SETUP + 'in release mode: read the last 90 days of App Store, Google Play and Trustpilot reviews for my app and group complaints by app version.',
+    compare: SETUP + 'in compare mode: read the last 90 days of reviews for the three biggest apps in [category] and list the feature requests nobody has shipped.',
+    product: SETUP + 'in product mode: what are [competitor]\'s reviewers complaining about this quarter across App Store, Google Play and Trustpilot, split by source and month?'
   };
   function setJobPrompt(k) {
     var txt = JOB_PROMPTS[k] || JOB_PROMPTS.edge;
@@ -1971,6 +1993,29 @@
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function fmtDate(d) { if (!d) return ''; var a = d.split('-'); return MON[+a[1] - 1] + ' ' + a[2]; }
   function pmark(k) { var p = P[k]; return '<span class="pm' + (p.full ? ' full' : '') + '" style="--pc:' + p.c + '">' + p.g + '</span>'; }
+  /* hero orbit: the 16 platforms burst out of the headline into a ring, then turn slowly (the film's end card) */
+  (function () {
+    var box = document.getElementById('orbit');
+    if (!box || !window.matchMedia('(min-width: 861px)').matches) return;
+    var K = ['youtube', 'yelp', 'xiaohongshu', 'amazon', 'apple_maps', 'app_store', 'google_play', 'trustpilot', 'steam', 'taobao', 'tripadvisor', 'imdb', 'reddit', 'tiktok', 'google_maps', 'walmart'];
+    box.innerHTML = K.map(function (k) { return '<i class="' + (P[k].full ? 'full' : '') + '" title="' + P[k].n + '">' + P[k].g + '</i>'; }).join('');
+    var tiles = Array.prototype.slice.call(box.children), n = tiles.length, still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var t0 = performance.now() + 500, on = true, W, H;
+    function size() { W = box.offsetWidth; H = box.offsetHeight; }
+    function ease(p) { return p >= 1 ? 1 : 1 - Math.pow(2, -10 * p); }
+    function frame(now) {
+      var t = still ? 99 : (now - t0) / 1000, top = (document.getElementById('nav') || {}).offsetHeight || 72, rx = Math.min(W / 2 - 46, 660), ry = (H - top) / 2 - 38, cx = W / 2, cy = top + 38 + ry;
+      tiles.forEach(function (el, i) {
+        var p = (t - i * .03) / 1.1, k = ease(Math.max(0, p)), a = i / n * 2 * Math.PI - Math.PI / 2 + .2 + Math.max(0, t) * .06;
+        el.style.opacity = Math.min(1, Math.max(0, p * 6));
+        el.style.transform = 'translate(' + (cx + rx * Math.cos(a) * k) + 'px,' + (cy + ry * Math.sin(a) * k) + 'px) scale(' + (.3 + .7 * k) + ')';
+      });
+      if (on && !still) requestAnimationFrame(frame);
+    }
+    size(); addEventListener('resize', size);
+    new IntersectionObserver(function (es) { var was = on; on = es[0].isIntersecting; if (on && !was) requestAnimationFrame(frame); }).observe(box);
+    requestAnimationFrame(frame);
+  })();
   /* hydrate logo slots across stage, receipts, coverage grid & theme dossier */
   function hydrateLogos(root) {
     arr((root || document).querySelectorAll('.pm[data-logo]')).forEach(function (el) {
@@ -2017,18 +2062,28 @@
   /* wall: three rows, platforms interleaved, each row duplicated flat for a seamless loop */
   var wall = document.getElementById('wall-rows');
   if (!wall) return;
-  var groups = {};
-  WALL.forEach(function (it) { (groups[it.prod] = groups[it.prod] || []).push(it); });
-  var order = [], keys = Object.keys(groups), more = true, k;
-  while (more) { more = false; for (k = 0; k < keys.length; k++) { var g = groups[keys[k]]; if (g.length) { order.push(g.shift()); more = true; } } }
-  var rows = [[], [], []];
-  order.forEach(function (it, i) { rows[(i + Math.floor(i / 3)) % 3].push(it); });   /* every row mixes the companies */
-  wall.innerHTML = rows.map(function (row, ri) {
-    var cards = row.map(function (it) { return clip(it); }).join('');
-    var dup = row.map(function (it) { return clip(it, { dup: true }); }).join('');
-    return '<div class="marquee' + (ri === 1 ? ' rev' : '') + '" style="--dur:' + (row.length * 7.5 + ri * 9) + 's"><div class="track">' + cards + dup + '</div></div>';
-  }).join('');
-  arr(wall.querySelectorAll('.dup-card a')).forEach(function (a) { a.setAttribute('tabindex', '-1'); });
+  function render(p) {
+    var groups = {};
+    WALL.forEach(function (it) { if (!p || it.p === p) (groups[it.prod] = groups[it.prod] || []).push(it); });
+    var order = [], keys = Object.keys(groups), more = true, k;
+    while (more) { more = false; for (k = 0; k < keys.length; k++) { var g = groups[keys[k]]; if (g.length) { order.push(g.shift()); more = true; } } }
+    var n = Math.min(3, Math.ceil(order.length / 4)), rows = [];
+    for (k = 0; k < n; k++) rows.push([]);
+    order.forEach(function (it, i) { rows[n === 3 ? (i + Math.floor(i / 3)) % 3 : i % n].push(it); });   /* every row mixes the companies */
+    if (order.length < 8) {   /* too few to loop: lay them out still */
+      wall.innerHTML = '<div class="marquee still"><div class="track">' + order.map(function (it) { return clip(it); }).join('') + '</div></div>';
+      return;
+    }
+    wall.innerHTML = rows.map(function (row, ri) {
+      var reps = Math.ceil(8 / row.length), dup = function (it) { return clip(it, { dup: true }); }, half = row.map(function (it) { return clip(it); }).join(''), r;
+      for (r = 1; r < reps; r++) half += row.map(dup).join('');   /* a short row repeats so the loop still spans the screen */
+      var rest = '';
+      for (r = 0; r < reps; r++) rest += row.map(dup).join('');   /* second half identical: the slide to -50% loops seamlessly */
+      return '<div class="marquee' + (ri === 1 ? ' rev' : '') + '" style="--dur:' + (row.length * reps * 7.5 + ri * 9) + 's"><div class="track">' + half + rest + '</div></div>';
+    }).join('');
+    arr(wall.querySelectorAll('.dup-card a')).forEach(function (a) { a.setAttribute('tabindex', '-1'); });
+  }
+  render('');
 
   /* platform filter pills */
   var pills = document.getElementById('wallPills');
@@ -2038,15 +2093,13 @@
     Object.keys(P).filter(function (x) { return counts[x]; }).map(function (x) {
       return '<button type="button" data-p="' + x + '" aria-pressed="false">' + pmark(x) + P[x].n + '</button>';
     }).join('');
-  var wrap = wall;
   arr(pills.querySelectorAll('button')).forEach(function (b) {
     b.addEventListener('click', function () {
       var p = b.getAttribute('data-p');
       var already = b.getAttribute('aria-pressed') === 'true' && p;
       if (already) p = '';
       arr(pills.querySelectorAll('button')).forEach(function (x) { x.setAttribute('aria-pressed', x.getAttribute('data-p') === p ? 'true' : 'false'); });
-      wrap.classList.toggle('filtering', !!p);
-      arr(wall.querySelectorAll('.clip')).forEach(function (c) { c.classList.toggle('match', !!p && c.getAttribute('data-p') === p); });
+      render(p);
     });
   });
   function arr(n) { return Array.prototype.slice.call(n); }
@@ -2221,5 +2274,13 @@
 <script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 <script src="/media/signin-sso.js" defer></script>
+<script>
+(function () {
+  var box = document.getElementById('vbox'), v = box.querySelector('video');
+  document.getElementById('playLaunch').addEventListener('click', function () { box.showModal(); v.play().catch(function () {}); });
+  box.addEventListener('close', function () { v.pause(); });
+  box.addEventListener('click', function (e) { if (e.target === box) box.close(); });
+})();
+</script>
 </body>
 </html>
