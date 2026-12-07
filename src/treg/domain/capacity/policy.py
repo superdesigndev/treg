@@ -289,6 +289,13 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # a minute, while the other routes share the provider's 300.
     "millionphones.people.email.verify": {"limit": 2500, "window_s": 60, "source": "policy"},
 }
+# Endpoints whose upstream allowance is one they share with each other and not with the rest of the
+# provider: one bucket, which replaces the provider entry for every endpoint listed.
+_ENDPOINT_RATE_FAMILIES: dict[str, dict] = {
+    # Hunter counts its three enrichment routes as one API: 15 requests a second and 500 a minute.
+    "hunter.enrichment": {"limit": 450, "window_s": 60, "source": "docs", "endpoints": (
+        "hunter.people.enrich", "hunter.x.combined-find", "hunter.companies.enrich")},
+}
 
 # Calls in progress a provider allows on treg's own key (domain/capacity/fair_share.py shares them
 # between teams; BYOK calls bypass it). Only providers that publish or report such a cap belong here.
