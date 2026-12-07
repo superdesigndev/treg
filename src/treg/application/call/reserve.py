@@ -504,7 +504,7 @@ def _direct_skip(mk: MarketplaceCall, caller: Caller, meta: CallMeta, allowed: b
     return None
 
 
-_ROUTED_SEGMENT = re.compile(r"r\d+(?:\.\d+)*|v|u")
+_ROUTED_SEGMENT = re.compile(r"r\d+(?:\.\d+)*|v\d*|u")
 
 
 def _routed_chain(call_ref: str | None) -> bool:

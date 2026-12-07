@@ -29,7 +29,9 @@ class Check:
     `when` is an expression over `{field: value}`; a hit failing it is not checked, for `skip_reason`,
     and `skip_advice` replaces the find's advice then: the caller already asked for the check.
     The check wins over the finder's own `verified`: a completed verdict other than `valid` on a
-    `verified: true` hit attaches `disagree_advice`, and the finder's answer is left as it said."""
+    `verified: true` hit attaches `disagree_advice`, and the finder's answer is left as it said.
+    `reject` lists the verdict words that make a hit a miss under `X-Treg-Route-Verify: strict`;
+    empty = the strict form is refused."""
     endpoint: str
     field: str
     prefer: tuple[str, ...] = ()
@@ -37,6 +39,7 @@ class Check:
     skip_reason: str = ""
     skip_advice: str = ""
     disagree_advice: str = ""
+    reject: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -688,11 +691,14 @@ def _parse_check(cap: str, raw, output: dict) -> Check | None:
         raise ValueError(f"contract {cap}: check `skip_advice` needs a `when`")
     if raw.get("disagree_advice") and "verified" not in output:
         raise ValueError(f"contract {cap}: check `disagree_advice` needs a `verified` output")
+    reject = raw.get("reject") or []
+    if not isinstance(reject, list) or not all(isinstance(w, str) and w for w in reject):
+        raise ValueError(f"contract {cap}: check `reject` is a list of verdict words")
     return Check(endpoint=str(raw["endpoint"]), field=str(raw["field"]),
                  prefer=tuple(str(p).lower() for p in raw.get("prefer") or ()),
                  when=str(raw.get("when") or ""), skip_reason=str(raw.get("skip_reason") or ""),
                  skip_advice=str(raw.get("skip_advice") or ""),
-                 disagree_advice=str(raw.get("disagree_advice") or ""))
+                 disagree_advice=str(raw.get("disagree_advice") or ""), reject=tuple(reject))
 
 
 def _parse_confirm(cap: str, raw, output: dict) -> str:
