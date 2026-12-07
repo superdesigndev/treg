@@ -756,6 +756,7 @@ class ReconcileResult:
     pending: int = 0
     recorded: int = 0
     record_errors: int = 0
+    payouts_pending: int = 0  # settled, but the transaction Stripe records is not final yet
     stuck: int = 0      # still `settling` past `agent_payments_stuck_after_s`: alert on this
     late_landed: int = 0  # a payment that drew credit was settled anyway; credited now
     closed: int = 0       # a payment that drew credit expired unsettled
@@ -876,13 +877,13 @@ async def _resolve_failed(payment_id: int, reason: str, reference: str | None) -
 async def _record_to_stripe(result: ReconcileResult, *, limit: int, api_key: str) -> None:
     """Each payment settled to a current Stripe deposit address becomes one PaymentIntent. A
     payment settled to an address treg no longer offers (an earlier wallet) is not Stripe's."""
-    destinations = {(r.protocol, r.network): (r.pay_to, r.stripe_network)
+    destinations = {(r.protocol, r.network): (r.pay_to, r.stripe_network, r)
                     for r in _rails if r.stripe_network}
     if not destinations:
         return
     current = or_(*(and_(AgentPayment.protocol == protocol, AgentPayment.network == network,
                          AgentPayment.pay_to == pay_to)
-                    for (protocol, network), (pay_to, _) in destinations.items()))
+                    for (protocol, network), (pay_to, _, _) in destinations.items()))
     async with session_maker() as db:
         rows = (await db.execute(
             select(AgentPayment).where(AgentPayment.status == "settled",
@@ -891,11 +892,21 @@ async def _record_to_stripe(result: ReconcileResult, *, limit: int, api_key: str
             .order_by(AgentPayment.created_at).limit(limit))).scalars().all()
         due = [(row.id, row.amount_micro, row.reference, destinations[(row.protocol, row.network)],
                 _stripe_metadata(row)) for row in rows]
-    for payment_id, amount_micro, reference, (_, network), metadata in due:
+    for payment_id, amount_micro, reference, (_, network, rail), metadata in due:
+        # Through Tempo's facilitator, Stripe checks the Tempo payout, not the Base settlement.
+        payout = await rail.payout(reference, amount_micro)
+        if payout.state == "pending":
+            result.payouts_pending += 1
+            continue
+        if payout.state == "absent":
+            log.error("agent payments: payment %s settled but its payout cannot be recorded: %s %s",
+                      payment_id, payout.reason, payout.reference or "")
+            result.record_errors += 1
+            continue
         try:
             intent = await stripe_api.record_crypto_payment(
                 amount_cents=amount_micro // CENT_MICRO, network=network,
-                transaction_hash=reference, api_key=api_key, metadata=metadata)
+                transaction_hash=payout.reference, api_key=api_key, metadata=metadata)
         except Exception:
             log.exception("agent payments: recording payment %s to Stripe failed", payment_id)
             result.record_errors += 1

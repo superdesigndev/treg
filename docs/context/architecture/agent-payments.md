@@ -324,7 +324,12 @@ rows that can be resolved. They count in `stuck` until that rail is configured a
   per Stripe account, so `agent_payments_stripe_secret_key` may name another account than
   `stripe_secret_key` (card top-ups); empty, the two are one. Startup refuses `stripe` with neither
   key, and without an explicit Tempo currency (one Stripe accepts). x402 on mainnet
-  still settles through Coinbase's facilitator in this mode.
+  settles through Coinbase's facilitator to the Base deposit address, or through Tempo's
+  facilitator (below), which pays the same amount out on Tempo to the Tempo deposit address.
+  Before recording a payment, the reconciler asks its rail for the transaction Stripe must see
+  (`PaymentRail.payout`): the settlement itself, or Tempo's payout of it. A payout not yet
+  confirmed waits for a later run (`payouts_pending`); a failed one, or one that withheld a fee,
+  paid less or paid another address, is logged and counted in `record_errors`, never recorded.
 
 ## Rails (`infra/agent_payments/`)
 
@@ -356,6 +361,17 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   (`EdDSA` for an Ed25519 secret, `ES256` for a legacy EC PEM), bound to Coinbase's host and the
   request's path. Startup refuses a CDP key with any other facilitator URL. The `x402` and
   Coinbase SDKs are not used.
+  With `..._x402_tempo_settlement` set, the facilitator is Tempo's instead (one of
+  `config.TEMPO_X402_FACILITATORS`): buyers still pay USDC on Base, to Tempo's Base deposit
+  address (`..._x402_pay_to`, the `payTo` its `GET /supported` names), and Tempo pays the same
+  amount out in OUSD on Tempo to that settlement address. Requests carry Tempo's API key
+  (`tempo-api-key`, scope `mpp:write`). The offer's `extra` names `tempoSettlement` and asks for
+  the `nonce-v1` binding: the EIP-3009 signature does not cover the payout address, so a buyer
+  that supports the binding commits its nonce to it and sends the salt in the payload, which
+  treg forwards unchanged; Tempo then pays that authorization out nowhere else. Buyers that do
+  not bind still pay. `settle` returns the Base transaction, which credits the payer as before;
+  the Tempo payout is found later by that hash (`GET /settlements/{transaction}`), and
+  `stripe_network` is `tempo`.
 
 treg holds no private key for either rail: it broadcasts the client's signed transaction or asks
 the facilitator. Settlement is synchronous, before the relay, to treg's own recipient address.
@@ -372,7 +388,9 @@ Tempo: `..._tempo_recipient`,
 default), `..._x402_asset`, `..._x402_asset_name`, `..._x402_asset_version`,
 `..._x402_facilitator_url`, `..._x402_max_timeout_s`, `..._x402_rpc_url` (empty: the network's
 public RPC; required on Base mainnet), `..._x402_block_tag` (`latest` | `safe` | `finalized`,
-default `finalized`), `..._x402_cdp_api_key_id` and `..._x402_cdp_api_key_secret` (both or neither);
+default `finalized`), `..._x402_cdp_api_key_id` and `..._x402_cdp_api_key_secret` (both or neither),
+`..._x402_tempo_settlement` (set: Tempo's facilitator) and `..._x402_tempo_api_key` (empty:
+`..._tempo_rpc_api_key`);
 `agent_payments_settlement` (`wallet` | `stripe`), `agent_payments_stripe_secret_key` (empty:
 `stripe_secret_key`), `agent_payments_reconcile_min_age_s`,
 `agent_payments_stuck_after_s`, `agent_payments_max_payments_per_ip_minute`,
@@ -388,8 +406,9 @@ with one error that names every problem (`Settings.check_agent_payments`): a mal
 a CDP key missing one half, always; with the feature on, also the secret; at least one rail switch; each enabled
 rail's recipient; for `stripe` settlement a Stripe key and an explicit Tempo currency; a Tempo RPC API key only
 with its RPC URL; on Base
-mainnet a CDP key, its own RPC URL, Base mainnet USDC as the asset and its EIP-712 name `USD Coin`; a CDP key only
-with Coinbase's facilitator URL; and both rails on the same kind of network (Tempo 4217 with Base
+mainnet a CDP key (none through Tempo's facilitator), its own RPC URL, Base mainnet USDC as the asset and its EIP-712 name `USD Coin`; a CDP key only
+with Coinbase's facilitator URL; through Tempo's facilitator, one of its URLs, a Tempo API key and
+no CDP key; and both rails on the same kind of network (Tempo 4217 with Base
 mainnet, or both testnets).
 
 ## Reading credit (`GET /agentpay/credit`)

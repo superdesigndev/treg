@@ -115,6 +115,10 @@ class PaymentRail(Protocol):
 
     async def find(self, payment: Unconfirmed) -> Lookup: ...
 
+    # The transaction Stripe records for a payment settled with `reference`: `landed` with it,
+    # `pending` until it is final, `absent` when it can never be recorded.
+    async def payout(self, reference: str, amount_micro: int) -> Lookup: ...
+
 
 def micro_to_decimal(amount_micro: int) -> str:
     """Integer micro-USD as the exact decimal string the SDKs take (`50000` -> `0.050000`)."""

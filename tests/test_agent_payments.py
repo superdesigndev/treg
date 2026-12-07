@@ -2098,3 +2098,122 @@ async def test_an_mpp_check_spends_the_cap_once_at_its_first_rpc(monkeypatch):
     with pytest.raises(CapReached):        # the cap's refusal is what the caller sees
         await rail.verify(await credential("/call/x"), offer("/call/x"), before_remote=full)
     assert len(rpc) == calls
+
+
+# ---- x402 through Tempo's facilitator -------------------------------------------------------------
+TEMPO_FACILITATOR = "https://api.tempo.xyz/v1/x402"
+TEMPO_PAYOUT = "0x" + "c6" * 20
+
+
+def _tempo_x402(monkeypatch):
+    _mainnet_x402(monkeypatch)
+    for name in ("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID", "TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_SECRET",
+                 "TREG_AGENT_PAYMENTS_X402_RPC_URL"):
+        monkeypatch.delenv(name)
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL", TEMPO_FACILITATOR)
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT", TEMPO_PAYOUT)
+
+
+def test_tempo_facilitator_needs_its_key_and_no_cdp_key(monkeypatch):
+    from treg.config import Settings
+
+    _tempo_x402(monkeypatch)
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_RPC_URL", "https://base.example")
+    with pytest.raises(ValueError, match="TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY"):
+        Settings().check_agent_payments()
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY", "tempo:sk:shared")
+    settings = Settings()
+    settings.check_agent_payments()   # no CDP key on Base mainnet
+    assert settings.agent_payments_x402_tempo_key == "tempo:sk:shared"
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY", "tempo:sk:own")
+    assert Settings().agent_payments_x402_tempo_key == "tempo:sk:own"
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID", "k")
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_SECRET", "s")
+    with pytest.raises(ValueError, match="no TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID with Tempo"):
+        Settings().check_agent_payments()
+
+
+def test_the_tempo_key_goes_only_to_tempos_facilitator(monkeypatch):
+    from treg.config import Settings
+
+    _tempo_x402(monkeypatch)
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_RPC_URL", "https://base.example")
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY", "tempo:sk:own")
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL", "https://facilitator.example")
+    with pytest.raises(ValueError, match="TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL one of"):
+        Settings().check_agent_payments()
+    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT", "0x12")
+    with pytest.raises(ValueError, match="TEMPO_SETTLEMENT as a 0x-prefixed 20-byte address"):
+        Settings().check_agent_payments()
+
+
+def _tempo_rail(facilitator, http=None) -> X402Rail:
+    return X402Rail(pay_to=RECIPIENT, network="eip155:84532", asset=X402_ASSET, asset_name="USDC",
+                    asset_version="2", facilitator_url=TEMPO_FACILITATOR, max_timeout_s=120,
+                    tempo_settlement=TEMPO_PAYOUT, tempo_api_key="tempo:sk:test",
+                    facilitator=facilitator, origin="https://registry.test", http=http)
+
+
+@pytest.fixture
+def tempo_payouts():
+    """Tempo's `GET /settlements/{transaction}`, answering from `payouts` by Base hash."""
+    payouts: dict[str, dict] = {}
+    seen: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        body = payouts.get(request.url.path.rsplit("/", 1)[-1])
+        return httpx.Response(200, json=body) if body else httpx.Response(404, json={})
+
+    return payouts, seen, httpx.AsyncClient(transport=httpx.MockTransport(answer))
+
+
+async def test_through_tempo_the_offer_names_the_tempo_payout(anon: AsyncClient, payments_on,
+                                                              facilitator):
+    from mpp.x402 import decode_payment_required
+
+    agent_payments.configure([_tempo_rail(facilitator)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    accepted = decode_payment_required(challenge.headers["payment-required"])["accepts"][0]
+    assert accepted["payTo"] == RECIPIENT
+    assert accepted["extra"] == {"name": "USDC", "version": "2", "tempoSettlement": TEMPO_PAYOUT,
+                                 "tempoSettlementBinding": "nonce-v1"}
+
+
+async def test_through_tempo_stripe_records_the_confirmed_tempo_payout(
+        anon: AsyncClient, stripe_mode, facilitator, tempo_payouts):
+    payouts, seen, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, _ = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 200, r.text
+    base_hash = r.headers["X-Treg-Payment-Reference"]
+
+    result = await agent_payments.reconcile()      # Tempo has not paid out yet
+    assert (result.recorded, result.payouts_pending) == (0, 1) and stripe_mode == []
+    assert seen[-1].url == httpx.URL(f"{TEMPO_FACILITATOR}/settlements/{base_hash}")
+    assert seen[-1].headers["tempo-api-key"] == "tempo:sk:test"
+
+    payout = {"status": "confirmed", "amount": str(FLOOR), "fee": "0", "to": TEMPO_PAYOUT,
+              "transaction": "0x" + "7e" * 32}
+    payouts[base_hash] = payout
+    assert (await agent_payments.reconcile()).recorded == 1
+    assert stripe_mode[0]["network"] == "tempo"
+    assert stripe_mode[0]["transaction_hash"] == "0x" + "7e" * 32
+
+
+@pytest.mark.parametrize("change", [{"fee": "100"}, {"amount": "1"}, {"to": "0x" + "99" * 20},
+                                    {"status": "failed"}])
+async def test_through_tempo_a_short_or_misdirected_payout_is_never_recorded(
+        anon: AsyncClient, stripe_mode, facilitator, tempo_payouts, change):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, _ = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    payouts[r.headers["X-Treg-Payment-Reference"]] = {
+        "status": "confirmed", "amount": str(FLOOR), "fee": "0", "to": TEMPO_PAYOUT,
+        "transaction": "0x" + "7e" * 32, **change}
+    result = await agent_payments.reconcile()
+    assert (result.recorded, result.record_errors) == (0, 1) and stripe_mode == []
