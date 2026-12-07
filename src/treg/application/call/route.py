@@ -1546,9 +1546,11 @@ def _no_candidate_refusal(ep: dict, plan, options: RouteOptions) -> ResolutionFa
     """The refusal for a routed call whose plan kept no candidate, with who it is on."""
     # 503 only when capacity or keys took a candidate away; a strict-filter drop is the
     # caller's own choice, and a provider that cannot send a key the caller gave never will,
-    # so both answer 422 (nothing was charged either way)
+    # so both answer 422 (nothing was charged either way); so does one the caller excluded
+    by_id, excluded = catalog_store.load().by_id, {p.lower() for p in options.exclude}
     capacity_drop = any(not d.get("strict") and not d.get("policy")
                         and not str(d.get("why", "")).startswith(("needs ", "cannot scope by "))
+                        and str((by_id.get(d["endpoint_id"]) or {}).get("provider")).lower() not in excluded
                         for d in plan.dropped)
     # only treg's demo policy took every candidate: any strict, scope or filter drop beside it
     # is the caller's to fix, so it keeps its own message

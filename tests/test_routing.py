@@ -4360,6 +4360,29 @@ async def test_a_work_email_provider_is_never_asked_about_a_personal_address(
         assert found["hunter.people.enrich"] == ("linkedin_handle",) and "hunter.x.combined-find" not in found
 
 
+@pytest.mark.parametrize("excluded, status", [("every other provider", 422), ("all but one without a key", 503)])
+async def test_a_provider_the_caller_excluded_is_not_missing_capacity(
+    clients: AsyncClient, monkeypatch, platform_on, excluded, status,
+):
+    """Hunter needs a work email. A provider this deployment has no key for makes the refusal a
+    retryable 503 only while the caller would have let it be asked."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "HUNTER-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({}, seen))
+    others = {e["provider"] for e in catalog_store.load().for_capability("people.enrich")} - {"hunter", "treg"}
+    if status == 503:
+        others.remove("tomba")
+    r = await clients.post("/call/treg.people.enrich", json={"email": "jane@gmail.com"},
+                           headers={"X-Treg-Route-Exclude": ",".join(sorted(p.title() for p in others))})
+    assert r.status_code == status, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "no_route_candidate" and seen == []
+    assert {"endpoint_id": "hunter.x.combined-find", "why": "needs {work email}"} in detail["dropped"]
+
+
 def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one():
     """A per-result price bills the rows a provider returns, so an empty answer is free and the
     expected cost per hit is the hit price, as for per-success. A `call_fee` bills every run, hit
