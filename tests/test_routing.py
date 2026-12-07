@@ -375,17 +375,24 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
         scoped, _ = canonical_identity(contract, {"title": "CTO", "company_domain": "stripe.com"})
         assert not unscoped(ad, contract, scoped)
         assert ad.to_upstream(scoped, ("q",))[1][field] == "CTO at stripe.com", "the domain is said once"
-    # A provider that answers this shape by company alone drops what q asked; one with the title
-    # in its variant still answers {q, title}
+    # A provider that answers this shape by company alone stays in the plan; q is a hinted ignored
+    # filter, not a drop. One with the title in its variant still answers {q, title}.
+    from treg.domain.catalog.routing.plan import ignored_filters
     for eid in ("crawl4ai.people.search", "icypeas.people.search"):
-        assert unscoped(cat.adapters[eid], contract, asked) == ("q",)
+        assert unscoped(cat.adapters[eid], contract, asked) == ()
+        assert ignored_filters(cat.adapters[eid], contract, asked) == ("q",)
+        assert ignored_filters(cat.adapters[eid], contract, asked, soft=False) == ()
     titled_q, _ = canonical_identity(contract, {"q": "backend engineer", "title": "Backend Engineer"})
     assert not unscoped(cat.adapters["icypeas.people.search"], contract, titled_q)
-    # Only what this call's upstream request carries: enrichlayer sends the name and the domain of
-    # {q, company_domain, full_name} but not q, and a name is not what q asked for
+    # A bare q is still scoping: a company-only child cannot answer it
+    q_only, _ = canonical_identity(contract, {"q": "executives"})
+    assert unscoped(cat.adapters["icypeas.people.search"], contract, q_only) == ("q",)
+    # enrichlayer sends the name and the domain of {q, company_domain, full_name} but not q; the
+    # company and name still scope the child, and q is disclosed as a hinted ignored filter.
     named, _ = canonical_identity(contract, {"q": "speaks fluent Japanese", "company_domain": "example.com",
                                              "full_name": "Alice Cooper"})
-    assert unscoped(cat.adapters["enrichlayer.people.search"], contract, named) == ("q",)
+    assert unscoped(cat.adapters["enrichlayer.people.search"], contract, named) == ()
+    assert ignored_filters(cat.adapters["enrichlayer.people.search"], contract, named) == ("q",)
     # and an adapter's mapped field outside the variant it matched is not sent: prospeo answers
     # {full_name, company_domain} by the company alone
     person, _ = canonical_identity(contract, {"full_name": "Alice Cooper", "company_domain": "example.com"})
@@ -397,7 +404,7 @@ def test_a_company_folded_into_the_callers_q_scopes_a_free_text_provider():
     # A text join skips a list, so a domain sent as one is not carried
     listed, _ = canonical_identity(contract, {"q": "executives", "company_domain": ["openai.com"]})
     assert unscoped(cat.adapters["exa.people.search"], contract, listed) == ("company_domain",)
-    # Only providers that send both remain, so the shape fills to the caller's limit like a bare q
+    # The shape still fills to the caller's limit like a bare q
     assert contract.fill_target({"q": "executives", "company_domain": "openai.com", "limit": 20}) == 20
     assert contract.fill_target({"q": "   ", "limit": 5}) is None, "a blank q is not sent"
     assert contract.fill_target({"q": "executives", "limit": 5}) == 5
@@ -3013,19 +3020,29 @@ async def test_a_title_search_answers_with_current_holders_first(clients: AsyncC
     assert people[1]["past_titles"] == ["Developer Evangelist"]
 
 
-async def test_a_company_scoped_q_never_falls_back_to_a_company_only_answer(
+async def test_a_company_scoped_q_keeps_company_scoped_children(
         clients: AsyncClient, people_search_on, monkeypatch):
-    """{company_domain, q}: exa and parallel send both; crawl4ai and icypeas would answer by company
-    alone, so when both semantic searches miss the answer is a miss, not the company's interns."""
+    """{company_domain, q}: a child that hard-sends the company stays in the plan even if it cannot
+    send q. Excluding the children that send q still reaches a company-scoped provider, and q is
+    disclosed as a hinted ignored filter instead of a 422."""
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"exa": [(200, {"results": []})], "parallel": [(200, {"entities": []})],
-         "*": [(200, {"data": [{"name": "Intern"}]})] * 4}, seen))
+        {"icypeas": [(200, {"leads": [{"firstname": "Pat", "lastname": "Lee",
+                                       "lastCompanyWebsite": "https://example.com",
+                                       "profileUrl": "https://linkedin.com/in/pat"}]})] * 2,
+         "crawl4ai": [(200, {"rows": [{"name": "Pat Lee", "company": {"domain": "example.com"},
+                                       "linkedin": "https://linkedin.com/in/pat"}]})] * 2,
+         "*": [(200, {"results": [], "entities": [], "data": []})] * 4}, seen))
     r = await clients.post("/call/treg.people.search",
-                           json={"q": "executives", "company_domain": "example.com", "limit": 3})
+                           json={"q": "executives", "company_domain": "example.com", "limit": 3},
+                           headers={"X-Treg-Route-Exclude": "exa,parallel"})
     assert r.status_code == 200, r.text
-    assert sorted(p for p, *_ in seen) == ["exa", "parallel"] and not (r.json()["output"] or {}).get("people")
-    assert seen[0][3].get("query", seen[0][3].get("objective")) == "executives example.com"
+    body = r.json()
+    assert (body.get("output") or {}).get("people"), body
+    served = (body.get("_treg") or {}).get("served_by")
+    assert served in ("icypeas.people.search", "crawl4ai.people.search"), served
+    assert "q" in ((body.get("_treg") or {}).get("ignored_filters") or [])
+    assert {p for p, *_ in seen} <= {"icypeas", "crawl4ai"} and seen
 
 
 def test_a_people_search_adapter_lists_its_wider_variants_first():
@@ -3063,8 +3080,10 @@ def test_every_routed_people_search_adapter_answers_in_the_contract_row_shape():
 
 async def test_keys_no_provider_can_send_together_are_refused_422_not_503(
         clients: AsyncClient, enrichment_on, monkeypatch):
-    """{q, company_domain, full_name}: every provider is dropped because it cannot send all three,
-    and a retry never changes that, so it is the caller's 422, not a capacity 503."""
+    """A q that is not a string is refused before any provider (see the next test). A written q
+    plus other identity keys is not a 422 when a child hard-sends the other scoping keys: q is
+    then a hinted ignored filter. A caller who excluded every remaining candidate is still told
+    to check that list."""
     cat = catalog_store.load()
     provs = sorted({cat.by_id[e]["provider"] for e in cat.adapters
                     if cat.by_id.get(e, {}).get("capability") == "people.search"})
@@ -3073,16 +3092,20 @@ async def test_keys_no_provider_can_send_together_are_refused_422_not_503(
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(provs))
     get_settings.cache_clear()
     seen = []
-    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 4}, seen))
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {})] * 8}, seen))
     r = await clients.post("/call/treg.people.search", json={
         "q": "speaks fluent Japanese", "company_domain": "example.com", "full_name": "Alice Cooper"})
-    get_settings.cache_clear()
-    assert r.status_code == 422, r.text
-    assert "send every key" in r.json()["detail"]["message"] and seen == []
-    # A caller who excluded the providers that could is told to check that list
+    assert r.status_code == 200, r.text
+    assert seen, "a child that hard-sends the company and name should be tried"
+    tried = (r.json().get("_treg") or {}).get("tried") or []
+    assert any("q" in (row.get("ignored_filters") or []) for row in tried), tried
+    # Excluding every remaining candidate is still the caller's 422, not a capacity 503
     r2 = await clients.post("/call/treg.people.search", json={"q": "executives", "company_domain": "example.com"},
-                            headers={"X-Treg-Route-Exclude": "exa,parallel,leadocean,prospeo"})
-    assert r2.status_code == 422 and "x-treg-route-exclude" in r2.json()["detail"]["message"].lower(), r2.text
+                            headers={"X-Treg-Route-Exclude": ",".join(provs)})
+    get_settings.cache_clear()
+    assert r2.status_code == 422, r2.text
+    assert r2.json()["detail"]["error"] == "no_route_candidate"
+    assert r2.json()["detail"]["charged_micro"] == 0
 
 
 async def test_a_q_that_is_not_a_string_is_refused_before_any_provider(

@@ -442,9 +442,10 @@ contracts:
       keywords: {type: array, items: {type: string}, default: null, note: "skills, topics or domain terms the person must match ('microservices', 'match analysis') — the SUBSTANCE of most briefs; a provider with no keyword field answers a looser question and ranks below one that has it"}
       cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
     # A company-blind provider (lusha, wiza: title only) returns the same strangers for every domain.
-    # A child that cannot send one of these answers a different question. A `q` counts only when the
-    # child's matched variant carries it or `title` (carried_by): crawl4ai answers
-    # {company_domain, q} by company alone and is dropped; icypeas answers {q, title}.
+    # A child that cannot send one of these answers a different question, except a caller-written
+    # `q` on a child that already hard-sends another scoping key (company_domain): that is a looser
+    # in-scope answer, disclosed as a hinted ignored filter, not a drop. icypeas answers {q, title}
+    # because title carries q.
     scoping: [company_domain, title, full_name, q]
     carried_by: {q: [title]}
     # exa and parallel take only {q}: a sentence from the caller's fields lets them answer the rest.
@@ -483,7 +484,7 @@ contracts:
     # No contract order: routed providers rank by cost per hit. Orders per kind of request (a
     # free-text `q`, a role at a company, a country) are published route rules; `prefer_when` is retired.
     # A free-text `q` asks for everyone who fits: the caller's `limit` is the row count to reach.
-    # {q, company_domain} too: scoping leaves only the providers that send both.
+    # {q, company_domain} too: keep filling until the row count reaches limit.
     fill_limit_when: [[q], [q, company_domain]]
     # Strict filters: a row whose own place or employer breaks the one sent leaves output.
     row_filters:

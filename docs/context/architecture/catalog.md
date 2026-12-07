@@ -1227,9 +1227,10 @@ hands back the nested call's own), so the archived answer can be read later by e
   2 or more, and neither `X-Treg-Route-Min-Results` nor `X-Treg-Route-Merge`, the route acts as if
   both were sent (`min_results = limit`, merge on). A key counts as sent by the same test as
   identity matching (a blank string is not sent). `people.search` lists `{q}` and
-  `{q, company_domain}`: a free-text search asks for everyone who fits, while a company lookup
-  stays one provider's answer. Filling `{q, company_domain}` merges only providers that send both,
-  because scoping drops any that answer it by company alone (below).
+  `{q, company_domain}`: a free-text search asks for everyone who fits, and so does a company
+  plus q; a company lookup without q stays one provider's answer. Filling `{q, company_domain}`
+  keeps children that hard-send the company even when they cannot send q: that q is a hinted
+  ignored filter, not a drop (below).
 - `segments: <set>` names a segment set in `domain/catalog/routing/segments.py` (`SEGMENTERS`):
   categories of the request, each from a fixed vocabulary, that call events record in
   `input_meta` and route rules may match on ([call-events.md](call-events.md),
@@ -1615,8 +1616,13 @@ an invalid extra never disables the primary.
   that key, so `{company_domain, q}` reaches them. The stand-in key itself always counts as sent. `q` is itself a scoping key, a
   `string` (anything else is refused 422 `invalid_identity`, as a stand-in key): a caller's `q` counts as sent
   only when the adapter's matched variant carries `q` or a key the contract's `carried_by` names
-  (`{q: [title]}`). crawl4ai answers `{company_domain, q}` through `{company_domain}` and is
-  dropped; icypeas answers `{q, title}` through `{title}` and stays.
+  (`{q: [title]}`). A caller-written `q` that is not sent is still omitted from `unscoped` when the
+  adapter already hard-sends another caller-supplied scoping key (the company domain, or a name):
+  that is a looser in-scope answer, disclosed as a hinted ignored filter, not a drop. A soft send
+  (the company only in Exa's query text) does not count as a hard scope. crawl4ai answers
+  `{company_domain, q}` through `{company_domain}` and stays, with `q` named; icypeas answers
+  `{q, title}` through `{title}` and stays because title carries q. A bare `{q}` still drops a
+  child that cannot send q.
 - **Scoping reads the request this call sends**: `to_upstream` sends a mapped (`in`) field only
   when it is in the matched variant, so `unscoped` counts it only then (`in_expr` always runs, so
   its keys always count). An adapter whose upstream takes filters together declares the combined

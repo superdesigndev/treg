@@ -47,11 +47,22 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
     # A filter written into a stand-in's text (`q` "… in Germany") reaches the provider there.
     for k in _stand_in_sent(adapter, identity):
         used |= _carried(contract, k, identity)
-    soft = set(getattr(adapter, "soft", None) or ()) if soft else set()
-    keys = (*(contract.filters or ()), *(k for k in contract.scoping if k in soft))
-    return tuple(k for k in dict.fromkeys(keys) if k != "limit"
-                 and identity.get(k) not in (None, "") and (given is None or k in given)
-                 and (k not in used or k in soft or _unmappable(adapter, k, identity)))
+    soft_keys = set(getattr(adapter, "soft", None) or ())
+    declared_soft = soft_keys if soft else set()
+    keys = (*(contract.filters or ()), *(k for k in contract.scoping if k in declared_soft))
+    ignored = tuple(k for k in dict.fromkeys(keys) if k != "limit"
+                    and identity.get(k) not in (None, "") and (given is None or k in given)
+                    and (k not in used or k in declared_soft or _unmappable(adapter, k, identity)))
+    if not soft:
+        return ignored
+    # A forgiven stand-in (caller-written q on a child that already hard-sends the company) is
+    # named as a hinted ignored filter: disclosed, not ranked down, and not a drop.
+    scope_used = _scope_used(adapter, contract, identity)
+    extra = [k for k in contract.scoping
+             if k not in ignored and identity.get(k) not in (None, "")
+             and (given is None or k in given)
+             and _forgiven_stand_in(k, adapter, contract, identity, scope_used)]
+    return ignored + tuple(extra)
 
 
 def _unmappable(adapter: Adapter, key: str, identity: dict[str, Any]) -> bool:
@@ -109,18 +120,16 @@ def _stand_in_sent(adapter: Adapter, identity: dict[str, Any]) -> set[str]:
     return {k for k in stand_in if k in variant and identity.get(k) in (None, "")}
 
 
-def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> tuple[str, ...]:
-    """The contract's `scoping` keys the caller supplied that this adapter never sends. Unlike an
-    ignored filter this is not a looser answer but a different question, so the candidate is
-    dropped, not ranked down: a `{title}`-only people search asked for `{company_domain, title}`
-    returns the same title-matched strangers for every company, and each one bills as a hit."""
+def _scope_used(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> set[str]:
+    """Identity keys this adapter's matched variant actually sends, including keys folded into a
+    stand-in the caller left empty and keys the contract says a sent key carries."""
     stand_in = getattr(adapter, "_stand_in", None) or {}
     standing = {k for k in stand_in if identity.get(k) in (None, "")}
-    # A key folded into a stand-in's text (`join(q, company_domain)`) scopes only a `q` the caller
-    # wrote: on a `q` treg built from a title, a domain in the text is a guess, not a scope. The
+    # A key folded into a stand-in's text (join(q, company_domain)) scopes only a q the caller
+    # wrote: on a q treg built from a title, a domain in the text is a guess, not a scope. The
     # stand-in key itself is still sent. Text joins skip a non-string, so a list is not carried.
     # Only what this call's upstream request carries: a mapped field outside the matched variant is
-    # never sent (`to_upstream`), so an adapter that answers {company_domain, title} through its
+    # never sent (to_upstream), so an adapter that answers {company_domain, title} through its
     # {company_domain} variant does not scope by title.
     variant = set(adapter_accepts(adapter, identity) or ())
     used = {k for k in adapter.in_map if k in variant or k in (adapter._filter_keys or ())}
@@ -133,13 +142,13 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
         else:
             used |= {n for n in names if identity.get(n) is None or isinstance(identity[n], str)}
     # A stand-in this adapter sends carries the keys the contract says its text holds
-    # (`stand_in_carries`: `q` from title and company), each only as a string
+    # (stand_in_carries: q from title and company), each only as a string
     for k in stand_in:
         if k in used and k in standing:
             used |= _carried(contract, k, identity)
     # A free-text key the caller wrote rides only in the variant the adapter matched, or in a key
-    # the contract says carries it (`carried_by`: q in title). One that answers {company_domain, q}
-    # by {company_domain} alone, or {full_name, q} by the name, drops what q asked for.
+    # the contract says carries it (carried_by: q in title). One that answers {company_domain, q}
+    # by {company_domain} alone, or {full_name, q} by the name, does not send q.
     for k in stand_in.keys() - standing:
         if variant & ({k} | set(contract.carried_by.get(k, ()))):
             used.add(k)
@@ -150,7 +159,37 @@ def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> 
     for k, by in contract.carried_by.items():
         if k not in stand_in and variant & set(by):
             used.add(k)
-    return tuple(k for k in contract.scoping if identity.get(k) not in (None, "") and k not in used)
+    return used
+
+
+def _forgiven_stand_in(key: str, adapter: Adapter, contract: Contract, identity: dict[str, Any],
+                       used: set[str]) -> bool:
+    """True when key is a stand-in the caller wrote and this adapter already hard-sends another
+    caller-supplied scoping key. Missing q on a company-domain child is then a looser in-scope
+    answer (an ignored filter), not a different question. A soft send (the company in Exa's query
+    text) does not count: those rows need not match the company."""
+    stand_in = getattr(adapter, "_stand_in", None) or {}
+    if key not in stand_in or identity.get(key) in (None, ""):
+        return False
+    soft = set(getattr(adapter, "soft", None) or ())
+    return any(k in used and k not in soft and identity.get(k) not in (None, "")
+               for k in contract.scoping if k != key)
+
+
+def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> tuple[str, ...]:
+    """The contract's scoping keys the caller supplied that this adapter never sends. Unlike an
+    ignored filter this is not a looser answer but a different question, so the candidate is
+    dropped, not ranked down: a {title}-only people search asked for {company_domain, title}
+    returns the same title-matched strangers for every company, and each one bills as a hit.
+
+    A caller-written stand-in key (q) is omitted when the adapter already hard-sends another
+    scoping key the caller supplied: a domain-capable child asked for {company_domain, q} still
+    answers at that company, so q is disclosed as a hinted ignored filter instead of dropping the
+    child. A q-only search still drops a child that cannot send q."""
+    used = _scope_used(adapter, contract, identity)
+    return tuple(k for k in contract.scoping
+                 if identity.get(k) not in (None, "") and k not in used
+                 and not _forgiven_stand_in(k, adapter, contract, identity, used))
 
 
 def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapter | None = None) -> int | None:
