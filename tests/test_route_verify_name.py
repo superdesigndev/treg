@@ -111,10 +111,10 @@ async def test_a_missing_name_is_looked_up_once(clients: AsyncClient, name_on, m
     assert {f"{call_id}:n:r0", f"{call_id}:v", f"{call_id}:v2"} < settled
 
 
-@pytest.mark.parametrize("name", ["Jon", "Jon S."])
-async def test_a_first_name_alone_never_rejects_a_number(clients: AsyncClient, name_on, monkeypatch, name):
+@pytest.mark.parametrize("person", [{"name": "Jon"}, {"name": "Jon S."}, {"first_name": "Mary Ann"}])
+async def test_a_first_name_alone_never_rejects_a_number(clients: AsyncClient, name_on, monkeypatch, person):
     r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")],
-                                                "dropleads": [(200, {"person": {"name": name}})]}, body=URL)
+                                                "dropleads": [(200, {"person": person})]}, body=URL)
     assert seen == ["quickenrich", "dropleads"] and r.json()["output"]["phone"] == "+14155550142"
     v = r.json()["_treg"]["verification"]
     assert v["reason"] == "no_name" and v["cost_micro"] > 0, "the lookup is still paid for"

@@ -2746,7 +2746,10 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
     if response.status == 202:
         return None, 0   # still running: its hold settles with its own task
     cost = int(_header(response, "X-Treg-Cost-Micro") or 0)
-    name = (doc.get("output") or {}).get("full_name") if 200 <= response.status < 300 and isinstance(doc, dict) else None
+    found = (doc.get("output") or {}) if 200 <= response.status < 300 and isinstance(doc, dict) else {}
+    name = found.get("full_name")
+    if not found.get("last_name") and found.get("first_name") == name:
+        return None, cost   # the provider knows only a given name, of two words (`Mary Ann`) or one
     return (name.strip() or None) if isinstance(name, str) else None, cost
 
 
