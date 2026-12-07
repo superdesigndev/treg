@@ -798,7 +798,9 @@ For a route that works but that treg's own subscription cannot serve (a plan-gat
 key). `status: broken` would be a lie (a caller's own bigger plan serves it), and leaving it
 unmarked sells an offer that fails after planning. `platform_blocked: <reason>` keeps the row in
 discovery, makes `platform_eligible()` refuse it, and rides on the served row so every surface says
-"bring your own key" before the call.
+"bring your own key" before the call. The access preview (`catalog get`) and the refusal of a call
+made with no key of the team's quote the reason, so a reason that names another tool sends the
+caller there.
 
 ### First-party OAuth providers
 

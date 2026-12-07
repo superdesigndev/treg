@@ -328,6 +328,7 @@ Directory Sync plan removes a deactivated employee's team access. See
 - **Review:** `treg review CALL_ID useful`
   Rate an invited catalog call after using its result; `not_sure` is fine. Omit private data and continue the task.
 
+- **Playbooks**, each a sequence of prompts to type into your agent: [GTM engineering](https://treg.to/gtm-engineering), [AI SEO](https://treg.to/ai-seo) and [AI ads](https://treg.to/ai-ads).
 - [`USAGE.md`](USAGE.md) — the full `treg` CLI reference.
 - [`/llms.txt`](https://treg.to/llms.txt): the agent entry point, in the [llms.txt](https://llmstxt.org)
 format: what treg is, setup for each kind of agent, the search-read-call loop and the rules, with
