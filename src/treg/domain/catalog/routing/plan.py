@@ -55,8 +55,6 @@ def ignored_filters(adapter: Adapter, contract: Contract, identity: dict[str, An
                     and (k not in used or k in declared_soft or _unmappable(adapter, k, identity)))
     if not soft:
         return ignored
-    # A forgiven stand-in (caller-written q on a child that already hard-sends the company) is
-    # named as a hinted ignored filter: disclosed, not ranked down, and not a drop.
     scope_used = _scope_used(adapter, contract, identity)
     extra = [k for k in contract.scoping
              if k not in ignored and identity.get(k) not in (None, "")
@@ -121,15 +119,13 @@ def _stand_in_sent(adapter: Adapter, identity: dict[str, Any]) -> set[str]:
 
 
 def _scope_used(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> set[str]:
-    """Identity keys this adapter's matched variant actually sends, including keys folded into a
-    stand-in the caller left empty and keys the contract says a sent key carries."""
     stand_in = getattr(adapter, "_stand_in", None) or {}
     standing = {k for k in stand_in if identity.get(k) in (None, "")}
-    # A key folded into a stand-in's text (join(q, company_domain)) scopes only a q the caller
-    # wrote: on a q treg built from a title, a domain in the text is a guess, not a scope. The
+    # A key folded into a stand-in's text (`join(q, company_domain)`) scopes only a `q` the caller
+    # wrote: on a `q` treg built from a title, a domain in the text is a guess, not a scope. The
     # stand-in key itself is still sent. Text joins skip a non-string, so a list is not carried.
     # Only what this call's upstream request carries: a mapped field outside the matched variant is
-    # never sent (to_upstream), so an adapter that answers {company_domain, title} through its
+    # never sent (`to_upstream`), so an adapter that answers {company_domain, title} through its
     # {company_domain} variant does not scope by title.
     variant = set(adapter_accepts(adapter, identity) or ())
     used = {k for k in adapter.in_map if k in variant or k in (adapter._filter_keys or ())}
@@ -142,13 +138,13 @@ def _scope_used(adapter: Adapter, contract: Contract, identity: dict[str, Any]) 
         else:
             used |= {n for n in names if identity.get(n) is None or isinstance(identity[n], str)}
     # A stand-in this adapter sends carries the keys the contract says its text holds
-    # (stand_in_carries: q from title and company), each only as a string
+    # (`stand_in_carries`: `q` from title and company), each only as a string
     for k in stand_in:
         if k in used and k in standing:
             used |= _carried(contract, k, identity)
     # A free-text key the caller wrote rides only in the variant the adapter matched, or in a key
-    # the contract says carries it (carried_by: q in title). One that answers {company_domain, q}
-    # by {company_domain} alone, or {full_name, q} by the name, does not send q.
+    # the contract says carries it (`carried_by`: q in title). One that answers {company_domain, q}
+    # by {company_domain} alone, or {full_name, q} by the name, drops what q asked for.
     for k in stand_in.keys() - standing:
         if variant & ({k} | set(contract.carried_by.get(k, ()))):
             used.add(k)
