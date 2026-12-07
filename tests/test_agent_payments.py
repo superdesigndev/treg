@@ -2462,3 +2462,52 @@ async def test_payouts_that_stay_pending_never_hold_back_stripe_recording(
     assert (first.recorded, first.payouts_pending) == (0, 1)
     assert (await agent_payments.reconcile(limit=1)).recorded == 1
     assert stripe_mode[0]["transaction_hash"] == "0x" + "7e" * 32
+
+
+async def _tempo_answer(monkeypatch, facilitator, reason: str) -> None:
+    async def settle(payload, requirements):
+        return {"success": False, "errorReason": reason, "transaction": "0x" + "ef" * 32,
+                "network": requirements["network"]}
+
+    monkeypatch.setattr(facilitator, "settle", settle)
+
+
+async def test_through_tempo_another_failure_naming_a_transaction_never_credits_at_once(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, calls=calls))
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    await _tempo_answer(monkeypatch, facilitator, "transaction_reverted")
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, payer = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "payment_outcome_unknown"
+    assert calls == [] and (await _row()).status == "settling"
+    assert await _entries(payer) == []
+
+    await _age_all()                                    # the record is still pending: wait
+    result = await agent_payments.reconcile()
+    assert result.pending == 1 and result.reasons == {"payout_pending": 1}
+    payouts["0x" + "ef" * 32] = {**TEMPO_PENDING, "status": "confirmed", "transaction": "0x" + "7e" * 32}
+    assert (await agent_payments.reconcile()).landed == 1
+    assert ((await _row()).status, (await _row()).reference) == ("settled", "0x" + "ef" * 32)
+    assert await _balance(payer) > 0
+
+
+async def test_through_tempo_a_payout_with_a_fee_never_credits_and_waits(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts, monkeypatch):
+    calls: list = []
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, calls=calls))
+    payouts, _, http = tempo_payouts
+    payouts["*"] = {**TEMPO_PENDING, "fee": "100"}
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, payer = _x402_credential(challenge)
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "payment_outcome_unknown"
+    assert calls == [] and (await _row()).status == "settling"
+    await _age_all()
+    result = await agent_payments.reconcile()
+    assert result.pending == 1 and result.reasons == {"payout_fee": 1}
+    assert await _entries(payer) == []

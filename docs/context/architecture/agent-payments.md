@@ -297,8 +297,9 @@ JSON-RPC (`infra/agent_payments/evm.py`), no session open:
   row is settled or failed), and `find` settles it again. Tempo's facilitator answers a payment it
   already settled with the same transaction, even past `validBefore`, and never moves the money
   twice. An answer that names a transaction is judged by Tempo's payout record, as on the request
-  path (below): paid out to treg's address, `landed`; paid out elsewhere, `absent`
-  (`payout_mismatch`); no record yet, `pending`. It settles again with the payout terms the kept
+  path (below): paid out to treg's address, `landed` (after any other failure, only once
+  `confirmed`); paid out elsewhere, `absent` (`payout_mismatch`); no record yet, a fee or a failed
+  payout, `pending`. It settles again with the payout terms the kept
   payment names (`verify` admits one only when its `accepted.extra.tempoSettlement` is treg's),
   so a payment still waiting when the setting changes is checked against the address of its own
   time. Stripe recording checks the current address, so a payout to an earlier one becomes
@@ -392,12 +393,14 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   not bind still pay, so for them the payout address is whatever the first settle of that
   payment named, possibly the payer's own. Tempo then refuses a settle with other terms
   (`payment_conflict`, naming the Base transaction) and keeps the first record. So an answer that
-  names a Base transaction credits the payer only after `GET /settlements/{transaction}`, Tempo's
-  stored record (it exists as soon as the settle returns), pays the whole amount out to treg's
-  settlement address: paid out elsewhere is `settlement_failed` (the row fails, the call is not
-  made); a payout Tempo marks `failed` gives no credit and leaves the row `settling` (it shows in
-  `stuck`, for treg and Tempo to settle by hand); no readable record is `settlement_unknown` (the call answers `payment_outcome_unknown`
-  and the reconciler decides). This holds in `wallet` and `stripe` settlement. The same record,
+  names a Base transaction and says it settled (`success`, or `payment_conflict`) credits the
+  payer only after `GET /settlements/{transaction}`, Tempo's stored record (it exists as soon as
+  the settle returns), pays the whole amount out to treg's settlement address with no fee. Paid
+  out elsewhere is `settlement_failed` (the row fails, the call is not made). A record Tempo marks
+  `failed`, or one with a fee, gives no credit and leaves the row `settling` (it shows in `stuck`,
+  for treg and Tempo to settle by hand). No readable record, or any other failure that names a
+  transaction, is `settlement_unknown`: the call answers `payment_outcome_unknown`, and the
+  reconciler credits it only once the record is `confirmed` with those same terms. This holds in `wallet` and `stripe` settlement. The same record,
   once `confirmed`, gives the Tempo payout transaction Stripe records, and `stripe_network` is
   `tempo`.
 

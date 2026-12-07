@@ -19,6 +19,9 @@ STRIPE_NETWORK = {"eip155:8453": "base", "eip155:84532": "base"}
 # pay that authorization out anywhere else. Buyers that do not bind still pay.
 TEMPO_SETTLEMENT = "tempoSettlement"
 TEMPO_BINDING = {"tempoSettlementBinding": "nonce-v1"}
+# The answers after which Tempo's record of the payout may be trusted while it is still pending:
+# the transfer settled (now or by an earlier settle of the same payment).
+TEMPO_SETTLED = "payment_conflict"
 # Block timestamps and our clock disagree a little; this is the margin around the window.
 EXPIRY_GRACE = timedelta(seconds=60)
 
@@ -212,6 +215,9 @@ class X402Rail:
             raise PaymentRejected("settlement_unknown", "the facilitator did not answer") from exc
         transaction = result.get("transaction") or ""
         if self._tempo_settlement and transaction:
+            if not _settled(result):
+                # Another failure that names a transaction: the reconciler waits for the payout.
+                raise PaymentRejected("settlement_unknown", result.get("errorReason") or "settlement unclear")
             await self._paid_to_us(transaction, verified.amount_micro)
             return Settlement(reference=transaction, receipt_headers=(
                 ("PAYMENT-RESPONSE", encode_payment_response({**result, "success": True})),))
@@ -281,7 +287,8 @@ class X402Rail:
         transaction = result.get("transaction") or ""
         if transaction:
             try:
-                await self._paid_to_us(transaction, payment.amount_micro, settlement)
+                await self._paid_to_us(transaction, payment.amount_micro, settlement,
+                                       confirmed=not _settled(result))
             except PaymentRejected as exc:
                 if exc.code == "settlement_unknown":
                     return Lookup("pending", reason=exc.message)
@@ -317,10 +324,13 @@ class X402Rail:
             return "unreadable", None
         return "found", body
 
-    async def _paid_to_us(self, reference: str, amount_micro: int, settlement: str = "") -> None:
+    async def _paid_to_us(self, reference: str, amount_micro: int, settlement: str = "", *,
+                          confirmed: bool = False) -> None:
         """A Base settlement credits the payer only when Tempo's record pays the whole amount out to
-        treg's settlement address. The signature does not cover that address, so whoever settled
-        the payment first chose it; Tempo refuses to change it later (`payment_conflict`)."""
+        treg's settlement address with no fee (and, with `confirmed`, has paid it). The signature
+        does not cover that address, so whoever settled the payment first chose it; Tempo refuses
+        to change it later (`payment_conflict`). A record that may still pay treg, or that a person
+        must settle with Tempo, leaves the row `settling` (counted in `stuck`)."""
         state, record = await self._record(reference)
         if record is None:
             raise PaymentRejected("settlement_unknown", f"the payout record is not readable ({state})")
@@ -331,6 +341,10 @@ class X402Rail:
             # The payer paid Tempo, and Tempo did not pay treg: no credit, and the row stays
             # `settling` (counted in `stuck`) for treg and Tempo to settle by hand.
             raise PaymentRejected("settlement_unknown", "payout_failed")
+        if record["fee"]:
+            raise PaymentRejected("settlement_unknown", "payout_fee")
+        if confirmed and record.get("status") != "confirmed":
+            raise PaymentRejected("settlement_unknown", f"payout_{record.get('status')}")
 
     async def payout(self, reference: str, amount_micro: int) -> Lookup:
         """The transaction Stripe records for a settled payment. Through Tempo's facilitator that is
@@ -352,3 +366,7 @@ class X402Rail:
                 or record["fee"]):
             return Lookup("absent", reference=transaction, reason="payout_mismatch")
         return Lookup("landed", reference=transaction)
+
+
+def _settled(result: dict) -> bool:
+    return bool(result.get("success")) or result.get("errorReason") == TEMPO_SETTLED
