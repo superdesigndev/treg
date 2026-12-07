@@ -1423,6 +1423,8 @@ an invalid extra never disables the primary.
     `catalog_targets` (as resolve calls it there), else the provider's main host. A tool on one
     host never stands in for another, and the team's own key is still looked up for every row, so a
     second-host row a main-host tool does not cover is served on that key (non-negotiable 1).
+    The plan asks once for all its providers (`resolve._own_key_providers`), on every plan: a key
+    added or removed counts on the next call. The child's own resolution picks the secret.
   - **Holds.** A child that charges nothing releases at once, before the next reserves, or a
     balance covering each child in turn would 402 mid-waterfall. **A billed child never settles its
     own hold**: it leaves a `settle.DeferredSettle` and `run_routed` closes every one exactly once at

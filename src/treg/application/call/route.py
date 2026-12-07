@@ -149,7 +149,7 @@ from . import route_rules as route_rules_app
 from . import cost as call_cost
 from .intake import _tag_telemetry
 from .resolve import (CatalogCredentials, QueryValues, _anonymous_offer, _anonymous_refusal, _body_refusal, _host_of,
-                      _marketplace_secret, _parameter_refused, _query_refusal, param_check_refuses,
+                      _own_key_providers, _parameter_refused, _query_refusal, param_check_refuses,
                       would_refuse)
 from .settle import close_deferred
 from .types import (SUPPRESSION_REFUSALS, CallContext, CallFailure, GatewayFailed, ResolutionFailed,
@@ -1072,16 +1072,12 @@ async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptio
                               set((await db.execute(
                                   _select(Tool.host).where(Tool.org_id == caller.org_id))).scalars().all()))
                 own_tools = {hosts[h] for h in tool_hosts if h in hosts}
-            for service in services:
-                # no skip for a provider with a team tool: a row on another of its hosts is not
-                # covered by that tool, so the team's own key must still be found for it
-                registered = oauth_providers.get(service)
-                if registered is not None and registered.auth_kind == "public":
-                    continue  # nothing to connect: a same-named secret is not its credential
-                if await _marketplace_secret(
-                    service, caller.org_id, db, credentials=credentials,
-                ) is not None:
-                    own.add(service)
+            # no skip for a provider with a team tool: a row on another of its hosts is not
+            # covered by that tool, so the team's own key must still be found for it. A public
+            # provider has nothing to connect: a same-named secret is not its credential.
+            own = await _own_key_providers(
+                {s for s in services if getattr(oauth_providers.get(s), "auth_kind", "") != "public"},
+                caller.org_id, db, credentials=credentials)
     # A `false` flag asks for nothing (`contents: false` is the default answer), so it is not sent.
     given = {k for k, v in (identity_given or {}).items() if v not in (None, "") and v is not False}
     cands: list[Candidate] = []

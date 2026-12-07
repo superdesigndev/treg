@@ -1137,10 +1137,10 @@ async def test_sampled_provider_only_filters_shared_key_routes(clients, monkeypa
             plan = await call_route.build_plan(ep, identity, Caller(), options)
             assert any(c.endpoint["provider"] == "leadocean" for c in plan.candidates) is expected
 
-        async def own_key(*args, **kwargs):
-            return "own-key"
+        async def own_keys(services, *args, **kwargs):
+            return set(services)
 
-        monkeypatch.setattr(call_route, "_marketplace_secret", own_key)
+        monkeypatch.setattr(call_route, "_own_key_providers", own_keys)
         monkeypatch.setenv("TREG_ROUTE_PROVIDER_SAMPLE_PCT", '{"leadocean":0}')
         get_settings.cache_clear()
         plan = await call_route.build_plan(ep, identity, Caller(), options)

@@ -397,6 +397,24 @@ async def _marketplace_secret(
     )).scalars().first()
 
 
+async def _own_key_providers(
+    services: set[str], org_id: int, db: AsyncSession | None,
+    *, credentials: CatalogCredentials | None = None,
+) -> set[str]:
+    """Which of `services` the team holds its own credential for: those `_marketplace_secret` would
+    find one for, read with one query."""
+    if not services:
+        return set()
+    if credentials is not None:
+        rows = [(s.provider, s.name) for s in credentials.secrets.values()]
+    else:
+        names = sorted(services)
+        rows = (await db.execute(select_team_secrets(Secret.provider, Secret.name).where(
+            Secret.org_id == org_id, or_(Secret.provider.in_(names), Secret.name.in_(names)),
+        ))).all()
+    return {value for row in rows for value in row} & services
+
+
 class EndUserRef(NamedTuple):
     id: int
     external_id: str
