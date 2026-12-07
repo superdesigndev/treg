@@ -861,7 +861,7 @@ TRYPOST = OAuthProvider(
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Social media",
-    summary="Schedule and publish posts to your own channels on 13 networks, and read their analytics.",
+    summary="Open-source social media scheduler built for humans and AI agents.",
     base_url="https://app.trypost.it/api",
     docs_url="https://docs.trypost.it/api-reference/introduction",
     probe_path="/workspace",  # free; an invalid key gets 401 {"message":"Unauthenticated."}
