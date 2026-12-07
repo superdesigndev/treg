@@ -304,6 +304,13 @@ find plus check. The answer adds `_treg.verification: {verdict, checked, served_
 (`no_hit`, `over_cost_limit`, `checker_failed`, `no_checker`, `not_allowed`, `spend_limit`) mean
 no check ran and it cost nothing. A miss is never checked: its reason is `no_hit`. Other routed tools refuse the header (422, unbilled).
 
+`X-Treg-Route-Verify: strict` checks each hit before it counts. One the check calls `invalid` (on a
+phone find, `dead`) is not returned: its attempt is a `miss` with its own `verification`, and the
+next provider is asked, for at most two more such hits. When none passes, the call is a miss. Every
+find and every check is billed at its own price inside `X-Treg-Route-Max-Cost`, rejected ones
+included, so this costs more and takes longer. `catch_all`, `risky`, `unknown`, a check still running
+or one that could not run never rejects a hit. With `X-Treg-Route-Waterfall: 0` it is refused (422, unbilled).
+
 `X-Treg-Route-Confirm: true` on `treg.people.email.find` counts a hit only once a second provider
 returns the same address. The waterfall goes on after the first hit, each attempt at its own price
 inside `X-Treg-Route-Max-Cost`, so a confirmed answer usually costs two finds. The first address is

@@ -18,6 +18,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `GET /agentpay/credit` shows a wallet its credit and recent payments. Revision `0106` is a
   rollback floor (see the deploy guide).
 
+- **`X-Treg-Route-Verify: strict` on the email and phone finds.** An opt-in value: a hit the check
+  calls `invalid` (a phone: `dead`) is not returned. The next providers are asked, for at most two
+  more such hits, and the call is a miss when none passes. Each find and each check is billed at its
+  own price inside `X-Treg-Route-Max-Cost`. Without it nothing changes.
+
 - **`X-Treg-Route-Confirm` on `treg.people.email.find`.** An opt-in header: a hit counts only once
   a second provider returns the same address, so one provider's wrong guess no longer comes back
   alone. Each extra attempt is billed at its own price inside `X-Treg-Route-Max-Cost`. The first
