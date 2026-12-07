@@ -7,7 +7,7 @@
 # post. The usual flow: list channels, check the post types with trypost.content_types.list, create
 # the post (or one per channel with the batch row), then attach media from URLs.
 #
-# DELIBERATELY ABSENT: ideas, idea stages, signatures, labels writes, notes, approvals, webhooks,
+# DELIBERATELY ABSENT: ideas, idea stages, signatures, labels, notes, approvals, webhooks,
 # repurposes, API keys and posting-schedule writes (they manage the workspace itself), the multipart
 # upload routes (trypost.media.attach covers media from a URL), and the network pickers (Pinterest
 # boards, Discord channels, TikTok creator info, Instagram audio), which call the networks live.
@@ -81,7 +81,7 @@ endpoints:
     name: "TryPost post types per network — feed, reel, story, poll"
     summary: "List the post types each network accepts, such as a feed post, reel, story, carousel or poll, with their media rules"
     input:
-      note: "a post's `content_type` must be one of its channel's network; without it, TryPost picks one from the media"
+      note: "a post's `content_type` must be one of its channel's network; without it, the post takes the network's default type (on Pinterest and TikTok, the type its media fits)"
     test_request: {queryParams: {}}
     docs_url: https://docs.trypost.it/api-reference/platform/list-content-types
 
@@ -102,6 +102,7 @@ endpoints:
         'labels[]': {type: array, items: {type: string}, required: false, note: "label ids of the workspace"}
         untagged: {type: boolean, required: false, note: "only posts without labels; with labels[], posts matching either"}
         page: {type: integer, required: false, min: 1, default: 1, example: 1}
+      note: "to read the next page, send the same filters with `page` + 1: the URLs in `links` carry only `page`"
     test_request:
       queryParams: {status: "scheduled", page: 1}
     docs_url: https://docs.trypost.it/api-reference/posts/list-posts
@@ -137,13 +138,13 @@ endpoints:
         status: {type: string, required: false, enum: [draft, scheduled, publishing], note: "publishing publishes now; scheduled needs scheduled_at, queue or queue_slot", example: "scheduled"}
         content: {type: string, required: false, note: "at most 25000 characters; to schedule or publish it must fit the channel's `max_content_length`", example: "We just shipped scheduled threads."}
         scheduled_at: {type: string, required: false, note: "ISO 8601 with an offset or Z, in the future", example: "2026-12-14T10:00:00Z"}
-        queue: {type: string, required: false, enum: [next, top], note: "take the channel's next free queue time instead of scheduled_at"}
+        queue: {type: string, required: false, enum: [next, top], note: "instead of scheduled_at: next takes the channel's first free queue time, top takes its first queue time and moves the queued posts behind it; the channel needs posting times"}
         queue_slot: {type: string, required: false, note: "one free time from trypost.slots.list"}
         content_type: {type: string, required: false, note: "a post type of the channel's network from trypost.content_types.list"}
-        media: {type: array, required: false, items: {type: object}, note: "[{url}] public file URLs, or [{id}] media of another post"}
-        meta: {type: object, required: false, note: "network settings, such as a Pinterest board_id, a YouTube title or thread_replies"}
+        media: {type: array, required: false, items: {type: object}, note: "items with exactly one of `url` (a public file URL), `id` (media already in the workspace) or `upload_token`, plus optional `alt`", example: [{url: "https://example.com/launch.jpg", alt: "Product launch banner"}]}
+        meta: {type: object, required: false, note: "network settings, such as a Pinterest board_id, a YouTube title or thread_replies; trypost.content_types.list names each network's required ones"}
         label_ids: {type: array, required: false, items: {type: string}}
-      note: "one post per channel: use the batch row for several channels. A post that breaks its network's rules is refused with a 422 naming the field"
+      note: "without status the post is saved as a draft. One post per channel: use the batch row for several channels. A post that breaks its network's rules is refused with a 422 naming the field"
     unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
     docs_url: https://docs.trypost.it/api-reference/posts/create-post
 
@@ -163,10 +164,10 @@ endpoints:
         destinations: {type: array, required: true, items: {type: object}, note: "one item per channel, each once: {social_account_id, content?, media?, content_type?, meta?}", example: [{social_account_id: "9d3c1f2a-6b4e-4c8a-9f1e-2a7b5c8d0e41"}]}
         content: {type: string, required: false, note: "shared text, at most 25000 characters", example: "We just shipped scheduled threads."}
         scheduled_at: {type: string, required: false, note: "ISO 8601 with an offset or Z, in the future", example: "2026-12-14T10:00:00Z"}
-        queue: {type: string, required: false, enum: [next, top], note: "every channel takes its own next free queue time"}
-        media: {type: array, required: false, items: {type: object}, note: "shared media: [{url}] public file URLs"}
+        queue: {type: string, required: false, enum: [next, top], note: "instead of scheduled_at, each channel takes a time of its own queue as in trypost.post.create; every channel needs posting times"}
+        media: {type: array, required: false, items: {type: object}, note: "shared media, items as in trypost.post.create: {url} or {id}, plus optional alt"}
         label_ids: {type: array, required: false, items: {type: string}}
-      note: "validation errors name the destination, for example destinations.0.meta.board_id"
+      note: "one exact queue time (`queue_slot`) is not taken here: use trypost.post.create. Validation errors name the destination, for example destinations.0.meta.board_id"
     unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
     docs_url: https://docs.trypost.it/api-reference/posts/create-posts-in-batch
 
@@ -205,11 +206,11 @@ endpoints:
     method: DELETE
     path: /posts/{post}
     name: "Delete a TryPost post by id"
-    summary: "Delete a draft or scheduled post and its media from your TryPost workspace"
+    summary: "Delete a post that has not been sent, with its media, from your TryPost workspace"
     input:
       pathParams:
         post: {type: string, required: true, note: "a post id from trypost.posts.list"}
-      note: "nothing is removed from the network. A sent post is refused with a 422"
+      note: "nothing is removed from the network. A publishing, published or failed post is refused with a 422, except a published post already deleted on the network"
     unverified: "write action: deletes posts in the connected workspace"
     docs_url: https://docs.trypost.it/api-reference/posts/delete-post
 
@@ -244,7 +245,7 @@ endpoints:
         post: {type: string, required: true, note: "a post id from trypost.post.create"}
       body:
         urls: {type: array, required: true, items: {type: object}, note: "1 to 10 items {url, alt?}: a public URL that serves the file itself (redirects are not followed) and optional alt text", example: [{url: "https://example.com/photo.jpg", alt: "Team photo at the launch"}]}
-      note: "only the media types the post's channel accepts are kept. Each download must finish within 20 seconds"
+      note: "URLs that could not be attached come back in `failed_urls` with their reason in `failures`. Each download must finish within 20 seconds. A poll, or a post that is publishing, published or failed, is refused with a 422"
     unverified: "write action: stores files on a post of the connected workspace"
     docs_url: https://docs.trypost.it/api-reference/media-and-uploads/attach-media-from-url
 
@@ -292,7 +293,7 @@ endpoints:
     method: GET
     path: /channels/{account}/insights
     name: "TryPost channel analytics by channel id and date range"
-    summary: "Get one channel's metrics, summary and daily series for a date range against the previous one"
+    summary: "Get one channel's metrics, summary and metric series for a date range against the previous one"
     input:
       pathParams:
         account: {type: string, required: true, note: "a channel id from trypost.channels.list"}
@@ -300,6 +301,7 @@ endpoints:
         range: {type: string, required: false, enum: [7d, 30d, mtd, custom], default: 30d, example: "30d"}
         start: {type: string, required: false, note: "Y-m-d, with range=custom"}
         end: {type: string, required: false, note: "Y-m-d, with range=custom, on or after start"}
+      note: "days are calendar days in the key user's time zone. LinkedIn, Telegram, Discord and Google Business channels have no insights and answer 404"
     unverified: "the path takes an id from the connected workspace"
     docs_url: https://docs.trypost.it/api-reference/analytics/get-channel-insights
 
@@ -315,6 +317,6 @@ endpoints:
     input:
       pathParams:
         post: {type: string, required: true, note: "a published post's id from trypost.posts.list"}
-      note: "read from TryPost's last daily collection; no call is made to the network"
+      note: "read from TryPost's last daily collection; no call is made to the network. LinkedIn, Telegram, Discord and Google Business posts have no analytics"
     unverified: "the path takes an id from the connected workspace"
     docs_url: https://docs.trypost.it/api-reference/posts/get-post-metrics
