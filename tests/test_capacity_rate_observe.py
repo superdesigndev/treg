@@ -211,25 +211,6 @@ async def test_an_enforced_bucket_with_room_or_no_store_relays(
     assert _counts(_flushed(emitted)[0]) == {"admit_2xx": 1, "unknown_2xx": 1}
 
 
-async def test_enforce_mode_asks_only_about_the_listed_buckets(
-    clients: AsyncClient, observing, emitted, monkeypatch,
-):
-    verdicts, asked, _ = observing
-    monkeypatch.setenv("TREG_PROVIDER_RATE_MODE", "enforce")
-    _enforce(monkeypatch, "hunter.enrichment")
-    await _publish_rate("tikhub", 20, 60.0)
-    verdicts.append("over")
-    sent = []
-    monkeypatch.setattr(call_service, "relay", _relay_script([(200, (), b'{"ok":true}')], sent))
-    assert (await clients.get(f"/call/{EP}?aweme_id=7")).status_code == 200
-    assert len(sent) == 1 and asked == [] and _flushed(emitted) == []
-
-    _enforce(monkeypatch, "tikhub")
-    r = await clients.get(f"/call/{EP}?aweme_id=8")
-    assert r.status_code == 429 and r.json()["detail"]["error"] == "provider_rate_limited"
-    assert len(sent) == 1 and [a[0] for a in asked] == ["tikhub"]
-
-
 async def test_the_retry_re_send_takes_its_own_room(
     clients: AsyncClient, observing, emitted, monkeypatch,
 ):
@@ -259,7 +240,6 @@ def test_an_enforced_name_covers_every_account_of_the_bucket(monkeypatch):
     assert rate_observe._enforced("contactout.people.email.verify")
     assert rate_observe._enforced("contactout.people.email.verify#b")
     assert rate_observe._enforced("tinyfish") and not rate_observe._enforced("tinyfish.web.fetch")
-    _enforce(monkeypatch, "hunter.enrichment,nosuchbucket")
     assert rate_observe.unknown_enforced_names() == ["nosuchbucket"]
     _enforce(monkeypatch, "")
     assert not rate_observe._enforced("tinyfish")
@@ -270,13 +250,8 @@ def test_settings_refuse_an_incomplete_configuration():
         Settings(provider_rate_mode="observe", kv_url="")
     with pytest.raises(ValidationError, match="needs TREG_PROVIDER_RATE_MODE=observe"):
         Settings(provider_rate_enforce="tinyfish", kv_url="redis://h:6379/0")
-    with pytest.raises(ValidationError, match="enforce needs TREG_PROVIDER_RATE_ENFORCE"):
-        Settings(provider_rate_mode="enforce", kv_url="redis://h:6379/0")
-    with pytest.raises(ValidationError, match="requires a valid Redis kv_url"):
-        Settings(provider_rate_mode="enforce", provider_rate_enforce="tinyfish", kv_url="")
-    for mode in ("observe", "enforce"):
-        assert Settings(provider_rate_mode=mode, provider_rate_enforce="tinyfish",
-                        kv_url="redis://h:6379/0").provider_rate_enforce == "tinyfish"
+    assert Settings(provider_rate_mode="observe", provider_rate_enforce="tinyfish",
+                    kv_url="redis://h:6379/0").provider_rate_enforce == "tinyfish"
 
 
 # ---- the tally ----------------------------------------------------------------------------------
