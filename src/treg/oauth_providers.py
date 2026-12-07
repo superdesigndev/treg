@@ -2400,6 +2400,32 @@ SCRAPECREATORS = OAuthProvider(
 )
 
 
+POSTSYNCER = OAuthProvider(
+    service="postsyncer",
+    display_name="PostSyncer",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your PostSyncer API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.postsyncer.com/settings/api",
+    setup_action_label="Get your PostSyncer API key",
+    setup_steps=(
+        "Sign in to PostSyncer (the free plan works) and open Settings, then API. A workspace owner sees it.",
+        "Click New key, tick the permissions your agent needs (posts, accounts, media, analytics, comments), and copy the key.",
+    ),
+    setup_note="Every call is included with your PostSyncer plan; the profile check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Schedule and publish posts to your own accounts on 14 networks, and read their comments and analytics.",
+    base_url="https://postsyncer.com/api/v1",
+    docs_url="https://postsyncer.com/docs/api-reference/introduction",
+    probe_path="/profile",  # free; an invalid key gets 401 {"message":"Unauthenticated."}
+)
+
+
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
     display_name="DataForSEO",
@@ -4835,7 +4861,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, POSTSYNCER,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
