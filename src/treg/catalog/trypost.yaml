@@ -243,7 +243,7 @@ endpoints:
       pathParams:
         post: {type: string, required: true, note: "a post id from trypost.post.create"}
       body:
-        urls: {type: array, required: true, items: {type: string}, note: "1 to 10 public URLs that serve the file itself; redirects are not followed", example: ["https://example.com/photo.jpg"]}
+        urls: {type: array, required: true, items: {type: object}, note: "1 to 10 items {url, alt?}: a public URL that serves the file itself (redirects are not followed) and optional alt text", example: [{url: "https://example.com/photo.jpg", alt: "Team photo at the launch"}]}
       note: "only the media types the post's channel accepts are kept. Each download must finish within 20 seconds"
     unverified: "write action: stores files on a post of the connected workspace"
     docs_url: https://docs.trypost.it/api-reference/media-and-uploads/attach-media-from-url
