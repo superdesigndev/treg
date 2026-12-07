@@ -326,10 +326,10 @@ the provider.
 | 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
 
-The MCP call result mirrors these as fields (`result_state` on the team `/mcp/` surface,
-`routed_tool`, `suggestion`, `upstream_failed`, `whose_error`, `hint`, `retry_after`). An empty
-provider 4xx still carries `whose_error: provider`. Only treg's own `insufficient_balance` is
-described as the team's balance.
+The MCP call result mirrors these as fields (`result_state` and `call_template` on the team
+`/mcp/` surface, `routed_tool`, `suggestion`, `upstream_failed`, `whose_error`, `hint`,
+`retry_after`). An empty provider 4xx still carries `whose_error: provider`. Only treg's own
+`insufficient_balance` is described as the team's balance.
 
 ### `Idempotency-Key` on `/call/`
 
