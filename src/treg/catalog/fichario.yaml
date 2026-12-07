@@ -1,0 +1,169 @@
+provider: fichario
+source:
+  docs: https://fichario.app/api
+  openapi: https://fichario.app/openapi.json
+  curated: '2026-12-06'
+limits: "Paid entry plan: 120 requests a minute and 6,000 a day per key. Free key: 300 calls a day."
+pricing_url: https://fichario.app/precos
+
+defaults:
+  provenance: {source: docs, source_url: 'https://fichario.app/precos', checked: '2026-12-06', confidence: documented}
+
+proposed_capabilities:
+  companies.registry.detail: "Get a company's official registration record by its national registry number"
+  companies.competitors: "List a company's direct competitors: same activity in the same city or region"
+  companies.tenders: "A company's participation in public tenders and government purchases"
+  companies.complaints: "Consumer complaints filed against a company, with response and resolution rates"
+  companies.market.size: "Size a market by industry code and region: company counts, openings per year, leaders"
+proposed_people_data:
+  companies.registry.detail: false
+  companies.competitors: false
+  companies.tenders: false
+  companies.complaints: false
+  companies.market.size: false
+
+endpoints:
+  - id: fichario.companies.registry.detail
+    added: '2026-12-06'
+    capability: companies.registry.detail
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /api/v1/cnpj/{cnpj}
+    name: "Brazilian company by CNPJ"
+    summary: "Get a Brazilian company's registration record from the federal tax registry by CNPJ: legal and trade name, status, opening date, activity codes, legal form, size, share capital and address"
+    input:
+      pathParams:
+        cnpj: {type: string, required: true, note: "the 14-digit CNPJ, digits only", example: "33000167000101"}
+    test_request:
+      pathParams: {cnpj: "33000167000101"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no company on record for this CNPJ"}
+    people_data: false
+    docs_url: https://fichario.app/api
+
+  - id: fichario.companies.autocomplete
+    added: '2026-12-06'
+    capability: companies.autocomplete
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /api/v1/busca
+    name: "Find Brazilian companies by name"
+    summary: "Find Brazilian companies by the start of their legal or trade name, optionally within a state or city; returns CNPJ, names, city and state"
+    input:
+      queryParams:
+        q: {type: string, required: true, note: "start of the legal or trade name, or a full CNPJ", example: "petrobras"}
+        uf: {type: string, required: false, note: "two-letter Brazilian state code", example: "RJ"}
+        cidade: {type: string, required: false, note: "city name", example: "rio de janeiro"}
+    test_request:
+      queryParams: {q: "petrobras"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.resultados, op: empty}}
+    people_data: false
+    docs_url: https://fichario.app/api
+
+  - id: fichario.companies.search
+    added: '2026-12-06'
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /api/v1/busca-avancada
+    name: "Search Brazilian companies by activity and region"
+    summary: "List active Brazilian companies by activity code (CNAE), state, city, size and share capital, 20 a page with the total count; account lists for lead generation in Brazil"
+    input:
+      queryParams:
+        cnae: {type: string, required: true, note: "7-digit CNAE activity code", example: "4781400"}
+        uf: {type: string, required: false, note: "two-letter Brazilian state code", example: "SC"}
+        cidade: {type: string, required: false, note: "city name", example: "blumenau"}
+        capital_min: {type: number, required: false, note: "minimum share capital in BRL", example: 100000}
+        capital_max: {type: number, required: false, note: "maximum share capital in BRL", example: 5000000}
+        pagina: {type: integer, required: false, min: 1, note: "page number, default 1", example: 1}
+    test_request:
+      queryParams: {cnae: "4781400", uf: "SC", cidade: "blumenau"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.resultados, op: empty}}
+    people_data: false
+    docs_url: https://fichario.app/api
+
+  - id: fichario.companies.competitors
+    added: '2026-12-06'
+    capability: companies.competitors
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /api/v1/cnpj/{cnpj}/concorrentes
+    name: "Competitors of a Brazilian company"
+    summary: "List a Brazilian company's competitors: companies with the same activity code in the same city or state, with the total count"
+    input:
+      pathParams:
+        cnpj: {type: string, required: true, note: "the 14-digit CNPJ, digits only", example: "33000167000101"}
+    test_request:
+      pathParams: {cnpj: "33000167000101"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.concorrentes, op: empty}}
+    people_data: false
+    docs_url: https://fichario.app/api
+
+  - id: fichario.companies.tenders
+    added: '2026-12-06'
+    capability: companies.tenders
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /api/v1/cnpj/{cnpj}/licitacoes
+    name: "Public tenders won by a Brazilian company"
+    summary: "A Brazilian company's participation in federal public purchases (ComprasGov, awarded items since 2022)"
+    input:
+      pathParams:
+        cnpj: {type: string, required: true, note: "the 14-digit CNPJ, digits only", example: "33000167000101"}
+    test_request:
+      pathParams: {cnpj: "33000167000101"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.registro, op: equals, value: false}}
+    people_data: false
+    docs_url: https://fichario.app/api
+
+  - id: fichario.companies.complaints
+    added: '2026-12-06'
+    capability: companies.complaints
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /api/v1/cnpj/{cnpj}/reclamacoes
+    name: "Consumer complaints against a Brazilian company"
+    summary: "Consumer complaints against a Brazilian company on the government platform Consumidor.gov.br: total, share answered, resolution rate, score and top subjects for a period"
+    input:
+      pathParams:
+        cnpj: {type: string, required: true, note: "the 14-digit CNPJ, digits only", example: "33000167000101"}
+      queryParams:
+        periodo: {type: string, required: false, note: "12m (default), 24m, 6m, tudo (all) or a year such as 2025", example: "12m"}
+    test_request:
+      pathParams: {cnpj: "33000167000101"}
+      queryParams: {periodo: "12m"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.registro, op: equals, value: false}}
+    people_data: false
+    docs_url: https://fichario.app/api
+
+  - id: fichario.companies.market.size
+    added: '2026-12-06'
+    capability: companies.market.size
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /api/v1/mercado
+    name: "Market size in Brazil by activity and region"
+    summary: "Size a market in Brazil by activity code (CNAE) and region: active companies nationwide, by state and city, openings per year, trend and the largest companies"
+    input:
+      queryParams:
+        cnae: {type: string, required: true, note: "7-digit CNAE activity code", example: "4781400"}
+        uf: {type: string, required: false, note: "two-letter Brazilian state code", example: "SC"}
+        cidade: {type: string, required: false, note: "city name", example: "blumenau"}
+    test_request:
+      queryParams: {cnae: "4781400", uf: "SC", cidade: "blumenau"}
+    price: {value: '0.01', currency: USD, per: 1, unit: call}
+    miss: {status: [404], means: "no active company has this activity code"}
+    people_data: false
+    docs_url: https://fichario.app/api
