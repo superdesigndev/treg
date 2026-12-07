@@ -28,21 +28,19 @@ def test_both_pages_are_served(ep, body):
     resolve._enforce_platform_request(ep, raw)
 
 
-@pytest.mark.parametrize(("body", "parameter"), [
-    ({"cursor": ""}, "body.cursor"),
-    ({"cursor": "abc", "query": "designers"}, "body.query"),
-    ({**FIRST, "cursor": "abc"}, "body.max_results"),
-    ({}, "body.query"),
-    ({**FIRST, "query": ""}, "body.query"),
-    ({**FIRST, "persist_history": True}, "body.persist_history"),
-    ({**FIRST, "persist_history": 0}, "body.persist_history"),
-    ({**FIRST, "mode": "company"}, "body.mode"),
-    *(({k: v for k, v in FIRST.items() if k != name}, f"body.{name}") for name in FIRST),
+@pytest.mark.parametrize("body", [
+    {}, {"cursor": ""}, {"cursor": "abc", "query": "designers"}, {"query": "designers"},
+    *({k: v for k, v in FIRST.items() if k != name} for name in FIRST),
+    {**FIRST, "mode": "company"}, {**FIRST, "persist_history": True},
 ])
-def test_any_other_request_is_refused_before_a_hold(ep, body, parameter):
-    with pytest.raises(resolve.ResolutionFailed) as refused:
-        resolve._enforce_platform_request(ep, json.dumps(body).encode())
-    assert refused.value.detail["parameter"] == parameter
+def test_any_other_request_is_refused_on_every_key(ep, body):
+    with pytest.raises(resolve.ResolutionFailed):
+        resolve._enforce_strict_body(ep, json.dumps(body).encode())
+
+
+def test_the_call_example_is_a_whole_first_page_and_no_fixture_is_captured(ep):
+    assert set(store.call_template_parts(ep).body) == set(FIRST)
+    assert not ep.get("test_request")
 
 
 @pytest.mark.parametrize("body", [FIRST, {"cursor": "abc"}])

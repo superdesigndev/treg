@@ -1747,6 +1747,12 @@ def _body_allowlist_detail(ep_id: str, fields: dict, document: dict, unknown: li
     }
 
 
+def _next_page_only(ep: dict, document: dict) -> bool:
+    """Whether the request is a Sixtyfour next page. Sixtyfour refuses a cursor sent with any other
+    field and carries the first page's bounds over, so those fields bind the first page only."""
+    return ep["id"] == "sixtyfour.people.search" and set(document) == {"cursor"} and bool(document["cursor"])
+
+
 def _enforce_strict_body(ep: dict, body: bytes) -> None:
     document = _strict_json_object(body, ep["id"])
     fields = (ep.get("input") or {}).get("body") or {}
@@ -1754,7 +1760,7 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
         unknown = sorted(set(document) - set(fields))
         missing = sorted(
             name for name, spec in fields.items()
-            if isinstance(spec, dict) and spec.get("required")
+            if isinstance(spec, dict) and spec.get("required") and not _next_page_only(ep, document)
             and (name not in document or document.get(name) in (None, ""))
         )
         if unknown or missing:
@@ -2047,17 +2053,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                 },
             )
 
-    if ep.get("id") == "sixtyfour.people.search":
-        from . import sixtyfour
-        refused = sixtyfour.invalid_platform_parameter(_strict_json_object(body, ep["id"]))
-        if refused:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "parameter": refused[0], "message": refused[1],
-                },
-            )
-
     _enforce_platform_check(ep, body, query)
     _enforce_platform_query(ep, query)
 
@@ -2164,6 +2159,8 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
     if not selectors:
         return
     document = _request_body_document(ep, body, headers)
+    if isinstance(document, dict) and _next_page_only(ep, document):
+        return
     for path, expected in sorted(selectors.items()):
         if path in defaulted and not _document_has(document, path):
             continue

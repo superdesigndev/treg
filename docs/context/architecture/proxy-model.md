@@ -22,7 +22,6 @@ sources:
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
   - src/treg/application/call/suppression.py
-  - src/treg/application/call/sixtyfour.py
   - src/treg/application/asynctasks.py
   - src/treg/application/call/keyslots.py
   - src/treg/domain/catalog/reported_charge.py
@@ -712,8 +711,8 @@ run), outright refusal of options whose charge or result arrives later at a
 caller's webhook, outside settlement's reads, and refusal of a credential the caller could send
 in a second place the provider reads (Apify's run rows take only their run options, through their
 `platform_check`, and its run polls only their declared query options, `platform_query: declared`;
-elsewhere a `headers.*` null pin). A row whose next page takes a cursor alone holds its first-page
-bounds in a guard that reads both shapes (Sixtyfour people search, `call/sixtyfour.py`). Own keys are
+elsewhere a `headers.*` null pin). A Sixtyfour next page is its cursor alone, so
+the first page's required fields and pins do not bind it (`_next_page_only`). Own keys are
 unaffected: the provider, not treg, bears that account's exposure. A routed child refused for a
 header is skipped for that provider only ([catalog](catalog.md), routed endpoints).
 

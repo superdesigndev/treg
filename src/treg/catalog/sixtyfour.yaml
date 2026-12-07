@@ -330,19 +330,24 @@ endpoints:
       requires: {kind: people_search_cursor, param: cursor, in: body, optional: true}
       produces:
         - {kind: people_search_cursor, path: next_cursor, optional: true}
+    platform_request: &search_request
+      body.mode: people
+      body.persist_history: false
+      body.page_size: 10
+      body.max_results: 10
+      body.output_shape: raw
     input:
       bodyType: json
       body:
-        query: {type: string, required: false, example: "Product designers at fintech startups in Berlin", note: "Natural-language query. Required on the first page, with mode, page_size, max_results, persist_history and output_shape."}
+        <<: &search_body
+          query: {type: string, required: true, note: "Natural-language query."}
+          mode: {type: string, required: true, enum: [people], example: people}
+          page_size: {type: integer, required: true, enum: [10], example: 10}
+          max_results: {type: integer, required: true, enum: [10], example: 10}
+          persist_history: {type: boolean, required: true, enum: [false], example: false}
+          output_shape: {type: string, required: true, enum: [raw], example: raw}
         cursor: {type: string, required: false, note: "next_cursor from the previous page. Send it alone, without any other field. It expires after cursor_expires_in_seconds."}
-        mode: {type: string, required: false, enum: [people], example: people}
-        page_size: {type: integer, required: false, enum: [10], example: 10}
-        max_results: {type: integer, required: false, enum: [10], example: 10}
-        persist_history: {type: boolean, required: false, enum: [false], example: false}
-        output_shape: {type: string, required: false, enum: [raw], example: raw}
-      note: "At most ten results per search. A page can be short or empty while has_more is true: call again with only its next_cursor, as cursor, for the rest. Account search history is disabled on the shared key."
-    test_request:
-      body: {query: "Product designers at fintech startups in Berlin", mode: people, page_size: 10, max_results: 10, persist_history: false, output_shape: raw}
+      note: "At most ten results per search. A page can be short or empty while has_more is true: call again with only its next_cursor, as cursor, for the rest. The other fields are required on the first page only. Account search history is disabled on the shared key."
     cost: &search_cost
       type: per_result
       value: 0.1
@@ -370,20 +375,13 @@ endpoints:
     summary: Run one bounded page of Sixtyfour company search.
     body_allowlist: true
     platform_request:
+      <<: *search_request
       body.mode: company
-      body.persist_history: false
-      body.page_size: 10
-      body.max_results: 10
-      body.output_shape: raw
     input:
       bodyType: json
       body:
-        query: {type: string, required: true, note: "Natural-language query."}
+        <<: *search_body
         mode: {type: string, required: true, enum: [company], example: company}
-        page_size: {type: integer, required: true, enum: [10], example: 10}
-        max_results: {type: integer, required: true, enum: [10], example: 10}
-        persist_history: {type: boolean, required: true, enum: [false], example: false}
-        output_shape: {type: string, required: true, enum: [raw], example: raw}
       note: "One page of at most ten results. Account search history and cursor replay are disabled on the shared key."
     cost: *search_cost
     docs_url: https://docs.sixtyfour.ai/api-reference/search/search-query
