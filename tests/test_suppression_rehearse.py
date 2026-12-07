@@ -282,7 +282,8 @@ async def test_no_value_answer_key_or_team_in_any_event_or_log(
     written = json.dumps(props) + " ".join(r.getMessage() for r in caplog.records if r.name == "treg.suppression")
     for secret in ("jane", "Jane", "Omar", "zz", "4155"):
         assert secret not in written
-    assert set(props) == {"endpoint_id", "result", "rows", "skipped_shared", "skipped_phones", "answer_bytes", "ms", "sample_percent"}
+    assert set(props) == {"endpoint_id", "result", "rows", "skipped_shared", "skipped_phones", "answer_bytes", "ms",
+                          "sample_percent"}
 
 
 def test_a_one_word_name_is_its_own_reason():

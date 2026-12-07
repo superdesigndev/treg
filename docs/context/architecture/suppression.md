@@ -241,13 +241,11 @@ place's or a job's. Above and beside the list the test is wider (`profile_full_n
 `name: {first, last}`, one word, an object under `account` or alone in its list), because there a match
 withholds; a plain `name` under `team`, `source` or the like is still no person there.
 
-**The leftover check.** Cutting one row is right only if nothing else in the answer is that person. So
-what surely is the removed person's is searched in the whole kept answer, its JSON keys included, and
-any hit withholds. `left` says which kinds were found:
+**The leftover check.** Cutting one row is right only if no identifier of that person stays in the
+answer. So the listed values, and what surely is the removed person's own, are searched in the whole
+kept answer, its JSON keys included, and any hit withholds. A name is not searched: two people may share
+a name, and the list holds only emails, phones and LinkedIn names. `left` says which kinds were found:
 
-- `name`: a full name by its first and last word, in either order or split over two fields, without
-  accents, titles, degrees, brackets and a headline after a dash. One word only when the row has no
-  fuller name.
 - `phone`: by the keys staff add would list it under, so `+1 415 555 0100` meets `(0415) 555 0100`. Only
   a phone under a phone key is searched for, never a date, an id, an amount or a coordinate.
 - `email` and `linkedin`, the handle alone too.
@@ -255,8 +253,7 @@ any hit withholds. `left` says which kinds were found:
 Colleagues share a company phone and a generic email. So an identifier under a field of the row that has
 `company`, `school`, `employer`, `organization`, `industry`, `institution`, `university`, `location` or
 `place` as a whole word is not searched for. `skipped` counts, by kind, the values left out this way that
-the kept answer also holds: each would have withheld. The listed value itself and the person's name are
-searched in every field.
+the kept answer also holds: each would have withheld. The listed value itself is searched in every field.
 
 **Known limits of the rule:**
 
@@ -264,11 +261,14 @@ searched in every field.
   does not know, such as `HQ`), with the person named nowhere or only in another list of two or more:
   one entry goes, the person stays.
 - The same when the person is named under a key the name test does not know.
-- A name with initials, a nickname, a different first or last name, or split inside a JSON string.
+- The removed person named again elsewhere (another list, a note) with none of their identifiers stays.
 - An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
 - A copy of the person tied to them only by a value under a company or place field, or by a phone that
   stands under no phone key in the removed row.
+- A removed phone written without its country is searched for in its national forms only as a US or a
+  UK number (`application/phone_keys.py`); another country's national spelling in the kept answer is
+  not found.
 - Colleagues who share a phone or an email under no such key (`hq_phone`) are withheld.
 - A person whose name is a contact label (`Main`, `Home`) is never a row, so the answer is withheld.
 

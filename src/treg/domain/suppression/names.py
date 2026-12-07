@@ -1,11 +1,11 @@
-"""People opt-out, names in an answer: whether a field names a person, whose names an object holds, and
-whether a text still says one of them. The rule is in docs/context/architecture/suppression.md."""
+"""People opt-out, names in an answer: whether a field names a person, and whose names an object holds.
+The rule is in docs/context/architecture/suppression.md."""
 from __future__ import annotations
 
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 
 from . import field_key
 from .jsonvalues import JsonObject
@@ -168,54 +168,3 @@ class People:
             known = self._others[id(row), id(item)] = bool(own) and any(
                 not any(_same(name, mine) for mine in own) for name in theirs)
         return known
-
-
-class Search:
-    """Finds people's names in a JSON value: as whole words in a string or a key, or split over two
-    fields of one object. A full name is found by its first and last word, whatever is between."""
-
-    def __init__(self, people: Iterable[Words]) -> None:
-        self._phrases: set[Words] = set()
-        self._ends: set[Words] = set()
-        self._firsts: dict[Words, set[str]] = defaultdict(set)
-        for name in people:
-            first, last = name[0], name[-1]
-            self._phrases |= {name, (first, last), (last, first)} if len(name) > 1 else {name}
-            self._ends |= {(first, last), (last, first)}
-            for at in range(1, len(name)):
-                self._firsts[name[at:]].add(first)
-        self._words = frozenset(word for phrase in self._phrases for word in phrase)
-        self._lengths = {len(phrase) for phrase in self._phrases}
-
-    def _says(self, text: str) -> bool:
-        said = words(text)
-        if self._words.isdisjoint(said):
-            return False
-        if any(said[at:at + n] in self._phrases for n in self._lengths for at in range(len(said) - n + 1)):
-            return True
-        plain = _BRACKETS.sub(" ", text)
-        name = name_words(plain) if len(text) <= _NAME_MAX and "@" not in plain and "/" not in plain else ()
-        return 1 < len(name) <= 5 and (name[0], name[-1]) in self._ends
-
-    def found(self, root: object) -> bool:
-        stack = [root]
-        while stack:
-            item = stack.pop()
-            if isinstance(item, str):
-                if self._says(item):
-                    return True
-            elif isinstance(item, JsonObject):
-                parts = set()
-                for key, value in item:
-                    if self._says(key) or isinstance(value, str) and self._says(value):
-                        return True
-                    if isinstance(value, str) and len(value) <= _NAME_MAX:
-                        parts.add(name_words(value))
-                    elif isinstance(value, list):
-                        stack.append(value)
-                firsts = {part[0] for part in parts if 0 < len(part) < 3}
-                if any(not firsts.isdisjoint(self._firsts.get(part, ())) for part in parts):
-                    return True
-            elif isinstance(item, list):
-                stack.extend(item)
-        return False

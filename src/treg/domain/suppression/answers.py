@@ -373,12 +373,11 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
             raise _TooMuchWork
 
     reader = _Reader(slug_fields, phone_tool)
-    people = names.People(spend)
     try:
         paths = _locate(root, reader, listed, spend)
         if not paths:
             return Removal(text)
-        chosen = _Rows(people, spend).find(root, paths)
+        chosen = _Rows(names.People(spend), spend).find(root, paths)
         if isinstance(chosen, str):
             return Removal(None, reason=chosen)
         rest = _cut(text, chosen)
@@ -393,8 +392,6 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
         handles = {norm for kind, norm in own if kind == "linkedin"}
         if handles and any(value.strip().lstrip("@").lower() in handles for _, value in kept):
             left.add("linkedin")
-        if names.Search(set().union(*(people.all(row) for _, row in removed))).found(kept_root):
-            left.add("name")
     except _TooMuchWork:
         return Removal(None, reason="too_much_work")
     if left:

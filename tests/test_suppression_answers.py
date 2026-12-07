@@ -201,12 +201,12 @@ OMAR_ROW = {"name": "Omar Sample", "email": "omar@sample.example", "linkedin_url
 
 
 @pytest.mark.parametrize("kept, kinds", [
-    ({"name": "jane  EXAMPLE"}, ("name",)),
-    ({"first_name": "Jane", "last_name": "Example"}, ("name",)),
-    ({"surname": "Example", "called": "Jane"}, ("name",)),
-    ({"name": "Example, Jane"}, ("name",)),
-    ({"bio": "Met Jane Example in Paris"}, ("name",)),
-    ({"Jane Example": True}, ("name",)),
+    ({"name": "jane  EXAMPLE"}, ()),
+    ({"first_name": "Jane", "last_name": "Example"}, ()),
+    ({"surname": "Example", "called": "Jane"}, ()),
+    ({"name": "Example, Jane"}, ()),
+    ({"bio": "Met Jane Example in Paris"}, ()),
+    ({"Jane Example": True}, ()),
     ({"mail": "jane@other.example"}, ("email",)),
     ({"jane@other.example": 1}, ("email",)),
     ({"url": "https://LinkedIn.com/IN/Jane-X9"}, ("linkedin",)),
@@ -215,33 +215,41 @@ OMAR_ROW = {"name": "Omar Sample", "email": "omar@sample.example", "linkedin_url
     ({"code": 4155550100}, ()),
     ({"tel": "(0415) 555 0100"}, ("phone",)),
     ({"fax": "+1 415 555 0100"}, ("phone",)),
-    ({"name": "J\u00e1n\u00e9 EX\u00c1MPLE"}, ("name",)),
-    ({"name": "Dr. Jane Example, PhD (she/her)"}, ("name",)),
-    ({"name": "Jane M. Example, PhD (she/her)"}, ("name",)),
-    ({"name": "Jane Quincy Example"}, ("name",)),
-    ({"first": "Jane Q.", "last": "Example"}, ("name",)),
+    ({"name": "J\u00e1n\u00e9 EX\u00c1MPLE"}, ()),
+    ({"name": "Dr. Jane Example, PhD (she/her)"}, ()),
+    ({"name": "Jane M. Example, PhD (she/her)"}, ()),
+    ({"name": "Jane Quincy Example"}, ()),
+    ({"first": "Jane Q.", "last": "Example"}, ()),
     ({"name": "Janet Example"}, ()),
     ({"name": "Ana Example", "city": "Jane"}, ()),
 ])
-def test_anything_of_the_removed_person_that_stays_withholds_the_answer(kept, kinds):
+def test_an_identifier_of_the_removed_person_that_stays_withholds_the_answer_and_a_name_does_not(kept, kinds):
+    """Two people may share a name; only an email, a phone or a LinkedIn profile is that person."""
     jane = {"name": "Jane Example", "email": "jane@example.com", "mail": "Jane@other.example",
             "linkedin_url": "https://www.linkedin.com/in/jane-x9", "phone": "4155550100"}
     removal = _remove({"people": [jane, OMAR_ROW], "extra": [kept, {"page": 2}]}, _email("jane@example.com"))
     assert (removal.reason, removal.left) == (("left_over", kinds) if kinds else ("", ()))
 
 
-def test_a_first_name_is_searched_only_when_the_row_has_no_fuller_name():
+def test_another_row_with_the_same_name_is_kept():
+    other = {"name": "Jane Example", "email": "jane@other.example"}
+    assert _left([JANE, OMAR, other], _email("jane@example.com")) == [OMAR, other]
     short = [{"first_name": "Jane", "email": "jane@example.com"}, {"first_name": "Omar", "email": "o@sample.example"}]
-    assert _remove({"people": short, "note": "ask Jane"}, _email("jane@example.com")).left == ("name",)
-    full = [{**short[0], "last_name": "Example"}, short[1]]
-    assert _left({"people": full, "note": "ask Jane"}, _email("jane@example.com"))["people"] == short[1:]
+    assert _left({"people": short, "note": "ask Jane"}, _email("jane@example.com"))["people"] == short[1:]
+
+
+def test_the_same_name_does_not_hide_the_removed_persons_own_email():
+    jane = {**JANE, "mail": "jane@other.example"}
+    other = {"name": "Jane Example", "email": "jane@other.example"}
+    assert _remove([jane, OMAR, other], _email("jane@example.com")).left == ("email",)
 
 
 def test_a_headline_after_a_name_is_not_the_name():
     people = [{"name": f"{name} - Founder & CEO, Acme", "email": f"{name[:3]}@x.example"}
               for name in ("Jane Example", "Omar Sample")]
     assert _left(people, _email("jan@x.example")) == people[1:]
-    assert _remove([*people, {"name": "Jane Example", "email": None}], _email("jan@x.example")).left == ("name",)
+    same = {"name": "Jane Example", "email": None}
+    assert _left([*people, same], _email("jan@x.example")) == [people[1], same]
 
 
 def test_colleagues_may_share_a_company_a_place_and_a_job():
@@ -255,9 +263,9 @@ def test_colleagues_may_share_a_company_a_place_and_a_job():
 EXECUTIVES = [{"name": "Jane Example", "title": "CEO"}, {"name": "Lin Third", "title": "CFO"}]
 
 
-def test_case_1_the_same_person_in_a_second_list():
+def test_case_1_the_same_name_in_a_second_list_stays():
     answer = {"people": [JANE, OMAR_ROW], "executives": EXECUTIVES}
-    assert _remove(answer, _email("jane@example.com")).left == ("name",)
+    assert _left(answer, _email("jane@example.com")) == {"people": [OMAR_ROW], "executives": EXECUTIVES}
 
 
 def test_case_2_the_listed_value_is_in_another_persons_row():
@@ -319,9 +327,9 @@ def test_a_removed_phone_is_found_written_another_way(phone, kept):
     assert _remove(people, _email("ann@acme.example")).left == ("phone",)
 
 
-def test_the_listed_value_and_the_names_are_searched_in_company_fields_too():
+def test_the_listed_value_is_searched_in_company_fields_too():
     people = [{**OMAR_ROW, "company": {"note": "founded by Jane Example"}}, {**JANE, "company": {}}]
-    assert _remove(people, _email("jane@example.com")).left == ("name",)
+    assert _left(people, _email("jane@example.com")) == people[:1]
     jane = {**JANE, "company": {"phone": "4155550100"}}
     people = [{**OMAR_ROW, "company": {"fax": "+1 415 555 0100"}}, {**jane, "company": {}}, jane]
     assert _why([*people, LIN], *(("phone", key) for key in keys_of_digits("4155550100"))) == "left_over"
