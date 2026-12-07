@@ -153,8 +153,9 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 - `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) means the provider found no
   match. Report the actual charge, including for 2xx misses. `X-Treg-Upstream-Failed`
   (`upstream_failed` over MCP) flags a failure reported within a 2xx.
-- For a provider 4xx without an empty result state, fix the request. For a 429 or a 5xx from the
-  provider, follow the routed suggestion when present or try another provider for the job.
+- For a provider 4xx without an empty result state, fix the request. For a 424 (what the provider
+  depends on failed), a 429 or a 5xx from the provider, follow the routed suggestion when present or
+  try another provider for the job.
   treg's own refusals give instructions in the body. `X-Treg-Review-Pending` names Meta scopes
   still waiting for app review.
   Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` before

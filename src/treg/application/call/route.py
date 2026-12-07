@@ -6,9 +6,10 @@ each attempt is a full `execute_call` on a child `CallContext` whose `call_ref` 
 compensation are the ordinary ones, untouched. The parent assembles the answer: the contract's
 core `output` (via the child's adapter), the child's `raw` body, and `_treg: {served_by, tried}`.
 
-Fallback follows the overflow rules: on an ERROR (our 5xx/503, a vendor 5xx/429/402) the next
-candidate is tried, at most two extra, idempotent contracts only (when every request sent met a
-vendor rate limit, the call answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
+Fallback follows the overflow rules: on an ERROR (our 5xx/503, a vendor 5xx/429/402, or a vendor
+424 Failed Dependency: what the provider depends on failed) the next candidate is tried, at most
+two extra, idempotent contracts only (when every request sent met a vendor rate limit, the call
+answers 429 with the provider's wait rather than 502); a caller-caused refusal (4xx)
 stops at once — it would be the same 4xx everywhere — unless the endpoint's YAML declares that
 status as its "no result" answer (`miss: {status: 404}`), which is a MISS. A declared
 `not_found:` (the target itself does not exist) ends the call with that answer. Child-local treg authorization failures and
@@ -601,7 +602,8 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
     platform_auth_failure = tier == "platform" and status in (401, 403)
     # 405 and 410 Gone say the PROVIDER cannot serve this route (a discontinued endpoint answers
     # 410 to every request), whatever the caller sent: fall over as after a 5xx, paid providers too.
-    if (400 <= status < 500 and status not in (402, 405, 408, 410, 429)
+    # 424 Failed Dependency says what the provider itself depends on failed, not the request.
+    if (400 <= status < 500 and status not in (402, 405, 408, 410, 424, 429)
             and not platform_auth_failure and not temporary_capacity):
         return ChildOutcome("rejected")
     if not 200 <= status < 300:
