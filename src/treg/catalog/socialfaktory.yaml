@@ -242,6 +242,7 @@ endpoints:
       note: "name exactly one of brief, source_url, generation_id and media_id. The answer carries `text_generation_id` and a status: read the variants with socialfaktory.text.detail"
     unverified: "write action: spends the connected account's credits"
     price: {value: '4', currency: credit, per: 1, unit: call, note: "4 credits are held when the write starts and it settles at what it used; needs a SocialFaktory plan"}
+    provenance: {source: docs, source_url: 'https://www.socialfaktory.com/openapi.json', checked: '2026-12-07', confidence: documented}
 
   - id: socialfaktory.socialfaktory.text.detail
     added: '2026-12-07'
@@ -335,6 +336,7 @@ endpoints:
     unverified: "write action: spends the connected account's credits"
     price: {value: '1', currency: credit, per: 1, unit: credit, note: "priced per video by socialfaktory.video.quote; a failed generation gives its credits back. Needs a SocialFaktory plan"}
     settle: {reported: {path: response.credit_cost, unit: credit}}
+    provenance: {source: docs, source_url: 'https://www.socialfaktory.com/plans', checked: '2026-12-07', confidence: documented}
 
   - id: socialfaktory.socialfaktory.video.detail
     added: '2026-12-07'
