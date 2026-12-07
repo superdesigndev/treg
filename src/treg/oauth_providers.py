@@ -4791,6 +4791,31 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+OHSPOTTED = OAuthProvider(
+    service="ohspotted",
+    display_name="OhSpotted",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="spt_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.ohspotted.com/app",
+    setup_action_label="Get your OhSpotted API key",
+    setup_steps=(
+        "Sign in to OhSpotted and create an API key in your account (it starts with spt_).",
+        "Copy your API key.",
+    ),
+    setup_note="API calls use no credit (600 an hour). Each followed page is looked at once a day: 3 credits for a company page, 1 for a job post. The free plan has 120 credits a month and up to 2 pages. The account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Follow public LinkedIn company pages and job posts and read the company and hiring signals found each day.",
+    base_url="https://www.ohspotted.com/api/v1",
+    docs_url="https://www.ohspotted.com/docs",
+    probe_path="/usage",  # free; an invalid key gets 401 (code unauthorized)
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4811,7 +4836,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, OHSPOTTED,
         INFLUENCERSCLUB, VILLAGE,
         # Places: intent-scored local search
         ATLY,
