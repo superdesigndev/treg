@@ -481,7 +481,7 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .nav-r{justify-self:end;display:flex;align-items:center;gap:22px}.nav-r>a{font-size:14px;color:var(--ink2)}.nav-r>a:hover{color:var(--ink)}
 .nav.dk .nav-r>a{color:rgba(243,243,239,.66)}
 @media(max-width:560px){.nav-r>a{display:none}}
-.setup{position:absolute;z-index:2;left:3.75cqw;top:33.7cqw;width:37.6cqw;height:4.3cqw;display:flex;align-items:center;gap:.9cqw;padding:0 .45cqw 0 1.4cqw;border-radius:1.1cqw;background:var(--ink);color:#F3F3EF;font:1.17cqw var(--mono);white-space:nowrap;opacity:0;transform:translateY(12px);transition:opacity .9s var(--ease) .15s,transform .9s var(--ease) .15s}
+.setup{position:absolute;z-index:2;left:3.75cqw;top:28.2cqw;width:37.6cqw;height:4.3cqw;display:flex;align-items:center;gap:.9cqw;padding:0 .45cqw 0 1.4cqw;border-radius:1.1cqw;background:var(--ink);color:#F3F3EF;font:1.17cqw var(--mono);white-space:nowrap;opacity:0;transform:translateY(12px);transition:opacity .9s var(--ease) .15s,transform .9s var(--ease) .15s}
 .go .setup{opacity:1;transform:none}
 .setup .pr{color:var(--acc2)}
 .setup code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -493,7 +493,7 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .setup.lg .go-setup{height:44px;border-radius:10px;font-size:14px}
 .cta .btns{margin-top:14px}
 @media(max-width:820px){
-  .setup{position:static;width:auto;height:auto;min-height:56px;margin:-12px var(--pad) 30px;padding:8px 8px 8px 16px;gap:10px;border-radius:14px;font-size:13px;white-space:normal}
+  .setup{position:static;width:auto;height:auto;min-height:56px;margin:28px var(--pad) 30px;padding:8px 8px 8px 16px;gap:10px;border-radius:14px;font-size:13px;white-space:normal}
   .go-setup{height:40px;border-radius:10px;font-size:13.5px}
   .setup.lg{margin:32px 0 0;font-size:13px}
 }
@@ -528,12 +528,11 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
       <a href="https://discord.gg/6mQYYfFMAn" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.6 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.61-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06c0 .02.01.04.03.05a19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01c.12.1.24.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.64-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6.02-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>Community</a>
       <a href="/search?ref=landing-nav" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-nav'})">Tools</a>
       <a href="/catalog">Catalog</a></div>
-  <div class="nav-r"><!--signed-out--><a href="/app?ref=landing" onclick="event.preventDefault();openSignin()">Sign in</a><!--/signed-out--><button type="button" class="btn pri" onclick="openSignin()">{START_LABEL}<svg class="ar"><use href="#arr"/></svg></button></div>
+  <div class="nav-r"><a href="/app?ref=landing" onclick="event.preventDefault();openSignin()">{START_LABEL}</a><button type="button" class="btn pri nav-setup"><span>Set up treg</span><svg class="ar"><use href="#arr"/></svg></button></div>
 </div></nav>
 
 <header class="hero"><div class="wrap"><div class="stage">
   <h1><span class="ln"><span>One API to</span></span><span class="ln"><span class="px" id="word">supercharge</span></span><span class="ln"><span>your agent</span></span></h1>
-  <div class="ask"><span class="pr">›</span><span><span id="ask"></span><span class="cur"></span></span><span class="send"><svg class="ar"><use href="#arr"/></svg></span></div>
   <div class="setup"><span class="pr">$</span><code>set up treg - {BASE}/llms.txt</code><button type="button" class="go-setup"><svg class="cp" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg><span>Set up treg</span></button></div>
   <div class="pic" id="pic"><div class="draw" id="draw">
     <svg viewBox="0 0 1280 720" id="wires"></svg>
@@ -717,22 +716,13 @@ $("wires").innerHTML = svg;
 const W = [...$("wires").querySelectorAll(".wire:not(.keyw)")], P = [...$("wires").querySelectorAll(".pulse:not(.keyw)")];
 const fit = () => { const s = $("pic").clientWidth / 1280; draw.style.transform = `scale(${s})`; $("pic").style.height = 720 * s + "px"; };
 fit(); addEventListener("resize", fit);
-const focus = (ids) => { draw.classList.toggle("focus", !!ids); rows.forEach((r, i) => [r, W[i], P[i]].forEach((n) => n.classList.toggle("hot", !!ids && ids.includes(i)))); };
 
-// ---- typed lines. onLine(q, 1) when a line is complete, onLine(q, 0) when it is cleared ----
-function typer(node, lines, hold, onLine) { (function step(q = 0, n = 0, held = 0) { const s = lines[q]; node.textContent = s.slice(0, n);
-  if (n < s.length) setTimeout(step, 36, q, n + 1);
-  else if (!held) { onLine && onLine(q, 1); setTimeout(step, hold, q, n, 1); }
-  else { onLine && onLine(q, 0); setTimeout(step, 380, (q + 1) % lines.length, 0); } })(); }
-// what the agent asks, and the kinds of source that answer it
-const ASKS = [["enrich everyone who signed up today", [0, 1]], ["what are people saying about us on TikTok?", [2]], ["find plumbers in Sydney with no website", [5, 6]], ["pull every ad our competitor is running", [4]], ["which sources does ChatGPT cite for us?", [5]], ["who started hiring for RevOps this week?", [3]], ["turn this trending video into a UGC ad", [7, 2]]];
 // the green word settles out of noise, once
 function settle(node, ms) { const text = node.textContent, pool = "abcdefghijklmnopqrstuvwxyz0123456789", t0 = performance.now(); let last = 0;
   (function f(now) { const p = Math.min(1, (now - t0) / ms); if (now - last > 45 || p === 1) { last = now; node.textContent = [...text].map((ch, i) => i < p * text.length ? ch : pool[Math.random() * pool.length | 0]).join(""); } if (p < 1) requestAnimationFrame(f); })(t0); }
 // ---- load: treg's 3D gateway opens alone in the middle of the screen, docks into the picture, then the rest arrives ----
 let started = false;
-function start() { if (started) return; started = true; document.documentElement.classList.remove("opening-pending"); document.body.classList.add("go"); if (!calm) settle($("word"), 1100);
-  setTimeout(() => typer($("ask"), ASKS.map((a) => a[0]), 2600, (q, on) => focus(on ? ASKS[q][1] : null)), calm ? 0 : 1500); }
+function start() { if (started) return; started = true; document.documentElement.classList.remove("opening-pending"); document.body.classList.add("go"); if (!calm) settle($("word"), 1100); }
 addEventListener("treg:skip-opening", start);
 if (!document.documentElement.classList.contains("opening-stage")) requestAnimationFrame(start);
 { const gate = $("gate"), fail = () => { gate.dataset.modelState = "fallback"; window.tregOpening?.release(); start(); };
@@ -921,12 +911,12 @@ async function emailVerify(){
 </script>
 <script>
 /* the setup CTA: copy the agent command */
-document.querySelectorAll('.go-setup').forEach((b) => { const label = b.querySelector('span'); let t;
+document.querySelectorAll('.go-setup, .nav-setup').forEach((b) => { const label = b.querySelector('span'); let t;
   b.addEventListener('click', async () => {
-    const cmd = b.parentNode.querySelector('code').textContent.trim();
+    const cmd = document.querySelector('.setup code').textContent.trim();
     try { await navigator.clipboard.writeText(cmd); label.textContent = 'Copied, paste in your agent'; b.classList.add('done'); }
     catch (e) { label.textContent = 'Copy failed, retry'; }
-    window.TregTracking && TregTracking.capture('setup_prompt_copied', { from: b.closest('.lg') ? 'close' : 'hero' });
+    window.TregTracking && TregTracking.capture('setup_prompt_copied', { from: b.closest('.nav') ? 'nav' : b.closest('.lg') ? 'close' : 'hero' });
     clearTimeout(t); t = setTimeout(() => { label.textContent = 'Set up treg'; b.classList.remove('done'); }, 2400); }); });
 </script>
 <script src="/sitetrack.js"></script>
