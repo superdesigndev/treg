@@ -75,6 +75,8 @@ sources:
   - cli/internal/session/session.go
   - cli/internal/skillscan/cliprofile.go
   - cli/internal/skillscan/skillscan.go
+  - cli/internal/telemetry/lock_unix.go
+  - cli/internal/telemetry/lock_windows.go
   - cli/internal/telemetry/telemetry.go
   - cli/internal/term/term.go
   - cli/internal/update/detach_unix.go
@@ -333,9 +335,15 @@ command.
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the
 command's own connection pool (one per process, `api.Transport`), so no command waits on analytics
-and none is lost to a process that exits first. A sender claims the queue by renaming it, requeues
-what it could not send, picks up a claim a killed process left after a minute, and drops events for
-a registry without the relay. Each event carries a uuid, so PostHog drops a resend.
+and none is lost to a process that exits first. One process sends at a time, under a lock on
+`telemetry.lock` the operating system drops when its holder exits, so no two senders read one
+event. The sender takes the queue by renaming it, keeps what it could not send in
+`telemetry-pending.jsonl` for the next sender, and drops events for a registry without the relay.
+Every read stops at the queue's limit (256 KiB), so a relay that stays unreachable costs that much
+disk and memory, never more. Each event carries a uuid, so PostHog drops a resend. The per-sender
+claim files of earlier releases (`telemetry-*.sending`) are deleted unread, and
+`cli_telemetry_cleanup` records how many there were (`files`), their size (`bytes`) and the queue's
+(`queue_bytes`).
 
 `POST /cli/events` takes no token: each event's properties are checked against a fixed vocabulary
 and anything else is dropped, the caller's address is never forwarded (`$geoip_disable`), each
