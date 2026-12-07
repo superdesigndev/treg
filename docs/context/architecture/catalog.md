@@ -1056,7 +1056,9 @@ hands back the nested call's own), so the archived answer can be read later by e
   the find left, and `prefer` applying to that call only (below the team's own key). A check that
   does not fit, is refused or fails never fails the find (`checked: false` with a `reason`, cost 0;
   `no_hit` when the find missed). The check, routed or direct, leaves its holds in the find's
-  `pending`, closed once with the find's own, so cancellation releases both. A check
+  `pending`, closed once with the find's own, so cancellation releases both. The exception is
+  a check its provider answers asynchronously: like any routed async child, its hold belongs to the
+  task and settles with it, so a find cancelled later still pays for that check. A check
   still pending after the routed async wait reports `cost_micro`, `pending: true`, its `call_id` and
   poll descriptor. Once a check ran the find's advice is dropped, except that a completed verdict
   other than `valid` on a `verified: true` hit attaches `disagree_advice`; `output.verified` itself
