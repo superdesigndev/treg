@@ -6,49 +6,26 @@ source:
 limits: "120 requests a minute and 100,000 a month per Console account"
 pricing_url: https://surfacedby.com/console
 proposed_capabilities:
-  ai-search.visibility.audit: Run a live AI visibility audit of a domain across AI answer engines
-  ai-search.visibility.audit.status: Read a queued AI visibility audit's status and, once done, its report
-  ai-search.visibility.audit.preview: Price an AI visibility audit before running it
-  ai-search.visibility.prompts: Check how AI answer engines answer your own prompts about a domain
-  ai-search.visibility.audit.answers: Read the AI answers behind an audit, with the sources each one cited
+  ai-search.mentions.live: Check live whether AI answers mention or cite a brand for given prompts, and which sources they cite
+  ai-search.visibility.audit: Run a full AI visibility audit of a website across AI answer engines
+  ai-search.visibility.audit.status: Read an AI visibility check's status and, once done, its report
+  ai-search.visibility.audit.answers: Read the AI answers behind a check, with the sources each one cited
+  ai-search.visibility.audit.preview: Price an AI visibility check before running it
 defaults:
   provenance: {source: docs, source_url: 'https://surfacedby.com/console', checked: '2026-12-06', confidence: documented}
   people_data: false
 endpoints:
-  - id: surfacedby.ai-search.visibility.audit
+  - id: surfacedby.ai-search.mentions.live
     added: '2026-12-06'
-    capability: ai-search.visibility.audit
+    capability: ai-search.mentions.live
     platform: ai-search
     scope: any_account
     method: POST
     path: /scans
     resource_ownership:
       produces: [{kind: scan, path: data.scan_id}]
-    name: "Run an AI visibility audit"
-    summary: "Start a live AI visibility audit of a domain: SurfacedBy writes 10 buyer prompts for the site, asks ChatGPT, Perplexity and Gemini each one, and returns a scan_id to read the report from"
-    note: "Returns at once with scan_id; the audit takes a few minutes. Read it with surfacedby.ai-search.visibility.audit.status, sending Prefer: wait=60 to hold the request until it finishes."
-    input:
-      body:
-        domain: {type: string, required: true, note: "a domain or any URL on the site", example: "hubspot.com"}
-        platforms: {type: array, items: {type: string}, required: false, note: "AI platforms to ask; default chatgpt, perplexity and gemini; more platforms add to the price", example: ["chatgpt", "perplexity", "gemini"]}
-        max_credits: {type: integer, required: false, min: 0, note: "refuse the audit if it would cost more than this many credits", example: 10}
-    test_request:
-      body: {domain: "hubspot.com"}
-    price: {value: '10', currency: credit, per: 1, unit: call, note: "10 credits ($1) on the default three platforms; each extra platform adds 2 credits. A failed audit is refunded, and an audit that asks fewer than its 10 prompts refunds the share it did not ask."}
-    settle: {reported: {path: response.data.credits_charged, unit: credit}}
-    docs_url: https://docs.surfacedby.com/v1/console/scan-triggering
-
-  - id: surfacedby.ai-search.visibility.prompts
-    added: '2026-12-06'
-    capability: ai-search.visibility.prompts
-    platform: ai-search
-    scope: any_account
-    method: POST
-    path: /scans
-    resource_ownership:
-      produces: [{kind: scan, path: data.scan_id}]
-    name: "Check your own prompts in AI answers"
-    summary: "Ask ChatGPT, Perplexity and Gemini your own prompts and see, per prompt, whether each answer names or cites the domain, where it ranks, who it recommends instead and which sources it cites"
+    name: "Brand mentions and citations in ChatGPT, Perplexity, Gemini"
+    summary: "Ask ChatGPT, Perplexity and Gemini your prompts live and get, per prompt and platform, whether the answer cites or names the brand, its position, the competitors recommended instead and the sources cited. $0.10 per prompt across all three"
     note: "Same call as the audit with keywords set: your prompts replace the 10 SurfacedBy writes. Returns at once with scan_id; read the result with surfacedby.ai-search.visibility.audit.status and the answers with surfacedby.ai-search.visibility.audit.answers."
     input:
       body:
@@ -63,6 +40,29 @@ endpoints:
     settle: {reported: {path: response.data.credits_charged, unit: credit}}
     docs_url: https://docs.surfacedby.com/v1/console/scan-triggering
 
+  - id: surfacedby.ai-search.visibility.audit
+    added: '2026-12-06'
+    capability: ai-search.visibility.audit
+    platform: ai-search
+    scope: any_account
+    method: POST
+    path: /scans
+    resource_ownership:
+      produces: [{kind: scan, path: data.scan_id}]
+    name: "Full AI visibility audit of a website, with fixes"
+    summary: "Audit how AI answer engines treat a website: SurfacedBy writes 10 buyer prompts for the site, asks ChatGPT, Perplexity and Gemini each one live, and reports Visibility Score, Brand Coverage, share of voice against the competitors AI recommends, the sources it cites, AI crawler access and what to fix"
+    note: "Returns at once with scan_id; the audit takes a few minutes. Read it with surfacedby.ai-search.visibility.audit.status, sending Prefer: wait=60 to hold the request until it finishes."
+    input:
+      body:
+        domain: {type: string, required: true, note: "a domain or any URL on the site", example: "hubspot.com"}
+        platforms: {type: array, items: {type: string}, required: false, note: "AI platforms to ask; default chatgpt, perplexity and gemini; more platforms add to the price", example: ["chatgpt", "perplexity", "gemini"]}
+        max_credits: {type: integer, required: false, min: 0, note: "refuse the audit if it would cost more than this many credits", example: 10}
+    test_request:
+      body: {domain: "hubspot.com"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "10 credits ($1) on the default three platforms; each extra platform adds 2 credits. A failed audit is refunded, and an audit that asks fewer than its 10 prompts refunds the share it did not ask."}
+    settle: {reported: {path: response.data.credits_charged, unit: credit}}
+    docs_url: https://docs.surfacedby.com/v1/console/scan-triggering
+
   - id: surfacedby.ai-search.visibility.audit.status
     added: '2026-12-06'
     capability: ai-search.visibility.audit.status
@@ -73,7 +73,7 @@ endpoints:
     path: /scans/{scan_id}
     resource_ownership:
       requires: {kind: scan, param: scan_id}
-    name: "Read an AI visibility audit"
+    name: "Read an AI visibility check's status and report"
     summary: "Read an audit's status and, once completed, its report: Visibility Score, Brand Coverage, AI Mentions, share of voice against named competitors, per-platform results, cited sources, AI crawler access and what to fix"
     note: "While the audit runs, report is null and Retry-After says when to read again; Prefer: wait=N (up to 60 seconds) holds the request until it finishes. Only audits started with the same key's account can be read."
     input:
@@ -94,7 +94,7 @@ endpoints:
     path: /scans/{scan_id}/observations
     resource_ownership:
       requires: {kind: scan, param: scan_id}
-    name: "Read the AI answers behind an audit"
+    name: "AI answers and cited sources behind a check"
     summary: "List every answer an audit or prompt check collected: the prompt, platform, answer text, whether the brand was cited or named, its position and the URLs cited"
     note: "Paged; pass next_cursor back as cursor. An answer a platform failed to return is missing_observation, not an answer that left the brand out."
     input:
@@ -117,7 +117,7 @@ endpoints:
     kind: utility
     method: POST
     path: /scans/preview
-    name: "Price an AI visibility audit"
+    name: "Price an AI visibility check before running it"
     summary: "Price an audit before running it: the credits it would cost, the prompts and platforms it covers, and the breakdown"
     input:
       body:
