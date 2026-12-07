@@ -53,7 +53,8 @@ def reads_team_account(ep: dict, auth_kind: str) -> bool:
     its settings, or a private resource the team made there. An OAuth provider never does: its call
     runs on the end user's connection. A tool that reads one job by its id is checked by its owner
     instead (`resource_ownership.requires`)."""
-    if auth_kind == "oauth" or (ep.get("resource_ownership") or {}).get("requires"):
+    required = (ep.get("resource_ownership") or {}).get("requires") or {}
+    if auth_kind == "oauth" or required and not required.get("optional"):
         return False
     managed = (ep.get("managed_resource") or {}).get("operation")
     return bool(ep.get("scope") == "own_account" or ep.get("kind") == "account"

@@ -1102,11 +1102,12 @@ def check_resource_ownership(rule: object, where: str, input_schema: object,
         return
     required = rule.get("requires")
     if required is not None:
-        if (not isinstance(required, dict) or set(required) not in ({"kind", "param"}, {"kind", "param", "in"})
+        if (not isinstance(required, dict) or set(required) - {"in", "optional"} != {"kind", "param"}
+                or required.get("optional", True) is not True
                 or not all(isinstance(required.get(k), str) and required[k].strip()
                            for k in ("kind", "param"))
                 or required.get("in", "query") not in {"query", "body"}):
-            fail(errors, where, "resource_ownership requires needs exactly kind, param, and optional in=query|body")
+            fail(errors, where, "resource_ownership requires needs exactly kind, param, and optional in=query|body and optional: true")
         else:
             fields = _input_fields(input_schema)
             name = required["param"]

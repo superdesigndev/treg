@@ -687,7 +687,8 @@ the caller ([tasks](tasks.md)).
 ### Resource ownership on the shared key
 
 `resource_ownership.produces` maps response paths to provider-local resource kinds (`tasks.*.id`
-takes every list item); `requires` binds a path/query parameter to a kind. On treg's shared key a
+takes every list item); `requires` binds a path, query or body parameter to a kind, and with
+`optional: true` only when the request sends that parameter (a cursor, absent from a first page). On treg's shared key a
 2xx producer records the opaque id for the caller org, and a consumer is refused before relay unless
 the same org owns that provider/kind/id. Ownership is only as trustworthy as the producer: a provider
 that dedupes on `Idempotency-Key` could hand one org another's job, which is why the relay
