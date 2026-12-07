@@ -10,7 +10,7 @@ defaults:
 endpoints:
   # --- discovery -------------------------------------------------------------------------------
   - id: leewou.creators.search
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.search
     platform: creators
     scope: any_account
@@ -36,7 +36,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.lookalike
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.lookalike
     platform: creators
     scope: any_account
@@ -61,7 +61,7 @@ endpoints:
 
   # --- one creator --------------------------------------------------------------------------------
   - id: leewou.creators.profile
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.profile
     platform: creators
     scope: any_account
@@ -82,7 +82,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.analytics
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.analytics
     platform: creators
     scope: any_account
@@ -106,7 +106,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.profile.contacts
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.profile
     platform: creators
     scope: any_account
@@ -129,7 +129,7 @@ endpoints:
 
   # --- live posts --------------------------------------------------------------------------------
   - id: leewou.creators.post.details
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.post.details
     platform: creators
     scope: any_account
@@ -150,7 +150,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.post.details.comments
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.post.details
     platform: creators
     scope: any_account
@@ -173,7 +173,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.post.details.transcript
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.post.details
     platform: creators
     scope: any_account
@@ -196,7 +196,7 @@ endpoints:
 
   # --- free helpers ------------------------------------------------------------------------------
   - id: leewou.creators.filters.values
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.filters.values
     platform: creators
     scope: any_account
@@ -217,7 +217,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.filters.values.languages
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.filters.values
     platform: creators
     scope: any_account
@@ -236,7 +236,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.filters.values.interests
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.filters.values
     platform: creators
     scope: any_account
@@ -255,7 +255,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.creators.filters.values.topics
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: creators.filters.values
     platform: creators
     scope: any_account
@@ -276,7 +276,7 @@ endpoints:
     docs_url: https://api.leewou.com/docs
 
   - id: leewou.account.usage
-    added: '2026-12-08'
+    added: '2026-12-07'
     capability: account.usage
     platform: account
     scope: own_account
