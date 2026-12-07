@@ -1,0 +1,106 @@
+provider: pricebell
+source:
+  docs: https://www.pricebell.dev/docs
+  openapi: https://www.pricebell.dev/openapi.json
+  curated: '2026-12-07'
+limits: 30 searches and 600 history reads an hour per account, and a daily cap on different products read (200 on the free
+  plan, 500 on Starter); a 429 names the limit. The free plan has 200 API requests a month.
+pricing_url: https://www.pricebell.dev/pricing
+proposed_capabilities:
+  google.product.price.history: Get the price history of a Google Shopping product by its id
+proposed_people_data:
+  google.product.price.history: false
+defaults:
+  provenance:
+    source: docs
+    source_url: https://www.pricebell.dev/pricing
+    checked: '2026-12-07'
+    confidence: documented
+endpoints:
+- id: pricebell.google.serp.shopping
+  added: '2026-12-07'
+  capability: google.serp.shopping
+  platform: google
+  domain: search
+  scope: any_account
+  method: GET
+  path: /search
+  name: Search Google Shopping
+  summary: Search Google Shopping in one of 33 countries and return results, sponsored ones included, with Google product ID,
+    title, image, price, currency, rating and review count.
+  input:
+    queryParams:
+      query:
+        type: string
+        required: true
+        example: airpods pro 2
+        note: keywords
+      marketplace: &marketplace
+        type: string
+        required: false
+        default: us
+        example: us
+        note: 'Country whose Google Shopping is read, prices in its currency: us, gb, fr, de, es, it, nl, be, at, ch, ie, pt,
+          pl, se, dk, no, fi, cz, hu, ro, gr, ca, mx, br, ar, cl, co, au, nz, in, sg, ae or za.'
+  test_request:
+    queryParams:
+      query: airpods pro 2
+      marketplace: us
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Free on every plan, no credit used. On the free plan each call counts toward its 200 API requests a month; paid
+      plans have no monthly cap.
+  miss:
+    when:
+      any:
+      - path: response.results
+        op: absent
+      - path: response.results
+        op: empty
+  docs_url: https://www.pricebell.dev/docs/api
+- id: pricebell.google.product.price.history
+  added: '2026-12-07'
+  capability: google.product.price.history
+  platform: google
+  scope: any_account
+  method: GET
+  path: /history
+  name: Get a price history
+  summary: Get every price read for a Google Shopping product ID in one country over a period, oldest first, with seller,
+    stock and coupon, plus the lowest, highest and average price.
+  note: 'Reads only prices PriceBell already recorded, whoever tracked them: an id nobody tracked yet in that country has
+    an empty history. Over 5,000 points the history is thinned evenly.'
+  input:
+    queryParams:
+      google_product_id:
+        type: string
+        required: true
+        example: '6883422599141817139'
+        note: Google Shopping product ID (the catalogid in a Google Shopping link, or google_product_id from a search result)
+      marketplace: *marketplace
+      days:
+        type: integer
+        required: false
+        default: 90
+        min: 1
+        max: 730
+        example: 30
+        note: Days of history. The free plan returns the last 30; history_days says which period came back.
+  test_request:
+    queryParams:
+      google_product_id: '6883422599141817139'
+      marketplace: us
+      days: 30
+  price:
+    value: '0'
+    currency: USD
+    unit: call
+    note: Free on every plan, no credit used. On the free plan each call counts toward its 200 API requests a month; paid
+      plans have no monthly cap.
+  miss:
+    when:
+      path: response.history
+      op: empty
+  docs_url: https://www.pricebell.dev/docs/api
