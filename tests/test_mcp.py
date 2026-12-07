@@ -2250,10 +2250,14 @@ async def test_team_call_tools_expose_result_state_in_output_schema():
     tools = {t.name: t for t in await mcp.mcp.list_tools()}
     for name in ("call", "call_media"):
         assert tools[name].output_schema["properties"]["result_state"]["anyOf"][0]["const"] == "empty"
+        assert "reserved_usd" in tools[name].output_schema["properties"]
     assert tools["call"].output_schema["properties"]["call_template"]["anyOf"] == [
         {"type": "string"}, {"type": "null"},
     ]
     assert "call_template" not in tools["call_media"].output_schema["properties"]
+    directory_tools = {t.name: t for t in await mcp.directory_mcp.list_tools()}
+    for name in ("catalog_call_read", "catalog_call_write"):
+        assert "reserved_usd" not in directory_tools[name].output_schema["properties"]
 
 
 def test_body_falls_back_to_text_on_deeply_nested_json_recursion_error():
@@ -2299,3 +2303,54 @@ def test_fit_recent_calls_trims_oldest_entries_to_fit_envelope_budget():
     assert 0 < len(out["calls"]) < 10
     assert out["calls"][0]["call_id"] == "c0"
     assert "pass a smaller limit" in out["detail"]
+
+
+def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scopes_to_team_surface():
+    import httpx
+
+    from treg import mcp
+
+    routed_with_incurred = httpx.Response(202, headers={
+        "X-Treg-Route-Outcome": "pending",
+        "X-Treg-Cost-Micro": "500",
+        "X-Treg-Reserved-Micro": "2500",
+    })
+    out: dict = {}
+    mcp._apply_charge_receipt(out, routed_with_incurred, surface=mcp._TEAM_SURFACE)
+    assert out == {"cost_usd": 0.0005, "reserved_usd": 0.0025}
+
+    v2_out: dict = {}
+    mcp._apply_charge_receipt(v2_out, routed_with_incurred, surface=mcp._DIRECTORY_SURFACE)
+    assert v2_out == {"cost_usd": 0.0005}
+
+
+async def test_call_idempotency_key_does_not_mutate_client_headers(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    import httpx
+
+    from treg import mcp
+
+    seen_headers: list[dict] = []
+    client_headers: dict[str, str] = {}
+
+    class Client:
+        headers = client_headers
+
+        async def request(self, _method, _url, **kwargs):
+            seen_headers.append(dict(kwargs.get("headers") or {}))
+            return httpx.Response(200, json={"ok": True})
+
+    @asynccontextmanager
+    async def api(_token, **_kwargs):
+        yield Client()
+
+    async def org(_client):
+        return 1, "example", None
+
+    monkeypatch.setattr(mcp, "_api", api)
+    monkeypatch.setattr(mcp, "_resolve_org", org)
+    ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
+    await mcp.call("tomba.people.email.find", params={"domain": "example.com"}, idempotency_key="k1", ctx=ctx)
+    assert "Idempotency-Key" not in client_headers
+    assert seen_headers[0]["Idempotency-Key"] == "k1"

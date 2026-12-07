@@ -1851,6 +1851,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 raise
             request.state.idem_claim = None
         _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
+        _set_response_header(response, "X-Treg-Reserved-Micro", None)
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
         _set_response_header(response, "X-Treg-Served-Via", f"overflow:{outcome.aggregator}")
         return response
@@ -2643,6 +2644,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # it). Set only on a METERED call: a team's own key is never charged, and a `0` there would
         # read as "free" rather than "not applicable".
         _set_response_header(response, "X-Treg-Cost-Micro", str(charged))
+        # Direct deferred async calls keep X-Treg-Cost-Micro for CLI/HTTP callers and also emit
+        # X-Treg-Reserved-Micro (matching routed pending) so clients can distinguish a hold from a charge.
+        _set_response_header(response, "X-Treg-Reserved-Micro", str(charged) if (deferred and not served_via) else None)
         _set_response_header(response, "X-Treg-Call-Id", call_ref)
         empty = (not served_via and not deferred and not partial and spooled_bytes is None
                  and result is not None and result.hit is False)
@@ -2723,6 +2727,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 raise
     _set_response_header(response, "X-Treg-Call-Id", call_ref)
     _set_response_header(response, "X-Treg-Result-State", None)
+    _set_response_header(response, "X-Treg-Reserved-Micro", None)
     _note_review_refusal(response, secrets, body, 0, mk.endpoint_id if mk else None)
     if free_poll:
         _set_response_header(response, "X-Treg-Cost-Micro", "0")

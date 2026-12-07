@@ -155,6 +155,10 @@ shadowed by a same-named team tool. A change is incomplete if only one MCP test 
   keeping `page` and `result.response` cursors in sync, and `_fit_recent_calls` trims oversized
   recent-call lists. In a session with `X-Treg-End-User` it reads only that end user's calls
   ([end-user connections](end-user-connections.md)).
+- On `/mcp/`, metered deferred async submissions and routed pending (`202`) calls carry
+  `X-Treg-Reserved-Micro` from `/call/` and surface that hold as `reserved_usd` on `call` and
+  `call_media` (instead of reporting the hold as `cost_usd`; nonzero already-incurred routed charges
+  stay in `cost_usd`). Direct deferred calls still send `X-Treg-Cost-Micro` for HTTP/CLI callers.
 - `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. The directory surface and
   `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
   only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need
