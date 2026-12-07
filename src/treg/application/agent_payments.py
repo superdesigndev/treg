@@ -869,10 +869,11 @@ async def _claim_closed(payment_id: int, status: str, reason: str | None = None,
         return moved_rows == 1
 
 
-async def _requeue(payment_id: int) -> None:
+async def _requeue(payment_id: int, status: str = "settling") -> None:
+    """To the back of its queue: both batches are taken by `updated_at`."""
     async with session_maker() as db:
         await db.execute(update(AgentPayment)
-                         .where(AgentPayment.id == payment_id, AgentPayment.status == "settling")
+                         .where(AgentPayment.id == payment_id, AgentPayment.status == status)
                          .values(updated_at=_now()))
         await db.commit()
 
@@ -905,13 +906,14 @@ async def _record_to_stripe(result: ReconcileResult, *, limit: int, api_key: str
                                        AgentPayment.stripe_payment_intent.is_(None),
                                        AgentPayment.reference.is_not(None),
                                        AgentPayment.error.is_(None), current)
-            .order_by(AgentPayment.created_at).limit(limit))).scalars().all()
+            .order_by(AgentPayment.updated_at).limit(limit))).scalars().all()
         due = [(row.id, row.amount_micro, row.reference, destinations[(row.protocol, row.network)],
                 _stripe_metadata(row)) for row in rows]
     for payment_id, amount_micro, reference, (_, network, rail), metadata in due:
         # Through Tempo's facilitator, Stripe checks the Tempo payout, not the Base settlement.
         payout = await rail.payout(reference, amount_micro)
         if payout.state == "pending":
+            await _requeue(payment_id, "settled")
             result.payouts_pending += 1
             continue
         if payout.state == "absent":
@@ -931,6 +933,7 @@ async def _record_to_stripe(result: ReconcileResult, *, limit: int, api_key: str
                 transaction_hash=payout.reference, api_key=api_key, metadata=metadata)
         except Exception:
             log.exception("agent payments: recording payment %s to Stripe failed", payment_id)
+            await _requeue(payment_id, "settled")
             result.record_errors += 1
             continue
         async with session_maker() as db:

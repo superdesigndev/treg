@@ -2444,3 +2444,21 @@ async def test_payments_that_stay_pending_never_hold_back_the_reconciler(
     async with session_maker() as db:
         assert (await db.get(AgentPayment, second)).status == "settled"
         assert (await db.get(AgentPayment, first)).status == "settling"
+
+
+async def test_payouts_that_stay_pending_never_hold_back_stripe_recording(
+        anon: AsyncClient, stripe_mode, facilitator, tempo_payouts, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200))
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    hashes = []
+    for _ in range(2):
+        challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+        credential, _ = _x402_credential(challenge)
+        r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+        hashes.append(r.headers["X-Treg-Payment-Reference"])
+    payouts[hashes[1]] = {**TEMPO_PENDING, "status": "confirmed", "transaction": "0x" + "7e" * 32}
+    first = await agent_payments.reconcile(limit=1)     # the older payout is still pending
+    assert (first.recorded, first.payouts_pending) == (0, 1)
+    assert (await agent_payments.reconcile(limit=1)).recorded == 1
+    assert stripe_mode[0]["transaction_hash"] == "0x" + "7e" * 32

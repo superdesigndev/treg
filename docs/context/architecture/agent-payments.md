@@ -345,7 +345,8 @@ rows that can be resolved. They count in `stuck` until that rail is configured a
   facilitator (below), which pays the same amount out on Tempo to the Tempo deposit address.
   Before recording a payment, the reconciler asks its rail for the transaction Stripe must see
   (`PaymentRail.payout`): the settlement itself, or Tempo's payout of it. A payout not yet
-  confirmed waits for a later run (`payouts_pending`); a failed one, or one that withheld a fee,
+  confirmed waits for a later run (`payouts_pending`), at the back of the queue (taken by
+  `updated_at`, as the `settling` one is); a failed one, or one that withheld a fee,
   paid less or paid another address, is logged and counted in `record_errors` once, never
   recorded: its `error` becomes `unrecordable:<reason>` and the row leaves the recording queue, so
   it never holds back later payments. Clearing that `error` puts it back.
