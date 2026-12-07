@@ -26,7 +26,7 @@ after the routed async wait keeps `pending: true`, its `call_id`, and the child'
 descriptor (`task_id` + poll endpoint) so the caller can resume; `cost_micro` is then the hold.
 `X-Treg-Route-Verify: strict` checks every hit before it counts: one whose completed check says a
 word in the contract's `check.reject` is a miss and the waterfall goes on, at most two more such
-hits, each find and each check at its own price. When none passes the call is a miss. A check that
+hits and at most three values checked in all, each find and each check at its own price. When none passes the call is a miss. A check that
 could not run, is still pending or is unsure never rejects a hit.
 
 `X-Treg-Route-Ad-Hashes` adds a hit's email as ad-platform upload hashes in `_treg.ad_hashes`,
@@ -1463,7 +1463,8 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
     A child that charges nothing releases its hold at once, before the next child reserves. Every
     child that bills leaves its hold OPEN in `pending` (CallContext.deferred_settles) and this call
     closes all of them once, at the end: settled when the routed call answers (a hit, or a 200
-    miss), released when it fails. A routed call that fails charges the caller nothing, even when
+    miss), released when it fails. A routed check hands its own children's holds up to the find
+    (`parent.deferred_settles`), so a find cancelled or failed after the check charges neither. A routed call that fails charges the caller nothing, even when
     a provider on the way answered and billed treg (owner decision 2026-09-21).
 
     A child may take from the team's allowance instead of holding (`_allow_children`); its take is
@@ -1492,6 +1493,9 @@ async def run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_heade
         await _close(parent, pending, charge=False, why="routed_aborted", mark=charge_mark,
                      release=mark is not None)
         raise
+    if parent.deferred_settles is not None:
+        parent.deferred_settles.extend(pending)
+        return response, spent
     await _close(parent, pending, charge=True, mark=charge_mark, release=mark is not None)
     return response, spent
 
@@ -1722,6 +1726,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             "message": f"the cheapest candidate ({cheapest.endpoint['id']}) costs more than {MAX_COST_HEADER}"})
     tried: list[Attempt] = []
     spent = 0
+    checks_held = 0    # still-running checks' holds: not charged yet, but no longer this call's to spend
     errors = 0
     too_large = 0  # attempts cut by treg's own routed-read cap, not a provider failing
     rejected_by: set[str] = set()  # providers that answered a vendor 4xx
@@ -1765,6 +1770,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         except Exception:  # a bad number keeps the price order
             log.warning("route quality ordering failed", exc_info=True)
     while queue:
+        if options.verify_strict and len(checks) > MAX_WEAK_FALLBACKS:
+            break   # the last check this call may make did not end it: what passed so far is the answer
         # A caller's own X-Treg-Route-Prefer order stands; quality orders only the router's own choice.
         if options.decisive and not options.prefer and any(t.outcome != "skipped" for t in tried):
             on = "catch_all" if "catch_all" in undecided_words else "all"
@@ -1776,7 +1783,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                     quality = None
                 ordered_on = on
         n, cand = queue.pop(0)
-        if options.max_cost_micro is not None and spent + (cand.price_micro or 0) > options.max_cost_micro:
+        if options.max_cost_micro is not None and spent + checks_held + (cand.price_micro or 0) > options.max_cost_micro:
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0, "would exceed max cost"))
             not_sent.add(id(tried[-1]))
             cost_capped = True
@@ -1800,7 +1807,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # A filter the caller sent that this adapter never mentions is silently NOT applied - say so
         # on the attempt. Computed at planning time, where it also ranks the candidate down.
         ignored = cand.ignored
-        remaining = max(0, options.max_cost_micro - spent) if options.max_cost_micro is not None else None
+        remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
         child = CallContext(input=_child_input(parent, cand.endpoint, query, body, remaining), call_ref=f"{parent.call_ref}:r{n}",
                             meta=parent.meta, deferred_settles=pending,
                             routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
@@ -1841,7 +1848,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             if exc.kind == "route_max_cost":
                 held = (exc.detail or {}).get("estimated_cost_micro") if isinstance(exc.detail, dict) else None
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "skipped", None, 0,
-                                     _over_ceiling(held, (options.max_cost_micro or 0) - spent)))
+                                     _over_ceiling(held, (options.max_cost_micro or 0) - spent - checks_held)))
                 _unsent(not_sent, child, tried[-1])
                 cost_capped = True
                 continue
@@ -2157,16 +2164,18 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             break
         if options.verify_strict:
             check = plan.contract.check
-            value = str(core.get(check.field) or "").strip().lower()
+            value = _check_key(check, core)
             repeat = value in checks
             if not repeat:
-                remaining = max(0, options.max_cost_micro - spent) if options.max_cost_micro is not None else None
+                remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
                 admitted = set(parent.quota_admissions)
                 checks[value], check_cost = await _run_check(parent, check, core, remaining, pending, execute_child,
                                                              upstream_client, len(checks) + 1)
                 # A later check is another call to the same endpoint: it takes its own allowance.
                 parent.quota_admissions.intersection_update(admitted | set(parent.quota_pending))
                 spent += check_cost
+                if checks[value].get("pending"):
+                    checks_held += checks[value]["cost_micro"]
             verdict = checks[value]
             if verdict["checked"] and verdict["verdict"] in check.reject:
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
@@ -2370,7 +2379,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         served_ref = None   # `raw` is delivered re-serialized; a value that changes breaks the link
     served_hash = hashlib.sha256(raw).hexdigest() if served_ref and isinstance(raw, bytes) else None
     if options.upgrade and winner_outcome == "hit" and not given.get(options.upgrade):
-        remaining = max(0, options.max_cost_micro - spent) if options.max_cost_micro is not None else None
+        remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
         upgrade, better, upgrade_cost = await _run_upgrade(parent, ep, options.upgrade, output, remaining,
                                                            execute_child, upstream_client)
         spent += upgrade_cost
@@ -2422,9 +2431,9 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if options.verify and check is not None and winner_outcome in ("hit", "weak"):
         # The find's holds stay open in `pending` while the check runs: a cancellation releases
         # them with everything else, and `run_routed` still closes each exactly once.
-        verification = checks.get(str(output.get(check.field) or "").strip().lower())
+        verification = checks.get(_check_key(check, output))
         if verification is None:
-            remaining = max(0, options.max_cost_micro - spent) if options.max_cost_micro is not None else None
+            remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
             verification, check_cost = await _run_check(parent, check, output, remaining, pending, execute_child,
                                                         upstream_client, len(checks) + 1)
             spent += check_cost
@@ -2543,13 +2552,19 @@ def _unchecked(reason: str) -> dict:
     return {"verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": reason}
 
 
+def _check_key(check, output: dict) -> str:
+    """One spelling per checked value, so two ways of writing a number are one check."""
+    value = output.get(check.field)
+    return call_events.normalize(check.field, value) or str(value or "").strip().lower()
+
+
 async def _run_check(parent: CallContext, check, output: dict, remaining: int | None, pending: list,
                      execute_child, upstream_client, nth: int = 1) -> tuple[dict, int]:
     """The contract's check on a hit, as an ordinary call: (`_treg.verification`, money it moved).
     `nth` counts this call's checks: the first child is `:v`, a later one `:v2`, `:v3`.
 
-    A routed check (`treg.people.email.verify`) runs its own waterfall and closes its own holds;
-    a direct one leaves its hold in the find's `pending`. Either way the caller's own key comes
+    Routed (`treg.people.email.verify`, its own waterfall) or direct, the check leaves its holds in
+    the find's `pending`, closed with the find's own. Either way the caller's own key comes
     first, its limits and access rules apply, and a failure costs the find nothing: no check ran."""
     cat = catalog_store.load()
     ep = cat.by_id.get(check.endpoint)
@@ -2573,16 +2588,21 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
     prefer = ((PREFER_HEADER.encode(), ",".join(check.prefer).encode()),) if routed and check.prefer else ()
     child = CallContext(input=_child_input(parent, ep, query, body, remaining, prefer),
                         call_ref=f"{parent.call_ref}:v{nth if nth > 1 else ''}", meta=parent.meta,
-                        deferred_settles=None if routed else pending,
+                        deferred_settles=pending,
                         routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
                         quota_admissions=parent.quota_admissions,
                         quota_pending=parent.quota_pending)
+    before = len(pending)
     try:
         response = await execute_child(child, upstream_client)
         raw = await _read(response)
     except CallFailure as exc:
+        for item in pending[before:]:
+            item.billable = False
         return _unchecked(_CHECK_REASONS.get(exc.kind, "checker_failed")), 0
     except Exception:
+        for item in pending[before:]:
+            item.billable = False
         log.warning("check %s failed after %s", check.endpoint, parent.call_ref, exc_info=True)
         return _unchecked("checker_failed"), 0
     try:

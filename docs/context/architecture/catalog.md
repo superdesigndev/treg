@@ -1055,8 +1055,8 @@ hands back the nested call's own), so the archived answer can be read later by e
   ordinary linked child `:v` through `execute_call`, with its own hold and charge, the cost ceiling
   the find left, and `prefer` applying to that call only (below the team's own key). A check that
   does not fit, is refused or fails never fails the find (`checked: false` with a `reason`, cost 0;
-  `no_hit` when the find missed). A direct (non-routed) check leaves its hold in the find's
-  `pending`; the find's holds stay open during the check so cancellation releases both. A check
+  `no_hit` when the find missed). The check, routed or direct, leaves its holds in the find's
+  `pending`, closed once with the find's own, so cancellation releases both. A check
   still pending after the routed async wait reports `cost_micro`, `pending: true`, its `call_id` and
   poll descriptor. Once a check ran the find's advice is dropped, except that a completed verdict
   other than `valid` on a `verified: true` hit attaches `disagree_advice`; `output.verified` itself
@@ -1066,7 +1066,9 @@ hands back the nested call's own), so the archived answer can be read later by e
   422 before planning.
 - `check.reject` (opt-in via `X-Treg-Route-Verify: strict`) lists the verdict words that turn a hit
   into a miss. Every hit is checked inside the walk, before any other header judges it, as `:v`,
-  `:v2`, `:v3`; a value is checked once per call, and the winner's check is not run again. A
+  `:v2`, `:v3`; a value is checked once per call, however a number is written, and the winner's check
+  is not run again. Three values are checked at most: the walk then ends with what passed so far. A
+  check still running keeps its hold out of what the cost ceiling leaves. A
   rejected hit's attempt is a `miss` carrying its `verification`; it settles at its own price, the
   walk asks on until `MAX_WEAK_FALLBACKS` more hits were rejected, and a call where none passes is a
   miss whose `_treg.verification` is the last check. Any other word, a pending check and one that did

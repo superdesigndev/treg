@@ -5,10 +5,13 @@ call on, and a call where no hit passes is a miss."""
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from httpx import AsyncClient
 from sqlmodel import select
 
+from treg.application.call import idempotency, reserve
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
 from treg.domain.catalog import store as catalog_store
@@ -178,3 +181,69 @@ def test_reject_is_a_list_of_words():
         C.parse_contracts({"contracts": {"x.find": {
             "identity": [{"email": "string"}], "output": {"email": {"type": "string"}},
             "check": {"endpoint": VERIFY, "field": "email", "reject": "invalid"}}}})
+
+
+async def test_cancelling_after_a_rejected_hit_charges_nothing(clients: AsyncClient, verifiers_on, monkeypatch):
+    started, release = asyncio.Event(), asyncio.Event()
+    monkeypatch.setattr(call_service, "relay", _relay(
+        {"tomba": [TOMBA_HIT], "bounceban": [BAD], "hunter": [HUNTER_HIT]}, [], gate={"hunter": (started, release)}))
+    before = await _balance(clients)
+    task = asyncio.create_task(clients.post(f"/call/{FIND}", json=ASK, headers=STRICT))
+    await asyncio.wait_for(started.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+        assert not [e for e in (await db.execute(select(LedgerEntry))).scalars() if e.kind == "settle"]
+    assert await _balance(clients) == before
+
+
+async def test_a_running_checks_hold_is_not_spent_on_the_next_provider(clients: AsyncClient, verifiers_on, monkeypatch):
+    """Off-domain and still being checked, the first hit sends the walk on. The ceiling fits the next
+    find only if the running check's hold is spent twice."""
+    off = (200, {"data": {"email": "p@other.example", "score": 99, "verification": {"status": "valid"}}})
+    verifying = (200, {"id": "bb-1", "status": "verifying", "try_again_at": 1})
+    monkeypatch.setattr(call_route, "ROUTED_ASYNC_WAIT_SECONDS", 0.05)
+
+    async def ask(ceiling: int | None):
+        seen: list = []
+        # an endless poll supply; hunter's own hit is then checked by the same running verifier
+        answers = {"tomba": [off], "bounceban": [verifying] * 40, "hunter": [HUNTER_HIT]}
+        monkeypatch.setattr(call_service, "relay", _relay(answers, seen))
+        before = await _balance(clients)
+        r = await clients.post(f"/call/{FIND}", json=ASK, headers={
+            **STRICT, "X-Treg-Route-Domain-Match": "strict",
+            **({"X-Treg-Route-Max-Cost": f"{ceiling / 1e6:.6f}"} if ceiling else {})})
+        assert r.status_code == 200, r.text
+        return r.json()["_treg"], seen, before - await _balance(clients)
+
+    meta, seen, _ = await ask(None)
+    assert "hunter" in seen
+    hold = meta["verification"]["cost_micro"]
+    finds = sum(t["charged_micro"] for t in meta["tried"])
+    assert hold > 0
+    ceiling = finds + hold - 1
+    meta, seen, taken = await ask(ceiling)
+    assert "hunter" not in seen and meta["capped"] is True and taken <= ceiling
+    assert meta["verification"]["pending"] is True
+
+
+async def test_one_number_written_two_ways_is_checked_once(clients: AsyncClient, phone_on, monkeypatch):
+    check = catalog_store.load().contracts["people.phone.find"].check
+    assert call_route._check_key(check, {"phone": "+1 (415) 555-0142"}) == call_route._check_key(check, {"phone": "+14155550142"})
+    assert call_route._check_key(check, {"phone": "(415) 555-0142"}), "a national number still has a key"
+
+
+async def test_at_most_three_addresses_are_checked(clients: AsyncClient, verifiers_on, monkeypatch):
+    """The walk ends with what passed, not with an unchecked address."""
+    monkeypatch.setattr(call_route, "MAX_WEAK_FALLBACKS", 0)
+    r, seen = await _ask(clients, monkeypatch, {"tomba": [TOMBA_HIT], "bounceban": [GOOD]}, **{"X-Treg-Route-Confirm": "true"})
+    assert seen == ["tomba", "bounceban"] and r.json()["output"]["email"] == "patrick@stripe.com"
+    assert r.json()["_treg"]["confirmation"]["confirmed"] is False
+
+
+def test_a_later_check_is_a_routed_child_everywhere_a_ref_is_read():
+    assert reserve._routed_chain("x:v2:r0")
+    assert {f"x:v{n}:r0" for n in ("", 2, call_route.MAX_WEAK_FALLBACKS + 1)} <= set(idempotency._routed_child_ids("x"))
+    assert not idempotency._speaks_for("x", "x:v2:r0")
