@@ -898,6 +898,7 @@ adapters:
           company_domain: domain, linkedin_url: linkedinUrl, location: location}
   hunter.people.enrich:
     accepts: [[email], [linkedin_handle]]
+    work_email: true  # Hunter answers 400 invalid_email for a webmail address
     in:  {email: queryParams.email, linkedin_handle: queryParams.linkedin_handle}
     out: {full_name: data.name.fullName, first_name: data.name.givenName, last_name: data.name.familyName,
           title: data.employment.title, company: data.employment.name, company_domain: data.employment.domain,
@@ -3151,6 +3152,7 @@ adapters:
     miss: "data.person.name.fullName == null"
   hunter.x.combined-find:
     accepts: [[email]]
+    work_email: true  # Hunter answers 400 invalid_email for a webmail address
     in:  {email: queryParams.email}
     out: {full_name: data.person.name.fullName, first_name: data.person.name.givenName, last_name: data.person.name.familyName,
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,

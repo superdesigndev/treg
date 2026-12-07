@@ -1250,6 +1250,9 @@ unmapped word is stored NULL and logged; `tests/test_call_verdict.py` holds ever
 to a mapped word. `cost_units` gives an upper bound in catalog-priced units, used by both the quote
 and the plan through `routing/plan.py::cost_at`. `max` (`{limit: 8}`) drops the child for a larger
 request (a number, or a string of ASCII digits) rather than letting it answer less than asked.
+`work_email: true` (a provider that refuses webmail) reads an `email` at a free mailbox
+(`routing/paths.py::personal_email`) as not given: the child takes another identifier it accepts, or
+is dropped. A direct call to the row still relays the address.
 `paging: {cursor: <body. or queryParams. path>}` (beside `out.next_cursor`) lets a routed answer
 continue on this child ([proxy-model](proxy-model.md) § Routed endpoints). A routed adapter maps
 `out.next_cursor` only with `paging` naming a parameter of its provider row: without it the

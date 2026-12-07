@@ -337,6 +337,11 @@ def free_mail(domain: Any) -> bool:
     return isinstance(domain, str) and domain.lower() in _FREE_MAIL
 
 
+def personal_email(v: Any) -> bool:
+    """True for an address at a free mailbox (`free_mail`)."""
+    return isinstance(v, str) and "@" in v and free_mail(v.rsplit("@", 1)[1].strip())
+
+
 def email_domain(v: Any) -> str | None:
     if not isinstance(v, str) or "@" not in v:
         return None
