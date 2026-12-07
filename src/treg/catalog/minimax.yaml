@@ -224,6 +224,7 @@ endpoints:
         - {when: {body.model: MiniMax-H3-Max, body.resolution: 768P}, value: 0.08, times: body.duration, times_min: 5}
       fallback: {value: 1.96, note: "Fifteen seconds of 2K output at the highest documented per-second rate ($1.95), rounded up a cent to clear float comparison."}
       currency: USD
+      display: {unit: second, value: 0.05, variable: true}
       settle: table
       source: docs
       source_url: https://platform.minimax.io/docs/guides/pricing-paygo#video

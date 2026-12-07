@@ -7,6 +7,7 @@ import asyncio
 from copy import deepcopy
 import json
 import logging
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -88,13 +89,15 @@ def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
         async for chunk in request.body_stream():
             body += chunk
         seen.append((provider, request.method, dict(request.query_items), json.loads(body) if body else None))
-        status, doc = answers[provider].pop(0)
+        status, doc, *extra = answers[provider].pop(0)
         payload = json.dumps(doc).encode()
         async def _s():
             yield payload
         async def _c():
             return None
-        return UpstreamResponse(status, ((b"content-type", b"application/json"),), _s(), _c)
+        headers = ((b"content-type", b"application/json"),) + tuple(
+            (k.encode(), v.encode()) for k, v in (extra[0] if extra else {}).items())
+        return UpstreamResponse(status, headers, _s(), _c)
     return _relay
 
 
@@ -135,9 +138,35 @@ def test_expression_language():
     assert P.evaluate("split_first(data.name)", {"data": {"name": "Patrick Collison"}}) == "Patrick"
     assert P.evaluate("split_last(data.name)", {"data": {"name": "Patrick"}}) is None
     assert P.evaluate("join(a, b)", {"a": "Patrick", "b": "Collison"}) == "Patrick Collison"
+    assert P.evaluate("after(v, '/')", {"v": "Business Services/Advertising & Marketing"}) == "Advertising & Marketing"
+    assert [P.evaluate("after(v, '/')", {"v": v}) for v in ("Business Services", "Retail/", None, 3)] == [None] * 4
     jobs = {"jobs": [{"n": "a", "now": True}, {"n": "b", "hit": True}]}
     assert P.evaluate("get(flagged(jobs, 'hit', 'now'), 'n')", jobs) == "b"
     assert P.evaluate("get(flagged(jobs, 'missing', 'now'), 'n')", jobs) == "a"
+    socials = {"socials": [{"type": "x", "url": "x"}, {"type": "linkedin", "url": "li"}]}
+    assert P.evaluate("get(of_type(socials, 'linkedin'), 'url')", socials) == "li"
+    assert P.evaluate("get(of_type(socials, 'github'), 'url')", socials) is None
+    assert [P.evaluate("year(v)", {"v": v}) for v in (2016, "1958", "2016-01-01T00:00:00.000Z", "2016-03-05", 0, "999",
+                                                       "0000-00-00", "2000 or 2001", "2016-13-01", "n/a", True)] \
+        == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
+    assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
+        == ["51-200", "10001+", "47", None, None, None]
+    assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",
+                                                      "1,500,000", "$0", 0, -5, "N/A", None, True)] \
+        == [9443867423, 55475000, 26400000, 2700000, 130000, 9400000000, 1500000, None, None, None, None, None, None]
+    assert [P.host(v) for v in ("https://www.example.com:8443/", "https://www.example.com#about", "example.com?x=1",
+                                "http://user@example.com/a", "WWW.Example.com", "https://[2001:db8::1]/",
+                                "https://[2001:db8::2]:8443/x", "", None)] \
+        == ["example.com", "example.com", "example.com", "example.com", "example.com", "[2001:db8::1]",
+            "[2001:db8::2]", None, None]
+    assert [P.evaluate("finest(v)", {"v": v}) for v in (["52", "521", "521110", "92113"], ["54151", "513210"],
+                                                        ["5416"], [541511], [], None, "52")] \
+        == ["521110", "54151", "5416", "541511", None, None, None]
+    places = [("San Francisco, 94041, US", "United States"), ("Gava, Barcelona, ES", "Spain"), ("Madrid, Spain", "Spain"),
+              ("New York, NY", "United States"), (None, "Brazil"), ("", "Brazil"), ("Paris", None)]
+    assert [P.evaluate("address_country(a, c)", {"a": a, "c": c}) for a, c in places] == [
+        "San Francisco, 94041, United States", "Gava, Barcelona, Spain", "Madrid, Spain",
+        "New York, NY, United States", "Brazil", "Brazil", "Paris"]
     assert P.evaluate("one_place(location)", {"location": " Dublin "}) == "Dublin"
     assert P.evaluate("one_place(location)", {"location": "London, United Kingdom"}) is None
     assert P.evaluate("choose(unlocked, email, null)", {"unlocked": False, "email": "j***@x.io"}) is None
@@ -147,6 +176,22 @@ def test_expression_language():
     assert P.evaluate("at_least(limit, 10)", {"limit": 25}) == 25
     with pytest.raises(ValueError):
         P.evaluate("nope(a)", doc)
+
+
+def test_equality_never_matches_booleans_with_numbers():
+    from treg.domain.catalog.routing import paths as P
+
+    assert P.evaluate("n == 0", {"n": 0}) is True and P.evaluate("n == 0", {"n": 0.0}) is True
+    assert P.evaluate("n == 0", {"n": False}) is False and P.evaluate("n != 0", {"n": False}) is True
+    assert P.evaluate("n == 1", {"n": True}) is False and P.evaluate("n == false", {"n": False}) is True
+
+    expr = "choose(coalesce(data.web, []) == [], creditsUsed == 0, false)"
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 0}) is True
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 0.0}) is True
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": False}) is False
+    assert P.evaluate(expr, {"data": {"web": []}}) is False
+    assert P.evaluate(expr, {"data": {"web": []}, "creditsUsed": 2}) is False
+    assert P.evaluate(expr, {"data": {"web": [{"url": "https://example.com"}]}, "creditsUsed": 0}) is False
 
 
 def test_a_route_false_adapter_is_never_routed():
@@ -1851,6 +1896,165 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
     get_settings.cache_clear()
 
 
+PERSONAL = "treg.people.email.find.personal"
+PERSONAL_ID = {"linkedin_url": "https://www.linkedin.com/in/someone"}
+FIBER_BUSY = (429, {"error": "Too Many Requests"}, {"Retry-After": "7"})
+
+
+async def test_a_providers_429_falls_over_to_the_next_provider(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY], "aviato": [(200, {"emails": [{"email": "p@gmail.com"}]})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["output"]["email"] == "p@gmail.com" and d["_treg"]["served_by"] == "aviato.people.email.find.personal"
+    assert [(t["provider"], t["outcome"], t["status"]) for t in d["_treg"]["tried"]] == [
+        ("fiber-ai", "error", 429), ("aviato", "hit", 200)]
+
+
+async def test_every_provider_asked_at_its_rate_limit_is_a_429_with_its_wait_not_a_502(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    """Live: a caller that left one provider in its plan got 502 `route_failed` for every call
+    while that provider answered 429. Nobody failed and nobody answered the question: the caller
+    gets the rate limit and the provider's wait, uncharged."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"fiber": [FIBER_BUSY]}, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 429, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "provider_rate_limited" and detail["retry_after_s"] == 7
+    assert r.headers["Retry-After"] == "7"
+    assert [(t["provider"], t["outcome"], t["status"]) for t in detail["tried"]] == [("fiber-ai", "error", 429)]
+    assert [p for p, *_ in seen] == ["fiber"]
+    assert await _balance(clients) == before
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+
+
+async def test_a_routed_429_keeps_a_long_wait_the_provider_named(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    """On the team's own key a long Retry-After is the provider's period allowance, not treg's
+    account used up: the caller is told the whole wait, not a second."""
+    assert (await clients.post("/secrets", json={"name": "fiber-ai", "value": "OWN-FIBER"})).status_code == 200
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"fiber": [(429, {"error": "Too Many Requests"}, {"Retry-After": "120"})]}, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["retry_after_s"] == 120 and r.headers["Retry-After"] == "120"
+
+
+async def test_a_provider_naming_no_wait_does_not_shorten_anothers(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [(429, {"error": "Too Many Requests"}, {"Retry-After": "17"})],
+        "aviato": [(429, {"error": "Too Many Requests"})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "limadata,dropleads"})
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["retry_after_s"] == 17
+
+
+async def test_a_429_with_the_rest_over_the_cost_ceiling_is_a_429(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"fiber": [FIBER_BUSY]}, seen))
+    """The affordable provider is rate-limited and every other one is over the caller's ceiling,
+    so never asked: the caller gets the rate limit and its wait, not a 502."""
+    plan = (await clients.get(f"/catalog/endpoints/{PERSONAL}")).json()["routing"]["plan"]
+    fiber = next(c["usd"] for c in plan if c["endpoint_id"].startswith("fiber-ai."))
+    others = [c["usd"] for c in plan if not c["endpoint_id"].startswith("fiber-ai.") and c.get("usd")]
+    assert others and min(others) > fiber, plan
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Max-Cost": f"{(fiber + min(others)) / 2:.6f}"})
+    assert [p for p, *_ in seen] == ["fiber"], r.text
+    detail = r.json()["detail"]
+    assert r.status_code == 429, r.text
+    assert detail["retry_after_s"] == 7
+    assert [t["outcome"] for t in detail["tried"]][0] == "error"
+    assert any(t["outcome"] == "skipped" for t in detail["tried"][1:])
+
+
+def _a_429(body: dict, headers: dict | None = None) -> tuple[UpstreamResponse, bytes]:
+    async def _none():
+        return None
+    raw = json.dumps(body).encode()
+    return UpstreamResponse(429, tuple((k.lower().encode(), v.encode()) for k, v in (headers or {}).items()),
+                            None, _none), raw
+
+
+def test_only_a_429_waiting_can_clear_counts_as_a_routed_rate_limit():
+    plain = _a_429({"error": "Too Many Requests"})
+    assert call_route._upstream_rate_limit("fiber-ai", *plain) == (True, None)
+    assert call_route._upstream_rate_limit("fiber-ai", *_a_429({"error": "slow down"}, {"Retry-After": "9"})) == (True, 9)
+    # Hirebase's remaining allowance: a smaller request fits now, the same one never.
+    allowance = _a_429({"error": "only 2 of your plan's included 500 remain this period"})
+    assert call_route._upstream_rate_limit("hirebase", *allowance) == (False, None)
+    assert call_route._upstream_rate_limit("fiber-ai", *_a_429({"error": "insufficient credits"})) == (False, None)
+
+
+def test_a_skipped_candidate_whose_child_reached_the_provider_is_not_unsent():
+    """A direct attempt answered, then its overflow was refused for its price: the provider was
+    asked, so the route cannot say only rate limits answered."""
+    not_sent: set[int] = set()
+    sent = call_route.Attempt("a.x", "a", "skipped", None, 0)
+    unsent = call_route.Attempt("b.x", "b", "skipped", None, 0)
+    call_route._unsent(not_sent, SimpleNamespace(reached_provider=True, dispatched=True), sent)
+    call_route._unsent(not_sent, SimpleNamespace(reached_provider=False, dispatched=False), unsent)
+    assert not_sent == {id(unsent)}
+
+
+async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"fiber": [(429, {"error": "insufficient credits for data enrichment"})]}, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 502, r.text
+    assert r.json()["detail"]["error"] == "route_failed"
+
+
+async def test_a_429_beside_a_provider_out_of_credit_is_not_a_rate_limit(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY],
+        "aviato": [(400, {"error": "Insufficient credits. Need 15, have 1.25."})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "limadata,dropleads"})
+    assert [p for p, *_ in seen] == ["fiber", "aviato"]
+    assert r.status_code != 429, r.text
+
+
+async def test_a_429_beside_a_providers_failure_is_still_route_failed(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY], "aviato": [(503, {"message": "down"})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID)
+    assert r.status_code == 502, r.text
+    assert r.json()["detail"]["error"] == "route_failed"
+
+
 async def test_a_miss_with_a_provider_down_on_the_way_is_an_incomplete_miss(
     clients: AsyncClient, enrichment_on, monkeypatch,
 ):
@@ -2164,6 +2368,29 @@ def test_a_title_search_drops_a_child_that_cannot_send_the_title():
     assert unscoped(cat.adapters["leadsforge.people.search"], contract, domain_only) == ()
 
 
+@pytest.mark.parametrize("headline, company", [
+    ("Chairman and CEO at Microsoft", "Microsoft Corporation"), ("Investor", "University of Chicago"),
+    (None, "University of Chicago")])
+def test_main_role_is_the_current_position_the_headline_names(headline, company):
+    """A chief executive with a board seat lists both as current: the headline says which is the job."""
+    roles = [{"co": "University of Chicago", "now": True}, {"co": "Microsoft Corporation", "now": True},
+             {"co": "Sun", "now": False}]
+    doc = {"roles": roles, "headline": headline}
+    assert P.evaluate("get(main_role(roles, headline, 'co', 'now'), 'co')", doc) == company
+    dated = [{"co": "Arc", "end": {"text": "Present"}}, {"co": "Stripe", "end": "Present"}, {"co": "Sun", "end": "2009"}]
+    assert P.evaluate("get(main_role(roles, headline, 'co', 'end'), 'co')", {"roles": dated, "headline": "Stripe CEO, ex Sun"}) == "Stripe"
+
+
+@pytest.mark.parametrize("written, code", [
+    ("us", "US"), ("United Kingdom", "GB"), ("Turkey", "TR"), ("The Netherlands", "NL"), ("U.K.", "GB"),
+    ("Reunion", "RE"), ("Hong Kong S.A.R.", "HK"), ("Myanmar (Burma)", "MM"), ("Côte d’Ivoire", "CI"),
+    ("California", None), ("EMEA", None), ("", None), (None, None), (["US"], None)])
+def test_country_alpha2_reads_a_providers_country_field(written, code):
+    """A company answer's country comes out as one code however the provider spells it, and a
+    value that is no country comes out empty rather than as a guess."""
+    assert P.evaluate("country_alpha2(x)", {"x": written}) == code
+
+
 @pytest.mark.parametrize("country, sent", [
     ("United Kingdom", "gb"), ("GB", "gb"), ("uk", "gb"), ("spain", "es"), ("Narnia", "Narnia"), (None, None)])
 def test_country_code_turns_a_name_or_code_into_the_iso_code(country, sent):
@@ -2221,7 +2448,7 @@ def test_a_question_miss_turns_an_off_site_hit_into_a_miss_and_only_with_the_que
     contract = replace(cat.contracts["web.search"], question_miss="no_result_on_site(q, results)")
     ep = cat.by_id["crawl4ai.web.search"]
     adapter = cat.adapters["crawl4ai.web.search"]
-    raw = json.dumps({"results": [{"url": "https://www.reddit.com/r/vps", "title": "VPS"}]}).encode()
+    raw = json.dumps({"rows": [{"url": "https://www.reddit.com/r/vps", "title": "VPS"}]}).encode()
     off_site = call_route.child_outcome(ep, contract, adapter, 200, raw, tier="platform",
                                         identity={"q": "site:ovhcloud.com vps price"})
     assert off_site.kind == "miss" and "question_miss" in off_site.why
@@ -2385,6 +2612,117 @@ def test_a_wall_page_is_a_miss_the_extract_route_moves_on_from_and_a_per_success
     assert firecrawl.is_miss({"success": True, "data": {"markdown": "Recaptcha requires verification. I'm not a robot",
                                                         "metadata": {"statusCode": 200}}})
     assert not firecrawl.is_miss({"success": True, "data": {"markdown": _ARTICLE, "metadata": {"statusCode": 200}}})
+
+    with_desc = json.dumps({"results": [{"url": ident["url"], "final_url": ident["url"], "title": "Profile",
+                                         "description": "Senior distributed systems engineer in Berlin building data "
+                                                        "pipelines, observability tooling, streaming storage engines, "
+                                                        "and open source libraries for production teams.",
+                                         "text": "Please sign in to continue", "links": []}], "errors": []}).encode()
+    desc_out = call_route.child_outcome(ep, contract, adapter, 200, with_desc, tier="platform", identity=ident)
+    assert desc_out.kind == "hit"
+
+
+def test_wall_miss_keeps_reported_and_usage_based_charges():
+    from treg.application.call import settle as call_settle
+    from treg.application.call.resolve import QueryValues
+    from treg.application.replay.engine import platform_call
+
+    cat = catalog_store.load()
+    url = "https://shop.example/p/251"
+    wall_text = "Checking your browser before accessing shop.example. Please verify you are human."
+
+    serper_ep, serper = cat.by_id["serper.web.extract"], cat.adapters["serper.web.extract"]
+    serper_wall = {"text": wall_text, "credits": 2}
+    serper_page = {"text": _ARTICLE, "credits": 2}
+    assert serper.is_miss(serper_wall) and not serper.is_miss(serper_page)
+    mk = platform_call(
+        serper_ep, QueryValues(()), json.dumps({"url": url, "includeMarkdown": True}).encode(),
+        set(), routed_child=False,
+    )
+    wall_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_wall).encode()).actual_micro
+    page_charge = call_settle.decide_settle(mk, 200, json.dumps(serper_page).encode()).actual_micro
+    assert wall_charge == page_charge > 0
+
+    octen_ep, octen = cat.by_id["octen.web.extract"], cat.adapters["octen.web.extract"]
+    octen_wall_item = {"url": url, "status": "success", "resolved_mode": "standard", "full_content": wall_text}
+    octen_real_item = {"url": url, "status": "success", "resolved_mode": "standard", "full_content": _ARTICLE}
+    octen_wall_usage = {
+        "code": 0, "msg": "success",
+        "data": {"results": [octen_wall_item]},
+        "meta": {"usage": {"total_urls": 1, "successful_urls": 1,
+                           "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}},
+    }
+    octen_wall_no_usage = {"code": 0, "msg": "success", "data": {"results": [octen_wall_item]}}
+    assert octen.is_miss(octen_wall_usage) and not octen.is_miss({"data": {"results": [octen_real_item]}})
+    octen_mk = platform_call(
+        octen_ep, QueryValues(()), json.dumps({"urls": [url]}).encode(), set(), routed_child=False,
+    )
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_usage).encode()).actual_micro == 1000
+    assert call_settle.decide_settle(octen_mk, 200, json.dumps(octen_wall_no_usage).encode()).actual_micro == octen_mk.estimate_micro == 2500
+
+
+@pytest.mark.parametrize(("expr", "items", "expected"), [
+    ("pages_miss(results, 'text')", ["wall", "real"], False),
+    ("pages_miss(results, 'text')", ["real", "wall"], False),
+    ("pages_miss(results, 'text')", ["blank", "real"], False),
+    ("pages_miss(results, 'text')", ["wall", "wall"], True),
+    ("pages_miss(results, 'text')", ["blank", "blank"], True),
+    ("pages_miss(results, 'text')", ["blank", "wall"], True),
+    ("pages_miss(results, 'text')", ["wall"], True),
+    ("pages_miss(results, 'text')", [], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "lost"], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "wall"], True),
+    ("pages_miss(results, 'text', 'url->final_url')", ["lost", "kept"], False),
+    ("pages_miss(results, 'text', 'url->final_url')", ["kept", "lost"], False),
+])
+def test_pages_miss_marks_batches_empty_only_when_every_page_is_unusable(expr, items, expected):
+    rows = {
+        "wall": {"url": "https://shop.example/p/251",
+                 "text": "Checking your browser before accessing shop.example. Please verify you are human."},
+        "blank": {"url": "https://docs.example/empty", "text": ""},
+        "real": {"url": "https://docs.example/a", "text": _ARTICLE},
+        "lost": {"url": "https://shop.example/p/251", "final_url": "https://shop.example/", "text": _ARTICLE},
+        "kept": {"url": "https://docs.example/a", "final_url": "https://docs.example/a", "text": _ARTICLE},
+    }
+    doc = {"results": [rows[name] for name in items]}
+    assert P.evaluate(expr, doc) is expected
+
+
+def test_wall_page_on_a_list_requires_every_item_to_be_a_wall():
+    wall = {"url": "https://shop.example/p/251",
+            "text": "Checking your browser before accessing shop.example. Please verify you are human."}
+    real = {"url": "https://docs.example/a", "text": _ARTICLE}
+    assert P.wall_page([]) is False
+    assert P.wall_page([wall, real]) is False
+    assert P.wall_page([real, wall]) is False
+    assert P.wall_page([wall, wall]) is True
+
+
+def test_choose_short_circuits_and_avoids_duplicate_wall_page_scans(monkeypatch):
+    calls = 0
+    orig_wall_one = P._wall_page_one
+
+    def counted_wall(item, budget):
+        nonlocal calls
+        calls += 1
+        return orig_wall_one(item, budget)
+
+    monkeypatch.setattr(P, "_wall_page_one", counted_wall)
+    single_expr = (
+        "choose([1] == null, "
+        "choose(coalesce([0].markdown, [0].html, '') == '', true, wall_page(.)), "
+        "pages_miss(., 'markdown', 'html'))"
+    )
+    assert P.evaluate(single_expr, [{"url": "https://docs.example/a", "markdown": _ARTICLE}]) is False
+    assert calls == 1
+
+    calls = 0
+    assert P.evaluate(single_expr, [{"url": "https://docs.example/empty", "markdown": ""}]) is True
+    assert calls == 0
+
+    calls = 0
+    assert P.evaluate("pages_miss(results, 'text')", {"results": [{"url": "https://docs.example/a", "text": _ARTICLE}]}) is False
+    assert calls == 1
 
 
 async def test_the_geo_aware_child_wins_a_filtered_search_and_the_answer_says_what_was_dropped(
@@ -2811,7 +3149,7 @@ async def test_routed_child_that_ignores_limit_keeps_every_row_and_discloses(
             for i in range(10)]
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"results": rows, "n": 10})]}, seen))
+        {"crawl4ai": [(200, {"rows": rows, "data": {"n": 10}})]}, seen))
     r = await clients.post("/call/treg.web.search",
                            json={"q": "golden retriever", "limit": 3},
                            headers={"X-Treg-Route-Strict-Filters": "1"})
@@ -2826,7 +3164,7 @@ async def test_routed_child_that_ignores_limit_keeps_every_row_and_discloses(
     # without a sent limit, the contract default is not a question anyone asked
     seen.clear()
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"results": rows, "n": 10})]}, seen))
+        {"crawl4ai": [(200, {"rows": rows, "data": {"n": 10}})]}, seen))
     r2 = await clients.post("/call/treg.web.search", json={"q": "golden retriever"})
     assert r2.status_code == 200 and "limit_exceeded" not in r2.json()["_treg"]
     get_settings.cache_clear()
@@ -2907,7 +3245,7 @@ async def test_child_that_returns_exactly_limit_does_not_claim_excess(
             for i in range(3)]
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, {"results": rows, "n": 3})]}, seen))
+        {"crawl4ai": [(200, {"rows": rows, "data": {"n": 3}})]}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "rust web crawler", "limit": 3})
     assert r.status_code == 200, r.text
     d = r.json()
@@ -3401,7 +3739,7 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
         "lusha": [(200, {"results": [{"name": "Some CEO"}], "pagination": {"total": 1}})],
-        "companyenrich": [(200, {"items": [], "totalItems": 0})]}, seen))
+        "companyenrich": [(200, {"items": []})]}, seen))
     r = await clients.post("/call/treg.people.search", json={"company_domain": "example.com", "title": "CEO"})
     assert [s[0] for s in seen] == ["companyenrich"], seen
     assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "miss", r.text
@@ -3418,10 +3756,131 @@ def _example(eid: str) -> dict:
     return json.loads((Path(catalog_store.__file__).parents[2] / "catalog" / "examples" / f"{eid}.json").read_text())
 
 
+async def test_a_website_with_a_path_matches_the_providers_homepage(clients, platform_on, monkeypatch):
+    """A caller's `https://stripe.com/about` and a provider's `https://stripe.com` name one company:
+    the complete route keeps the hit instead of waiting for a second provider to confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    seen = []
+    doc = _example("crawl4ai.companies.enrich")
+    doc["data"]["country"] = "United States"
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"crawl4ai": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://stripe.com/about"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
+    assert r.json()["output"]["country"] == "US"
+    assert [s[0] for s in seen] == ["crawl4ai"]
+    get_settings.cache_clear()
+
+
+async def test_two_pages_on_one_shared_host_stay_two_companies(clients, platform_on, monkeypatch):
+    """Only a homepage matches a page on its host: another tenant's page on a shared host is
+    another subject, which one provider cannot confirm."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_COMPANYENRICH", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("companyenrich.companies.enrich")
+    doc.update(name="Beta LLC", domain="sites.google.com", website="https://sites.google.com/view/beta")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"companyenrich": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://sites.google.com/view/acme"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert len(seen) == 1 and r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
+async def test_one_provider_naming_another_host_for_a_domain_lookup_is_not_a_hit(clients, platform_on, monkeypatch):
+    """A provider whose only link to the company is a page on another host answers about another
+    company: one provider cannot confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadmagic")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADMAGIC", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("leadmagic.companies.enrich")
+    doc["websiteUrl"] = "https://other.example/about"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"leadmagic": [(200, doc)] * 2}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"domain": "acme.example"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert seen and r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
+def _leaves(doc, path=()):
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            yield from _leaves(v, (*path, k))
+    elif isinstance(doc, list):
+        for n, v in enumerate(doc):
+            yield from _leaves(v, (*path, n))
+    else:
+        yield path, doc
+
+
+def _with(doc, *changes):
+    """A copy of the answer with each (path, value) set."""
+    doc = deepcopy(doc)
+    for path, value in changes:
+        node = doc
+        for step in path[:-1]:
+            node = node[step]
+        node[path[-1]] = value
+    return doc
+
+
+def _source(adapter, doc, field, marker, other):
+    """The path the adapter reads `field` from: the string leaf that, set to `marker`, comes out as
+    `field` and not as `other` (which a derived field would); else, for a field the example
+    leaves out, the plain path its `coalesce(...)` names first."""
+    for path, value in _leaves(doc):
+        if isinstance(value, str):
+            out = adapter.from_upstream(_with(doc, (path, marker))) or {}
+            if out.get(field) == marker and out.get(other) != marker:
+                return lambda v, p=path: [(p, v)]
+    m = re.match(r"coalesce\(([\w.]+(?:\[\d+\][\w.]*)*),", adapter.out_map[field])
+    if not m:
+        return None
+    steps = [int(n) if n else k for k, n in re.findall(r"(\w+)|\[(\d+)\]", m.group(1))]
+    if steps[-1] == 0:
+        return lambda v, p=tuple(steps[:-1]): [(p, None if v is None else [v])]
+    return lambda v, p=tuple(steps): [(p, v)]
+
+
+def test_companies_enrich_website_and_domain_fill_each_other():
+    """An answer that carries one of the two still gives both: a website without a domain gives its
+    host, a domain without a website gives its homepage on that same host."""
+    from pathlib import Path
+    cat = catalog_store.load()
+    examples = Path(catalog_store.__file__).parents[2] / "catalog" / "examples"
+    page, host = "https://www.web-only.example/about", "www.dom-only.example"
+    checked = 0
+    for ep in cat.endpoints:
+        adapter = cat.adapters.get(ep["id"])
+        if ep.get("capability") != "companies.enrich" or adapter is None \
+                or not {"domain", "website"} <= set(adapter.out_map) or not (examples / f"{ep['id']}.json").exists():
+            continue
+        doc = json.loads((examples / f"{ep['id']}.json").read_text())
+        dom = _source(adapter, doc, "domain", "dom-marker.example", "website")
+        web = _source(adapter, doc, "website", "https://web-marker.example/", "domain")
+        assert dom or web, ep["id"]
+        if web:
+            out = adapter.from_upstream(_with(doc, *web(page), *(dom(None) if dom else []))) or {}
+            assert (out.get("domain"), out.get("website")) == ("web-only.example", page), ep["id"]
+            checked += 1
+        if dom:
+            out = adapter.from_upstream(_with(doc, *dom(host), *(web(None) if web else []))) or {}
+            assert (out.get("domain"), out.get("website")) == (host, f"https://{host}"), ep["id"]
+            checked += 1
+    assert checked >= 40
+
+
 # ---- web.extract: crawl4ai first by default -------------------------------------------------------
 async def test_crawl4ai_answers_scrape_first_by_default(clients, monkeypatch):
-    answer = {"ok": True, "markdown": "# Example Domain\n\nThis domain is for use in documentation examples without "
-                                      "needing permission.", "content_hash": "x", "engine": "archive"}
+    answer = {"data": {"ok": True, "markdown": "# Example Domain\n\nThis domain is for use in documentation examples "
+                                               "without needing permission.", "content_hash": "x", "engine": "archive"}}
     monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "PLATFORM-C4AI")
     monkeypatch.setenv("TREG_PLATFORM_KEY_FIRECRAWL", "PLATFORM-FIRECRAWL")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai,firecrawl")
@@ -3449,7 +3908,7 @@ async def test_a_wall_page_walks_at_most_two_more_providers_then_returns_the_wal
     prefer = {"X-Treg-Route-Prefer": "crawl4ai,firecrawl,linkup,serper"}
 
     def answers(linkup_text):
-        return {"crawl4ai": [(200, {"ok": True, "markdown": _WALL, "text_len": len(_WALL)})],
+        return {"crawl4ai": [(200, {"data": {"ok": True, "markdown": _WALL, "text_len": len(_WALL)}})],
                 "firecrawl": [(200, {"success": True, "data": {"markdown": _WALL}})],
                 "linkup": [(200, {"markdown": linkup_text})],
                 "serper": [(200, {"text": _ARTICLE, "markdown": _ARTICLE})]}
@@ -3487,7 +3946,7 @@ async def test_misses_after_a_wall_count_toward_the_bound(clients, monkeypatch):
     real_summarize = call_route._summarize
     monkeypatch.setattr(call_route, "_summarize", lambda parent, **o: (summaries.append(o), real_summarize(parent, **o)))
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "crawl4ai": [(200, {"ok": True, "markdown": _WALL, "text_len": len(_WALL)})],
+        "crawl4ai": [(200, {"data": {"ok": True, "markdown": _WALL, "text_len": len(_WALL)}})],
         "firecrawl": [(200, {"success": True, "data": {"markdown": ""}})],
         "linkup": [(200, {"markdown": ""})],
         "serper": [(200, {"text": "", "markdown": ""})],
@@ -3513,7 +3972,7 @@ async def test_a_provider_that_reports_its_own_failure_does_not_count_toward_the
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
         "firecrawl": [(200, {"success": False, "data": {"markdown": _WALL}})],
-        "crawl4ai": [(200, {"ok": True, "markdown": _WALL, "text_len": len(_WALL)})],
+        "crawl4ai": [(200, {"data": {"ok": True, "markdown": _WALL, "text_len": len(_WALL)}})],
         "linkup": [(200, {"markdown": _WALL})],
         "serper": [(200, {"text": _ARTICLE, "markdown": _ARTICLE})]}, seen))
     r = await clients.post("/call/treg.web.extract", json={"url": "https://shop.example/p/3"},
@@ -3538,7 +3997,7 @@ async def test_a_site_search_still_walks_on_to_the_provider_that_has_the_site(cl
     on = {"results": [{"url": "https://www.ovhcloud.com/en/vps/", "title": "VPS"}]}
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"crawl4ai": [(200, off)], "exa": [(200, off)], "keenable": [(200, off)], "parallel": [(200, on)]}, seen))
+        {"crawl4ai": [(200, {"rows": off["results"]})], "exa": [(200, off)], "keenable": [(200, off)], "parallel": [(200, on)]}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "site:ovhcloud.com vps price"},
                            headers={"X-Treg-Route-Prefer": "crawl4ai,exa,keenable,parallel"})
     assert r.status_code == 200, r.text
@@ -3605,7 +4064,7 @@ async def test_routed_web_search_miss_emits_empty_results_list_not_null(clients,
     get_settings.cache_clear()
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({
-        "crawl4ai": [(200, {"results": [], "n": 0})],
+        "crawl4ai": [(200, {"rows": [], "data": {"n": 0}})],
         "tinyfish": [(200, {"results": [], "total_results": 0})],
     }, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "site:example.invalid nonexistent-xyzzy-12345", "limit": 5},
@@ -3772,6 +4231,11 @@ _RANGED_LIMIT = {
                        "lusha": {"results": [{"firstName": "A", "lastName": "B", "jobTitle": {"title": "CEO"},
                                               "company": {"name": "Acme"}}],
                                  "pagination": {"total": 1}}}),
+    "companies.search": ("theirstack", {"domain": "stripe.com"},
+                         {"theirstack": {"data": [{"name": "Stripe", "domain": "stripe.com"}]}}),
+    "companies.jobs.search": ("theirstack", {"domain": "stripe.com"},
+                              {"theirstack": {"data": [{"job_title": "Engineer", "company_domain": "stripe.com"}]}}),
+    "companies.jobs": ("theirstack", {"ats": "greenhouse", "board": "discord"}, {}),
 }
 
 
@@ -3790,11 +4254,12 @@ async def _post_ranged_limit(clients, monkeypatch, capability, limit):
 
 @pytest.mark.parametrize("capability, limit", [
     *(("people.search", limit) for limit in (5.5, "abc", True, 0, -1, " 5")), ("web.map", 0),
+    ("companies.search", 0), ("companies.jobs.search", -1), ("companies.jobs", 0),
 ])
 async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_hold(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,
 ):
-    """web.map and people.search declare `limit` with min 1: a value that is not a whole number of
+    """web.map, people.search and the company searches declare `limit` with min 1: a value that is not a whole number of
     at least 1, read as a count is read, is refused naming the routed call's own body.limit before
     anything is planned, held or called."""
     r, seen = await _post_ranged_limit(clients, monkeypatch, capability, limit)
@@ -3809,6 +4274,7 @@ async def test_a_routed_limit_outside_its_declared_range_is_refused_before_any_h
 
 @pytest.mark.parametrize("capability, limit", [
     *(("people.search", limit) for limit in (10, "0005", 5000, "1" + "0" * 30)), ("web.map", 10),
+    ("companies.search", 10), ("companies.jobs.search", 10),
 ])
 async def test_a_routed_limit_inside_its_declared_range_is_served(
     clients: AsyncClient, monkeypatch, platform_on, capability, limit,
@@ -3856,6 +4322,67 @@ async def test_a_provider_that_caps_a_filter_is_skipped_above_the_cap(clients: A
     assert any(c.endpoint["id"] == "akta.companies.news" for c in under.candidates)
 
 
+@pytest.mark.parametrize("email, work", [
+    ("jane@acme-robotics.com", True), ("jane@gmail.com", False), ("jane@GMail.com ", False), ("jane@yahoo.co.uk", False),
+    ("jane@yahoo.ca", False), ("jane@hotmail.ca", False), ("jane@live.com.au", False), ("jane@live.me", True),
+    ("jane@yahoo-labs.ca", True)])
+async def test_a_work_email_provider_is_never_asked_about_a_personal_address(
+    clients: AsyncClient, monkeypatch, email, work,
+):
+    """Hunter answers 400 for webmail, and the refusals spend treg's shared allowance there."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter,tomba")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "HUNTER-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "TOMBA-KEY")
+    get_settings.cache_clear()
+
+    class _Org:
+        id = 1
+        platform_overflow_disabled = False
+
+    class _Caller:
+        org_id = 1
+        org = _Org()
+
+    ep = catalog_store.load().by_id["treg.people.enrich"]
+    options = call_route.RouteOptions.from_headers(lambda key: None)
+    hunters = {"hunter.people.enrich", "hunter.x.combined-find"}
+
+    async def asked(body):
+        plan = await call_route.build_plan(ep, body, _Caller(), options)
+        return {c.endpoint["id"]: c.variant for c in plan.candidates}, plan.dropped
+
+    found, dropped = await asked({"email": email})
+    assert "tomba.people.enrich" in found
+    assert hunters & set(found) == (hunters if work else set())
+    if not work:
+        assert {"endpoint_id": "hunter.x.combined-find", "why": "needs {work email}"} in dropped
+        found, _ = await asked({"email": email, "linkedin_handle": "janedoe"})
+        assert found["hunter.people.enrich"] == ("linkedin_handle",) and "hunter.x.combined-find" not in found
+
+
+@pytest.mark.parametrize("excluded, status", [("every other provider", 422), ("all but one without a key", 503)])
+async def test_a_provider_the_caller_excluded_is_not_missing_capacity(
+    clients: AsyncClient, monkeypatch, platform_on, excluded, status,
+):
+    """Hunter needs a work email. A provider this deployment has no key for makes the refusal a
+    retryable 503 only while the caller would have let it be asked."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "HUNTER-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA", "")
+    get_settings.cache_clear()
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({}, seen))
+    others = {e["provider"] for e in catalog_store.load().for_capability("people.enrich")} - {"hunter", "treg"}
+    if status == 503:
+        others.remove("tomba")
+    r = await clients.post("/call/treg.people.enrich", json={"email": "jane@gmail.com"},
+                           headers={"X-Treg-Route-Exclude": ",".join(sorted(p.title() for p in others))})
+    assert r.status_code == status, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "no_route_candidate" and seen == []
+    assert {"endpoint_id": "hunter.x.combined-find", "why": "needs {work email}"} in detail["dropped"]
+
+
 def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one():
     """A per-result price bills the rows a provider returns, so an empty answer is free and the
     expected cost per hit is the hit price, as for per-success. A `call_fee` bills every run, hit
@@ -3881,6 +4408,9 @@ def test_a_per_result_child_is_ranked_free_on_a_miss_unless_its_cost_bills_one()
     # The start fee is in the hit price too: 1,000 + 200 a hit, 200 for each of three misses.
     fee = cand({"type": "per_result", "call_fee": 0.0002})
     assert fee.price_micro == 1_200 and fee.miss_micro == 200 and fee.expected_cost_per_hit == 1_800
+    # A fee in provider credits is converted at the rate of the unit price, never read as USD.
+    credit = cand({"type": "per_result", "currency": "credit", "value": 0.25, "call_fee": 0.25}, limit=10)
+    assert credit.price_micro == 11_000 and credit.miss_micro == 1_000
     # A one-row minimum on an empty page bills one row, not the twenty asked for.
     floor = cand({"type": "per_result", "bills_miss": True, "miss_units": 1}, limit=20)
     assert floor.price_micro == 20_000 and floor.miss_micro == 1_000
@@ -4158,7 +4688,7 @@ async def test_passages_asked_for_and_not_served_are_named_in_ignored_filters(cl
     get_settings.cache_clear()
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"exa": [(500, {"error": "down"})], "*": [(200, {"results": [{"url": "https://example.com", "title": "t"}]})] * 2}, seen))
+        {"exa": [(500, {"error": "down"})], "*": [(200, {"rows": [{"url": "https://example.com", "title": "t"}]})] * 2}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "example", "contents": True},
                            headers={"X-Treg-Route-Prefer": "exa"})
     get_settings.cache_clear()
@@ -4207,7 +4737,7 @@ async def test_a_merged_answer_names_a_filter_any_contributing_provider_ignored(
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
         {"exa": [(200, {"results": [{"url": "https://a.example", "title": "a", "highlights": ["x"]}]})],
-         "*": [(200, {"results": [{"url": "https://b.example", "title": "b"}]})] * 2}, seen))
+         "*": [(200, {"rows": [{"url": "https://b.example", "title": "b"}]})] * 2}, seen))
     r = await clients.post("/call/treg.web.search", json={"q": "example", "contents": True},
                            headers={"X-Treg-Route-Merge": "1", "X-Treg-Route-Min-Results": "3"})
     get_settings.cache_clear()

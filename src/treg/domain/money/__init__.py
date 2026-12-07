@@ -43,7 +43,6 @@ to strand in the first place.
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
@@ -54,6 +53,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...config import get_settings
+from ...ids import new_id
 from ...infra import empty_balance
 from ...infra.money_trace import mark_money, money_stage
 from ...models import (
@@ -116,7 +116,7 @@ def _now() -> datetime:
 
 
 def _id() -> str:
-    return uuid.uuid4().hex
+    return new_id()
 
 
 def with_margin(cost_micro: int) -> int:
@@ -949,6 +949,16 @@ async def members_spent_since(db: AsyncSession, org_id: int, since: datetime) ->
     return {int(member): int(total) for member, total in rows}
 
 
+def record_free_tag_calls_in_transaction(db: AsyncSession, org_id: int, call_id: str,
+                                         tags: dict[str, str]) -> None:
+    """A free call served without a hold: its tag rows, $0 and settled, so the per-tag call
+    counts still see it. No balance moves and no row is locked; the caller commits."""
+    now = _now()
+    for dim, val in tags.items():
+        db.add(TagSpend(org_id=org_id, dim=dim, val=val, hold_id=call_id, amount_micro=0,
+                        settled=True, created_at=now))
+
+
 async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, since: datetime) -> int:
     """How many billable calls one tag has made since `since`.
 
@@ -1034,11 +1044,16 @@ async def tag_spent_since(db: AsyncSession, org_id: int, dim: str, val: str, sin
         parts = [select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
             *key, TagSpend.created_at >= since).scalar_subquery()]
     else:
-        # Per open hold, correlated on `hold_id`: as a join or `IN`, a generic plan (bound
-        # parameters) scans the rolled days' range of the tag's index instead.
-        held = select(func.sum(TagSpend.amount_micro)).where(
-            TagSpend.hold_id == Hold.id, *key, TagSpend.settled.is_(False),
-            TagSpend.created_at >= lo, TagSpend.created_at < hi).correlate(Hold).scalar_subquery()
+        # Per open hold, correlated on `hold_id`, with every other condition in the FILTER rather
+        # than the WHERE: PostgreSQL then has no index to combine with `ix_tagspend_hold_id`, so
+        # each hold is one lookup of its own few rows. With `org_id` in the WHERE, or as a join or
+        # `IN`, the planner can scan the rolled days' range of the tag's index once per hold; with
+        # the date range, it can AND the hold's bitmap with every team's rows of those days. A
+        # hold's id is its call's, unique, and the hold is the team's, so its tag rows are too.
+        held = select(func.sum(TagSpend.amount_micro).filter(
+            TagSpend.dim == dim, TagSpend.val == val, TagSpend.settled.is_(False),
+            TagSpend.created_at >= lo, TagSpend.created_at < hi,
+        )).where(TagSpend.hold_id == Hold.id).correlate(Hold).scalar_subquery()
         parts = [
             select(func.coalesce(func.sum(TagSpend.amount_micro), 0)).where(
                 *key, TagSpend.created_at >= since, TagSpend.created_at < lo).scalar_subquery(),

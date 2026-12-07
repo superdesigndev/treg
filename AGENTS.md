@@ -38,6 +38,10 @@ Everything else in this file is guidance; these are the contract, and they win o
    out-of-credit answers from the provider on one team's own key for one endpoint, treg answers
    that key's next direct calls to that endpoint itself, before sending, with a typed 402 that
    quotes the provider's last answer, for a fixed short hold that held calls cannot renew.
+   One refusal on every key, off by default (`TREG_SUPPRESSION_ENABLED`): a call to a `people_data`
+   tool whose request names someone on the people opt-out list, or whose body cannot be checked, is
+   refused before it is sent (451, 413, 415, or 503 while the list is not loaded), uncharged
+   ([suppression](docs/context/architecture/suppression.md)).
 2. A hold (the balance `reserve` sets aside for one call) is settled or released exactly once, on
    every path: timeout, cancellation and exceptions included. A call of a team the operator put on
    the allowance (`allowance.listed`: named in `money_allowance_org_ids`, or every team under
@@ -61,7 +65,9 @@ Everything else in this file is guidance; these are the contract, and they win o
    agents, per-pin re-scoping of the caller's `Idempotency-Key`, treg's own `User-Agent` in place
    of the caller's, and, where the provider file names a `client_header`, treg's opaque per-team code
    in that header (HMAC of `TREG_CLIENT_ID_SECRET` over provider and team, never a team id, name or
-   email) are the only rewrites of what the caller sent. One addition is allowed: when the
+   email), and, where the provider file names a `partner_header` and the deployment holds a partner
+   name for the account the call uses, that name in that header are the only rewrites of what the
+   caller sent. One addition is allowed: when the
    catalog declares `ceiling_param` (`{in: query, name, unit: usd}` on the provider file or on that
    endpoint's `cost`), the call carries a caller ceiling, and the caller did not already send that
    query name, the call application appends `name=<remaining ceiling in USD>` to the outbound query
@@ -90,13 +96,13 @@ Everything else in this file is guidance; these are the contract, and they win o
    decoded) and one whose credentials cannot be rendered. So on a row not so marked, an answer
    that quotes a credential reaches the caller as received, is stored as received on a call on
    treg's key, and is served so on other teams' hits; marking the row is the remedy. Stored copies
-   are masked with treg's own credentials for the provider off the call path: the archive refresh
-   worker stores a refreshed answer masked on every row, terminal task evidence is stored masked
+   are masked with treg's own credentials for the provider off the call path: terminal task
+   evidence is stored masked
    on a marked row and as received on any other, and `GET /calls/{id}/result`, Activity, the review
-   judge and the staff archive panel mask every row's stored copy when they read it. Error bodies
-   aside, on a row not so marked the call path renders no spelling and searches no answer. A
-   recording on a team's own credential is stored as received, since an answer holding a spelling
-   of it is never recorded.
+   judge and the staff archive read (`GET /admin/archive/body`) mask every row's stored copy when
+   they read it. Error bodies aside, on a row not so marked the call path renders no spelling and
+   searches no answer. A recording on a team's own credential is stored as received, since an
+   answer holding a spelling of it is never recorded.
    One more, on a metered 2xx and only while the deploy switch `TREG_STRIP_REPORTED_CHARGE` is on
    (off by default): the member the row's settlement reads the provider's own charge from
    (`settle.reported.path`, or `cost.reported_charge.path` in today's spelling) is removed after
@@ -106,12 +112,17 @@ Everything else in this file is guidance; these are the contract, and they win o
    One more, on every answer: the invitation headers `X-Treg-Hint`, `X-Treg-Hint-Text` and
    `X-Treg-Review` are treg's own, so an upstream's copies are removed before treg decides its
    invitation; clients show their text as treg's ([feedback](docs/context/architecture/feedback.md)).
+   The same applies to `X-Treg-Result-State` and `X-Treg-Routed-Tool`. treg sets the former only
+   for a classified empty metered result, and the latter only as guidance to a routed tool.
    One replacement, on treg's shared key only: an answer the capacity signature table reads as
    treg's account out of money or out of its period allowance (`balance` or `quota`, any status, a
    2xx included), that overflow did not serve and that settled at zero, reaches the caller,
    uncharged, as the typed 503 `provider_capacity_unavailable` with `Retry-After`; a masked copy of
    the provider's answer stays in the call's error evidence, and a routed call skips that provider.
    A team's own key is relayed unchanged.
+   On an end user's connection, access tokens the platform issues in its answer (`issued_token` on
+   the provider) are masked too, on every status; an answer that cannot be read whole within 8 MiB
+   fails the call.
    A live-verified free catalog endpoint may declare an anonymous fallback; its empty binding list
    omits credential injection but does not strip or rewrite caller headers.
    Routed endpoints and overflow wrap the child's answer and say so; they never alter it. With
@@ -122,6 +133,11 @@ Everything else in this file is guidance; these are the contract, and they win o
    call reads each child's answer up to the same 8 MiB; a larger one is that child's unbilled error. With
    `X-Treg-Route-Verify`, an email or phone find makes one more linked child call (the check), with its own
    reservation and charge, and reports it in `_treg.verification`; the find's answer is not altered. With
+   `X-Treg-Route-Verify: strict`, every hit is checked so before it counts: one the check rejects (the
+   contract's `check.reject`) is billed as usual and not returned, and the next provider is asked, at most
+   two more such hits; when none passes, the call is a miss. `X-Treg-Route-Verify: name` on a phone find
+   does the same with the contract's `check_name` (is the person's name on record for the number); when the caller sent no
+   name, one more linked child looks it up, with its own reservation and charge. With
    `X-Treg-Route-Confirm`, an email find keeps asking providers after a hit until another returns the
    same address, each attempt billed as usual, and reports it in `_treg.confirmation`; the answer
    returned is the first provider's, unaltered. With `X-Treg-Route-Decisive`, an email check keeps
@@ -148,6 +164,8 @@ Everything else in this file is guidance; these are the contract, and they win o
    byte save the credential masking above on a marked row; one too large streams untouched and is
    not recorded. `/tasks/{call_id}` polls that task through the same road and reads the answer
    with the descriptor; it never changes what `/call/` returns (docs/context/architecture/tasks.md).
+   The people opt-out check reads a `people_data` call's query, path and body and either refuses
+   the call before any relay or leaves every byte as sent; it never rewrites a request.
 5. Balances change only through money's six entries: grant, topup, reserve, settle, release,
    revoke. `revoke` only takes back the unspent credit of one top-up Stripe refunded (and its
    bonus, in proportion), never another payment's block and never below the unheld balance.
@@ -183,7 +201,7 @@ agents then built against a constitution that was wrong.
 |---|---|---|
 | `routers/` | HTTP and MCP translation in, response shape out | business rules, query orchestration, money |
 | `application/` | use-case sequencing, transaction boundaries, compensation, cross-domain composition | empty wrappers around one-domain CRUD |
-| `domain/` | rules explainable and testable alone: `identity`, `governance`, `connections`, `tools`, `catalog`, `capacity`, `money`, `asynctasks`, `feedback`, `hub` (a maker's tool made of tools: the manifest, the reference language, the graph), `showcase` (leaderboard applications, tiers, badges, consent), `images` (picture kinds, sizes and limits), `plugins` (a provider's pure functions a catalog row names, resolved by import) | routers, application, concrete SDKs |
+| `domain/` | rules explainable and testable alone: `identity`, `governance`, `connections`, `tools`, `catalog`, `capacity`, `money`, `asynctasks`, `feedback`, `hub` (a maker's tool made of tools: the manifest, the reference language, the graph), `showcase` (leaderboard applications, tiers, badges, consent), `images` (picture kinds, sizes and limits), `suppression` (the people opt-out list's identifiers, normalizing and digests), `plugins` (a provider's pure functions a catalog row names, resolved by import) | routers, application, concrete SDKs |
 | `infra/` | DB engine and sessions, crypto, upstream relay and SSRF, ratestore, the shared key-value store, email, Stripe | decisions |
 
 - Domains do not import each other, with four sanctioned edges: `governance -> identity`,
@@ -225,13 +243,14 @@ agents then built against a constitution that was wrong.
   `docs/context/architecture/lifecycle-email.md`.
 - **The call runtime is self-contained.** `src/treg/application/call/` depends on no management
   code (routes, login, OAuth consent, Stripe top-up), reads only membership, deny rules,
-  credentials, catalog prices and balances (plus, when a policy extension asks `call_admission`,
+  credentials, catalog prices, balances and the people opt-out list (plus, when a policy extension asks `call_admission`,
   the team's first owner and whether it ever bought credit), and writes only what
   `tests/test_call_architecture.py`
   allowlists (the ledger entries, the allowance counter, its refills and queued call charges,
   idempotency claims, OAuth refresh, audit and telemetry, first-call
-  markers, tag budgets, capacity marks, overflow spend, the member's daily-cap slot, the per-team
-  archive-question marks, durable provider-resource ownership, the task an async answer names,
+  markers, tag budgets, capacity marks, overflow spend, the member's and the end user's daily-cap slots, the per-team
+  archive-question marks, durable provider-resource ownership, the job ids given to an end user,
+  the task an async answer names,
   Redis org/endpoint quota admission counters, the shared provider rate window's members, a
   throttled team's shared in-flight places (money.md "Team backpressure"), a
   sampled routed call's short-lived pairwise-comparison marker, and the short-lived per-team
@@ -282,7 +301,8 @@ agents then built against a constitution that was wrong.
   once the team has paid for that question. A team that has opted out (`Org.archive_opt_out_at`)
   is neither served from nor recorded into the archive on any tier; erasing what it stored is a
   separate act (team deletion, `treg-worker admin erase-archive`), never a side effect of the
-  switch. See `docs/context/architecture/archive.md`.
+  switch. A call on an end user's connection (`X-Treg-End-User`) stays out of it too. See
+  `docs/context/architecture/archive.md`.
 
 ### Security guards that look redundant on purpose
 
@@ -358,6 +378,10 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
 - **Comments only for external constraints and public contracts**: behavior a vendor, platform
   or protocol forces on us, or a public API contract. History goes in the commit message, an
   invariant goes in a test, design goes in `docs/context` (`.agents/skills/code-quality`).
+- **The SDKs follow the API.** A change to what they wrap (a `/call/` header or error, `/end-users`,
+  `/catalog/*`, `/calls/*`) updates both `packages/sdk-ts` and `packages/sdk-python`, with tests and
+  readmes, in the same PR, or the PR says why not. Published versions keep working. See
+  `docs/context/architecture/sdks.md`.
 - `/mcp/` and `/mcp/v2/` differ on purpose. A change to either or to shared MCP code is reviewed
   against both; do not unify them in passing. `/mcp/v2/`'s tools and hidden platforms match the
   Claude directory submission: change them only with a resubmission. New features go to `/mcp/`.
@@ -370,7 +394,8 @@ teams with `conftest.seed_teams`, read sign-in codes with `conftest.email_code`)
   goes in the PR body, never into a fragment or a comment. A fragment moves only when a mechanism
   changes; `drift.sh` naming one is a prompt to check it, not an obligation to write. No dated
   per-provider sections in `docs/context/architecture/catalog.md`: a provider's quirk lives on
-  its row, in the most specific note. Write and review every summary and note against
+  its row, in the most specific note. A tool that takes or returns a person's data says
+  `people_data` (on the row, or on its capability). Write and review every summary and note against
   `docs/context/architecture/catalog-schema.md` ("Summary and note"). No per-endpoint tests: the
   round-trip test over every shipped adapter and the validator already judge the rows, and a test
   that restates a list of declarations is deleted, not extended. Code a data change needs ships in
@@ -386,6 +411,8 @@ One concept, one word. Settled deliberately - mixed vocabulary is how the old fr
 | the public half | **the catalog** |
 | the team's half | **your own tools** (your keys and skills) |
 | the server itself | **registry**, and only for that |
+| connecting accounts of the people who use a team's product | **Managed Auth** |
+| those people | **end users**, never the team's *customers* |
 
 **Do not** call either half a *vault*, a *marketplace*, or *the registry*. Say what the agent can
 now do, not what we store. Never use a count of endpoints or providers in this file; the catalog

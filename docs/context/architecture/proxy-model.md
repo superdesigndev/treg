@@ -21,9 +21,11 @@ sources:
   - src/treg/application/call/evidence.py
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
+  - src/treg/application/call/suppression.py
   - src/treg/application/asynctasks.py
   - src/treg/application/call/keyslots.py
   - src/treg/domain/catalog/reported_charge.py
+  - src/treg/jsonspans.py
   - tests/test_reported_charge.py
   - src/treg/alembic/versions/0069_platform_key_slot.py
   - tests/test_platform_accounts.py
@@ -144,7 +146,14 @@ Before `relay()`, on the platform tier only (`service`):
    HMAC-SHA256(`TREG_CLIENT_ID_SECRET`, provider + team id), replacing a caller value under that
    name. The provider can split usage per customer on treg's account without learning the team, and
    two providers' codes for one team differ. Unset secret or no declaration: nothing changes.
-9. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
+9. `relay.tag_partner` sets the header the provider file names in `partner_header` to the
+   deployment's partner name for the account the call uses, replacing a caller value under that
+   name: the provider's entry in `TREG_PLATFORM_PARTNERS` on the primary account, the account's own
+   `platform_partner` in `TREG_PLATFORM_ACCOUNTS` on an extra one, and never the
+   primary's name on another account. The provider attributes that account's traffic to the
+   deployment. The name is configuration, not catalog data, so a deployment without it sends
+   nothing. No name or no declaration: nothing changes.
+10. A catalog `ceiling_param` is appended to `UpstreamRequest.query_items` (see non-negotiable 4);
    `relay()` forwards it like any other pair.
 
 A team's own key relays `Idempotency-Key`, `User-Agent` and the client header verbatim.
@@ -153,6 +162,10 @@ On the response, `relay()` drops hop-by-hop headers (keeping `Content-Length` on
 any `Set-Cookie` for treg's own cookie names (fixation), and adds `X-Content-Type-Options: nosniff`
 and `Content-Security-Policy: sandbox` so a browser navigating to `/call/...` never runs upstream
 HTML under treg's origin. Every other upstream header, including repeated `Set-Cookie`, is relayed.
+
+A request that names a listed person on a people endpoint is refused 451 before the relay, and
+before any hold, token refresh or archive serve; the relay itself is unchanged
+([suppression](suppression.md)).
 
 ### Mechanics a refactor must keep
 
@@ -251,8 +264,7 @@ idempotent replay, a task record or the archive sees it:
 What the archive keeps from treg's key is masked with treg's own credentials for the provider,
 every account's (`platform_answer_mask`): on a marked row the call path records the masked answer
 and terminal task evidence is stored masked (`asynctasks._finish_terminal`, whose settlement
-still reads the provider's bytes; any other row's is stored as received); off the call path the
-refresh worker masks every row's refreshed answer before it records (`archive._refresh_call`).
+still reads the provider's bytes; any other row's is stored as received).
 Every reader that shows stored bytes masks them on the way out as well, on every row, which
 covers copies kept before this: `GET /calls/{id}/result` (`service.stored_answer_for_caller`,
 then the reported-charge strip for a metered row), the activity feed's task view
@@ -293,11 +305,30 @@ be rendered. A marked row's free answer on treg's key never streams unread
 metered one. Meta's Graph read rows are own-key catalog rows, so their pages are held and masked
 on every archive setting.
 
+**An end user's connection** has one rule more. A provider that declares `issued_token` (the shape of
+the access tokens it issues) has each of them, and every `access_token` value, replaced with `***` in
+every answer of any status (`service._without_issued_tokens`, before anything else reads the answer).
+The answer is asked for as identity and read whole, up to 8 MiB; one that cannot be read fails the
+call (`response_buffer_limit`, 502) and is never relayed.
+
 A keyless agent-payments call is the one case where treg removes a non-`x-treg-` header the caller
 sent: its payment credential or wallet proof (`Authorization: Payment …`, `PAYMENT-SIGNATURE`,
 `X-PAYMENT`, `SIGN-IN-WITH-X`), through
 `routers.call._paid_call` and `agent_payments.consumes`. A request with any treg credential relays
 those headers unchanged.
+
+### Direct call result guidance
+
+The metered hand-off in `service._execute_call` sets `X-Treg-Result-State: empty` when the
+catalog result's `hit` is false. This includes a declared HTTP miss and a 2xx error with an empty
+result. Deferred tasks, spooled or unread streaming bodies, and overflow replies skip this
+classification header. Both direct exits replace or remove upstream copies of the header.
+
+`routers.call._relay_answer` removes upstream `X-Treg-Routed-Tool`. With routed discovery enabled,
+`_routed_alternative` emits it for a direct catalog child on success, a miss, 429, or 5xx.
+`run_call_input` emits it on typed provider and upstream pool availability failures in
+`_ROUTED_FALLBACK_FAILURE_KINDS`. Caller, team and billing refusals follow their own remedies.
+The header suggests a separate call with that route's inputs.
 
 ### The provider's reported charge
 
@@ -458,7 +489,13 @@ inputs and values outside a declared enum; declared path placeholders pass and a
 `strict_body` and `body_allowlist` rows (`_enforce_strict_body`) require one JSON object body and
 hold its arrays to their item enum and count; `body_allowlist` rows also reject undeclared top-level
 fields and missing required ones, hold each declared scalar to its type, enum and numeric bounds, and
-may require all or any named item fields of an array of objects. All of these apply on every tier
+may require all or any named item fields of an array of objects. Scalar refusals name the declared
+type, allowed values or bound without echoing the submitted value. A refusal of an undeclared or
+missing field names the keys, lists the fields the row takes with their notes (`accepted`), and, for
+a refused key a nested property names in its `formerly`, where to send it (`move`), so a caller still
+on a provider's older flat body learns the nested shape from the 400. A missing object field's
+required properties are named too (`requires`). A property of the same name
+is not enough: an upstream may keep a name and change what it matches. All of these apply on every tier
 and never to raw own-tool relays.
 
 ### Authorization and deny rules
@@ -674,7 +711,8 @@ run), outright refusal of options whose charge or result arrives later at a
 caller's webhook, outside settlement's reads, and refusal of a credential the caller could send
 in a second place the provider reads (Apify's run rows take only their run options, through their
 `platform_check`, and its run polls only their declared query options, `platform_query: declared`;
-elsewhere a `headers.*` null pin). Own keys are
+elsewhere a `headers.*` null pin). A Sixtyfour next page is its cursor alone, so
+the first page's required fields and pins do not bind it (`_next_page_only`). Own keys are
 unaffected: the provider, not treg, bears that account's exposure. A routed child refused for a
 header is skipped for that provider only ([catalog](catalog.md), routed endpoints).
 
@@ -737,6 +775,8 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   `resolve.own_key_fallback_offered` asks the ladder's pure offers (no database) whether treg's key
   or a keyless route could serve the row at all; an OAuth row (only the team's grant serves it) or
   one treg cannot price never starts a child, so Activity gains no failed second row.
+  A call as an end user (`X-Treg-End-User`, end-user-connections.md) on an account provider is
+  refused by the child's resolution before anything is sent, so it keeps the end user's own answer.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request
   through `execute_call` as a child, `{call_ref}:fallback`, with `CallInput.own_key_fallback` set:
   resolution starts below both own-key tiers (`skip_own_key`), so the child is the anonymous or
@@ -744,7 +784,8 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   row, fair share and overflow, and the org/endpoint call allowance counts it as its own call. The
   caller's `Idempotency-Key` is not sent on; the root stores the child's answer under it, so a retry
   replays what the caller received (a free answer the child streamed keeps a body-free receipt, as
-  on the direct path). A cancel after the child began settling keeps the root's claim pending, as a
+  on the direct path); a child 2xx failing `expect` whose settlement committed at zero is not
+  stored, as on the direct path. A cancel after the child began settling keeps the root's claim pending, as a
   routed parent does, so a retry cannot pay twice.
 - **What the caller sees.** The child's answer, unaltered, with `X-Treg-Served-Via:
   own-key-fallback` (followed by the child's own disclosure, e.g. `, overflow:<name>`, when overflow
@@ -805,8 +846,8 @@ refusal (the shared rate window in [capacity](../ops/capacity.md) is the refusin
    exactly what a sliding-window provider 429s. A call waits at most `DEFAULT_MAX_WAIT_MS`, then
    proceeds; the hold is placed, so the org pays latency, never money. The limit comes from
    `view.rate_limit` (`CapacityPolicy.rate_limit`); an endpoint with its own upstream allowance
-   (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is each non-primary
-   account. In-process because its wait needs no round trip, so each replica adds its own
+   (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is a family of
+   endpoints that share one (`policy._ENDPOINT_RATE_FAMILIES`) and each non-primary account. In-process because its wait needs no round trip, so each replica adds its own
    allowance; the shared window holds the declared rate across replicas and refuses, with the typed
    `provider_rate_limited` 429, only on buckets listed in `TREG_PROVIDER_RATE_ENFORCE`.
 2. **One `retry-after` re-send** on a tier-4 429 classified `burst` with `retry-after <=

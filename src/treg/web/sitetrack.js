@@ -18,6 +18,8 @@
   var pathname = window.location.pathname.replace(/\/$/, '');
   var surface = surfaces[pathname] || (pathname.startsWith('/app/') ? 'app' : 'site');
   var entry = surface;
+  // The homepage A/B arm (`treg_home`, set by `GET /`): on every event, and once on the person.
+  var homeArm = (document.cookie.match(/(?:^|;\s*)treg_home=(control|v2)(?:;|$)/) || [])[1] || '';
   var checkoutSource = new URLSearchParams(window.location.search).get('from') === 'enrich-arena' ? 'arena' : 'app';
   try {
     var match = document.cookie.match(/(?:^|;\s*)treg_entry_surface=([^;]*)/);
@@ -36,7 +38,7 @@
         try { previous = localStorage.getItem('treg.analytics.user'); } catch (e) {}
         if (previous && previous !== email) ph.reset();
         if (!email) { try { localStorage.removeItem('treg.analytics.user'); } catch (e) {} return; }
-        ph.identify(email, {email:email}, {entry_surface:entry});
+        ph.identify(email, {email:email}, homeArm ? {entry_surface:entry, home_variant:homeArm} : {entry_surface:entry});
         ph.resetGroups();
         if (team) ph.group('team', team);
         try { localStorage.setItem('treg.analytics.user', email); } catch (e) {}
@@ -76,8 +78,17 @@
     // after sign-in. The masking config matches index.html's — the SPA shows API tokens in <pre>
     // blocks and a replay must never leak one.
     var privatePage = document.currentScript && document.currentScript.dataset.privatePage === 'true';
+    // A page the server put in an experiment (`window.__tregExperiment`, e.g. the homepage's
+    // `home-v2`) starts with the arm it was served and the id PostHog chose it for; reading the flag
+    // once records the exposure PostHog's experiment counts.
+    var exp = window.__tregExperiment;
+    var flags = {};
+    if (exp && exp.flag) flags[exp.flag] = exp.variant;
     window.posthog.init(key, {api_host: host, person_profiles: 'identified_only', capture_pageview: true,
+      ...(exp && exp.flag ? {bootstrap: Object.assign({featureFlags: flags}, exp.distinct_id ? {distinctID: exp.distinct_id} : {})} : {}),
       ...(privatePage ? {autocapture: false, disable_session_recording: true} : {}),
       session_recording: {maskAllInputs: true, maskTextSelector: 'pre, .lc-codewrap, .agent-copy'}});
+    if (homeArm) window.posthog.register({home_variant: homeArm});
+    if (exp && exp.flag) window.posthog.getFeatureFlag(exp.flag);
   } catch (e) { /* analytics must never break the page */ }
 })();

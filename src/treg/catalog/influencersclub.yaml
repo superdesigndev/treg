@@ -520,3 +520,6 @@ proposed_capabilities:
   creators.enrich.by_email: "Find the creator behind an email address"
   creators.posts: "List a creator's recent posts with engagement"
   creators.post.details: "Get one post's data, comments or transcript"
+proposed_people_data:
+  creators.profile: false
+  creators.enrich.by_email: true

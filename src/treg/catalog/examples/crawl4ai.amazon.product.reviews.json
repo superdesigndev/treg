@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: amazon-reviews: the page shows 0 reviews, 10 asked; the rest come from the second source"
-    ]
-  },
-  "recipe": "amazon-reviews",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 196,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: amazon-reviews: the page shows 0 reviews, 10 asked; the rest come from the second source"
+      ]
     },
-    "units": 1
+    "recipe": "amazon-reviews",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 196,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "asin": "B0F5HSNDXF",
@@ -66,5 +69,10 @@
       "verified": true,
       "vine": false
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "amazon-reviews",
+  "usage": {
+    "credits": 0.15
+  }
 }

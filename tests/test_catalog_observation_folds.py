@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import threading
 from datetime import timedelta
 
 import pytest
@@ -152,3 +154,28 @@ async def test_old_or_pre_replacement_async_buckets_and_dirty_markers_do_not_blo
             await db.commit()
     got = await PostgresEndpointObservationReader(session_maker).get_many([ASYNC])
     assert got[ASYNC]["samples"] == 24 and got[ASYNC]["hit_rate"] == 0.6
+
+
+async def test_samples_are_decoded_and_published_off_the_event_loop(
+    clients, catalog_endpoints, no_raw_observation_reads, monkeypatch,
+):
+    await _cursor()
+    await _bucket(SYNC, latency_sample=[100] * 12 + [900] * 12)
+    loop_thread = threading.get_ident()
+    seen = []
+    decoded, published = json.loads, stats.publish
+
+    def loads(*args, **kwargs):
+        seen.append(("json", threading.get_ident()))
+        return decoded(*args, **kwargs)
+
+    def publish(*args, **kwargs):
+        seen.append(("publish", threading.get_ident()))
+        return published(*args, **kwargs)
+
+    monkeypatch.setattr(stats, "publish", publish)
+    monkeypatch.setattr("treg.infra.catalog_observations.json.loads", loads)
+    got = await PostgresEndpointObservationReader(session_maker).get_many([SYNC])
+    assert (got[SYNC]["p50_ms"], got[SYNC]["p95_ms"]) == (100, 900)
+    assert {kind for kind, _ in seen} == {"json", "publish"}
+    assert all(thread != loop_thread for _, thread in seen), seen

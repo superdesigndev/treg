@@ -10,6 +10,7 @@ import html as html_mod
 import json
 from pathlib import Path
 import re
+import uuid
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
@@ -21,7 +22,7 @@ from sqlmodel import select
 import yaml
 
 from ..timeutil import utcnow_naive as _utcnow_naive
-from .. import adsconv, agent_pages, client_ip, oauth_providers
+from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers
 from ..domain import referrals
 from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
@@ -1142,6 +1143,15 @@ def _uc_agent() -> tuple[str, str]:
 _UNIT_WORDS = {"per_success": "found", "per_call": "call", "per_result": "result"}
 
 
+def _unit_usd(cost: dict | None) -> float | None:
+    """A cost view's price of one result: `display_usd` where the row prices one result apart
+    from its reserve unit (`display.value`), else `usd`; None when unpriced or free."""
+    if not cost:
+        return None
+    priced = isinstance((cost.get("display") or {}).get("value"), (int, float)) and cost.get("display_usd") is not None
+    return (cost["display_usd"] if priced else cost.get("usd")) or None
+
+
 def _uc_providers(cat, eps: list[dict], obs: dict) -> list[dict]:
     """One row per provider for this job: cheapest priced endpoint, best-sampled observed stats,
     the union of its accepted inputs, and the platform it serves."""
@@ -1151,8 +1161,7 @@ def _uc_providers(cat, eps: list[dict], obs: dict) -> list[dict]:
     eps = [e for e in eps if e.get("kind") != "routed"]
 
     def usd(e):
-        cv = cat.cost_view(e.get("cost"), e.get("provider"))
-        return cv["usd"] if cv and cv["usd"] else None
+        return _unit_usd(cat.cost_view(e.get("cost"), e.get("provider")))
 
     # Keyed by (provider, platform), not provider alone: one provider often serves several
     # platforms for the same job (ScrapeCreators does Instagram AND YouTube), and collapsing those
@@ -1272,8 +1281,7 @@ async def use_case_job_page(request: Request, job: str,
     provs = _uc_providers(cat, eps, obs)
 
     def usd_of(e):
-        cv = cat.cost_view(e.get("cost"), e.get("provider"))
-        return cv["usd"] if cv and cv["usd"] else None
+        return _unit_usd(cat.cost_view(e.get("cost"), e.get("provider")))
 
     platforms = sorted({p["platform_label"] for p in provs})
     form = "short" if len(provs) == 1 else ("platforms" if len(platforms) > 1 else "compare")
@@ -2316,11 +2324,12 @@ async def _hub_recent_runs(db: AsyncSession, tool_id: str, maker_org_id: int, *,
     `units` is the one integer read out of the stored output, nothing else leaves it."""
     from datetime import timedelta
     from sqlalchemy import func, select as _select
+    from ..application.hub.health import counts_as_run
     from ..models import HubRun
     now = _utcnow_naive()
     since = now - timedelta(days=30)
     where = (HubRun.tool_id == tool_id, HubRun.caller_org_id != maker_org_id,
-             HubRun.version > 0, HubRun.started_at >= since)
+             HubRun.version > 0, HubRun.started_at >= since, counts_as_run())
     rows = (await db.execute(
         _select(HubRun.started_at, HubRun.status, HubRun.duration_ms, HubRun.steps, HubRun.price_micro, HubRun.output)
         .where(*where).order_by(HubRun.started_at.desc()).limit(last))).all()
@@ -2347,12 +2356,13 @@ async def _hub_reliability(db: AsyncSession, tool_id: str, maker_org_id: int) ->
     """Runs by OTHERS, 30 days: count, success share, median duration. Counts only; never who."""
     from datetime import timedelta
     from sqlalchemy import select as _select
+    from ..application.hub.health import counts_as_run
     from ..models import HubRun
     since = _utcnow_naive() - timedelta(days=30)
     rows = (await db.execute(
         _select(HubRun.status, HubRun.duration_ms)
         .where(HubRun.tool_id == tool_id, HubRun.caller_org_id != maker_org_id,
-               HubRun.version > 0, HubRun.started_at >= since))).all()
+               HubRun.version > 0, HubRun.started_at >= since, counts_as_run()))).all()
     n = len(rows)
     ok = sum(1 for s, _ in rows if s == "ok")
     durs = sorted(d for _, d in rows if d)
@@ -3342,6 +3352,40 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
 
 
 _SHARE_LINK_PARAMS = frozenset({"ref", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
+_HOME_PAGES = {"control": "landing.html", "v2": "home-v2.html"}
+_HOME_FLAG = "home-v2"  # the PostHog experiment's flag; its variants are the keys above
+_HOME_COOKIE = "treg_home"
+_CRAWLER_UA = re.compile(r"bot|crawl|spider|slurp|preview", re.I)
+
+
+def _posthog_distinct_id(request: Request) -> str:
+    """The visitor's posthog-js distinct id, from the cookie the browser SDK keeps, or ""."""
+    raw = request.cookies.get(f"ph_{get_settings().posthog_key}_posthog", "")
+    try:
+        value = json.loads(raw).get("distinct_id")
+    except (ValueError, AttributeError):
+        return ""
+    return value if isinstance(value, str) and 0 < len(value) <= 200 else ""
+
+
+async def _home_arm(request: Request) -> tuple[str, dict | None]:
+    """(arm of the homepage experiment, what posthog-js must be bootstrapped with). PostHog's
+    `home-v2` flag picks the arm once per visitor and `treg_home` keeps it, so a return visit never
+    waits on PostHog. No answer in time means control, no exposure and no cookie, so the next visit
+    asks again. `?home=v2|control` previews an arm outside the experiment; crawlers and
+    self-hosted registries always get control."""
+    forced = request.query_params.get("home", "")
+    if forced in _HOME_PAGES:
+        return forced, None
+    if not _hosted() or not analytics.enabled() or _CRAWLER_UA.search(request.headers.get("user-agent", "")):
+        return "control", None
+    if (kept := request.cookies.get(_HOME_COOKIE, "")) in _HOME_PAGES:
+        return kept, {"flag": _HOME_FLAG, "variant": kept}
+    distinct_id = _posthog_distinct_id(request) or str(uuid.uuid4())
+    variant = await analytics.flag_variant(_HOME_FLAG, distinct_id)
+    if variant not in _HOME_PAGES:
+        return "control", None
+    return variant, {"flag": _HOME_FLAG, "variant": variant, "distinct_id": distinct_id, "assigned": True}
 
 
 @app.get("/", include_in_schema=False)
@@ -3352,7 +3396,6 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     Query links go to the SPA, except referral links and SSO sign-in results, which use
     controls on the landing page.
     """
-    page = _WEB_DIR / "landing.html"
     ref = referrals.normalize_code(request.query_params.get("ref", ""))
     dub_click = bool(request.query_params.get("dub_id"))
     # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
@@ -3362,7 +3405,13 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     sso_error = request.query_params.get("sso_error", "")
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
-    if page.exists() and (not request.query_params or ((ref or dub_click) and ref_only) or sso_result):
+    query = [k for k in request.query_params.keys() if k != "home"]
+    if not query or ((ref or dub_click) and ref_only) or sso_result:
+        # Before any database read: the session holds no connection while PostHog is asked.
+        arm, bootstrap = await _home_arm(request)
+        page = _WEB_DIR / _HOME_PAGES[arm]
+        if not page.exists():
+            return await dashboard(request, treg_session, db)
         signed_in = bool(treg_session and await _user_from_session(treg_session, db))
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
@@ -3378,7 +3427,15 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         # The footer's hub links point at hosted-only pages; a self-hosted landing drops them.
         if not _hosted():
             html = re.sub(r"<!--hosted-->.*?<!--/hosted-->", "", html, flags=re.S)
+        if bootstrap:
+            # posthog-js starts with the arm the server served (no flash), then reads the flag once
+            # so PostHog records the exposure (sitetrack.js).
+            ab = json.dumps({k: v for k, v in bootstrap.items() if k != "assigned"}).replace("<", "\\u003c")
+            html = html.replace("</head>", f"<script>window.__tregExperiment={ab}</script>\n</head>", 1)
         resp = HTMLResponse(html, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+        if bootstrap and bootstrap.get("assigned"):
+            resp.set_cookie(_HOME_COOKIE, arm, max_age=90 * 86400, path="/", samesite="lax",
+                            secure=_is_https(request))
         if ref:
             _remember_referral(resp, request, ref)
         _remember_affiliate_click(resp, request)
@@ -3567,6 +3624,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/people-search", "people-search.html", "0.8"),
     ("/leads-signals", "leads-signals.html", "0.8"),
     ("/jobs-api", "jobs-api.html", "0.8"),
+    ("/local-business", "local-business.html", "0.8"),
     ("/recruit", "recruit.html", "0.8"),
     ("/web-access", "web-access.html", "0.8"),
     ("/doomscroll", "doomscroll.html", "0.8"),
@@ -3579,6 +3637,7 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/rankings", "rankings.html", "0.8"),
     ("/rea-growth", "rea-growth.html", "0.8"),
     ("/rea-marketing", "rea-marketing.html", "0.8"),
+    ("/rea-seo", "rea-seo.html", "0.8"),
     ("/social", "social-search.html", "0.8"),
     ("/jev", "jev.html", "0.8"),
     ("/follower-analysis", "follower-analysis.html", "0.8"),
@@ -3785,11 +3844,18 @@ def _strip_routed(text: str, hub_on: bool | None = None) -> str:
     `<!--agentpay-->…<!--/agentpay-->` blocks the same way behind agent payments, and the
     `<!--hub-->…<!--/hub-->` blocks behind `hub_enabled`: an agent-facing file must never describe
     what this deployment has not switched on (AGENTS.md: do not document what is not built)."""
+    text = _strip_store_markers(text)
     text = _keep_block(text, "routed", routed_discovery_on())
     text = _keep_block(text, "agentpay", agent_payments.enabled())
     # The hub sections follow the reader: while TREG_HUB_TEAMS limits the hub, only a reader acting
     # for a listed team gets them (`hub_on`, from the route); with no reader, the public answer.
     return _keep_block(text, "hub", hub_on if hub_on is not None else _hub_app_visible(None))
+
+
+def _strip_store_markers(text: str) -> str:
+    """`<!--store:NAME-->…<!--/store:NAME-->` marks a part that a marketplace build of the skill
+    replaces (scripts/build_plugin.py). The served page always keeps the content, never the markers."""
+    return re.sub(r"\n<!--/store:[a-z]+-->", "", re.sub(r"<!--store:[a-z]+-->\n", "", text))
 
 
 def _keep_block(text: str, name: str, keep: bool) -> str:
@@ -3803,7 +3869,7 @@ def _fill_headline(text: str) -> str:
     `{BASE}` comes from settings: the front-door files quote the catalog's size and a typed number
     was always stale (see `catalog_store.headline_counts`)."""
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", str(providers))
+    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", providers)
 
 
 def _strip_hosted(text: str) -> str:
@@ -3953,6 +4019,14 @@ async def rea_marketing_skill_md():
     Opt-in like rea-growth: kept out of the well-known index, so `treg skill bootstrap` (install.sh)
     never installs it unasked."""
     return _serve_md("skills/rea-marketing/SKILL.md")
+
+
+@app.get("/skills/rea-seo/SKILL.md", include_in_schema=False)
+async def rea_seo_skill_md():
+    """The rea-seo skill: the /rea-seo flow (a company's Google traffic peeled into keywords, pages
+    and links, then the AI answers that name it, and the moves to copy). Opt-in like rea-growth:
+    kept out of the well-known index, so `treg skill bootstrap` (install.sh) never installs it."""
+    return _serve_md("skills/rea-seo/SKILL.md")
 
 
 @app.get("/skills/ai-ugc-video/SKILL.md", include_in_schema=False)
@@ -4218,6 +4292,22 @@ async def rea_marketing_page(request: Request):
     return _static_page("rea-marketing.html", request)
 
 
+@app.get("/rea-seo", include_in_schema=False)
+async def rea_seo_page(request: Request):
+    """REA for SEO: reverse engineer a company's Google and AI search. The agent peels its traffic
+    into keywords, pages and links through treg, asks the AIs buyer questions, and returns the
+    moves to copy; Lovable is the example. Served like /rea-marketing: canonical, in the sitemap,
+    no-cache, relative asset paths."""
+    return _static_page("rea-seo.html", request)
+
+
+@app.get("/social-search", include_in_schema=False)
+async def social_search_redirect(request: Request):
+    """Keep old links and their campaign attribution when moving to /social."""
+    query = request.url.query
+    return RedirectResponse("/social" + (f"?{query}" if query else ""), status_code=301)
+
+
 @app.get("/social", include_in_schema=False)
 async def social_search_page(request: Request):
     """Social media on autopilot: the agent spots viral posts, tracks their creators, decodes the
@@ -4281,6 +4371,14 @@ async def jobs_api_page(request: Request):
     """Landing page for the Jev × treg Jobs API launch ("One API to any job data"). Built from the
     /leads-signals page and served the same way: canonical, in the sitemap, relative asset paths."""
     return _static_page("jobs-api.html", request)
+
+
+@app.get("/local-business", include_in_schema=False)
+async def local_business_page(request: Request):
+    """Landing page for the Jev × treg Local Business API launch: a map of one real run with working
+    filters, the sources asked about one business, and a lead table whose rows open into a report.
+    Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
+    return _static_page("local-business.html", request)
 
 
 @app.get("/recruit", include_in_schema=False)
@@ -4545,10 +4643,14 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
 # chronological (newest first), not alphabetical.
 _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
     # (slug, title, date, one-line blurb)
+    ("/rea-seo", "REA for SEO", "2026-12-02",
+     "Name a company; your agent takes its Google and AI search apart and hands you the moves to copy."),
     ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
      "Twelve steps from a Search Console baseline to a brief, a draft, internal links and mentions: a prompt in each, run in Claude Code."),
     ("/ai-ads", "The AI Ads Playbook", "2026-11-27",
      "Eleven steps from competitor ad research to a paused campaign: a prompt in each, run in Claude Code."),
+    ("/rea-marketing", "REA for Marketing", "2026-11-19",
+     "Name a brand and a season; your agent takes its campaign apart, channel by channel, and grades it."),
     ("/doomscroll", "Let Your Agent Doomscroll for You", "2026-11-19",
      "Name a topic and a time window; your agent reads six platforms and hands back the posts worth seeing."),
     ("/aigc", "AI Video Generation for Your Agent", "2026-11-11",
@@ -4567,6 +4669,8 @@ _BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
      "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
     ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
      "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
+    ("/local-business", "Jev × treg Local Business API", "2026-12-02",
+     "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
     ("/jobs-api", "Jev × treg Jobs API", "2026-11-16",
      "One API to any job data: find and rank open roles, reach the hiring manager, and check real posted pay."),
     ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",

@@ -220,6 +220,23 @@ in at most one of the provider's two files. Per top-level key: a row's value win
 (`cache`, `expect`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
+`people_data: true | false` says a tool handles a real person's data. It is not a cost key, so
+both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
+which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
+`proposed_people_data:`; two provider files proposing opposite values for one capability fail
+the load). Every loaded row carries `people_data` (false when nobody decided) and
+`people_data_set` (whether anyone did). Neither key is served by any public view.
+
+The validator reads each row's decision from the loaded catalog (`people_data_set` and the
+resolved `platform`, which falls back to the capability's prefix). It fails a row (retired ones
+too) that nobody decided when it takes a top-level input whose name, lowercased with `-` and `_`
+removed, contains `email`, `phone`, `mobile`, `linkedin`, `firstname`, `lastname`, `fullname` or
+`profileurl` (nested names are not read), or when its platform is `people` or `linkedin`. It also
+fails a proposed `people.*` capability with no
+`proposed_people_data`, and a routed `treg.*` capability with no `capability_people_data` entry
+whenever any child that can serve it takes such an input, is on either platform or resolves
+`people_data_set`. A catalog that does not load fails the validator with these checks skipped.
+
 ## A row whose answers quote the credential
 
 `echoes_credential: true` is a provider fact on the endpoint row (`RowBase`, both spellings): the
@@ -250,6 +267,10 @@ A row has two prose fields, and each caveat has one home.
   filter". Routing counts a key mapped into it as not applied only when the endpoint's contract has
   that filter; otherwise the mark changes only the `catalog get` text, and the validator warns
   ([catalog](catalog.md)).
+- **A body field a provider moved** under a nested object on a `body_allowlist` row lists the old
+  top-level key in its property's `formerly` (`country: {..., formerly: [countries]}`), only when
+  the old key meant the same thing; the 400 for a body still sending the old key then says where it
+  goes. The validator holds each old key to one property.
 
 The writing rules no check can judge:
 
@@ -300,10 +321,12 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   answer alone.
 - `platform_check: {plugin: <module>.<function>}` is a request check treg's key runs before any
   hold (`resolve._enforce_platform_check`): the plugin reads the query and the body (a strict JSON
-  object) and returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
+  object, or a strict JSON array on a row whose `input.body` declares the whole body an array) and
+  returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
   `catalog_parameter_invalid`. Unlike the other hooks it fails closed: a check that raises refuses
   the call. A team's own key never runs it. It holds a request shape the row's words cannot say
-  (Apify's run options, Sumble's account-independent selections), so the core names no provider.
+  (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap), so the
+  core names no provider.
 - In the editor JSON Schemas (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
   fact, account term, deployment switch, catalog curation) and credential placement carries
   `x-gated`.

@@ -33,21 +33,23 @@ async def test_grokbot_icons_are_served_files(clients: AsyncClient):
         assert r.headers["content-type"].startswith("image/"), src
 
 
-async def test_rea_marketing_ships_its_evidence_as_files(clients: AsyncClient):
-    """The DJI report it is built from inlined every screenshot as base64 (most of its weight).
-    The page names bundled files instead; one that does not resolve leaves an empty evidence card,
-    and with relative paths that only holds while the route stays slashless."""
-    page = await clients.get("/rea-marketing")
+@pytest.mark.parametrize("slug", ["rea-marketing", "rea-seo"])
+async def test_rea_pages_ship_their_evidence_as_files(clients: AsyncClient, slug: str):
+    """The reports these pages are built from inlined every screenshot as base64 (most of their
+    weight). The pages name bundled files instead; one that does not resolve leaves an empty
+    evidence card, and with relative paths that only holds while the route stays slashless."""
+    page = await clients.get(f"/{slug}")
     assert page.status_code == 200
     assert "data:image" not in page.text
     srcs = set(re.findall(r'src="((?:media|logos)/[^"]+)"', page.text))
     srcs |= set(re.findall(r'href="(logos/[^"]+)"', page.text))
-    assert any(s.startswith("media/rea-marketing/") for s in srcs)
+    srcs |= set(re.findall(r'url\((media/[^)]+)\)', page.text))
+    assert any(s.startswith(f"media/{slug}/") for s in srcs)
     for src in sorted(srcs):
         r = await clients.get("/" + src)
         assert r.status_code == 200, src
         assert r.headers["content-type"].startswith("image/"), src
-    assert "/rea-marketing<" in (await clients.get("/sitemap.xml")).text
+    assert f"/{slug}<" in (await clients.get("/sitemap.xml")).text
 
 
 def test_rea_marketing_chart_adds_up_to_the_report():

@@ -39,6 +39,12 @@ Faithfulness contract — it alters ONLY these, everything else is relayed verba
      decode (`readable_encodings_only`), since it reads that answer whole to mask the credential
      the provider writes into it: a caller offering br gets gzip there, or no compression from a
      provider that offers only br. Every other request carries the caller's value as sent.
+  8. on treg's SHARED key only, when the provider's catalog file names a `partner_header` and the
+     deployment holds a partner name for the account the call uses (`TREG_PLATFORM_PARTNERS`),
+     that header carries the name (`tag_partner`): the provider attributes the account's traffic to
+     the deployment. The name is the deployment's, never the catalog's, so another deployment of
+     this code sends none. Any value the caller sent under that name is replaced. A team's own key
+     relays the caller's headers verbatim.
 
 Except for that explicit JSON-binding contract, it never buffers the body (rule 5: stream, don't
 duplicate) and uses the shared long-lived httpx client (rule 1: keepalive). Secrets are passed
@@ -50,6 +56,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import inspect
 import json
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
@@ -151,6 +158,23 @@ def tag_shared_client(
     return kept + ((name, shared_client_code(secret, provider, org_id).encode()),)
 
 
+def tag_partner(
+    raw_headers: tuple[tuple[bytes, bytes], ...], header: str | None, provider: str, tool: Tool,
+) -> tuple[tuple[bytes, bytes], ...]:
+    """Rewrite 8 of the faithfulness contract: on treg's shared key, the provider's declared partner
+    header carries the deployment's partner name for the account `tool` injects. Nothing changes
+    when the provider declares no header or that account holds no name."""
+    if not header:
+        return raw_headers
+    account = next((b.get("account") for b in tool.bindings if b.get("platform_setting")), None)
+    value = get_settings().platform_partner(provider, account)
+    if not value:
+        return raw_headers
+    name = header.lower().encode()
+    kept = tuple((k, v) for k, v in raw_headers if k.lower() != name)
+    return kept + ((name, value.encode()),)
+
+
 def scope_shared_idempotency_key(
     raw_headers: tuple[tuple[bytes, bytes], ...], org_id: int,
     *, pinned_tags: dict | None = None,
@@ -190,6 +214,27 @@ def _drop_browser_cookies(headers: httpx.Headers) -> None:
 # Set by a caller that needs to know the request actually left: called once every local check
 # above has passed, immediately before the send. Not called for a request refused here.
 ON_SEND: ContextVar[Callable[[], None] | None] = ContextVar("relay_on_send", default=None)
+# Set by a caller that needs to know the request was actually written: called when the transport
+# starts writing the request headers (httpcore's `send_request_headers` trace), so not for a
+# request still waiting for a connection or one whose connection could not be opened.
+ON_WRITE: ContextVar[Callable[[], None] | None] = ContextVar("relay_on_write", default=None)
+
+_HEADER_WRITE_EVENTS = frozenset({"http11.send_request_headers.started",
+                                  "http2.send_request_headers.started"})
+
+
+def _trace_header_write(upstream_req: httpx.Request, on_write: Callable[[], None]) -> None:
+    prior = upstream_req.extensions.get("trace")
+
+    async def trace(event: str, info: dict) -> None:
+        if event in _HEADER_WRITE_EVENTS:
+            on_write()
+        if prior is not None:
+            result = prior(event, info)
+            if inspect.isawaitable(result):
+                await result
+
+    upstream_req.extensions["trace"] = trace
 
 async def relay(
     request: UpstreamRequest,
@@ -333,6 +378,8 @@ async def relay(
         await before_outbound()
     if (on_send := ON_SEND.get()) is not None:
         on_send()
+    if (on_write := ON_WRITE.get()) is not None:
+        _trace_header_write(upstream_req, on_write)
     upstream_resp = await client.send(upstream_req, stream=True)
 
     # Response drop set: hop-by-hop + whatever the upstream marked hop-by-hop via its Connection

@@ -591,11 +591,14 @@ def _related_capabilities(ep: dict, cat) -> list[dict]:
 async def _your_values(request: Request, db: AsyncSession, ep: dict) -> dict:
     """The values only this reader may send for a row's `team_label` and `caller_email` fields, so
     a signed-in agent gets its first call right. The route stays open: an anonymous reader, or one
-    whose token does not resolve to a team, gets nothing extra. Not cached at the edge."""
+    whose token does not resolve to a team, gets nothing extra, as does a session of one end user.
+    Not cached at the edge."""
+    from ..application.call.resolve import END_USER_HEADER, team_label
+    if END_USER_HEADER in request.headers:
+        return {}
     caller = await view.optional_caller(request, db)
     if caller is None:
         return {}
-    from ..application.call.resolve import team_label
     values = {path: team_label(caller.org_id) for path in ep.get("team_label") or ()}
     values |= {path: caller.email for path in ep.get("caller_email") or ()}
     return {"your_values": values,
@@ -608,12 +611,28 @@ def _sibling_sort_key(row: dict, cat: catalog_store.Catalog) -> tuple:
     latency = observed.get("p50_ms")
     price = cat.advertised_usd(row.get("cost"))
     return (
+        row.get("kind") != "routed",
         row.get("platform_eligible") is False and not (row.get("hub") or row.get("kind") == "hub"),
         catalog_store.reliability_band(observed),
         latency if latency is not None else float("inf"),
         price if price is not None else float("inf"),
         row["id"],
     )
+
+
+def _catalog_siblings(cat: catalog_store.Catalog, capability: str, *, exclude: str) -> list[dict]:
+    show_routed = catalog_store.routed_discovery_on()
+    return [
+        catalog_store.sibling_view(other, _provider_display(other["provider"]), cat)
+        for other in cat.for_capability(capability)
+        if other["id"] != exclude and (show_routed or other.get("kind") != "routed")
+    ]
+
+
+def _sibling_hint(top: dict) -> str:
+    how = ("treg selects a provider and falls back automatically"
+           if top.get("kind") == "routed" else f"the same job from {top['provider']}")
+    return f"treg catalog get {top['id']}   # {how}"
 
 
 @app.get("/catalog/endpoints/{endpoint_id}")
@@ -661,11 +680,7 @@ async def catalog_endpoint(
             response.headers["Cache-Control"] = "private, no-store"
             response.headers["Vary"] = "Authorization, X-Treg-Token, X-Treg-Org, Cookie"
         view |= personal
-    siblings = [
-        catalog_store.sibling_view(other, _provider_display(other["provider"]), cat)
-        for other in cat.for_capability(ep["capability"])
-        if other["id"] != ep["id"]
-    ]
+    siblings = _catalog_siblings(cat, ep["capability"], exclude=endpoint_id)
     example = None
     path = catalog_store.example_path(endpoint_id)
     if path is not None and path.is_file():
@@ -758,7 +773,15 @@ async def catalog_endpoint(
                                                    "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
                                                    "{verdict, checked, served_by, cost_micro}; when the check is still "
                                                    "running also pending, call_id and async (task_id + poll) — "
-                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"}
+                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"
+                                                   + (f". strict = also look past a hit the check calls {' or '.join(contract.check.reject)}: "
+                                                      "it is a miss, the next provider is asked (at most two more such hits), each find and "
+                                                      "check at its own price, and the call is a miss when none passes"
+                                                      if contract.check.reject else "")
+                                                   + (f". name = as strict, but checks that the person's name is on the {contract.check_name.field} with "
+                                                      f"{contract.check_name.endpoint} and looks past a {' or '.join(contract.check_name.reject)}; "
+                                                      f"send full_name too, or {contract.check_name.name_from} looks it up at its own price"
+                                                      if contract.check_name else "")}
                            if contract and contract.check else {}),
                         **({"X-Treg-Route-Ad-Hashes": f"true = add the hit's {contract.ad_hashes} as SHA-256 hashes ready for "
                                                       "LinkedIn, Meta and Google audience uploads, at no extra charge; the answer "
@@ -793,8 +816,7 @@ async def catalog_endpoint(
         "example_response": example,
         "hints": [_run_hint(ep)]
                  + ([overflow_hint] if overflow_hint else [])
-                 + ([f"treg catalog get {siblings[0]['id']}   # the same job from {siblings[0]['provider']}"]
-                    if siblings else []),
+                 + ([_sibling_hint(siblings[0])] if siblings else []),
     }
 
 
@@ -842,8 +864,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
     # comparison catalog_get gives a provider row. Its own numbers carry the seed.
     capability = await hub_app.approved_capability(db, row.tool_id)
     cat = catalog_store.load()
-    siblings = [catalog_store.sibling_view(o, _provider_display(o["provider"]), cat)
-                for o in cat.for_capability(capability)] if capability else []
+    siblings = _catalog_siblings(cat, capability, exclude=endpoint_id) if capability else []
     if siblings and observations is not None:
         stats = await _observed_or_empty(observations, [s["id"] for s in siblings])
         siblings = [s | {"observed": stats.get(s["id"])} for s in siblings]
@@ -885,6 +906,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
         },
         "provider": {"display_name": org.slug if org else "", "kind": "hub maker"},
         "siblings": siblings,
+        **({"hints": [_sibling_hint(siblings[0])]} if siblings and siblings[0].get("kind") == "routed" else {}),
     }
 
 

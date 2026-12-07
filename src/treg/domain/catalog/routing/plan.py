@@ -183,10 +183,18 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
 
 
 def _call_fee_micro(cost: dict | None) -> int:
-    """An Apify-style `call_fee` (USD) that every run bills on top of its rows, hit or miss.
+    """An Apify-style `call_fee` that every run bills on top of its rows, hit or miss, in the
+    cost's own currency: converted at the rate the view priced its unit at (`usd` per `value`).
     Settlement multiplies it by each `call_fee_per` list's length; ranking prices one."""
-    fee = (cost or {}).get("call_fee")
-    return int(round(float(fee) * 1_000_000)) if isinstance(fee, (int, float)) and fee > 0 else 0
+    cost = cost or {}
+    fee = cost.get("call_fee")
+    if not isinstance(fee, (int, float)) or fee <= 0:
+        return 0
+    value, usd = cost.get("value"), cost.get("usd")
+    if (cost.get("currency", "USD") != "USD" and isinstance(value, (int, float)) and value > 0
+            and isinstance(usd, (int, float))):
+        fee = fee * usd * (cost.get("per") or 1) / value
+    return int(round(float(fee) * 1_000_000))
 
 
 def bills_miss(cost: dict | None) -> bool:
@@ -390,7 +398,8 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
         v = adapter_accepts(ad, identity)
         if v is None:
             # Say what WOULD unlock it — an agent that also knows the LinkedIn URL can add it.
-            wants = " | ".join("{" + ", ".join(a) + "}" for a in ad.accepts)
+            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email else k for k in a) + "}"
+                               for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
             continue
         out.append((ep, ad, v))

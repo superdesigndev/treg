@@ -105,6 +105,10 @@ admin service's grants and release; downgrading revision 0030 deletes all handli
 
 ## Call reviews
 
+`POST /reviews`, `POST /marks` and `POST /comparisons` store `X-Treg-Client` as the same runtime
+slug as `/call/`: lowercase letters, digits and hyphens, with the version suffix stripped and
+the length capped. The slug records attribution.
+
 `CallReview` stores one rating per `call_id`; reviews never create feedback reports.
 `application.feedback.submit_review` looks up the reference only in the caller's team audit records,
 narrowed to its pin (a foreign reference is 404, never an oracle). A missing audit record is a
@@ -112,7 +116,8 @@ retryable 404, including ledger-only evidence, which lacks the attribution a rev
 calls are 400, and so is a maker reviewing its own listed hub tool. A routed parent is attributed to
 its latest successful attempt's endpoint/provider (`<call>:r<n>`; an async attempt's polls,
 `<call>:r<n>:p<k>` on the provider's job endpoint, are left out, since the review is about what was
-asked), keeping the parent as `routed_via`. `invited` is recomputed
+asked; read within the parent's run, as `/calls/{id}/result` reads its children, see
+[archive](archive.md)), keeping the parent as `routed_via`. `invited` is recomputed
 at submission from a 2xx, non-cached, `platform`-tier record and the current sampling rate, so it
 means "sampled, hence eligible"; the true count of invitations sent is the `hint_attached` event.
 Volunteered reviews are accepted with `invited=false` and count through the team vote below. Retries
@@ -171,22 +176,32 @@ the whole answer), optional `checked`, `evidence_call_id`, a private `note` and 
 ## Review and feedback invitations
 
 `application.call.invite.invitation(context, status, replayed, accepts)` runs in
-`routers.call.call_tool` after the response is built and before it streams, and returns `compare`,
-`review`, `mark`, `feedback` or nothing, in that order of precedence. `accepts` is what the client says it
-shows (`X-Treg-Hints: review,mark,feedback`, parsed by `accepted_kinds`); a client that does not
-send the header gets `LEGACY_KINDS` (review and feedback), since released CLIs drop any other kind
-in silence. A kind outside `accepts` is skipped before its budget is spent, so the call falls
-through to the next. The team `/mcp/` and the binary CLI send all four (`review,mark,feedback,compare`);
-`/mcp/v2/` sends the first three. The router sends
-`X-Treg-Hint: compare|review|mark|feedback` with its words in `X-Treg-Hint-Text` (`hints.header_text`, only
-to a client that sent `X-Treg-Hints`, since the words name flags an older release lacks; plus
-`X-Treg-Review: requested` on a review, read by CLI releases up to 0.18) and emits one
-`hint_attached` event per invitation sent (`kind`, `call_id`, `client`, `endpoint_id`, which is
-`treg.<capability>` for a routed parent; a review adds `budget`, `main` or `extra`, and
-`credited_endpoint`, the endpoint its review would be credited to). Surfaces only translate
-the header: the CLI prints a stderr line, the team `/mcp/` renders it into its single hint slot with
-priority replay > 402 > compare > review > mark > feedback. `/mcp/v2/` and OpenAI's clients on `/mcp/` render none,
-so for them `hint_attached` counts an invitation the agent never saw.
+`routers.call._relay_answer` before the response streams. The router skips invitation selection
+on `X-Treg-Upstream-Failed`, classified metered buffered 2xx error responses
+(`context.result_error`, including partial-error bodies and error-shaped misses whose
+`results.classify` state is `"error"`, propagated through own-key fallback), and
+`X-Treg-Served-Via: overflow:*` responses, so failed upstream
+envelopes and overflow-relayed calls spend no invitation budget and never collide with MCP's
+single hint slot. Unclassified, streamed, spooled, or unmetered own-key 2xx answers are not
+body-classified on this path.
+`hints.accepted_kinds` parses the invitation kinds a client displays from `X-Treg-Hints`.
+An omitted header selects `LEGACY_KINDS` (review and feedback) for a named runtime and
+`UNNAMED_KINDS` (feedback) for an unnamed caller. An empty header opts out of every kind.
+The selection checks `compare`, `review`, `mark` and `feedback` in that order, skipping any
+undeclared kind before spending its budget.
+
+The team MCP `call` declares only the invitation kinds the caller's scopes permit (`review`, `mark`,
+and `feedback` need `treg:catalog`; `compare` needs `treg:read`; team and identity tokens declare
+all four). `/mcp/v2/`, OpenAI clients and `call_media` send an empty `X-Treg-Hints` and
+spend no invitation budget. When the router attaches `X-Treg-Hint`, it emits `hint_attached`
+(`kind`, `call_id`, `client`, `endpoint_id`, which is `treg.<capability>` for a routed parent;
+a review adds `budget`, `main` or `extra`, and `credited_endpoint`, the endpoint its review would
+be credited to) and adds `X-Treg-Hint-Text` for clients that sent `X-Treg-Hints`. A review also sets
+`X-Treg-Review: requested` for older clients. The CLI prints the invitation on stderr and the
+team MCP `call` renders it into its hint slot: `replay`, `overflow:*`, `upstream_failed`, and
+refusals (`>= 400`) suppress invitations, while a clean 2xx `X-Treg-Result-State: empty` keeps its
+no-match guidance ahead of the rendered `compare` / `review` / `mark` / `feedback` invitation text
+(with `compare` attached inline as usual).
 
 - **Review**: a direct catalog call on treg's platform key, or a routed parent (credited to the
   child that answered, as an uninvited routed review always was), 2xx, not replayed, not archive-served,
@@ -195,7 +210,7 @@ so for them `hint_attached` counts an invitation the agent never saw.
   with volume, so the budget caps how often a busy team is asked. There is deliberately no
   per-endpoint cooldown. An own tool never qualifies, even if its name matches a catalog endpoint.
   A caller that names no runtime (`X-Treg-Client`) and sends no `X-Treg-Hints` is a script or
-  backend with no agent reading the header: it is never asked (`invite.UNNAMED_KINDS`) and spends
+  backend with no agent reading the header: it is never asked (`hints.UNNAMED_KINDS`) and spends
   no budget, which stays for the team's agents' calls; it still gets the feedback hint. `invited`
   on a review does not recompute this, so such a review, rare, can still read as invited.
   With `review_target_reviews` > 0 the draw is targeted (`application/review_targets.py`): the
@@ -235,13 +250,11 @@ so for them `hint_attached` counts an invitation the agent never saw.
   `hint_attached` records the `variant`. The binary CLI prints the text and the team `/mcp/`
   renders it, so copy changes need no release; the frozen Python CLI ignores the kind.
 - **Compare**: any successful, non-replayed, non-cached call by a team with a comparison waiting
-  (the `compare-ready:<org_id>` flag the worker run sets; see "Pairwise comparisons"), from a client
-  that lists `compare` in `X-Treg-Hints` and is not pinned to tags, at most
+  (the `compare-ready:<org_id>` flag the worker run sets; see "Pairwise comparisons"), from a caller
+  eligible to use the comparison API whose client lists `compare` in `X-Treg-Hints`, at most
   `compare_budget_per_hour` a team per hour (`compare-hint-budget:<org_id>`); past that the call falls
-  through to review. It precedes review. The team `/mcp/` and the binary CLI send `compare`;
-  `/mcp/v2/` and the Python CLI never receive it. Both show the pair itself, since an agent judges
-  answers in front of it and rarely fetches them: the team `/mcp/` puts it in the call result
-  (`compare`, compacted by `compare.compact_pair`) with `hints.compare_inline_hint`, and the binary
+  through to review. The team MCP puts the pair in the call result (`compare`, compacted by
+  `compare.compact_pair`) with `hints.compare_inline_hint`, and the binary CLI
   reads `GET /comparisons/next?compact=true` (the same compaction plus `how_to_vote`,
   `hints.compare_cli_hint`) within two seconds and prints it on stderr, or under `--json`
   as `_treg.compare`. A failed read prints `X-Treg-Hint-Text` (`hints.COMPARE_CLI_HINT`) alone.
@@ -318,9 +331,10 @@ calls `compare.mark_eligible(call_ref, capability, raw_headers, route_summary, a
 when the feature is configured (`compare_capabilities` listed, `compare_max_per_day` and
 `compare_daily_usd` above 0), the capability is comparable (`compare.comparable()`: listed, with a
 contract and at least two providers with a verified adapter), the request carried no `X-Treg-Route-*` header (a caller that chose vendors or
-routing is left alone), the team keeps an archive and `hints.sampled_at("compare", call_ref,
-compare_rate)` samples it in, it writes `compare-ok:v2:<call_ref>` in the shared store for two hours
-(`MARKER_TTL_S`), inside a short timeout. The value is the contract input the caller sent
+routing is left alone), the team keeps an archive, the client declares `compare` in `X-Treg-Hints`,
+and `hints.sampled_at("compare", call_ref, compare_rate)` samples it in, it writes
+`compare-ok:v2:<call_ref>` in the shared store with `MARKER_TTL_S` and a short write timeout.
+The value is the contract input the caller sent
 (`route_summary["identity"]`, the body minus a page cursor) as JSON, at most
 `MARKER_INPUT_MAX_BYTES`; a larger input writes no marker. A page continuation (a `cursor` in
 the summary) is never marked: B would be asked page one against A's later page. Nor is a merged
@@ -329,8 +343,8 @@ answer is A. The key carries the marker's version (`MARKER_VERSION`), so a run n
 marker an earlier build wrote under rules it no longer applies. A team opted out of the archive gets no
 marker, so its input never sits in the store. No database, no change to the answer, nothing raised: a lost marker only means the call is
 never compared. It is the only work on the call path.
-Every decision is counted by reason and `X-Treg-Client` (`marked`, `not_sampled`, `route_header`,
-`page_continuation`, `not_listed`, ...) and logged per process every `MARK_LOG_EVERY_S` as one
+Every decision is counted by reason and `X-Treg-Client` (`marked`, `client_no_compare`, `not_sampled`,
+`route_header`, `page_continuation`, `not_listed`, ...) and logged per process every `MARK_LOG_EVERY_S` as one
 `compare markers {...}` line of counts; a run reports its `no_marker` calls by client too.
 
 **The run.** `treg-worker compare collect` (`application.compare.collect`), meant for an hourly
@@ -418,22 +432,28 @@ cron. A listed capability short of two verified vendors is logged and skipped. E
    flow-control pause (`org_flow_control.confirmed_unpaused`: a fresh read; a read that fails, an
    invalid publication or a pause in force all skip, unlike admission, which allows on failure),
    and still has no access policy and no archive opt-out.
-10. The claim, in one short transaction: one attempt and B's price on the current UTC day's
-   `compareattemptday` row, read at the claim, so a run crossing midnight counts on the new day
-   (one conditional `UPDATE ... SET attempts = attempts + 1, spent_micro = spent_micro + price
-   WHERE attempts < limit AND spent_micro + price <= spend limit`, the day's first row inserted on
-   conflict do nothing; at the call limit nothing is written and the run stops, over the spend
-   nothing is written and the call is skipped as `day_spend_cap`), then the team and pair cap
-   read again (on Postgres the day row's lock, taken by that update, orders concurrent
-   claims), then the comparison row as `pending` (its unique `call_ref` stops a second run,
-   concurrent or later). A crash after the claim leaves `pending`: it still counts and is never
-   resent. The day's counts are no team's row, so deleting a team gives no quota and no spend back.
+10. After pacing (`CALL_GAP_S` between calls) and the final eligibility recheck, the claim runs in
+    one short transaction: one attempt and B's price on the current UTC day's
+    `compareattemptday` row, read at the claim, so a run crossing midnight counts on the new day
+    (one conditional `UPDATE ... SET attempts = attempts + 1, spent_micro = spent_micro + price
+    WHERE attempts < limit AND spent_micro + price <= spend limit`, the day's first row inserted on
+    conflict do nothing; at the call limit nothing is written and the run stops, over the spend
+    nothing is written and the call is skipped as `day_spend_cap`). The claim rechecks the archive
+    setting and the pair cap, then inserts the `pending` row. The transaction orders the claim
+    against an opt-out update so erasure can find the row; immediately before dispatching B,
+    `_ready_to_dispatch` rechecks that the team is still active and opted into the archive and that
+    the `pending` row still exists (removing it if the team opted out after claim). Because no DB
+    lock spans outbound HTTP, an opt-out between that check and dispatch or while B is in flight
+    cannot cancel the outbound request, and `_finish` discards the result instead of settling it to
+    `ready`. The unique `call_ref` stops a second run.
+    A crash after the claim leaves `pending`: it still counts and is never
+    resent. The day's counts are no team's row, so deleting a team gives no quota and no spend back.
 11. One request, through the relay alone (`infra.upstream.relay.relay`) on treg's primary key
     (`platform_bindings`): the request the router's first child call on treg's key sends for the
     team's question. The adapter's values go to the relay unformatted (a `false` reaches the vendor
     as `false`), the body as `route._child_body`, path parameters dropped as the call path drops
     them, with the call path's rewrites: treg's User-Agent, the provider's client header for the
-    team (`tag_shared_client`) and its ceiling parameter at the router's default ceiling
+    team (`tag_shared_client`), its partner header (`tag_partner`) and its ceiling parameter at the router's default ceiling
     (`service.ceiling_query`). `body_read` is offered as the call path offers it (a key that goes in
     the JSON body is injected from it). No router, no fallback, no overflow, no hold, no ledger
     entry, no archive record, no capacity mark. Calls are `CALL_GAP_S` apart. The catalog price of
@@ -443,7 +463,8 @@ cron. A listed capability short of two verified vendors is logged and skipped. E
     `site:` the question names, is a miss), so both are contract `output`; the log line names the
     outcome and its reasons, never the body. The row is settled to
     `ready` only on a hit; anything else (an error, no answer, a miss) settles it `failed`, with no
-    bodies, and nothing else is called. If the team was deleted meanwhile, the row is taken back.
+    bodies, and nothing else is called. If the team was deleted or opted out of the archive
+    meanwhile, the row is dropped and `compare-ready:<org_id>` is not set.
 
 **Spend and capacity.** A day's spend is at most `compare_daily_usd` of B's catalog prices, no one
 request above `compare_max_b_micro`, and that holds only where the catalog price is the request's
@@ -457,7 +478,8 @@ its vendors' prices and capacity, and put a vendor that must never be asked in `
 call is settled. A `ready` row holds both outputs and the input, blinded: identifier keys removed at
 any depth (`_treg`, `next_cursor`, `cursor`, `provider`, `served_by`, `endpoint_id`, and `source`
 when it names a vendor), and either vendor's id, endpoint id or API host inside text replaced by
-`[vendor]`, the text kept. Each answer is cut to `compare_max_answer_bytes` and the input to 2 KB,
+`[vendor]`. A dot delimits a vendor identifier in a hostname, including on sibling subdomains.
+Each answer is cut to `compare_max_answer_bytes` and the input to 2 KB,
 `truncated` saying which; `first` (which answer is shown as 1) is random. The team's
 `compare-ready:<org_id>` flag is then set for three days in the shared store, so `TREG_KV_URL` must
 be set for markers and invitations to reach across processes.
@@ -491,10 +513,16 @@ truncated_parts?}`, no vendor, so a pair an agent passes over does not hold back
 more (a row stored meanwhile sets it again). `POST /comparisons {comparison_id, choice:
 1|2|tie|both_bad, reason?}` maps 1/2 back to a/b through `first`, sets `decided` with one
 conditional update (a second verdict returns 200 with the first), and settles the flag the same
-way when nothing is left. Another team's or a failed row is a 404; a caller pinned to tags reads
-and answers none. The team `/mcp/` `compare` tool (scope `treg:read`, like `call_result`, since it
+way when nothing is left. Another team's or a failed row is a 404. A caller whose team opted out
+of the archive or whose membership has a tool, project or tag scope receives no invitation,
+204 on read and 404 on submission. The check uses the resolved caller's team and membership.
+The team `/mcp/` `compare` tool (scope `treg:read`, like `call_result`, since it
 shows the team's past inputs and answers; hidden from OpenAI's clients like `review`) fetches the
 next pair with an instruction line, or submits with `comparison_id` and `choice`.
+
+**Erasure.** Explicit archive erasure deletes the team's comparison rows through
+`comparisons.delete_for_org` and clears the ready flag on a best-effort basis after the database
+commit.
 
 **The invitation carries the pair.** When `/call/` answers a team `/mcp/` call with
 `X-Treg-Hint: compare`, the MCP reads `GET /comparisons/next` and puts the pair in the call result

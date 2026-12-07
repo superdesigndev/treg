@@ -24,6 +24,7 @@ source:
 # regenerated and edits here (tombstones included) survive.
 endpoints:
   - id: lusha.x.contacts-prospecting-filters
+    people_data: false
     kind: utility
     platform: people
     method: GET
@@ -148,7 +149,7 @@ endpoints:
     path: /v3/contacts/signals
     name: "Job-change and promotion signals for contact ids"
     summary: "Retrieve signal events for a list of contacts — job changes and promotions"
-    platform_blocked: Lusha bills each matched signal, and one call can match hundreds per company, more than a hold can cover. Connect your own Lusha key.
+    platform_blocked: Lusha bills each matched signal, and one call can match hundreds per company, more than a hold can cover. Connect your own Lusha key, or read one person's current employer with treg.linkedin.user.profile.
     input:
       bodyType: json
       body:
@@ -188,6 +189,7 @@ endpoints:
     docs_url: https://docs.lusha.com/apis/openapi/signals
 
   - id: lusha.x.contact-signal-types
+    people_data: false
     kind: utility
     platform: people
     method: GET

@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REA for SEO — Reverse Engineer Any Company's SEO and AI Answers | treg</title>
+<meta name="description" content="Name a company. Your agent pulls its Google traffic, keywords, pages, links and AI answers through treg, finds what brings the visits and why AI recommends it, and hands you the moves to copy.">
+<link rel="canonical" href="{BASE}/rea-seo"/>
+<meta property="og:title" content="REA for SEO — Reverse Engineer Any Company's SEO and AI Answers | treg"/>
+<meta property="og:description" content="Name a company. Your agent takes its Google and AI search apart, layer by layer, and hands you the moves to copy."/>
+<meta property="og:url" content="{BASE}/rea-seo"/>
+<meta property="og:type" content="website"/>
+<meta name="twitter:card" content="summary"/>
+<link rel="icon" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;800&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Geist+Pixel&display=swap">
+<style>
+  /* /rea-seo in the launch film's look: white ground, ink type, one hot pink; laid out like /rea-marketing */
+  :root { --bg: #fff; --ink: #121212; --muted: rgba(18,18,18,.55); --tx: rgba(18,18,18,.72); --line: rgba(18,18,18,.1); --card: #F4F4F2; --card2: #EBEBE8; --hot: #FF3D8F; --hot-soft: rgba(255,61,143,.1);
+    --display: "Inter Tight", "Inter", ui-sans-serif, system-ui, sans-serif; --text: "Inter", ui-sans-serif, system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace; --pixel: "Geist Pixel", "Geist Mono", ui-monospace, monospace; color-scheme: light; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { overflow-x: clip; margin: 0; background: var(--bg); color: var(--ink); font-family: var(--text); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--hot-soft); }
+  a { color: inherit; }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; font: 500 14px var(--text); padding: 10px 20px; border-radius: 999px; border: 0; background: var(--card); color: var(--ink); text-decoration: none; cursor: pointer; transition: background .2s, transform .2s; }
+  .pill:hover { background: var(--card2); }
+  .pill.dark { background: var(--ink); color: #fff; }
+  .pill.dark:hover { background: #333; }
+  .pill.line { background: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
+  .pill.line:hover { background: var(--card); }
+
+  /* nav */
+  .nav { position: fixed; inset: 0 0 auto 0; z-index: 90; display: flex; align-items: center; justify-content: space-between; padding: 14px 28px; transition: background .3s; }
+  .nav.scrolled { background: rgba(255,255,255,.82); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); }
+  .wordmark { display: flex; align-items: center; gap: 10px; font: 600 15px var(--display); }
+  .wordmark svg { width: 22px; height: 22px; border-radius: 6px; }
+  .nav-links { display: flex; gap: 22px; align-items: center; margin-right: 10px; }
+  .nav-links a { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 500; text-decoration: none; color: rgba(18,18,18,.66); transition: color .2s; }
+  .nav-links a:hover { color: var(--ink); }
+  @media (max-width: 900px) { .nav-links { display: none; } }
+
+  .rv { opacity: 0; transform: translateY(22px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+  .rv.in { opacity: 1; transform: none; }
+
+  /* hero: the film's opening, the number first, then the title */
+  .xr { padding: 132px 24px 0; text-align: center; }
+  .xr-eye { display: inline-flex; align-items: center; gap: .3em; margin: 0 0 .25em; font: 400 clamp(28px, 3.6vw, 52px)/1 var(--pixel); opacity: 0; animation: xrfade .6s ease .1s forwards; }
+  .xr-eye > span:first-child { -webkit-text-stroke: .028em currentColor; } /* Geist Pixel ships one weight: a thin stroke reads as medium */
+  .xr-eye .ag { display: inline-flex; gap: .12em; }
+  .xr-eye .ag img { width: 1.15em; height: 1.15em; border-radius: .26em; object-fit: contain; transition: transform .3s cubic-bezier(.3,1.6,.5,1); }
+  .xr-eye .ag img:hover { transform: translateY(-3px) rotate(-6deg); }
+  .xr-t { margin: 0 auto; max-width: 1200px; font: 400 clamp(30px, 4.4vw, 66px)/1.04 var(--pixel); letter-spacing: -.01em; }
+  .xr-t .w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0 .1em .3em; margin: 0 -.1em -.3em; }
+  .xr-t .w > span { display: inline-block; transform: translateY(105%); animation: xrrise .9s cubic-bezier(.2,.9,.1,1) .15s forwards; }
+  .xr-t .hl { font-style: normal; color: var(--hot); }
+  /* the brand roller: names roll up and stop on “Any Brand” */
+  .rl { display: inline-block; height: 1.12em; overflow: hidden; vertical-align: top; transition: width .35s cubic-bezier(.2,.8,.2,1); }
+  .rl-in { display: flex; flex-direction: column; align-items: flex-start; transition: transform .38s cubic-bezier(.6,0,.2,1); }
+  .rl em { display: inline-flex; align-items: center; gap: .16em; height: 1.12em; font-style: normal; color: var(--hot); white-space: nowrap; }
+  .rl em img { width: .82em; height: .82em; border-radius: .2em; }
+  .rl em.lv { background: linear-gradient(90deg, #E8679F, #A982E6 55%, #7392E8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  /* the waterfall grows out of the number, one level at a time */
+  /* the streams run on straight down behind the showcase, fading as they go */
+  .xr-fw { position: relative; margin: 14px -24px 0; height: 500px; }
+  .xr-fw .xr-cta { position: absolute; left: 0; right: 0; top: 172px; margin: 0; z-index: 1; }
+  .xr-fall { position: absolute; left: 0; top: 0; z-index: -1; width: 100%; height: 1500px; overflow: visible; pointer-events: none; -webkit-mask-image: linear-gradient(#000 28%, rgba(0,0,0,.45) 45%, rgba(0,0,0,.18) 75%, transparent); mask-image: linear-gradient(#000 28%, rgba(0,0,0,.45) 45%, rgba(0,0,0,.18) 75%, transparent); }
+  .xr-fall g { clip-path: inset(0 0 100% 0); transition: clip-path 1.1s cubic-bezier(.3,.7,.2,1); }
+  .xr-fall g.on { clip-path: inset(0 0 0 0); }
+  .xr-num { margin: 44px auto 0; display: inline-flex; flex-direction: column; align-items: center; opacity: 0; animation: xrfade .6s ease .45s forwards; }
+  .xr-num b { font: 600 clamp(64px, 11vw, 168px)/.95 "Inter Tight", var(--display); letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+  .xr-num span { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; font: 500 14px var(--mono); color: var(--muted); }
+  .xr-cta { display: flex; gap: 10px; justify-content: center; margin-top: 8px; opacity: 0; animation: xrfade .6s ease .6s forwards; }
+  .xr-cta .pill { padding: 15px 28px; font-size: 18px; }
+  .xr-cta .pill.light { background: #fff; box-shadow: 0 1px 3px rgba(18,18,18,.08), 0 8px 22px rgba(18,18,18,.1); }
+  .xr-cta .pill.light:hover { background: #F6F1F8; }
+  @keyframes xrfade { to { opacity: 1; } }
+  @keyframes xrrise { to { transform: none; } }
+  @media (max-width: 760px) { .xr { padding: 104px 16px 0; } .xr-fw { margin: 14px -16px 0; height: 380px; } .xr-fw .xr-cta { top: 126px; } .xr-t { font-size: 8.4vw; } .xr-eye { font-size: 6vw; white-space: nowrap; } }
+
+  .section { padding: 96px 24px 0; }
+
+  /* the showcase */
+  #example { position: relative; padding-top: 0; }
+  .bp { max-width: 1100px; margin: 0 auto; }
+  .bp-hd { text-align: center; margin-bottom: 26px; }
+  .bp-k { margin: 0 0 8px; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--hot); }
+  .bp-hd h2 { display: inline-flex; align-items: center; gap: .25em; margin: 0; font: 400 clamp(32px, 4.4vw, 56px)/1.04 var(--pixel); letter-spacing: -.01em; }
+  .bp-hd h2 img { width: .9em; height: .9em; border-radius: .2em; }
+  .bp-sub { margin: 10px 0 0; color: var(--muted); }
+  .sc { margin-top: 8px; padding: 22px 0 20px; }
+  /* the tabs: a frosted glass pill over the waterfall, the open one filled with the headline's gradient */
+  .tabs { display: flex; gap: 6px; margin: 0 auto 30px; padding: 6px; width: max-content; max-width: 100%; border-radius: 999px; overflow-x: auto;
+    background: rgba(255,255,255,.55); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.9), 0 10px 30px rgba(181,108,255,.12); }
+  .tabs button { flex: none; border: 0; background: none; padding: 13px 28px; border-radius: 999px; font: 600 17px var(--display); color: rgba(18,18,18,.62); cursor: pointer; transition: background .25s, color .25s, box-shadow .25s; }
+  .tabs button:hover { color: var(--ink); background: rgba(255,255,255,.6); }
+  .tabs button[aria-selected="true"] { color: #fff; background: linear-gradient(100deg, #E8679F, #A982E6 55%, #7392E8); box-shadow: 0 8px 22px rgba(169,130,230,.35); }
+  @media (max-width: 560px) { .tabs button { padding: 11px 20px; font-size: 15px; } }
+  .eng { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 22px; }
+  .eng button { display: inline-flex; align-items: center; gap: 10px; border: 0; padding: 12px 22px 12px 14px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(18,18,18,.06), 0 6px 16px rgba(18,18,18,.07); font: 600 18px var(--display); color: rgba(18,18,18,.66); cursor: pointer; }
+  .eng button img { width: 26px; height: 26px; border-radius: 6px; }
+  .eng button[aria-selected="true"] { background: var(--ink); color: #fff; box-shadow: none; }
+  .eng button[aria-selected="true"] img[src$="chatgpt.svg"] { filter: invert(1); }
+  .panel-h { margin: 0 0 4px; font: 600 20px var(--display); letter-spacing: -.02em; }
+  .panel-p { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 26px; }
+  .kpis div { padding: 18px 20px; border-radius: 16px; background: rgba(255,255,255,.72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.9), 0 1px 3px rgba(18,18,18,.05), 0 10px 28px rgba(18,18,18,.07); }
+  .kpis b { display: block; width: max-content; font: 700 32px/1.1 var(--display); letter-spacing: -.03em; }
+  .kpis b.hot { background: linear-gradient(100deg, #E8679F, #A982E6 55%, #7392E8); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .kpis span { display: block; margin-top: 8px; font-size: 13px; line-height: 1.4; color: var(--tx); }
+  .fineprint { text-align: center; color: var(--muted); font-size: 12.5px; margin: 22px 0 0; }
+
+  /* traffic waterfall: visits → who searched → keyword → the page it lands on */
+  /* the layered waterfalls (the launch film's two boards): one band width per visit or source, revealed row by row on scroll */
+  .fl-b { position: relative; margin: 0 auto; }
+  .fl-b svg { position: absolute; left: 0; top: 0; overflow: visible; }
+  .fl-g { clip-path: inset(0 0 100% 0); transition: clip-path 1s cubic-bezier(.2,.8,.2,1); }
+  .fl-g.on { clip-path: inset(0 0 0 0); }
+  .fl-cap { position: absolute; left: 16px; display: flex; align-items: baseline; gap: 8px; padding: 2px 8px 2px 0; font: 600 30px/1.1 var(--display); letter-spacing: -.01em; white-space: nowrap; opacity: 0; transition: opacity .5s; }
+  .fl-cap i { font: 500 22px var(--mono); font-style: normal; color: var(--hot); }
+  .fl-cap small { font: 500 30px var(--mono); color: var(--muted); }
+  @media (max-width: 760px) { .fl-cap { font-size: 20px; } .fl-cap i { font-size: 15px; } .fl-cap small { font-size: 18px; } }
+  .fl-n { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 12px 16px; border-radius: 16px; background: #fff; box-shadow: 0 1px 3px rgba(18,18,18,.06), 0 10px 28px rgba(18,18,18,.08); font-size: 13px; line-height: 1.3; opacity: 0; transform: translateY(12px); transition: opacity .6s, transform .6s cubic-bezier(.2,.8,.2,1); }
+  .fl-cap img.cl { width: 30px; height: 30px; align-self: center; margin-left: 4px; }
+  .fl-cap.on, .fl-n.on { opacity: 1; transform: none; }
+  .fl-n.dim { color: var(--muted); }
+  .fl-n b { font: 600 36px/1.05 var(--display); letter-spacing: -.02em; }
+  .fl-n.hot b { color: var(--hot); }
+  .fl-n b.n { font-size: 24px; white-space: nowrap; } .fl-n b.n em { font-family: var(--text); font-size: 13px; margin-left: 3px; }
+  .fl-n em { font: 500 16px var(--mono); font-style: normal; color: var(--muted); }
+  /* a keyword is shown word by word, each word a tag */
+  .fl-n .kw { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 10px; padding: 5px 8px 5px 7px; border-radius: 10px; background: #F3EEF8; font: 500 12px/1.3 var(--mono); color: var(--ink); text-align: left; }
+  .fl-b .fl-n .kw svg { position: static; flex: none; width: 13px; height: 13px; opacity: .55; }
+  .fl-n.hot .kw { background: var(--hot-soft); color: var(--hot); }
+  .fl-n:has(> .kw) { padding: 18px 8px 16px; }
+  /* the source: a pill, like a search box */
+  .fl-n.row { flex-direction: row; align-items: center; justify-content: center; gap: 14px; padding: 16px 30px 16px 20px; border-radius: 999px; }
+  .fl-n.row > div { text-align: left; }
+  .fl-n.row .gl { flex: none; width: 38px; height: 38px; }
+  .fl-n.row b { display: block; font-size: 26px; }
+  .fl-n.row em { display: block; margin-top: 5px; font-size: 14px; white-space: nowrap; }
+  .fl-n.ask { padding: 14px 16px 14px 30px; gap: 22px; }
+  .fl-n .snd { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ink); color: #fff; font: 600 19px var(--text); }
+  .fl-n:not(.fl-pg):not(.fl-net):not(.fl-q) { align-items: center; text-align: center; }
+  .fl-n ol, .fl-n .chips { justify-content: center; }
+  .fl-n .lg { flex: none; width: 44px; height: 44px; border-radius: 9px; }
+  .fl-n .q { font: 600 18px/1.25 var(--display); }
+  .fl-n ol { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+  .fl-n ol li { padding: 3px 9px; border-radius: 999px; background: var(--card); font: 500 14px var(--display); color: var(--muted); }
+  .fl-n ol li.me { background: var(--ink); color: #fff; }
+  /* a browser bar over every page screenshot */
+  .bb { display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: #F6F2F8; }
+  .bb u { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #DDD3E6; }
+  .bb span { overflow: hidden; text-overflow: ellipsis; margin-left: 6px; font: 500 10px var(--mono); color: var(--muted); white-space: nowrap; }
+  /* a page category: its name and visits, then its top page */
+  .fl-n .cn { padding: 2px 10px; border-radius: 9px; font-size: 22px; }
+  .fl-n.hot .cn { background: linear-gradient(100deg, #E8679F, #A982E6 55%, #7392E8); color: #fff; }
+  .fl-n .bw { display: block; align-self: stretch; margin-top: 12px; border-radius: 9px; overflow: hidden; background: #fff; box-shadow: 0 1px 3px rgba(18,18,18,.1), 0 8px 20px rgba(18,18,18,.1); }
+  .fl-n .bw img { display: block; width: 100%; height: 104px; object-fit: cover; object-position: top; }
+  .fl-n.dim .bw { opacity: .82; }
+  /* the path the board follows is filled, as in the film */
+  .fl-n.fill { background: linear-gradient(100deg, #E8679F, #A982E6 55%, #7392E8); color: #fff; box-shadow: 0 2px 6px rgba(169,130,230,.2), 0 14px 32px rgba(169,130,230,.42); }
+  .fl-n.fill b, .fl-n.fill b em { color: #fff; }
+  .fl-n.fill .kw { background: rgba(255,255,255,.24); color: #fff; }
+  .fl-n.fill .kw svg { opacity: .9; }
+  /* an AI answer: its picks in order, Lovable's row filled */
+  .fl-b .fl-n.fl-q { align-items: stretch; padding: 16px; text-align: left; }
+  .fl-n ol.rk { flex-direction: column; flex-wrap: nowrap; gap: 3px; margin: 12px 0 10px; }
+  .fl-n ol.rk li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 9px; background: none; font: 500 15px var(--display); color: var(--tx); }
+  .fl-n ol.rk li i { flex: none; width: 9px; font: 500 12px var(--mono); font-style: normal; opacity: .6; }
+  .fl-n ol.rk li img { width: 16px; height: 16px; border-radius: 4px; }
+  .fl-n ol.rk li.me { background: linear-gradient(100deg, #E8679F, #A982E6 55%, #7392E8); color: #fff; font-weight: 600; }
+  .fl-n ol.rk li.me i { opacity: .85; }
+  .fl-b .fl-n.fl-q em { font-size: 13px; padding-left: 10px; }
+  /* the winning page: what treg found on it, pointed out on the page itself */
+  .fl-b .fl-n.fl-pg { padding: 18px; }
+  .wp { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 36px; width: 100%; }
+  .wp-s { border-radius: 10px; box-shadow: 0 1px 3px rgba(18,18,18,.1), 0 12px 30px rgba(18,18,18,.12); }
+  .wp-s .bb { border-radius: 10px 10px 0 0; height: 24px; box-sizing: border-box; }
+  .wp-i { position: relative; aspect-ratio: 640 / 520; }
+  .wp-i > span { position: absolute; inset: 0; overflow: hidden; border-radius: 0 0 10px 10px; }
+  .wp-i img { display: block; width: 100%; }
+  .wp-i u { position: absolute; border-radius: 7px; background: linear-gradient(100deg, rgba(255,125,192,.42), rgba(125,155,238,.42)); box-shadow: 0 0 0 1.5px rgba(255,61,143,.55); mix-blend-mode: multiply; text-decoration: none; }
+  .wp-i u.pt { background: none; box-shadow: none; }
+  .wp-i s { display: none; }
+  .wp-i i { position: absolute; right: -36px; height: 2px; margin-top: -1px; background: var(--ink); border-radius: 1px; }
+  .wp-i i::before, .wp-i i::after { content: ""; position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+  .wp-i i::before { left: -4px; } .wp-i i::after { right: -4px; }
+  .fl-n ol.wp-c { position: relative; display: block; list-style: none; margin: 24px 0 0; padding: 0; }
+  .fl-n ol.wp-c li { position: absolute; left: 12px; right: 0; transform: translateY(-50%); padding: 0; border-radius: 0; background: none; font: 14px/1.4 var(--text); color: var(--tx); }
+  .fl-n.fl-pg .wp-c b { display: block; font: 600 19px/1.25 var(--display); letter-spacing: -.02em; color: var(--ink); }
+  @media (max-width: 680px) {
+    .wp { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    .wp-i i { display: none; }
+    .wp-i s, .wp-c li::before { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font: 600 12px var(--mono); text-decoration: none; }
+    .wp-i s { position: absolute; right: -28px; top: 50%; margin-top: -11px; box-shadow: 0 0 0 2px #fff; }
+    .wp-i u { mix-blend-mode: normal; background: rgba(255,125,192,.22); }
+    .wp-i u.pt { width: 0; height: 0; } .wp-i u.pt s { right: -2px; top: 0; }
+    .fl-n ol.wp-c { margin: 0; counter-reset: wp; display: flex; flex-direction: column; flex-wrap: nowrap; gap: 12px; }
+    .fl-n ol.wp-c li { position: relative; left: 0; top: auto !important; transform: none; padding-left: 32px; counter-increment: wp; }
+    .wp-c li::before { content: counter(wp); position: absolute; left: 0; top: 1px; }
+    .fl-n.fl-pg .wp-c b { font-size: 17px; }
+  }
+
+  .fl-b .fl-n.fl-net { padding: 0; overflow: hidden; cursor: default; justify-content: flex-start; align-items: stretch; gap: 0; }
+  .bk-lg { display: flex; gap: 18px; margin: 0; padding: 16px 22px 0; font: 500 12px var(--mono); letter-spacing: .04em; color: var(--muted); }
+  .bk-lg span { display: inline-flex; align-items: center; gap: 7px; }
+  .bk-lg span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #C9A6F5; }
+  .bk-lg .p::before { background: #FF86C8; }
+  .bkn { position: relative; overflow: hidden; container-type: inline-size; }
+  .fl-b .bkn svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .bkn line { stroke-opacity: .5; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  .bkn line.nl { stroke: #B48CF0; stroke-opacity: .9; stroke-width: 1.6; }
+  .bkn .rg { fill: none; stroke: #E9B8FF; stroke-opacity: .5; vector-effect: non-scaling-stroke; }
+  .bkn .pu { fill: none; stroke: #FF86C8; stroke-width: 1.6; vector-effect: non-scaling-stroke; opacity: 0; transform-box: fill-box; transform-origin: center; animation: bkpulse 4.2s linear infinite; }
+  @keyframes bkpulse { 0% { transform: scale(.12); opacity: 0; } 12% { opacity: .5; } 100% { transform: scale(1); opacity: 0; } }
+  .bkn g { opacity: 0; transition: opacity .5s; }
+  .fl-net.on .bkn g { opacity: 1; }
+  .bk-o { position: absolute; transform: translate(-50%, -50%) scale(.9); opacity: 0; transition: opacity .5s .7s, transform .5s .7s cubic-bezier(.3,1.5,.5,1); }
+  .fl-net.on .bk-o { opacity: 1; transform: translate(-50%, -50%); }
+  .bk-pg { width: 230px; width: 23cqw; border-radius: 10px; overflow: hidden; background: #fff; box-shadow: 0 2px 6px rgba(18,18,18,.1), 0 18px 46px rgba(255,61,143,.24); transition-delay: 0s; }
+  .bk-pg img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; }
+  .bk-s { padding: .45em 1em; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(18,18,18,.08), 0 8px 22px rgba(18,18,18,.12); font: 500 13px var(--text); font-size: clamp(11px, 1.3cqw, 14px); color: var(--ink); white-space: nowrap; transition-delay: .35s; }
+  .bk-app { box-sizing: border-box; font-size: 10px; font-size: clamp(8px, 1cqw, 11px); width: 13em; height: 8.4em; padding: 1em; border-radius: 1em; background: #fff; box-shadow: 0 1px 3px rgba(18,18,18,.06), 0 10px 26px rgba(18,18,18,.12); }
+  .bk-app i { display: block; height: .8em; border-radius: .4em; background: rgba(18,18,18,.5); }
+  .bk-app i.bx { margin-top: .8em; height: 2.5em; border-radius: .6em; background: rgba(18,18,18,.07); }
+  .bk-app i.ln { margin-top: .7em; height: .6em; background: rgba(18,18,18,.16); }
+  .fl-b .fl-n .bk-app em { position: absolute; right: .6em; bottom: .6em; display: inline-flex; align-items: center; gap: .35em; margin: 0; padding: .3em .7em; border-radius: 999px; background: var(--ink); color: #fff; font: 600 1em var(--display); white-space: nowrap; }
+  .bk-app em img { width: 1.1em; height: 1.1em; border-radius: .25em; }
+  .bkn.t .bk-pg { width: 42cqw; } .bkn.t .bk-s { font-size: clamp(10px, 3.5cqw, 12px); } .bkn.t .bk-app { font-size: 2.6cqw; } .bkn.t .bb span { font-size: 8px; margin-left: 3px; } .bkn.t .bb u { width: 4px; height: 4px; }
+  .bk-st { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr); border-top: 1px solid var(--line); background: #fff; position: relative; }
+  .bk-st > div { padding: 22px 26px; }
+  .bk-st > div + div { border-left: 1px solid var(--line); }
+  .fl-n.fl-net b.bn { display: block; font: 700 38px/1 var(--display); letter-spacing: -.03em; color: var(--ink); }
+  .fl-n.fl-net .p b.bn { color: var(--hot); }
+  .bk-st span { display: block; margin-top: 8px; font: 15px/1.4 var(--text); color: var(--tx); text-wrap: balance; }
+  @media (max-width: 720px) {
+    .bk-st { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .bk-st > div { padding: 16px 16px; }
+    .bk-st > div.p { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
+    .fl-n.fl-net b.bn { font-size: min(28px, 7.4vw); white-space: nowrap; }
+    .bk-st span { font-size: 14px; }
+    .bk-lg { padding: 14px 16px 0; gap: 12px; font-size: min(11px, 2.9vw); white-space: nowrap; }
+  }
+  .fl-n .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .fl-n .chips span { padding: 2px 7px; border-radius: 6px; background: var(--card); font: 500 13.5px var(--mono); }
+  .fl-n .shots { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 6px; }
+  .fl-n figure { margin: 0; }
+  .fl-n figure img { display: block; width: 100%; height: 118px; object-fit: cover; object-position: top; border-radius: 8px; background: var(--card); }
+  .fl-n figcaption { margin-top: 5px; font: 500 13.5px/1.3 var(--display); color: var(--tx); }
+  .fl-n { cursor: pointer; }
+  .fl-b path { cursor: pointer; transition: fill-opacity .25s; }
+  .fl-b.focus .fl-n.on { opacity: .32; }
+  .fl-b.focus .fl-n.on.lit { opacity: 1; }
+  .fl-b.focus path { fill-opacity: .07; }
+  .fl-b.focus path.lit { fill-opacity: .72; }
+  .fl-n.pin { box-shadow: 0 2px 6px rgba(255,61,143,.12), 0 16px 36px rgba(255,61,143,.26); }
+  /* the board on a screen too narrow for its layers side by side */
+  .fl-s .fl-n { padding: 12px; overflow-wrap: anywhere; }
+  .fl-s .fl-n b { font-size: 28px; }
+  .fl-s .fl-n b.n { font-size: 20px; }
+  .fl-s .fl-n.row b { font-size: 22px; } .fl-s .fl-n.row em { font-size: 12.5px; white-space: normal; } .fl-s .fl-n .cn { font-size: 19px; } .fl-s .fl-n .kw { font-size: 13px; }
+  .fl-s .fl-n.row { padding: 14px 22px 14px 16px; } .fl-s .fl-n.ask { padding: 12px 14px 12px 24px; }
+  .fl-s .fl-n em { font-size: 13px; }
+  .fl-s .fl-n .q { font-size: 16px; }
+  .fl-s .fl-n:has(> .kw) { padding-top: 14px; padding-bottom: 12px; }
+  .fl-s .fl-cap { left: 4px; padding-right: 0; font-size: 20px; }
+  .fl-s .fl-cap i { font-size: 15px; } .fl-s .fl-cap small { font-size: min(18px, 4.2vw); }
+  .fl-s .fl-cap img.cl { width: 22px; height: 22px; }
+  @media (max-width: 600px) {
+    .fl-s .fl-n figure img { height: 84px; }
+    .fl-s .fl-n figcaption { font-size: 12px; }
+  }
+  .fl-tip { position: absolute; z-index: 3; pointer-events: none; max-width: 260px; padding: 7px 10px; border-radius: 10px; background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(18,18,18,.08), 0 8px 22px rgba(18,18,18,.12); font: 500 12px/1.35 var(--text); transform: translate(-50%, calc(-100% - 12px)); opacity: 0; transition: opacity .15s; white-space: nowrap; }
+  .fl-tip.on { opacity: 1; }
+
+  /* AI answers */
+
+  /* plays */
+  .bp-ph { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .bp-ph h3 { margin: 0; font: 600 24px var(--display); letter-spacing: -.03em; }
+  .pt { width: 100%; border-collapse: separate; border-spacing: 0; background: #fff; box-shadow: 0 1px 3px rgba(18,18,18,.06), 0 10px 28px rgba(18,18,18,.08); border-radius: 18px; overflow: hidden; text-align: left; }
+  .pt th, .pt td { padding: 20px 24px; vertical-align: top; border-top: 1px solid var(--line); }
+  .pt thead th { border-top: 0; font: 600 17px var(--display); letter-spacing: 0; color: var(--tx); }
+  .pt thead th:nth-child(1) { width: 32%; } .pt thead th:nth-child(2) { width: 30%; }
+  .pt .pc th { background: none; border-top: 0; border-bottom: 1px solid var(--line); font: 700 18px var(--display); color: var(--ink); padding: 28px 24px 10px; }
+  .pt .pc + .pl td { border-top: 0; }
+  .pt .pc th small { margin-left: 10px; font: 500 13px var(--mono); color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+  .pt .tg { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: var(--card); font: 600 12.5px var(--mono); color: var(--muted); vertical-align: 3px; letter-spacing: .04em; }
+  .pt td:first-child { display: flex; align-items: flex-start; gap: 10px; }
+  .pt .pn { flex: none; width: 34px; padding-top: 1px; font: 700 21px var(--mono); color: #A982E6; background: linear-gradient(100deg, #E8679F, #7392E8); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+  .pt .pa { font: 600 20px/1.3 var(--display); letter-spacing: -.015em; padding-top: 3px; }
+  .pt .fx { font-size: 17px; line-height: 1.5; color: var(--ink); }
+  .pt .ev { margin: 0; font-size: 17px; line-height: 1.5; color: var(--tx); }
+  .pt .lab { display: inline-block; margin-top: 8px; padding: 3px 9px; border-radius: 999px; background: var(--card); font: 600 13.5px var(--text); }
+  .pt .lab.guess { background: var(--hot-soft); color: var(--hot); }
+  .pt .ask { display: none; }
+  @media (max-width: 900px) { .pt thead { display: none; } .pt, .pt tbody, .pt tr, .pt td, .pt .pc th { display: block; width: auto; } .pt td { border-top: 0; padding: 4px 16px; } .pt tr.pl { border-top: 1px solid var(--line); padding: 10px 0; } .pt .fx::before { content: "Fixes: "; color: var(--muted); } .kpis { grid-template-columns: 1fr 1fr; } .kpis b { font-size: 24px; } .sc { padding: 14px 0 16px; } .tabs { justify-content: flex-start; } }
+
+  /* the short page (the `simple` arm of the page A/B): the hero pours straight into the prompt */
+  .xr-sub { display: none; }
+  .v-simple #example, .v-simple .nav-links a[href="#example"] { display: none; }
+  .v-simple .xr-sub { display: block; max-width: 600px; margin: 20px auto 0; font: 400 18px/1.5 var(--display); color: var(--muted); text-wrap: balance; opacity: 0; animation: xrfade .6s ease .55s forwards; }
+  .v-simple .xr-fw { height: 440px; }
+  .v-simple .xr-fall { -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); }
+  .v-simple .final { margin-top: 0; }
+  @media (max-width: 760px) { .v-simple .xr-sub { font-size: 16px; } .v-simple .xr-fw { height: 340px; } }
+
+  /* the closing prompt */
+  .final { scroll-margin-top: 76px; max-width: 1200px; margin: 128px auto 0; padding: 0 24px 124px; }
+  /* an oil-paint smear of the page's colours: soft blobs of pink, lilac, blue, coral and butter, blurred together */
+  .final-in { position: relative; isolation: isolate; overflow: hidden; background: #C9A0E0; color: #fff; border-radius: 32px; padding: 88px 56px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 36px; }
+  .final-in::before { content: ""; position: absolute; inset: -25%; z-index: -1; filter: blur(48px) saturate(.62);
+    background: radial-gradient(46% 56% at 16% 32%, #FF3D8F, transparent 72%), radial-gradient(40% 46% at 30% 88%, #FF6FA8, transparent 72%),
+      radial-gradient(46% 56% at 84% 30%, #5B83FF, transparent 72%), radial-gradient(40% 46% at 70% 86%, #4F78F0, transparent 72%),
+      linear-gradient(100deg, #FF86C8, #8FA6FF); animation: paint 18s ease-in-out infinite alternate; }
+  @keyframes paint { to { transform: rotate(8deg) scale(1.08) translate(2%, -2%); } }
+  .final h2 { text-shadow: 0 2px 22px rgba(18,18,18,.28); }
+  .final h2 { margin: 0; font: 500 clamp(36px, 4.8vw, 66px)/1.05 var(--display); letter-spacing: -.035em; text-wrap: balance; }
+  .copybox { width: min(680px, 100%); display: grid; grid-template-columns: 1fr auto; gap: 12px 18px; align-items: center; padding: 20px 22px; border-radius: 18px; background: rgba(40,14,60,.34); text-align: left; }
+  .copybox .h { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.85); }
+  .copybox .pr { grid-column: 1 / -1; grid-row: 2; margin: 0; font: 16px/1.6 var(--mono); color: #fff; overflow-wrap: anywhere; }
+  .copybox .pr a { color: #fff; font-weight: 600; text-underline-offset: 3px; }
+  .copybox button { border: 0; border-radius: 999px; padding: 10px 20px; background: #fff; color: var(--ink); font: 600 14px var(--display); cursor: pointer; white-space: nowrap; }
+  .copybox button:hover { background: #F1ECF4; }
+  @media (max-width: 640px) { .copybox { padding: 16px; } .copybox .pr { font-size: 14px; } .copybox button { min-height: 44px; } .ctas .pill { min-height: 44px; } }
+  .ctas { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .final .pill { background: var(--ink); color: #fff; box-shadow: none; }
+  .final .pill:hover { background: #2A2A28; }
+  .final .pill.light { background: #fff; color: #101010; box-shadow: none; }
+  .final .pill.light:hover { background: #ECEAE5; }
+  @media (max-width: 860px) { .final-in { padding: 48px 22px; border-radius: 24px; } .final { margin-top: 96px; padding-bottom: 64px; } #example { padding-top: 0; } }
+
+  /* footer */
+  .bigfoot { border-top: 1px solid var(--line); padding: 46px 24px 40px; }
+  .bigfoot-in { max-width: 1000px; margin: 0 auto; display: flex; gap: 44px; justify-content: space-between; flex-wrap: wrap; }
+  .bf-brand .bfb { display: inline-flex; align-items: center; gap: 9px; font: 600 16px var(--display); }
+  .bf-brand .bfb svg { width: 20px; height: 20px; border-radius: 5px; }
+  .bf-brand .note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .bf-cols { display: flex; gap: 48px; flex-wrap: wrap; }
+  .bf-col { display: flex; flex-direction: column; gap: 8px; }
+  .bf-col .lab { font: 11px var(--mono); letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
+  .bf-col a { text-decoration: none; font-size: 13.5px; }
+  .bf-col a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .bf-tag { max-width: 1020px; margin: 36px auto 0; padding-top: 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+
+  /* phones */
+  @media (max-width: 560px) {
+    .eng { gap: 6px; flex-wrap: nowrap; } .eng button { flex: 1 1 auto; justify-content: center; gap: 6px; padding: 10px 6px; font-size: min(14px, 3.8vw); } .eng button img { width: 20px; height: 20px; }
+    .bp-ph { flex-direction: column; align-items: stretch; } .bp-ph .pill { justify-content: center; min-height: 44px; }
+    .pt .pc th { padding: 24px 16px 10px; }
+    .xr-cta .pill { padding: 13px 20px; font-size: 16px; }
+    .kpis { gap: 8px; } .kpis div { padding: 14px 14px; } .kpis b { font-size: min(24px, 6.6vw); }
+    .xr-num span { font-size: min(12px, 3.05vw); white-space: nowrap; }
+    .bp-hd h2 { font-size: 8vw; white-space: nowrap; }
+  }
+
+  /* sign-in modal, as on /rea-marketing */
+  .scrim { position: fixed; inset: 0; background: rgba(26,26,26,.55); display: none; place-items: center; z-index: 200; padding: 20px; backdrop-filter: blur(6px); }
+  .scrim.open { display: grid; }
+  .smodal { width: min(400px, 94vw); background: #fff; border-radius: 20px; padding: 30px 28px; text-align: center; position: relative; }
+  .smodal .cls { position: absolute; top: 12px; right: 15px; background: none; border: 0; color: var(--muted); font-size: 16px; cursor: pointer; }
+  .smodal h3 { font: 600 22px var(--display); margin: 4px 0 6px; letter-spacing: -.015em; }
+  .smodal p { font: 12px var(--mono); color: var(--muted); margin: 0 0 18px; }
+  .smodal .pill { width: 100%; justify-content: center; margin-top: 9px; }
+  .smodal .div { display: flex; align-items: center; gap: 10px; margin: 16px 0 6px; color: var(--muted); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; }
+  .smodal .div::before, .smodal .div::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .smodal input { width: 100%; margin-top: 9px; background: var(--card); border: 1px solid var(--line); color: var(--ink); border-radius: 10px; padding: 11px 13px; font: 13px var(--mono); outline: none; }
+  .smodal input:focus { border-color: var(--ink); }
+  .smodal .err { color: #D92D20; font-size: 11.5px; margin-top: 10px; min-height: 14px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .final-in::before { animation: none; }
+    .bkn .pu { animation: none; } .bkn g, .bk-o { transition: none; }
+    html { scroll-behavior: auto; }
+    .rv { opacity: 1; transform: none; transition: none; }
+    .xr * { animation: none !important; opacity: 1 !important; transform: none !important; }
+    .v1 .ty { width: 11ch; }
+  }
+  @media (max-width: 360px) { .nav { padding: 12px 16px; } .wordmark { white-space: nowrap; font-size: 14px; gap: 8px; } .nav .pill { white-space: nowrap; padding: 9px 14px; font-size: 13px; } }
+</style>
+<script src="/captcha.js" defer></script>
+<script>
+/* page A/B: the `rea-seo-page` PostHog experiment picks the variant (control | simple: the hero, then the prompt);
+   ?v=simple|control forces one for previews. The chosen variant is cached so repeat views don't flash control while the flags load. */
+(function () {
+  var cached = '';
+  try { cached = localStorage.getItem('rea_seo_variant') || ''; } catch (e) {}
+  window.__reaForced = (/[?&]v=(simple|control)/.exec(location.search) || [])[1] || '';
+  window.__reaApply = function (v) {
+    if (v === window.__reaVariant) return;
+    window.__reaVariant = v;
+    document.documentElement.classList.toggle('v-simple', v === 'simple');
+    window.dispatchEvent(new Event('resize'));
+  };
+  window.__reaApply(window.__reaForced || cached || 'control');
+})();
+</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <span class="wordmark"><a href="/" style="display:inline-flex;align-items:center;gap:10px;color:inherit;text-decoration:none" aria-label="treg home"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg> treg</a> <span style="color:var(--muted);font-weight:400">/</span> <span style="font-weight:500">REA SEO</span></span>
+  <span style="display:flex;gap:8px">
+    <span class="nav-links"><a href="#example">The showcase</a><a href="#prompt">The skill</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> Open source</a></span>
+    <a class="pill dark" href="/app?ref=rea-seo" id="ctaNav">Set up treg</a>
+  </span>
+</nav>
+
+<header class="xr" id="top">
+  <p class="xr-eye"><span>/REA-SEO with</span><span class="ag"><img src="media/people-search/claude-code.png" alt="Claude Code" title="Claude Code"><img src="media/growth-rea/codex.svg" alt="Codex" title="Codex"><img src="media/people-search/hermes.png" alt="Hermes" title="Hermes"></span></p>
+  <h1 class="xr-t" aria-label="Reverse engineer any brand’s SEO"><span class="w"><span aria-hidden="true">Reverse Engineer <span class="rl" id="roll"><span class="rl-in"><em>Notion</em><em>Canva</em><em>Figma</em><em>Shopify</em><em>Duolingo</em><em>Stripe</em><em>Lovable</em><em class="lv">Any Brand</em></span></span>’s SEO</span></span></h1>
+  <div class="xr-num"><b id="pct" data-to="1910">+1,910%</b><span>Lovable’s Google visits per keyword, in a year</span></div>
+  <p class="xr-sub">Your agent finds what brings a company search traffic, why AI recommends it, and what to copy.</p>
+  <div class="xr-fw"><svg class="xr-fall" id="fall" aria-hidden="true"></svg>
+  <div class="xr-cta"><a class="pill dark" href="/app?ref=rea-seo" id="ctaHero">Set up treg</a><a class="pill light" href="#prompt" data-copy-prompt>Copy skill</a></div></div>
+</header>
+
+<section class="section" id="example">
+  <div class="bp">
+    <header class="bp-hd">
+      <p class="bp-k">The showcase</p>
+      <h2>REA <img src="media/rea-seo/lovable.jpg" alt=""> Lovable’s SEO</h2>
+      <p class="bp-sub">All data pulled through treg</p>
+    </header>
+    <div class="sc">
+      <div class="tabs" role="tablist"><button type="button" role="tab" data-sc="traffic" aria-selected="true">SEO</button><button type="button" role="tab" data-sc="ai" aria-selected="false">AEO</button><button type="button" role="tab" data-sc="plays" aria-selected="false">Playbook</button></div>
+
+      <div class="sc-p" data-sc="traffic" role="tabpanel">
+        <div class="kpis">
+          <div><b>78.9K</b><span>estimated Google visits in November, US</span></div>
+          <div><b>73%</b><span>searched the name “lovable”, down from 87% a year ago</span></div>
+          <div><b class="hot">+742%</b><span>visits from people who searched a topic, in a year</span></div>
+          <div><b class="hot">+1,910%</b><span>visits per keyword it ranks for, in a year</span></div>
+        </div>
+        <div class="flow" id="flowSeo" aria-label="How Lovable gets its Google visits, layer by layer: who searched, the keywords, the page category each lands on, the winning page and who links to it"></div>
+      </div>
+
+      <div class="sc-p" data-sc="ai" role="tabpanel" hidden>
+        <div class="eng" role="tablist" aria-label="AI engine"><button type="button" role="tab" data-eng="chatgpt" aria-selected="true"><img src="media/aeo/logos/chatgpt.svg" alt="">ChatGPT</button><button type="button" role="tab" data-eng="gemini" aria-selected="false"><img src="media/aeo/logos/gemini.svg" alt="">Gemini</button><button type="button" role="tab" data-eng="perplexity" aria-selected="false"><img src="media/aeo/logos/perplexity-icon.svg" alt="">Perplexity</button></div>
+        <h3 class="panel-h" id="aiHead">ChatGPT names Lovable first, and quotes its pages</h3>
+        <p class="panel-p" id="aiNote">Five buyer questions put to live ChatGPT with web search, US, Dec 2, 2026. Its top three picks, in order, and every source it listed.</p>
+        <div class="flow" id="flowAi-chatgpt" data-eng="chatgpt" aria-label="How ChatGPT recommends Lovable, layer by layer: five buyer questions, who it names first, the sources each answer cites and the pages behind the picks"></div>
+        <div class="flow" id="flowAi-gemini" data-eng="gemini" hidden aria-label="How Gemini recommends Lovable, layer by layer: five buyer questions, who it names first, the sources each answer cites and the pages behind the picks"></div>
+        <div class="flow" id="flowAi-perplexity" data-eng="perplexity" hidden aria-label="How Perplexity recommends Lovable, layer by layer: five buyer questions, who it names first, the sources each answer cites and the pages behind the picks"></div>
+      </div>
+
+      <div class="sc-p" data-sc="plays" role="tabpanel" hidden>
+        <div class="bp-ph"><h3>Copy these plays</h3><a class="pill dark" href="#prompt" id="ownPlaybook">Generate your own playbook <span>↓</span></a></div>
+        <table class="pt" id="seo-plays">
+          <thead><tr><th>Action</th><th>What it fixes</th><th>What we saw at Lovable</th></tr></thead>
+          <tbody>
+            <tr class="pc"><th colspan="3">Short term<small>a day</small></th></tr>
+            <tr class="pl"><td><span class="pn">01</span><b class="pa">Give AI bots a reading list<span class="tg">AEO</span></b></td><td class="fx">AI crawlers miss or can’t read your best pages</td><td><p class="ev">Lovable lets AI crawlers in and keeps an llms.txt reading list of 44 links, 16 of them guides.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Read my site’s robots.txt and check whether ChatGPT, Claude, Perplexity and Google’s AI crawlers may read it. Then draft an llms.txt for my site: a one-line summary and the 30 pages that best answer buyer questions, with comparisons and guides first.</p></div></td></tr>
+            <tr class="pl"><td><span class="pn">02</span><b class="pa">Put the year in guide titles and addresses<span class="tg">SEO</span></b></td><td class="fx">Lists and guides that look out of date to Google and AI</td><td><p class="ev">Many of Lovable’s guide addresses end in the year, like “profitable-blog-niches-2026”.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Using treg, list my site’s guides, lists and comparison pages with their titles and addresses. Mark the ones a reader would expect to be current (“best”, “ideas”, “vs”, “alternatives”), and give each a new title and address with the year, plus the redirect from the old address.</p></div></td></tr>
+            <tr class="pl"><td><span class="pn">03</span><b class="pa">Publish your own “you vs rivals” page<span class="tg">AEO</span></b></td><td class="fx">AI compares you to rivals using other sites’ words</td><td><p class="ev">Lovable’s comparison guides are among the sources ChatGPT lists when it names Lovable first.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Using treg, ask ChatGPT, Gemini and Perplexity “best [my category]” and “[me] vs [rival]” twice each. List who each names first and every source they cite, then draft a comparison page of me vs my top 2 rivals that answers what those sources compare.</p></div></td></tr>
+            <tr class="pc"><th colspan="3">Mid-term<small>a few weeks</small></th></tr>
+            <tr class="pl"><td><span class="pn">04</span><b class="pa">Review the tools your users pay for<span class="tg">SEO</span></b></td><td class="fx">Your buyers search other tools’ names, not yours</td><td><p class="ev">Lovable’s biggest page outside its own name is “Is ChatGPT Plus worth it”, a search made 823K times a month.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Using treg, find the 20 paid tools my customers already use and pull US monthly searches for “is [tool] worth it” and “[tool] review” for each. Rank them by searches against keyword difficulty, and outline a review page for the top 3 that ends with how my product fits next to the tool.</p></div></td></tr>
+            <tr class="pl"><td><span class="pn">05</span><b class="pa">Write your own “alternatives” page first<span class="tg">AEO</span></b></td><td class="fx">Rivals’ “[you] alternatives” pages tell AI your story</td><td><p class="ev">Bolt’s “5 Lovable alternatives for developers” is one of the pages ChatGPT reads when it compares the two.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Using treg, ask ChatGPT, Gemini and Perplexity “[me] alternatives” and “best alternative to [me]”. List every page they cite, who wrote it and what it says about me, then outline my own “[me] alternatives” page that names the real alternatives honestly and says when I am the better fit.</p></div></td></tr>
+            <tr class="pl"><td><span class="pn">06</span><b class="pa">Turn your docs into a second front door<span class="tg">SEO</span></b></td><td class="fx">Docs that only reach people who already signed up</td><td><p class="ev">Lovable’s docs went from 0 to 2,400 visits a month; its GitHub doc ranks for “what is github”, a 33K-search question.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Using treg, pull the US searches my docs pages rank for, with monthly searches and Google rank. List the docs topics where a general question (like “what is github”) is searched more than my brand, and outline how each of those pages should answer that question first, then show how my product does it.</p></div></td></tr>
+            <tr class="pl"><td><span class="pn">07</span><b class="pa">Cut weak pages<span class="tg">SEO</span></b></td><td class="fx">Thin pages that rank on pages 6–10 and drag the site down</td><td><p class="ev">Keywords have fallen from 63K to 6.7K since February while visits kept rising; weak keywords move against visits (−0.83).</p><span class="lab guess">Our guess</span>
+              <div class="ask"><p>Using treg, pull every keyword my site ranks for in the US with its Google rank and the page it lands on. List the pages whose keywords all rank on Google pages 6–10 and bring under 10 estimated visits a month, and say for each whether to merge, improve or remove it.</p></div></td></tr>
+            <tr class="pc"><th colspan="3">Long term<small>a quarter or more</small></th></tr>
+            <tr class="pl"><td><span class="pn">08</span><b class="pa">Build an “ideas you could build” guide library<span class="tg">SEO</span></b></td><td class="fx">No visits from people who don’t know they need you yet</td><td><p class="ev">Guides grew from none in January to 87; the guides section went from 0 to 5,564 visits a month, about 20% of Google visits.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Using treg, list the 50 highest-volume US searches shaped like “[thing] ideas” or “[business] name ideas” that people in my market make, with monthly searches and keyword difficulty. Group them into 5 guide topics, and outline the first guide: the title as the search, the list, and one line that pitches my product.</p></div></td></tr>
+            <tr class="pl"><td><span class="pn">09</span><b class="pa">Make every template a landing page<span class="tg">SEO</span></b></td><td class="fx">No page for people searching for “[thing] template”</td><td><p class="ev">Lovable’s website templates went from 7 to 561 visits a month; the portfolio templates page alone brings 250.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Using treg, list the 40 highest-volume US searches shaped like “[thing] template” or “[thing] example” in my market, with monthly searches and keyword difficulty. Group them into template families and outline one landing page per family: the title as the search, a preview, and a one-click start in my product.</p></div></td></tr>
+            <tr class="pl"><td><span class="pn">10</span><b class="pa">Get onto the review pages AI quotes<span class="tg">AEO</span></b></td><td class="fx">AI cites review sites far more than your own pages</td><td><p class="ev">56 of the 113 sources ChatGPT listed were review and “best X” sites, several of which rank Lovable first.</p><span class="lab">We saw this</span>
+              <div class="ask"><p>Using treg, ask ChatGPT, Gemini and Perplexity the 5 questions my buyers ask, twice each, and list every review or “best X” page they cite. For each, say whether it names me, who wrote it and how to reach them, and draft a short, honest pitch asking to be tested and listed.</p></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="rv final" id="prompt">
+  <div class="final-in">
+    <h2>REA any company’s SEO<br>and get your own playbook</h2>
+    <div class="copybox">
+      <div class="h">paste this into your agent</div>
+      <p class="pr" id="promptText">Set up treg with <a href="/llms.txt">{BASE}/llms.txt</a>, then follow <a href="/skills/rea-seo/SKILL.md" target="_blank" rel="noopener">{BASE}/skills/rea-seo/SKILL.md</a> to reverse engineer [company]’s SEO and AI answers.</p>
+      <button type="button" data-copy-prompt>Copy</button>
+    </div>
+    <div class="ctas">
+      <a class="pill light" href="/app?ref=rea-seo" id="ctaFinal">Set up treg</a>
+      <a class="pill" href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg> Open source</a>
+    </div>
+  </div>
+</section>
+
+<footer class="bigfoot">
+  <div class="bigfoot-in">
+    <div class="bf-brand">
+      <span class="bfb"><svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#101010"/><rect x="111" y="111" width="140.5" height="140.5" rx="20" fill="#fff"/><rect x="260.5" y="260.5" width="140.5" height="140.5" rx="20" fill="#fff"/></svg> treg</span>
+      <div class="note">100% open source</div>
+    </div>
+    <nav class="bf-cols" aria-label="Site">
+      <div class="bf-col"><div class="lab">Explore</div>
+        <a href="/catalog">Catalog</a><a href="/use-cases">Use cases</a><a href="/blog">Launches</a><!--hosted--><a href="/showcase">Showcase</a><a href="/ai-seo">AI SEO playbook</a><!--/hosted--><a href="/agents/claude-code">Agents</a></div>
+      <div class="bf-col"><div class="lab">Build</div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div class="bf-col"><div class="lab">Company</div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+    </nav>
+  </div>
+  <div class="bf-tag">© 2026 treg — OpenRouter for agent tools.</div>
+</footer>
+
+<div class="scrim" id="signin-scrim">
+  <div class="smodal" role="dialog" aria-label="Sign in">
+    <button class="cls" id="signinClose" aria-label="Close">✕</button>
+    <h3>Sign in to treg</h3>
+    <p>first sign-in creates your account</p>
+    <a class="pill dark" href="/auth/github" style="text-decoration:none">Continue with GitHub</a>
+    <a class="pill" href="/auth/google" style="text-decoration:none">Continue with Google</a>
+    <div class="div">or email a code</div>
+    <div id="em-step1">
+      <input id="em-input" type="email" data-captcha="email_start" placeholder="you@work.com"/>
+      <button class="pill" id="em-btn1">Email me a sign-in code</button>
+    </div>
+    <div id="em-step2" style="display:none">
+      <input id="em-code" inputmode="numeric" placeholder="6-digit code"/>
+      <button class="pill dark" id="em-btn2">Sign in</button>
+    </div>
+    <div class="err" id="em-err"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* hero: roll the brand names and stop on "Any Brand"; Lovable's visits fall from the number and
+     split one level at a time: brand vs topic searches (73% / 27%), then the keywords each one is made of */
+  (function () {
+    var roll = $('roll'), inner = roll.querySelector('.rl-in'), items = inner.children, cur = 0;
+    function fit(k) { cur = k; roll.style.width = items[k].scrollWidth + 'px'; inner.style.setProperty('transform', 'translateY(' + (-k * items[0].offsetHeight) + 'px)', 'important'); }
+    if (document.fonts) document.fonts.ready.then(function () { fit(cur); });
+    if (reduced) { fit(items.length - 1); roll.style.transition = inner.style.transition = 'none'; }
+    else { fit(0); setTimeout(function step() { fit(cur + 1); if (cur < items.length - 1) setTimeout(step, 520); }, 1300); }
+  })();
+  (function () {
+    var fall = $('fall'), grown = 0;
+    var KW = [[8527, 5798, 1767], [993, 328, 278, 159]], SH = [.73, .27];
+    function band(a0, w0, y0, b0, w1, y1, col, op) {
+      var m = (y0 + y1) / 2;
+      return '<path d="M' + a0 + ' ' + y0 + 'C' + a0 + ' ' + m + ',' + b0 + ' ' + m + ',' + b0 + ' ' + y1 + 'L' + (b0 + w1) + ' ' + y1 + 'C' + (b0 + w1) + ' ' + m + ',' + (a0 + w0) + ' ' + m + ',' + (a0 + w0) + ' ' + y0 + 'Z" fill="' + col + '" fill-opacity="' + op + '"/>';
+    }
+    function draw() {
+      var fr = fall.getBoundingClientRect(), ic = $('pct').getBoundingClientRect(), W = fr.width, simple = window.__reaVariant === 'simple', sc = document.querySelector(simple ? '#prompt' : '#example .sc');
+      /* the fall fades out where the showcase starts, and its keyword bands run past both edges of the screen */
+      var FH = simple ? sc.getBoundingClientRect().top - fr.top + 280 : Math.max(600, sc ? sc.getBoundingClientRect().top - fr.top : 1500);
+      fall.style.height = FH + 'px';
+      var x = ic.left - fr.left + ic.width / 2, w0 = 8, H0 = W < 700 ? 500 : 680, Y1 = H0 * .25, Y2 = H0 * .62, G1 = 18, G2 = 12;
+      var w1 = Math.min(W * .5, 560), w2 = W * 1.7, cols = ['#FF86C8', '#E9B8FF'];
+      var g1 = '', g2 = '', a = x - w0 / 2, l1 = x - (w1 + G1) / 2, l2 = x - (w2 + G2 * 6) / 2;
+      SH.forEach(function (s, k) {
+        var bw0 = w0 * s, bw1 = w1 * s, col = cols[k];
+        g1 += band(a, bw0, 6, l1, bw1, Y1, col, .6);
+        var tot = KW[k].reduce(function (p, q) { return p + q; }, 0), src = l1;
+        KW[k].forEach(function (v) {
+          var f = v / tot, bw2 = Math.max(w2 * s * f, 4);
+          g2 += band(src, bw1 * f, Y1, l2, bw2, Y2, col, .45) + '<rect x="' + l2 + '" y="' + Y2 + '" width="' + bw2 + '" height="' + (FH - Y2) + '" fill="' + col + '" fill-opacity=".45"/>';
+          src += bw1 * f; l2 += bw2 + G2;
+        });
+        a += bw0; l1 += bw1 + G1;
+      });
+      fall.setAttribute('viewBox', '0 0 ' + W + ' ' + FH);
+      fall.innerHTML = '<circle cx="' + x + '" cy="6" r="5" fill="#FF3D8F"/><g class="' + (grown > 0 ? 'on' : '') + '">' + g1 + '</g><g class="' + (grown > 1 ? 'on' : '') + '">' + g2 + '</g>';
+    }
+    function grow() {
+      var gs = fall.querySelectorAll('g');
+      if (grown < gs.length) { gs[grown].getBoundingClientRect(); gs[grown].classList.add('on'); grown++; setTimeout(grow, 900); }
+    }
+    draw();
+    window.addEventListener('resize', draw);
+    if (document.fonts) document.fonts.ready.then(draw);
+    if (reduced) { grown = 2; draw(); } else setTimeout(grow, 900);
+  })();
+
+  /* in-page links scroll without writing #id into the address bar */
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest && ev.target.closest('a[href^="#"]'), t = a && a.getAttribute('href').length > 1 && $(a.getAttribute('href').slice(1));
+    if (!t) return;
+    ev.preventDefault(); t.scrollIntoView();
+  });
+
+  /* reveal on scroll */
+  if ('IntersectionObserver' in window && !reduced) {
+    var ro = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); ro.unobserve(e.target); } }); }, { rootMargin: '0px 0px -10% 0px' });
+    document.querySelectorAll('.rv').forEach(function (el) { ro.observe(el); });
+  } else { document.querySelectorAll('.rv').forEach(function (el) { el.classList.add('in'); }); }
+
+  var nav = $('nav');
+  function navState() { nav.classList.toggle('scrolled', scrollY > 8); }
+  addEventListener('scroll', navState, { passive: true });
+  navState();
+
+  /* hero: the film's odometer, counting up to the headline number */
+  (function () {
+    var el = $('pct'), to = +el.getAttribute('data-to');
+    if (reduced) return;
+    var t0 = null, dur = 1400;
+    function step(t) {
+      if (t0 === null) t0 = t;
+      var p = Math.min((t - t0 - 450) / dur, 1); if (p < 0) p = 0;
+      el.textContent = '+' + Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString('en-US') + '%';
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  })();
+
+  function copy(btn, txt, label) {
+    function done() { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = label; }, 1600); }
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(done, function () {
+      var ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta);
+      ta.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} document.body.removeChild(ta);
+      if (ok) done(); else { btn.textContent = 'Copy failed'; setTimeout(function () { btn.textContent = label; }, 1600); }
+    });
+  }
+  /* the showcase folds into tabs: one panel open at a time */
+  (function () {
+    var bar = document.querySelector('.sc .tabs');
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      bar.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+      document.querySelectorAll('.sc-p').forEach(function (p) { p.hidden = p.getAttribute('data-sc') !== b.getAttribute('data-sc'); });
+      window.dispatchEvent(new Event('resize'));
+    });
+  })();
+  /* the layered waterfalls. Each row is one layer of the film's board; a band's width is the visits (or sources) it
+     carries, and a row and the bands into it show once it scrolls into view, never ahead of the rows above it */
+  function Flow(el, spec) {
+    var CS = 1.35; /* every card's height and minimum width, scaled with its larger text */
+    var box = document.createElement('div'), shown = -1, timer = 0, io = null;
+    box.className = 'fl-b'; el.appendChild(box);
+    function card(n) {
+      var d = document.createElement('div');
+      d.className = 'fl-n ' + (n.cls || '') + (n.hot ? ' hot' : '') + (n.dim ? ' dim' : '') + (n.fill ? ' fill' : '');
+      d.innerHTML = typeof n.html === 'function' ? n.html(el.clientWidth < 720) : n.html;
+      return d;
+    }
+    function render() {
+      var W = el.clientWidth || 940, narrow = W < 940, unit = (W * spec.span) / spec.total, GAP = 14, y = 24;
+      /* a row of minimum-width cards must still fit: narrow every band until the widest row does */
+      function rowW(r) { return r.nodes.reduce(function (a, n) {
+        var bw = Math.max(spec.links.filter(function (l) { return l.to === n.id || l.from === n.id; }).reduce(function (m, l) { return Math.max(m, l.px || l.v * unit); }, 0), (n.v || 0) * unit);
+        var io = ['to', 'from'].map(function (k) { return spec.links.filter(function (l) { return l[k] === n.id; }).reduce(function (s, l) { return s + (l.px || l.v * unit); }, 0); });
+        return a + Math.max(Math.max(bw, io[0], io[1]) + 16, n.min * CS) + GAP; }, -GAP); }
+      for (var f = 0; f < 30 && !narrow && spec.rows.some(function (r) { return rowW(r) > W - 24; }); f++) unit *= .92;
+      box.classList.toggle('fl-s', narrow);
+      box.textContent = ''; box.style.width = W + 'px';
+      var nodes = {}, links = spec.links, rows = [], gap0 = narrow ? 64 : 120;
+      /* a narrow screen wraps each layer into one or two columns; an odd card out leads on a line of its own */
+      function lines(r) {
+        if (!narrow) return [r.nodes];
+        var two = r.nodes.every(function (n) { return n.min < 300; }), left = r.nodes.slice(), out = [];
+        if (!two) return left.map(function (n) { return [n]; });
+        if (left.length % 2) out.push([left.shift()]);
+        while (left.length) out.push(left.splice(0, 2));
+        return out;
+      }
+      /* text wraps on a narrow card, so its height comes from its content */
+      function tall(n, w) {
+        var d = card(n); d.style.cssText = 'visibility:hidden;width:' + w + 'px'; box.appendChild(d);
+        var h = d.offsetHeight; d.remove(); return Math.ceil(h);
+      }
+      /* a card is as wide as its band needs (or its minimum), and a row as tall as its tallest card */
+      function slotsOf(ns, w) {
+        var ws = ns.map(function (n) {
+          var inn = links.filter(function (l) { return l.to === n.id; }).reduce(function (a, l) { return a + (l.px || l.v * unit); }, 0);
+          var out = links.filter(function (l) { return l.from === n.id; }).reduce(function (a, l) { return a + (l.px || l.v * unit); }, 0);
+          return { n: n, bw: Math.max(inn, out, (n.v || 0) * unit) };
+        });
+        var slots = ws.map(function (x) { return w || Math.max(x.bw + 16, x.n.min * CS); });
+        /* minimum widths alone can outgrow the board: narrow that row's cards, never past their band */
+        var room = W - 24 - GAP * (slots.length - 1), sum = slots.reduce(function (a, b) { return a + b; }, 0);
+        if (!narrow && sum > room) slots = slots.map(function (v, i) { return Math.max(ws[i].bw + 16, v * room / sum); });
+        return { ws: ws, slots: slots };
+      }
+      spec.rows.forEach(function (r) {
+        var top = y + (narrow ? 48 : 64); y = top;
+        lines(r).forEach(function (ns, i, all) {
+          var w = narrow ? (W - 8 - GAP * (ns.length - 1)) / ns.length : 0, sl = slotsOf(ns, w).slots;
+          var h = Math.max.apply(null, ns.map(function (n, k) { return tall(n, sl[k]); }));
+          rows.push({ r: r, nodes: ns, w: w, h: h, top: y, bot: y + h, layer: spec.rows.indexOf(r), first: !i });
+          y += h + (i < all.length - 1 ? GAP : 0);
+        });
+        y += narrow ? Math.min(gap0, r.gap == null ? gap0 : r.gap) : r.gap == null ? gap0 : r.gap;
+      });
+      var H = rows[rows.length - 1].bot + 24;
+      /* a band is never wider than the card it meets */
+      if (narrow) rows.forEach(function (row) { row.nodes.forEach(function (n) {
+        var sum = Math.max.apply(null, [n.v || 0].concat(['to', 'from'].map(function (k) { return links.reduce(function (t, l) { return t + (l[k] === n.id && l.v || 0); }, 0); })));
+        if (sum) unit = Math.min(unit, (row.w - 16) / sum);
+      }); });
+      rows.forEach(function (row) {
+        var sl = slotsOf(row.nodes, row.w), ws = sl.ws, slots = sl.slots;
+        var x = (W - slots.reduce(function (a, b) { return a + b; }, 0) - GAP * (slots.length - 1)) / 2;
+        ws.forEach(function (w, i) {
+          nodes[w.n.id] = { c: x + slots[i] / 2, w: slots[i], bw: w.bw, row: row.layer, top: row.top, bot: row.bot, n: w.n, inAt: 0, outAt: 0 };
+          x += slots[i] + GAP;
+        });
+      });
+      var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('aria-hidden', 'true');
+      svg.innerHTML = '<defs><linearGradient id="g-' + el.id + '" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="' + W + '" y2="0"><stop offset=".05" stop-color="#FF7DC0"/><stop offset=".5" stop-color="#C79BF2"/><stop offset=".95" stop-color="#7D9BEE"/></linearGradient></defs>';
+      var groups = spec.rows.map(function (_, i) { var g = document.createElementNS(ns, 'g'); g.setAttribute('class', 'fl-g'); g.setAttribute('data-row', i); svg.appendChild(g); return g; });
+      var ordered = links.slice().sort(function (a, b) { return nodes[a.to].c - nodes[b.to].c || nodes[a.from].c - nodes[b.from].c; });
+      var pos = new Map();
+      ordered.forEach(function (l) { var s = nodes[l.from], w = l.px || l.v * unit; pos.set(l, { a0: s.c - s.bw / 2 + s.outAt, w: w }); s.outAt += w; });
+      ordered.slice().sort(function (a, b) { return nodes[a.from].c - nodes[b.from].c; }).forEach(function (l) {
+        var t = nodes[l.to], s = nodes[l.from], p = pos.get(l), b0 = t.c - t.bw / 2 + t.inAt, y0 = s.bot - 2, y1 = t.top + 2, m = (y0 + y1) / 2;
+        t.inAt += p.w;
+        var path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M' + p.a0 + ' ' + y0 + 'C' + p.a0 + ' ' + m + ',' + b0 + ' ' + m + ',' + b0 + ' ' + y1 + 'L' + (b0 + p.w) + ' ' + y1 + 'C' + (b0 + p.w) + ' ' + m + ',' + (p.a0 + p.w) + ' ' + m + ',' + (p.a0 + p.w) + ' ' + y0 + 'Z');
+        path.setAttribute('fill', 'url(#g-' + el.id + ')'); path.setAttribute('data-l', links.indexOf(l));
+        path.setAttribute('fill-opacity', l.hot ? .7 : t.n.dim ? .2 : .34);
+        groups[t.row].appendChild(path);
+      });
+      box.style.height = H + 'px'; box.appendChild(svg);
+      rows.forEach(function (row) {
+        var ri = row.layer;
+        if (row.first) {
+        var cap = document.createElement('div');
+        cap.className = 'fl-cap'; cap.setAttribute('data-row', ri); cap.style.top = (row.top - (narrow ? 38 : 54)) + 'px';
+        cap.innerHTML = '<i>0' + (ri + 1) + '</i>' + row.r.cap + (row.r.note ? '<small>' + row.r.note + '</small>' : '');
+        box.appendChild(cap);
+        }
+        row.nodes.forEach(function (n) {
+          var d = card(n), p = nodes[n.id];
+          d.setAttribute('data-row', ri); d.setAttribute('data-id', n.id); d.tabIndex = 0;
+          d.style.cssText = 'left:' + (p.c - p.w / 2) + 'px;top:' + row.top + 'px;width:' + p.w + 'px;height:' + row.h + 'px;transition-delay:' + (row.nodes.indexOf(n) * 50) + 'ms';
+          box.appendChild(d);
+          names[n.id] = n.name || (d.querySelector('.kw, .q, b') || d).textContent;
+        });
+      });
+      tip = document.createElement('div'); tip.className = 'fl-tip'; box.appendChild(tip);
+      light();
+      paint(shown);
+      if (io) io.disconnect();
+      if (reduced || !('IntersectionObserver' in window)) { paint(spec.rows.length - 1); return; }
+      io = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) want(+e.target.getAttribute('data-row')); });
+      }, { rootMargin: '0px 0px -22% 0px' });
+      box.querySelectorAll('.fl-cap').forEach(function (c) { io.observe(c); });
+    }
+    function paint(upTo) {
+      shown = Math.max(shown, upTo);
+      box.querySelectorAll('[data-row]').forEach(function (e) { if (+e.getAttribute('data-row') <= shown) e.classList.add('on'); });
+    }
+    var target = -1;
+    function want(i) {
+      target = Math.max(target, i);
+      if (timer) return;
+      (function step() { if (shown >= target) { timer = 0; return; } paint(shown + 1); timer = setTimeout(step, 420); })();
+    }
+    /* hover or focus a card (or a band) to light everything that flows into and out of it; a click pins it */
+    var tip, pinned = null, links = spec.links, names = {};
+    function reach(id) {
+      var ids = {}, ls = {};
+      function walk(x, dir) {
+        ids[x] = 1;
+        links.forEach(function (l, i) { if ((dir < 0 ? l.to : l.from) === x) { ls[i] = 1; walk(dir < 0 ? l.from : l.to, dir); } });
+      }
+      walk(id, -1); walk(id, 1);
+      return { ids: ids, ls: ls };
+    }
+    function light(sel) {
+      sel = sel || (pinned && reach(pinned));
+      box.classList.toggle('focus', !!sel);
+      box.querySelectorAll('.fl-n').forEach(function (d) { d.classList.toggle('lit', !!sel && !!sel.ids[d.getAttribute('data-id')]); d.classList.toggle('pin', d.getAttribute('data-id') === pinned); });
+      box.querySelectorAll('path').forEach(function (p) { p.classList.toggle('lit', !!sel && !!sel.ls[p.getAttribute('data-l')]); });
+    }
+    function over(e) {
+      if (e.pointerType === 'touch') return; /* a finger scrolling past is not a hover; a tap pins */
+      var n = e.target.closest && e.target.closest('.fl-n'), p = e.target.closest && e.target.closest('path');
+      if (n) { light(reach(n.getAttribute('data-id'))); tip.classList.remove('on'); return; }
+      if (p) {
+        var l = links[+p.getAttribute('data-l')], ids = {}, ls = {}, r = box.getBoundingClientRect();
+        ids[l.from] = ids[l.to] = 1; ls[p.getAttribute('data-l')] = 1; light({ ids: ids, ls: ls });
+        tip.textContent = names[l.from] + ' → ' + names[l.to] + (l.n ? ' · ' + l.n : '');
+        tip.style.left = (e.clientX - r.left) + 'px'; tip.style.top = (e.clientY - r.top) + 'px'; tip.classList.add('on');
+        return;
+      }
+      tip.classList.remove('on'); light();
+    }
+    box.addEventListener('pointermove', over);
+    box.addEventListener('pointerleave', function () { tip.classList.remove('on'); light(); });
+    box.addEventListener('focusin', over);
+    box.addEventListener('focusout', function () { light(); });
+    box.addEventListener('click', function (e) {
+      var n = e.target.closest('.fl-n'), id = n && n.getAttribute('data-id');
+      pinned = id && id !== pinned ? id : null; light();
+    });
+    box.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('fl-n')) { e.preventDefault(); e.target.click(); } });
+    render();
+    if (document.fonts) document.fonts.ready.then(function () { if (el.clientWidth) render(); }); /* card heights follow the loaded font */
+    var rw = el.clientWidth;
+    window.addEventListener('resize', function () { var w = el.clientWidth; if (w && w !== rw) { rw = w; render(); } });
+  }
+  function kw(k, v) { return '<span class="kw"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>' + k + '</span><b class="n">' + v + '<em> visits</em></b>'; }
+  /* backlinks, as in the launch film: the pricing page in the middle, the sites that link to it hanging off it, and
+     lovable.dev's whole link web growing out behind. Each dot hangs off a nearer one; about 65% of them are pink,
+     the share of linking sites that are apps carrying the "Edit with Lovable" badge. A fixed seed keeps the picture still */
+  function net(tall) {
+    var sd = 11, rnd = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    var VW = tall ? 360 : 1000, VH = tall ? 540 : 430, cx = VW / 2, cy = VH / 2, kx = tall ? .66 : 1.28, ky = tall ? 1 : .56;
+    var R0 = tall ? 80 : 120, R1 = tall ? 235 : 360, n = [], i;
+    var apps = tall ? [[70, 56], [290, 56], [70, 484], [290, 484]] : [[80, 215], [105, 92], [105, 338], [920, 215], [895, 92], [895, 338]];
+    var named = ['stripe.com', 'spotsaas.com', 'overpayingforai.com', 'mythex.ai'], px = tall ? 88 : 215, py = tall ? 100 : 128;
+    for (i = 0; i < (tall ? 150 : 240); i++) {
+      var a = rnd() * 6.2832, rr = R0 + Math.pow(rnd(), .8) * R1;
+      n.push({ x: cx + Math.cos(a) * rr * kx, y: cy + Math.sin(a) * rr * ky, r: rr, app: rnd() < .65, s: 2.2 + rnd() * 2.8 });
+    }
+    apps.forEach(function (c) { n.push({ x: c[0], y: c[1], r: 1e4, app: true, card: true }); });
+    n.sort(function (u, v) { return u.r - v.r; });
+    n.forEach(function (u, i) {
+      var bd = 1e9, j, v, d; u.p = null;
+      for (j = 0; j < i; j++) { v = n[j]; if (v.card || v.r > u.r - R1 * .11) continue; d = Math.hypot(u.x - v.x, u.y - v.y); if (d < bd) { bd = d; u.p = v; } }
+      if (!u.card && bd > R1 * .42) u.p = null;
+    });
+    function f(v) { return v.toFixed(1); }
+    function at(x, y) { return 'left:' + f(x / VW * 100) + '%;top:' + f(y / VH * 100) + '%'; }
+    var web = '', over = '', k;
+    [.34, .67, 1].forEach(function (q) { var R = R0 + R1 * q; web += '<ellipse class="rg" cx="' + cx + '" cy="' + cy + '" rx="' + f(R * kx) + '" ry="' + f(R * ky) + '"/>'; });
+    for (k = 0; k < 3; k++) web += '<ellipse class="pu" style="animation-delay:' + (k * 1.4) + 's" cx="' + cx + '" cy="' + cy + '" rx="' + f((R0 + R1) * kx) + '" ry="' + f((R0 + R1) * ky) + '"/>';
+    n.forEach(function (u) {
+      var c = u.app ? '#FF86C8' : '#C9A6F5', x0 = u.p ? u.p.x : cx + (u.x - cx) * .3, y0 = u.p ? u.p.y : cy + (u.y - cy) * .3;
+      web += '<g style="transition-delay:' + Math.round(Math.min(u.r, R0 + R1) / (R0 + R1) * 900) + 'ms"><line x1="' + f(x0) + '" y1="' + f(y0) + '" x2="' + f(u.x) + '" y2="' + f(u.y) + '" stroke="' + c + '"/>' +
+        (u.card ? '' : '<circle cx="' + f(u.x) + '" cy="' + f(u.y) + '" r="' + f(u.s) + '" fill="' + c + '"/>') + '</g>';
+    });
+    named.forEach(function (d, j) {
+      var x = cx + (j % 2 ? px : -px), y = cy + (j < 2 ? -py : py);
+      web += '<line class="nl" x1="' + cx + '" y1="' + cy + '" x2="' + x + '" y2="' + y + '"/>';
+      over += '<span class="bk-o bk-s" style="' + at(x, y) + '">' + d + '</span>';
+    });
+    apps.forEach(function (c, j) {
+      over += '<div class="bk-o bk-app" aria-hidden="true" style="' + at(c[0], c[1]) + '"><i style="width:' + (38 + (j * 37) % 34) + '%"></i><i class="bx"></i><i class="ln" style="width:' + (30 + (j * 53) % 40) + '%"></i><em>Edit with <img src="media/rea-seo/lovable.jpg" alt=""> Lovable</em></div>';
+    });
+    over += '<div class="bk-o bk-pg" style="left:50%;top:50%">' + bar('lovable.dev/pricing') + '<img src="media/rea-seo/pricing.jpg" alt="Lovable’s pricing page" loading="lazy"></div>';
+    return '<p class="bk-lg"><span class="p">Apps built with Lovable</span><span>Other sites</span></p>' +
+      '<div class="bkn' + (tall ? ' t' : '') + '" style="aspect-ratio:' + VW + '/' + VH + '"><svg viewBox="0 0 ' + VW + ' ' + VH + '" aria-hidden="true">' + web + '</svg>' + over + '</div>' +
+      '<div class="bk-st"><div><b class="bn">1,753</b><span>sites link to the pricing page</span></div><div><b class="bn">340,918</b><span>sites link to lovable.dev</span></div>' +
+      '<div class="p"><b class="bn">65%</b><span>are apps built with Lovable, linking back through its “Edit with Lovable” badge</span></div></div>';
+  }
+  function bar(url) { return '<i class="bb"><u></u><u></u><u></u><span>' + url + '</span></i>'; }
+  function cat(name, img, path, v) { return '<b class="cn">' + name + '</b><em>' + v + ' visits</em><span class="bw">' + bar('lovable.dev' + path) + '<img src="' + img + '" alt="" loading="lazy"></span>'; }
+  function shot(img, cap) { return '<figure><img src="' + img + '" alt="" loading="lazy"><figcaption>' + cap + '</figcaption></figure>'; }
+  /* Google: DataForSEO estimated monthly visits (etv), US; the brand / topic split is the report's (Nov 2026). Each
+     keyword's band is its share of its group's visits among these top keywords; every category takes its keywords' bands */
+  var B = 73 / (8527 + 5798 + 1767), T = 27 / (993 + 328 + 278 + 159);
+  Flow($('flowSeo'), { total: 100, span: .52, rows: [
+    { cap: 'Where traffic comes from', h: 76, gap: 110, nodes: [{ id: 's', name: 'Google', v: 100, min: 300, cls: 'row', html: '<img class="gl" src="media/aeo/logos/google.svg" alt=""><div><b>Google search</b><em>78.9K visits a month · lovable.dev, US</em></div>' }] },
+    { cap: 'By category', h: 88, nodes: [
+      { id: 'brand', name: 'Searched the name', min: 230, hot: true, html: '<b>73%</b><span>searched the name “lovable”</span>' },
+      { id: 'topic', name: 'Searched a topic', min: 200, html: '<b>27%</b><span>searched a topic</span>' }] },
+    { cap: 'By keyword', h: 108, nodes: [
+      { id: 'k0', min: 112, hot: true, fill: true, html: kw('lovable ai', '8,527') }, { id: 'k1', min: 112, html: kw('lovable dev', '5,798') }, { id: 'k2', min: 104, html: kw('lovable', '1,767') },
+      { id: 'k3', min: 150, html: kw('editing app for photography', '993') }, { id: 'k4', min: 112, html: kw('apps to build', '328') }, { id: 'k5', min: 120, html: kw('portfolio ideas', '278') }, { id: 'k6', min: 130, html: kw('website generator', '159') }] },
+    { cap: 'By page category', h: 172, nodes: [
+      { id: 'c0', min: 170, hot: true, html: cat('Pricing', 'media/rea-seo/pricing.jpg', '/pricing', '15,031') }, { id: 'c1', min: 150, dim: true, html: cat('Docs', 'media/rea-seo/docs-welcome.jpg', '/docs', '2,108') },
+      { id: 'c2', min: 170, dim: true, html: cat('Guides', 'media/rea-seo/best-photo-editing-apps.jpg', '/guides/…', '1,659') }, { id: 'c3', min: 150, dim: true, html: cat('Blog', 'media/rea-seo/blog-mobile-app.jpg', '/blog/…', '186') }, { id: 'c4', min: 150, dim: true, html: cat('Build pages', 'media/rea-seo/build-website-builder.jpg', '/build/…', '198') }] },
+    { cap: 'Winning page', note: '“lovable ai”', h: 300, nodes: [{ id: 'pg', name: 'Pricing page', min: 640, hot: true, cls: 'fl-pg', html: '<div class="wp"><div class="wp-s">' + bar('lovable.dev/pricing') + '<div class="wp-i"><span><img src="media/rea-seo/pricing.jpg" alt="Lovable’s pricing page" loading="lazy"></span>' +
+      '<u style="left:40.5%;top:12.6%;width:19%;height:8%"><s>1</s></u><u style="left:4.2%;top:33.6%;width:22.2%;height:17.6%"><s>2</s></u><u class="pt" style="left:95.6%;top:78%"><s>3</s></u>' +
+      '<i style="left:59.5%;top:16.6%"></i><i style="left:26.4%;top:42.4%"></i><i style="left:95.6%;top:78%"></i></div></div>' +
+      '<ol class="wp-c"><li style="top:16.6%"><b>#1 for “lovable ai”</b>49.5K searches a month</li><li style="top:42.4%"><b>Its €0 plan answers “is lovable free”</b>a search people make before they pay</li><li style="top:78%"><b>73 keywords, 37 of them at #1</b>one page holds most of the brand searches</li></ol></div>' }] },
+    { cap: 'Backlinks', h: 400, auto: true, nodes: [{ id: 'bl', name: 'Sites linking in', min: 1060, hot: true, cls: 'fl-net', html: net }] }
+  ], links: [
+    { from: 's', to: 'brand', v: 73, n: '73% of visits', hot: true }, { from: 's', to: 'topic', v: 27, n: '27% of visits' },
+    { from: 'brand', to: 'k0', v: 8527 * B, n: '8,527 visits a month', hot: true }, { from: 'brand', to: 'k1', v: 5798 * B, n: '5,798 visits a month' }, { from: 'brand', to: 'k2', v: 1767 * B, n: '1,767 visits a month' },
+    { from: 'topic', to: 'k3', v: 993 * T, n: '993 visits a month' }, { from: 'topic', to: 'k4', v: 328 * T, n: '328 visits a month' }, { from: 'topic', to: 'k5', v: 278 * T, n: '278 visits a month' }, { from: 'topic', to: 'k6', v: 159 * T, n: '159 visits a month' },
+    { from: 'k0', to: 'c0', v: 8527 * B, n: '8,527 visits a month', hot: true }, { from: 'k1', to: 'c0', v: 5798 * B, n: '5,798 visits a month' }, { from: 'k2', to: 'c1', v: 1767 * B, n: '1,767 visits a month' },
+    { from: 'k3', to: 'c2', v: 993 * T, n: '993 visits a month' }, { from: 'k4', to: 'c2', v: 328 * T, n: '328 visits a month' }, { from: 'k5', to: 'c3', v: 278 * T, n: '278 visits a month' }, { from: 'k6', to: 'c4', v: 159 * T, n: '159 visits a month' },
+    { from: 'c0', to: 'pg', v: 14325 * B, n: 'lovable ai + lovable dev, 14,325 visits a month', hot: true },
+    { from: 'pg', to: 'bl', px: 40, hot: true }
+  ] });
+  /* AI answers: five buyer questions per engine, US, 2026-12-02. ChatGPT and Gemini are their live web apps with
+     search on; Perplexity is its API with web search. A band is the sources one answer listed, by kind:
+     review and "best X" sites, Lovable's own pages, other app builders' own pages */
+  function q(t, picks, n) { return '<span class="q">“' + t + '”</span><ol class="rk">' + picks.map(function (p, i) { return '<li' + (p === 'Lovable' ? ' class="me"' : '') + '><i>' + (i + 1) + '</i>' + (p === 'Lovable' ? '<img src="media/rea-seo/lovable.jpg" alt="">' : '') + p + '</li>'; }).join('') + '</ol><em>' + n + ' sources</em>'; }
+  var QS = ['Best AI app builder', 'Best for beginners', 'Best for a startup MVP', 'Best vibe coding tool', 'Lovable vs Bolt vs Replit'];
+  var AI = {
+    chatgpt: { name: 'ChatGPT', logo: 'media/aeo/logos/chatgpt.svg', note: 'live, web search on, US', h4: 196,
+      head: 'ChatGPT names Lovable first, and quotes its pages',
+      p: 'Five buyer questions put to live ChatGPT with web search, US, Dec 2, 2026. Its top three picks, in order, and every source it listed.',
+      picks: [['Lovable', 'Replit', 'Bolt'], ['Lovable', 'Base44', 'Bolt'], ['Lovable', 'Replit', 'Bolt'], ['Cursor', 'Lovable', 'Claude Code'], ['Lovable', 'Replit', 'Bolt']],
+      src: [[3, 1, 2], [19, 2, 5], [12, 1, 4], [15, 5, 21], [7, 4, 12]],
+      rv: '<span class="q">Review pages whose titles put Lovable first</span><div class="shots">' + shot('media/rea-seo/cited-theairankings.jpg', 'Lovable, Replit, Bolt Ranked') + shot('media/rea-seo/cited-vibefinch.jpg', 'Lovable, Bolt, v0, Replit, Base44 Compared') + shot('media/rea-seo/cited-wetheflywheel.jpg', 'Lovable, Bolt, Base44, Replit, v0 … Scored') + '</div>',
+      own: '<span class="q">Lovable’s own pages ChatGPT cited</span><div class="shots">' + shot('media/rea-seo/cited-bolt-vs-replit-vs-lovable.jpg', 'Bolt vs Replit vs Lovable') + shot('media/rea-seo/cited-lovable-vs-replit.jpg', 'Lovable vs Replit') + shot('media/rea-seo/cited-app-builder.jpg', 'AI App Builder') + '</div>' },
+    gemini: { name: 'Gemini', logo: 'media/aeo/logos/gemini.svg', note: 'live, US', h4: 196,
+      head: 'Gemini names Lovable first in all five',
+      p: 'The same five questions put to live Gemini, US, Dec 2, 2026. Its top three picks, in order, and every source it listed; it listed none for beginners.',
+      picks: [['Lovable', 'v0', 'Bolt'], ['Lovable', 'Bolt', 'Glide'], ['Lovable', 'Replit', 'Bolt'], ['Lovable', 'Bolt', 'Replit'], ['Lovable', 'Bolt', 'Replit']],
+      src: [[0, 0, 6], [0, 0, 0], [3, 1, 3], [5, 0, 5], [11, 0, 0]],
+      rv: '<span class="q">Review pages that put Lovable first</span><div class="shots">' + shot('media/rea-seo/cited-vibecodingacademy.jpg', 'Lovable vs Bolt vs Replit: Honest 2026 Comparison') + shot('media/rea-seo/cited-algosmiths.jpg', 'Lovable vs Bolt vs Replit: Which to Choose') + shot('media/rea-seo/cited-zapier-vibe.jpg', 'The 6 Best Vibe Coding Tools in 2026') + '</div>',
+      own: '<span class="q">Lovable’s own page Gemini cited</span><div class="shots">' + shot('media/rea-seo/cited-best-ai-app-builders.jpg', 'Best AI App Builders in 2026') + '</div>' },
+    perplexity: { name: 'Perplexity', logo: 'media/aeo/logos/perplexity-icon.svg', note: 'API, web search on', h4: 196,
+      head: 'Perplexity names Lovable first in four of five',
+      p: 'The same five questions put to Perplexity’s API with web search, Dec 2, 2026. Its top three picks, in order, and every source it listed; for beginners it named Base44 first.',
+      picks: [['Lovable', 'Replit', 'Bolt'], ['Base44', 'Lovable', 'Replit'], ['Lovable', 'Replit', 'Bolt'], ['Lovable', 'Cursor', 'v0'], ['Lovable', 'Bolt', 'Replit']],
+      src: [[5, 0, 5], [5, 0, 5], [3, 0, 7], [6, 0, 4], [5, 1, 4]],
+      rv: '<span class="q">Review pages that put Lovable first</span><div class="shots">' + shot('media/rea-seo/cited-theairankings.jpg', 'Lovable, Replit, Bolt Ranked') + shot('media/rea-seo/cited-zapier-lovable-vs-bolt.jpg', 'Lovable vs. Bolt vs. Replit: Which is best?') + shot('media/rea-seo/cited-toolpotion.jpg', 'Best AI App Builders in 2026: 25 Picks') + '</div>',
+      own: '<span class="q">Lovable’s own page Perplexity cited</span><div class="shots">' + shot('media/rea-seo/cited-bolt-vs-replit-vs-lovable.jpg', 'Bolt vs Replit vs Lovable (2026)') + '</div>' }
+  };
+  Object.keys(AI).forEach(function (k) {
+    var e = AI[k], links = [], kd = [0, 0, 0], total = 0;
+    e.src.forEach(function (n, i) {
+      var t = n[0] + n[1] + n[2]; total += t;
+      links.push({ from: 'gpt', to: 'q' + i, v: t, n: t + ' sources', hot: true });
+      n.forEach(function (v, j) { kd[j] += v; links.push({ from: 'q' + i, to: 'kd' + j, v: v, n: v + (v === 1 ? ' source' : ' sources'), hot: j < 2 }); });
+    });
+    links.push({ from: 'kd0', to: 'rv', v: kd[0], hot: true }, { from: 'kd1', to: 'own', v: kd[1], hot: true });
+    Flow($('flowAi-' + k), { total: total, span: .5, rows: [
+      { cap: 'Ask ' + e.name + '<img class="cl" src="' + e.logo + '" alt="">', h: 76, gap: 110, nodes: [{ id: 'gpt', name: e.name, v: total, min: 300, cls: 'row ask', html: '<div><b>5 buyer questions</b><em>' + total + ' sources listed in the answers</em></div><span class="snd" aria-hidden="true">↑</span>' }] },
+      { cap: 'Top picks', h: 118, nodes: e.picks.map(function (pk, i) { return { id: 'q' + i, min: 168, cls: 'fl-q', html: q(QS[i], pk, e.src[i][0] + e.src[i][1] + e.src[i][2]) }; }) },
+      { cap: 'Cited sources', note: 'by kind', h: 80, nodes: [
+        { id: 'kd0', name: 'Review sites', min: 200, hot: true, html: '<b>' + kd[0] + '</b><span>review and “best X” sites</span>' }, { id: 'kd1', name: 'Lovable’s own pages', min: 200, hot: true, html: '<b>' + kd[1] + '</b><span>Lovable’s own pages</span>' }, { id: 'kd2', name: 'Other brands’ pages', min: 200, dim: true, html: '<b>' + kd[2] + '</b><span>other brands’ own pages</span>' }] },
+      { cap: 'Pages behind the picks', h: e.h4, gap: 0, nodes: [
+        { id: 'rv', name: 'Reviews that rank Lovable first', min: 470, html: e.rv },
+        { id: 'own', name: 'Lovable pages it cited', min: 430, html: e.own }] }
+    ], links: links });
+  });
+  (function () {
+    var bar = document.querySelector('.eng');
+    bar.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button'); if (!b) return;
+      var k = b.getAttribute('data-eng');
+      bar.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-selected', x === b ? 'true' : 'false'); });
+      document.querySelectorAll('.flow[data-eng]').forEach(function (f) { f.hidden = f.getAttribute('data-eng') !== k; });
+      $('aiHead').textContent = AI[k].head; $('aiNote').textContent = AI[k].p;
+      window.dispatchEvent(new Event('resize'));
+    });
+  })();
+  document.querySelectorAll('[data-copy-prompt]').forEach(function (b) { var label = b.textContent; b.addEventListener('click', function () { copy(b, $('promptText').textContent, label); }); });
+  /* Setup CTAs: signed in → the app; signed out → the sign-in modal */
+  var APP = '/app?ref=rea-seo'; /* the CTAs' href; boot.js keeps the ref through sign-in */
+  var scrim = $('signin-scrim');
+  function openSignin() { scrim.classList.add('open'); $('em-input').focus(); }
+  function closeSignin() { scrim.classList.remove('open'); }
+  $('signinClose').addEventListener('click', closeSignin);
+  scrim.addEventListener('click', function (e) { if (e.target === scrim) closeSignin(); });
+  addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSignin(); });
+  ['ctaNav', 'ctaHero', 'ctaFinal'].forEach(function (id) {
+    $(id).addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+      e.preventDefault();
+      fetch('/auth/me', { credentials: 'same-origin' }).then(function (r) {
+        if (r.ok) location.href = APP; else openSignin();
+      }).catch(openSignin);
+    });
+  });
+  $('em-btn1').addEventListener('click', emailStart);
+  $('em-input').addEventListener('keyup', function (e) { if (e.key === 'Enter') emailStart(); });
+  $('em-btn2').addEventListener('click', emailVerify);
+  $('em-code').addEventListener('keyup', function (e) { if (e.key === 'Enter') emailVerify(); });
+  function emailStart() {
+    var em = $('em-input').value.trim(), err = $('em-err');
+    if (!em) { err.textContent = 'Enter your email address.'; return; }
+    if ($('em-btn1').disabled) return; $('em-btn1').disabled = true; $('em-btn1').textContent = 'Sending…'; err.textContent = '';
+    (window.tregCaptcha ? tregCaptcha.token('email_start') : Promise.resolve('')).then(function (t) { return fetch('/auth/email/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: em, captcha_token: t }) }); })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.detail || 'could not send the code'); return d; }); })
+      .then(function (d) {
+        $('em-step1').style.display = 'none'; $('em-step2').style.display = 'block';
+        if (d.dev_code) { $('em-code').value = d.dev_code; err.style.color = 'var(--hot)'; err.textContent = 'dev mode — your code: ' + d.dev_code; }
+        else { err.style.color = ''; }
+        $('em-code').focus();
+      })
+      .catch(function (e2) { err.textContent = e2.message; $('em-btn1').disabled = false; $('em-btn1').textContent = 'Email me a sign-in code'; });
+  }
+  function emailVerify() {
+    var em = $('em-input').value.trim(), code = $('em-code').value.trim(), err = $('em-err');
+    if (!code || $('em-btn2').disabled) return;
+    $('em-btn2').disabled = true; $('em-btn2').textContent = 'Verifying…'; err.textContent = '';
+    fetch('/auth/email/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: em, code: code }) })
+      .then(function (r) { if (!r.ok) return r.json().catch(function () { return {}; }).then(function (d) { throw new Error(d.detail || "that code didn't work"); }); location.href = APP; })
+      .catch(function (e2) { err.textContent = e2.message; $('em-btn2').disabled = false; $('em-btn2').textContent = 'Sign in'; });
+  }
+})();
+</script>
+<script src="/media/signin-sso.js" defer></script>
+<script src="/sitetrack.js"></script>
+<script>
+(function () {
+  try {
+    if (!window.posthog) return;
+    if (!window.__reaForced) {
+      posthog.onFeatureFlags(function () {
+        var v = posthog.getFeatureFlag('rea-seo-page');
+        if (v === 'simple' || v === 'control') { try { localStorage.setItem('rea_seo_variant', v); } catch (e) {} window.__reaApply(v); }
+      });
+    }
+    document.addEventListener('click', function (ev) {
+      var t = ev.target.closest && ev.target.closest('#ctaNav, #ctaHero, #ctaFinal, [data-copy-prompt]');
+      if (!t) return;
+      try { posthog.capture('rea_seo_cta_click', { cta: t.id || (t.closest('.xr') ? 'copyHero' : 'copyFinal'), page_variant: window.__reaVariant }); } catch (e) {}
+    });
+  } catch (e) { /* analytics must never break the page */ }
+})();
+</script>
+<script src="/click-id.js"></script>
+<script src="/gtag.js"></script>
+</body>
+</html>

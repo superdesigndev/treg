@@ -2,6 +2,7 @@
 
 import logging
 import re
+import secrets
 import sys
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -38,6 +39,8 @@ from ...models import (
     Bundle,
     CallRecord,
     CallTask,
+    EndUser,
+    EndUserJob,
     CapabilityPin,
     CreditBlock,
     DenyRule,
@@ -79,6 +82,7 @@ from ...models import (
     TeamDatabase,
     Tool,
     ToolRequest,
+    TrialUsage,
     User,
     WebArenaRun,
 )
@@ -114,11 +118,27 @@ async def _slug_taken(slug: str, db: AsyncSession) -> bool:
         (Org.slug == slug) | (Org.previous_slug == slug)).limit(1))).first() is not None
 
 
+SLUG_NUMBERED_TRIES = 9
+_SLUG_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def _random_slug(base: str) -> str:
+    suffix = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(6))
+    return f"{base[:SLUG_LEN[1] - len(suffix) - 1].rstrip('-')}-{suffix}"
+
+
 async def _unique_slug(base: str, db: AsyncSession) -> str:
-    slug, i = base, 2
-    while await _slug_taken(slug, db):
-        slug, i = f"{base}-{i}", i + 1
-    return slug
+    """A free slug in two queries: the base, then base-2 .. base-9, else a random suffix.
+
+    A popular name never costs one query per team that already took it. A slug claimed between
+    this check and the insert fails on the unique index, and the caller retries."""
+    candidates = [base] + [f"{base}-{i}" for i in range(2, SLUG_NUMBERED_TRIES + 1)]
+    taken = set((await db.execute(select(Org.slug).where(Org.slug.in_(candidates)))).scalars()) | set(
+        (await db.execute(select(Org.previous_slug).where(Org.previous_slug.in_(candidates)))).scalars())
+    for slug in candidates:
+        if slug not in taken:
+            return slug
+    return _random_slug(base)
 
 
 MAX_ORG_NAME = 80
@@ -200,9 +220,10 @@ async def _make_org_membership(
     identity token preserves the existing create-org response contract without manufacturing a
     second, hash-backed ``legacy_human`` key for a brand-new membership. Caller commits.
     """
+    slug = await _unique_slug(slug_base, db)
     if role == "owner":
         await require_owned_team_slot(db, user.id)
-    org = Org(name=name, slug=await _unique_slug(slug_base, db))
+    org = Org(name=name, slug=slug)
     db.add(org)
     await db.flush()
     membership = Membership(
@@ -283,6 +304,7 @@ async def list_user_orgs(
             "role": membership.role,
             "active": org.id == current,
             "demo": org.demo,
+            "end_users_enabled": org.end_users_enabled,
             "tool_count": tool_counts.get(org.id, 0),
             "avatar_key": org.avatar_key,
         })
@@ -294,7 +316,7 @@ async def list_user_orgs(
 ORG_SCOPED_MODELS = (
     ArenaEvaluation, ArenaRun, WebArenaRun,
     TableDoc, TeamDatabase,
-    Tool, Secret, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
+    Tool, Secret, EndUserJob, EndUser, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
     ApiKeyEvent, ApiKey,
     ApiKeySpendDay,  # the spend rollup: a deleted team's history goes with it
     CallUsageDay,  # the call usage rollup, likewise
@@ -329,7 +351,12 @@ ORG_SCOPED_MODELS = (
 # Tables that name their team with no foreign key (data-model.md, "Call-path tables have no
 # foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
 # more after the team row is gone, for the rows a call committed while the deletion waited.
-ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord)
+ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
+                                TrialUsage)
+# Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
+# the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
+# would take the two locks in the opposite order and could deadlock with them.
+ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")

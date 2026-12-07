@@ -136,6 +136,7 @@ for _k in (
     "META_CLIENT_ID", "META_CLIENT_SECRET",
     "POSTHOG_KEY", "ADS_CONV_REFRESH_TOKEN",
     "INSTAGRAM_CLIENT_ID", "INSTAGRAM_CLIENT_SECRET",
+    "POSTIZ_CLIENT_ID", "POSTIZ_CLIENT_SECRET",
     # …and the tier-4 platform keys + their allow-list. A developer's .env carries real, FUNDED keys:
     # without this a suite run on their laptop could resolve tier 4 and spend actual money on the
     # in-process upstream's echo. Tests that exercise tier 4 set both halves via monkeypatch.
@@ -147,7 +148,7 @@ for _k in (
     "PLATFORM_KEY_FINANCIALDATASETS",
     "PLATFORM_KEY_ADYNTEL", "PLATFORM_EMAIL_ADYNTEL",
     "PLATFORM_KEY_KEENABLE", "PLATFORM_KEY_OLOSTEP",
-    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH",
+    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH", "PLATFORM_KEY_UPSPRING",
 ):
     os.environ[f"TREG_{_k}"] = ""  # the test upstream is an in-process ASGI transport, not real DNS
 
@@ -282,7 +283,10 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
         return {"access_token": "META-TOKEN", "token_type": "bearer", "expires_in": 5183944}
 
     @up.post("/oauth/access_token")
-    async def instagram_short_token() -> dict:
+    async def instagram_short_token(request: Request) -> dict:
+        if hook_hits is not None:
+            form = await request.form()
+            hook_hits.append({"instagram_code_exchange": {k: form.get(k) for k in ("client_id", "client_secret")}})
         return {"access_token": "IG-SHORT-TOKEN", "user_id": 17841400000000000}
 
     @up.get("/access_token")
@@ -736,11 +740,13 @@ async def clients():
 
 
 @pytest.fixture(autouse=True, scope="session")
-def _provider_labels():
-    """The provider display names search matches ("people data labs"), wired as `create_app` wires
-    them, for the tests that search without building an app."""
+def _catalog_seams():
+    """The provider display names search matches ("people data labs") and the price a table is
+    quoted at, wired as `create_app` wires them, for the tests that read the catalog without
+    building an app."""
     from treg import bootstrap
     bootstrap.configure_provider_labels()
+    bootstrap.configure_table_price()
 
 
 @pytest.fixture(autouse=True)
@@ -765,6 +771,8 @@ def _reset_call_path_caches():
         keyslots._rotation.clear()
         from treg.application import review_targets
         review_targets.reset()
+        from treg.application.call import suppression as call_suppression
+        call_suppression.reset()
         # The shared store's in-process fallback (the review-invitation budget): org ids restart
         # with every reset_db(), so a counter left over would ration the NEXT test's team.
         from treg.infra import kv
@@ -776,9 +784,6 @@ def _reset_call_path_caches():
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
-        # Teams at today's trial allowance: org ids restart with every reset_db().
-        from treg.application.call import reserve as call_reserve
-        call_reserve._spent_trials.clear()
         # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()

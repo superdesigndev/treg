@@ -25,7 +25,9 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "forager": ("monthly_quota", "quota_reset", "api"),
     "millionphones": ("credits", "subscription", "api"),
     "descovo": ("monthly_quota", "quota_reset", "api"),
+    "datalegion": ("credits", "manual", "manual"),
     "upcell": ("credits", "manual", "api"),
+    "surfe": ("credits", "manual", "api"),
     "hirebase": ("monthly_quota", "quota_reset", "api"),
     "enrichlayer": ("credits", "auto_recharge", "api"),
     "adyntel": ("credits", "manual", "manual"),
@@ -130,8 +132,8 @@ _QUOTAS: dict[str, dict] = {
 _RATE_LIMITS: dict[str, dict] = {
     "orbisearch": {"limit": 15, "window_s": 1, "source": "policy"},
     "enrow": {"limit": 8, "window_s": 1, "source": "policy"},
-    # treg's partner key is limited to 1,200 verifications a minute (429 with Retry-After: 60 above that).
-    "filtrat": {"limit": 1200, "window_s": 60, "source": "docs"},
+    # treg's partner key is limited to 1,500 verifications a minute (429 with Retry-After: 60 above that).
+    "filtrat": {"limit": 1500, "window_s": 60, "source": "docs"},
     # treg's finder key (its own Filtrat account) is limited to 400 searches a minute.
     "filtrat-finder": {"limit": 400, "window_s": 60, "source": "docs"},
     # The published 60 requests/second is shared across enrichment and result polling. Leave
@@ -140,7 +142,9 @@ _RATE_LIMITS: dict[str, dict] = {
     "theirstack": {"limit": 4, "window_s": 1, "source": "docs"},
     # Throttles at about 10 requests a second per key (429 "Request was throttled", Retry-After: 1).
     "forager": {"limit": 5, "window_s": 1, "source": "policy"},
-    "descovo": {"limit": 120, "window_s": 60, "source": "docs"},  # per key; X-RateLimit-* headers on every call
+    "descovo": {"limit": 120, "window_s": 60, "source": "docs"},
+    # Per account and route, shared by the account's keys; search, discover and count have their own lower buckets.
+    "datalegion": {"limit": 100, "window_s": 60, "source": "docs"},  # per key; X-RateLimit-* headers on every call
     "millionphones": {"limit": 300, "window_s": 60, "source": "docs"},  # Pro plan; RateLimit-* headers on every call
     "jobspipe": {"limit": 10, "window_s": 1, "source": "docs"},  # Builder plan; RateLimit-* headers on every call
     "hirebase": {"limit": 100, "window_s": 60, "source": "docs"},  # per key; task reads have their own 600 per 60 s
@@ -163,10 +167,9 @@ _RATE_LIMITS: dict[str, dict] = {
     # network, answering 429 (unbilled) above about 200 requests/s. It publishes no per-second
     # quota, so the shared key keeps a conservative pace; BYOK calls bypass this limiter.
     "hlrlookup": {"limit": 50, "window_s": 1, "source": "policy"},
-    # Search's documented burst allowance is the strictest request-count limit shared by these
-    # hosts. Fetch additionally meters URLs and Agent limits concurrency; upstream remains the
-    # authority for those differently-shaped limits.
-    "tinyfish": {"limit": 30, "window_s": 60, "source": "docs"},
+    # The account's allowance for Search requests. Fetch counts URLs and Agent limits concurrency;
+    # upstream remains the authority for those differently-shaped limits.
+    "tinyfish": {"limit": 1000, "window_s": 60, "source": "policy"},
     # The only platform-served tool is standard single verification, documented at 100/s. Keep
     # the shared key at one quarter of that allowance; BYOK calls bypass this limiter.
     "bounceban": {"limit": 25, "window_s": 1, "source": "docs"},
@@ -241,19 +244,24 @@ _RATE_LIMITS: dict[str, dict] = {
     "crustdata": {"limit": 30, "window_s": 60, "source": "headers"},
     # The shared account's upgraded level: 100 RPS, honored only on the enterprise node (base_url).
     "tikhub": {"limit": 100, "window_s": 1, "source": "policy"},
-    # GetLeads.io documents 100 requests a minute per account, shared by its keys; a batch of
-    # items is one request. Change this and the GetLeads.io line in `_CONCURRENCY` together when
-    # the account's allowance changes.
-    "getleadsio": {"limit": 100, "window_s": 60, "source": "docs"},
+    # GetLeads.io's per-account allowance (documented default: 100 a minute), shared by the
+    # account's keys; a batch of items is one request. Change this and the GetLeads.io line in
+    # `_CONCURRENCY` together when the account's allowance changes.
+    "getleadsio": {"limit": 500, "window_s": 60, "source": "policy"},
 }
 # Defaults `_RATE_LIMITS` used to carry. A stored policy still holding one of these exactly was
 # seeded from it, so `ensure_policies` moves it to the current default; any other value is an
 # operator's choice and stays.
 _PREVIOUS_RATE_LIMITS: dict[str, tuple[dict, ...]] = {
     "filtrat": ({"limit": 600, "window_s": 60, "source": "docs"},
-                {"limit": 900, "window_s": 60, "source": "docs"}),
+                {"limit": 900, "window_s": 60, "source": "docs"},
+                {"limit": 1200, "window_s": 60, "source": "docs"}),
     "filtrat-finder": ({"limit": 110, "window_s": 60, "source": "docs"},
                        {"limit": 250, "window_s": 60, "source": "docs"}),
+    "getleadsio": ({"limit": 100, "window_s": 60, "source": "docs"},
+                   {"limit": 300, "window_s": 60, "source": "policy"}),
+    "tinyfish": ({"limit": 30, "window_s": 60, "source": "docs"},
+                 {"limit": 100, "window_s": 60, "source": "account"}),
 }
 # An endpoint whose upstream allowance differs from its provider's has its own bucket here. It
 # replaces the provider entry for that endpoint and does not draw from the provider's bucket.
@@ -269,11 +277,24 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     # Email Verifier publishes no limit; its 429s carry x-ratelimit-limit 20 per minute, far below
     # the documented 1,000/min for other APIs. A provider-wide 20/min would slow every other route.
     "contactout.people.email.verify": {"limit": 20, "window_s": 60, "source": "headers"},
+    # Data Legion allows searches, plain-English discovery and counts 10 a minute each, against 100
+    # for enrichment and the helpers.
+    **{f"datalegion.{name}": {"limit": 10, "window_s": 60, "source": "docs"} for name in (
+        "people.search", "people.search.natural_language", "people.search.count",
+        "companies.search", "companies.search.natural_language", "companies.search.count",
+    )},
     # Company pages on treg's finder key have their own allowance, apart from finder searches.
     "filtrat-finder.companies.enrich": {"limit": 600, "window_s": 60, "source": "docs"},
     # MillionPhones counts /verifyEmail apart from its other routes; treg's account allows it 2,500
     # a minute, while the other routes share the provider's 300.
     "millionphones.people.email.verify": {"limit": 2500, "window_s": 60, "source": "policy"},
+}
+# Endpoints whose upstream allowance is one they share with each other and not with the rest of the
+# provider: one bucket, which replaces the provider entry for every endpoint listed.
+_ENDPOINT_RATE_FAMILIES: dict[str, dict] = {
+    # Hunter counts its three enrichment routes as one API: 15 requests a second and 500 a minute.
+    "hunter.enrichment": {"limit": 450, "window_s": 60, "source": "docs", "endpoints": (
+        "hunter.people.enrich", "hunter.x.combined-find", "hunter.companies.enrich")},
 }
 
 # Calls in progress a provider allows on treg's own key (domain/capacity/fair_share.py shares them
@@ -286,9 +307,9 @@ _CONCURRENCY: dict[str, int] = {
     "litescrape": 100,
     # treg's own conservative setting for the shared account (catalog row `limits`).
     "fishaudio": 5,
-    # Filtrat allows 50 verifications in progress on treg's partner key (one more waits up to 10 s,
+    # Filtrat allows 60 verifications in progress on treg's partner key (one more waits up to 10 s,
     # then 503 SERVER_BUSY), and 40 finder searches on treg's finder key.
-    "filtrat": 50,
+    "filtrat": 60,
     "filtrat-finder": 40,
     # GetLeads.io publishes no concurrency cap for the account. Add "getleadsio": N here once one
     # is agreed; its request rate is the GetLeads.io line in `_RATE_LIMITS`.

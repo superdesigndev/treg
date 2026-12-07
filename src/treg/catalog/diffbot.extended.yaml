@@ -29,8 +29,9 @@
 # separate Bearer-authenticated target is curated in diffbot.yaml.
 #
 # Billing: Diffbot's published credit table (diffbot.com/pricing) prices a single Extract API
-# page fetch at 1 credit (2 credits if `useProxy=default` routes it through Diffbot's datacenter
-# proxy). Crawl and Bulk jobs are billed per PAGE PROCESSED through whichever Extract API
+# page fetch at 1 credit, and at 2 credits through Diffbot's datacenter proxy, which the caller
+# can ask for (`useProxy=default`) and Diffbot also applies by itself on some domains; the Extract
+# rows are priced at 2. Crawl and Bulk jobs are billed per PAGE PROCESSED through whichever Extract API
 # `apiUrl` names, at that API's per-page rate — not a flat per-job charge, so `cost.value` stays
 # null and the rate lives in the note. Natural Language API is 1 credit per 10,000 characters of
 # input (document cap 100,000 chars, request cap 1,000,000 chars).
@@ -103,15 +104,15 @@ endpoints:
       queryParams: {url: "https://www.diffbot.com/products/extract/"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-analyze.json
@@ -148,15 +149,15 @@ endpoints:
       queryParams: {url: "https://www.technologyreview.com/2020/09/04/1008156/knowledge-graph-ai-reads-web-machine-learning-natural-language-processing/"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-article.json
@@ -187,15 +188,15 @@ endpoints:
       queryParams: {url: "http://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-product.json
@@ -225,15 +226,15 @@ endpoints:
       queryParams: {url: "https://www.diffbot.com/products/extract/"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-image.json
@@ -263,15 +264,15 @@ endpoints:
       queryParams: {url: "https://www.youtube.com/watch?v=hFZFjoX2cGg"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-video.json
@@ -303,15 +304,15 @@ endpoints:
       queryParams: {url: "https://forum.gl-inet.com/t/ssh-connection-protocol-does-not-work-well-between-vpn-clients/22779"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-discussion.json
@@ -341,15 +342,15 @@ endpoints:
       queryParams: {url: "https://www.pathai.com/careers/DirectorClinicalOperations-6715804002"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-job.json
@@ -379,15 +380,15 @@ endpoints:
       queryParams: {url: "https://slashdot.org/"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-list.json
@@ -417,15 +418,15 @@ endpoints:
       queryParams: {url: "https://www.eventbrite.com/e/graphql-summit-2018-tickets-46601841362"}
     cost:
       type: per_call
-      value: 1
+      value: 2
       currency: credit
       per: 1
       unit: page
-      source: observed
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.x.extract-event.json
@@ -501,6 +502,7 @@ endpoints:
 
   - id: diffbot.x.crawl-data
     added: '2026-07-28'
+    kind: account
     tier: extended
     capability: web.scrape.job.results
     platform: web
@@ -559,6 +561,7 @@ endpoints:
 
   - id: diffbot.x.bulk-data
     added: '2026-07-28'
+    kind: account
     tier: extended
     capability: web.scrape.job.results
     platform: web

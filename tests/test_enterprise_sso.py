@@ -303,7 +303,7 @@ async def test_company_sso_session_cannot_become_platform_admin(clients):
     clients.cookies.set(identity_session.COOKIE,
         identity_session.make_session(result.user_id, token_version=result.token_version,
                                       sso_org_id=org_id))
-    assert (await clients.get("/admin/stats")).status_code == 403
+    assert (await clients.get("/admin/stats")).status_code == 401
     key = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": str(org_id)})).json()["token"]
     assert (await clients.get("/admin/stats", headers={"X-Treg-Token": key})).status_code == 403
 

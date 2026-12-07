@@ -1,0 +1,410 @@
+---
+title: People opt-out list - the request check and the answer rule
+status: shipped
+sources:
+  - src/treg/domain/suppression/__init__.py
+  - src/treg/domain/suppression/jsonvalues.py
+  - src/treg/domain/suppression/answers.py
+  - src/treg/domain/suppression/names.py
+  - src/treg/application/suppression.py
+  - src/treg/application/phone_keys.py
+  - src/treg/application/call/suppression.py
+  - src/treg/application/call/suppression_rehearse.py
+  - src/treg/routers/suppression.py
+  - src/treg/alembic/versions/0145_peoplesuppression.py
+  - src/treg/application/call/service.py
+  - src/treg/application/call/route.py
+  - src/treg/application/call/types.py
+  - src/treg/application/hub/runner.py
+  - src/treg/application/hub/health.py
+  - src/treg/routers/call.py
+  - tests/test_suppression_domain.py
+  - tests/test_suppression_answers.py
+  - tests/test_suppression_staff.py
+  - tests/test_suppression_call.py
+  - tests/test_suppression_rehearse.py
+related:
+  - architecture/proxy-model.md
+  - architecture/catalog-schema.md
+  - architecture/hub.md
+---
+
+# People opt-out list
+
+A person who asked not to be looked up is refused on the people tools. The switch is
+`TREG_SUPPRESSION_ENABLED`; it is off by default, and off means no change at all. The check reads
+**what is asked**. It does not check what comes back (see "Not yet").
+
+## What is stored
+
+One `PeopleSuppression` row per identifier: an email, a phone or a LinkedIn slug. The row holds only
+HMAC digests of the normalized identifier (an email lowercase without its `+tag`, and on Gmail
+without dots and with `googlemail.com` read as `gmail.com`; a LinkedIn slug lowercase without a
+leading `@`; a phone's keys, below), keyed by `TREG_SUPPRESSION_KEY`, never the identifier. An
+email or a slug has one digest, in `digest`; `(kind, digest)` is unique. The key is used for
+nothing else. Only `application/suppression.py` writes the table, through the staff routes
+`/admin/suppression*` (add, check, list, remove). The pure rules (normalize, digest, find
+identifiers in a request, the key check) are in `domain/suppression`.
+
+**The list cannot be re-keyed in place.** A changed key makes every stored digest stop matching,
+and the list holds only digests, so treg cannot rewrite it under a new key. A new key means emptying
+the list and loading it again (the steps below) from the source list (the identifiers and why each
+was added), kept in a safe place outside treg; without it the list cannot be rebuilt.
+
+**The key-check row.** One row of kind `keycheck` holds, in `extra_digests`, the digest of a fixed
+public value (`KEYCHECK_VALUE`, under the kind `keycheck`) with the list's key. Its `digest` column
+holds the word `keycheck`, so `(kind, digest)` uniqueness allows one such row whatever the key. It
+names no one; it proves which key wrote the list. It is not an entry: the staff list hides it and
+never counts it, a delete by its id answers 404, staff check accepts only `email`, `phone` and
+`linkedin`, and the call path never puts it in the matching set. `domain.suppression.key_check_state`
+is the one comparison, used by staff and by the call path. The states, and what refuses:
+
+| `key_check` | Meaning | With entries | With no entries |
+|---|---|---|---|
+| `ok` | the row was written with the key in use | trusted | trusted |
+| `mismatch` | the row was written with another key | refused | nothing refuses |
+| `missing` | no row | refused | nothing refuses |
+| `unconfigured` | no key set | refused | refused |
+
+Refused means: people tools answer 503 `suppression_unavailable`, staff add refuses 503
+`key_mismatch` (row from another key) or `key_check_missing` (no row), staff check refuses the same,
+and nothing is written. An empty list cannot miss anyone, so its row never blocks; the staff list
+still reports `mismatch` or `missing` for it. The add to an empty list writes the row for the key in
+use, replacing one from another key, in the same transaction as the entry.
+
+Adds run one at a time: each takes a PostgreSQL advisory lock before it reads the key state and
+holds it until its transaction ends, whatever state it reads. So while servers with different keys
+overlap during a key change, an add that read `ok` on an empty list commits before an add with
+another key reads the list; that one then finds an entry and refuses `key_mismatch`. Removal takes no
+lock: it can only empty the list, and the next add reads that under the lock. SQLite has no advisory
+locks. There, and against a server from before the lock, two guards remain. Two first adds meet on
+the row's uniqueness: the later one retries once, and a second conflict refuses 409 `conflict`. After
+writing the row, the add counts the entries again and, when one came in meanwhile, rolls back and
+refuses with the state it read. The row is written only while the
+list has no entries, so a list whose entries predate the row stays refused until it is rebuilt.
+
+**A new key, or recovering from `mismatch` or `missing`:** remove every entry through
+`DELETE /admin/suppression/{id}` (removal needs no key check), set the key, then add every entry
+again from the source list. The first add replaces the key-check row; the staff list then says
+`ok`. Changing `KEYCHECK_VALUE` makes every existing list fail its check.
+
+A phone is added only with its country code (`+` or `00`) and is parsed with the `phonenumbers`
+library (`application.suppression.phone_keys`; the `[server]` extra, loaded only there; the request
+check never uses it). Digits of any script are read as ASCII digits first. It is refused when the
+library cannot parse it, when it is not a possible number for its country, when it is possible only
+dialled inside its own area (`+1 555 0123`, which would refuse every `555 0123`), or when its
+national number is shorter than the seven digits the request check reads. It is stored under three digit keys, equal ones once: the country code with the
+national significant number (`33612345678`, the row's `digest`, so an entry is unique by it), the
+national significant number (`612345678`; an Italian landline keeps its leading `0`), and the
+digits of the library's national format, which carry the country's trunk prefix (`0612345678`;
+Russia's `8 912 ...` gives `89123456789`). The last two go in `extra_digests`, space-separated.
+Each worker loads every digest of every row; removing an entry removes all its keys with the row.
+Staff check looks a phone up the way it is added, by its full number.
+
+A staff add of a phone answers `warnings`, a list of codes, and `advice` (list only a phone that
+belongs to one person, never an office line); every add answers `warnings`, empty when none applies.
+`landline`: the library types the number `FIXED_LINE`. `not_personal`: it types it `TOLL_FREE`, `UAN`
+or `PREMIUM_RATE`. `not_valid`: the number is possible, so it is accepted, but the library does not
+call it valid (a typo, or a range it does not know yet). Where the library cannot tell a mobile from
+a landline (USA, Canada) there is no `landline`. A warning never refuses an add, and the value is
+never echoed.
+
+## In memory, and failing closed
+
+Each worker holds the digests in memory and reloads them every `suppression_refresh_s` (60 s). The
+list is checked with no database read on the call path. Fail closed: with the switch on, a people
+tool refuses 503 `suppression_unavailable` when the list is not loaded, when no reload has
+succeeded for three intervals plus the read timeout, when `TREG_SUPPRESSION_KEY` is unset, or when
+the key-check row refuses the list (the table above). Each load compares the row with the key in
+use; a refused list logs one error per load (never the key), which says whether the key is not set,
+does not match, or the row is missing, and the list is treated as not loaded, so people tools
+refuse and `optout_seen` is never set until a load is trusted again. Other tools are untouched.
+
+## Which calls are checked
+
+- A catalog row with `people_data: true` (the label, [catalog-schema](catalog-schema.md)), on every
+  key, treg's or the team's own.
+- An own tool or a full-URL call is matched to the vendor's catalog row by host and path; that
+  row's label decides. Removal and data-subject-request rows are labelled `false`, so they are
+  never blocked. A path that matches no row on a people vendor host is checked. An unknown host is
+  not checked. Legacy base URLs of a vendor count as that vendor.
+- A routed call (`treg.<capability>`) is checked twice: its own request against the routed row's
+  label before any child is tried, then each child on its own row. Hub steps and the route-verify
+  child are ordinary calls, so each is checked as itself. An idempotent replay of a catalog tool is
+  checked again.
+- Other tools are never refused. A listed identifier in their query or path only sets
+  `optout_seen: true` on the `tool_called` event (tool id, never the identifier).
+
+## What is read
+
+What is sent: the query values and the path, the caller's and those of the resolved upstream URL (a
+tool's base URL may hold part of the row's path or a query of its own), and the body (JSON walked, a
+form decoded, otherwise text). A query or form pair whose raw text holds a `+` is read twice, as a
+space and as a literal `+` (`jane+work@acme.com`). Because a `+` before an address may be a space,
+an email whose local part holds a `+` is also read from after each `+` (`find+jane.doe+work@acme.com`
+is read as `jane.doe+work@acme.com` and `work@acme.com` too). A repeated JSON key keeps every value. Any value that is
+itself JSON (a query parameter holding a search query, a JSON string inside a JSON body) is walked
+the same way, its keys added to the field path, up to three levels deep; text that is not JSON has
+its JSON escapes (`\u002e`, `\/`) undone first. A body is decoded by its byte order mark (UTF-8,
+UTF-16 or UTF-32), else as UTF-8. Emails, phones and LinkedIn profile paths (`linkedin.com/in/`,
+`linkedin.com/mwlite/in/`, or `/in/<slug>` starting a value or a word) are found in any value. A
+bare value is read as a LinkedIn slug only on a checked row, and only under a LinkedIn identity
+field; there `@handle`, a profile path without its leading `/` (`in/jane-doe`), a slug followed by
+a query or fragment (`jane-doe?trk=x`), and a list split on `,`, `;`, `|` or whitespace are read too. The identity fields are: a name with `linkedin` in it, a
+name in `SLUG_WORDS` (`identifier`, `publicIdentifier`, `profileIdentifier`, `profile`, `profileUrl`,
+`profileUrlOrUrn`, `username`, `handle`, `urn`, `slug`; compared lowercase without `-` and `_`, on
+every segment of a JSON key path, so `profileIdentifier.value` counts), a field the endpoint's
+routing adapter fills from `linkedin_url` or `linkedin_handle`, or a path segment the row's path
+template names that way (`/collect/{identifier}`). Off a checked row, only a `linkedin` name counts.
+A phone is read with no library, from runs of digits and the separators people write between
+them. Digits of any script (Arabic-Indic `٤١٥`, fullwidth `４１５`) are read as ASCII digits first. An
+ISO date or timestamp (`2026-12-03`, `2026/12/03`, `2026-12-03T10:15:00.123+02:00`, a space in
+place of the `T`; hours 00-23, minutes and seconds 00-59) is not read as a phone when no more digits
+follow it in the same run; `2025-12-12 34` and `2025-12-12T34` are read as a phone. A run of 7 to 15 digits (18 after a leading `00` or
+`011`) is read as one number in several forms: all its digits as written, without a leading `00`
+or `011`, without a leading `0`, without a `(0)` written after the country code (`+33 (0)6 ...`),
+without its last space-separated group, which may be an extension with no marker
+(`415 555 0123 12`), and, after a `+`, `00` or `011`, without a trunk `0` written after the country
+code with no brackets (`+33 06 ...`). The scan does not know how long the country code is, so it
+drops a `0` found at the second, third or fourth digit after the prefix. So the international spelling meets the first key, a local spelling
+with its trunk prefix the third, and one without it, or a phone sent in its own field beside a
+`country_code` field, the second. A run with more digits than one number is read in pieces, as
+written: each space-separated group alone and joined with up to three neighbours. A run holding a
+`/` is read whole and each side of every `/` alone (`0612345678/0698765432`, `415/555-0123`).
+The distinct values of the query and path, or of the body, are read together in one pass (joined
+by a separator that ends every pattern; values read as bare LinkedIn slugs in a second pass), so a
+body of many short values costs one scan, not one per value; each distinct
+identifier found is digested once. Only an exact digest match refuses. A whole-number JSON float is read as an integer. A request larger than
+`INLINE_SCAN_MAX` (64 KiB) is scanned, and its identifiers digested, in a thread, and the call commits its session first so it
+holds no database connection while the scan runs.
+
+A body over `suppression_request_max_bytes` (8 MiB by default) is refused 413
+`suppression_body_too_large`, and the message names the configured limit. The check reads no more
+than that. A call with an `Idempotency-Key` reads its body for the label's fingerprint before the
+target is resolved: when the target is a catalog id, `<provider>/<path>` or a full URL, the check
+knows the row then, and that read is the same bounded read, refused before the label is claimed. A
+compressed body is refused 415 `suppression_body_compressed`. So is a body that has no byte order mark
+and is not valid UTF-8, or holds a NUL byte (UTF-16 or UTF-32 sent without a mark): treg cannot
+read its identifiers, so it is never sent. A listed person is refused 451 `opted_out`. On a catalog, own-tool or routed call all four come before any
+hold, token refresh, archive serve or provider call: nothing is charged, the provider is not
+called, and the member's daily call slot is given back. A hub run has already taken its price hold
+when a step is refused; the stop releases it, so nothing is charged there either.
+
+## A refused request leaves no trace of the person
+
+treg's own records of a refused call: the callrecord path is the provider origin only, with no
+`params_hash` and no `error_request`, and a catalog or own-tool refusal emits no call event. A
+refused routed call still emits its one call event, with the identity and output left empty. A hub
+steps run stopped on these kinds keeps no inputs and no step `error` in its trace, and does not
+count against the maker's tool health, run log, reliability or sales numbers. A step marked
+`allow_fail` does not stop the run: the run goes on, can end `ok`, and keeps its inputs like any
+other run.
+
+## The row rule for an answer
+
+`domain/suppression/answers.py` says which rows to remove from an answer so that a listed person is
+not in it, or why the answer would have to be withheld whole. It reads structure only, never a
+vendor's field path. Only rehearse mode (below) uses it; no answer is changed.
+
+**What is read.** An email or a LinkedIn profile URL in any value. A bare LinkedIn name only as one
+word under an identity field, with no organisation key above it. A phone in any form when a key on
+its path names one (`phone`, `mobile`, `fax`, `tel`, ...), when a `type`, `kind` or `label` beside it
+does, when the tool's capability contains `.phone`, or when the answer is not JSON; elsewhere only a
+number written as a phone: after a phone word (`Tel:415...`), with a `+`, in groups, or in a sentence.
+Any other number that stands alone, or is in a URL, is not read there, because answers are full of ids
+and links. JSON keys are read only after a cut.
+
+**Which row.** The item of the outermost list of similar objects that holds the value. The outermost,
+because its mistake removes too much; a nearer list may hold the parts of one person, and a person
+left without their email cannot be seen by a second scan. Every row that holds the value goes.
+
+**When not to cut.** `answers.remove` is the whole rule: it finds the rows, removes them with every other
+byte kept, and reads the result again. Each of these withholds the whole answer:
+
+| Reason | When |
+|---|---|
+| `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails outside the company-tool case below, text) |
+| `no_name` | the row names no person, or it is under a key that names an organisation, a place or a job |
+| `one_person` | an object above the list, or beside it, names a person; or every row is named only by its subject, and all by the same names |
+| `other_person` | the value is in an object inside the row that names someone else (`referred_by`) |
+| `repeated_key` | a key on the way to the value is repeated, so the position is not certain |
+| `too_deep` | the answer is nested more than 40 levels; checked first, whoever it names |
+| `too_much_work` | the scan passed `WORK_MAX` steps, counted and not timed, so load does not change the result |
+| `every_row` | no row would be left, or a company tool's plain list would be left empty |
+| `still_there` | a listed value is in the answer after the cut |
+| `left_over` | something else of a removed row is in the answer after the cut |
+
+**A plain list on a company tool.** `remove(..., plain_lists=True)`, which the caller sets only for an
+endpoint whose `capability` starts with `companies.` (`call/suppression.looks_up_companies`), first tries
+one more case: the answer names no person (no object anywhere in it, in any list, has a name by the wider
+test below, so a company's own `name` counts too) and every listed value found is an item of a JSON list
+whose items are all plain strings and that is not itself an item of a list (a table's row of cells is one
+record, not a list of values). Then only those items go, from every such list, and the leftover check
+runs for the listed values; a cut that would leave such a list empty withholds as `every_row`.
+`Removal.values` counts the items taken out (one email in `emails` and `valid_emails` is 2) and `rows`
+stays 0. When either condition fails the row rule runs as above. Other tools do not get it: there a plain
+list of emails with no name is mostly one person's, and cutting one would leave the others.
+
+**The name test** (`names.py`). A row is a person when it, or an object inside it, has `full_name`,
+`first_name`, `last_name`, `display_name` or `person_name`, or a `name` or `author` of two words. A
+value with a contact label in it (`Work`, `Home`, `Mobile`) is no name, and neither is a company's, a
+place's or a job's. Above and beside the list the test is wider (`profile_full_name`, `given_name`,
+`name: {first, last}`, one word, an object under `account` or alone in its list), because there a match
+withholds; a plain `name` under `team`, `source` or the like is still no person there.
+
+A row that names no one this way is still a person when it holds its subject: a list in it (or in an
+object inside it) under a key with `entity`, `entities`, `person`, `persons`, `people`, `profile`,
+`profiles`, `subject` or `record` as a word, that holds exactly one object that says `type: person` (key
+and value in any case) and names a person by the same test. The list's key must not name an
+organisation, a place or a job, nor hold `account`. A list of two or more is never opened; nor is one
+without `type: person`, where one person's contact entries that each cite a named source would each be a
+row, nor one under another key (`verified_by`), where the person is not the row's own. When every item
+of the list is a person only through its subject, and all subjects have the same names, the items are
+one person's entries and the answer is withheld (`one_person`).
+
+**The leftover check.** Cutting one row is right only if no identifier of that person stays in the
+answer. So the listed values, and what surely is the removed person's own, are searched in the whole
+kept answer, its JSON keys included, and any hit withholds. A name is not searched: two people may share
+a name, and the list holds only emails, phones and LinkedIn names. `left` says which kinds were found:
+
+- `phone`: by the keys staff add would list it under, so `+1 415 555 0100` meets `(0415) 555 0100`. Only
+  a phone under a phone key is searched for, never a date, an id, an amount or a coordinate.
+- `email` and `linkedin`, the handle alone too.
+
+Colleagues share a company phone and a generic email. So an identifier under a field of the row that has
+`company`, `school`, `employer`, `organization`, `industry`, `institution`, `university`, `location` or
+`place` as a whole word, or a home page's email, is not searched for. A home page's email field is one
+whose words say `home` and `page` (or `homepage`) and `email`, `emails`, `mail` or `mails`, with no other
+word but `address` or `addresses` (`home_page_email`, `homePageEmails`; not `homepage_url_email_count`).
+`home_email` and `home_phone` are the person's own. `skipped` counts, by kind, the values left out this
+way that the kept answer also holds: each would have withheld. The listed value itself is searched in
+every field.
+
+**Known limits of the rule:**
+
+- A list of one person's contact entries that look like people (`Paris desk`, or a label the name test
+  does not know, such as `HQ`), with the person named nowhere or only in another list of two or more:
+  one entry goes, the person stays.
+- The same when the person is named under a key the name test does not know.
+- An unnamed one-person answer whose entries each hold a subject list with another spelling of the
+  name (`Jane Doe`, `Janie Doe`) is taken for a list of people: one entry goes, the person stays.
+- The removed person named again elsewhere (another list, a note) with none of their identifiers stays.
+- An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
+- People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
+- A copy of the person tied to them only by a value under a company or place field, or by a phone that
+  stands under no phone key in the removed row.
+- On a company tool's plain lists, the listed email goes from every list that holds it, but the same
+  person's phone in a list beside it (`emails` and `phones` of one company) stays: nothing ties the two
+  lists' items together.
+- A person listed by one value whose private email, not on the list, stands in a home page email field
+  of a colleague's row: it stays in that row. A listed value never stays.
+- A removed phone written without its country is searched for in its national forms only as a US or a
+  UK number (`application/phone_keys.py`); another country's national spelling in the kept answer is
+  not found.
+- Colleagues who share a phone or an email under no such key (`hq_phone`) are withheld.
+- A person whose name is a contact label (`Main`, `Home`) is never a row, so the answer is withheld.
+
+## Rehearse mode
+
+`TREG_SUPPRESSION_ANSWER_MODE=rehearse` (default `off`) tries the row rule on
+`TREG_SUPPRESSION_REHEARSE_PERCENT` of the 2xx answers of people tools, on every key, and only counts.
+It needs no list, no key and no `TREG_SUPPRESSION_ENABLED`, and it changes no answer, refuses no call
+and reads no list. It does not test the list or the key.
+
+`suppression_rehearse.sample` runs once, in `execute_call`, after the response is ready. An answer
+treg already holds whole is scanned in a background thread: one email, LinkedIn name or phone in it,
+picked at random, is taken as listed, then `answers.remove` runs. Only what surely is
+one person's is picked (`sure_identifiers` with `own_only`): a phone under a phone key, never a date, an
+id or a file name that merely reads like one, and never a value under a field colleagues share (the
+leftover check's company, place and home page email fields), because many rows share those. Only the
+keys inside the value's row are judged: those below the outermost list of similar objects on its path,
+else below the innermost list, else all of them. So a list wrapped in a `company` object is still
+rehearsed. A phone is taken under every key staff
+add would store (`application/phone_keys.py`, shared with it); with one key, the second scan would miss
+the same phone written another way. Read with no country, a number is tried with a country code, then
+as a US and a UK number; one that fits none is listed as it was read.
+
+One scan runs at a time per process, in its own thread, and only on an answer of at most 1 MiB: a scan
+holds Python's interpreter lock while it parses, which pauses the event loop. Its task starts with an
+empty context, so it keeps no reference to the call's opened credentials. While one runs, others
+are counted `skipped` and not kept. A streamed or spooled answer is never read or buffered, so a team's
+own tool is only counted. An overflow answer and an idempotent replay are not rehearsed. A routed or
+hub call is rehearsed through its child calls, not its own reply.
+
+Each one is an `optout_answer_rehearsed` event under the server's own id, with the endpoint id, the
+answer's size, the scan time and a `result`. A scan that ran reports `ms`, the clock time from its start
+to its end, waits included, and `cpu_ms`, the CPU time of its own thread (`time.thread_time`); a scan
+that failed (`error`) has `ms` only:
+
+| Result | Also |
+|---|---|
+| `would_cut` | `rows`: how many; `skipped_shared`: the leftover check's `skipped` |
+| `would_cut_value` | a company tool's plain list (above); `values`: how many items |
+| `would_withhold` | `reason`: the table above; for `left_over`, each kind found in `left_over`, and `skipped_shared` |
+| `no_identifier` | |
+| `not_whole` | `over_limit`: whether it declares more than 8 MiB; `unknown` with no length or when compressed |
+| `too_large` | `answer_bytes` is the size once decoded; nothing is scanned |
+| `unreadable` | not text, another compression, or over 8 MiB once decoded |
+| `skipped` | another scan was running |
+| `error` | the scan failed; its text is kept nowhere |
+
+`skipped_phones` counts the values that hold a valid phone number the narrower reading does not read,
+by a fixed field category. A number written without its country is counted only when it is valid as a
+US or a UK number, so other countries' national numbers are missing from that count. After 1000 numbers
+are tried, each value left is counted under `not_tried` instead of a category. No event or log holds a value, a key of the answer or a team.
+
+## Known limits
+
+- Python `re` with bounded patterns and timing tests, not RE2.
+- A phone's national keys hold no country, so a listed number also refuses an equal run of digits
+  meant for another country (`612345678` in Spain matches a listed `+33 6 12 34 56 78`). Each
+  request form is one more chance to match too: a run read without its last group or its leading
+  `0`, or without a `0` after its country code, refuses when that shorter number is listed.
+- A phone written with letters (`1-800-FLOWERS`) is not read, nor one split over more than four
+  groups inside a run that holds several numbers. An extension is read only as the last group of
+  the run (`415 555 0123 12`) or after a letter marker (`x12`, `ext. 12`).
+- An email whose local part holds a `+` is also read from after each `+`, so `bob+jane@acme.com`
+  is refused when `jane@acme.com` is listed.
+- Only `00` and `011` are stripped as dial-out codes; others (`0011` from Australia, `010` from
+  Japan) are not, so a number written after one is not matched.
+- The old Mexican mobile forms (`+52 1 ...`, `01`, `044`) and Argentine ones (`15`, the `9` after
+  `+54`) are not matched to the number listed without them.
+- A long row of numbers split only by spaces can lose a number: a run is about 40 characters at most,
+  so a number cut by the end of a run is read only in part.
+- A field with `linkedin` in its name is split on whitespace as a list of slugs, so each word of
+  free text in it is read as a handle and refuses when it equals a listed slug.
+- A numeric value of 7 to 15 digits is read as a phone. It refuses only if it equals a listed
+  number.
+- A number written exactly as an ISO date or timestamp (`2026-12-03`, `2026-12-03 10:15:00`) is not
+  read as a phone, even when its digits equal a listed number.
+- The slowest bodies at the 8 MiB limit (millions of distinct phone forms or tagged form emails) take
+  about 2 to 5 s of CPU on a laptop for the scan and digests, more on a slower machine; the timing
+  tests allow 8 s.
+- A team's own tool called by name (`<tool>/<path>`) with an `Idempotency-Key` has its whole body
+  read for the label before the check knows its row, so an over-limit body is read in full and then
+  refused 413. A same-named own tool shadowing a people catalog id gets that row's size rule on the
+  label's read.
+
+## Not yet
+
+- **A lookup by name is never refused.** Only an email, a phone or a LinkedIn slug is matched. A
+  find by name and company or domain (the main input of the email and phone finders) goes through
+  for a listed person, and its answer is returned.
+- **The answer is not checked.** In a chain (a hub recipe, a routed find, or an agent calling one
+  tool after another) a first answer that lists a person, such as the employees of a company, still
+  reaches the caller; a later lookup is refused only when it names that person's email, phone or
+  LinkedIn slug. The answer check closes this.
+- **Route-verify knows and still answers.** When a find's answer carries a listed email, the
+  verification child is refused, but the find's answer is still returned 200 with
+  `_treg.verification.reason: not_allowed`.
+- Hashed identifiers (such as an email hash sent to an audience endpoint) are not matched.
+- An email in an SQL or LIKE string is read without its quotes and leading `%`, but a pattern
+  that changes the address itself (`jane.d%@acme.com`, `_ane.doe@acme.com`) is not matched.
+- A LinkedIn member URN (`urn:li:...`) is not read as a slug; only the public profile handle is.
+- Identifiers in request headers and in JSON keys (not values) are not read. What treg adds itself is
+  not read either: the injected credential, the ceiling parameter and the provider's fixed headers.
+- Archive answers, saved results and async results are not checked.
+- An own-tool or full-URL replay is not checked again, and neither is a hub tool's replay.
+- An unknown host is not checked.
+- A hub script gets the 451 as data and its run keeps its inputs. Any caller can learn that a person
+  is opted out from a 451 anyway, and a maker sees every run's inputs by design.

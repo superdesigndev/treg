@@ -37,8 +37,8 @@ from ...timeutil import utcnow_naive as _utcnow_naive
 from .idempotency import _release_idempotent_claim
 from . import allowance as allowance_runtime
 from . import cost as call_cost
-from . import keyslots
-from .resolve import MarketplaceCall, _openmart_credits, _usd_to_micro
+from . import keyslots, trial
+from .resolve import MarketplaceCall, _usd_to_micro
 from .types import GatewayFailed, UpstreamResponse
 
 
@@ -92,29 +92,6 @@ def _platform_billable(status_code: int, cost_type: str) -> bool:
 
 
 _PLATFORM_BODY_MAX = 8 * 1024 * 1024  # complete response evidence ceiling; free final downloads stream
-def _openmart_record_count(endpoint_id: str, doc: object) -> int | None:
-    """Count only the response containers verified for Openmart's synchronous data reads."""
-    if endpoint_id in (
-        "openmart.businesses.search",
-        "openmart.companies.enrich",
-    ):
-        if isinstance(doc, list):
-            return sum(item is not None for item in doc)
-        if isinstance(doc, dict) and isinstance(doc.get("data"), list):
-            return sum(item is not None for item in doc["data"])
-        return None
-    if endpoint_id == "openmart.companies.search":
-        if isinstance(doc, dict) and isinstance(doc.get("data"), list):
-            return sum(item is not None for item in doc["data"])
-        return None
-    if endpoint_id in (
-        "openmart.businesses.lookup.openmart",
-        "openmart.businesses.lookup.google-place",
-    ):
-        return sum(item is not None for item in doc.values()) if isinstance(doc, dict) else None
-    return None
-
-
 def _aviato_bulk_hits(rows: list) -> int:
     """Rows of an Aviato bulk enrich answer that Aviato bills. Every lookup answers a row, and a
     failed one is `{"lookupSuccessful": false}` with no record, which is free."""
@@ -369,16 +346,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         doc = json.loads(body)
     except (ValueError, UnicodeDecodeError):
         return 0 if provider == "contactout" else None
-    if provider == "theirstack" and mk.endpoint_id in {
-        "theirstack.jobs.search", "theirstack.companies.search",
-        "theirstack.companies.technologies", "theirstack.companies.buying_intents",
-    }:
-        rows = doc.get("data") if isinstance(doc, dict) else None
-        if not isinstance(rows, list):
-            return None
-        if mk.endpoint_id in {"theirstack.jobs.search", "theirstack.companies.search"}:
-            return _rows_billed_micro(mk, ep, len(rows))
-        return mk.estimate_micro if rows else 0
     if (provider == "valyu" and mk.endpoint_id.endswith(".search")
             and isinstance(doc, dict)
             and ("results" not in doc or doc["results"] == [])
@@ -391,9 +358,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         # Contents returns one object per fetched page as a bare array. The request's URL count
         # bounds the hold; count only pages the provider actually returned.
         return _rows_billed_micro(mk, ep, len(doc) if isinstance(doc, list) else None)
-    if provider == "openmart" and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        records = _openmart_record_count(mk.endpoint_id, doc)
-        return None if records is None else _openmart_credits(records) * mk.unit_micro
     if provider == "octen":
         from . import octen
         rates = mk.settlement_basis.get("octen_rates_micro")
@@ -444,10 +408,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         return None
     if not isinstance(doc, dict):
         return 0 if provider == "contactout" else None
-    if mk.endpoint_id == "litescrape.google.serp.ai_overview" and doc.get("ai_overview") is None:
-        metadata = doc.get("search_metadata")
-        if isinstance(metadata, dict) and metadata.get("ai_overview_state") == "not_served":
-            return 0
     reported = (ep.get("cost") or {}).get("reported_charge") if ep else None
     if reported:
         amount = _dig(doc, reported["path"])
@@ -466,6 +426,9 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         if amount is None and type(status) is int and status >= 400:
             # HarvestAPI answers a full queue (429) or no backend (503) as a 200 without `cost`.
             return 0
+        if mk.endpoint_id == "sixtyfour.people.search" and isinstance(doc.get("results"), list):
+            # Sixtyfour may leave its charge null: the rows it returned are the bill.
+            return _rows_billed_micro(mk, ep, len(doc["results"]))
         # Missing or invalid charge evidence leaves the normal miss/base rules in force.
     counted = (ep.get("cost") or {}).get("settle") if ep else None
     if isinstance(counted, dict) and mk.unit_micro > 0:
@@ -1045,6 +1008,25 @@ def _decide_legacy(mk: MarketplaceCall, status_code: int | None, body: bytes, he
     return billable, reason, observed, actual
 
 
+async def _record_free_tag_calls(org_id: int, call_ref: str, tags: dict[str, str]) -> None:
+    """A tagged holdless call's $0 tag rows, on their own short session outside money admission.
+    Never raises: a lost row costs one call in a per-tag count, not money."""
+    try:
+        async with session_maker() as db:
+            ledger.record_free_tag_calls_in_transaction(db, org_id, call_ref, tags)
+            await db.commit()
+    except Exception:
+        logging.getLogger("treg.ledger").exception(
+            "holdless_tag_rows_lost org_id=%s call_ref=%s", org_id, call_ref)
+
+
+def _paid_nothing(decision: SettleDecision) -> bool:
+    """No provider-reported cost and nothing billable: the call cost the provider account nothing,
+    whatever share of a charge the team's balance could then cover."""
+    return not decision.observed_micro and not (
+        decision.billable and (decision.actual_micro or decision.charged_micro))
+
+
 async def _platform_settle(
     mk: MarketplaceCall, status_code: int | None, body: bytes = b"", *, headers=None,
     reason: str = "", finalized: Callable[[], None] | None = None,
@@ -1069,14 +1051,19 @@ async def _platform_settle(
     turn a served call into a 500. A hold that fails to close is not lost money either — the reaper
     releases it, which errs in the org's favour. Runs on its OWN session because the request's session
     may be mid-rollback from the very error we are releasing for."""
+    await trial.finish_place(mk, keep=trial.keeps_place(status_code, cached_hit=cached_hit))
     if mk.metered and mk.holdless:
         decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
                                  observed_override=observed_override, cached_hit=cached_hit,
                                  cached_headers=cached_headers, cached_repeat=cached_repeat)
+        mk.settled_free = _paid_nothing(decision)
         if decision.charged_micro:
             logging.getLogger("treg.ledger").error(
                 "holdless call on %s computed a charge of %s micro; nothing was held, treg absorbs it",
                 mk.endpoint_id, decision.charged_micro)
+        tagged, mk.holdless_tags = mk.holdless_tags, None
+        if tagged is not None and decision.billable:
+            await _record_free_tag_calls(mk.payer_org_id, *tagged)
         if finalized is not None:
             finalized()
         return 0, decision.observed_micro
@@ -1085,6 +1072,7 @@ async def _platform_settle(
     decision = decide_settle(mk, status_code, body, headers=headers, reason=reason,
                              observed_override=observed_override, cached_hit=cached_hit,
                              cached_headers=cached_headers, cached_repeat=cached_repeat)
+    mk.settled_free = _paid_nothing(decision)
     billable, reason, observed, actual = (
         decision.billable, decision.reason, decision.observed_micro, decision.actual_micro)
     repeat_percent = decision.repeat_percent
@@ -1359,6 +1347,7 @@ async def _finish_cancelled_call(
     *,
     trusted_org_id: int | None = None,
     sent: bool = False,
+    dispatched: bool = False,
 ) -> None:
     """Finish compensation before propagating cancellation from a call that may have reserved.
 
@@ -1374,6 +1363,10 @@ async def _finish_cancelled_call(
     async def _cleanup() -> None:
         # Every branch contains its own failure: raising here would replace the original cancellation
         # when shield joins this task, instead of letting the remaining compensation finish.
+        # Only a request the transport started writing to the provider may have spent its credit:
+        # the trial place stays. One still waiting for a connection, or an archive answer, gives
+        # it back.
+        await trial.finish_place(mk, keep=dispatched)
         if response is not None:
             try:
                 await response.close()

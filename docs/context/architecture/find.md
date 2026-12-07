@@ -312,8 +312,8 @@ All rows are fire-and-forget through `audit`; a dropped row costs one sample.
   a miss is still written whenever the **lexical** page is empty, whatever the judged page found:
   that log measures the shipped ranker's coverage and feeds `aliases.yaml`. A served v2 agent answer
   files a miss on a gap or an empty keyword fallback.
-- MCP searches also emit `catalog_search_judged` to PostHog (lossy by design); decisions read the
-  database.
+- MCP searches emit `catalog_search_called` for the tool outcome and `catalog_search_judged` when
+  the experiment runs. PostHog is lossy by design. Decisions read the database.
 
 ## Measuring it
 
