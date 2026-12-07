@@ -232,6 +232,7 @@ class Adapter:
     test_identity: dict[str, Any] = field(default_factory=dict)  # what the endpoint's test_request stands for, when `in` cannot read it back
     cost_units: str = ""                      # optional upper-bound chargeable units for a routed request
     filter_max: dict[str, int] = field(default_factory=dict)  # `max:` a filter this provider caps (`limit: 8`); a request above it skips the provider
+    work_email: bool = False                  # the provider refuses a personal `email` (gmail.com); one counts as not given
     additional_capabilities: tuple[str, ...] = ()  # opt-in reuse of the same request/output mapping
     route: bool = True                        # False: hit/miss evidence only, never a router candidate
     # Caller keys the provider takes only as a hint (a place folded into a semantic query, a domain
@@ -415,7 +416,7 @@ def retired_contract_keys(doc: dict) -> list[str]:
 ADAPTER_KEYS = frozenset({
     "accepts", "in", "in_expr", "in_read", "body_array", "test_identity", "cost_units", "max",
     "additional_capabilities", "route", "const", "out", "miss", "verdict", "verdicts", "row", "paging",
-    "position", "soft"})
+    "position", "soft", "work_email"})
 # The longest text a mapped row field keeps: a row is read by an agent, and one provider's
 # multi-page bio would otherwise cost more tokens than the rest of the answer.
 ROW_TEXT_MAX = 300
@@ -752,6 +753,14 @@ def _soft(eid: str, raw) -> tuple[str, ...]:
     return tuple(raw)
 
 
+def _work_email(eid: str, a: dict) -> bool:
+    if "work_email" not in a:
+        return False
+    if a["work_email"] is not True or not any("email" in v for v in _variants(a.get("accepts"))):
+        raise ValueError(f"adapter {eid}: work_email is true, on an adapter that accepts email")
+    return True
+
+
 def parse_adapters(doc: dict) -> dict[str, Adapter]:
     out = {}
     for eid, a in (doc.get("adapters") or {}).items():
@@ -766,6 +775,7 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
             test_identity=dict(a.get("test_identity") or {}),
             cost_units=str(a.get("cost_units") or ""),
             filter_max={str(k): int(v) for k, v in (a.get("max") or {}).items()},
+            work_email=_work_email(eid, a),
             additional_capabilities=tuple(a.get("additional_capabilities") or ()),
             route=a.get("route", True) is not False,
             soft=_soft(eid, a.get("soft")),
@@ -948,6 +958,9 @@ def canonical_identity(contract: Contract, given: dict[str, Any]) -> tuple[dict[
 def adapter_accepts(adapter: Adapter, identity: dict[str, Any]) -> tuple[str, ...] | None:
     """The first accepted variant fully present in the (derived) identity, or None. Only when the
     caller's own fields fit none does a contract stand-in (`q` built from them) get a turn."""
+    if getattr(adapter, "work_email", False) and P.personal_email(identity.get("email")):
+        identity = {**identity, "email": None}
+
     def first(ident):
         return next((v for v in adapter.accepts if all(ident.get(k) not in (None, "") for k in v)), None)
     found = first(identity)

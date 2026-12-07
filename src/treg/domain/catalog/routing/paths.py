@@ -334,16 +334,27 @@ def linkedin_url(v: Any) -> str | None:
 
 def free_mail(domain: Any) -> bool:
     """True for a mailbox domain anyone can open (gmail.com, outlook.com, ...)."""
-    return isinstance(domain, str) and domain.lower() in _FREE_MAIL
+    return isinstance(domain, str) and _is_free_mail(domain.lower())
+
+
+def _is_free_mail(domain: str) -> bool:
+    return domain in _FREE_MAIL or _REGIONAL_MAIL.fullmatch(domain) is not None
+
+
+def personal_email(v: Any) -> bool:
+    """True for an address at a free mailbox (`free_mail`)."""
+    return isinstance(v, str) and "@" in v and free_mail(v.rsplit("@", 1)[1].strip())
 
 
 def email_domain(v: Any) -> str | None:
     if not isinstance(v, str) or "@" not in v:
         return None
     d = v.rsplit("@", 1)[1].lower()
-    return None if d in _FREE_MAIL else d
+    return None if _is_free_mail(d) else d
 
 
+# yahoo.ca, hotmail.com.ar. Not outlook or live: some of those country domains are other companies'.
+_REGIONAL_MAIL = re.compile(r"(?:yahoo|hotmail)\.(?:com?\.)?[a-z]{2}")
 # Mailboxes anyone can open (global and regional free mail, ISP mail, common disposable and alias services):
 # their domain says nothing about the person's company.
 _FREE_MAIL = frozenset({
@@ -358,7 +369,13 @@ _FREE_MAIL = frozenset({
     "aliyun.com", "139.com", "naver.com", "daum.net", "hanmail.net", "nate.com", "yahoo.co.jp",
     "yahoo.co.uk", "yahoo.fr", "yahoo.de", "yahoo.es", "yahoo.it", "yahoo.com.br", "yahoo.co.in",
     "hotmail.co.uk", "hotmail.fr", "hotmail.de", "hotmail.it", "hotmail.es", "outlook.de", "outlook.fr",
-    "outlook.es", "outlook.jp", "live.co.uk", "live.fr", "web.de", "gmx.de", "gmx.at", "gmx.ch",
+    "outlook.es", "outlook.jp", "outlook.at", "outlook.be", "outlook.cl", "outlook.co.id", "outlook.co.il",
+    "outlook.co.th", "outlook.com.ar", "outlook.com.au", "outlook.com.br", "outlook.com.gr", "outlook.com.tr",
+    "outlook.com.vn", "outlook.cz", "outlook.dk", "outlook.hu", "outlook.ie", "outlook.in", "outlook.it",
+    "outlook.kr", "outlook.my", "outlook.ph", "outlook.pt", "outlook.sa", "outlook.sg", "outlook.sk",
+    "live.at", "live.be", "live.ca", "live.cl", "live.cn", "live.co.za", "live.com.ar", "live.com.au",
+    "live.com.mx", "live.com.pt", "live.de", "live.dk", "live.ie", "live.in", "live.it", "live.jp", "live.nl",
+    "live.no", "live.se", "live.co.uk", "live.fr", "web.de", "gmx.de", "gmx.at", "gmx.ch",
     "t-online.de", "freenet.de", "orange.fr", "wanadoo.fr", "free.fr", "laposte.net", "sfr.fr",
     "libero.it", "virgilio.it", "tiscali.it", "seznam.cz", "wp.pl", "onet.pl", "o2.pl", "interia.pl",
     "uol.com.br", "bol.com.br", "terra.com.br", "rediffmail.com",

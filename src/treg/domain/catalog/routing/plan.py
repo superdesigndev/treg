@@ -398,7 +398,8 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
         v = adapter_accepts(ad, identity)
         if v is None:
             # Say what WOULD unlock it — an agent that also knows the LinkedIn URL can add it.
-            wants = " | ".join("{" + ", ".join(a) + "}" for a in ad.accepts)
+            wants = " | ".join("{" + ", ".join("work email" if k == "email" and ad.work_email else k for k in a) + "}"
+                               for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
             continue
         out.append((ep, ad, v))
