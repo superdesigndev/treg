@@ -4687,6 +4687,33 @@ ASHBY = OAuthProvider(
 )
 
 
+ENVIOSDIGITALES = OAuthProvider(
+    service="enviosdigitales",
+    display_name="Envíos Digitales",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="edk_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://enviosdigitalesnube.com/dashboard/settings",
+    setup_action_label="Create your Envíos Digitales API key",
+    setup_steps=(
+        "Install Envíos Digitales on your Tiendanube or Nuvemshop store and subscribe to any paid plan.",
+        "Open Configuración → API and create a key. Choose read for read-only access; add write only if the agent may edit links.",
+        "Copy the key (edk_...). It is shown once.",
+    ),
+    setup_note="Each key belongs to one store and only sees that store's data. The API is included in every paid plan and is not metered per call.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="A store's own Envíos Digitales data: products and delivery links, delivery orders, files, license-key stock and plan, for Tiendanube and Nuvemshop merchants.",
+    base_url="https://enviosdigitalesnube.com/api/v1",
+    docs_url="https://enviosdigitalesnube.com/docs/products/api",
+    probe_path="/account",  # a valid key (read permission) gets 200; an invalid key gets 401 invalid_key
+)
+
+
 WORKABLE = OAuthProvider(
     service="workable",
     display_name="Workable",
@@ -4798,7 +4825,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, ENVIOSDIGITALES, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
