@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>treg.to: OpenRouter for agent tools and data, pay per call</title>
+<meta name="description" content="One MCP server, one key: {ENDPOINTS} tools across {PROVIDERS} providers for SEO, enrichment, ads, social and scraping data at the provider's own rate, no markup."/>
+<!-- {BASE}, not a hardcoded treg.to: this file is also served by every self-hosted registry, and a
+     canonical pointing at someone else's domain tells a crawler the real page is not here. -->
+<link rel="canonical" href="{BASE}/"/>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+<link rel="apple-touch-icon" href="/media/brand/logo.png"/>
+<meta property="og:type" content="website"/>
+<meta property="og:site_name" content="treg"/>
+<meta property="og:url" content="{BASE}/"/>
+<meta property="og:title" content="treg.to: OpenRouter for agent tools and data, pay per call"/>
+<meta property="og:description" content="One MCP server, one key: {ENDPOINTS} tools across {PROVIDERS} providers for SEO, enrichment, ads, social and scraping data at the provider's own rate, no markup."/>
+<meta property="og:image" content="{BASE}/media/og.png"/>
+<meta property="og:image:width" content="1200"/>
+<meta property="og:image:height" content="630"/>
+<meta property="og:image:alt" content="treg - one unified key for {ENDPOINTS} agent tools, priced per call, open source"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="treg.to: OpenRouter for agent tools and data, pay per call"/>
+<meta name="twitter:description" content="One MCP server, one key: {ENDPOINTS} tools across {PROVIDERS} providers for SEO, enrichment, ads, social and scraping data at the provider's own rate, no markup."/>
+<meta name="twitter:image" content="{BASE}/media/og.png"/>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "treg",
+  "url": "{BASE}/",
+  "applicationCategory": "DeveloperApplication",
+  "applicationSubCategory": "API gateway for AI agents",
+  "operatingSystem": "Any (HTTP API, CLI, MCP)",
+  "description": "The tool catalog for your agent: {ENDPOINTS} API endpoints across {PROVIDERS} providers - SEO, social, enrichment, ads and scraping data - callable with one key and priced per call, with no provider signup. Bring your own API keys and skills alongside them.",
+  "image": "{BASE}/media/og.png",
+  "license": "https://github.com/superdesigndev/treg/blob/main/LICENSE",
+  "isAccessibleForFree": true,
+  "featureList": [
+    "{ENDPOINTS} curated API endpoints across {PROVIDERS} providers",
+    "Credentials injected server-side - the caller never holds a key",
+    "Per-call pricing shown before the call, with no markup",
+    "Your own API keys and SKILL.md files as callable tools",
+    "CLI, HTTP proxy and MCP interfaces"
+  ],
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD",
+    "description": "$1.00 of free credit once per new verified account, then pay per call at the provider's own rate - treg adds 0% on top. No subscription.",
+    "availability": "https://schema.org/InStock",
+    "url": "{BASE}/"
+  }
+}
+</script>
+<script src="/click-id.js"></script>
+<script src="/gtag.js"></script>
+<script src="/captcha.js" defer></script>
+<link rel="icon" href="/media/home-v2/logos/treg.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* v12. One system for the whole page:
+   frame  : a 1280 column between two hairline rails, a hairline and two cross marks between sections
+   type   : Geist 400 for headlines (tight), Geist Mono for data and labels, the pixel face for numerals and one word of the headline
+   colour : paper, ink, one green; two ink bands (films, close) break the rhythm
+   motif  : the cell (square tiles, 100-cell answer strips, heat cells) */
+@font-face{font-family:TregPixel;src:url(/media/home-v2/fonts/GeistPixel-400.woff2) format("woff2");font-display:swap}
+:root{
+  --bg:#FBFBF8; --bg2:#F3F3EF; --card:#FFFFFF;
+  --ink:#10110F; --ink2:rgba(16,17,15,.66); --ink3:rgba(16,17,15,.44); --line:rgba(16,17,15,.1); --line2:rgba(16,17,15,.06);
+  --acc:#118453; --acc2:#3DDC97; --bad:#E2553F; --key:#B07C00;
+  --sans:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --pixel:TregPixel,"Geist Mono",ui-monospace,monospace;
+  --w:1280px; --pad:48px; --ease:cubic-bezier(.2,.8,.2,1);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:hidden}
+::selection{background:rgba(17,132,83,.22)}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+button{font:inherit;color:inherit}
+a:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:4px}
+h1,h2,h3{font-family:var(--sans);font-weight:400;margin:0}
+h2{font-size:clamp(34px,4.5vw,60px);line-height:1.02;letter-spacing:-.04em;text-wrap:balance}
+h2 em{font-style:normal;color:var(--acc)}
+h3{font-size:20px;line-height:1.2;font-weight:500;letter-spacing:-.02em}
+.px{font-family:var(--pixel);letter-spacing:-.02em}
+.lab{font:11px/1.2 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3)}
+.ar{width:14px;height:14px;flex:none;transition:transform .3s var(--ease)}
+.btn{display:inline-flex;align-items:center;gap:10px;height:42px;padding:0 18px;border-radius:10px;font-weight:500;font-size:14px;letter-spacing:-.005em;border:1px solid var(--line);background:var(--card);white-space:nowrap;transition:background .2s,border-color .2s}
+.btn:hover{border-color:var(--ink3)}
+.btn:hover .ar{transform:translateX(3px)}
+.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.pri:hover{background:#2B2C29}
+.tile{background:#fff;box-shadow:inset 0 0 0 1px rgba(16,17,15,.09);border-radius:26%;display:grid;place-items:center;overflow:hidden;flex:none;font:500 12px var(--mono);color:#111;text-transform:uppercase}
+.tile img{width:66%;height:66%;object-fit:contain}
+.tile.full img{width:100%;height:100%;object-fit:cover}
+.cur{display:inline-block;width:2px;height:1.15em;background:var(--ink);vertical-align:-.2em;animation:blink 1s steps(1) infinite;flex:none}
+@keyframes blink{50%{opacity:0}}
+
+/* the frame */
+.wrap{width:min(var(--w),100% - 48px);margin:0 auto;padding:0 var(--pad);border-inline:1px solid var(--line);position:relative}
+.sec{position:relative;border-top:1px solid var(--line);scroll-margin-top:63px}
+.sec>.wrap{padding-top:120px;padding-bottom:120px}
+.sec::before,.sec::after{content:"";position:absolute;top:-4px;width:7px;height:7px;z-index:1;pointer-events:none;background:linear-gradient(var(--ink3),var(--ink3)) 50%/100% 1px no-repeat,linear-gradient(var(--ink3),var(--ink3)) 50%/1px 100% no-repeat}
+.sec::before{left:calc(50% - min(var(--w),100% - 48px)/2 - 3.5px)}
+.sec::after{right:calc(50% - min(var(--w),100% - 48px)/2 - 3.5px)}
+.tint{background:var(--bg2)}
+.dark{background:#0B0C0B;color:#F3F3EF;--line:rgba(255,255,255,.11);--line2:rgba(255,255,255,.07);--ink2:rgba(243,243,239,.66);--ink3:rgba(243,243,239,.42);--acc:var(--acc2)}
+.sh{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;margin-bottom:56px}
+.sh h2{max-width:900px}
+
+/* things rise into place once, when they come on screen */
+[data-r]{opacity:0;transform:translateY(22px);transition:opacity .8s var(--ease) var(--d,0s),transform .9s var(--ease) var(--d,0s)}
+[data-r].in{opacity:1;transform:none}
+h2[data-r]{filter:blur(10px);transition:opacity .9s var(--ease),transform 1s var(--ease),filter .9s var(--ease)}
+h2[data-r].in{filter:none}
+
+/* nav */
+.nav{position:fixed;inset:0 0 auto;z-index:90;border-bottom:1px solid transparent;transition:background .3s,border-color .3s}
+.nav.scrolled{background:rgba(251,251,248,.84);-webkit-backdrop-filter:saturate(1.4) blur(14px);backdrop-filter:saturate(1.4) blur(14px);border-color:var(--line)}
+.nav-in{width:min(var(--w),100% - 48px);margin:0 auto;height:64px;padding:0 var(--pad);display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.brand{display:flex;align-items:center;gap:9px;font-size:15px;letter-spacing:-.01em;justify-self:start}
+.brand img{width:22px;height:22px;border-radius:6px}
+.brand b{font-weight:600}
+.brand .x,.brand .sl{color:var(--ink3)}
+.links{display:flex;gap:28px}
+.links a{font-size:14px;color:var(--ink2)}
+.links a:hover{color:var(--ink)}
+.nav .btn{justify-self:end;height:38px;padding:0 14px}
+.nav,.nav .btn,.links a{transition:background .35s,border-color .35s,color .35s}
+.nav.dk{background:rgba(11,12,11,.8);border-color:rgba(255,255,255,.1);color:#F3F3EF}
+.nav.dk .links a{color:rgba(243,243,239,.66)}.nav.dk .links a:hover{color:#fff}
+.nav.dk .brand .x,.nav.dk .brand .sl{color:rgba(243,243,239,.42)}
+.nav.dk .brand img{box-shadow:0 0 0 1px rgba(255,255,255,.22)}
+.nav.dk .btn.pri{background:#F3F3EF;color:#0B0C0B;border-color:#F3F3EF}
+@media(max-width:1020px){.links{display:none}.nav-in{grid-template-columns:1fr auto}}
+@media(max-width:560px){.brand .hs,.brand .x{display:none}}
+
+/* hero: the headline and the agent's prompt sit inside the picture. One key from the agent to treg, a wire to every kind of source. */
+.hero{position:relative;padding-top:64px}
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(rgba(16,17,15,.15) 1px,transparent 1.4px) 0 0/22px 22px;-webkit-mask:radial-gradient(ellipse 58% 70% at 60% 60%,#000 15%,transparent 76%);mask:radial-gradient(ellipse 58% 70% at 60% 60%,#000 15%,transparent 76%)}
+.hero .wrap{padding:0}
+.stage{position:relative;container-type:inline-size}
+h1{position:absolute;z-index:2;left:3.75cqw;top:3.6cqw;font-size:7.2cqw;line-height:.98;letter-spacing:-.045em}
+h1 .ln{display:block;overflow:hidden;padding-bottom:.16em;margin-bottom:-.16em}
+h1 .ln>span{display:inline-block;transform:translateY(118%);transition:transform 1.1s var(--ease)}
+.go h1 .ln>span{transform:none}
+h1 .ln:nth-child(2)>span{transition-delay:.08s}h1 .ln:nth-child(3)>span{transition-delay:.16s}
+h1 .px{color:var(--acc);letter-spacing:-.035em}
+.ask{position:absolute;z-index:2;left:3.75cqw;top:28.2cqw;width:37.6cqw;height:4.3cqw;display:flex;align-items:center;gap:.9cqw;padding:0 .7cqw 0 1.4cqw;border-radius:1.1cqw;background:#fff;border:1px solid var(--line);box-shadow:0 1px 0 rgba(16,17,15,.03),0 20px 44px -24px rgba(16,17,15,.3);font:1.17cqw var(--mono);white-space:nowrap;overflow:hidden;opacity:0;transform:translateY(12px);transition:opacity .8s var(--ease) .45s,transform .9s var(--ease) .45s}
+.go .ask{opacity:1;transform:none}
+.ask .pr{color:var(--acc)}
+.ask .cur{background:var(--acc);width:.6em}
+.ask .send{margin-left:auto;width:2.9cqw;height:2.9cqw;border-radius:.7cqw;background:var(--ink);color:#fff;display:grid;place-items:center;flex:none}
+.ask .send .ar{width:1.1cqw;height:1.1cqw}
+.pic{position:relative}
+.draw{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+#wires{position:absolute;left:0;top:0;width:1280px;height:720px;overflow:visible}
+.wire{fill:none;stroke:rgba(16,17,15,.17);stroke-width:1.2;stroke-dasharray:1;transition:stroke .5s,stroke-width .5s,opacity .5s}
+.go .wire{animation:drawin 1.3s var(--ease) calc(.5s + var(--i,0)*70ms) backwards}
+@keyframes drawin{from{stroke-dashoffset:1}}
+.wire.hot{stroke:var(--c);stroke-width:1.7}
+.pulse{fill:none;stroke:var(--c);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:.045 .955;opacity:0;animation:run 3.6s linear infinite;transition:opacity .6s,stroke-width .4s}
+.go .pulse{opacity:.5;transition-delay:1.6s}
+.go .pulse.hot{opacity:1;stroke-width:3.4;transition-delay:0s}
+@keyframes run{from{stroke-dashoffset:0}to{stroke-dashoffset:1}}
+.draw.focus .wire:not(.hot):not(.keyw){opacity:.45}
+.draw.focus .pulse:not(.hot):not(.keyw){opacity:.15}
+.node{position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#fff;display:grid;place-items:center}
+.go .node{animation:pop .9s var(--ease) .35s backwards}
+@keyframes pop{from{opacity:0;transform:translate(-50%,-50%) scale(.82)}}
+.agent{left:118px;top:560px;width:92px;height:92px;border:1px solid rgba(16,17,15,.14);box-shadow:0 16px 36px -18px rgba(16,17,15,.32)}
+.agent img{width:50px;height:50px;border-radius:12px}
+.cap2{position:absolute;top:calc(100% + 13px);left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;font-weight:500;font-size:15px;line-height:1.2;letter-spacing:-.01em}
+.cap2 small{display:block;margin-top:6px;font:400 10.5px var(--mono);letter-spacing:.12em;color:var(--ink3)}
+.go .onekey{animation:fadein .8s var(--ease) 1s backwards}
+@keyframes fadein{from{opacity:0}}
+.onekey{position:absolute;left:297px;top:560px;transform:translate(-50%,-50%);height:26px;padding:0 10px 0 8px;border-radius:7px;background:var(--bg);border:1px solid rgba(176,124,0,.38);color:var(--key);font:10.5px var(--mono);letter-spacing:.12em;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.hub{left:520px;top:560px;width:148px;height:148px;border:1.5px solid var(--acc);box-shadow:0 0 0 9px rgba(17,132,83,.06),0 26px 54px -24px rgba(16,17,15,.36)}
+.hub>img{width:78px;height:78px;border-radius:19px}
+/* the 3D gateway stands where the hub was; the flat hub is what shows when WebGL is not available */
+.gateway-sculpture{position:absolute;left:520px;top:560px;width:320px;height:320px;margin:-160px 0 0 -160px;z-index:1}
+.gateway-sculpture:not(.model-ready){visibility:hidden}
+.gateway-sculpture.model-ready:not([data-intro]){animation:fadein .9s var(--ease)}
+.gateway-sculpture::after{content:"";position:absolute;left:24%;right:20%;bottom:40px;height:16px;border-radius:50%;background:rgba(16,40,28,.2);filter:blur(13px);z-index:-1}
+.gateway-webgl{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y;outline:0}
+.gateway-webgl:active{cursor:grabbing}
+.draw:has(.gateway-sculpture.model-ready) .hub,.draw:has(.gateway-sculpture[data-model-state=loading]) .hub{visibility:hidden}
+.nav{transition:opacity .9s var(--ease)}
+.opening-pending .nav,.opening-pending h1,.opening-pending .ask,.opening-pending #wires,.opening-pending .draw>.node,.opening-pending .onekey,.opening-pending .draw>.row{opacity:0!important}
+.hub .ring{position:absolute;inset:-17px;border-radius:50%;border:1px dashed rgba(17,132,83,.55);animation:spin 30s linear infinite}
+.hub .wave{position:absolute;inset:-17px;border-radius:50%;border:1px solid var(--acc);opacity:0;animation:wave 4.8s linear infinite}
+.hub .wave:nth-child(2){animation-delay:1.6s}.hub .wave:nth-child(3){animation-delay:3.2s}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes wave{0%{transform:scale(1);opacity:.32}100%{transform:scale(1.5);opacity:0}}
+.hub .cap2{top:calc(100% + 26px);font:400 27px/1 var(--pixel);letter-spacing:-.02em}
+.row{position:absolute;left:800px;width:480px;height:56px;display:flex;align-items:center;transition:opacity .5s}
+.go .draw .row{animation:slidein .9s var(--ease) calc(.7s + var(--i,0)*70ms) backwards}
+@keyframes slidein{from{opacity:0;transform:translateX(26px)}}
+.chip{flex:none;width:182px;display:flex;align-items:center;gap:13px;font-weight:500;font-size:23px;line-height:1;letter-spacing:-.03em;white-space:nowrap}
+.chip i{width:9px;height:9px;border-radius:3px;background:var(--c);flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 16%,transparent);transition:box-shadow .4s}
+.row.hot .chip{color:color-mix(in srgb,var(--c) 72%,var(--ink))}.row.hot .chip i{box-shadow:0 0 0 7px color-mix(in srgb,var(--c) 26%,transparent)}
+.belt{flex:1;min-width:0;height:56px;margin-left:6px;overflow:hidden;-webkit-mask:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 76px),transparent);mask:linear-gradient(90deg,transparent,#000 22px,#000 calc(100% - 76px),transparent)}
+.belt>span{display:flex;gap:12px;width:max-content;height:100%;align-items:center;animation:belt var(--t,48s) linear infinite}
+@keyframes belt{to{transform:translateX(-312px)}}
+.belt .tile{width:40px;height:40px;border-radius:10px;box-shadow:0 0 0 1px rgba(16,17,15,.08),0 6px 14px -8px rgba(16,17,15,.32);transition:box-shadow .4s}
+.row.hot .belt .tile{box-shadow:0 0 0 1.5px var(--c),0 6px 14px -8px rgba(16,17,15,.32)}
+.chip,.belt{transition:opacity .5s,color .4s}.draw.focus .row:not(.hot) .belt{opacity:.3}.draw.focus .row:not(.hot) .chip{opacity:.6}
+.small{display:none}
+@media(max-width:820px){
+  .hero::before{display:none}
+  .pic{display:none}
+  h1{position:static;font-size:clamp(44px,13.6vw,84px);padding:34px var(--pad) 0}
+  .ask{position:static;width:auto;height:68px;margin:28px var(--pad) 30px;padding:0 10px 0 16px;gap:10px;border-radius:14px;font-size:13.5px;line-height:1.45;white-space:normal;overflow:visible}
+  .ask>span:nth-child(2){flex:1;min-width:0}
+  .ask .send{width:36px;height:36px;border-radius:9px}.ask .send .ar{width:14px;height:14px}
+  .small{display:block;padding:0 0 34px var(--pad)}
+  .small .row{position:static;width:auto;height:50px}
+  .small .chip{width:146px;font-size:18px;gap:11px}.small .belt>span{animation-name:belt-s}@keyframes belt-s{to{transform:translateX(-288px)}}
+  .small .belt .tile{width:36px;height:36px;border-radius:9px}
+}
+
+/* a bento is one framed block cut by hairlines */
+.bento{display:grid;border:1px solid var(--line);border-radius:20px;background:var(--card);overflow:hidden}
+.cell{position:relative;padding:28px 28px 26px;min-width:0;display:flex;flex-direction:column}
+.cell>header{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:22px}
+.stat{margin-top:auto;padding-top:24px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.stat b{font:400 26px/1 var(--pixel);letter-spacing:-.02em}
+.b-pay{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.b-pay .cell{min-height:470px}
+.b-pay .c2{border-right:1px solid var(--line)}
+/* the right column: five monthly plans get crossed out, then the receipt takes over */
+.vd{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:12px;height:48px}
+.vd+.vd{border-top:1px solid var(--line2)}
+.vd .tile{width:30px;height:30px}
+.vd .nm{font-weight:500;font-size:15px;letter-spacing:-.01em}
+/* the fee is what gets crossed out; the vendor stays readable */
+.vd .pr{position:relative;transition:color .5s;transition-delay:calc(var(--i)*150ms + .7s)}
+.vd .pr{font:400 20px/1 var(--pixel);letter-spacing:-.02em;white-space:nowrap}
+.vd .pr i{font:normal 11.5px var(--mono);letter-spacing:0;margin-left:2px}
+.vd .pr::after{content:"";position:absolute;left:-4px;right:-2px;top:calc(50% - 1px);height:1.5px;background:var(--ink);transform:scaleX(0);transform-origin:0 50%;transition:transform .45s cubic-bezier(.65,0,.35,1);transition-delay:calc(var(--i)*150ms + .7s)}
+.in .vd .pr::after{transform:scaleX(1)}
+.in .vd .pr{color:var(--ink3)}
+.b-pay .c2,.b-pay .c3{background:radial-gradient(rgba(16,17,15,.14) 1px,transparent 1.4px) 0 0/16px 16px,var(--bg2)}
+.b-pay .c3{background:radial-gradient(62% 56% at 50% 60%,rgba(61,220,151,.3),transparent 72%),radial-gradient(rgba(16,17,15,.14) 1px,transparent 1.4px) 0 0/16px 16px,var(--bg2)}
+.vds{margin:auto;width:100%;max-width:470px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:3px 18px;box-shadow:0 18px 26px -20px rgba(16,17,15,.3)}
+.rwrap{margin:auto;width:100%;max-width:470px;filter:drop-shadow(0 18px 20px rgba(16,17,15,.15));transform:rotate(-1.2deg)}
+.c3 .tape{background:#fff}
+.b-pay .c3{padding-bottom:40px}
+.down{position:absolute;left:0;top:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;color:var(--ink2);z-index:2}
+.down svg{width:14px;height:14px;animation:nudgex 1.8s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes nudgex{0%,100%{translate:-2px 0}50%{translate:3px 0}}
+@keyframes nudge{0%,100%{translate:0 -2px}50%{translate:0 3px}}
+/* the directory: a category on the left, its platforms as plain rows on the right; hairlines, no cards */
+.dir{border-bottom:1px solid var(--line)}
+.drow{display:grid;grid-template-columns:240px minmax(0,1fr);gap:20px;align-items:start;padding:20px 0;border-top:1px solid var(--line)}
+.dcat{display:grid;gap:9px;padding-top:8px}
+.dcat b{font-weight:500;font-size:22px;line-height:1.08;letter-spacing:-.03em}
+.dg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 30px}
+.dg a{display:grid;grid-template-columns:26px minmax(0,max-content) minmax(22px,1fr) max-content;align-items:center;gap:0 8px;height:42px;padding:0 10px;margin:0 -10px;border-radius:9px;transition:background .25s}
+.dir.in .dg a{animation:rowin .6s var(--ease) calc(var(--k)*20ms) backwards}
+@keyframes rowin{from{opacity:0;transform:translateY(8px)}}
+.dg a:hover{background:rgba(16,17,15,.05)}
+.dg .tile{width:26px;height:26px}
+.dg b{font-weight:500;font-size:15px;letter-spacing:-.012em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dg i{font:11.5px var(--mono);font-style:normal;color:var(--ink3)}
+.dg small{font:12px var(--mono);color:var(--ink3);white-space:nowrap}
+.dg small u{display:none}
+.dg small em{font-style:normal;color:var(--acc)}
+.dg .dm{display:flex;gap:8px;font-size:14px;color:var(--ink3)}
+.dg .dm svg{width:12px;height:12px;transition:translate .25s}
+.dg .dm:hover svg{translate:3px 0}
+@media(max-width:900px){.drow{grid-template-columns:minmax(0,1fr);gap:8px;padding:16px 0}.dcat{padding-top:0;display:flex;align-items:baseline;justify-content:space-between}.dcat b{font-size:18px}}
+@media(max-width:1180px){.dg a{grid-template-columns:26px minmax(0,1fr);height:auto;padding:7px 8px;margin:0 -8px;gap:2px 10px}.dg .tile{grid-row:span 2}.dg i{display:none}.dg small{grid-column:2;font-size:11px}.dg .dm{align-items:center;padding-left:8px}}
+@media(max-width:700px){.dg{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.dg b{font-size:14px}}
+/* 100 people as 50 cells: right, wrong, no answer */
+.strip{--okc:var(--acc);display:block;height:12px;background:linear-gradient(90deg,var(--okc) 0 calc(var(--ok)*1%),var(--bad) 0 calc((var(--ok) + var(--no))*1%),rgba(16,17,15,.12) 0);-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(2% - 1.5px),transparent 0 2%);mask:repeating-linear-gradient(90deg,#000 0 calc(2% - 1.5px),transparent 0 2%);animation:wipe .8s steps(25) calc(var(--k,0)*35ms + .12s) backwards}
+.strip.q{--okc:rgba(16,17,15,.32)}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+/* the till roll: each call and the few cents it cost */
+.tape{--rh:30px;background:var(--bg2);padding:16px 18px 22px;font:12.5px var(--mono);-webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/14px 100%;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/14px 100%}
+.tape .hd{display:flex;justify-content:space-between;font-size:10.5px;letter-spacing:.1em;color:var(--ink3);white-space:nowrap}
+.tape .rows{overflow:hidden;margin-top:8px}
+.tape .roll{transition:transform .5s cubic-bezier(.65,0,.35,1)}
+.tape .r{height:var(--rh);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.tape .r span img{display:inline-block;width:15px;height:15px;border-radius:4px;vertical-align:-3px;margin-right:6px;object-fit:contain}
+.tape .r b{font-weight:500}.tape .r span{color:var(--ink3);overflow:hidden;text-overflow:ellipsis;min-width:0}.tape .r em{margin-left:auto;font-style:normal}
+.tape .sum{margin-top:6px;padding-top:10px;border-top:1px dashed rgba(16,17,15,.3);display:flex;align-items:baseline;justify-content:space-between}
+.tape .sum span{font-size:10.5px;letter-spacing:.1em;color:var(--ink3)}
+.tape .sum b{font:400 26px/1 var(--pixel)}
+@media(max-width:900px){.b-pay{grid-template-columns:minmax(0,1fr)}.b-pay .cell{min-height:0}.b-pay .c2{border-right:0;border-bottom:1px solid var(--line);padding-bottom:40px}#what .sh{flex-direction:column;align-items:flex-start;gap:22px}.down{left:50%;top:0}.down svg{transform:rotate(90deg);animation-name:nudge}}
+@media(max-width:560px){.cell{padding:22px 18px 20px}}
+
+/* benchmark: jobs on the left, a lined table or a vendor × segment grid on the right */
+.bench{display:grid;grid-template-columns:272px minmax(0,1fr);border-radius:20px;overflow:hidden;background:var(--card);border:1px solid var(--line);box-shadow:0 30px 70px -50px rgba(16,17,15,.3)}
+.rail{border-right:1px solid var(--line);padding:18px 10px;display:flex;flex-direction:column;gap:2px;background:var(--bg)}
+.rail .lab{padding:6px 14px 12px}
+.rail button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:11px 14px;border-radius:10px;font-weight:500;font-size:14.5px;line-height:1.3;letter-spacing:-.01em;color:var(--ink2);transition:background .2s,color .2s}
+.rail button small{font:11.5px var(--mono);color:var(--ink3);padding-top:2px}
+.rail button span span{display:block;font:400 11.5px/1.4 var(--mono);letter-spacing:0;color:var(--ink3);margin-top:4px}
+.rail button:hover{background:rgba(16,17,15,.04);color:var(--ink)}
+.rail button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line),0 6px 16px -10px rgba(16,17,15,.25)}
+.rail button[aria-selected=true]::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:2px;border-radius:2px;background:var(--acc)}
+.rail button:focus-visible{outline:2px solid var(--acc)}
+.board{min-width:0;padding:24px 0 20px}
+.board .tt{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:0 28px}
+.board .tt b{display:block;font-weight:500;font-size:24px;line-height:1.15;letter-spacing:-.025em;margin-bottom:8px}
+.key{display:flex;gap:16px;font:11.5px var(--mono);color:var(--ink2)}
+.key i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px}
+.tabs{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--bg2);margin:18px 28px 0;max-width:calc(100% - 56px);overflow-x:auto}
+.tabs button{background:none;border:0;color:var(--ink2);font-weight:500;font-size:13.5px;padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;transition:color .2s}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--ink);background:#fff;box-shadow:0 0 0 1px var(--line),0 2px 6px -2px rgba(16,17,15,.2)}
+.tr{display:grid;grid-template-columns:22px 26px minmax(110px,1fr) minmax(140px,1.6fr) 58px 96px 44px;align-items:center;gap:14px;min-height:44px;padding:0 28px;border-top:1px solid var(--line2);font-size:14px;animation:rowin .5s var(--ease) calc(var(--k,0)*28ms) backwards}
+.tr .tile{width:26px;height:26px}
+.tr .nm{font-weight:500;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .num,.tr em{font:normal 12px var(--mono);color:var(--ink3)}
+.tr em,.tr b{text-align:right;white-space:nowrap}
+.tr b{font:400 17px/1 var(--pixel)}
+.tr.th{min-height:38px;border-top:0;margin-top:16px;border-block:1px solid var(--line);background:var(--bg);font:10.5px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);animation:none}
+.tr.th b,.tr.th em{font:inherit;color:inherit;white-space:normal}
+.tr.th+.tr{border-top:0}
+.tr.me{background:rgba(17,132,83,.07)}
+.tr.me .nm,.tr.me b,.tr.top b{color:var(--acc)}
+.tr.me .strip.q,.tr.top .strip.q{--okc:var(--acc)}
+.board:not(.all) .tr.extra,.board:not(.all) .mr.extra{display:none}
+.board .end{border-top:1px solid var(--line);padding:14px 28px 0;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.board .ft{margin:0;font:11.5px/1.6 var(--mono);color:var(--ink3);flex:1 1 320px}
+.more{cursor:pointer;font-size:13.5px;font-weight:500;height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#fff;white-space:nowrap}
+.more:hover{border-color:var(--ink3)}
+.mxw{overflow-x:auto;margin-top:16px}
+.mx{min-width:calc(230px + var(--n)*48px)}
+.mr{display:grid;grid-template-columns:26px minmax(96px,160px) repeat(var(--n),minmax(40px,1fr));align-items:center;gap:5px;min-height:40px;padding:0 28px;border-top:1px solid var(--line2);font-size:14px;animation:rowin .5s var(--ease) calc(var(--k,0)*28ms) backwards}
+.mr .tile{width:26px;height:26px}
+.mr .nm{font-weight:500;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
+.mr.th{border-block:1px solid var(--line);background:var(--bg);padding-top:9px;padding-bottom:9px;align-items:end;font:10.5px/1.25 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);animation:none}
+.mr.th em{font:500 12px/1.25 var(--sans);text-transform:none;letter-spacing:0;text-align:center;color:var(--ink2)}
+.mr.th small{display:block;font:10px var(--mono);color:var(--ink3);margin-top:3px}
+.mr.th+.mr{border-top:0}
+.mr.me{background:rgba(17,132,83,.07)}
+.hc{height:28px;border-radius:5px;display:grid;place-items:center;font:normal 12px var(--mono);background:rgba(17,132,83,var(--a,0));color:var(--ink)}
+.hc.best{background:var(--acc);color:#fff;font-weight:500}
+.hc.na{background:none;color:var(--ink3)}
+@media(max-width:900px){.bench{grid-template-columns:minmax(0,1fr)}.rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px}.rail .lab,.rail button small,.rail button span span,.rail button[aria-selected=true]::before{display:none}.rail button{white-space:nowrap;flex:none}}
+@media(max-width:640px){.tr{grid-template-columns:20px 26px minmax(0,1fr) 54px 70px;gap:10px;padding:0 16px}.tr .strip,.tr.th>span:nth-child(4),.tr>:last-child{display:none}.board .tt,.board .end,.mr{padding-left:16px;padding-right:16px}.tabs{margin-left:16px;margin-right:16px;max-width:calc(100% - 32px)}}
+
+/* agent benchmark: every toolset on one chart; the bars rise once when it scrolls in */
+.src{margin:0;font:12px/1.7 var(--mono);color:var(--ink3);text-align:right;white-space:nowrap}
+.bwrap{position:relative;height:clamp(300px,36vw,470px)}
+.gy{position:absolute;inset:34px 0 74px}
+.gy i{position:absolute;left:0;right:0;bottom:calc(var(--v)*1.2%);border-top:1px dashed var(--line);font:normal 10.5px var(--mono);color:var(--ink3)}
+.gy i:first-child{border-top:1px solid rgba(16,17,15,.28)}
+.gy i b{position:absolute;left:0;bottom:4px;font-weight:400}
+.bgroups{position:absolute;inset:0;display:flex;justify-content:center;padding:34px 0 74px}
+.bbar.win{background:linear-gradient(180deg,#16A067,var(--acc))}
+.bgroups{gap:clamp(8px,2.6vw,36px)}
+.bcol{position:relative;flex:0 1 74px;min-width:0;display:flex;align-items:flex-end}
+.bbar{display:block;width:100%;height:calc(var(--h)*1.2%);border-radius:6px 6px 0 0;background:#D7D6D0;transform:scaleY(0);transform-origin:50% 100%;will-change:transform}
+.bbar{transition:transform .9s var(--ease) calc(var(--k)*55ms + .15s)}
+.bcol em{transition:opacity .5s calc(var(--k)*55ms + .7s)}
+.in .bbar{transform:none}.in .bcol em{opacity:1}
+.bcol em{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--h)*1.2% + 9px);font:normal 12.5px var(--mono);color:var(--ink3);white-space:nowrap;opacity:0}
+.bcol em.win{font:400 22px/1 var(--pixel);color:var(--acc)}
+.bico{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 12px);width:30px;height:30px;border-radius:8px;object-fit:contain;padding:5px;background:#fff;box-shadow:0 0 0 1px rgba(16,17,15,.09)}
+.bico.full{object-fit:cover;padding:0}
+.bcol small{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 49px);width:100px;text-align:center;font-weight:500;font-size:12px;line-height:1.25;color:var(--ink2)}
+.hstrip{margin-top:20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--card);border:1px solid var(--line);border-radius:16px}
+.hstrip>div{display:flex;align-items:center;gap:16px;padding:18px 24px}
+.hstrip>div+div{border-left:1px solid var(--line)}
+.hstrip b{font:400 30px/1 var(--pixel);letter-spacing:-.02em;color:var(--acc);white-space:nowrap}
+.hstrip span{font-size:13.5px;line-height:1.35;color:var(--ink2)}
+.hstrip s{display:block;text-decoration:none;font:11.5px var(--mono);color:var(--ink3);margin-top:2px}
+.fine{font:11.5px/1.6 var(--mono);color:var(--ink3);margin:14px 0 0}
+@media(max-width:900px){.src{display:none}.hstrip>div{flex-direction:column;align-items:flex-start;gap:6px;padding:12px 14px}.hstrip b{font-size:22px}.hstrip span{font-size:12px}.hstrip s{font-size:10.5px}.bcol small{display:none}}
+@media(max-width:640px){.bwrap{height:300px}.bcol em{font-size:9.5px}.bcol em.win{font-size:15px}.bico{width:24px;height:24px;padding:3px;border-radius:6px}.gy i b{display:none}.fine{font-size:10.5px}}
+
+/* use cases: the launch films as a plain grid; each one opens its launch post */
+.films{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:36px 20px}
+.films.in .film{animation:rowin .7s var(--ease) calc(var(--k)*45ms) backwards}
+.fshot{position:relative;display:block;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#161715;box-shadow:0 0 0 1px var(--line)}
+.fshot img{width:100%;height:100%;object-fit:cover;transition:transform .9s var(--ease)}
+.film:hover .fshot img{transform:scale(1.05)}
+.fshot em{position:absolute;left:8px;bottom:8px;padding:4px 7px;border-radius:6px;background:rgba(255,255,255,.94);box-shadow:0 0 0 1px rgba(16,17,15,.1);font:normal 11px var(--mono);color:var(--acc);white-space:nowrap}
+.film b{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px;font-weight:500;font-size:16.5px;letter-spacing:-.018em;white-space:nowrap}
+.film b .ar{width:12px;height:12px;color:var(--ink3);rotate:-45deg;transition:translate .25s,color .25s}
+.film:hover b .ar{translate:2px -2px;color:var(--ink)}
+.film small{display:block;margin-top:5px;font:11.5px/1.45 var(--mono);color:var(--ink3)}
+.film small::before{content:"› ";color:var(--acc)}
+@media(max-width:1000px){.films{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.films{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}.film b{font-size:15px}.film small{font-size:11px}}
+
+/* controls */
+.b-ctl{grid-template-columns:repeat(3,minmax(0,1fr))}
+.b-ctl .cell+.cell{border-left:1px solid var(--line)}
+.mock{border:1px solid var(--line);border-radius:12px;padding:2px 14px;font-size:14px;background:var(--bg)}
+.mock+.mock{margin-top:10px}
+.mock .line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;font-weight:500;letter-spacing:-.01em}
+.mock .line+.line{border-top:1px solid var(--line2)}
+.mock code{font:400 12px var(--mono);color:var(--ink3);text-align:right}
+.sw{width:38px;height:22px;border-radius:22px;background:rgba(16,17,15,.2);position:relative;flex:none;animation:swbg 5s cubic-bezier(.65,0,.35,1) infinite}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);animation:flip 5s cubic-bezier(.65,0,.35,1) infinite}
+@keyframes flip{0%,18%{transform:translateX(16px)}32%,100%{transform:none}}
+@keyframes swbg{0%,18%{background:var(--acc)}32%,100%{background:rgba(16,17,15,.2)}}
+.pillrow{display:flex;gap:6px;flex-wrap:wrap;padding:12px 0}
+.pillrow span{font:11.5px var(--mono);border:1px solid var(--line);border-radius:7px;padding:5px 10px;color:var(--ink2);background:#fff}
+.pillrow span.on{border-color:rgba(17,132,83,.55);color:var(--acc)}
+.hdr{font:12px/1.55 var(--mono);color:var(--acc);background:rgba(17,132,83,.07);border:1px solid rgba(17,132,83,.35);border-radius:12px;padding:11px 14px;overflow-wrap:anywhere}
+.cap-row{display:grid;grid-template-columns:7.2em 1fr auto;align-items:center;gap:12px;min-height:42px;font:12.5px var(--mono)}
+.cap-row+.cap-row{border-top:1px solid var(--line2)}
+.cap-row em{font-style:normal;color:var(--ink3)}
+.meter{display:block;height:10px;background:linear-gradient(90deg,var(--mc,rgba(16,17,15,.42)) 0 var(--w),rgba(16,17,15,.11) 0);-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(5% - 2px),transparent 0 5%);mask:repeating-linear-gradient(90deg,#000 0 calc(5% - 2px),transparent 0 5%);clip-path:inset(0 100% 0 0);transition:clip-path 1s steps(20) .3s}
+.in .meter{clip-path:inset(0)}
+.cap-row.blocked{color:var(--bad)}.cap-row.blocked em{color:var(--bad)}.cap-row.blocked .meter{--mc:var(--bad)}
+.term{grid-column:1/-1;margin:0;border-top:1px solid var(--line);background:#0E0F0E;color:#E9E9E4;padding:22px 28px 24px;font:12.5px/1.9 var(--mono);overflow-x:auto}
+.term i{font-style:normal;color:rgba(233,233,228,.36);user-select:none}
+.term .y{color:var(--acc2)}
+@media(max-width:940px){.b-ctl{grid-template-columns:minmax(0,1fr)}.b-ctl .cell+.cell{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:560px){.term{padding:16px 18px}}
+
+/* customers */
+/* customers: names on the band between hairlines; no cards */
+.wall{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.wall div{display:flex;align-items:center;gap:12px;height:68px;border-top:1px solid var(--line);font-weight:500;font-size:17px;letter-spacing:-.02em;white-space:nowrap}
+.wall.in div{animation:rowin .6s var(--ease) calc(var(--k)*22ms) backwards}
+.wall img{width:26px;height:26px;border-radius:7px;flex:none}
+.wall img.dk{background:#111}
+@media(max-width:900px){.wall{grid-template-columns:repeat(3,minmax(0,1fr))}.wall div{height:60px}}
+@media(max-width:560px){.wall{grid-template-columns:repeat(2,minmax(0,1fr))}.wall div{height:54px;font-size:15.5px;gap:10px}.wall img{width:24px;height:24px}}
+
+/* close */
+.cta>.wrap{padding-bottom:0}
+.cta-in{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:48px}
+.cta h2{font-size:clamp(48px,7.4vw,108px);line-height:.96;letter-spacing:-.05em}
+.cta .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:44px}
+.cta .btn{background:transparent;color:#F3F3EF;height:46px;padding:0 20px}
+.cta .btn.pri{background:#F3F3EF;color:#0B0C0B;border-color:#F3F3EF}
+.cta .btn.pri:hover{background:#fff}
+.mark{position:relative;width:200px;height:200px;margin-right:56px;display:grid;place-items:center}
+.mark img{width:118px;height:118px;border-radius:28px;box-shadow:0 0 0 1px rgba(255,255,255,.16)}
+.mark span{position:absolute;inset:0;border-radius:50%;border:1px solid var(--acc);opacity:0;animation:wave 4.8s linear infinite}
+.mark span:nth-child(2){animation-delay:1.6s}.mark span:nth-child(3){animation-delay:3.2s}
+.foot{margin-top:120px;border-top:1px solid var(--line);padding:22px 0 26px;font:11.5px/1.6 var(--mono);color:var(--ink3)}
+@media(max-width:820px){.cta-in{grid-template-columns:minmax(0,1fr)}.mark{display:none}}
+
+@media(max-width:720px){
+  :root{--pad:20px}
+  .wrap,.nav-in{width:100%;border-inline:0}
+  .sec>.wrap{padding-top:84px;padding-bottom:84px}
+  .sec::before,.sec::after{display:none}
+  .sh{margin-bottom:36px}
+  .sh br.d{display:none}
+  .foot{margin-top:84px}
+}
+@media(prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+  [data-r],h2[data-r]{opacity:1;transform:none;filter:none}
+  h1 .ln>span{transform:none}.ask{opacity:1;transform:none}.pulse{opacity:.5}.meter{clip-path:none}
+}
+
+.scrim{position:fixed;inset:0;z-index:100;display:none;place-items:center;padding:16px;background:rgba(10,10,10,.45);backdrop-filter:blur(4px)}
+.scrim.open{display:grid}
+.smodal{position:relative;width:min(380px,100%);background:#fff;color:#111;border-radius:16px;padding:28px 24px 22px;display:flex;flex-direction:column;gap:10px;box-shadow:0 24px 60px rgba(0,0,0,.25);font-family:inherit}
+.smodal h3{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.smodal p{margin:0 0 8px;color:#6b6b66;font-size:14px}
+.smodal .cls{position:absolute;top:12px;right:12px;border:0;background:none;font-size:16px;color:#6b6b66;cursor:pointer}
+.smodal .candy,.smodal .ghostbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;text-align:center;padding:11px 14px;border-radius:10px;font:500 14px inherit;cursor:pointer;color:inherit}
+.smodal .candy{background:#111;color:#fff;border:1px solid #111}
+.smodal .ghostbtn{background:#fff;border:1px solid #d9d9d4}
+.smodal .div{text-align:center;color:#8a8a85;font-size:12px;margin:6px 0}
+.smodal input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #d9d9d4;border-radius:10px;font:14px inherit;margin-bottom:8px}
+.smodal .err{color:#c0392b;font-size:13px;min-height:1em}
+.foot a{color:inherit}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three/fonts/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/fonts/"}}</script>
+<script>
+/* Before first paint: hold the hero back so the 3D gateway can open alone. Released by the opening itself, by a
+   scroll or key press, or after 8 seconds if the model never arrives. */
+(()=>{
+ if(!matchMedia('(min-width:821px) and (pointer:fine) and (prefers-reduced-motion:no-preference)').matches||location.hash)return;
+ const root=document.documentElement;root.classList.add('opening-pending','opening-stage');
+ const events=new AbortController();let timer;
+ function release(){clearTimeout(timer);root.classList.remove('opening-pending','opening-stage');events.abort();window.dispatchEvent(new Event('treg:skip-opening'));}
+ window.tregOpening={release};timer=setTimeout(release,8000);
+ window.addEventListener('wheel',release,{once:true,passive:true,signal:events.signal});
+ window.addEventListener('keydown',release,{once:true,signal:events.signal});
+})();
+</script>
+</head>
+<body data-signed-in="{SIGNED_IN}">
+<svg width="0" height="0" style="position:absolute"><symbol id="arr" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+
+<nav class="nav" id="nav"><div class="nav-in">
+  <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
+  <div class="links"><a href="#what">What it is</a><a href="#usecases">Use cases</a><a href="#benchmarks">Benchmarks</a><a href="#controls">Controls</a><a href="#customers">Customers</a></div>
+  <button type="button" class="btn pri" onclick="openSignin()">{START_LABEL}<svg class="ar"><use href="#arr"/></svg></button>
+</div></nav>
+
+<header class="hero"><div class="wrap"><div class="stage">
+  <h1><span class="ln"><span>One API to</span></span><span class="ln"><span class="px" id="word">supercharge</span></span><span class="ln"><span>your agent</span></span></h1>
+  <div class="ask"><span class="pr">›</span><span><span id="ask"></span><span class="cur"></span></span><span class="send"><svg class="ar"><use href="#arr"/></svg></span></div>
+  <div class="pic" id="pic"><div class="draw" id="draw">
+    <svg viewBox="0 0 1280 720" id="wires"></svg>
+    <div class="node agent"><img src="/media/people-search/claude-code.png" alt=""><div class="cap2">Your agent<small>ANY AGENT</small></div></div>
+    <div class="onekey"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/></svg>ONE KEY</div>
+    <div class="gateway-sculpture" id="gate"></div>
+    <div class="node hub"><span class="wave"></span><span class="wave"></span><span class="wave"></span><span class="ring"></span><img src="/media/home-v2/logos/treg.svg" alt="treg"><div class="cap2">treg</div></div>
+  </div></div>
+  <div class="small" id="small"></div>
+</div></div></header>
+
+<section class="sec tint" id="what"><div class="wrap">
+  <div class="sh"><h2 data-r><em><span class="px">4,300+</span></em> data &amp; tools</h2><a class="btn" data-r href="/catalog">View full catalog<svg class="ar"><use href="#arr"/></svg></a></div>
+  <div class="dir" id="dir" data-r></div>
+</div></section>
+
+<section class="sec" id="pricing"><div class="wrap">
+  <div class="sh"><h2 data-r>No subscription, Pay per call<br><em><span class="px">0%</span> Markup</em></h2></div>
+  <div class="bento b-pay" data-r>
+    <article class="cell c2">
+      <header><h3>No Per-seat Subscription</h3></header>
+      <div class="vds">
+      <div class="vd" style="--i:0"><span class="tile"><img src="/media/home-v2/v/clay.png" alt=""></span><span class="nm">Clay</span><span class="pr">$185<i>/mo</i></span></div>
+      <div class="vd" style="--i:1"><span class="tile"><img src="/media/home-v2/logos/apollo.svg" alt=""></span><span class="nm">Apollo</span><span class="pr">$59<i>/mo</i></span></div>
+      <div class="vd" style="--i:2"><span class="tile"><img src="/media/home-v2/logos/hunter.svg" alt=""></span><span class="nm">Hunter</span><span class="pr">$49<i>/mo</i></span></div>
+      <div class="vd" style="--i:3"><span class="tile"><img src="/media/home-v2/logos/semrush.svg" alt=""></span><span class="nm">Semrush</span><span class="pr">$139<i>/mo</i></span></div>
+      <div class="vd" style="--i:4"><span class="tile"><img src="/media/home-v2/logos/firecrawl.svg" alt=""></span><span class="nm">Firecrawl</span><span class="pr">$19<i>/mo</i></span></div>
+      </div>
+    </article>
+    <article class="cell c3">
+      <span class="down" aria-hidden="true"><svg><use href="#arr"/></svg></span>
+      <header><h3>Pay per call</h3></header>
+      <div class="rwrap"><div class="tape" id="tape2"></div></div>
+    </article>
+  </div>
+  <p class="fine">Plan prices: each vendor's entry plan billed monthly (Apollo per seat), as listed in November 2026. Call prices: live treg catalog, 4 December 2026.</p>
+</div></section>
+
+<section class="sec tint" id="usecases"><div class="wrap">
+  <div class="sh"><h2 data-r>Unlimited <em>use cases</em></h2></div>
+  <div class="films" id="films" data-r></div>
+</div></section>
+
+<section class="sec" id="benchmarks"><div class="wrap">
+  <div class="sh"><h2 data-r>Routing based on<br class="d"> <em>real-time benchmark</em></h2></div>
+  <div class="bench" data-r>
+    <div class="rail" id="rail" role="tablist"><span class="lab">Job</span></div>
+    <div class="board" id="board"></div>
+  </div>
+</div></section>
+
+<section class="sec tint" id="agent"><div class="wrap">
+  <div class="sh"><h2 data-r>Best GTM <em>SuperConnector</em><br class="d"> for agents</h2>
+    <p class="src" data-r>People Search Bench by LessieAI<br>63 questions · score out of 100<br>same agent, with and without treg</p></div>
+  <div class="bwrap" data-r>
+    <div class="gy" aria-hidden="true"><i style="--v:0"></i><i style="--v:20"><b>20</b></i><i style="--v:40"><b>40</b></i><i style="--v:60"><b>60</b></i><i style="--v:80"><b>80</b></i></div>
+    <div class="bgroups" id="groupsBox"></div>
+  </div>
+  <div class="hstrip">
+    <div><b>+34%</b><span>score over Claude Code alone<s>44.5 → 78.5</s></span></div>
+    <div><b>3× fewer</b><span>tokens than the next toolset<s>37k vs 109k to 199k</s></span></div>
+    <div><b>2× faster</b><span>than Claude Code alone<s>2.8 → 1.4 min a request</s></span></div>
+  </div>
+  <p class="fine">LessieAI People Search Bench, November 2026. Claude Code with each toolset, one blind judge. treg: best of 3 runs, mean 76.9. Speed: Claude Code with and without treg on 117 real requests.</p>
+</div></section>
+
+<section class="sec" id="controls"><div class="wrap">
+  <div class="sh"><h2 data-r>Enterprise <em>controls</em></h2></div>
+  <div class="bento b-ctl" data-r>
+    <article class="cell">
+      <header><h3>Zero Data Retention</h3></header>
+      <div class="mock"><div class="line"><span>Archive</span><span style="display:flex;align-items:center;gap:10px"><code>off</code><span class="sw"></span></span></div></div>
+      <div class="mock">
+        <div class="line"><span>Answers cached</span><code>none</code></div>
+        <div class="line"><span>Answers stored</span><code>none</code></div>
+        <div class="line"><span>Earlier answers</span><code>erased on request</code></div>
+        <div class="line"><span>Still kept</span><code>billing ledger · call log</code></div>
+      </div>
+    </article>
+    <article class="cell">
+      <header><h3>SSO &amp; roles</h3></header>
+      <div class="mock">
+        <div class="line"><span>acme-prod</span><code>team token</code></div>
+        <div class="line"><span>cust_8123</span><code style="color:var(--acc)">pinned · one customer</code></div>
+        <div class="line"><span>another customer</span><code style="color:var(--bad)">403</code></div>
+      </div>
+      <div class="mock"><div class="pillrow"><span>owner</span><span>admin</span><span>member</span><span>viewer</span><span class="on">SSO · SAML · OIDC</span></div></div>
+    </article>
+    <article class="cell">
+      <header><h3>Programmatic cost control</h3></header>
+      <div class="hdr">X-Treg-Meta: customer=cust_8123, plan=pro</div>
+      <div class="mock" style="margin-top:10px">
+        <div class="cap-row"><span>default</span><span class="meter" style="--w:35%"></span><em>$1 / day</em></div>
+        <div class="cap-row"><span>cust_8123</span><span class="meter" style="--w:60%"></span><em>$5 / day</em></div>
+        <div class="cap-row"><span>plan=pro</span><span class="meter" style="--w:50%"></span><em>$20 / day</em></div>
+        <div class="cap-row blocked"><span>cust_9001</span><span class="meter" style="--w:100%"></span><em>blocked</em></div>
+      </div>
+    </article>
+<pre class="term"><i>$ </i>curl --get "https://treg.to/call/&lt;endpoint-id&gt;" -H "X-Treg-Token: $TREG_TOKEN" \
+    -H "<span class="y">X-Treg-Meta: customer=cust_8123, plan=pro</span>" -H "<span class="y">X-Treg-Route-Max-Cost: 0.05</span>"
+
+<i>$ </i>curl -X PUT   "https://treg.to/orgs/&lt;org&gt;/budgets/customer"             -d '{"daily_cap_micro": 1000000}'
+<i>$ </i>curl -X PUT   "https://treg.to/orgs/&lt;org&gt;/budgets/customer/cust_8123" -d '{"daily_cap_micro": 5000000}'
+<i>$ </i>curl -X PATCH "https://treg.to/orgs/&lt;org&gt;/settings"                     -d '<span class="y">{"archive": false}</span>'</pre>
+  </div>
+</div></section>
+
+<section class="sec tint" id="customers"><div class="wrap">
+  <div class="sh"><h2 data-r>Trusted by <em>teams at</em></h2></div>
+  <div class="wall" data-r>
+    <div style="--k:0"><img src="/media/home-v2/customers/paraform.com.png" alt="">Paraform</div>
+    <div style="--k:1"><img src="/media/home-v2/customers/ofbasis.com.png" alt="">Basis</div>
+    <div style="--k:2"><img src="/media/home-v2/customers/chatbase.co.png" alt="">Chatbase</div>
+    <div style="--k:3"><img src="/media/home-v2/customers/exaforce.com.png" alt="">Exaforce</div>
+    <div style="--k:4"><img src="/media/home-v2/customers/commure.com.png" alt="">Commure</div>
+    <div style="--k:5"><img src="/media/home-v2/customers/mavenagi.com.png" alt="">Maven AGI</div>
+    <div style="--k:6"><img src="/media/home-v2/customers/mistral.ai.png" alt="">Mistral</div>
+    <div style="--k:7"><img src="/media/home-v2/customers/alibaba.com.png" alt="">Alibaba</div>
+    <div style="--k:8"><img src="/media/home-v2/customers/immutable.com.png" alt="" class="dk">Immutable</div>
+    <div style="--k:9"><img src="/media/home-v2/customers/vercel.com.png" alt="">Vercel</div>
+    <div style="--k:10"><img src="/media/home-v2/customers/kandji.io.png" alt="">Kandji</div>
+    <div style="--k:11"><img src="/media/home-v2/customers/baseten.co.png" alt="">Baseten</div>
+    <div style="--k:12"><img src="/media/home-v2/customers/mercor.com.png" alt="">Mercor</div>
+    <div style="--k:13"><img src="/media/home-v2/customers/clio.com.png" alt="">Clio</div>
+    <div style="--k:14"><img src="/media/home-v2/customers/posthog.com.png" alt="">PostHog</div>
+    <div style="--k:15"><img src="/media/home-v2/customers/telnyx.com.png" alt="">Telnyx</div>
+    <div style="--k:16"><img src="/media/home-v2/customers/relevanceai.com.png" alt="">Relevance AI</div>
+    <div style="--k:17"><img src="/media/home-v2/customers/openseo.so.png" alt="">OpenSEO</div>
+  </div>
+</div></section>
+
+<section class="sec dark cta"><div class="wrap">
+  <div class="cta-in">
+    <div><h2 data-r>One key<br><em>for your agent.</em></h2>
+      <div class="btns" data-r style="--d:.1s"><button type="button" class="btn pri" onclick="openSignin()">{START_LABEL}<svg class="ar"><use href="#arr"/></svg></button><a class="btn" href="/integrate.md">Integration guide</a><a class="btn" href="/catalog">Browse the catalog</a></div></div>
+    <div class="mark" aria-hidden="true"><span></span><span></span><span></span><img src="/media/home-v2/logos/treg.svg" alt=""></div>
+  </div>
+  <div class="foot">treg.to · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · vendor names and logos belong to their owners</div>
+</div></section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const darks = [...document.querySelectorAll(".dark")];
+const navState = () => { $("nav").classList.toggle("scrolled", scrollY > 8); $("nav").classList.toggle("dk", darks.some((d) => { const r = d.getBoundingClientRect(); return r.top <= 32 && r.bottom > 32; })); };
+addEventListener("scroll", navState, { passive: true }); navState();
+
+// ---- the picture: one key into treg, a wire to each kind of source, each source list drifting toward the hub ----
+const CATS = [
+  ["People", "#5B8DEF", ["apollo", "pdl", "lusha", "contactout", "findymail", "wiza"]],
+  ["Companies", "#B07CF7", ["crunchbase", "companyenrich", "thecompaniesapi", "branddev", "oceanio", "diffbot"]],
+  ["Social", "#F25F9A", ["linkedin", "x", "tiktok", "instagram", "youtube", "scrapecreators"]],
+  ["Jobs", "#F5A524", ["predictleads", "coresignal", "sumble", "crustdata", "harvestapi", "apify"]],
+  ["Ads", "#F0524F", ["meta-ad-library", "google-ads", "tiktok-ads", "adyntel", "meta-ads", "microsoft-ads"]],
+  ["Search & SEO", "#3FB984", ["serper", "serpapi", "dataforseo", "semrush", "moz", "exa"]],
+  ["Web", "#22B3A6", ["firecrawl", "brightdata", "crawl4ai", "tavily", "spidercloud", "olostep"]],
+  ["AI media", "#E0A800", ["replicate", "fishaudio", "minimax", "google-ai", "openrouter", "piapi"]],
+];
+const draw = $("draw"), HY = 560, X0 = 612, CX = 800, rowY = (i) => 84 + i * 79, rows = [];
+let svg = `<path class="wire keyw" pathLength="1" d="M166 ${HY}H428"/><path class="pulse keyw" pathLength="1" style="--c:var(--acc)" d="M166 ${HY}H428"/>`;
+CATS.forEach(([name, c, logos], i) => {
+  const y = rowY(i), d = `M${X0} ${HY}C${X0 + 120} ${HY},${CX - 110} ${y},${CX - 8} ${y}`;
+  svg += `<path class="wire" pathLength="1" style="--c:${c};--i:${i}" d="${d}"/><path class="pulse" pathLength="1" style="--c:${c};animation-delay:${(-i * 0.47).toFixed(2)}s" d="${d}"/>`;
+  const html = `<span class="chip"><i></i>${name}</span><span class="belt"><span style="--t:${42 + (i * 7) % 22}s">${[...logos, ...logos].map((id) => `<span class="tile"><img src="/media/home-v2/p/${id}.svg" alt=""></span>`).join("")}</span></span>`;
+  const row = el("div", "row", html); row.style.cssText = `top:${y - 28}px;--c:${c};--i:${i}`; draw.append(row); rows.push(row);
+  const sm = el("div", "row", html); sm.style.cssText = `--c:${c}`; $("small").append(sm);
+});
+$("wires").innerHTML = svg;
+const W = [...$("wires").querySelectorAll(".wire:not(.keyw)")], P = [...$("wires").querySelectorAll(".pulse:not(.keyw)")];
+const fit = () => { const s = $("pic").clientWidth / 1280; draw.style.transform = `scale(${s})`; $("pic").style.height = 720 * s + "px"; };
+fit(); addEventListener("resize", fit);
+const focus = (ids) => { draw.classList.toggle("focus", !!ids); rows.forEach((r, i) => [r, W[i], P[i]].forEach((n) => n.classList.toggle("hot", !!ids && ids.includes(i)))); };
+
+// ---- typed lines. onLine(q, 1) when a line is complete, onLine(q, 0) when it is cleared ----
+function typer(node, lines, hold, onLine) { (function step(q = 0, n = 0, held = 0) { const s = lines[q]; node.textContent = s.slice(0, n);
+  if (n < s.length) setTimeout(step, 36, q, n + 1);
+  else if (!held) { onLine && onLine(q, 1); setTimeout(step, hold, q, n, 1); }
+  else { onLine && onLine(q, 0); setTimeout(step, 380, (q + 1) % lines.length, 0); } })(); }
+// what the agent asks, and the kinds of source that answer it
+const ASKS = [["enrich everyone who signed up today", [0, 1]], ["what are people saying about us on TikTok?", [2]], ["find plumbers in Sydney with no website", [5, 6]], ["pull every ad our competitor is running", [4]], ["which sources does ChatGPT cite for us?", [5]], ["who started hiring for RevOps this week?", [3]], ["turn this trending video into a UGC ad", [7, 2]]];
+// the green word settles out of noise, once
+function settle(node, ms) { const text = node.textContent, pool = "abcdefghijklmnopqrstuvwxyz0123456789", t0 = performance.now(); let last = 0;
+  (function f(now) { const p = Math.min(1, (now - t0) / ms); if (now - last > 45 || p === 1) { last = now; node.textContent = [...text].map((ch, i) => i < p * text.length ? ch : pool[Math.random() * pool.length | 0]).join(""); } if (p < 1) requestAnimationFrame(f); })(t0); }
+// ---- load: treg's 3D gateway opens alone in the middle of the screen, docks into the picture, then the rest arrives ----
+let started = false;
+function start() { if (started) return; started = true; document.documentElement.classList.remove("opening-pending"); document.body.classList.add("go"); if (!calm) settle($("word"), 1100);
+  setTimeout(() => typer($("ask"), ASKS.map((a) => a[0]), 2600, (q, on) => focus(on ? ASKS[q][1] : null)), calm ? 0 : 1500); }
+addEventListener("treg:skip-opening", start);
+if (!document.documentElement.classList.contains("opening-stage")) requestAnimationFrame(start);
+{ const gate = $("gate"), fail = () => { gate.dataset.modelState = "fallback"; window.tregOpening?.release(); start(); };
+  // no model on phones (the picture is hidden there) or on a CPU-emulated GPU, where it would stall the page
+  const gl = matchMedia("(min-width:821px)").matches && document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+  const info = gl && gl.getExtension("WEBGL_debug_renderer_info");
+  const soft = !gl || /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i.test(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  if (gl) gl.getExtension("WEBGL_lose_context")?.loseContext();
+  if (soft) fail(); else { gate.dataset.modelState = "loading";
+    import("/media/home-v2/gateway/logo-cutout-3d.js").then((m) => m.mountGateway(gate, { onReveal: start }))
+      .then((api) => { const loop = (now) => { api.tick(now); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }).catch(fail); } }
+
+// ---- Catalog directory: platforms, endpoint counts and lowest price per 1,000, from treg.to/catalog/platforms on 2026-12-04 ----
+const DIR = [["People & Company data", 5, [["people", "People", 325, "$0.10 /1k calls"], ["companies", "Companies", 308, "$0.016 /1k records"], ["creators", "Creators", 13, "$17.94 /1k calls"], ["jobs", "Jobs", 4, "$1.50 /1k records"], ["crunchbase", "Crunchbase", 1, "$0.15 /1k calls"]]], ["Social", 34, [["linkedin", "LinkedIn", 116, "$0.45 /1k calls"], ["x", "X / Twitter", 167, "$0.10 /1k calls"], ["instagram", "Instagram", 187, "$0.70 /1k calls"], ["tiktok", "TikTok", 192, "$0.50 /1k calls"], ["youtube", "YouTube", 168, "$0.90 /1k calls"]]], ["Search & SEO", 13, [["google", "Google", 174, "$0.12 /1k calls"], ["web", "Open web", 245, "$0.12 /1M chars"], ["ai-search", "AI search", 35, "$1.20 /1k calls"], ["bing", "Bing", 18, "$0.15 /1k calls"], ["duckduckgo", "DuckDuckGo", 6, "$0.15 /1k calls"]]], ["Advertising", 11, [["meta-ads", "Meta Ads", 47, "$1.20 /1k calls"], ["google-ads", "Google Ads", 49, "$1.88 /1k calls"], ["tiktok-ads", "TikTok Ads", 20, "$1.00 /1k calls"], ["google-tag-manager", "Tag Manager", 106, ""], ["pinterest-ads", "Pinterest Ads", 6, ""]]], ["Reviews & Apps", 12, [["app-store", "App Store", 17, "$0.15 /1k calls"], ["google-play", "Google Play", 15, "$0.15 /1k calls"], ["yelp", "Yelp", 7, "$0.15 /1k calls"], ["tripadvisor", "Tripadvisor", 6, "$0.15 /1k calls"], ["trustpilot", "Trustpilot", 4, "$1.35 /1k calls"]]]];
+$("dir").innerHTML = DIR.map(([cat, n, rows], g) => `<div class="drow"><div class="dcat"><b>${cat}</b><span class="lab">${n} platforms</span></div><div class="dg">` +
+  rows.map(([slug, name, eps, price], k) => `<a href="/catalog/${slug}" style="--k:${g * 6 + k}"><span class="tile"><img src="/media/home-v2/plat/${slug}.svg" alt=""></span><b>${name}</b><i>${eps}</i><small>${price ? `<u>from </u><em>${price.replace(" /", "</em> /")}` : "your own key"}</small></a>`).join("") +
+  `<a class="dm" href="/catalog" style="--k:${g * 6 + 5}">${n > 5 ? n - 5 + " more" : "View all"}<svg><use href="#arr"/></svg></a></div></div>`).join("");
+
+// ---- the till roll ----
+// [capability, provider, $ per call, logo]: live catalog prices on 4 December 2026
+const CALLS = [["people.enrich", "Apollo", 0.026, "logos/apollo.svg"], ["people.email.find", "Hunter", 0.0245, "logos/hunter.svg"], ["web.extract", "Firecrawl", 0.005, "logos/firecrawl.svg"], ["web.backlinks.list", "Moz", 0.0067, "p/moz.svg"], ["companies.enrich", "BlitzAPI", 0.001, "b/blitzapi.png"], ["google.serp.maps", "SerpApi", 0.015, "p/serpapi.svg"], ["tiktok.video.comments", "ScrapeCreators", 0.0019, "p/scrapecreators.svg"], ["people.email.verify", "Hunter", 0.01225, "logos/hunter.svg"]];
+function tape(node, n) {
+  const rh = parseFloat(getComputedStyle(node).getPropertyValue("--rh"));
+  node.innerHTML = `<div class="hd"><span>CALL</span><span>PROVIDER PRICE</span></div><div class="rows" style="height:${n * rh}px"><div class="roll"></div></div><div class="sum"><span>SO FAR</span><b></b></div>`;
+  const roll = node.querySelector(".roll"), sum = node.querySelector(".sum b"); let i = 0;
+  const add = () => { const c = CALLS[i % CALLS.length]; roll.append(el("div", "r", `<b>${c[0]}</b><span><img src="/media/home-v2/${c[3]}" alt="">${c[1]}</span><em>$${c[2]}</em>`)); i++;
+    if (roll.children.length > n + 2) { roll.style.transition = "none"; roll.firstChild.remove(); roll.style.transform = `translateY(${-(roll.children.length - n - 1) * rh}px)`; roll.offsetHeight; roll.style.transition = ""; }
+    roll.style.transform = `translateY(${-Math.max(0, roll.children.length - n) * rh}px)`;
+    sum.textContent = "$" + CALLS.slice(0, ((i - 1) % CALLS.length) + 1).reduce((a, b) => a + b[2], 0).toFixed(3); };
+  for (let k = 0; k < n; k++) add();
+  calm || setInterval(add, 1200);
+}
+tape($("tape2"), 4);
+
+// ---- the launch films ----
+// [name, poster, price, launch post on X, what you would ask your agent]
+const FILMS = [
+  ["Local Business", "local-business", "$0.08 / business", "treg_ai/status/2128097126182010957", "plumbers in Sydney with no website"],
+  ["Follower analysis", "follower", "$0.40 / 1k followers", "treg_ai/status/2126270191881642236", "find the buyers among our X followers"],
+  ["People search", "people", "$0.07 / profile", "treg_ai/status/2125546075855741424", "who is behind this email?"],
+  ["REA Growth", "rea", "$0.58 / teardown", "jasonzhou1993/status/2116122945605222637", "how does competitor.com grow?"],
+  ["AI UGC", "ugc", "$0.20 / second", "treg_ai/status/2120471820717719965", "turn this trending TikTok into our ad"],
+  ["Signal Monitor", "signals", "$0.11 / 1k signals", "treg_ai/status/2108151793603756185", "monitor hot leads for our product every day"],
+  ["Jobs & hiring", "jobs", "$0.03 / job hunt", "treg_ai/status/2122647673056735318", "who started hiring RevOps this week?"],
+  ["Recruiter", "recruit", "$0.20 / candidate", "jasonzhou1993/status/2113224780723961954", "find 50 candidates for this job post"],
+  ["AEO Toolkit", "aeo", "1¢ / prompt", "treg_ai/status/2112137248200380614", "which sources does ChatGPT cite for us?"],
+  ["Social listening", "social", "$0.05 / 1k ads", "treg_ai/status/2118660249150427243", "pull every ad our competitor is running"],
+];
+$("films").innerHTML = FILMS.map(([name, img, price, post, ask], k) => `<a class="film" href="https://x.com/${post}" target="_blank" rel="noopener" style="--k:${k}"><span class="fshot"><img src="/media/home-v2/launch/${img}.jpg" alt="${name} launch film" loading="lazy"><em>${price}</em></span><b>${name}<svg class="ar"><use href="#arr"/></svg></b><small>${ask}</small></a>`).join("");
+
+// ---- benchmarks: the controlled tests from treg's rankings, every vendor, with each test's breakdowns (data as of 2026-11-30) ----
+const B = {"jobs":[{"cap":"people.email.find","name":"Find a work email","metric":"Net usable emails per 100 people","win":"Controlled test, 2026-10-25","ys":true,"calls":49145443,"rows":[["treg",88.1,0.00603,84,94.0,5.9,0.0],["findymail",85.2,0.02034,113,87.6,2.4,10.0],["sixtyfour",84.1,0.12916,127,91.1,6.9,2.0],["tomba",83.1,0.00932,111,87.2,4.1,8.7],["enrow",77.4,0.00909,116,81.0,3.6,15.3],["leadsforge",76.4,0.02677,118,84.2,7.8,8.0],["limadata",75.6,0.02216,123,84.8,9.2,6.0],["trykitt",72.5,0.00531,69,77.2,4.8,18.0],["hunter",71.1,0.02673,108,78.2,7.1,14.7],["wiza",69.2,0.08481,121,79.6,10.4,10.0],["leadmagic",68.3,0.02633,99,72.2,3.8,24.0],["icypeas",65.9,0.02052,108,71.6,5.7,22.7],["apollo",62.7,0.03465,68,74.0,11.3,14.7],["zerobounce",59.9,0.40613,104,68.0,8.0,24.0],["fiber-ai",56.1,0.06026,143,71.2,15.1,13.7],["aiark",55.5,0.00595,61,63.7,8.3,28.0],["anyapi",50.6,0.01393,76,68.9,18.4,12.7],["harvestapi",50.5,0.02889,75,69.2,18.8,12.0],["quickenrich",50.4,0.00525,50,55.2,4.8,40.0],["blitzapi",46.4,0.00057,54,54.5,8.1,37.3],["moltsets",42.1,0.01092,71,46.4,4.3,49.3],["prospeo",40.8,0.027469999999999998,74,46.4,5.6,48.0],["dropleads",40.8,0.023780000000000003,107,60.1,19.3,20.7],["contactout",21.1,0.22894,58,44.6,23.4,32.0],["aviato",9.1,0.14352,61,44.2,35.1,20.7]],"dims":[{"l":"country","note":"Controlled test, 80 people per country.","segs":[{"l":"Spain","n":80,"c":[["findymail",36.9,0.025079999999999998,114],["leadsforge",36.8,0.032490000000000005,61],["trykitt",29.4,0.00671,51],["prospeo",29.0,0.02914,44],["hunter",27.5,0.03645,61],["limadata",27.1,0.02837,61],["anyapi",26.4,0.01528,50],["icypeas",25.5,0.02197,37],["harvestapi",23.6,0.04308,49],["leadmagic",23.2,0.03173,33],["blitzapi",20.4,0.00063,24],["tomba",16.4,0.01409,95],["enrow",14.1,0.01288,37],["dropleads",4.1,0.033,33]]},{"l":"Australia","n":80,"c":[["hunter",58.0,0.026350000000000002,57],["limadata",54.9,0.02327,64],["leadsforge",53.8,0.026809999999999997,58],["enrow",49.7,0.00933,59],["findymail",48.1,0.02198,101],["trykitt",42.5,0.0063,58],["dropleads",40.0,0.02084,44],["blitzapi",36.7,0.0005899999999999999,48],["aiark",32.9,0.00635,41],["tomba",31.6,0.01205,107],["leadmagic",31.5,0.028329999999999998,51],["icypeas",26.6,0.0209,44],["prospeo",25.1,0.02561,46],["quickenrich",20.2,0.00558,30],["harvestapi",18.4,0.047560000000000005,47],["moltsets",17.8,0.01214,34],["anyapi",17.6,0.01684,49]]},{"l":"Mexico","n":80,"c":[["harvestapi",45.0,0.03623,42],["findymail",43.5,0.022949999999999998,102],["anyapi",41.2,0.01326,41],["leadsforge",38.1,0.02895,52],["hunter",36.7,0.02827,45],["limadata",36.0,0.025,55],["icypeas",35.0,0.019,33],["leadmagic",34.1,0.025,32],["trykitt",33.5,0.005730000000000001,47],["prospeo",31.4,0.02582,39],["tomba",28.3,0.011359999999999999,83],["enrow",27.0,0.00982,35],["blitzapi",21.5,0.00061,26],["dropleads",21.2,0.02354,34],["aiark",17.3,0.00622,26]]},{"l":"United Kingdom","n":80,"c":[["limadata",60.6,0.02246,64],["hunter",53.5,0.0282,61],["findymail",53.2,0.02214,123],["enrow",50.1,0.00983,61],["dropleads",46.7,0.02025,54],["leadmagic",42.8,0.02614,46],["blitzapi",42.0,0.00062,50],["leadsforge",40.3,0.0315,63],["icypeas",39.1,0.02132,46],["trykitt",37.5,0.00625,55],["quickenrich",30.6,0.00498,34],["moltsets",28.2,0.01071,30],["anyapi",25.3,0.015470000000000001,45],["aiark",25.2,0.00722,48],["prospeo",24.3,0.0289,46],["tomba",23.9,0.013009999999999999,114],["harvestapi",20.9,0.04845,46]]},{"l":"Japan","n":80,"c":[["limadata",55.2,0.0225,54],["leadsforge",54.8,0.02659,51],["leadmagic",45.5,0.02564,40],["hunter",43.3,0.027420000000000003,47],["findymail",41.7,0.0216,84],["prospeo",40.5,0.0251,42],["trykitt",38.3,0.005900000000000001,46],["icypeas",37.4,0.019629999999999998,31],["enrow",35.4,0.0104,49],["aiark",32.1,0.00614,35],["dropleads",28.6,0.023289999999999998,44],["blitzapi",27.9,0.00058,33],["harvestapi",22.5,0.047659999999999994,42],["anyapi",20.7,0.015550000000000001,41],["moltsets",20.5,0.011,22],["tomba",19.4,0.01265,81]]},{"l":"Netherlands","n":80,"c":[["findymail",39.6,0.02281,106],["blitzapi",36.1,0.0006,35],["aiark",35.0,0.0059299999999999995,45],["leadsforge",33.8,0.030359999999999998,57],["enrow",32.4,0.01012,50],["limadata",31.6,0.02682,59],["anyapi",27.1,0.01516,51],["harvestapi",27.1,0.04161,51],["hunter",25.1,0.030780000000000002,49],["icypeas",24.7,0.02228,34],["leadmagic",23.7,0.02895,44],["prospeo",23.5,0.02643,41],["trykitt",23.2,0.00671,47],["quickenrich",18.2,0.00534,21],["moltsets",14.6,0.01091,24],["dropleads",10.1,0.02793,45],["tomba",4.4,0.01645,85]]},{"l":"United States","n":80,"c":[["findymail",56.3,0.022449999999999998,110],["leadsforge",49.4,0.028739999999999998,61],["aiark",46.0,0.00596,43],["enrow",42.3,0.00942,52],["hunter",42.2,0.02876,54],["trykitt",38.4,0.0062,57],["limadata",38.0,0.026940000000000002,66],["leadmagic",37.8,0.026969999999999997,41],["blitzapi",36.0,0.00062,45],["icypeas",33.4,0.02009,37],["anyapi",33.0,0.01512,55],["harvestapi",31.1,0.03692,54],["prospeo",28.6,0.0251,42],["moltsets",23.2,0.01038,27],["dropleads",21.1,0.0245,49],["quickenrich",20.0,0.00537,30],["tomba",18.8,0.01341,107]]},{"l":"France","n":80,"c":[["enrow",60.8,0.00916,60],["limadata",60.1,0.0214,61],["hunter",57.7,0.026420000000000003,55],["findymail",56.5,0.020989999999999998,106],["leadsforge",55.0,0.02827,60],["leadmagic",48.0,0.026670000000000003,48],["trykitt",44.5,0.00574,54],["anyapi",40.9,0.01388,53],["harvestapi",39.0,0.0356,52],["icypeas",38.6,0.01993,43],["dropleads",35.0,0.02238,46],["blitzapi",34.5,0.00057,44],["prospeo",32.9,0.02689,45],["moltsets",30.0,0.01,31],["quickenrich",30.0,0.00483,30],["aiark",29.8,0.00647,43],["tomba",23.2,0.0126,92]]},{"l":"Italy","n":80,"c":[["leadsforge",65.2,0.02492,60],["enrow",62.8,0.00885,58],["limadata",60.3,0.021670000000000002,65],["leadmagic",54.2,0.02547,54],["findymail",52.4,0.0223,116],["hunter",51.6,0.026350000000000002,57],["trykitt",51.3,0.00539,55],["dropleads",48.8,0.02057,56],["icypeas",45.4,0.019420000000000003,46],["prospeo",43.2,0.025,50],["blitzapi",41.2,0.0005899999999999999,51],["anyapi",40.3,0.01414,63],["harvestapi",36.7,0.03281,63],["aiark",33.6,0.0066500000000000005,53],["tomba",30.3,0.0119,107],["quickenrich",27.5,0.00483,29],["moltsets",23.2,0.010369999999999999,28]]},{"l":"India","n":80,"c":[["limadata",56.1,0.02431,62],["leadsforge",49.5,0.02686,57],["blitzapi",49.1,0.00053,41],["enrow",48.8,0.00941,53],["trykitt",45.6,0.005679999999999999,50],["findymail",45.0,0.022629999999999997,104],["icypeas",42.7,0.02095,43],["leadmagic",37.5,0.027440000000000003,45],["dropleads",37.0,0.02151,49],["hunter",36.9,0.03033,52],["prospeo",36.5,0.02561,46],["aiark",35.3,0.00604,39],["anyapi",34.4,0.01418,49],["tomba",33.5,0.01174,95],["harvestapi",32.5,0.04151,48],["quickenrich",30.9,0.00514,34],["moltsets",25.5,0.010369999999999999,28]]},{"l":"Germany","n":80,"c":[["leadsforge",63.1,0.02619,62],["hunter",53.2,0.02827,60],["leadmagic",52.7,0.026920000000000003,56],["enrow",52.2,0.00965,61],["findymail",48.0,0.023989999999999997,126],["limadata",47.4,0.024489999999999998,60],["prospeo",44.5,0.02591,55],["tomba",42.8,0.01112,105],["trykitt",42.8,0.00594,57],["blitzapi",42.5,0.0005600000000000001,44],["harvestapi",40.5,0.03269,57],["aiark",40.3,0.00596,43],["dropleads",40.2,0.020399999999999998,51],["anyapi",38.6,0.014,56],["icypeas",36.7,0.019829999999999997,48],["quickenrich",21.2,0.00498,34]]},{"l":"Brazil","n":80,"c":[["limadata",47.1,0.023329999999999997,56],["enrow",37.3,0.00927,49],["leadsforge",36.0,0.0296,58],["findymail",34.8,0.02357,100],["prospeo",34.8,0.02621,46],["trykitt",31.1,0.00563,45],["leadmagic",29.0,0.027440000000000003,45],["aiark",26.5,0.0056,34],["icypeas",25.8,0.01961,32],["harvestapi",22.6,0.04168,49],["anyapi",20.7,0.01684,49],["dropleads",18.7,0.024550000000000002,45],["tomba",17.9,0.0135,91],["hunter",17.7,0.0357,51],["quickenrich",16.4,0.00532,22],["blitzapi",15.5,0.00063,32],["moltsets",12.4,0.01095,23]]},{"l":"Canada","n":79,"c":[["limadata",52.2,0.024579999999999998,59],["hunter",40.0,0.02919,56],["blitzapi",37.0,0.00058,43],["aiark",35.4,0.00596,43],["trykitt",34.5,0.0065,52],["findymail",34.4,0.023710000000000002,97],["leadsforge",34.3,0.02994,55],["prospeo",28.8,0.02629,44],["dropleads",28.3,0.02321,49],["enrow",26.7,0.00997,47],["anyapi",25.1,0.01581,46],["harvestapi",25.0,0.04104,48],["leadmagic",24.9,0.02905,43],["icypeas",23.0,0.02095,43],["quickenrich",11.5,0.00552,32],["tomba",11.2,0.014240000000000001,88],["moltsets",9.0,0.01261,29]]}]},{"l":"industry","note":"Controlled test: every vendor was asked about the same people in each segment.","segs":[{"l":"Software & IT","n":117,"c":[["enrow",83.0,0.00908,48],["sixtyfour",77.4,0.13532,53],["leadsforge",66.0,0.02906,51],["hunter",64.2,0.02817,46],["trykitt",64.1,0.00541,40],["limadata",63.2,0.04894,111],["icypeas",62.3,0.0215,43],["quickenrich",62.3,0.00524,39],["fiber-ai",60.8,0.0596,117],["wiza",59.7,0.09375,49],["findymail",58.8,0.024079999999999997,105],["aiark",58.6,0.00594,53],["prospeo",56.6,0.02673,36],["zerobounce",54.7,0.33568000000000003,45],["apollo",47.3,0.0339,101],["moltsets",47.2,0.011380000000000001,33],["leadmagic",46.2,0.07654000000000001,74],["anyapi",44.3,0.015,58],["harvestapi",44.3,0.03182,58],["dropleads",41.5,0.025,50],["blitzapi",40.0,0.00057,38],["tomba",25.7,0.013949999999999999,103],["contactout",7.6,0.28889,49],["aviato",1.5,0.16,57]]},{"l":"Healthcare & life sciences","n":84,"c":[["sixtyfour",82.3,0.13286,61],["aiark",74.1,0.00552,22],["wiza",72.7,0.08654,59],["limadata",72.1,0.03649,84],["fiber-ai",66.7,0.05814,50],["enrow",64.3,0.00965,51],["findymail",63.8,0.02348,82],["hunter",61.5,0.0277,52],["icypeas",56.9,0.02043,43],["trykitt",56.6,0.00563,44],["zerobounce",52.0,0.32076,42],["leadsforge",51.7,0.03158,57],["quickenrich",47.7,0.00526,37],["leadmagic",46.5,0.047450000000000006,56],["apollo",45.6,0.031,62],["tomba",45.2,0.011550000000000001,73],["anyapi",37.0,0.01467,20],["harvestapi",37.0,0.036,20],["moltsets",33.9,0.01154,30],["prospeo",33.9,0.02904,32],["dropleads",29.2,0.02623,51],["aviato",25.9,0.12,21],["contactout",18.5,0.2375,19]]},{"l":"Financial services","n":77,"c":[["sixtyfour",83.3,0.12837,46],["wiza",77.1,0.08231999999999999,45],["enrow",77.1,0.00893,39],["findymail",72.6,0.0221,77],["hunter",70.4,0.027379999999999998,36],["icypeas",64.3,0.02078,34],["aiark",63.3,0.00611,28],["fiber-ai",62.5,0.05891,65],["leadsforge",62.0,0.028820000000000002,39],["limadata",56.9,0.0482,76],["trykitt",54.2,0.00552,32],["anyapi",50.0,0.01375,30],["harvestapi",50.0,0.03,30],["apollo",48.8,0.03226,67],["tomba",42.3,0.011869999999999999,67],["leadmagic",40.5,0.06974,42],["zerobounce",39.6,0.3335,29],["contactout",33.3,0.19412000000000001,22],["blitzapi",30.6,0.00067,23],["prospeo",29.2,0.027559999999999998,18],["quickenrich",29.2,0.0051600000000000005,16],["dropleads",27.1,0.02583,33],["moltsets",22.9,0.013890000000000001,25],["aviato",-5.5,0.17143,30]]},{"l":"Manufacturing & industrial","n":68,"c":[["leadsforge",83.6,0.0257,42],["sixtyfour",83.3,0.13363999999999998,48],["findymail",77.2,0.02135,66],["wiza",75.5,0.07884999999999999,41],["enrow",69.4,0.0087,34],["fiber-ai",65.7,0.0536,54],["tomba",62.5,0.01019,60],["limadata",61.3,0.04068,68],["hunter",60.7,0.028820000000000002,39],["apollo",60.2,0.02964,53],["zerobounce",56.9,0.30455,31],["aiark",48.6,0.0052699999999999995,17],["moltsets",46.9,0.01045,22],["trykitt",46.9,0.00558,29],["blitzapi",45.7,0.00049,16],["dropleads",44.9,0.02133,32],["prospeo",44.9,0.02557,24],["icypeas",42.9,0.020649999999999998,25],["quickenrich",42.9,0.00483,21],["leadmagic",41.7,0.061810000000000004,37],["contactout",37.1,0.19166999999999998,23],["harvestapi",29.7,0.03889,26],["anyapi",23.7,0.01747,26],["aviato",8.6,0.14,21]]},{"l":"Professional services","n":74,"c":[["sixtyfour",88.1,0.12922999999999998,41],["findymail",77.8,0.02121,74],["fiber-ai",75.0,0.053869999999999994,67],["leadsforge",72.6,0.027149999999999997,40],["hunter",68.5,0.02666,36],["anyapi",68.0,0.01222,29],["harvestapi",68.0,0.028149999999999998,29],["enrow",66.7,0.00945,38],["wiza",60.5,0.08906,38],["zerobounce",60.5,0.29571,30],["limadata",58.5,0.04557,73],["blitzapi",57.9,0.00054,26],["apollo",56.7,0.02978,62],["leadmagic",55.8,0.06765,54],["trykitt",54.2,0.00519,28],["aiark",50.0,0.00618,27],["icypeas",50.0,0.020460000000000002,28],["dropleads",45.0,0.02314,35],["moltsets",41.7,0.011300000000000001,26],["tomba",39.0,0.011869999999999999,63],["prospeo",37.0,0.0294,23],["quickenrich",35.4,0.00556,23],["contactout",30.2,0.21176,23],["aviato",2.7,0.16,33]]},{"l":"Real estate & construction","n":63,"c":[["wiza",97.6,0.075,41],["sixtyfour",90.5,0.126,42],["findymail",89.7,0.020120000000000002,63],["leadsforge",85.1,0.025670000000000002,44],["enrow",78.7,0.00893,39],["fiber-ai",76.2,0.055,40],["hunter",72.3,0.0245,34],["tomba",72.1,0.009720000000000001,59],["aiark",71.4,0.0056,17],["harvestapi",71.4,0.02471,19],["limadata",70.6,0.036359999999999996,62],["anyapi",66.7,0.01238,18],["icypeas",63.8,0.01961,32],["moltsets",63.8,0.01,30],["leadmagic",58.8,0.05,42],["prospeo",57.4,0.02538,29],["trykitt",53.2,0.00537,29],["quickenrich",51.1,0.005030000000000001,26],["contactout",47.6,0.18462,16],["zerobounce",47.6,0.312,26],["apollo",47.1,0.03171,50],["dropleads",38.3,0.024,36],["aviato",0.0,0.16,16]]},{"l":"Marketing & media","n":50,"c":[["sixtyfour",90.2,0.12615,41],["enrow",80.4,0.00893,39],["findymail",74.2,0.02244,50],["icypeas",73.9,0.019,34],["leadsforge",69.6,0.027219999999999998,40],["quickenrich",67.4,0.0049900000000000005,33],["leadmagic",67.2,0.031760000000000004,38],["wiza",65.9,0.08864,39],["tomba",65.3,0.00962,39],["limadata",61.2,0.031219999999999998,49],["hunter",58.4,0.027120000000000002,30],["zerobounce",48.8,0.3312,30],["trykitt",43.5,0.00524,22],["prospeo",41.3,0.02876,27],["apollo",39.1,0.03575,43],["moltsets",39.1,0.011,22],["dropleads",26.8,0.028079999999999997,38]]},{"l":"Retail & consumer","n":55,"c":[["leadsforge",78.7,0.02576,41],["sixtyfour",71.4,0.13713999999999998,40],["findymail",66.1,0.02068,47],["enrow",59.6,0.00928,32],["apollo",58.0,0.03165,55],["prospeo",57.4,0.02538,29],["hunter",55.3,0.02777,34],["wiza",52.4,0.09309999999999999,36],["moltsets",51.1,0.01111,30],["quickenrich",51.1,0.00537,30],["fiber-ai",50.7,0.06455,27],["leadmagic",49.2,0.04375,32],["limadata",49.2,0.03619,52],["tomba",49.2,0.0101,42],["icypeas",42.5,0.020730000000000002,24],["dropleads",40.4,0.023329999999999997,35],["zerobounce",38.1,0.35126999999999997,28],["trykitt",31.9,0.0055899999999999995,19]]},{"l":"Education & non-profit","n":37,"c":[["moltsets",70.4,0.01056,18],["sixtyfour",70.4,0.13636,25],["leadsforge",63.0,0.02708,21],["enrow",63.0,0.00918,19],["wiza",59.2,0.08684,22],["limadata",57.6,0.04133,37],["findymail",56.1,0.023899999999999998,35],["icypeas",55.6,0.019,15],["tomba",48.8,0.010060000000000001,26],["quickenrich",48.1,0.0054800000000000005,17],["zerobounce",40.7,0.33514,17],["fiber-ai",39.3,0.07053,27],["leadmagic",39.0,0.055560000000000005,20],["apollo",36.6,0.0325,25],["dropleads",22.2,0.02618,16]]},{"l":"Other","n":52,"c":[["sixtyfour",78.6,0.13297,41],["findymail",75.4,0.02101,52],["leadsforge",73.9,0.02649,40],["fiber-ai",73.3,0.053329999999999995,26],["enrow",71.7,0.00942,39],["icypeas",69.6,0.019579999999999997,34],["wiza",69.0,0.08409,37],["limadata",65.6,0.03304,52],["hunter",60.9,0.02613,32],["leadmagic",59.0,0.047369999999999995,40],["prospeo",58.7,0.0245,27],["moltsets",56.5,0.010369999999999999,28],["tomba",53.6,0.010539999999999999,44],["apollo",44.3,0.033030000000000004,47],["zerobounce",43.9,0.32618,26],["quickenrich",43.5,0.00546,26],["dropleads",39.1,0.024,36],["trykitt",30.4,0.00588,20]]}]},{"l":"company size","note":"Controlled test: every vendor was asked about the same people in each segment.","segs":[{"l":"1-10","n":232,"c":[["sixtyfour",83.8,0.13075,144],["enrow",71.4,0.00907,124],["leadsforge",69.3,0.027829999999999997,140],["wiza",69.0,0.08697,136],["findymail",65.6,0.02237,232],["limadata",61.6,0.0429,231],["icypeas",61.5,0.019559999999999998,105],["fiber-ai",61.3,0.05887,206],["hunter",57.0,0.027170000000000003,111],["aiark",55.9,0.00601,88],["zerobounce",53.9,0.31239999999999996,102],["apollo",50.9,0.03218,220],["quickenrich",47.8,0.00507,85],["tomba",47.8,0.011210000000000001,220],["moltsets",45.9,0.011,87],["anyapi",45.3,0.01452,96],["harvestapi",44.4,0.03324,95],["trykitt",42.0,0.00562,80],["prospeo",41.0,0.02623,76],["leadmagic",40.8,0.06211,141],["dropleads",36.2,0.02532,125],["blitzapi",35.0,0.00055,53],["contactout",22.5,0.22925,79],["aviato",11.4,0.13846,90]]},{"l":"11-50","n":195,"c":[["sixtyfour",83.1,0.13119,128],["findymail",78.0,0.02191,194],["wiza",77.1,0.08176,121],["fiber-ai",75.7,0.05378,129],["enrow",72.7,0.00919,113],["leadsforge",71.9,0.027129999999999998,124],["icypeas",66.2,0.02034,106],["hunter",65.3,0.02656,101],["limadata",61.8,0.040369999999999996,195],["aiark",61.1,0.00571,52],["leadmagic",57.3,0.05484000000000001,138],["trykitt",55.4,0.0053,87],["tomba",54.4,0.01067,168],["quickenrich",53.9,0.00519,87],["blitzapi",52.8,0.00053,44],["harvestapi",51.4,0.02939,61],["anyapi",50.0,0.01375,60],["moltsets",48.8,0.01108,81],["apollo",47.4,0.032299999999999995,164],["zerobounce",45.9,0.32967,85],["prospeo",44.6,0.027899999999999998,82],["dropleads",32.4,0.02562,111],["contactout",31.2,0.21,48],["aviato",14.2,0.13677,52]]},{"l":"51-200","n":103,"c":[["sixtyfour",83.1,0.13016999999999998,64],["findymail",82.9,0.02063,100],["leadsforge",82.1,0.02494,57],["enrow",76.1,0.00903,55],["wiza",70.8,0.08491,60],["limadata",70.0,0.04044,103],["aiark",63.6,0.00578,34],["hunter",59.5,0.027350000000000003,47],["icypeas",58.1,0.02043,42],["tomba",52.7,0.0106,79],["apollo",51.1,0.030969999999999998,80],["prospeo",50.7,0.0252,36],["leadmagic",50.4,0.055,64],["blitzapi",50.0,0.00055,28],["fiber-ai",50.0,0.06355,80],["quickenrich",46.3,0.00539,39],["trykitt",46.3,0.00592,45],["anyapi",45.5,0.01467,40],["harvestapi",45.5,0.02933,40],["dropleads",44.8,0.02179,46],["moltsets",44.8,0.01091,36],["contactout",43.2,0.19038,33],["zerobounce",40.0,0.34697,44],["aviato",11.4,0.14182,39]]},{"l":"201-1000","n":127,"c":[["sixtyfour",81.1,0.13273,72],["findymail",78.3,0.02146,127],["hunter",75.5,0.02648,66],["enrow",73.1,0.00913,63],["wiza",69.0,0.08644,67],["fiber-ai",68.2,0.054799999999999995,110],["leadsforge",67.6,0.02885,72],["aiark",66.7,0.0055,48],["icypeas",62.8,0.0201,55],["limadata",58.3,0.044950000000000004,126],["zerobounce",57.3,0.30475,53],["leadmagic",54.9,0.06339,89],["prospeo",54.9,0.02716,50],["apollo",53.0,0.03137,109],["trykitt",51.3,0.00535,46],["quickenrich",50.0,0.00538,49],["anyapi",49.4,0.014070000000000001,54],["harvestapi",49.4,0.030699999999999998,54],["blitzapi",45.5,0.00055,38],["dropleads",43.0,0.024,63],["moltsets",42.3,0.01154,45],["tomba",31.8,0.01289,111],["contactout",6.1,0.27273000000000003,40],["aviato",-10.6,0.18333000000000002,55]]},{"l":"1000+","n":78,"c":[["sixtyfour",78.0,0.13363999999999998,49],["leadsforge",66.4,0.02901,43],["enrow",63.5,0.00964,41],["trykitt",59.6,0.0053,35],["limadata",59.3,0.04523,78],["harvestapi",58.2,0.02889,32],["hunter",57.1,0.02994,43],["anyapi",52.9,0.01396,32],["zerobounce",52.0,0.32775,38],["findymail",51.9,0.024829999999999998,72],["apollo",51.8,0.03178,63],["aiark",51.3,0.00632,30],["fiber-ai",50.2,0.06431,64],["wiza",50.0,0.09484999999999999,43],["dropleads",44.2,0.0222,37],["moltsets",44.2,0.0108,27],["prospeo",44.2,0.02552,25],["leadmagic",40.5,0.06812,44],["quickenrich",40.4,0.00525,25],["blitzapi",33.3,0.00068,29],["icypeas",32.7,0.02262,25],["tomba",31.1,0.01305,63],["contactout",5.3,0.28846,24],["aviato",-13.8,0.21091,27]]}]}]},{"cap":"people.email.find.personal","name":"Find a personal email","metric":"Net usable personal emails per 100 people","win":"Controlled test, 93 people, 2026-10-21 and 2026-10-25","ys":true,"calls":1600487,"rows":[["sixtyfour",46.2,0.61602,77,64.5,18.3,17.2],["treg",46.2,0.09951,79,65.6,19.4,15.0],["contactout",37.6,0.3349,71,57.0,19.4,23.7],["limadata",31.2,0.13408,59,47.3,16.1,36.6],["fiber-ai",30.1,0.048,42,37.6,7.5,54.8],["aviato",30.1,0.10105,48,40.9,10.8,48.4],["leadmagic",19.4,0.06786,38,30.1,10.8,59.1],["enrichlayer",-1.1,0.20525,39,20.4,21.5,58.1]],"dims":[]},{"cap":"people.phone.find","name":"Find a phone number","metric":"Net usable phones per 100 people","win":"Controlled test, vendors asked live on 2026-10-25","ys":true,"calls":5413452,"rows":[["treg",80.4,0.8059,51,90.2,9.8,0.0],["enrow",80.0,0.387,50,90.0,10.0,0.0],["lusha",79.6,0.7575,39,79.6,0.0,20.4],["sixtyfour",78.5,0.8151,50,88.3,9.8,1.9],["wiza",76.8,0.1514,47,84.7,7.9,7.4],["prospeo",75.6,0.2284,43,79.4,3.9,16.7],["leadsforge",64.4,0.259,37,68.3,3.9,27.8],["aiark",62.1,0.0299,42,71.8,9.7,18.5],["apollo",61.6,0.2821,43,79.8,18.2,2.0],["findymail",59.0,0.21,35,62.9,3.8,33.3],["contactout",58.9,0.3125,50,78.5,19.6,1.9],["leadmagic",55.6,0.1513,46,70.4,14.8,14.8],["limadata",48.4,0.2529,43,65.9,17.4,16.7],["blitzapi",44.4,0.0005,28,48.2,3.7,48.1],["tomba",44.1,0.0513,29,49.9,5.7,44.4],["quickenrich",31.5,0.0054,19,33.3,1.9,64.8],["dropleads",31.5,0.0597,21,35.2,3.7,61.1],["aviato",22.2,0.08,4,22.2,0.0,77.8]],"dims":[]},{"cap":"people.email.verify","name":"Verify an email","metric":"Net correct verdicts per 100 addresses","win":"common test sheet, 2026-10-25","ys":true,"calls":18906316,"rows":[["treg",99.7,0.00329,437,99.7,0.0,0.3],["scrubby",99.3,0.008,435,99.7,0.3,0.0],["enrow",98.7,0.00221,446,99.3,0.7,0.0],["bounceban",98.3,0.00404,437,98.6,0.4,1.0],["zerobounce",92.5,0.01471,439,93.5,1.1,5.4],["tomba",89.0,0.00958,440,92.9,3.9,3.2],["leadmagic",85.7,0.007030000000000001,441,88.7,3.0,8.4],["limadata",83.5,0.00654,436,91.8,8.2,0.0],["hunter",80.8,0.01498,440,81.5,0.7,17.8],["trykitt",68.2,0.0021000000000000003,440,71.4,3.2,25.4],["icypeas",66.4,0.0024,438,78.9,12.5,8.6],["millionverifier",66.4,0.00265,440,67.3,0.9,31.8],["contactout",65.4,0.0015300000000000001,439,65.4,0.0,34.6],["dropleads",65.0,0.0027400000000000002,440,65.9,0.9,33.2],["sixtyfour",55.4,0.040979999999999996,437,58.4,3.0,38.6]],"dims":[{"l":"catch-all domain","note":"Domains whose mail server accepts any address, and the rest.","segs":[{"l":"Not catch-all","n":100,"c":[["enrow",100.0,0.00217,298],["bounceban",99.0,0.004,292],["scrubby",99.0,0.00799,292],["hunter",95.2,0.01242,293],["zerobounce",94.7,0.01421,292],["millionverifier",93.2,0.00264,293],["limadata",92.9,0.00611,293],["dropleads",92.4,0.0027400000000000002,293],["tomba",92.0,0.00933,293],["contactout",88.8,0.0011200000000000001,292],["trykitt",88.1,0.00171,293],["leadmagic",86.9,0.0069900000000000006,294],["sixtyfour",82.4,0.02721,292],["icypeas",65.1,0.0024300000000000003,295]]},{"l":"Catch-all","n":50,"c":[["scrubby",100.0,0.00802,143],["bounceban",97.1,0.00413,145],["enrow",95.9,0.00222,148],["zerobounce",88.4,0.01582,147],["tomba",82.7,0.01011,147],["leadmagic",81.9,0.00714,147],["icypeas",69.5,0.00234,143],["limadata",65.0,0.00762,143],["hunter",51.8,0.02539,147],["trykitt",24.5,0.0039700000000000004,147],["contactout",16.2,0.0058,147],["millionverifier",9.7,0.0028,147],["dropleads",7.4,0.00297,147],["sixtyfour",-0.0,0.50915,145]]}]}]},{"cap":"people.enrich","name":"Enrich a person","metric":"Net correct fields per 100 people","win":"controlled test, round 1 2026-10-21/22 and round 2 2026-10-25","ys":true,"calls":6485618,"rows":[["treg",92.5,0.02161,40,96.3,3.8,-0.2],["enrichlayer",85.2,0.11502,98,90.7,5.5,3.8],["apollo",82.1,0.02455,40,85.0,2.8,12.2],["crustdata",79.8,0.35309,94,86.5,6.7,6.8],["contactout",79.0,0.02455,97,86.5,7.5,6.0],["fiber-ai",75.7,0.05233,99,85.8,10.2,4.0],["sixtyfour",70.0,0.10286,40,83.3,13.3,3.3],["aviato",69.7,0.06034,84,76.3,6.7,17.0],["leadmagic",64.5,0.03878,100,79.3,14.8,5.8],["pdl",60.0,0.45759,98,71.3,11.3,17.3],["moltsets",57.8,0.01434,83,62.2,4.3,33.5],["prospeo",54.3,0.02345,100,68.5,14.2,17.3],["oceanio",54.2,0.01085,29,55.8,1.7,42.5],["blitzapi",54.0,0.00086,94,72.8,18.8,8.3],["aiark",50.8,0.00363,28,54.5,3.8,41.7],["lusha",50.4,0.3218,30,53.8,3.3,42.8],["companyenrich",43.3,0.08192,29,52.0,8.8,39.2],["icypeas",43.2,0.06069,92,60.0,16.8,23.2],["dropleads",35.0,0.00566,22,40.3,5.5,54.2],["dropcontact",27.5,0.12364,28,31.3,3.8,64.8],["tomba",19.6,0.02729,24,27.5,7.8,64.7],["hunter",16.7,0.01178,16,21.2,4.7,74.2],["quickenrich",14.2,0.01795,21,25.0,10.8,64.2]],"dims":[{"l":"country","note":"The 100-person LinkedIn URL set, 2026-10-29, by the country the person was found in (country-sets-v1). Countries with fewer than 8 people are grouped as Other.","segs":[{"l":"Mexico","n":12,"c":[["apollo",90.3,0.0288,12],["contactout",90.3,0.02031,12],["fiber-ai",86.1,0.04645,12],["enrichlayer",81.9,0.11186,12],["pdl",80.6,0.34759,12],["treg",79.2,0.00665,12],["leadmagic",77.8,0.03214,12],["aviato",76.4,0.06545,12],["prospeo",73.6,0.01664,12],["crustdata",70.8,0.38824,12],["moltsets",70.8,0.01412,12],["sixtyfour",68.1,0.1058,12],["icypeas",55.6,0.0513,12],["blitzapi",54.2,0.00091,12],["oceanio",43.1,0.01485,12],["dropleads",27.8,0.00972,12],["hunter",8.3,0.0245,12]]},{"l":"India","n":12,"c":[["treg",97.2,0.00542,12],["aviato",80.6,0.05172,12],["contactout",80.6,0.02276,12],["crustdata",80.6,0.37241,12],["enrichlayer",75.0,0.13333,12],["leadmagic",69.4,0.036,12],["fiber-ai",68.1,0.05878,12],["moltsets",62.5,0.01333,12],["apollo",61.1,0.04255,12],["sixtyfour",58.3,0.12343,12],["oceanio",55.6,0.01086,12],["blitzapi",50.0,0.00099,12],["pdl",48.6,0.576,12],["prospeo",43.1,0.02845,12],["icypeas",40.3,0.07076,12],["hunter",8.3,0.0196,12],["dropleads",2.8,0.0864,12]]},{"l":"United States","n":10,"c":[["enrichlayer",95.0,0.10526,10],["treg",91.7,0.0062,10],["apollo",85.0,0.03059,10],["contactout",80.0,0.025,10],["crustdata",78.3,0.30638,10],["fiber-ai",76.7,0.05217,10],["sixtyfour",75.0,0.096,10],["pdl",63.3,0.44211,10],["prospeo",60.0,0.03267,10],["leadmagic",53.3,0.04687,10],["aviato",50.0,0.06,10],["blitzapi",45.0,0.00077,10],["moltsets",43.3,0.01615,10],["icypeas",36.7,0.05441,10],["oceanio",28.3,0.01564,10],["hunter",13.3,0.01103,10],["dropleads",6.7,0.0378,10]]},{"l":"Italy","n":10,"c":[["treg",90.0,0.00356,10],["contactout",85.0,0.02353,10],["crustdata",85.0,0.35294,10],["enrichlayer",80.0,0.1125,10],["apollo",78.3,0.03319,10],["leadmagic",70.0,0.03571,10],["fiber-ai",68.3,0.05268,10],["moltsets",68.3,0.01463,10],["blitzapi",63.3,0.00078,10],["pdl",60.0,0.42,10],["aviato",56.7,0.06176,10],["icypeas",53.3,0.05344,10],["prospeo",53.3,0.01378,10],["sixtyfour",50.0,0.144,10],["oceanio",36.7,0.01208,10],["hunter",20.0,0.0098,10],["dropleads",10.0,0.0216,10]]},{"l":"Australia","n":9,"c":[["crustdata",100.0,0.3,9],["enrichlayer",100.0,0.1,9],["apollo",96.3,0.027,9],["treg",96.3,0.00332,9],["leadmagic",92.6,0.027,9],["sixtyfour",90.7,0.07935,9],["contactout",88.9,0.0225,9],["pdl",83.3,0.336,9],["prospeo",83.3,0.01633,9],["moltsets",81.5,0.01227,9],["fiber-ai",77.8,0.05143,9],["aviato",75.9,0.05854,9],["oceanio",68.5,0.01112,9],["blitzapi",63.0,0.00079,9],["icypeas",55.6,0.0456,9],["hunter",51.8,0.0084,9],["dropleads",18.5,0.0108,9]]},{"l":"Germany","n":8,"c":[["contactout",100.0,0.02,8],["crustdata",100.0,0.3,8],["aviato",95.8,0.05217,8],["enrichlayer",95.8,0.10435,8],["treg",95.8,0.00334,8],["apollo",93.8,0.02773,8],["fiber-ai",91.7,0.04364,8],["oceanio",81.2,0.01114,8],["leadmagic",75.0,0.03333,8],["pdl",70.8,0.39529,8],["prospeo",68.8,0.02227,8],["blitzapi",64.6,0.00077,8],["sixtyfour",62.5,0.1152,8],["icypeas",45.8,0.06218,8],["dropleads",20.8,0.0216,8],["hunter",8.3,0.0147,8],["moltsets",0.0,null,8]]},{"l":"Japan","n":8,"c":[["enrichlayer",97.9,0.10213,8],["treg",97.9,0.00327,8],["apollo",87.5,0.02971,8],["contactout",87.5,0.02,8],["pdl",79.2,0.35368,8],["prospeo",79.2,0.02321,8],["sixtyfour",79.2,0.09095,8],["fiber-ai",70.8,0.05647,8],["leadmagic",62.5,0.04,8],["aviato",60.4,0.05172,8],["crustdata",58.3,0.38571,8],["moltsets",58.3,0.01286,8],["blitzapi",50.0,0.00074,8],["oceanio",41.7,0.01029,8],["icypeas",33.3,0.06413,8],["dropleads",10.4,0.0216,8],["hunter",0.0,null,8]]},{"l":"Other countries","n":31,"c":[["treg",79.6,0.00603,31],["enrichlayer",78.5,0.1274,31],["crustdata",76.3,0.38028,31],["fiber-ai",73.1,0.05471,31],["aviato",67.2,0.0672,31],["contactout",61.3,0.03263,31],["moltsets",60.2,0.01554,31],["blitzapi",51.1,0.00094,31],["apollo",50.5,0.05145,31],["sixtyfour",50.5,0.14247,31],["leadmagic",48.9,0.0511,31],["oceanio",48.9,0.01395,31],["pdl",40.9,0.66316,31],["icypeas",36.6,0.07293,31],["prospeo",31.2,0.03295,31],["dropleads",8.6,0.0297,31],["hunter",4.3,0.06247,31]]}]},{"l":"industry","note":"The 100-person LinkedIn URL set, 2026-10-29, by the industry of the employer the person was found at (country-sets-v1).","segs":[{"l":"Education","n":19,"c":[["enrichlayer",88.6,0.11287,19],["treg",87.7,0.00514,19],["apollo",86.8,0.02994,19],["contactout",86.8,0.02182,19],["crustdata",81.6,0.32903,19],["fiber-ai",72.8,0.05494,19],["leadmagic",67.5,0.03701,19],["aviato",65.8,0.064,19],["sixtyfour",65.8,0.10944,19],["blitzapi",56.1,0.00079,19],["moltsets",56.1,0.01406,19],["pdl",56.1,0.4725,19],["prospeo",56.1,0.02297,19],["icypeas",44.7,0.05365,19],["oceanio",43.9,0.01326,19],["hunter",12.3,0.0105,19],["dropleads",-0.9,null,19]]},{"l":"Health","n":14,"c":[["treg",89.3,0.00755,14],["contactout",86.9,0.02301,14],["crustdata",84.5,0.30423,14],["enrichlayer",83.3,0.11143,14],["pdl",78.6,0.35636,14],["fiber-ai",73.8,0.05032,14],["apollo",70.2,0.03702,14],["aviato",70.2,0.05085,14],["leadmagic",66.7,0.0375,14],["sixtyfour",66.7,0.108,14],["moltsets",63.1,0.01358,14],["blitzapi",59.5,0.00071,14],["prospeo",57.1,0.03062,14],["icypeas",40.5,0.05532,14],["oceanio",40.5,0.01068,14],["hunter",14.3,0.0098,14],["dropleads",7.1,0.0288,14]]},{"l":"Finance","n":14,"c":[["enrichlayer",77.4,0.12923,14],["treg",77.4,0.00642,14],["fiber-ai",70.2,0.05695,14],["aviato",65.5,0.06545,14],["crustdata",65.5,0.45818,14],["apollo",54.8,0.04748,14],["moltsets",54.8,0.01696,14],["sixtyfour",52.4,0.13745,14],["contactout",50.0,0.04,14],["leadmagic",45.2,0.05526,14],["oceanio",45.2,0.01527,14],["blitzapi",42.9,0.00115,14],["prospeo",41.7,0.0252,14],["pdl",36.9,0.75871,14],["icypeas",28.6,0.09975,14],["dropleads",17.9,0.02016,14],["hunter",7.1,0.0441,14]]},{"l":"Software","n":13,"c":[["treg",94.9,0.00337,13],["enrichlayer",93.6,0.10685,13],["crustdata",87.2,0.31765,13],["fiber-ai",85.9,0.04657,13],["contactout",84.6,0.02182,13],["aviato",82.0,0.05625,13],["leadmagic",76.9,0.0325,13],["sixtyfour",71.8,0.10029,13],["oceanio",68.0,0.01116,13],["moltsets",65.4,0.01412,13],["apollo",62.8,0.04139,13],["pdl",62.8,0.44571,13],["prospeo",55.1,0.02735,13],["blitzapi",46.2,0.00099,13],["icypeas",43.6,0.06035,13],["dropleads",6.4,0.03024,13],["hunter",5.1,0.03675,13]]},{"l":"Construction","n":12,"c":[["enrichlayer",97.2,0.10286,12],["treg",94.4,0.00339,12],["apollo",93.1,0.02794,12],["contactout",93.1,0.02149,12],["crustdata",91.7,0.32727,12],["fiber-ai",86.1,0.04645,12],["sixtyfour",80.6,0.08938,12],["pdl",72.2,0.38769,12],["prospeo",69.4,0.02352,12],["leadmagic",66.7,0.0375,12],["aviato",65.3,0.05745,12],["blitzapi",59.7,0.00083,12],["moltsets",58.3,0.01429,12],["icypeas",56.9,0.05005,12],["oceanio",44.4,0.01134,12],["dropleads",16.7,0.0126,12],["hunter",13.9,0.0147,12]]},{"l":"Retail","n":11,"c":[["enrichlayer",95.5,0.10476,11],["treg",89.4,0.00358,11],["crustdata",87.9,0.31034,11],["apollo",80.3,0.03238,11],["aviato",78.8,0.06346,11],["fiber-ai",77.3,0.05176,11],["contactout",74.2,0.02694,11],["sixtyfour",72.7,0.099,11],["leadmagic",63.6,0.03929,11],["prospeo",63.6,0.0105,11],["blitzapi",60.6,0.00074,11],["pdl",59.1,0.43077,11],["moltsets",57.6,0.01263,11],["icypeas",51.5,0.05029,11],["oceanio",50.0,0.01395,11],["hunter",18.2,0.00735,11],["dropleads",15.2,0.01296,11]]},{"l":"Professional","n":9,"c":[["crustdata",98.2,0.30566,9],["treg",98.2,0.00326,9],["aviato",88.9,0.05625,9],["enrichlayer",83.3,0.12,9],["fiber-ai",79.6,0.05023,9],["oceanio",79.6,0.0107,9],["contactout",74.1,0.027,9],["leadmagic",59.3,0.04219,9],["apollo",53.7,0.04841,9],["moltsets",51.8,0.015,9],["pdl",42.6,0.65739,9],["blitzapi",40.7,0.00122,9],["sixtyfour",37.0,0.1944,9],["icypeas",29.6,0.09619,9],["dropleads",27.8,0.01152,9],["prospeo",25.9,0.042,9],["hunter",7.4,0.06615,9]]},{"l":"Manufacturing","n":8,"c":[["apollo",79.2,0.03284,8],["contactout",79.2,0.02211,8],["pdl",75.0,0.37333,8],["treg",72.9,0.00864,8],["leadmagic",70.8,0.03529,8],["blitzapi",68.8,0.00072,8],["prospeo",62.5,0.0147,8],["sixtyfour",60.4,0.11917,8],["fiber-ai",56.2,0.07111,8],["icypeas",52.1,0.05472,8],["moltsets",52.1,0.0144,8],["enrichlayer",50.0,0.175,8],["aviato",37.5,0.08333,8],["crustdata",31.2,0.96,8],["oceanio",29.2,0.01899,8],["dropleads",22.9,0.0216,8],["hunter",20.8,0.00882,8]]}]}]},{"cap":"people.search","name":"Find people","metric":"Follow-up rate","win":"LessieAI PeopleSearchBench pilot, 12 queries; round 1 run 2026-10-21, round 2 run 2026-10-25","ys":false,"calls":21724901,"rows":[["parallel",94.0,0.00128,50,null,null,null],["crustdata",76.7,0.01174,120,null,null,null],["exa",74.2,0.00094,120,null,null,null],["sixtyfour",72.6,0.03306,73,null,null,null],["pdl",70.0,0.4,30,null,null,null],["contactout",63.3,0.03158,120,null,null,null],["fiber-ai",63.3,0.03158,120,null,null,null],["quickenrich",55.5,0.0,110,null,null,null],["blitzapi",54.9,0.0009,111,null,null,null],["enrichlayer",54.8,0.54765,115,null,null,null],["dropleads",54.0,0.0,37,null,null,null],["aiark",50.8,0.00518,120,null,null,null],["coresignal",46.7,0.83994,120,null,null,null],["harvestapi",45.8,0.02182,120,null,null,null],["icypeas",45.0,0.0008399999999999999,120,null,null,null],["leadsforge",45.0,0.0,120,null,null,null],["lusha",45.0,0.02773,120,null,null,null],["prospeo",44.2,0.00555,120,null,null,null],["diffbot",43.3,0.06901,120,null,null,null],["companyenrich",42.5,0.046119999999999994,120,null,null,null],["oceanio",40.0,0.0405,120,null,null,null],["wiza",39.2,0.03191,120,null,null,null],["apollo",37.1,0.07001,35,null,null,null],["aviato",29.4,0.00086,119,null,null,null]],"dims":[{"l":"query type","note":"LessieAI PeopleSearchBench query categories.","segs":[{"l":"B2B","n":623,"c":[["exa",96.7,0.00124,30],["quickenrich",96.7,0.0,30],["fiber-ai",96.7,0.02069,30],["blitzapi",93.3,0.00049,30],["sixtyfour",90.5,0.02305,21],["crustdata",90.0,0.010060000000000001,30],["aiark",90.0,0.0029300000000000003,30],["contactout",90.0,0.02222,30],["parallel",85.0,0.00088,20],["companyenrich",83.3,0.02352,30],["lusha",83.3,0.01498,30],["leadsforge",80.0,0.0,30],["icypeas",70.0,0.00055,30],["coresignal",70.0,0.5413300000000001,30],["enrichlayer",66.7,0.43125,30],["prospeo",63.3,0.00387,30],["aviato",60.0,0.00041999999999999996,30],["pdl",60.0,0.35,10],["wiza",60.0,0.020829999999999998,30],["harvestapi",53.3,0.009380000000000001,30],["diffbot",50.0,0.0598,30],["oceanio",46.7,0.03471,30]]},{"l":"Recruiting","n":670,"c":[["crustdata",100.0,0.00905,30],["apollo",100.0,0.0455,5],["parallel",100.0,0.0005,30],["sixtyfour",100.0,0.0146,30],["exa",96.7,0.00124,30],["contactout",96.7,0.02069,30],["coresignal",96.7,0.392,30],["harvestapi",93.3,0.00536,30],["aiark",93.3,0.00282,30],["fiber-ai",93.3,0.02143,30],["lusha",90.0,0.013869999999999999,30],["prospeo",90.0,0.00272,30],["wiza",90.0,0.013890000000000001,30],["leadsforge",86.7,0.0,30],["oceanio",86.7,0.018690000000000002,30],["quickenrich",83.3,0.0,30],["icypeas",80.0,0.00047999999999999996,30],["blitzapi",80.0,0.00057,30],["pdl",80.0,0.2625,10],["diffbot",76.7,0.039,30],["enrichlayer",76.0,0.45394999999999996,25],["dropleads",66.7,0.0,30],["companyenrich",60.0,0.032670000000000005,30],["aviato",46.7,0.00054,30]]},{"l":"Deterministic","n":624,"c":[["crustdata",73.3,0.01234,30],["pdl",70.0,0.3,10],["enrichlayer",63.3,0.45394999999999996,30],["exa",60.0,0.002,30],["fiber-ai",43.3,0.04615,30],["contactout",40.0,0.05,30],["harvestapi",30.0,0.01667,30],["diffbot",26.7,0.11212000000000001,30],["oceanio",26.7,0.06075,30],["apollo",25.0,0.03792,24],["icypeas",20.0,0.00191,30],["quickenrich",20.0,0.0,30],["aiark",20.0,0.01317,30],["blitzapi",20.0,0.00229,30],["prospeo",20.0,0.01225,30],["sixtyfour",15.0,0.146,20],["leadsforge",13.3,0.0,30],["lusha",6.7,0.18719999999999998,30],["wiza",6.7,0.1875,30],["aviato",3.3,0.0075,30],["companyenrich",0.0,null,30],["coresignal",0.0,null,30]]},{"l":"Influencer","n":563,"c":[["exa",43.3,0.00277,30],["crustdata",43.3,0.02089,30],["companyenrich",26.7,0.0735,30],["contactout",26.7,0.075,30],["coresignal",20.0,1.89467,30],["diffbot",20.0,0.1495,30],["fiber-ai",20.0,0.1,30],["enrichlayer",16.7,1.725,30],["blitzapi",14.3,0.00458,21],["icypeas",10.0,0.00382,30],["aviato",6.9,0.00375,29],["harvestapi",6.7,0.075,30],["quickenrich",5.0,0.0,20],["prospeo",3.3,0.0735,30],["dropleads",0.0,null,7],["leadsforge",0.0,null,30],["aiark",0.0,null,30],["lusha",0.0,null,30],["oceanio",0.0,null,30],["wiza",0.0,null,30]]}]}]},{"cap":"people.identity.resolve","name":"Look up a person from an email","metric":"Net right people per 100 emails","win":"Controlled test, 2026-10-26","ys":true,"calls":209711,"rows":[["treg",85.6,0.02521,176,91.7,6.1,2.2],["sixtyfour",80.0,0.13029,38,87.5,7.5,5.0],["apollo",77.8,0.027239999999999997,154,81.7,3.9,14.4],["fiber-ai",77.8,0.0441,172,86.7,8.9,4.4],["aviato",77.5,0.08485,35,82.5,5.0,12.5],["findymail",76.7,0.02088,154,81.1,4.4,14.4],["prospeo",71.1,0.02577,142,75.0,3.9,21.1],["contactout",68.3,0.02136,141,73.3,5.0,21.7],["icypeas",67.5,0.2031,31,72.5,5.0,22.5],["aiark",54.4,0.00271,104,56.1,1.7,42.2],["moltsets",53.9,0.010490000000000001,107,56.7,2.8,40.6],["blitzapi",50.0,0.00051,96,51.7,1.7,46.7],["companyenrich",50.0,0.06031,32,65.0,15.0,20.0],["quickenrich",43.3,0.00507,86,45.6,2.2,52.2],["tomba",41.1,0.009460000000000001,84,43.9,2.8,53.3],["hunter",32.2,0.00523,66,34.4,2.2,63.3]],"dims":[]},{"cap":"linkedin.user.profile","name":"LinkedIn profile","metric":"Net correct fields per 100 profiles","win":"controlled test, 2026-10-29","ys":true,"calls":6823010,"rows":[["treg",95.6,0.00372,259,95.9,0.2,3.9],["anyapi",95.5,0.00305,254,95.7,0.2,4.1],["fetchinio",95.1,0.00152,253,95.3,0.3,4.4],["harvestapi",93.5,0.00337,253,94.5,1.0,4.5],["fiber-ai",90.6,0.04417,263,92.6,2.0,5.4],["contactout",75.7,0.02531,252,84.4,8.6,7.0],["brightdata",48.2,0.00311,243,48.2,0.0,51.8],["crawl4ai",40.2,0.00193,225,40.2,0.0,59.8],["scrapecreators",21.1,0.00298,88,21.2,0.1,78.8]],"dims":[]}],"names":{"hunter":"Hunter","apollo":"Apollo.io","dropcontact":"Dropcontact","crustdata":"Crustdata","anyapi":"AnyAPI","leadsforge":"LeadsForge","blitzapi":"BlitzAPI","pdl":"People Data Labs","companyenrich":"CompanyEnrich","quickenrich":"QuickEnrich","wiza":"Wiza","tomba":"Tomba","trykitt":"Kitt AI","scrubby":"Scrubby","moltsets":"MoltSets","fetchinio":"Fetchin","millionverifier":"MillionVerifier","scrapecreators":"ScrapeCreators","lusha":"Lusha","harvestapi":"HarvestAPI","findymail":"Findymail","leadmagic":"LeadMagic","prospeo":"Prospeo","oceanio":"Ocean.io","diffbot":"Diffbot","treg":"treg router","contactout":"ContactOut","dropleads":"Dropleads","fiber-ai":"Fiber AI","aiark":"AI Ark","enrichlayer":"Enrichlayer","icypeas":"Icypeas","exa":"Exa","coresignal":"Coresignal","crawl4ai":"Crawl4AI","bounceban":"BounceBan","enrow":"Enrow","parallel":"Parallel","sixtyfour":"Sixtyfour AI","aviato":"Aviato","limadata":"LimaData","brightdata":"Bright Data","zerobounce":"ZeroBounce"},"logos":{"aiark":"aiark.png","apollo":"apollo.svg","aviato":"aviato.svg","blitzapi":"blitzapi.png","brightdata":"brightdata.svg","companyenrich":"companyenrich.svg","contactout":"contactout.svg","coresignal":"coresignal.svg","crawl4ai":"crawl4ai.svg","crustdata":"crustdata.svg","diffbot":"diffbot.svg","dropcontact":"dropcontact.png","enrichlayer":"enrichlayer.png","enrow":"enrow.png","exa":"exa.svg","fiber-ai":"fiber-ai.png","findymail":"findymail.svg","harvestapi":"harvestapi.svg","hunter":"hunter.svg","icypeas":"icypeas.png","leadmagic":"leadmagic.svg","limadata":"limadata.png","lusha":"lusha.svg","oceanio":"oceanio.svg","pdl":"pdl.svg","prospeo":"prospeo.svg","quickenrich":"quickenrich.png","scrapecreators":"scrapecreators.svg","sixtyfour":"sixtyfour.png","tomba":"tomba.png","wiza":"wiza.svg","firecrawl":"firecrawl.svg","lessie":"lessie.png"}};
+B.jobs = B.jobs.filter((j) => j.cap !== "people.email.verify");
+const usd = (v) => v == null ? "" : v === 0 ? "$0" : "$" + (v < 0.01 ? parseFloat(v.toPrecision(3)) : v < 1 ? v.toFixed(3) : v.toFixed(2));
+const vtile = (p) => p === "treg" ? `<span class="tile full"><img src="/media/home-v2/logos/treg.svg" alt=""></span>` : `<span class="tile">${B.logos[p] ? `<img src="/media/home-v2/b/${B.logos[p]}" alt="">` : B.names[p][0]}</span>`;
+const strip = (ok, no, q) => `<span class="strip${q ? " q" : ""}" style="--ok:${ok};--no:${no}"></span>`;
+let J = 0, T = 0, ALL = false;   // job, tab (0 = overall, then one grid per breakdown), show every row
+const CC = { Spain: "ES", Australia: "AU", Mexico: "MX", "United Kingdom": "UK", Japan: "JP", Netherlands: "NL", "United States": "US", France: "FR", Italy: "IT", India: "IN", Germany: "DE", Brazil: "BR", Canada: "CA" };
+const IND = { "Software & IT": "Software", "Healthcare & life sciences": "Health", "Financial services": "Finance", "Manufacturing & industrial": "Industrial", "Professional services": "Prof. services", "Real estate & construction": "Real estate", "Marketing & media": "Marketing", "Retail & consumer": "Retail", "Education & non-profit": "Education", "Other countries": "Other" };
+function grid(j, dim) {   // vendors down (overall order), segments across
+  const at = dim.segs.map((s) => Object.fromEntries(s.c.map((c) => [c[0], c]))), top = dim.segs.map((s) => Math.max(...s.c.map((c) => c[1])));
+  const hi = Math.max(...top), ps = [...new Set([...j.rows.map((r) => r[0]), ...dim.segs.flatMap((s) => s.c.map((c) => c[0]))])].filter((p) => at.some((m) => m[p]));
+  return [ps.length, `<div class="mxw"><div class="mx" style="--n:${dim.segs.length}"><div class="mr th"><span></span><span>Vendor</span>${dim.segs.map((s) => `<em title="${s.l}">${dim.segs.length > 10 && CC[s.l] || IND[s.l] || s.l}<small>n=${s.n}</small></em>`).join("")}</div>` +
+    ps.map((p, k) => `<div class="mr${p === "treg" ? " me" : ""}${k >= 10 ? " extra" : ""}" style="--k:${Math.min(k, 14)}">${vtile(p)}<span class="nm">${B.names[p]}</span>${at.map((m, g) => m[p] ? `<i class="hc${m[p][1] === top[g] ? " best" : ""}" style="--a:${(Math.max(0, m[p][1]) / hi * 0.42).toFixed(2)}" title="${B.names[p]}, ${dim.segs[g].l}: ${m[p][1].toFixed(1)}, ${usd(m[p][2])} per right answer, ${m[p][3]} judged">${Math.round(m[p][1])}</i>` : `<i class="hc na">·</i>`).join("")}</div>`).join("") + `</div></div>`];
+}
+function board() {
+  const j = B.jobs[J], dim = T ? j.dims[T - 1] : null, pct = j.ys ? "" : "%", bd = $("board"), [n, body] = dim ? grid(j, dim) : [j.rows.length,
+    `<div class="tr th"><span>#</span><span></span><span>Vendor</span><span>${j.ys ? "Answers per 100" : ""}</span><b>${j.ys ? "Net per 100" : j.metric}</b><em>Cost per right answer</em><em>Judged</em></div>` +
+    j.rows.map(([p, q, cost, n, r, w], k) => `<div class="tr${p === "treg" ? " me" : ""}${k ? "" : " top"}${k >= 10 ? " extra" : ""}" style="--k:${Math.min(k, 14)}"><span class="num">${String(k + 1).padStart(2, "0")}</span>${vtile(p)}<span class="nm">${B.names[p]}</span>${j.ys ? strip(r, w) : strip(Math.max(0, q), 0, 1)}<b>${q.toFixed(1)}${pct}</b><em>${usd(cost)}</em><em>${n}</em></div>`).join("")];
+  [...$("rail").querySelectorAll("button")].forEach((b, i) => b.setAttribute("aria-selected", i === J));
+  bd.classList.toggle("all", ALL);
+  bd.innerHTML = `<div class="tt"><div><b>${j.name}</b><span class="lab">${j.rows.length} vendors tested · ${j.win}</span></div>${!dim && j.ys ? `<span class="key"><span><i style="background:var(--acc)"></i>right</span><span><i style="background:var(--bad)"></i>wrong</span><span><i style="background:rgba(16,17,15,.14)"></i>no answer</span></span>` : dim ? `<span class="key"><span><i style="background:var(--acc)"></i>best in column</span></span>` : ""}</div>` +
+    (j.dims.length ? `<div class="tabs" role="tablist">${["Overall", ...j.dims.map((d) => "By " + d.l)].map((t, i) => `<button role="tab" data-t="${i}" aria-selected="${i === T}">${t}</button>`).join("")}</div>` : "") + body +
+    `<div class="end"><p class="ft">${j.metric}${j.ys && !dim ? " · net = right minus wrong" : ""}</p>${n > 10 ? `<button class="more" id="more">${ALL ? "Show the top 10" : `Show all ${n} vendors`}</button>` : ""}</div>`;
+  bd.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => { T = +b.dataset.t; ALL = false; board(); });
+  if ($("more")) $("more").onclick = () => { ALL = !ALL; board(); };
+}
+B.jobs.forEach((j, i) => { const b = el("button", "", `<span>${j.name}<span>${B.names[j.rows[0][0]]} · ${j.rows[0][1].toFixed(1)}</span></span><small>${j.rows.length}</small>`); b.setAttribute("role", "tab"); b.onclick = () => { J = i; T = 0; ALL = false; board(); }; $("rail").append(b); });
+const q0 = new URLSearchParams(location.search); J = Math.min(+q0.get("job") || 0, B.jobs.length - 1); T = Math.min(+q0.get("tab") || 0, B.jobs[J].dims.length); ALL = q0.has("all");   // ?job=4&tab=1 opens a given view
+board();
+
+// ---- the agent benchmark: 63 LessieAI questions, Claude Code with each toolset (November 2026) ----
+const ARMS = [["treg", "logos/treg.svg", 78.5, 1], ["Deepline", "b/deepline.png", 64.6, 1], ["context.dev", "b/contextdev.png", 60.6, 1], ["Firecrawl", "p/firecrawl.svg", 59.4], ["Composio", "b/composio.png", 58.7, 1], ["Orthogonal", "b/orthogonal.png", 53.4, 1], ["Clay", "v/clay.png", 52.1], ["Claude Code alone", "v/claude-code.png", 44.5, 1]];
+$("groupsBox").innerHTML = ARMS.map(([n, img, sc, full], k) => `<span class="bcol" style="--h:${sc};--k:${k}"><i class="bbar${k ? "" : " win"}"></i><em${k ? "" : ' class="win"'}>${sc.toFixed(1)}</em><img class="bico${full ? " full" : ""}" src="/media/home-v2/${img}" alt=""><small>${n}</small></span>`).join("");
+
+// ---- reveal each block as it scrolls in ----
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.1, rootMargin: "0px 0px -6% 0px" });
+document.querySelectorAll("[data-r]").forEach((n) => io.observe(n));
+</script>
+<!-- sign-in modal -->
+<div class="scrim" id="signin-scrim" onclick="if(event.target===this)closeSignin()">
+  <div class="smodal" role="dialog" aria-label="Sign in">
+    <button class="cls" onclick="closeSignin()" aria-label="Close">✕</button>
+    <h3>Sign in to treg</h3>
+    <p>first sign-in creates your account</p>
+    <a class="candy" href="/auth/github" style="text-decoration:none">Continue with GitHub</a>
+    <a class="ghostbtn" href="/auth/google" style="text-decoration:none">Continue with Google</a>
+    <div class="div">or email a code</div>
+    <div id="em-step1">
+      <input id="em-input" type="email" data-captcha="email_start" placeholder="you@work.com" onkeyup="if(event.key==='Enter')emailStart()"/>
+      <button class="ghostbtn" onclick="emailStart()" id="em-btn1">Email me a sign-in code</button>
+    </div>
+    <div id="em-step2" style="display:none">
+      <input id="em-code" inputmode="numeric" placeholder="6-digit code" onkeyup="if(event.key==='Enter')emailVerify()"/>
+      <button class="candy" onclick="emailVerify()" id="em-btn2">Sign in</button>
+    </div>
+    <div class="err" id="em-err"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const params=new URLSearchParams(location.search);
+  const reason=params.get('sso_error');
+  const messages={
+    domain:'Your company identity provider did not allow that email for this team. Try your company email or ask your IT admin.',
+    failed:'Company SSO sign-in did not finish. Try again or ask your IT admin.',
+    link:'You already have a treg account. Sign in with your usual method, then use company SSO to link it.',
+    expired:'Company SSO sign-in expired. Please start again.'
+  };
+  if(!Object.prototype.hasOwnProperty.call(messages,reason)) return;
+  const slug=params.get('team')||'';
+  if(reason==='link' && /^[a-z0-9][a-z0-9-]*$/.test(slug))
+    sessionStorage.setItem('treg-pending-sso', slug);
+  document.getElementById('em-err').textContent=messages[reason];
+  document.getElementById('signin-scrim').classList.add('open');
+})();
+</script>
+
+
+<script>
+/* ===== sign-in (same door as landing.html) ===== */
+function openSignin(){
+  if(document.body.dataset.signedIn==='true'){ location.href='/app'; return; }
+  document.getElementById('signin-scrim').classList.add('open');
+  document.getElementById('em-input').focus(); }
+function closeSignin(){ document.getElementById('signin-scrim').classList.remove('open'); }
+addEventListener('keydown',e=>{ if(e.key==='Escape') closeSignin(); });
+async function emailStart(){
+  const em=document.getElementById('em-input').value.trim();
+  const err=document.getElementById('em-err');
+  if(!em){ err.textContent='Enter your email address.'; return; }
+  if (document.getElementById('em-btn1').disabled) return; document.getElementById('em-btn1').disabled = true; document.getElementById('em-btn1').textContent = 'Sending…'; err.textContent='';
+  try{
+    const t=window.tregCaptcha ? await tregCaptcha.token('email_start') : '';
+    const r=await fetch('/auth/email/start',{method:'POST',
+      headers:{'content-type':'application/json'},body:JSON.stringify({email:em,captcha_token:t})});
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail||'could not send the code');
+    const d=await r.json().catch(()=>({}));
+    document.getElementById('em-step1').style.display='none';
+    document.getElementById('em-step2').style.display='block';
+    if(d.dev_code){ document.getElementById('em-code').value=d.dev_code;
+      err.style.color='var(--green)'; err.textContent='dev mode - your code: '+d.dev_code;
+    } else { err.style.color=''; }
+    document.getElementById('em-code').focus();
+  }catch(e){ err.textContent=e.message; document.getElementById('em-btn1').disabled = false; document.getElementById('em-btn1').textContent = 'Email me a sign-in code'; }
+}
+async function emailVerify(){
+  const em=document.getElementById('em-input').value.trim();
+  const code=document.getElementById('em-code').value.trim();
+  const err=document.getElementById('em-err');
+  if(!code) return;
+  document.getElementById('em-btn2').textContent='Verifying…'; err.textContent='';
+  try{
+    const r=await fetch('/auth/email/verify',{method:'POST',
+      headers:{'content-type':'application/json'},body:JSON.stringify({email:em,code})});
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail||'that code didn\'t work');
+    location.href='/app';
+  }catch(e){ err.textContent=e.message; document.getElementById('em-btn2').textContent='Sign in'; }
+}
+</script>
+<script>
+// Support chat (Intercom), anonymous visitor mode - loads ONLY when this deployment configured an
+// app id (/meta.intercom_app_id); self-hosted instances serve "" and nothing loads. No id is
+// hardcoded here on purpose: the page is the same bytes for every deployment.
+(function(){
+  fetch('/meta').then(function(r){return r.json();}).then(function(m){
+    var app=m&&m.intercom_app_id; if(!app) return;
+    window.intercomSettings={app_id:app};
+    var i=function(){i.c(arguments)}; i.q=[]; i.c=function(a){i.q.push(a)};
+    if(!window.Intercom) window.Intercom=i;
+    var s=document.createElement('script'); s.async=true;
+    s.src='https://widget.intercom.io/widget/'+app; document.head.appendChild(s);  // loader auto-boots from intercomSettings
+  }).catch(function(){});
+})();
+</script>
+<script src="/sitetrack.js"></script>
+<script src="/media/signin-sso.js" defer></script>
+</body>
+</html>

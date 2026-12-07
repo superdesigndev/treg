@@ -1078,6 +1078,9 @@ class Settings(BaseSettings):
     # question pays full price whether the vendor or the archive answered it; from its second call
     # on, a hit pays this share. 100 restores "a hit bills exactly like a live call".
     archive_hit_repeat_price_percent: int = Field(default=10, ge=0, le=100)
+    # Share of new hosted-homepage visitors served `home-v2.html` instead of `landing.html`; each
+    # visitor keeps their arm (`treg_home` cookie). 0 ends the test on control, 100 on v2.
+    home_v2_percent: int = Field(default=50, ge=0, le=100)
     # Operator freshness ceilings by exact endpoint ID; independent of vendor declarations.
     archive_serve_max_age_s: dict[str, PositiveInt] = Field(default_factory=dict)
     # Bodies above this size are hash-counted but never stored (skipped whole, not truncated):

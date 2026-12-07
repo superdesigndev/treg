@@ -10,6 +10,7 @@ import html as html_mod
 import json
 from pathlib import Path
 import re
+import secrets
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
@@ -3351,6 +3352,25 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
 
 
 _SHARE_LINK_PARAMS = frozenset({"ref", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
+_HOME_PAGES = {"control": "landing.html", "v2": "home-v2.html"}
+_HOME_COOKIE = "treg_home"
+_CRAWLER_UA = re.compile(r"bot|crawl|spider|slurp|preview", re.I)
+
+
+def _home_arm(request: Request) -> tuple[str, bool]:
+    """(arm of the homepage A/B test, whether it was just assigned). `?home=v2|control` previews an
+    arm without joining the test; crawlers and self-hosted registries always get control."""
+    forced = request.query_params.get("home", "")
+    if forced in _HOME_PAGES:
+        return forced, False
+    pct = get_settings().home_v2_percent
+    if not _hosted() or pct <= 0 or _CRAWLER_UA.search(request.headers.get("user-agent", "")):
+        return "control", False
+    if pct >= 100:
+        return "v2", False
+    if (kept := request.cookies.get(_HOME_COOKIE, "")) in _HOME_PAGES:
+        return kept, False
+    return ("v2" if secrets.randbelow(100) < pct else "control"), True
 
 
 @app.get("/", include_in_schema=False)
@@ -3361,7 +3381,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     Query links go to the SPA, except referral links and SSO sign-in results, which use
     controls on the landing page.
     """
-    page = _WEB_DIR / "landing.html"
+    arm, assigned = _home_arm(request)
+    page = _WEB_DIR / _HOME_PAGES[arm]
     ref = referrals.normalize_code(request.query_params.get("ref", ""))
     dub_click = bool(request.query_params.get("dub_id"))
     # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
@@ -3371,7 +3392,8 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     sso_error = request.query_params.get("sso_error", "")
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
-    if page.exists() and (not request.query_params or ((ref or dub_click) and ref_only) or sso_result):
+    query = [k for k in request.query_params.keys() if k != "home"]
+    if page.exists() and (not query or ((ref or dub_click) and ref_only) or sso_result):
         signed_in = bool(treg_session and await _user_from_session(treg_session, db))
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
@@ -3388,6 +3410,9 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         if not _hosted():
             html = re.sub(r"<!--hosted-->.*?<!--/hosted-->", "", html, flags=re.S)
         resp = HTMLResponse(html, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+        if assigned:
+            resp.set_cookie(_HOME_COOKIE, arm, max_age=90 * 86400, path="/", samesite="lax",
+                            secure=_is_https(request))
         if ref:
             _remember_referral(resp, request, ref)
         _remember_affiliate_click(resp, request)
