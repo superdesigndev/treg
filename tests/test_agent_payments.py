@@ -2382,3 +2382,41 @@ async def test_through_tempo_a_failed_payout_never_credits_and_waits(
     assert result.reasons == {"payout_failed": 1}
     assert (await _row()).status == "settling"
     assert await _entries(row.payer_address) == []
+
+
+async def test_through_tempo_a_changed_payout_address_keeps_a_waiting_payment(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    payouts["*"] = None
+    row = await _stuck(anon, facilitator)
+    seen: list = []
+
+    async def settle(payload, requirements):
+        seen.append(requirements["extra"]["tempoSettlement"])
+        return {"success": True, "transaction": "0x" + "cd" * 32, "network": requirements["network"]}
+
+    rail = _tempo_rail(facilitator, http)
+    rail._tempo_settlement = "0x" + "77" * 20          # the setting moved to a new address
+    agent_payments.configure([rail])
+    facilitator.settle = settle
+    payouts["*"] = TEMPO_PENDING                       # Tempo pays the old one, as first settled
+    assert (await agent_payments.reconcile()).landed == 1
+    assert seen == [TEMPO_PAYOUT]
+    assert await _balance(row.payer_address) > 0
+
+
+async def test_through_tempo_a_payment_naming_another_payout_address_is_refused(
+        anon: AsyncClient, payments_on, facilitator, monkeypatch):
+    import base64
+    import json
+
+    agent_payments.configure([_tempo_rail(facilitator)])
+    challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+    credential, _ = _x402_credential(challenge)
+    payload = json.loads(base64.b64decode(credential))
+    payload["accepted"]["extra"]["tempoSettlement"] = "0x" + "99" * 20
+    forged = base64.b64encode(json.dumps(payload).encode()).decode()
+    r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": forged})
+    assert r.status_code == 402 and r.json()["detail"]["reason"] == "invalid_challenge"
+    assert facilitator.settles == 0

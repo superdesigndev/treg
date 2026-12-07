@@ -298,7 +298,11 @@ JSON-RPC (`infra/agent_payments/evm.py`), no session open:
   already settled with the same transaction, even past `validBefore`, and never moves the money
   twice. An answer that names a transaction is judged by Tempo's payout record, as on the request
   path (below): paid out to treg's address, `landed`; paid out elsewhere, `absent`
-  (`payout_mismatch`); no record yet, `pending`. A refusal with no transaction is `absent` only
+  (`payout_mismatch`); no record yet, `pending`. It settles again with the payout terms the kept
+  payment names (`verify` admits one only when its `accepted.extra.tempoSettlement` is treg's),
+  so a payment still waiting when the setting changes is checked against the address of its own
+  time. Stripe recording checks the current address, so a payout to an earlier one becomes
+  `unrecordable:payout_mismatch` and is recorded by hand. A refusal with no transaction is `absent` only
   once the authorization has expired (until then the payer may still fund it); anything else is
   `pending`. The signature moves the payer's tokens only to Tempo's Base deposit address.
 

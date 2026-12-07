@@ -93,10 +93,14 @@ class X402Rail:
     def _requirements(self, offer: Offer) -> dict:
         return self._requirements_for(offer.amount_micro)
 
-    def _requirements_for(self, amount_micro: int) -> dict:
+    def _requirements_for(self, amount_micro: int, *, pay_to: str = "",
+                          settlement: str = "") -> dict:
+        extra = dict(self._extra)
+        if settlement:
+            extra[TEMPO_SETTLEMENT] = settlement
         return {"scheme": "exact", "network": self.network, "asset": self._asset,
-                "amount": str(amount_micro), "payTo": self._pay_to,
-                "maxTimeoutSeconds": self._max_timeout_s, "extra": dict(self._extra)}
+                "amount": str(amount_micro), "payTo": pay_to or self._pay_to,
+                "maxTimeoutSeconds": self._max_timeout_s, "extra": extra}
 
     async def challenge(self, offer: Offer, *, pay: bool = True,
                         prove: bool = False) -> list[tuple[str, str]]:
@@ -165,6 +169,11 @@ class X402Rail:
         if offered != (requirements["scheme"], requirements["network"], requirements["asset"].lower(),
                        requirements["amount"], requirements["payTo"].lower()):
             raise PaymentRejected("invalid_challenge", "this payment does not match the offer")
+        # The kept payment then names the payout address of its own time, which the reconciler
+        # settles it again to, should the setting change meanwhile.
+        if self._tempo_settlement and str((accepted.get("extra") or {}).get(TEMPO_SETTLEMENT) or
+                                          "").lower() != self._tempo_settlement.lower():
+            raise PaymentRejected("invalid_challenge", "this payment does not name the offer's tempoSettlement")
         if resource_url != offer.resource_url:
             raise PaymentRejected("invalid_challenge", "this payment was not issued for this request")
         sender, nonce = str(authorization.get("from") or ""), str(authorization.get("nonce") or "")
@@ -259,13 +268,20 @@ class X402Rail:
         except X402FormatError:
             return Lookup("absent", reason="retry_unreadable")
         try:
-            result = await self._facilitator.settle(payload, self._requirements_for(payment.amount_micro))
+            # `verify` admitted it only with treg's payout terms of that time.
+            accepted = payload["accepted"]
+            pay_to, settlement = str(accepted["payTo"]), str(accepted["extra"][TEMPO_SETTLEMENT])
+        except (KeyError, TypeError):
+            return Lookup("absent", reason="retry_unreadable")
+        requirements = self._requirements_for(payment.amount_micro, pay_to=pay_to, settlement=settlement)
+        try:
+            result = await self._facilitator.settle(payload, requirements)
         except Exception as exc:  # noqa: BLE001 - any facilitator error leaves the row for the next run
             return Lookup("pending", reason=f"facilitator unavailable: {type(exc).__name__}")
         transaction = result.get("transaction") or ""
         if transaction:
             try:
-                await self._paid_to_us(transaction, payment.amount_micro)
+                await self._paid_to_us(transaction, payment.amount_micro, settlement)
             except PaymentRejected as exc:
                 if exc.code == "settlement_unknown":
                     return Lookup("pending", reason=exc.message)
@@ -301,14 +317,15 @@ class X402Rail:
             return "unreadable", None
         return "found", body
 
-    async def _paid_to_us(self, reference: str, amount_micro: int) -> None:
+    async def _paid_to_us(self, reference: str, amount_micro: int, settlement: str = "") -> None:
         """A Base settlement credits the payer only when Tempo's record pays the whole amount out to
         treg's settlement address. The signature does not cover that address, so whoever settled
         the payment first chose it; Tempo refuses to change it later (`payment_conflict`)."""
         state, record = await self._record(reference)
         if record is None:
             raise PaymentRejected("settlement_unknown", f"the payout record is not readable ({state})")
-        if record["to"] != self._tempo_settlement.lower() or record["amount"] != amount_micro:
+        ours = (settlement or self._tempo_settlement).lower()
+        if record["to"] != ours or record["amount"] != amount_micro:
             raise PaymentRejected("settlement_failed", "this payment was paid out to another address")
         if record.get("status") == "failed":
             # The payer paid Tempo, and Tempo did not pay treg: no credit, and the row stays
