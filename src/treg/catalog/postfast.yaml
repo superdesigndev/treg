@@ -18,7 +18,7 @@ source:
   llms: https://postfa.st/docs.md
   curated: 2026-12-03
 
-limits: "Per endpoint and per workspace API key, over four windows; a window an endpoint does not set is the default 72 a minute, 180 per 5 minutes, 360 an hour and 2,400 a day. Set per endpoint: accounts list and post analytics 216 a minute, 540 per 5 minutes, 3,780 an hour, 37,800 a day; post list 216 a minute, 540 per 5 minutes, 2,160 an hour, 21,600 a day; create posts and upload links 180 a minute, 1,260 a day; delete a post 600 an hour, 6,000 a day; connect link 180 an hour; Pinterest boards, YouTube playlists and Business Profile locations 990 an hour, 9,900 a day; TikTok sounds 110 an hour; comment threads and comments 360 a minute, 900 per 5 minutes, 5,400 an hour, 54,000 a day; comment reply 180 a minute, 720 an hour, 7,200 a day. A 429 carries Retry-After, and an exceeded window stays blocked for its full length."
+limits: "Per endpoint and per workspace API key, over four windows; a window an endpoint does not set is the default 72 a minute, 180 per 5 minutes, 360 an hour and 2,400 a day. Set per endpoint: accounts list and post analytics 216 a minute, 540 per 5 minutes, 3,780 an hour, 37,800 a day; post list 216 a minute, 540 per 5 minutes, 2,160 an hour, 21,600 a day; create posts and upload links 180 a minute, 1,260 a day; delete a post 600 an hour, 6,000 a day; connect link 180 an hour; Pinterest boards, YouTube playlists and Business Profile locations 990 an hour, 9,900 a day; TikTok sounds 110 an hour; comment threads and comments 360 a minute, 900 per 5 minutes, 5,400 an hour, 54,000 a day; comment reply 180 a minute per key and no other window on the key, while each social account can send 30 replies a minute, 360 an hour and 3,000 a day, counted across every workspace it is connected to. A 429 carries Retry-After, and an exceeded window stays blocked for its full length."
 pricing_url: https://postfa.st/pricing
 defaults:
   provenance: {source: docs, source_url: 'https://postfa.st/pricing', checked: '2026-12-03', confidence: documented}
@@ -42,7 +42,7 @@ proposed_capabilities:
 
 endpoints:
   - id: postfast.postfast.accounts.list
-    added: '2026-12-03'
+    added: '2026-12-07'
     capability: postfast.accounts.list
     platform: postfast
     scope: own_account
@@ -55,7 +55,7 @@ endpoints:
     docs_url: https://postfa.st/docs/accounts/list
 
   - id: postfast.postfast.account.connect
-    added: '2026-12-03'
+    added: '2026-12-07'
     kind: action
     capability: postfast.account.connect
     platform: postfast
@@ -80,7 +80,7 @@ endpoints:
     docs_url: https://postfa.st/docs/accounts/connect-link
 
   - id: postfast.postfast.media.upload
-    added: '2026-12-03'
+    added: '2026-12-07'
     kind: utility
     capability: postfast.media.upload
     platform: postfast
@@ -99,7 +99,7 @@ endpoints:
     docs_url: https://postfa.st/docs/files/upload
 
   - id: postfast.postfast.post.create
-    added: '2026-12-03'
+    added: '2026-12-07'
     kind: action
     capability: postfast.post.create
     platform: postfast
@@ -127,7 +127,7 @@ endpoints:
     docs_url: https://postfa.st/docs/posts/create
 
   - id: postfast.postfast.posts.list
-    added: '2026-12-03'
+    added: '2026-12-07'
     capability: postfast.posts.list
     platform: postfast
     scope: own_account
@@ -151,7 +151,7 @@ endpoints:
     docs_url: https://postfa.st/docs/posts/list
 
   - id: postfast.postfast.posts.insights
-    added: '2026-12-03'
+    added: '2026-12-07'
     capability: postfast.posts.insights
     platform: postfast
     scope: own_account
@@ -171,7 +171,7 @@ endpoints:
     docs_url: https://postfa.st/docs/posts/analytics
 
   - id: postfast.postfast.post.delete
-    added: '2026-12-03'
+    added: '2026-12-07'
     kind: action
     capability: postfast.post.delete
     platform: postfast
@@ -188,7 +188,7 @@ endpoints:
     docs_url: https://postfa.st/docs/posts/delete
 
   - id: postfast.postfast.pinterest.boards
-    added: '2026-12-03'
+    added: '2026-12-07'
     kind: utility
     capability: postfast.pinterest.boards
     platform: postfast
@@ -205,7 +205,7 @@ endpoints:
     docs_url: https://postfa.st/docs/accounts/pinterest-boards
 
   - id: postfast.postfast.youtube.playlists
-    added: '2026-12-03'
+    added: '2026-12-07'
     kind: utility
     capability: postfast.youtube.playlists
     platform: postfast
@@ -222,7 +222,7 @@ endpoints:
     docs_url: https://postfa.st/docs/accounts/youtube-playlists
 
   - id: postfast.postfast.gbp.locations
-    added: '2026-12-03'
+    added: '2026-12-07'
     kind: utility
     capability: postfast.gbp.locations
     platform: postfast
@@ -239,7 +239,7 @@ endpoints:
     docs_url: https://postfa.st/docs/accounts/gbp-locations
 
   - id: postfast.postfast.tiktok.sounds
-    added: '2026-12-03'
+    added: '2026-12-07'
     capability: postfast.tiktok.sounds
     platform: postfast
     scope: own_account
@@ -259,7 +259,7 @@ endpoints:
     docs_url: https://postfa.st/docs/accounts/tiktok-sounds
 
   - id: postfast.postfast.comments.list
-    added: '2026-12-03'
+    added: '2026-12-07'
     capability: postfast.comments.list
     platform: postfast
     scope: own_account
@@ -281,7 +281,7 @@ endpoints:
     docs_url: https://postfa.st/docs/inbox/conversations
 
   - id: postfast.postfast.comment.thread
-    added: '2026-12-03'
+    added: '2026-12-07'
     capability: postfast.comment.thread
     platform: postfast
     scope: own_account
@@ -301,7 +301,7 @@ endpoints:
     docs_url: https://postfa.st/docs/inbox/items
 
   - id: postfast.postfast.comment.reply
-    added: '2026-12-03'
+    added: '2026-12-07'
     kind: action
     capability: postfast.comment.reply
     platform: postfast
