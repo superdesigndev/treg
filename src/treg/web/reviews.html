@@ -1518,7 +1518,7 @@
     }
     demo.xLabels.forEach(function (lbl, i) { add('text', { x: 64 + i * 200, y: 308, class: 'lbl' }, lbl); });
     demo._counts = { as: 0, gp: 0, tp: 0, sev3: 0, leave: 0, feat: 0 };
-    demo.dots.forEach(function (d) { demo._counts[d.src]++; if (d.sev3) demo._counts.sev3++; if (d.leave) demo._counts.leave++; if (d.feat) demo._counts.feat++; });
+    demo.dots.forEach(function (d) { if (Object.prototype.hasOwnProperty.call(demo._counts, d.src)) demo._counts[d.src]++; if (d.sev3) demo._counts.sev3++; if (d.leave) demo._counts.leave++; if (d.feat) demo._counts.feat++; });
     buildGrid(demo); readColours(); sizeCanvas();
     animateTo(demo, true);
   }
@@ -2120,7 +2120,7 @@
   var cur = 0, auto = !reduced, visible = false, timers = [], cycle = 0;
   function later(f, ms) { timers.push(setTimeout(f, ms)); }
   function clear() { timers.forEach(clearTimeout); timers = []; }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
 
   /* step 1: wires from each review to the opportunity */
   var cl = rm.querySelector('.rm-cl'), svg = cl.querySelector('.rm-wires'), opp = cl.querySelector('.rm-opp');
@@ -2160,7 +2160,7 @@
   var msgs = document.getElementById('rmMsgs');
   var cards = B.tickets.map(function (t, i) {
     var el = document.createElement('div'); el.className = 'rm-tk'; el.setAttribute('data-id', t.id);
-    el.innerHTML = '<div class="rm-tkh"><span>' + t.id + '</span><span>' + t.n.toLocaleString('en-US') + ' reviews</span></div><b>' + esc(t.title) + '</b><small>' + esc(t.sub) + '</small>' +
+    el.innerHTML = '<div class="rm-tkh"><span>' + esc(t.id) + '</span><span>' + t.n.toLocaleString('en-US') + ' reviews</span></div><b>' + esc(t.title) + '</b><small>' + esc(t.sub) + '</small>' +
       '<div class="rm-pr"><i></i></div>' + (i < 4 ? '<img class="rm-av" src="media/people-search/' + AV[i] + '.png" alt="' + esc(B.agents[i]) + '">' : '');
     return el;
   });
@@ -2175,23 +2175,32 @@
       requestAnimationFrame(function () { requestAnimationFrame(function () { el.style.transition = 'transform .45s cubic-bezier(.2,.8,.2,1)'; el.style.transform = ''; }); });
     });
   }
-  function say(a, html, rx) {
+  function say(a, parts, rx) {   /* parts: text, or {tk: i} for a ticket link; built as nodes, never as HTML */
     var m = document.createElement('div'); m.className = 'rm-msg';
-    m.innerHTML = '<img src="media/people-search/' + AV[a] + '.png" alt=""><div><b>' + esc(B.agents[a]) + '<em>APP</em></b><p>' + html + '</p>' +
-      (rx ? '<div class="rm-rx">' + rx.map(function (r, k) { return '<span class="' + (k === 1 ? 'me' : '') + '" style="animation-delay:' + (k * 120) + 'ms">' + r + '</span>'; }).join('') + '</div>' : '') + '</div>';
+    m.innerHTML = '<img src="media/people-search/' + AV[a] + '.png" alt=""><div><b>' + esc(B.agents[a]) + '<em>APP</em></b><p></p></div>';
+    var p = m.querySelector('p'), body = p.parentNode;
+    [].concat(parts).forEach(function (x) {
+      if (typeof x === 'string') { p.appendChild(document.createTextNode(x)); return; }
+      var l = document.createElement('a'); l.textContent = B.tickets[x.tk].id; p.appendChild(l);
+    });
+    if (rx) {
+      var box = document.createElement('div'); box.className = 'rm-rx';
+      rx.forEach(function (r, k) { var sp = document.createElement('span'); if (k === 1) sp.className = 'me'; sp.style.animationDelay = (k * 120) + 'ms'; sp.textContent = r; box.appendChild(sp); });
+      body.appendChild(box);
+    }
     msgs.appendChild(m);
   }
-  function tk(i) { return '<a>' + B.tickets[i].id + '</a>'; }
+  function tk(i) { return { tk: i }; }
   function playBoard() {
     msgs.innerHTML = '';
     cards.forEach(function (c) { c.classList.remove('p', 'r'); c.classList.add('d'); lanes.d.appendChild(c); c.style.transform = ''; });
     say(0, 'Drafted ' + B.tickets.length + ' tickets from 5,585 reviews.');
     var t = reduced ? 0 : 1;
     [[500, 0], [850, 1], [1200, 2], [1550, 3]].forEach(function (s) {
-      later(function () { move(s[1], 'p'); say(s[1], tk(s[1]) + ': ' + esc(B.doing[s[1]])); }, s[0] * t);
+      later(function () { move(s[1], 'p'); say(s[1], [tk(s[1]), ': ' + B.doing[s[1]]]); }, s[0] * t);
     });
-    later(function () { move(0, 'r'); say(0, tk(0) + ' is ready for review'); }, 2350 * t);
-    later(function () { move(1, 'r'); say(1, tk(1) + ' is ready for review', ['👍 6', '🎉 5', '🚀 4', '👀 3', '🙌 2']); }, 2950 * t);
+    later(function () { move(0, 'r'); say(0, [tk(0), ' is ready for review']); }, 2350 * t);
+    later(function () { move(1, 'r'); say(1, [tk(1), ' is ready for review'], ['👍 6', '🎉 5', '🚀 4', '👀 3', '🙌 2']); }, 2950 * t);
   }
 
   function show(i) {
