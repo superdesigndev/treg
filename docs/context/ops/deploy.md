@@ -398,9 +398,10 @@ host). Apply alias configuration before deploying code that consumes it.
 **Per-host OAuth apps.** `TREG_OAUTH_HOST_APPS` (a secret, JSON) lets a provider connect started on an
 alias use a different registered app for one `TREG_<APP>_CLIENT_ID` / `_CLIENT_SECRET` pair, for
 example a second Instagram app while it is in a platform's review. The callback stays
-`<TREG_PUBLIC_URL>/oauth/callback`, so register that URL with the second app. Connections made
-through either app keep working when the override is removed; reconnecting moves them to the app
-of the host the reconnect starts on.
+`<TREG_PUBLIC_URL>/oauth/callback`, so register that URL with the second app. Keep an override
+while connections made through it exist: refresh and App Secret Proof read that app's secret from
+here, so removing it breaks those connections wherever either is needed. Reconnecting moves a
+connection to the app of the host the reconnect starts on.
 A host missing from `TREG_PUBLIC_HOST_ALIASES` never matches, and that is not a startup error,
 because services that read the same secret store may run without the alias list.
 
