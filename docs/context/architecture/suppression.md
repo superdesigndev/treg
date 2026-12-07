@@ -330,7 +330,9 @@ own tool is only counted. An overflow answer and an idempotent replay are not re
 hub call is rehearsed through its child calls, not its own reply.
 
 Each one is an `optout_answer_rehearsed` event under the server's own id, with the endpoint id, the
-answer's size, the scan time and a `result`:
+answer's size, the scan time and a `result`. A scan that ran reports `ms`, the clock time from its start
+to its end, waits included, and `cpu_ms`, the CPU time of its own thread (`time.thread_time`); a scan
+that failed (`error`) has `ms` only:
 
 | Result | Also |
 |---|---|
@@ -346,7 +348,8 @@ answer's size, the scan time and a `result`:
 
 `skipped_phones` counts the values that hold a valid phone number the narrower reading does not read,
 by a fixed field category. A number written without its country is counted only when it is valid as a
-US or a UK number, so other countries' national numbers are missing from that count. No event or log holds a value, a key of the answer or a team.
+US or a UK number, so other countries' national numbers are missing from that count. After 1000 numbers
+are tried, each value left is counted under `not_tried` instead of a category. No event or log holds a value, a key of the answer or a team.
 
 ## Known limits
 

@@ -94,7 +94,14 @@ async def _rehearse(endpoint: dict, body: bytes, encoding: str) -> None:
 
 def rehearse(body: bytes, encoding: str, slug_fields: frozenset[str], *, phone_tool: bool = False,
              plain_lists: bool = False) -> dict:
-    """What removing one person, picked at random, would do to this answer. Counts only."""
+    """What removing one person, picked at random, would do to this answer, and the CPU time of this
+    thread it took. Counts only."""
+    started = time.thread_time()
+    found = _scan(body, encoding, slug_fields, phone_tool, plain_lists)
+    return found | {"cpu_ms": round((time.thread_time() - started) * 1000)}
+
+
+def _scan(body: bytes, encoding: str, slug_fields: frozenset[str], phone_tool: bool, plain_lists: bool) -> dict:
     raw = _decompress_for_scan(body, encoding)
     if raw is not None and len(raw) > SCAN_MAX:
         return {"result": "too_large", "answer_bytes": len(raw)}

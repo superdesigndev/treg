@@ -6,6 +6,7 @@ import gzip
 import json
 import random
 import threading
+import time
 
 import pytest
 from httpx import AsyncClient
@@ -62,7 +63,14 @@ async def _rehearsed(events) -> list[dict]:
 
 def _try(answer, *, phone_tool: bool = False, plain_lists: bool = False) -> dict:
     body = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
-    return rehearsal.rehearse(body, "", frozenset(), phone_tool=phone_tool, plain_lists=plain_lists)
+    return _counted(rehearsal.rehearse(body, "", frozenset(), phone_tool=phone_tool, plain_lists=plain_lists))
+
+
+def _counted(found: dict) -> dict:
+    """`found` without its CPU time, which every rehearsal reports."""
+    cpu_ms = found.pop("cpu_ms")
+    assert isinstance(cpu_ms, int) and cpu_ms >= 0
+    return found
 
 
 async def test_a_metered_answer_is_rehearsed_with_no_list_no_key_and_the_switch_off(
@@ -71,7 +79,7 @@ async def test_a_metered_answer_is_rehearsed_with_no_list_no_key_and_the_switch_
     r = await clients.get(CALL)
     assert r.status_code == 200 and r.content == ANSWER
     (event,) = await _rehearsed(events)
-    assert event.pop("ms") >= 0
+    assert event.pop("ms") >= 0 and event.pop("cpu_ms") >= 0
     assert event == {"endpoint_id": EP, "result": "would_cut", "rows": 1, "skipped_shared": {}, "skipped_phones": {},
                      "answer_bytes": len(ANSWER), "sample_percent": 100}
 
@@ -283,7 +291,7 @@ async def test_no_value_answer_key_or_team_in_any_event_or_log(
     for secret in ("jane", "Jane", "Omar", "zz", "4155"):
         assert secret not in written
     assert set(props) == {"endpoint_id", "result", "rows", "skipped_shared", "skipped_phones", "answer_bytes", "ms",
-                          "sample_percent"}
+                          "cpu_ms", "sample_percent"}
 
 
 def test_a_one_word_name_is_its_own_reason():
@@ -354,7 +362,7 @@ def test_a_compressed_answer_is_opened_and_an_unreadable_one_is_counted():
     assert rehearsal.rehearse(gzip.compress(ANSWER), "gzip", frozenset())["result"] == "would_cut"
     for body, encoding in ((ANSWER, "br"), (b"\xff\xfe\x00", ""),
                            (gzip.compress(b" " * (8 * 1024 * 1024 + 1)), "gzip")):
-        assert rehearsal.rehearse(body, encoding, frozenset()) == {"result": "unreadable"}
+        assert _counted(rehearsal.rehearse(body, encoding, frozenset())) == {"result": "unreadable"}
 
 
 def test_a_phone_tools_answer_skips_no_phone():
@@ -379,3 +387,23 @@ async def test_a_plain_list_is_cut_only_for_a_company_tool(rehearse, events, mon
     rehearsal.sample(_answered(json.dumps(COMPANY_EMAILS).encode()), _response())
     (event,) = await _rehearsed(events)
     assert {key: event[key] for key in expected} == expected
+
+
+@pytest.mark.parametrize("result, body, encoding", [
+    ("would_cut", ANSWER, ""), ("no_identifier", json.dumps({"results": []}).encode(), ""),
+    ("unreadable", b"\xff\xfe\x00", ""), ("too_large", gzip.compress(b"[" + b" " * rehearsal.SCAN_MAX + b"]"), "gzip"),
+], ids=lambda value: value if isinstance(value, str) else "")
+def test_every_rehearsal_reports_its_cpu_time(result, body, encoding):
+    found = rehearsal.rehearse(body, encoding, frozenset())
+    assert found["result"] == result and isinstance(found["cpu_ms"], int) and found["cpu_ms"] >= 0
+
+
+def test_the_cpu_time_is_the_scans_own(monkeypatch):
+    def busy(*a):
+        started = time.thread_time()
+        while time.thread_time() - started < 0.05:
+            pass
+        return {"result": "no_identifier"}
+
+    monkeypatch.setattr(rehearsal, "_scan", busy)
+    assert rehearsal.rehearse(ANSWER, "", frozenset())["cpu_ms"] >= 50
