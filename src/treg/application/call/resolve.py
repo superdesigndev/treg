@@ -1335,6 +1335,8 @@ def _marketplace_no_credential(
                                 log_kind="platform_key_missing" if ours
                                 else "admission_denied" if demo else None)  # treg's demo policy
     lines = [f"no {service} credential in this org — {ep_id} is a marketplace endpoint"]
+    if ep is not None and ep.get("platform_blocked"):
+        lines.append(f"  treg's own key cannot serve it: {ep['platform_blocked']}")
     lines.append(f"  connect one:  treg connections connect --provider {service}")
     if provider.uses_pasted_secret:
         lines.append(f"  or add a key: treg secret add {service} --env-var {service.upper().replace('-', '_')}_API_KEY")

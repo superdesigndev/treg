@@ -514,6 +514,7 @@ contracts:
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
       founded: {type: integer, analytics: value}
       location: {type: string, analytics: value}
+      country: {type: string, note: "headquarters country as an ISO 3166-1 alpha-2 code (US, GB); null when the provider names none or writes one treg does not recognise", analytics: value}
       linkedin_url: {type: string}
       revenue: {type: string, note: "annual revenue, an amount or a range as the provider states it; not converted to one scale", analytics: value}
       naics: {type: string, note: "one NAICS code the provider reports, the first it lists, made finer only within that code's own branch; not always the primary industry, and a few providers give only the 2-digit sector", analytics: value}
@@ -581,7 +582,7 @@ contracts:
     idempotent: true
 
   linkedin.user.profile:
-    summary: "Get a LinkedIn member's public profile from a profile URL or handle — treg picks the provider and names the one that served"
+    summary: "Get a LinkedIn member's public profile from a profile URL or handle, to check if a contact changed jobs or got a promotion — treg picks the provider and names the one that served"
     identity:
       - {linkedin_url: {type: string, format: url}}
       - {linkedin_handle: string}
@@ -594,6 +595,8 @@ contracts:
       first_name: {type: string}
       last_name: {type: string}
       headline: {type: string}
+      title: {type: string, note: "current job title, where the provider lists positions; null otherwise"}
+      company: {type: string, note: "current employer's name: of several current positions, the one the headline names, else the first listed. A provider that returns no position list gives the employer the profile shows at its top, which can be a newer side role, and one that returns no employer leaves this null. Compare it with the employer you hold to see a job change; confirm a difference in an answer whose `raw` lists every position before calling it a move"}
       location: {type: string, analytics: value}
       followers: {type: integer}
       connections: {type: integer}
@@ -1630,7 +1633,7 @@ contracts:
     idempotent: true
 
   web.extract:
-    summary: "Extract clean content from one web page — provider-native rows in `pages`"
+    summary: "Extract clean content from one web page, such as a G2 or Capterra software reviews page — provider-native rows in `pages`"
     identity:
       - {url: {type: string, format: url}}
     filters: {}

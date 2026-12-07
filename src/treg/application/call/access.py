@@ -401,6 +401,8 @@ def _missing_access(
         f"the connected {service} authorization needs more access — reconnect with: {connect}"
         if existing else f"no {service} credential in this org yet — {hint}"
     )
+    if endpoint.get("platform_blocked") and not public and not existing:
+        detail += f"; treg's own key cannot serve it: {endpoint['platform_blocked']}"
     return {
         "tier": "none",
         "authorization_method": methods[0] if methods else "",
