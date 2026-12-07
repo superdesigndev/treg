@@ -845,8 +845,8 @@ refusal (the shared rate window in [capacity](../ops/capacity.md) is the refusin
    exactly what a sliding-window provider 429s. A call waits at most `DEFAULT_MAX_WAIT_MS`, then
    proceeds; the hold is placed, so the org pays latency, never money. The limit comes from
    `view.rate_limit` (`CapacityPolicy.rate_limit`); an endpoint with its own upstream allowance
-   (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is each non-primary
-   account. In-process because its wait needs no round trip, so each replica adds its own
+   (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is a family of
+   endpoints that share one (`policy._ENDPOINT_RATE_FAMILIES`) and each non-primary account. In-process because its wait needs no round trip, so each replica adds its own
    allowance; the shared window holds the declared rate across replicas and refuses, with the typed
    `provider_rate_limited` 429, only on buckets listed in `TREG_PROVIDER_RATE_ENFORCE`.
 2. **One `retry-after` re-send** on a tier-4 429 classified `burst` with `retry-after <=
