@@ -1064,6 +1064,14 @@ hands back the nested call's own), so the archived answer can be read later by e
   international form is `not_international`, because HLR reads national digits as a country code),
   and its `skip_advice` replaces the find's advice. The header on a contract without `check` is a
   422 before planning.
+- `check.reject` (opt-in via `X-Treg-Route-Verify: strict`) lists the verdict words that turn a hit
+  into a miss. Every hit is checked inside the walk, before any other header judges it, as `:v`,
+  `:v2`, `:v3`; a value is checked once per call, and the winner's check is not run again. A
+  rejected hit's attempt is a `miss` carrying its `verification`; it settles at its own price, the
+  walk asks on until `MAX_WEAK_FALLBACKS` more hits were rejected, and a call where none passes is a
+  miss whose `_treg.verification` is the last check. Any other word, a pending check and one that did
+  not run (the cost ceiling included) keep the hit. With `X-Treg-Route-Waterfall: 0`, or on a
+  contract without `reject`, it is a 422 before anything is held.
 - `ad_hashes` (opt-in via `X-Treg-Route-Ad-Hashes`) names the output field holding an email. After
   a hit, `route._ad_hashes` adds `_treg.ad_hashes`: `domain/catalog/routing/ad_hashes.hashes` gives
   the SHA-256 of the address as LinkedIn, Meta and Google each normalize it. No call and no charge;
