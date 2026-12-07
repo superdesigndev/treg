@@ -435,7 +435,7 @@ async def start_oauth_connection(
     capability: str | None, connection_id: int | None, client_id: str,
     client_secret: str, auth_uri: str, token_uri: str, scopes: list[str],
     redirect_uri: str | None, end_user_external_id: str = "", return_url: str = "",
-    end_user_label: str | None = None,
+    end_user_label: str | None = None, host: str = "",
 ) -> dict:
     if end_user_external_id:
         async with session_maker() as db:
@@ -493,7 +493,7 @@ async def start_oauth_connection(
                 scopes = provider.scopes_for(chosen_capability)
                 authorization = provider.authorization_for_capability(chosen_capability)
                 profile = provider.profile_for_authorization(authorization.name if authorization else "")
-                client_id, client_secret = oauth_providers.credentials(profile)
+                client_id, client_secret = oauth_providers.credentials(profile, host)
             except ValueError as exc:
                 raise ConnectError("invalid_provider", str(exc)) from None
             authorization_method = authorization.name if authorization else ""

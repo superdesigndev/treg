@@ -395,6 +395,13 @@ provider-connect callbacks. Register each alias's `/auth/google/callback` and
 (a non-empty `TREG_TURNSTILE_HOSTNAMES` overrides the server-side fallback and must list every
 host). Apply alias configuration before deploying code that consumes it.
 
+**Per-host OAuth apps.** `TREG_OAUTH_HOST_APPS` (a secret, JSON) lets a provider connect started on an
+alias use a different registered app for one `TREG_<APP>_CLIENT_ID` / `_CLIENT_SECRET` pair, for
+example a second Instagram app while it is in a platform's review. The callback stays
+`<TREG_PUBLIC_URL>/oauth/callback`, so register that URL with the second app. Connections made
+through either app keep working when the override is removed; reconnecting moves them to the app
+of the host the reconnect starts on.
+
 **Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
 only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point
 the operator console at it over the private network before setting it. It must differ from `PORT`.

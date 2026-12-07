@@ -1311,6 +1311,23 @@ class Settings(BaseSettings):
             raise ValueError("public_host_aliases must contain hostnames without schemes, paths or ports")
         return normalized
 
+    # A connect started on one of `public_host_aliases` may use a different registered OAuth app:
+    # {"<alias>": {"<app>": {"client_id": "...", "client_secret": "..."}}}, where <app> names a
+    # TREG_<APP>_CLIENT_ID / TREG_<APP>_CLIENT_SECRET pair (`instagram`, `meta`, ...).
+    oauth_host_apps: dict[str, dict[str, dict[str, str]]] = {}
+
+    @model_validator(mode="after")
+    def _oauth_host_apps_shape(self) -> Settings:
+        for host, apps in self.oauth_host_apps.items():
+            if host not in self.public_host_aliases:
+                raise ValueError(f"oauth_host_apps host {host!r} must be one of public_host_aliases")
+            for app, creds in apps.items():
+                if not hasattr(self, f"{app}_client_id") or not hasattr(self, f"{app}_client_secret"):
+                    raise ValueError(f"oauth_host_apps app {app!r} has no {app}_client_id setting")
+                if set(creds) != {"client_id", "client_secret"} or not all(creds.values()):
+                    raise ValueError(f"oauth_host_apps {host!r} {app!r} needs a client_id and a client_secret")
+        return self
+
     # Proof to OpenAI's plugin directory that we control this domain. The portal generates a token
     # and fetches it from /.well-known/openai-apps-challenge; that endpoint must return THAT token
     # and nothing else — not JSON, not a list. Empty (the default) leaves the route 404, which is the

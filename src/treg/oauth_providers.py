@@ -4873,10 +4873,17 @@ def legacy_aliases(url: str) -> list[str]:
     return []
 
 
-def credentials(provider: OAuthProvider) -> tuple[str, str]:
-    """treg's own client id/secret for this provider. Raises if the deployment hasn't set them —
-    a provider without credentials is listed as unconfigured rather than failing mid-consent."""
+def _app_name(profile: OAuthProvider) -> str:
+    return profile.client_id_setting.removesuffix("_client_id")
+
+
+def credentials(provider: OAuthProvider, host: str = "") -> tuple[str, str]:
+    """treg's own client id/secret for this provider, or the app `oauth_host_apps` sets for `host`.
+    Raises if the deployment hasn't set them — a provider without credentials is listed as
+    unconfigured rather than failing mid-consent."""
     s = get_settings()
+    if override := s.oauth_host_apps.get(host, {}).get(_app_name(provider)):
+        return override["client_id"], override["client_secret"]
     client_id = getattr(s, provider.client_id_setting, "") or ""
     client_secret = getattr(s, provider.client_secret_setting, "") or ""
     if not (client_id and client_secret):
@@ -4901,12 +4908,20 @@ def platform_refresh_blob(service: str, method: str, blob: dict) -> dict | None:
         return None
     if not (profile.client_id_setting and profile.client_secret_setting and profile.token_uri):
         return None
-    s = get_settings()
-    client_id = getattr(s, profile.client_id_setting, "") or ""
-    client_secret = getattr(s, profile.client_secret_setting, "") or ""
-    if not (client_id and client_secret) or blob.get("client_id") != client_id:
+    if not (client_secret := _app_secret(profile, str(blob.get("client_id") or ""))):
         return None
     return {**blob, "client_secret": client_secret, "token_uri": profile.token_uri}
+
+
+def _app_secret(profile: OAuthProvider, client_id: str) -> str:
+    """The secret of treg's own app `client_id`: the configured one or a host override's."""
+    if not client_id:
+        return ""
+    s = get_settings()
+    apps = [(getattr(s, profile.client_id_setting, "") or "", getattr(s, profile.client_secret_setting, "") or "")]
+    apps += [(o["client_id"], o["client_secret"]) for host_apps in s.oauth_host_apps.values()
+             if (o := host_apps.get(_app_name(profile)))]
+    return next((secret for cid, secret in apps if cid == client_id and secret), "")
 
 
 def appsecret_proof(profile: OAuthProvider, client_id: str, token: str, url: str) -> str | None:
@@ -4921,9 +4936,7 @@ def appsecret_proof(profile: OAuthProvider, client_id: str, token: str, url: str
     hosts = {urlsplit(profile.base_url).hostname, urlsplit(profile.discovery_base).hostname}
     if (urlsplit(str(url)).hostname or "").lower() not in hosts:
         return None
-    s = get_settings()
-    app_secret = getattr(s, profile.client_secret_setting, "") or ""
-    if not app_secret or client_id != getattr(s, profile.client_id_setting, ""):
+    if not (app_secret := _app_secret(profile, client_id)):
         return None
     return hmac.new(app_secret.encode(), token.encode(), hashlib.sha256).hexdigest()
 
