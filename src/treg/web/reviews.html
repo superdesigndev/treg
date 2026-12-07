@@ -646,33 +646,6 @@
   }
   @media (max-width: 640px) { .vizsvg { height: auto; aspect-ratio: 720 / 320; } }
 
-  /* ---------- reviews in, ticket out ---------- */
-  .tk { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: start; }
-  .tk-cluster { display: grid; gap: 10px; }
-  .tk-h { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .03em; text-transform: uppercase; margin: 0 2px 2px; }
-  .tk-q { padding: 12px 16px 10px; }
-  .tk-q .qcard-body { font-size: 16px; margin-top: 8px; }
-  .tk-q .qcard-foot { margin-top: 8px; padding-top: 8px; }
-  .tk-q mark, .tk mark { background: var(--accent-soft); color: var(--ink); border-radius: 3px; padding: 0 2px; box-shadow: inset 0 -2px 0 var(--accent-mid); }
-  .tk-ref { font-family: var(--mono); font-size: 11.5px; color: var(--accent); font-weight: 500; }
-  .tk-side { position: sticky; top: 90px; display: grid; gap: 14px; }
-  .tk-card { background: #fff; border: 1px solid var(--line-strong); border-radius: 16px; padding: 22px 24px; box-shadow: 0 1px 0 rgba(23,21,19,.06), 0 30px 70px -40px rgba(23,21,19,.35); }
-  .tk-top { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 11.5px; letter-spacing: .04em; color: var(--muted); }
-  .tk-n { color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 999px; padding: 2px 9px; }
-  .tk-card h3 { font-family: var(--display); font-weight: 500; font-size: 28px; letter-spacing: -.02em; margin: 14px 0 2px; color: var(--ink); }
-  .tk-sub { font-family: var(--mono); font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
-  .tk-sec { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
-  .tk-sec small { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
-  .tk-sec p { margin: 0; color: var(--ink); font-size: 15.5px; line-height: 1.5; }
-  .tk-sec ul { margin: 0; padding-left: 18px; color: var(--ink); font-size: 15px; line-height: 1.6; }
-  .tk-more { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; }
-  .tk-more small { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .tk-more ul { list-style: none; margin: 8px 0 0; padding: 0; }
-  .tk-more li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--ink); }
-  .tk-more li:first-child { border-top: 0; }
-  .tk-more li span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-  #tickets .fineprint a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-  @media (max-width: 900px) { .tk { grid-template-columns: 1fr; } .tk-side { position: static; order: -1; } }
   .vizcv { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 14px; }
   .viz-tip.on { animation: tipin .16s cubic-bezier(.2,.8,.2,1); }
   .viz-tip.glide { transition: left .18s cubic-bezier(.2,.8,.2,1), top .18s cubic-bezier(.2,.8,.2,1); }
@@ -698,6 +671,133 @@
   .rv-ready .rv.rv-o { transform: none; filter: none; }
   .rv-ready .rv.in { opacity: 1; transform: none; filter: none; }
   @media (prefers-reduced-motion: reduce) { .rv-ready .rv { opacity: 1; transform: none; filter: none; transition: none; } }
+  /* ---------- reviews to roadmap: cluster, PRD, board (the launch film's three steps) ---------- */
+  .rm { max-width: 1180px; margin: 0 auto; }
+  .rm-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .rm-steps button { position: relative; display: flex; align-items: center; gap: 10px; text-align: left; padding: 12px 14px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--soft); font: 500 14.5px var(--text, inherit); cursor: pointer; overflow: hidden; transition: border-color .2s, color .2s, background .2s; }
+  .rm-steps button b { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 600 12px var(--mono); background: var(--panel2, #eee); color: var(--muted); transition: background .2s, color .2s; }
+  .rm-steps button[aria-selected="true"] { border-color: var(--line-strong); color: var(--ink); background: #fff; }
+  .rm-steps button[aria-selected="true"] b { background: var(--accent); color: #fff; }
+  .rm-steps button i { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--accent); }
+  .rm-steps button.run i { animation: rmbar var(--dur, 5s) linear forwards; }
+  @keyframes rmbar { to { width: 100%; } }
+  .rm-stage { position: relative; border-radius: 22px; background: var(--panel); border: 1px solid var(--line-strong); padding: 26px; min-height: 452px; display: flex; flex-direction: column; justify-content: center; box-shadow: 0 1px 0 rgba(23,21,19,.06), 0 30px 70px -40px rgba(23,21,19,.35); }
+  .rm-pane { display: none; }
+  .rm-pane.on { display: block; animation: rmin .45s cubic-bezier(.2,.8,.2,1); }
+  @keyframes rmin { from { opacity: 0; transform: translateY(10px); } }
+  .rm-cap { text-align: center; font: 12.5px var(--mono); color: var(--muted); margin: 14px 0 0; min-height: 1.4em; }
+  .rm mark { background: var(--accent-soft); color: var(--ink); border-radius: 3px; padding: 0 2px; box-shadow: inset 0 -2px 0 var(--accent-mid); }
+  .rm-ref { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 4px; background: var(--accent); color: #fff; font: 600 10.5px var(--mono); vertical-align: 2px; margin-left: 2px; }
+  /* step 1: the cluster */
+  .rm-cl { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 250px minmax(0, 1fr); gap: 56px; align-items: center; }
+  .rm-col { display: grid; gap: 14px; position: relative; z-index: 1; }
+  .rm-q { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 0 rgba(23,21,19,.04), 0 10px 24px -20px rgba(23,21,19,.3); }
+  .rm-q header { display: flex; align-items: center; gap: 8px; font: 11.5px var(--mono); color: var(--muted); }
+  .rm-q header .pm { width: 18px; height: 18px; border-radius: 5px; }
+  .rm-q header .pm svg { width: 12px; height: 12px; }
+  .rm-q header .pm.full svg { width: 100%; height: 100%; }
+  .rm-q header time { margin-left: auto; }
+  .rm-st { color: var(--stars); letter-spacing: 1px; font-size: 11px; }
+  .rm-st em { color: var(--dot-off); font-style: normal; opacity: .5; }
+  .rm-q p { margin: 7px 0 0; font: 15px/1.42 var(--serif); color: var(--ink); }
+  .rm-q footer { margin-top: 6px; text-align: right; font: 11px var(--mono); }
+  .rm-q footer a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+  .rm-q > .rm-ref { position: absolute; top: -7px; right: -7px; margin: 0; }
+  .rm-cl .rm-q { opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s cubic-bezier(.2,.8,.2,1); }
+  .rm-cl.go .rm-q { opacity: 1; transform: none; }
+  .rm-opp { position: relative; z-index: 1; display: grid; gap: 6px; justify-items: start; padding: 18px 18px 16px; border-radius: 16px; background: #171513; color: #fff; box-shadow: 0 30px 60px -30px rgba(23,21,19,.55); opacity: 0; transform: scale(.94); transition: opacity .45s .5s, transform .45s .5s cubic-bezier(.2,.8,.2,1); }
+  .rm-cl.go .rm-opp { opacity: 1; transform: none; }
+  .rm-jev { display: inline-flex; align-items: center; gap: 7px; font: 12px var(--mono); color: #FF8A5C; }
+  .rm-jev img { width: 20px; height: 20px; border-radius: 6px; }
+  .rm-opp b { font: 500 26px/1.1 var(--display); letter-spacing: -.02em; }
+  .rm-n { font: 12px var(--mono); padding: 4px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2); }
+  .rm-opp small { font: 11px var(--mono); color: rgba(255,255,255,.55); }
+  .rm-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .rm-wires path { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: var(--len); stroke-dashoffset: var(--len); opacity: .75; }
+  .rm-cl.go .rm-wires path { transition: stroke-dashoffset .9s cubic-bezier(.3,.7,.3,1) var(--d, 0s); stroke-dashoffset: 0; }
+  /* step 2: the PRD */
+  .rm-prd { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 28px; background: #fff; border: 1px solid var(--line-strong); border-radius: 18px; padding: 26px 28px; }
+  .rm-top { display: flex; justify-content: space-between; align-items: center; font: 12.5px var(--mono); color: var(--muted); }
+  .rm-tag { font: 600 12px var(--mono); color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-border); border-radius: 6px; padding: 3px 8px; }
+  .rm-doc h3 { font: 500 34px/1.1 var(--display); letter-spacing: -.025em; margin: 14px 0 6px; color: var(--ink); }
+  .rm-doc small, .rm-from small { display: block; font: 12px var(--mono); color: var(--muted); margin-top: 16px; }
+  .rm-doc p { margin: 5px 0 0; font-size: 16.5px; line-height: 1.55; color: var(--ink); }
+  .rm-done { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+  .rm-done li { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--ink); }
+  .rm-done i { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line-strong); display: grid; place-items: center; transition: background .25s, border-color .25s; }
+  .rm-done li.done i { background: var(--green, #118453); border-color: var(--green, #118453); }
+  .rm-done li.done i::after { content: ""; width: 8px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+  .rm-from { display: grid; gap: 12px; align-content: start; }
+  .rm-from small { margin: 0 0 2px; }
+  .rm-q.sm { padding: 10px 12px; }
+  .rm-q.sm p { font-size: 13.5px; }
+  .rm-prd .rm-ref, .rm-prd .rm-q { transition: transform .3s, box-shadow .3s; }
+  .rm-prd .rm-q.hl { transform: translateX(-4px); box-shadow: 0 0 0 3px var(--accent-soft), 0 10px 24px -20px rgba(23,21,19,.3); border-color: var(--accent-border); }
+  /* step 3: the board and Slack */
+  .rm-board { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+  .rm-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 10px; border-radius: 16px; background: rgba(23,21,19,.035); border: 1px solid var(--line); }
+  .rm-lane { min-height: 380px; border-radius: 12px; background: rgba(255,255,255,.55); padding: 10px; }
+  .rm-lane > b { display: block; font: 500 13px var(--text, inherit); color: var(--ink); margin: 2px 4px 10px; }
+  .rm-cards { display: grid; gap: 8px; }
+  .rm-tk { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px 10px; box-shadow: 0 1px 0 rgba(23,21,19,.04); will-change: transform; }
+  .rm-tkh { display: flex; justify-content: space-between; font: 10.5px var(--mono); color: var(--muted); }
+  .rm-tkh span:first-child { color: var(--accent); font-weight: 600; }
+  .rm-tk b { display: block; font: 500 14px/1.25 var(--text, inherit); color: var(--ink); margin-top: 4px; }
+  .rm-tk small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .rm-pr { height: 3px; border-radius: 3px; background: rgba(23,21,19,.08); margin-top: 8px; overflow: hidden; }
+  .rm-pr i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 1.4s cubic-bezier(.3,.7,.3,1); }
+  .rm-tk.p .rm-pr i { width: 68%; }
+  .rm-tk.r .rm-pr i { width: 100%; background: var(--green, #118453); }
+  .rm-av { position: absolute; right: 8px; bottom: 9px; width: 20px; height: 20px; border-radius: 6px; opacity: 0; transform: scale(.6); transition: opacity .3s, transform .3s; }
+  .rm-tk.p .rm-av, .rm-tk.r .rm-av { opacity: 1; transform: none; }
+  .rm-slack { background: #fff; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+  .rm-sh { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); font: 600 14.5px var(--text, inherit); color: var(--ink); }
+  .rm-slogo svg { width: 18px; height: 18px; display: block; }
+  .rm-msgs { padding: 12px 14px; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; height: 352px; overflow: hidden; mask-image: linear-gradient(transparent, #000 36px); -webkit-mask-image: linear-gradient(transparent, #000 36px); }
+  .rm-msg { flex: none; }
+  .rm-msg { display: flex; gap: 10px; animation: rmmsg .35s cubic-bezier(.2,.8,.2,1); }
+  @keyframes rmmsg { from { opacity: 0; transform: translateY(6px); } }
+  .rm-msg img { width: 30px; height: 30px; border-radius: 7px; flex: none; }
+  .rm-msg b { font: 600 13.5px var(--text, inherit); color: var(--ink); }
+  .rm-msg b em { font: 600 9px var(--mono); font-style: normal; color: var(--muted); background: rgba(23,21,19,.06); border-radius: 3px; padding: 1px 4px; margin-left: 4px; vertical-align: 1px; }
+  .rm-msg p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--soft); }
+  .rm-msg p a { color: #1264A3; font-weight: 500; text-decoration: none; }
+  .rm-rx { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .rm-rx span { font-size: 12px; padding: 2px 7px; border-radius: 999px; background: rgba(23,21,19,.05); border: 1px solid var(--line); animation: rmmsg .3s cubic-bezier(.2,.8,.2,1) backwards; }
+  .rm-rx span.me { background: #E8F2FA; border-color: #1D9BD1; }
+  @media (max-width: 900px) {
+    .rm-cl { grid-template-columns: 1fr; gap: 14px; }
+    .rm-wires { display: none; }
+    .rm-opp { order: -1; }
+    .rm-prd { grid-template-columns: 1fr; padding: 20px; }
+    .rm-board { grid-template-columns: 1fr; }
+    .rm-lanes { overflow-x: auto; grid-template-columns: repeat(3, minmax(170px, 1fr)); }
+    .rm-lane { min-height: 300px; }
+    .rm-msgs { height: 300px; }
+    .rm-stage { padding: 16px; min-height: 0; }
+    .rm-steps button span { font-size: 13px; }
+  }
+  @media (max-width: 560px) {
+    .rm-steps { grid-template-columns: 1fr; }
+    .rm-stage { padding: 10px; }
+    .rm-cl { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .rm-cl .rm-col { display: contents; }
+    .rm-opp { grid-column: 1 / -1; }
+    .rm-cl .rm-q { padding: 9px 10px; border-radius: 10px; }
+    .rm-cl .rm-q header time, .rm-cl .rm-q footer { display: none; }
+    .rm-cl .rm-q p { font-size: 13px; line-height: 1.35; margin-top: 5px; }
+    .rm-lanes { overflow: visible; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 6px; }
+    .rm-lane { min-height: 250px; padding: 6px; }
+    .rm-lane > b { font-size: 11.5px; margin: 2px 2px 8px; }
+    .rm-cards { gap: 6px; }
+    .rm-tk { padding: 7px 7px 8px; border-radius: 8px; }
+    .rm-tkh span:last-child, .rm-tk small { display: none; }
+    .rm-tk b { font-size: 12px; margin-top: 3px; }
+    .rm-pr { margin-top: 6px; margin-right: 18px; }
+    .rm-av { width: 15px; height: 15px; right: 5px; bottom: 5px; border-radius: 4px; }
+    .rm-msgs { height: 260px; }
+  }
+
 </style>
 <script src="/captcha.js" defer></script>
 </head>
@@ -910,55 +1010,20 @@
 </section>
 
 <section class="section" id="tickets" style="padding-top:40px">
-  <h2>12 reviews in.<br><span class="hl2">One ticket out.</span></h2>
-  <p class="lede">The skill’s last step, on the same run. Reviews that ask for one thing become a ticket your agent can pick up, and every line of it points back to a review.</p>
-  <div class="tk">
-    <div class="tk-cluster">
-      <div class="tk-h"><span>12 Perplexity reviews ask for read-aloud</span><span>6 shown</span></div>
-      <article class="qcard tk-q">
-        <div class="qcard-top"><span class="pm" data-logo="google_play"></span><span class="qcard-src">Google Play</span><span class="tk-ref">[1]</span><span class="qcard-right"><span class="qcard-stars">★★★★<em>★</em></span></span></div>
-        <p class="qcard-body">“Please consider making the <mark>Read Aloud button free</mark> …”</p>
-        <div class="qcard-foot"><span>11 Oct 2026 · reviewer redacted</span><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=83a4dea3-546b-4d3c-8ade-1c497d40f7dd" target="_blank" rel="noopener nofollow">view original ↗</a></div>
-      </article>
-      <article class="qcard tk-q">
-        <div class="qcard-top"><span class="pm" data-logo="google_play"></span><span class="qcard-src">Google Play</span><span class="qcard-right"><span class="qcard-stars">★★★★★<em></em></span></span></div>
-        <p class="qcard-body">“Will you build a <mark>read-aloud text-to-speech (TTS) button</mark> …”</p>
-        <div class="qcard-foot"><span>20 Nov 2026 · reviewer redacted</span><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=631d1c2b-e5bd-4e6c-8859-201336038046" target="_blank" rel="noopener nofollow">view original ↗</a></div>
-      </article>
-      <article class="qcard tk-q">
-        <div class="qcard-top"><span class="pm" data-logo="google_play"></span><span class="qcard-src">Google Play</span><span class="qcard-right"><span class="qcard-stars">★★★★★<em></em></span></span></div>
-        <p class="qcard-body">“need to have audio so <mark>I can hear what is on the screen</mark> thanks”</p>
-        <div class="qcard-foot"><span>13 Sep 2026 · reviewer redacted</span><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=b2cc3a19-01f0-401e-96f5-074a89808f01" target="_blank" rel="noopener nofollow">view original ↗</a></div>
-      </article>
-      <article class="qcard tk-q">
-        <div class="qcard-top"><span class="pm" data-logo="app_store"></span><span class="qcard-src">App Store</span><span class="tk-ref">[3]</span><span class="qcard-right"><span class="qcard-stars">★★★★★<em></em></span></span></div>
-        <p class="qcard-body">“I like the result to be spoken … <mark>I need to hear the result</mark>”</p>
-        <div class="qcard-foot"><span>26 Sep 2026 · reviewer redacted</span><span>App Store</span></div>
-      </article>
-      <article class="qcard tk-q">
-        <div class="qcard-top"><span class="pm" data-logo="google_play"></span><span class="qcard-src">Google Play</span><span class="tk-ref">[2]</span><span class="qcard-right"><span class="qcard-stars">★★★<em>★★</em></span></span></div>
-        <p class="qcard-body">“you have to pay for it to read it aloud. <mark>would be 5* if the audio worked for free</mark>”</p>
-        <div class="qcard-foot"><span>24 Nov 2026 · reviewer redacted</span><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=c0a475ce-76e8-4049-8df3-2ee540a9c0b8" target="_blank" rel="noopener nofollow">view original ↗</a></div>
-      </article>
-      <article class="qcard tk-q">
-        <div class="qcard-top"><span class="pm" data-logo="app_store"></span><span class="qcard-src">App Store</span><span class="qcard-right"><span class="qcard-stars">★★★<em>★★</em></span></span></div>
-        <p class="qcard-body">“… if you press <mark>speak aloud it need money</mark>”</p>
-        <div class="qcard-foot"><span>24 Nov 2026 · reviewer redacted</span><span>App Store</span></div>
-      </article>
+  <h2>Know what they love.<br><span class="hl2">Build what they want next.</span></h2>
+  <p class="lede">The skill’s last step, on the same Perplexity run. Reviews that ask for one thing become a PRD, then tickets your agents pick up — and every line points back to a review.</p>
+  <div class="rm" id="rm" data-board='{&quot;tickets&quot;: [{&quot;id&quot;: &quot;APP-141&quot;, &quot;title&quot;: &quot;Offer free read-aloud&quot;, &quot;sub&quot;: &quot;Free plan, behind a flag&quot;, &quot;n&quot;: 12, &quot;theme&quot;: &quot;More free use&quot;}, {&quot;id&quot;: &quot;APP-142&quot;, &quot;title&quot;: &quot;Show answer confidence&quot;, &quot;sub&quot;: &quot;Flag weakly sourced claims&quot;, &quot;n&quot;: 220, &quot;theme&quot;: &quot;Sharper answers&quot;}, {&quot;id&quot;: &quot;APP-143&quot;, &quot;title&quot;: &quot;Remind before renewal&quot;, &quot;sub&quot;: &quot;Email 3 days before billing&quot;, &quot;n&quot;: 97, &quot;theme&quot;: &quot;Simpler billing&quot;}, {&quot;id&quot;: &quot;APP-144&quot;, &quot;title&quot;: &quot;Show credits left&quot;, &quot;sub&quot;: &quot;Add a balance to each chat&quot;, &quot;n&quot;: 89, &quot;theme&quot;: &quot;Credits that last&quot;}, {&quot;id&quot;: &quot;APP-145&quot;, &quot;title&quot;: &quot;Cut answer load time&quot;, &quot;sub&quot;: &quot;Start streaming sooner&quot;, &quot;n&quot;: 89, &quot;theme&quot;: &quot;A faster app&quot;}], &quot;agents&quot;: [&quot;Claude Code&quot;, &quot;Codex&quot;, &quot;OpenClaw&quot;, &quot;Hermes&quot;], &quot;doing&quot;: [&quot;adding free read-aloud&quot;, &quot;adding answer confidence&quot;, &quot;adding renewal reminders&quot;, &quot;showing credits left&quot;, &quot;cutting load time&quot;]}'>
+    <div class="rm-steps" role="tablist" aria-label="From reviews to roadmap">
+      <button type="button" role="tab" data-s="0" aria-selected="true"><b>1</b><span>12 reviews ask for it</span><i></i></button><button type="button" role="tab" data-s="1" aria-selected="false"><b>2</b><span>The PRD</span><i></i></button><button type="button" role="tab" data-s="2" aria-selected="false"><b>3</b><span>Agents ship it</span><i></i></button>
     </div>
-    <div class="tk-side">
-      <div class="tk-card">
-        <div class="tk-top"><span class="tk-id">TICKET · MORE FREE USE</span><span class="tk-n">12 reviews</span></div>
-        <h3>Offer free read-aloud</h3>
-        <div class="tk-sub">Free plan, behind a flag</div>
-        <div class="tk-sec"><small>Why</small><p>People want answers read aloud, and they want it free. Some can’t look at a screen while they work. <span class="tk-ref">[1]</span><span class="tk-ref">[2]</span><span class="tk-ref">[3]</span></p></div>
-        <div class="tk-sec"><small>Build</small><p>Add free read-aloud to every answer, behind a flag.</p></div>
-        <div class="tk-sec"><small>Done when</small><ul><li>Free accounts can play any answer</li><li>It works with screen readers</li></ul></div>
-      </div>
-      <div class="tk-more"><small>Also drafted from this run</small><ul><li><b>Show answer confidence</b><span>220 reviews · Sharper answers</span></li><li><b>Remind before renewal</b><span>97 reviews · Simpler billing</span></li><li><b>Show credits left</b><span>89 reviews · Credits that last</span></li><li><b>Cut answer load time</b><span>89 reviews · A faster app</span></li></ul></div>
+    <div class="rm-stage">
+      <div class="rm-pane on" data-p="0"><div class="rm-cl"><div class="rm-col"><article class="rm-q"><span class="rm-ref">1</span><header><span class="pm" data-logo="google_play"></span><span class="rm-st">★★★★<em>★</em></span><time>11 Oct</time></header><p>“Please consider making the <mark>Read Aloud button free</mark> …”</p><footer><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=83a4dea3-546b-4d3c-8ade-1c497d40f7dd" target="_blank" rel="noopener nofollow">view ↗</a></footer></article><article class="rm-q"><header><span class="pm" data-logo="google_play"></span><span class="rm-st">★★★★★<em></em></span><time>20 Nov</time></header><p>“Will you build a <mark>read-aloud text-to-speech (TTS) button</mark> …”</p><footer><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=631d1c2b-e5bd-4e6c-8859-201336038046" target="_blank" rel="noopener nofollow">view ↗</a></footer></article><article class="rm-q"><header><span class="pm" data-logo="google_play"></span><span class="rm-st">★★★★★<em></em></span><time>13 Sep</time></header><p>“need to have audio so <mark>I can hear what is on the screen</mark> thanks”</p><footer><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=b2cc3a19-01f0-401e-96f5-074a89808f01" target="_blank" rel="noopener nofollow">view ↗</a></footer></article></div><div class="rm-opp"><span class="rm-jev"><img src="logos/jev.png" alt="">Opportunity</span><b>Free read-aloud</b><span class="rm-n">12 reviews ask for it</span><small>Jev grouped them; the count is from the run</small></div><div class="rm-col"><article class="rm-q"><span class="rm-ref">3</span><header><span class="pm" data-logo="app_store"></span><span class="rm-st">★★★★★<em></em></span><time>26 Sep</time></header><p>“I like the result to be spoken … <mark>I need to hear the result</mark>”</p></article><article class="rm-q"><span class="rm-ref">2</span><header><span class="pm" data-logo="google_play"></span><span class="rm-st">★★★<em>★★</em></span><time>24 Nov</time></header><p>“you have to pay for it to read it aloud. <mark>would be 5* if the audio worked for free</mark>”</p><footer><a href="https://play.google.com/store/apps/details?id=ai.perplexity.app.android&amp;reviewId=c0a475ce-76e8-4049-8df3-2ee540a9c0b8" target="_blank" rel="noopener nofollow">view ↗</a></footer></article><article class="rm-q"><header><span class="pm" data-logo="app_store"></span><span class="rm-st">★★★<em>★★</em></span><time>24 Nov</time></header><p>“… if you press <mark>speak aloud it need money</mark>”</p></article></div><svg class="rm-wires" aria-hidden="true"></svg></div></div>
+      <div class="rm-pane" data-p="1"><div class="rm-prd"><div class="rm-doc"><div class="rm-top"><span class="rm-tag">PRD</span><span>12 reviews ask for this</span></div><h3>Offer free read-aloud</h3><small>Why</small><p>People want answers read aloud, and they want it free. <span class="rm-ref">1</span><span class="rm-ref">2</span><br>Some can’t look at a screen while they work. <span class="rm-ref">3</span></p><small>Build</small><p>Add free read-aloud to every answer, behind a flag.</p><small>Done when</small><ul class="rm-done"><li><i></i>Free accounts can play any answer</li><li><i></i>It works with screen readers</li></ul></div><div class="rm-from"><small>From the reviews</small><article class="rm-q sm"><span class="rm-ref">1</span><header><span class="pm" data-logo="google_play"></span><span class="rm-st">★★★★<em>★</em></span><time>11 Oct</time></header><p>“Please consider making the <mark>Read Aloud button free</mark> …”</p></article><article class="rm-q sm"><span class="rm-ref">2</span><header><span class="pm" data-logo="google_play"></span><span class="rm-st">★★★<em>★★</em></span><time>24 Nov</time></header><p>“you have to pay for it to read it aloud. <mark>would be 5* if the audio worked for free</mark>”</p></article><article class="rm-q sm"><span class="rm-ref">3</span><header><span class="pm" data-logo="app_store"></span><span class="rm-st">★★★★★<em></em></span><time>26 Sep</time></header><p>“I like the result to be spoken … <mark>I need to hear the result</mark>”</p></article></div></div></div>
+      <div class="rm-pane" data-p="2"><div class="rm-board"><div class="rm-lanes"><div class="rm-lane" data-lane="d"><b>Drafted</b><div class="rm-cards"></div></div><div class="rm-lane" data-lane="p"><b>In progress</b><div class="rm-cards"></div></div><div class="rm-lane" data-lane="r"><b>In review</b><div class="rm-cards"></div></div></div><div class="rm-slack"><div class="rm-sh"><span class="rm-slogo"><svg viewBox="0 0 127 127" aria-hidden="true"><path d="M27.2 80c0 7.3-5.9 13.2-13.2 13.2C6.7 93.2.8 87.3.8 80c0-7.3 5.9-13.2 13.2-13.2h13.2V80zm6.6 0c0-7.3 5.9-13.2 13.2-13.2 7.3 0 13.2 5.9 13.2 13.2v33c0 7.3-5.9 13.2-13.2 13.2-7.3 0-13.2-5.9-13.2-13.2V80z" fill="#E01E5A"/><path d="M47 27c-7.3 0-13.2-5.9-13.2-13.2C33.8 6.5 39.7.6 47 .6c7.3 0 13.2 5.9 13.2 13.2V27H47zm0 6.7c7.3 0 13.2 5.9 13.2 13.2 0 7.3-5.9 13.2-13.2 13.2H13.9C6.6 60.1.7 54.2.7 46.9c0-7.3 5.9-13.2 13.2-13.2H47z" fill="#36C5F0"/><path d="M99.9 46.9c0-7.3 5.9-13.2 13.2-13.2 7.3 0 13.2 5.9 13.2 13.2 0 7.3-5.9 13.2-13.2 13.2H99.9V46.9zm-6.6 0c0 7.3-5.9 13.2-13.2 13.2-7.3 0-13.2-5.9-13.2-13.2V13.8C66.9 6.5 72.8.6 80.1.6c7.3 0 13.2 5.9 13.2 13.2v33.1z" fill="#2EB67D"/><path d="M80.1 99.8c7.3 0 13.2 5.9 13.2 13.2 0 7.3-5.9 13.2-13.2 13.2-7.3 0-13.2-5.9-13.2-13.2V99.8h13.2zm0-6.6c-7.3 0-13.2-5.9-13.2-13.2 0-7.3 5.9-13.2 13.2-13.2h33.1c7.3 0 13.2 5.9 13.2 13.2 0 7.3-5.9 13.2-13.2 13.2H80.1z" fill="#ECB22E"/></svg></span># product</div><div class="rm-msgs" id="rmMsgs"></div></div></div></div>
     </div>
+    <p class="rm-cap" id="rmCap">Jev sorted every review; these 12 ask for the same thing.</p>
   </div>
-  <p class="fineprint">The reviews and counts are real, from the 4 Dec run. The tickets are an example of what the skill drafts from them when you ask (Step 8 of <a href="/skills/review-analysis/SKILL.md">SKILL.md</a>).</p>
+  <p class="fineprint">The reviews, counts and links are real, from the 4 Dec run. The PRD, tickets, agents and Slack messages are an example of what the skill drafts when you ask (Step 8 of <a href="/skills/review-analysis/SKILL.md">SKILL.md</a>).</p>
 </section>
 
 
@@ -1988,6 +2053,117 @@
 })();
 </script>
 <script>
+/* ---------- reviews to roadmap: plays itself while in view, one step at a time; any click hands over ---------- */
+(function () {
+  'use strict';
+  var rm = document.getElementById('rm');
+  if (!rm) return;
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var arr = function (n) { return Array.prototype.slice.call(n); };
+  var steps = arr(rm.querySelectorAll('.rm-steps button')), panes = arr(rm.querySelectorAll('.rm-pane')), cap = document.getElementById('rmCap');
+  var CAPS = ["Jev sorted every review; these 12 ask for the same thing.", "Written from those reviews; every line points back to one.", "Tickets on a board, picked up by agents, and the team hears about it."], DUR = [5200, 5600, 9000];
+  var B = JSON.parse(rm.getAttribute('data-board'));
+  var AV = ['claude-code', 'codex', 'openclaw', 'hermes'];
+  var cur = 0, auto = !reduced, visible = false, timers = [], cycle = 0;
+  function later(f, ms) { timers.push(setTimeout(f, ms)); }
+  function clear() { timers.forEach(clearTimeout); timers = []; }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  /* step 1: wires from each review to the opportunity */
+  var cl = rm.querySelector('.rm-cl'), svg = cl.querySelector('.rm-wires'), opp = cl.querySelector('.rm-opp');
+  function wires() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if (getComputedStyle(svg).display === 'none') return;
+    var C = cl.getBoundingClientRect(), O = opp.getBoundingClientRect();
+    arr(cl.querySelectorAll('.rm-q')).forEach(function (q, i) {
+      var r = q.getBoundingClientRect(), left = r.right < O.left;
+      var x0 = (left ? r.right : r.left) - C.left, y0 = r.top + r.height / 2 - C.top;
+      var x1 = (left ? O.left : O.right) - C.left, y1 = O.top + O.height / 2 - C.top + ((i % 3) - 1) * 14, mx = (x0 + x1) / 2;
+      var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', 'M' + x0 + ' ' + y0 + 'C' + mx + ' ' + y0 + ',' + mx + ' ' + y1 + ',' + x1 + ' ' + y1);
+      svg.appendChild(p);
+      var len = p.getTotalLength(); p.style.setProperty('--len', len); p.style.setProperty('--d', (0.25 + i * 0.08) + 's');
+    });
+  }
+  function playCluster() {
+    cl.classList.remove('go'); arr(cl.querySelectorAll('.rm-q')).forEach(function (q, i) { q.style.transitionDelay = (reduced ? 0 : i * 70) + 'ms'; });
+    wires(); void cl.offsetWidth; cl.classList.add('go');
+  }
+  addEventListener('resize', function () { if (cur === 0) { wires(); cl.classList.add('go'); } });
+
+  /* step 2: the PRD ticks its checks, and each reference lights its review */
+  var prd = rm.querySelector('.rm-prd');
+  function playPrd() {
+    var li = arr(prd.querySelectorAll('.rm-done li')), qs = arr(prd.querySelectorAll('.rm-from .rm-q'));
+    li.forEach(function (x) { x.classList.remove('done'); }); qs.forEach(function (q) { q.classList.remove('hl'); });
+    if (reduced) { li.forEach(function (x) { x.classList.add('done'); }); return; }
+    qs.forEach(function (q, i) { later(function () { qs.forEach(function (x) { x.classList.remove('hl'); }); q.classList.add('hl'); }, 500 + i * 900); });
+    later(function () { qs.forEach(function (x) { x.classList.remove('hl'); }); }, 500 + qs.length * 900);
+    li.forEach(function (x, i) { later(function () { x.classList.add('done'); }, 3200 + i * 700); });
+  }
+
+  /* step 3: the board, cards moving lane to lane (FLIP), and Slack */
+  var lanes = {}; arr(rm.querySelectorAll('.rm-lane')).forEach(function (l) { lanes[l.getAttribute('data-lane')] = l.querySelector('.rm-cards'); });
+  var msgs = document.getElementById('rmMsgs');
+  var cards = B.tickets.map(function (t, i) {
+    var el = document.createElement('div'); el.className = 'rm-tk'; el.setAttribute('data-id', t.id);
+    el.innerHTML = '<div class="rm-tkh"><span>' + t.id + '</span><span>' + t.n.toLocaleString('en-US') + ' reviews</span></div><b>' + esc(t.title) + '</b><small>' + esc(t.sub) + '</small>' +
+      '<div class="rm-pr"><i></i></div>' + (i < 4 ? '<img class="rm-av" src="media/people-search/' + AV[i] + '.png" alt="' + esc(B.agents[i]) + '">' : '');
+    return el;
+  });
+  function move(i, lane) {
+    var all = cards, first = all.map(function (c) { return c.getBoundingClientRect(); });
+    var c = cards[i]; lanes[lane].appendChild(c); c.classList.remove('d', 'p', 'r'); c.classList.add(lane);
+    if (reduced) return;
+    all.forEach(function (el, k) {
+      var last = el.getBoundingClientRect(), dx = first[k].left - last.left, dy = first[k].top - last.top;
+      if (!dx && !dy) return;
+      el.style.transition = 'none'; el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      requestAnimationFrame(function () { requestAnimationFrame(function () { el.style.transition = 'transform .6s cubic-bezier(.2,.8,.2,1)'; el.style.transform = ''; }); });
+    });
+  }
+  function say(a, html, rx) {
+    var m = document.createElement('div'); m.className = 'rm-msg';
+    m.innerHTML = '<img src="media/people-search/' + AV[a] + '.png" alt=""><div><b>' + esc(B.agents[a]) + '<em>APP</em></b><p>' + html + '</p>' +
+      (rx ? '<div class="rm-rx">' + rx.map(function (r, k) { return '<span class="' + (k === 1 ? 'me' : '') + '" style="animation-delay:' + (k * 120) + 'ms">' + r + '</span>'; }).join('') + '</div>' : '') + '</div>';
+    msgs.appendChild(m);
+  }
+  function tk(i) { return '<a>' + B.tickets[i].id + '</a>'; }
+  function playBoard() {
+    msgs.innerHTML = '';
+    cards.forEach(function (c) { c.classList.remove('p', 'r'); c.classList.add('d'); lanes.d.appendChild(c); c.style.transform = ''; });
+    say(0, 'Drafted ' + B.tickets.length + ' tickets from 5,585 reviews.');
+    var t = reduced ? 0 : 1;
+    [[1100, 0], [1800, 1], [2500, 2], [3200, 3]].forEach(function (s) {
+      later(function () { move(s[1], 'p'); say(s[1], tk(s[1]) + ': ' + esc(B.doing[s[1]])); }, s[0] * t);
+    });
+    later(function () { move(0, 'r'); say(0, tk(0) + ' is ready for review'); }, 4700 * t);
+    later(function () { move(1, 'r'); say(1, tk(1) + ' is ready for review', ['👍 6', '🎉 5', '🚀 4', '👀 3', '🙌 2']); }, 5600 * t);
+  }
+
+  function show(i) {
+    clear(); cur = i;
+    steps.forEach(function (b, k) { b.setAttribute('aria-selected', k === i ? 'true' : 'false'); b.classList.remove('run'); });
+    panes.forEach(function (p, k) { p.classList.toggle('on', k === i); });
+    cap.textContent = CAPS[i];
+    if (i === 0) playCluster(); else if (i === 1) playPrd(); else playBoard();
+    if (auto && visible) {
+      var b = steps[i]; b.style.setProperty('--dur', DUR[i] + 'ms'); void b.offsetWidth; b.classList.add('run');
+      later(function () { show((i + 1) % 3); }, DUR[i]);
+    }
+  }
+  steps.forEach(function (b, k) { b.addEventListener('click', function () { auto = false; show(k); }); });
+  rm.querySelector('.rm-stage').addEventListener('pointerdown', function () { if (auto) { auto = false; clear(); steps[cur].classList.remove('run'); } });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) {
+      var was = visible; visible = es[0].isIntersecting;
+      if (visible && !was) show(cur); else if (!visible) { clear(); steps.forEach(function (b) { b.classList.remove('run'); }); }
+    }, { threshold: 0.3 }).observe(rm);
+  } else { visible = true; show(0); }
+  if (window.__tregHydrateLogos) window.__tregHydrateLogos(rm);
+})();
+</script>
+<script>
 /* ---------- scroll reveals: headings, then their content, staggered as each part comes into view ---------- */
 (function () {
   'use strict';
@@ -2013,8 +2189,7 @@
   mark(q('#tree .leaf').sort(function (a, b) { return a.getAttribute('data-k') - b.getAttribute('data-k'); }), 'rv-o', 60, 80);
   mark(q('#tree .hub'), 'rv-o', 0, 120);
   mark(q('#report .dossier'), 'rv-s', 0, 100);
-  mark(q('#tickets .tk-h, #tickets .tk-q'), 'rv-l', 70, 60);
-  mark(q('#tickets .tk-card, #tickets .tk-more'), 'rv-r', 120, 160);
+  mark(q('#tickets .rm'), 'rv-s', 0, 100);
   mark(q('#tickets .fineprint, #pricing .fineprint'), null, 0, 100);
   /* pricing, install, related */
   mark(q('#pricing .pr-row'), null, 50, 80);
