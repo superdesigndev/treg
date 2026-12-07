@@ -357,9 +357,18 @@ The payment is the sign-in: no signup, no token.
 - **Headers.** Every answer carries `X-Treg-Payment: paid` or `credit`, `X-Treg-Credit-Micro`
   (credit left) and `X-Treg-Cost-Micro`; a payment adds `X-Treg-Payment-Reference` (its
   transaction).
+- **On x402, sign in to use credit.** Every x402 payment is settled and becomes credit; an x402
+  payment never spends credit that is already there. To spend it, prove the wallet with the
+  `sign-in-with-x` (SIWX) extension that the 402's `PAYMENT-REQUIRED` header lists: sign it and
+  send it in the `sign-in-with-x` header, and the call pays nothing new. A proof is good only for
+  the exact URL it was signed for, query included. In Python, pympp's
+  `mpp.x402.siwx.SiwxTransport(account=..., inner=httpx.AsyncHTTPTransport())` does this for an
+  `httpx.AsyncClient`. Guides: https://docs.x402.org/extensions/sign-in-with-x.md and
+  https://mpp.dev/guides/use-mpp-with-x402.
 - **Tasks.** Polling a task or fetching its result is free for the wallet that started it (it signs
-  the zero-amount proof). Any other wallet gets 403 `async_resource_not_owned`.
-- **Your credit.** `GET {BASE}/agentpay/credit`, with the same zero-amount proof, returns the
+  the zero-amount proof; on x402, the SIWX proof). Any other wallet gets 403
+  `async_resource_not_owned`. On x402 a payment there answers 402 `signature_needed`.
+- **Your credit.** `GET {BASE}/agentpay/credit`, with the same zero-amount or SIWX proof, returns the
   wallet's credit and its last payments.
 
 When it refuses:
