@@ -519,13 +519,19 @@ class _HubToolsGate:
 # never typed: see `catalog_store.headline_counts`.
 _ENDPOINTS, _PROVIDERS = catalog_store.headline_counts(catalog_store.load())
 
+# One domain summary shared by server instructions, server description, and `catalog_search` so
+# eager-tool and deferred-tool hosts advertise the same catalog coverage.
+_CATALOG_DOMAINS_SUMMARY = (
+    "SEO and SERP, backlinks, Google Maps and local places/reviews, social and trends, "
+    "people/company enrichment and jobs, e-commerce (Amazon, eBay, Shopify), ads, scraping, "
+    "image and video generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) and voice"
+)
+
 _BASE_INSTRUCTIONS = (
-    "treg serves external and live data and generative models: SEO and SERP, backlinks, social "
-    "and trends, people and company enrichment, ads, scraping, image and video generation "
-    "(Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) and voice, plus your team's own "
-    "tools. Flow: catalog_search (say what you want to do, not a vendor name), then "
-    "catalog_get (parameters, price, measured reliability), then call. When several providers "
-    "cover one job, catalog_get ranks them by measured success, speed and price; you pick."
+    f"treg serves external and live data and generative models: {_CATALOG_DOMAINS_SUMMARY}, "
+    "plus your team's own tools. Flow: catalog_search (say what you want to do, not a vendor "
+    "name), then catalog_get (parameters, price, measured reliability), then call. When several "
+    "providers cover one job, catalog_get ranks them by measured success, speed and price; you pick."
 )
 _REVIEW_INSTRUCTION = (
     "If a call result invites a review, rate that one call with review(call_id, usefulness, "
@@ -539,9 +545,7 @@ mcp = MCPServer(
     title="treg — the tool catalog for your agent",
     description=(
         f"External and live data for your agent: {_ENDPOINTS} curated endpoints across "
-        f"{_PROVIDERS} providers (SEO, SERP, backlinks, social, people and company enrichment, ads, "
-        "scraping, image and video generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, "
-        "Wan) and voice), plus your team's own tools."
+        f"{_PROVIDERS} providers ({_CATALOG_DOMAINS_SUMMARY}), plus your team's own tools."
     ),
     instructions=f"{_BASE_INSTRUCTIONS} {_REVIEW_INSTRUCTION}",
     extensions=[mcp_skills.extension],
@@ -1526,7 +1530,8 @@ async def _run_catalog_search(
         "strong = these do it; closest = nearest, check catalog_get; none = not in the catalog, file "
         "catalog_request. Use it when a task needs data or an API you have no key for. "
         "Recently added tools: added_within_days=N (1-365; 30 is a good default) keeps tools added "
-        "in the last N days, sort='newest' lists newest first; with either, query may be empty."
+        "in the last N days, sort='newest' lists newest first; with either, query may be empty. "
+        f"Covers {_CATALOG_DOMAINS_SUMMARY}."
     ),
     annotations=_READS,
     structured_output=True
