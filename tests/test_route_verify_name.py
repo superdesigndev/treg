@@ -136,6 +136,14 @@ async def test_no_name_is_bought_when_the_check_does_not_fit(clients: AsyncClien
         "verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": "over_cost_limit"}
 
 
+async def test_the_budget_kept_for_the_check_includes_the_margin(clients: AsyncClient, name_on, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0.5")
+    get_settings.cache_clear()
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
+                         body=URL, **{"X-Treg-Route-Max-Cost": "0.05"})
+    assert seen == ["quickenrich"] and r.json()["_treg"]["verification"]["reason"] == "over_cost_limit"
+
+
 async def test_a_teams_own_checker_key_needs_no_budget(clients: AsyncClient, name_on):
     from treg.application.call import route as call_route
     from treg.models import Secret

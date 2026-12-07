@@ -132,6 +132,7 @@ from ...domain.catalog.routing import row_filters
 from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
 from ...domain.catalog.schema.v2 import is_v2
+from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found,
                                                  flags_off, invalid_identity, miss_status)
 from ...domain.catalog.routing.plan import (
@@ -2698,8 +2699,8 @@ def _whole_name(name) -> bool:
 
 
 def _check_price(cat, ep: dict) -> int:
-    """The check's price on treg's key, in micro-dollars."""
-    return cost_at(cat.cost_view(ep.get("cost"), ep["provider"]), {}, cat.adapters.get(ep["id"])) or 0
+    """What the check reserves on treg's key, in micro-dollars, margin included."""
+    return with_margin(cost_at(cat.cost_view(ep.get("cost"), ep["provider"]), {}, cat.adapters.get(ep["id"])) or 0)
 
 
 async def _has_own_key(provider: str, caller) -> bool:
