@@ -1293,8 +1293,9 @@ class Settings(BaseSettings):
                     problems.append("no TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID with Tempo's facilitator")
             elif x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
                 problems.append("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID and _SECRET (Base mainnet)")
-            if x402_mainnet and not self.agent_payments_x402_rpc_url:
+            if x402_mainnet and not tempo_facilitator and not self.agent_payments_x402_rpc_url:
                 # Money decisions read the chain; the public endpoint is rate-limited and unpinned.
+                # Through Tempo's facilitator they read the facilitator's answer instead.
                 problems.append("TREG_AGENT_PAYMENTS_X402_RPC_URL (a paid Base mainnet RPC)")
             if x402_mainnet and self.agent_payments_x402_asset.lower() != base_usdc:
                 problems.append(f"TREG_AGENT_PAYMENTS_X402_ASSET={base_usdc} (Base mainnet USDC)")

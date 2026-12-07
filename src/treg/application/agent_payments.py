@@ -562,7 +562,7 @@ async def _claim(verified: Verified, org_id: int, quote_micro: int) -> tuple[int
             payer_address=verified.payer, org_id=org_id, amount_micro=verified.amount_micro,
             fee_micro=0 if draw else fee_of(verified.amount_micro),
             asset=verified.asset, pay_to=verified.pay_to, expires_at=verified.expires_at,
-            status="credit" if draw else "settling")
+            status="credit" if draw else "settling", retry_credential=None if draw else verified.retry)
         db.add(row)
         try:
             await db.commit()
@@ -578,6 +578,8 @@ async def _mark(payment_id: int | None, *, status: str, error: str | None = None
         row = await db.get(AgentPayment, payment_id)
         if row is not None:
             row.status, row.error, row.reference, row.updated_at = status, error, reference, _now()
+            if status != "settling":
+                row.retry_credential = None
             db.add(row)
             await db.commit()
 
@@ -593,6 +595,7 @@ async def _credit(payment_id: int | None, reference: str) -> None:
             meta={"source": "agent_payment", "protocol": row.protocol, "fee_micro": row.fee_micro,
                   "network": row.network, "reference": reference})
         row.status, row.reference, row.error, row.updated_at = "settled", reference, None, _now()
+        row.retry_credential = None
         db.add(row)
         await db.commit()
 
@@ -806,7 +809,8 @@ async def reconcile(*, limit: int = 50) -> ReconcileResult:
 def _unconfirmed(row: AgentPayment) -> Unconfirmed:
     return Unconfirmed(proof_id=row.proof_id, payer=row.payer_address,
                        amount_micro=row.amount_micro, asset=row.asset, pay_to=row.pay_to,
-                       created_at=row.created_at, expires_at=row.expires_at)
+                       created_at=row.created_at, expires_at=row.expires_at,
+                       retry=row.retry_credential)
 
 
 def _rail(protocol: str, network: str) -> PaymentRail | None:
@@ -870,6 +874,7 @@ async def _resolve_failed(payment_id: int, reason: str, reference: str | None) -
         if row is None or row.status != "settling":
             return
         row.status, row.error, row.reference, row.updated_at = "failed", reason, reference, _now()
+        row.retry_credential = None
         db.add(row)
         await db.commit()
 

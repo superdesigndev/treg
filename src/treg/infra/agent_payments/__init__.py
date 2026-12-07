@@ -43,6 +43,8 @@ class Verified:
     deferrable: bool = True
     credential: Any = field(default=None, repr=False, compare=False)
     kind: Literal["payment", "proof"] = "payment"
+    # The payment as presented, kept while it settles, when the rail's `find` settles it again.
+    retry: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class Unconfirmed:
     pay_to: str
     created_at: datetime         # naive UTC
     expires_at: datetime         # naive UTC
+    retry: str | None = field(default=None, repr=False)  # `Verified.retry`, when kept
 
 
 @dataclass(frozen=True)

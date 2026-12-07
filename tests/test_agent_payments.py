@@ -2118,12 +2118,11 @@ def test_tempo_facilitator_needs_its_key_and_no_cdp_key(monkeypatch):
     from treg.config import Settings
 
     _tempo_x402(monkeypatch)
-    monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_RPC_URL", "https://base.example")
     with pytest.raises(ValueError, match="TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY"):
         Settings().check_agent_payments()
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY", "tempo:sk:shared")
     settings = Settings()
-    settings.check_agent_payments()   # no CDP key on Base mainnet
+    settings.check_agent_payments()   # no CDP key and no Base RPC on Base mainnet
     assert settings.agent_payments_x402_tempo_key == "tempo:sk:shared"
     monkeypatch.setenv("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY", "tempo:sk:own")
     assert Settings().agent_payments_x402_tempo_key == "tempo:sk:own"
@@ -2217,3 +2216,72 @@ async def test_through_tempo_a_short_or_misdirected_payout_is_never_recorded(
         "transaction": "0x" + "7e" * 32, **change}
     result = await agent_payments.reconcile()
     assert (result.recorded, result.record_errors) == (0, 1) and stripe_mode == []
+
+
+async def test_through_tempo_every_payment_settles_even_with_credit(anon: AsyncClient, payments_on,
+                                                                    facilitator, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200))
+    agent_payments.configure([_tempo_rail(facilitator)])
+    account = Account.create()
+    for _ in range(2):
+        challenge = await anon.get(f"/call/{EP}?aweme_id=7")
+        credential, payer = _x402_credential(challenge, account)
+        r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": credential})
+        assert r.status_code == 200, r.text
+    assert facilitator.settles == 2
+    async with session_maker() as db:
+        rows = (await db.execute(select(AgentPayment))).scalars().all()
+    assert [(row.status, row.retry_credential) for row in rows] == [("settled", None)] * 2
+    assert await _balance(payer) > 0
+
+
+async def test_through_tempo_a_poll_takes_only_a_sign_in(wallet: AsyncClient, payments_on,
+                                                         facilitator, monkeypatch):
+    from mpp.x402 import decode_payment_required
+
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200))
+    agent_payments.configure([_tempo_rail(facilitator)])
+    account = Account.create()
+    challenge = await wallet.get(f"/call/{EP}?aweme_id=7")
+    credential, _ = _x402_credential(challenge, account)
+    assert (await wallet.get(f"/call/{EP}?aweme_id=7",
+                           headers={"PAYMENT-SIGNATURE": credential})).status_code == 200
+    challenge = await wallet.get(f"/call/{POLL}?id=task-1")
+    assert "sign-in-with-x" in decode_payment_required(challenge.headers["payment-required"])["extensions"]
+    credential, _ = _x402_credential(challenge, account)
+    r = await wallet.get(f"/call/{POLL}?id=task-1", headers={"PAYMENT-SIGNATURE": credential})
+    assert r.status_code == 402 and r.json()["detail"]["reason"] == "signature_needed"
+    assert facilitator.settles == 1
+
+
+async def test_through_tempo_the_reconciler_settles_the_kept_payment_again(anon: AsyncClient,
+                                                                           payments_on, facilitator):
+    agent_payments.configure([_tempo_rail(facilitator)])
+    row = await _stuck(anon, facilitator)
+    assert row.status == "settling" and row.retry_credential
+    facilitator.unreachable = True
+    assert (await agent_payments.reconcile()).pending == 1
+    facilitator.unreachable = False
+    result = await agent_payments.reconcile()
+    assert (result.landed, result.failed) == (1, 0)
+    row = await _row()
+    assert (row.status, row.reference, row.retry_credential) == ("settled", f"0x{1:064x}", None)
+    assert await _balance(row.payer_address) == FLOOR - row.fee_micro
+
+
+async def test_through_tempo_a_refused_payment_fails_only_once_expired(anon: AsyncClient,
+                                                                       payments_on, facilitator):
+    agent_payments.configure([_tempo_rail(facilitator)])
+    row = await _stuck(anon, facilitator)
+    facilitator.fail = True
+    result = await agent_payments.reconcile()
+    assert result.pending == 1 and result.reasons == {"insufficient_funds": 1}
+    async with session_maker() as db:
+        stored = await db.get(AgentPayment, row.id)
+        stored.expires_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5)
+        db.add(stored)
+        await db.commit()
+    assert (await agent_payments.reconcile()).failed == 1
+    row = await _row()
+    assert (row.status, row.error, row.retry_credential) == ("failed", "insufficient_funds", None)
+    assert await _entries(row.payer_address) == []
