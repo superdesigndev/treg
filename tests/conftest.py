@@ -781,6 +781,9 @@ def _reset_call_path_caches():
         # child in the NEXT test's routed call.
         from treg.application.call import route_health
         route_health.reset()
+        # Paid teams' admission facts: kept a minute, and org ids restart with every reset_db().
+        from treg.application.call import admission
+        admission.reset()
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()

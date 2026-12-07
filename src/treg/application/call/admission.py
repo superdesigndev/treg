@@ -2,11 +2,14 @@
 
 Asked only when a handler listens, so a deployment without an extension reads nothing extra. The two
 facts it adds (the team's first owner, whether the team kept any credit it bought) are one read on the
-session the call already holds, which is then committed: no connection waits on the extension.
+session the call already holds, remembered briefly for a paid team. That session is committed either
+way: no connection waits on the extension.
 A refusal names the remedy, never the rule (docs/context/architecture/policy-extensions.md).
 """
 from __future__ import annotations
 
+import time
+from collections import OrderedDict
 from dataclasses import dataclass
 
 from sqlalchemy import and_, exists, not_
@@ -30,10 +33,35 @@ class AdmissionDenied(AuthorizationFailed):
         self.has_paid = has_paid
 
 
+FACTS_TTL_S = 60.0
+FACTS_MAX_TEAMS = 4096
+
+
 @dataclass(frozen=True)
 class TeamFacts:
     owner_email: str | None
     has_paid: bool
+
+
+# Paid teams only, as (expires at, facts) in the order they were read.
+_paid_teams: OrderedDict[int, tuple[float, TeamFacts]] = OrderedDict()
+_now = time.monotonic
+
+
+async def _team_facts(db: AsyncSession, org_id: int) -> TeamFacts:
+    """The team's facts, at most `FACTS_TTL_S` old for a paid team and fresh for any other, so a
+    purchase counts on the next call in every process."""
+    now = _now()
+    kept = _paid_teams.get(org_id)
+    if kept is not None and now < kept[0]:
+        return kept[1]
+    facts = await _read_team_facts(db, org_id)
+    _paid_teams.pop(org_id, None)
+    if facts.has_paid:
+        _paid_teams[org_id] = (now + FACTS_TTL_S, facts)
+        while len(_paid_teams) > FACTS_MAX_TEAMS:
+            _paid_teams.popitem(last=False)
+    return facts
 
 
 async def _read_team_facts(db: AsyncSession, org_id: int) -> TeamFacts:
@@ -48,11 +76,16 @@ async def _read_team_facts(db: AsyncSession, org_id: int) -> TeamFacts:
     return TeamFacts(owner_email=owner, has_paid=bool(paid))
 
 
+def reset() -> None:
+    """Forget every remembered team (tests)."""
+    _paid_teams.clear()
+
+
 async def admit(db: AsyncSession, mk: MarketplaceCall, caller: CallerSnapshot) -> None:
     """Return when the call may spend treg's money; raise `AdmissionDenied` when not."""
     if not policy.registry.asks_call_admission:
         return
-    facts = await _read_team_facts(db, caller.org_id)
+    facts = await _team_facts(db, caller.org_id)
     await db.commit()
     decision = await policy.registry.call_admission(policy.CallAdmissionContext(
         org_id=caller.org_id,
