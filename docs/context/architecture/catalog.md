@@ -1067,7 +1067,8 @@ hands back the nested call's own), so the archived answer can be read later by e
 - `check.reject` (opt-in via `X-Treg-Route-Verify: strict`) lists the verdict words that turn a hit
   into a miss. Every hit is checked inside the walk, before any other header judges it, as `:v`,
   `:v2`, `:v3`; a value is checked once per call, however a number is written, and the winner's check
-  is not run again. Three values are checked at most: the walk then ends with what passed so far. A
+  is not run again. Three values are checked at most: the walk then ends with what passed so far. An upgraded answer is checked
+  too, and one it rejects leaves the first (`_treg.upgrade.reason: check_rejected`). A
   check still running keeps its hold out of what the cost ceiling leaves. A
   rejected hit's attempt is a `miss` carrying its `verification`; it settles at its own price, the
   walk asks on until `MAX_WEAK_FALLBACKS` more hits were rejected, and a call where none passes is a

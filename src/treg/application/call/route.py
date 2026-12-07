@@ -2177,7 +2177,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                 if checks[value].get("pending"):
                     checks_held += checks[value]["cost_micro"]
             verdict = checks[value]
-            if verdict["checked"] and verdict["verdict"] in check.reject:
+            if _rejected(check, verdict):
                 tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "miss", response.status, charged,
                                      f"the check says {verdict['verdict']}", ignored=ignored,
                                      verification=None if repeat else verdict))
@@ -2383,6 +2383,14 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         upgrade, better, upgrade_cost = await _run_upgrade(parent, ep, options.upgrade, output, remaining,
                                                            execute_child, upstream_client)
         spent += upgrade_cost
+        if better is not None and options.verify_strict and (key := _check_key(plan.contract.check, better[0])) not in checks:
+            remaining = max(0, options.max_cost_micro - spent - checks_held) if options.max_cost_micro is not None else None
+            checks[key], check_cost = await _run_check(parent, plan.contract.check, better[0], remaining, pending,
+                                                       execute_child, upstream_client, len(checks) + 1)
+            spent += check_cost
+        if better is not None and options.verify_strict and _rejected(plan.contract.check, checks[key]):
+            # The first answer passed its check and stands.
+            better, upgrade = None, {**upgrade, "upgraded": False, "reason": "check_rejected", "verification": checks[key]}
         if better is not None:
             output, doc, served, served_ref, served_hash = better
             provider = served.split(".")[0]
@@ -2556,6 +2564,10 @@ def _check_key(check, output: dict) -> str:
     """One spelling per checked value, so two ways of writing a number are one check."""
     value = output.get(check.field)
     return call_events.normalize(check.field, value) or str(value or "").strip().lower()
+
+
+def _rejected(check, verdict: dict) -> bool:
+    return verdict["checked"] and verdict["verdict"] in check.reject
 
 
 async def _run_check(parent: CallContext, check, output: dict, remaining: int | None, pending: list,

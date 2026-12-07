@@ -14,6 +14,7 @@ from sqlmodel import select
 from treg.application.call import idempotency, reserve
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
+from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import contracts as C
 from treg.infra.db import session_maker
@@ -247,3 +248,22 @@ def test_a_later_check_is_a_routed_child_everywhere_a_ref_is_read():
     assert reserve._routed_chain("x:v2:r0")
     assert {f"x:v{n}:r0" for n in ("", 2, call_route.MAX_WEAK_FALLBACKS + 1)} <= set(idempotency._routed_child_ids("x"))
     assert not idempotency._speaks_for("x", "x:v2:r0")
+
+
+@pytest.mark.parametrize(("second", "returned"), [("invalid", "first@gmail.com"), ("valid", "second@gmail.com")])
+async def test_an_upgraded_address_is_checked_too(clients: AsyncClient, verifiers_on, monkeypatch, second, returned):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LIMADATA", "PLATFORM-LIMADATA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "limadata,bounceban")
+    get_settings.cache_clear()
+    inner = _relay({"bounceban": [GOOD, BAD if second == "invalid" else GOOD],
+                    "tomba": [(200, {"emails": ["first@gmail.com"]}), (200, {"emails": ["second@gmail.com"]})]}, [])
+
+    async def relay(request, upstream_url, *a, **kw):
+        return await inner(request, upstream_url if "bounceban" in upstream_url else "tomba", *a, **kw)
+    monkeypatch.setattr(call_service, "relay", relay)
+    r = await clients.post("/call/treg.people.email.find.personal", json={"linkedin_url": "https://www.linkedin.com/in/x-y"},
+                           headers={**STRICT, "X-Treg-Route-Upgrade": "email"})
+    assert r.status_code == 200, r.text
+    meta = r.json()["_treg"]
+    assert r.json()["output"]["email"] == returned and meta["verification"]["verdict"] == "valid"
+    assert meta["upgrade"]["upgraded"] is (second == "valid")
