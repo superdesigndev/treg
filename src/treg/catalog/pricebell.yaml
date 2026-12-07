@@ -77,7 +77,7 @@ endpoints:
       google_product_id:
         type: string
         required: true
-        example: '6883422599141817139'
+        example: t514d7d95fe298737
         note: Google Shopping product ID (the catalogid in a Google Shopping link, or google_product_id from a search result)
       marketplace: *marketplace
       days:
@@ -90,8 +90,8 @@ endpoints:
         note: Days of history. The free plan returns the last 30; history_days says which period came back.
   test_request:
     queryParams:
-      google_product_id: '6883422599141817139'
-      marketplace: us
+      google_product_id: t514d7d95fe298737
+      marketplace: fr
       days: 30
   price:
     value: '0'
