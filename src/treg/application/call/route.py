@@ -2702,7 +2702,7 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
     try:
         response = await execute_child(child, upstream_client)
         doc = json.loads(await _read(response))
-    except Exception as exc:  # noqa: BLE001 - no name is no check, never a failed find
+    except Exception as exc:  # no name is no check, never a failed find
         for item in pending[before:]:
             item.billable = False
         if not isinstance(exc, CallFailure):
