@@ -112,13 +112,35 @@ async def test_a_missing_name_is_looked_up_once(clients: AsyncClient, name_on, m
     assert {f"{call_id}:n:r0", f"{call_id}:v", f"{call_id}:v2"} < settled
 
 
-@pytest.mark.parametrize("person", [{"name": "Jon"}, {"name": "Jon S."}, {"first_name": "Mary Ann"}])
+@pytest.mark.parametrize("person", [{"name": "Jon"}, {"name": "Jon S."}, {"first_name": "Mary Ann"}, {"last_name": "De La Cruz"},
+                                    {"name": "mary  ann", "first_name": "Mary Ann"}])
 async def test_a_first_name_alone_never_rejects_a_number(clients: AsyncClient, name_on, monkeypatch, person):
     r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")],
                                                 "dropleads": [(200, {"person": person})]}, body=URL)
     assert seen == ["quickenrich", "dropleads"] and r.json()["output"]["phone"] == "+14155550142"
     v = r.json()["_treg"]["verification"]
     assert v["reason"] == "no_name" and v["cost_micro"] > 0, "the lookup is still paid for"
+
+
+@pytest.mark.parametrize("part", [{"first_name": "Mary Ann"}, {"last_name": "van Beek"},
+                                  {"full_name": "mary ann", "first_name": "Mary Ann"}])
+async def test_one_part_of_a_name_sent_is_not_the_whole_name(clients: AsyncClient, name_on, monkeypatch, part):
+    down = [(503, {"message": "down"})] * 3
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")],
+                                                "dropleads": list(down), "tomba": list(down)}, body={**URL, **part})
+    assert "trestle" not in seen and r.json()["output"]["phone"] == "+14155550142"
+    assert r.json()["_treg"]["verification"]["reason"] == "no_name"
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")], "dropleads": [PERSON],
+                                                "tomba": [], "trestle": [_trestle(True)]}, body={**URL, **part},
+                         **{"Cache-Control": "no-cache"})
+    assert seen == ["quickenrich", "dropleads", "trestle"], "the lookup finds the whole name"
+
+
+@pytest.mark.parametrize("parts", [{"first_name": "Mary Ann", "last_name": "Doe"}, {"full_name": "Mary Ann"}])
+async def test_both_parts_or_a_full_name_sent_need_no_lookup(clients: AsyncClient, name_on, monkeypatch, parts):
+    _, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")],
+                                                "trestle": [_trestle(True)]}, body={**URL, **parts})
+    assert seen == ["quickenrich", "trestle"]
 
 
 async def test_an_excluded_provider_is_not_asked_for_the_name(clients: AsyncClient, name_on, monkeypatch):

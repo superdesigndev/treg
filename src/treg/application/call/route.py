@@ -1763,7 +1763,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
     # X-Treg-Route-Verify: name: who was asked about; the check looks `full_name` up once when it was not sent.
-    person = dict(plan.identity)
+    # The identity's own `full_name` may be derived from a first or last name alone.
+    person = {**plan.identity, "full_name": _full_name(given)}
     checks: dict[str, dict] = {}   # X-Treg-Route-Verify: strict: value found -> its check, each value checked once
     failed_checks: list[dict] = []   # X-Treg-Route-Verify: strict: the check of every hit it rejected, in order
     strict_emptied: list[tuple] = []   # X-Treg-Route-Strict-Filters: answers whose every row broke a sent filter
@@ -2697,6 +2698,16 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
     return {"verdict": word or "unknown", "checked": True, "served_by": ep["id"], "cost_micro": cost}, cost
 
 
+def _full_name(fields: dict) -> str | None:
+    """The full name these fields state: `full_name`, or both parts joined. None when it is only the
+    one part that is there, which can be two words (a first name `Mary Ann`, a last name `De La Cruz`)."""
+    full, first, last = (" ".join(v.split()) if isinstance(v := fields.get(k), str) else ""
+                         for k in ("full_name", "first_name", "last_name"))
+    if first and last:
+        return full or f"{first} {last}"
+    return full if full and full.casefold() != (first or last).casefold() else None
+
+
 def _whole_name(name) -> bool:
     """Whether a name can rule a number out: TrestleIQ reads a lone word as a surname, so a first name
     alone (`Jon`), or with an initial (`Jon S.`), would reject the person's own number."""
@@ -2750,10 +2761,7 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
         return None, 0   # still running: its hold settles with its own task
     cost = int(_header(response, "X-Treg-Cost-Micro") or 0)
     found = (doc.get("output") or {}) if 200 <= response.status < 300 and isinstance(doc, dict) else {}
-    name = found.get("full_name")
-    if not found.get("last_name") and found.get("first_name") == name:
-        return None, cost   # the provider knows only a given name, of two words (`Mary Ann`) or one
-    return (name.strip() or None) if isinstance(name, str) else None, cost
+    return _full_name(found), cost
 
 
 def _name_key(name) -> str | None:
