@@ -286,6 +286,8 @@ every field.
   does not know, such as `HQ`), with the person named nowhere or only in another list of two or more:
   one entry goes, the person stays.
 - The same when the person is named under a key the name test does not know.
+- An unnamed one-person answer whose entries each hold a subject list with another spelling of the
+  name (`Jane Doe`, `Janie Doe`) is taken for a list of people: one entry goes, the person stays.
 - The removed person named again elsewhere (another list, a note) with none of their identifiers stays.
 - An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
