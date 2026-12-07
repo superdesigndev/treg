@@ -1,0 +1,344 @@
+# Orshot is an API for automated image, PDF and video generation from templates. A team designs a
+# template once in Orshot Studio, then an agent renders it with new values (text, image URLs,
+# colors) and can post the render to the workspace's connected social accounts.
+#
+# The key acts on one workspace. Templates, render jobs, social accounts and posts belong to it, so
+# those rows are own_account. The usual flow: list templates, read a template's field keys, render
+# it with values for those keys, then post the render.
+#
+# PLACEHOLDER: studio template ids are per workspace, so the template rows' test_request carry
+# templateId 0. Before running catalog_verify.py, replace each 0 with the id of a ONE-PAGE IMAGE
+# template in the verifying key's own workspace (from orshot.templates.list). A multi-page or
+# video template bills more than one credit per call.
+#
+# DELIBERATELY ABSENT: the Workflows API (Enterprise only), the enterprise template create and edit
+# routes (sales-gated), the Approvals API (account management), brand image, color, font, video and
+# audio CRUD, template folders, sharing and versions, profile and workspace updates, OAuth routes,
+# and AI video generation (it spends AI credits on third-party models).
+provider: orshot
+source:
+  docs: https://orshot.com/docs/api-reference
+  openapi: https://orshot.com/openapi.json
+  curated: 2026-12-03
+
+limits: "Renders: 100 requests a minute on the Free and Launch plans, 200 on Grow and Scale. Template reads: 30 a minute per key. Social posts and accounts: 20 a minute per workspace, analytics 10 a minute"
+pricing_url: https://orshot.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://orshot.com/pricing', checked: '2026-12-03', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "no credits"}
+
+proposed_capabilities:
+  orshot.workspace.detail: "Get the workspace your key acts on"
+  orshot.templates.list: "List your saved templates and their fields"
+  orshot.template.detail: "Get a saved template's fields and pages"
+  orshot.template.render: "Render a saved template as an image, PDF or video"
+  orshot.render.job.detail: "Check a background render job"
+  orshot.library.render: "Render a ready-made template, like an OG image or a tweet image"
+  orshot.social.accounts.list: "List your connected social accounts"
+  orshot.social.post.create: "Publish, schedule or draft a post to your social accounts"
+  orshot.social.posts.list: "List your social posts"
+  orshot.social.post.detail: "Get a social post and where it went live"
+  orshot.social.post.insights: "Get a published post's analytics"
+
+endpoints:
+  - id: orshot.orshot.workspace.detail
+    added: '2026-12-03'
+    kind: account
+    capability: orshot.workspace.detail
+    platform: orshot
+    scope: own_account
+    method: GET
+    path: /workspace
+    name: "Your Orshot workspace: id, title, slug"
+    summary: "Get the Orshot workspace this key acts on, with id, title, slug, dashboard URL and website"
+    test_request: {queryParams: {}}
+    docs_url: https://orshot.com/docs/api-reference/workspace-get
+
+  - id: orshot.orshot.templates.list
+    added: '2026-12-03'
+    capability: orshot.templates.list
+    platform: orshot
+    scope: own_account
+    method: GET
+    path: /studio/templates/all
+    name: "Your Orshot templates: id, name, size, fields"
+    summary: "List the templates saved in your Orshot workspace, with id, name, canvas size, tags, page thumbnails and the field keys each one takes"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 40, default: 10, example: 10}
+        search: {type: string, required: false, note: "case-insensitive match on the template name", example: "banner"}
+        tags: {type: string, required: false, note: "comma-separated; returns templates that have all of them", example: "social,marketing"}
+      note: "a template's `id` is the templateId orshot.template.render takes, and `modifications[].key` lists the keys its `modifications` object accepts"
+    test_request: {queryParams: {page: 1, limit: 1}}
+    docs_url: https://orshot.com/docs/api-reference/studio-templates-list
+
+  - id: orshot.orshot.template.detail
+    added: '2026-12-03'
+    capability: orshot.template.detail
+    platform: orshot
+    scope: own_account
+    method: GET
+    path: /studio/templates/{templateId}
+    name: "Orshot template by id: fields, pages, size"
+    summary: "Get one saved template with its field keys, types and example values, its pages and its canvas size"
+    input:
+      pathParams:
+        templateId: {type: integer, required: true, note: "a template id from orshot.templates.list", example: 12345}
+      note: "read this before orshot.template.render: each `modifications[].key` is a key the render accepts. Multi-page keys carry the page, as in page2@title. An id from another workspace answers 403"
+    # PLACEHOLDER: replace 0 with a template id from the verifying key's workspace.
+    test_request: {pathParams: {templateId: 48390}}
+    docs_url: https://orshot.com/docs/api-reference/studio-template-get
+
+  - id: orshot.orshot.template.render
+    added: '2026-12-03'
+    capability: orshot.template.render
+    platform: orshot
+    scope: own_account
+    method: POST
+    path: /studio/render
+    name: "Render an Orshot template as an image, PDF or video"
+    summary: "Render a template saved in your Orshot workspace with your values, as an image, PDF or video, and get the file as a URL or base64"
+    input:
+      body:
+        templateId: {type: integer, required: true, note: "a template id from orshot.templates.list", example: 12345}
+        modifications:
+          type: object
+          required: false
+          note: "values keyed by the template's field keys from orshot.template.detail; multi-page keys carry the page, as in page2@title. A key the template does not have is skipped and named in `warnings`"
+          example: {title: "Launch day", imageUrl: "https://example.com/cover.png"}
+        response:
+          type: object
+          required: false
+          properties:
+            format: {type: string, required: false, default: png, enum: [png, webp, jpg, avif, pdf, mp4, webm, mov, mkv, gif], example: png}
+            type: {type: string, required: false, default: base64, enum: [url, base64, binary], note: "video and GIF formats need url", example: url}
+            size: {type: string, required: false, note: "render at another size: a preset such as instagram-story, or WIDTHxHEIGHT", example: "1080x1920"}
+            includePages: {type: array, required: false, items: {type: integer}, note: "multi-page templates only: render just these pages", example: [1]}
+            scale: {type: number, required: false, default: 1, example: 1}
+          example: {format: png, type: url}
+        pdfOptions: {type: object, required: false, note: "PDF only: title, margins, dpi, colorMode", example: {dpi: 300}}
+        videoOptions: {type: object, required: false, note: "video only: fps, trim, audio, subtitles, combinePages", example: {fps: 30}}
+      note: "a multi-page template answers `data` as an array, one entry per page. A video format on a plan without video answers 403. Video renders can outlast HTTP timeouts: use orshot.orshot.template.render.async for them"
+    # PLACEHOLDER: replace 0 with the id of a one-page image template in the verifying key's workspace.
+    test_request:
+      body: {templateId: 48390, response: {format: png, type: url}}
+    price: {value: '1', currency: credit, per: 1, unit: page, note: "1 credit per image or PDF page. Video bills 1 credit per second of output, rounded up"}
+    provenance: {source: docs, source_url: 'https://orshot.com/docs/definitions/credits-usage', checked: '2026-12-03', confidence: documented}
+    docs_url: https://orshot.com/docs/api-reference/render-from-studio-template
+
+  - id: orshot.orshot.template.render.async
+    added: '2026-12-03'
+    capability: orshot.template.render
+    platform: orshot
+    scope: own_account
+    method: POST
+    path: /studio/render
+    name: "Start a background Orshot render, for video and long renders"
+    summary: "Start rendering a saved template in the background and get a job id at once; poll it with orshot.orshot.render.job.detail for the file URL"
+    input:
+      body:
+        templateId: {type: integer, required: true, note: "a template id from orshot.templates.list", example: 12345}
+        modifications:
+          type: object
+          required: false
+          note: "values keyed by the template's field keys from orshot.template.detail; multi-page keys carry the page, as in page2@title"
+          example: {title: "Launch day"}
+        response:
+          type: object
+          required: true
+          properties:
+            mode: {type: string, required: true, enum: [async], example: async}
+            format: {type: string, required: false, default: png, enum: [png, webp, jpg, avif, pdf, mp4, webm, mov, mkv, gif], example: mp4}
+            type: {type: string, required: false, default: url, enum: [url], example: url}
+          example: {mode: async, format: mp4, type: url}
+        videoOptions: {type: object, required: false, note: "video only: fps, trim, audio, subtitles, combinePages", example: {fps: 30}}
+        webhook_url: {type: string, required: false, note: "a public http(s) URL; Orshot POSTs the finished job to it", example: "https://example.com/hooks/orshot"}
+        metadata: {type: string, required: false, maxLength: 1024, note: "echoed back on the job", example: "order-8412"}
+      note: "answers 202 with the job `id` and `status: queued` before the render runs. A workspace holds at most 200 queued or processing jobs; more answer 429"
+    # PLACEHOLDER: replace 0 with the id of a one-page image template in the verifying key's workspace.
+    test_request:
+      body: {templateId: 48390, response: {mode: async, format: png, type: url}}
+    price: {value: '1', currency: credit, per: 1, unit: page, note: "billed when the render finishes, like a sync render: 1 credit per image or PDF page, 1 per second of video. A job canceled before it starts is free"}
+    provenance: {source: docs, source_url: 'https://orshot.com/docs/definitions/credits-usage', checked: '2026-12-03', confidence: documented}
+    docs_url: https://orshot.com/docs/api-reference/async-render-start
+
+  - id: orshot.orshot.render.job.detail
+    added: '2026-12-03'
+    kind: utility
+    capability: orshot.render.job.detail
+    platform: orshot
+    scope: own_account
+    method: GET
+    path: /studio/render-jobs/{id}
+    name: "Orshot render job by id: status, file URL"
+    summary: "Get a background render job's status and, once it finished, the same result a sync render returns, or its error and error code"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a job id from orshot.orshot.template.render.async", example: 1204}
+      note: "poll until `finished` is true, every 3 to 10 seconds; polling does not count against the render rate limit. Jobs are kept 7 days; an id from another workspace answers 404"
+    unverified: "the path takes a job id from the connected workspace"
+    docs_url: https://orshot.com/docs/api-reference/async-render-job-get
+
+  - id: orshot.web.screenshot
+    added: '2026-12-03'
+    capability: web.screenshot
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /generate/images
+    name: "Orshot website screenshot by URL"
+    summary: "Capture a public web page as an image or PDF, the viewport or the full page, and get it as a URL or base64"
+    input:
+      body:
+        templateId: {type: string, required: true, enum: [website-screenshot], example: website-screenshot}
+        modifications:
+          type: object
+          required: true
+          properties:
+            websiteUrl: {type: string, required: true, note: "the page to capture, with http:// or https://", example: "https://example.com"}
+            fullCapture: {type: boolean, required: false, default: false, note: "true captures the full page and takes longer", example: false}
+            delay: {type: number, required: false, note: "milliseconds to wait after load", example: 500}
+            width: {type: number, required: false, example: 1200}
+            height: {type: number, required: false, example: 1000}
+            captureElement: {type: string, required: false, note: "a CSS selector to capture one element", example: "#main-content"}
+            blockMedia: {type: boolean, required: false, default: false, note: "true skips video and media for a faster capture", example: false}
+          example: {websiteUrl: "https://example.com"}
+        response:
+          type: object
+          required: false
+          properties:
+            format: {type: string, required: false, default: png, enum: [png, jpg, jpeg, webp, avif, pdf], example: png}
+            type: {type: string, required: false, default: base64, enum: [url, base64, binary], example: url}
+          example: {format: png, type: url}
+    test_request:
+      body: {templateId: website-screenshot, modifications: {websiteUrl: "https://example.com"}, response: {format: png, type: url}}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    provenance: {source: docs, source_url: 'https://orshot.com/docs/definitions/credits-usage', checked: '2026-12-03', confidence: documented}
+    docs_url: https://orshot.com/templates/website-screenshot
+
+  - id: orshot.orshot.library.render
+    added: '2026-12-03'
+    capability: orshot.library.render
+    platform: orshot
+    scope: any_account
+    method: POST
+    path: /generate/images
+    name: "Render an Orshot library template by slug"
+    summary: "Render one of Orshot's ready-made templates, such as an Open Graph image, a tweet image or a bar graph, from your values"
+    input:
+      body:
+        templateId: {type: string, required: true, note: "a library template slug from orshot.com/templates, such as open-graph-image-1, tweet-image, simple-bar-graph or dynamic-image-resizer", example: "open-graph-image-1"}
+        modifications: {type: object, required: true, note: "the template's own keys, listed on its page at orshot.com/templates/<slug>", example: {title: "New post", description: "Five tips for better product photos"}}
+        response:
+          type: object
+          required: false
+          properties:
+            format: {type: string, required: false, default: png, enum: [png, jpg, jpeg, webp, avif, pdf], example: png}
+            type: {type: string, required: false, default: base64, enum: [url, base64, binary], example: url}
+          example: {format: png, type: url}
+      note: "library slugs are text; a numeric studio template id is refused here, use orshot.orshot.template.render for those"
+    test_request:
+      body: {templateId: open-graph-image-1, modifications: {title: "New post", description: "Five tips for better product photos"}, response: {format: png, type: url}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "tweet-image costs 2 credits. image-background-removal-api spends 1 AI credit instead of render credits"}
+    provenance: {source: docs, source_url: 'https://orshot.com/docs/definitions/credits-usage', checked: '2026-12-03', confidence: documented}
+    docs_url: https://orshot.com/docs/api-reference/render-from-template
+
+  - id: orshot.orshot.social.accounts.list
+    added: '2026-12-03'
+    capability: orshot.social.accounts.list
+    platform: orshot
+    scope: own_account
+    method: GET
+    path: /social/accounts
+    name: "Your Orshot social accounts: id, platform, handle"
+    summary: "List the social accounts connected to your Orshot workspace, with id, platform, name, handle and connect date"
+    input:
+      queryParams:
+        include_health: {type: boolean, required: false, default: false, note: "true adds `requires_reconnect` to each account", example: true}
+        external_id: {type: string, required: false, note: "only accounts connected through a connect link that carried this reference", example: "office_142"}
+      note: "an account's `id` is what orshot.orshot.social.post.create `accounts` takes. Two accounts on one platform are two entries with different ids"
+    test_request: {queryParams: {}}
+    docs_url: https://orshot.com/docs/api-reference/social-accounts-list
+
+  - id: orshot.orshot.social.post.create
+    added: '2026-12-03'
+    kind: action
+    capability: orshot.social.post.create
+    platform: orshot
+    scope: own_account
+    method: POST
+    path: /social/publish
+    name: "Publish, schedule or draft an Orshot social post"
+    summary: "Publish now, schedule or save as a draft one post with an image, video or carousel to one or more of your connected social accounts"
+    input:
+      body:
+        accounts: {type: array, required: false, items: {type: integer}, note: "account ids from orshot.orshot.social.accounts.list; required when status is published", example: [1]}
+        platforms: {type: array, required: false, items: {type: string}, note: "platform ids for a draft or scheduled post saved before an account is connected; ignored when accounts is sent", example: ["instagram"]}
+        content: {type: string, required: false, maxLength: 5000, note: "the caption; each platform has a lower limit", example: "Five new colorways, same fit."}
+        media_url: {type: string, required: false, note: "an image or video URL, such as a render's `content`", example: "https://storage.orshot.com/example.png"}
+        media_urls: {type: array, required: false, items: {type: string}, note: "several media URLs for a carousel, instead of media_url"}
+        status: {type: string, required: false, default: published, enum: [published, draft, scheduled], note: "published posts at once; draft reaches no platform until published", example: draft}
+        scheduled_for: {type: string, required: false, note: "ISO 8601, at least 60 seconds ahead; required with status scheduled and refused otherwise", example: "2030-01-15T10:00:00Z"}
+        timezone: {type: string, required: false, note: "IANA time zone for scheduled_for", example: "America/New_York"}
+        platformOptions: {type: object, required: false, note: "per-account options keyed by account id, such as a LinkedIn firstComment or a YouTube title"}
+        tags: {type: array, required: false, items: {type: string}, note: "up to 10 labels for your own reporting", example: ["launch"]}
+      note: "answers 202 with status processing while a platform is slow; read the post with orshot.orshot.social.post.detail and do not send it again. Answers 422 when every account failed, with each reason in `platforms[].error`"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "no credits. Each connected account past the plan's included ones costs $12 a month"}
+    docs_url: https://orshot.com/docs/api-reference/social-publish
+
+  - id: orshot.orshot.social.posts.list
+    added: '2026-12-03'
+    capability: orshot.social.posts.list
+    platform: orshot
+    scope: own_account
+    method: GET
+    path: /social/posts
+    name: "Your Orshot social posts: status, accounts, URLs"
+    summary: "List the posts in your Orshot workspace, newest first, with caption, media, status, target accounts, schedule and live URLs"
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [draft, scheduled, published, processing, partial, failed], example: draft}
+        platform: {type: string, required: false, example: "linkedin"}
+        account_id: {type: integer, required: false, note: "an account id from orshot.orshot.social.accounts.list"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 25, example: 10}
+        cursor: {type: integer, required: false, note: "`pagination.next_cursor` from the previous page"}
+    test_request: {queryParams: {limit: 1}}
+    docs_url: https://orshot.com/docs/api-reference/social-posts-list
+
+  - id: orshot.orshot.social.post.detail
+    added: '2026-12-03'
+    capability: orshot.social.post.detail
+    platform: orshot
+    scope: own_account
+    method: GET
+    path: /social/posts/{postId}
+    name: "Orshot social post by id: status per account, live URLs"
+    summary: "Get one post with its status on each account, the live post URL where it published, and the reason where it failed"
+    input:
+      pathParams:
+        postId: {type: integer, required: true, note: "a post id from orshot.orshot.social.posts.list or orshot.orshot.social.post.create", example: 512}
+    unverified: "the path takes a post id from the connected workspace"
+    docs_url: https://orshot.com/docs/api-reference/social-post-get
+
+  - id: orshot.orshot.social.post.insights
+    added: '2026-12-03'
+    capability: orshot.social.post.insights
+    platform: orshot
+    scope: own_account
+    method: GET
+    path: /social/analytics/posts/{postId}
+    name: "Orshot post analytics by post id: impressions, likes, reach"
+    summary: "Get a published post's impressions, reach, likes, comments, shares, saves and clicks, with a day-by-day timeline"
+    input:
+      pathParams:
+        postId: {type: integer, required: true, note: "a post id from orshot.orshot.social.posts.list", example: 512}
+      queryParams:
+        from: {type: string, required: false, note: "timeline start, YYYY-MM-DD", example: "2026-12-01"}
+        to: {type: string, required: false, note: "timeline end, YYYY-MM-DD", example: "2026-12-03"}
+        refresh: {type: string, required: false, enum: ["1"], note: "1 skips the cache and asks the platforms again"}
+      note: "a post with no numbers yet answers 200 with `post: null` and `analytics_status`. A workspace without analytics answers 403 analytics_not_enabled"
+    unverified: "the path takes a post id from the connected workspace"
+    docs_url: https://orshot.com/docs/api-reference/social-analytics-post
