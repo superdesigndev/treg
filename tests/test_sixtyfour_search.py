@@ -45,6 +45,12 @@ def test_any_other_request_is_refused_before_a_hold(ep, body, parameter):
     assert refused.value.detail["parameter"] == parameter
 
 
+@pytest.mark.parametrize("body", [FIRST, {"cursor": "abc"}])
+def test_both_pages_hold_ten_rows(ep, body):
+    cost = store.load().cost_view(ep["cost"], "sixtyfour")
+    assert resolve._platform_estimate_micro(cost, {}, json.dumps(body).encode()) == 300_000
+
+
 @pytest.mark.parametrize(("rows", "charge", "micro"), [
     (0, None, 0), (1, None, 30_000), (1, 0.1, 30_000), (1, 0.2, 60_000), (2, 0, 0),
 ])

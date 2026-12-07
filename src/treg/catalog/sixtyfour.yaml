@@ -349,6 +349,7 @@ endpoints:
       currency: credit
       unit: result
       reported_charge: {path: charge_credits, unit: credit}
+      reserve: {rows: {param: body.page_size, default: {value: 10, source: docs}, max: 10}}
       source: observed
       source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
       checked: '2026-10-16'
