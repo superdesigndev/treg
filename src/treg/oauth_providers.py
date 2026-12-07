@@ -3295,6 +3295,36 @@ SCRAPEGRAPHAI = OAuthProvider(
     probe_path="/api/credits",
 )
 
+MRSCRAPER = OAuthProvider(
+    service="mrscraper",
+    display_name="MrScraper",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your MrScraper API key",
+    token_header="x-api-token",
+    token_format="{secret}",
+    setup_url="https://app.mrscraper.com/api-tokens",
+    setup_action_label="Get your MrScraper API key",
+    setup_steps=(
+        "Sign in to MrScraper and open API Tokens.",
+        "Create or copy an API key.",
+    ),
+    setup_note=(
+        "Scrape HTML, Scrape Markdown, Get screenshot, Scrape brand, Scrape JSON and Web search "
+        "spend MrScraper plan tokens. Connecting checks the free account endpoint."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Scrape pages as HTML, Markdown, screenshots, brand data or JSON, and search the web.",
+    base_url="https://api.mrscraper.com",
+    docs_url="https://docs.mrscraper.com",
+    # No probe_path: the api.mrscraper.com root answers any key with 200, and every data call spends
+    # tokens. The free account endpoint on the platform host 401s an invalid key.
+    probe_url="https://api.app.mrscraper.com/api/v1/subscription-accounts",
+)
+
 CLORO = OAuthProvider(
     service="cloro",
     display_name="cloro",
@@ -4808,7 +4838,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, MRSCRAPER, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
