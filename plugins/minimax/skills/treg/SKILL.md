@@ -164,7 +164,9 @@ re-send the same find: every hit is billed, repeats included.
 - Send `X-Treg-Route-Verify: true` on `treg.people.email.find`, `treg.people.email.find.personal` or
   `treg.people.phone.find` to check each hit in the same call, as its own small charge. Read
   `_treg.verification.verdict` (it wins over the provider's own `output.verified`) and follow
-  `_treg.advice`. For a phone, that check is a live-line lookup: it does not show whose number
+  `_treg.advice`. Send `strict` instead of `true` to never get an address the check calls `invalid`
+  (a phone: `dead`): the next provider is asked, each find and check billed at its own price, and the
+  call is a miss when none passes. For a phone, that check is a live-line lookup: it does not show whose number
   it is. To check a number belongs to the person, call `millionphones.people.contact.verify`
   (`social_url` = their LinkedIn profile, `phone_number`) or, for a US number,
   `trestleiq.people.contact.verify` (`phone` and `name`).
