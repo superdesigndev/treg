@@ -437,7 +437,6 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .mark img{width:118px;height:118px;border-radius:28px;box-shadow:0 0 0 1px rgba(255,255,255,.16)}
 .mark span{position:absolute;inset:0;border-radius:50%;border:1px solid var(--acc);opacity:0;animation:wave 4.8s linear infinite}
 .mark span:nth-child(2){animation-delay:1.6s}.mark span:nth-child(3){animation-delay:3.2s}
-.foot{margin-top:120px;border-top:1px solid var(--line);padding:22px 0 26px;font:11.5px/1.6 var(--mono);color:var(--ink3)}
 @media(max-width:820px){.cta-in{grid-template-columns:minmax(0,1fr)}.mark{display:none}}
 
 @media(max-width:720px){
@@ -467,7 +466,6 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .smodal .div{text-align:center;color:#8a8a85;font-size:12px;margin:6px 0}
 .smodal input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #d9d9d4;border-radius:10px;font:14px inherit;margin-bottom:8px}
 .smodal .err{color:#c0392b;font-size:13px;min-height:1em}
-.foot a{color:inherit}
 
 .links a.navico{display:inline-flex;align-items:center;gap:6px}.links .navico svg{width:15px;height:15px}
 .nav-r{justify-self:end;display:flex;align-items:center;gap:22px}.nav-r>a{font-size:14px;color:var(--ink2)}.nav-r>a:hover{color:var(--ink)}
@@ -478,13 +476,32 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .hero-ctas .btn svg{width:1.3cqw;height:1.3cqw}
 .hero-ctas .ar{width:1.2cqw;height:1.2cqw}
 .go .hero-ctas{opacity:1;transform:none}
+.zeroband{padding:96px 0 0;text-align:center}
+.zeroband h3{font:400 clamp(30px,4vw,52px)/1.15 var(--pixel);letter-spacing:-.02em}
+.zeroband h3 i{font-style:normal;color:var(--acc)}
+.zeq{max-width:620px;margin:32px auto 0;background:#1B1B1A;border-radius:16px;box-shadow:0 24px 48px -24px rgba(16,17,15,.45);padding:18px 22px;display:flex;align-items:center;gap:12px;text-align:left}
+.zeq .ps{color:var(--acc2);font:15px var(--mono);flex:none}
+.zeq code{font:15px var(--mono);color:#F3F3EF;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.zeq code::-webkit-scrollbar{display:none}
+.zeq code b{color:var(--acc2);font-weight:600}
+.zcaret{width:8px;height:16px;background:var(--acc2);flex:none;animation:blink 1s steps(1) infinite}
+.zsub{margin-top:18px;font:12.5px var(--mono);color:var(--ink3)}
+.zsub::before{content:"› ";color:var(--acc)}
+@media(max-width:560px){.zeroband{padding-top:64px}.zeq{padding:14px 16px}.zeq code,.zeq .ps{font-size:12.5px}}
+.cta>.wrap{padding-bottom:120px}
+.site-foot{position:relative;overflow:hidden;background:#0B0C0B;color:#F3F3EF;border-top:1px solid rgba(255,255,255,.08)}
+.site-foot .foot-in{display:flex;align-items:flex-start;justify-content:space-between;gap:40px 64px;flex-wrap:wrap;width:min(var(--w),100% - 48px);margin:0 auto;padding:56px var(--pad) 180px;position:relative;z-index:1;box-sizing:border-box}
+.site-foot .foot-brand{display:flex;flex-direction:column;gap:12px}
+.site-foot .brand img{box-shadow:0 0 0 1px rgba(255,255,255,.22)}
+.site-foot .note{font:12px var(--mono);color:rgba(243,243,239,.66)}
+.site-foot .foot-cols{display:flex;gap:56px;flex-wrap:wrap}
+.site-foot .foot-col{display:flex;flex-direction:column;gap:10px;min-width:112px}
+.site-foot .lab{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:rgba(243,243,239,.66);margin-bottom:4px}
+.site-foot .foot-in a{color:rgba(243,243,239,.66);font-size:14px}.site-foot .foot-in a:hover{color:#fff}
+.site-foot .foot-in a.brand{color:#F3F3EF;font-size:16px}
+.site-foot .watermark{position:absolute;bottom:-.28em;left:50%;transform:translateX(-50%);font:400 clamp(120px,22vw,300px)/1 var(--pixel);color:rgba(255,255,255,.05);white-space:nowrap;pointer-events:none;user-select:none}
+@media(max-width:640px){.site-foot .foot-cols{gap:36px}.site-foot .foot-col{min-width:40%}}
 @media(max-width:820px){.hero-ctas{position:static;margin:28px var(--pad) 30px;gap:10px;flex-wrap:wrap}.hero-ctas .btn{height:50px;padding:0 20px;gap:10px;border-radius:12px;font-size:15px}.hero-ctas .btn svg{width:16px;height:16px}.hero-ctas .ar{width:14px;height:14px}}
-.foot-cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:28px 24px;font:14px/1.4 inherit;font-family:inherit}
-.foot-col{display:flex;flex-direction:column;gap:10px;min-width:0}
-.foot-col .lab{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:4px}
-.foot-col a{color:var(--ink2);font:14px/1.4 var(--sans,inherit)}.foot-col a:hover{color:#fff}
-.foot-note{margin-top:40px}
-@media(max-width:820px){.foot-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three/fonts/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/fonts/"}}</script>
 <script>
@@ -551,6 +568,11 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
     </article>
   </div>
   <p class="fine">Plan prices: each vendor's entry plan billed monthly (Apollo per seat), as listed in November 2026. Call prices: live treg catalog, 4 December 2026.</p>
+  <div class="zeroband" data-r>
+    <h3>0% <i>additional fee.</i></h3>
+    <div class="zeq"><span class="ps">$</span><code>provider rate <b>+ $0.000 markup</b> = your price</code><span class="zcaret"></span></div>
+    <div class="zsub">we earn on volume pricing with vendors - not on you</div>
+  </div>
 </div></section>
 
 <section class="sec tint" id="usecases"><div class="wrap">
@@ -652,9 +674,17 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
       <div class="btns" data-r style="--d:.1s"><button type="button" class="btn pri" onclick="openSignin()">Set up treg<svg class="ar"><use href="#arr"/></svg></button><a class="btn" href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Open source</a></div></div>
     <div class="mark" aria-hidden="true"><span></span><span></span><span></span><img src="/media/home-v2/logos/treg.svg" alt=""></div>
   </div>
-  <footer class="foot"><nav class="foot-cols" aria-label="Site">
+</div></section>
+
+<footer class="site-foot">
+  <div class="foot-in">
+    <div class="foot-brand">
+      <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
+      <div class="note">100% open source</div>
+    </div>
+    <nav class="foot-cols" aria-label="Site">
       <div class="foot-col"><div class="lab">Explore</div>
-        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
+        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/ai-ads">AI ads playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
       <div class="foot-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
@@ -663,8 +693,10 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
         <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
       <div class="foot-col"><div class="lab">Community</div>
         <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord ↗</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener">X ↗</a></div>
-    </nav><div class="foot-note">treg.to · 100% open source · vendor names and logos belong to their owners</div></footer>
-</div></section>
+    </nav>
+  </div>
+  <div class="watermark">treg</div>
+</footer>
 
 <script>
 const $ = (id) => document.getElementById(id);
