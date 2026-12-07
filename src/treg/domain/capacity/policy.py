@@ -98,6 +98,8 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "fiber_ai": ("credits", "manual", "api"),
     "branddev": ("credits", "manual", "api"),
     "influencersclub": ("credits", "manual", "api"),
+    # Postpaid under a credit limit; the card on file is charged each month, which frees the limit.
+    "leewou": ("credits", "auto_recharge", "api"),
     "pdl": ("credits", "manual", "headers"),
     "serpapi": ("monthly_quota", "quota_reset", "api"),
     "serpstat": ("monthly_quota", "quota_reset", "api"),
@@ -145,6 +147,7 @@ _RATE_LIMITS: dict[str, dict] = {
     "descovo": {"limit": 120, "window_s": 60, "source": "docs"},
     # Per account and route, shared by the account's keys; search, discover and count have their own lower buckets.
     "datalegion": {"limit": 100, "window_s": 60, "source": "docs"},  # per key; X-RateLimit-* headers on every call
+    "leewou": {"limit": 20, "window_s": 1, "source": "docs"},  # per key, all routes; each route has its own lower bucket
     "millionphones": {"limit": 300, "window_s": 60, "source": "docs"},  # Pro plan; RateLimit-* headers on every call
     "jobspipe": {"limit": 10, "window_s": 1, "source": "docs"},  # Builder plan; RateLimit-* headers on every call
     "hirebase": {"limit": 100, "window_s": 60, "source": "docs"},  # per key; task reads have their own 600 per 60 s
@@ -282,6 +285,12 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
     **{f"datalegion.{name}": {"limit": 10, "window_s": 60, "source": "docs"} for name in (
         "people.search", "people.search.natural_language", "people.search.count",
         "companies.search", "companies.search.natural_language", "companies.search.count",
+    )},
+    # Leewou's per-key buckets a second, below its 20 for all routes.
+    **{f"leewou.{name}": {"limit": limit, "window_s": 1, "source": "docs"} for name, limit in (
+        ("creators.search", 3), ("creators.lookalike", 3), ("creators.profile", 5),
+        ("creators.analytics", 2), ("creators.profile.contacts", 2), ("creators.post.details", 3),
+        ("creators.post.details.comments", 3), ("creators.post.details.transcript", 3),
     )},
     # Company pages on treg's finder key have their own allowance, apart from finder searches.
     "filtrat-finder.companies.enrich": {"limit": 600, "window_s": 60, "source": "docs"},

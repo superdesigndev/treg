@@ -4761,6 +4761,36 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+LEEWOU = OAuthProvider(
+    service="leewou",
+    display_name="Leewou",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Leewou API key (lw_live_…)",
+    # `Authorization: Bearer <key>`; keys in a URL are refused.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.leewou.com/settings/api/keys",
+    setup_action_label="Get your Leewou API key",
+    setup_steps=(
+        "Sign up at leewou.com and open Settings, then API, then Keys.",
+        "Create a key and copy it (it is shown once). A workspace's first key comes with 1,000 free credits.",
+    ),
+    setup_note=(
+        "Credits are spent only when data comes back: search 1 per creator returned, profile 3, "
+        "full report 80 (the same creator is free again for 30 days), contacts 20 when anything is found, "
+        "a post or a page of its comments 2, a transcript 4. Filter values and the credit check are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find Instagram, TikTok and YouTube creators by niche and audience demographics, then get audience reports, contacts, posts and transcripts.",
+    base_url="https://api.leewou.com/v1",
+    docs_url="https://api.leewou.com/docs",
+    # Free; a made-up key answers 401 {"error": {"code": "invalid_api_key", ...}}, a missing one 401 missing_api_key.
+    probe_path="/account/credits",
+)
 
 UPSPRING = OAuthProvider(
     service="upspring",
@@ -4812,7 +4842,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
-        INFLUENCERSCLUB, VILLAGE,
+        INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers

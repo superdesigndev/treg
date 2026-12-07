@@ -1022,6 +1022,13 @@ async def _influencersclub(c, key):
             "note": f"{d.get('credits_used')} used to date"}
 
 
+async def _leewou(c, key):
+    # Free. A postpaid account reads its credit limit less unpaid usage; a paid invoice frees it.
+    d = await _get(c, "https://api.leewou.com/v1/account/credits", headers={"Authorization": f"Bearer {key}"})
+    return {"value": _balance(d.get("balance"), "Leewou"), "unit": "credits",
+            "note": f"{d.get('reserved')} reserved for running jobs"}
+
+
 async def _spyfu(c, key):
     # The Account API was missed on the 2026-08-12 sweep; it reports the month's included units
     # (rows) against usage, plus the overage cost in USD. Month is UTC. Units past the allowance are
@@ -1233,6 +1240,7 @@ BALANCE_ROUTES = {
     "coingecko": _coingecko,
     "twelvedata": _twelvedata,
     "influencersclub": _influencersclub,
+    "leewou": _leewou,
     "apollo": _apollo,
     "branddev": _branddev,
     "companyenrich": _companyenrich,
