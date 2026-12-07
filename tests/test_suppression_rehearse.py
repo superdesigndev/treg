@@ -329,6 +329,14 @@ def test_a_date_many_rows_share_is_never_the_listed_phone(seed):
     assert _try(people)["result"] == "would_cut"  # `every_row` if the date or the file name were picked
 
 
+@pytest.mark.parametrize("seed", range(20))
+def test_a_value_colleagues_share_is_never_the_listed_one(seed):
+    random.seed(seed)
+    people = [{**person, "company_email": "info@acme.example", "home_page_email": "hello@acme.example"}
+              for person in PEOPLE["people"]]
+    assert _try(people)["result"] == "would_cut"  # `every_row` if a shared email were picked
+
+
 @pytest.mark.parametrize("shared, expected", [
     ({"company": {"id": 4155550100, "phone": "+1 212 555 0100"}},
      {"result": "would_cut", "rows": 1, "skipped_shared": {"phone": 1}}),
@@ -337,7 +345,7 @@ def test_a_date_many_rows_share_is_never_the_listed_phone(seed):
 ])
 def test_each_reason_of_the_second_check_is_reported_and_what_it_skipped(shared, expected, monkeypatch):
     people = [{**person, **shared} for person in PEOPLE["people"]]
-    monkeypatch.setattr(answers, "sure_identifiers", lambda *a: {("email", "jane@example.com")})
+    monkeypatch.setattr(answers, "sure_identifiers", lambda *a, **kw: {("email", "jane@example.com")})
     found = _try(people)
     assert {key: value for key, value in found.items() if key != "skipped_phones"} == expected
 

@@ -100,7 +100,7 @@ def rehearse(body: bytes, encoding: str, slug_fields: frozenset[str], phone_tool
         return {"result": "unreadable"}
     skipped = {} if phone_tool else {
         "skipped_phones": dict(answers.skipped_phones(text, lambda digits: bool(keys_of_digits(digits))))}
-    listed = _pick(answers.sure_identifiers(text, slug_fields))
+    listed = _pick(answers.sure_identifiers(text, slug_fields, own_only=True))
     if not listed:
         return {"result": "no_identifier", **skipped}
     removal = answers.remove(text, slug_fields, lambda *found: found in listed, keys_of_digits,

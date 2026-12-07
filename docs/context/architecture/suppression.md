@@ -262,8 +262,12 @@ a name, and the list holds only emails, phones and LinkedIn names. `left` says w
 
 Colleagues share a company phone and a generic email. So an identifier under a field of the row that has
 `company`, `school`, `employer`, `organization`, `industry`, `institution`, `university`, `location` or
-`place` as a whole word is not searched for. `skipped` counts, by kind, the values left out this way that
-the kept answer also holds: each would have withheld. The listed value itself is searched in every field.
+`place` as a whole word, or a home page's email, is not searched for. A home page's email field is one
+whose words say `home` and `page` (or `homepage`) and `email`, `emails`, `mail` or `mails`, with no other
+word but `address` or `addresses` (`home_page_email`, `homePageEmails`; not `homepage_url_email_count`).
+`home_email` and `home_phone` are the person's own. `skipped` counts, by kind, the values left out this
+way that the kept answer also holds: each would have withheld. The listed value itself is searched in
+every field.
 
 **Known limits of the rule:**
 
@@ -276,6 +280,8 @@ the kept answer also holds: each would have withheld. The listed value itself is
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
 - A copy of the person tied to them only by a value under a company or place field, or by a phone that
   stands under no phone key in the removed row.
+- A person listed by one value whose private email, not on the list, stands in a home page email field
+  of a colleague's row: it stays in that row. A listed value never stays.
 - A removed phone written without its country is searched for in its national forms only as a US or a
   UK number (`application/phone_keys.py`); another country's national spelling in the kept answer is
   not found.
@@ -292,8 +298,12 @@ and reads no list. It does not test the list or the key.
 `suppression_rehearse.sample` runs once, in `execute_call`, after the response is ready. An answer
 treg already holds whole is scanned in a background thread: one email, LinkedIn name or phone in it,
 picked at random, is taken as listed, then `answers.remove` runs. Only what surely is
-one person's is picked (`sure_identifiers`): a phone under a phone key, never a date, an id or a file
-name that merely reads like one, because many rows share those. A phone is taken under every key staff
+one person's is picked (`sure_identifiers` with `own_only`): a phone under a phone key, never a date, an
+id or a file name that merely reads like one, and never a value under a field colleagues share (the
+leftover check's company, place and home page email fields), because many rows share those. Only the
+keys inside the value's row are judged: those below the outermost list of similar objects on its path,
+else below the innermost list, else all of them. So a list wrapped in a `company` object is still
+rehearsed. A phone is taken under every key staff
 add would store (`application/phone_keys.py`, shared with it); with one key, the second scan would miss
 the same phone written another way. Read with no country, a number is tried with a country code, then
 as a US and a UK number; one that fits none is listed as it was read.

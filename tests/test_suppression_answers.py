@@ -478,6 +478,66 @@ def test_rows_with_different_subjects_are_cut():
     assert _left(answer, _email("jane@acme.example")) == {"emails": answer["emails"][1:]}
 
 
+@pytest.mark.parametrize("key", ["home_page_email", "homePageEmail", "homepage_email", "home_page_mail",
+                                 "home_page_emails", "home_page_email_address"])
+def test_colleagues_share_a_home_page_email(key):
+    people = [{**person, key: "info@acme.example"} for person in (JANE, OMAR, LIN)]
+    removal = _remove(people, _email("jane@example.com"))
+    assert json.loads(removal.text) == people[1:] and removal.skipped == {"email": 1}
+
+
+@pytest.mark.parametrize("key", ["home_page_email", "homePageEmail"])
+def test_the_listed_value_in_a_home_page_email_field_is_still_found(key):
+    assert _why([JANE, {**OMAR, key: "jane@example.com"}], _email("jane@example.com")) == "every_row"
+    assert _left([JANE, {**OMAR, key: "jane@example.com"}, LIN], _email("jane@example.com")) == [LIN]
+    answer = {"people": [JANE, OMAR], "site": {key: "jane@example.com"}}
+    assert _why(answer, _email("jane@example.com")) == "no_row"
+
+
+@pytest.mark.parametrize("key", ["home_email", "homeEmail", "home_phone", "page_email", "personal_email_homepage_url",
+                                 "home_mail_page_count"])
+def test_a_home_email_is_the_persons_own(key):
+    value = "+1 415 555 0177" if "phone" in key else "jane.home@example.org"
+    people = [{**JANE, key: value}, OMAR, {**LIN, "other": value}]
+    assert _remove(people, _email("jane@example.com")).left == ("phone" if "phone" in key else "email",)
+
+
+@pytest.mark.parametrize("answer, own, every", [
+    ({"company_email": "info@acme.example", "home_page_email": "hello@acme.example", "email": "jane@example.com"},
+     {("email", "jane@example.com")},
+     {("email", "jane@example.com"), ("email", "info@acme.example"), ("email", "hello@acme.example")}),
+    ({"company": {"phone": "+1 212 555 0100"}, "homePageEmail": "hello@acme.example"}, set(),
+     {("phone", "12125550100"), ("email", "hello@acme.example")}),
+])
+def test_a_rehearsal_never_picks_a_value_colleagues_share(answer, own, every):
+    assert answers.sure_identifiers(json.dumps([answer]), own_only=True) == own
+    assert every <= answers.sure_identifiers(json.dumps([answer]))
+
+
+def _employee(first: str) -> dict:
+    return {"full_name": f"{first} Example", "email": f"{first.lower()}@acme.example",
+            "company_email": "info@acme.example"}
+
+
+@pytest.mark.parametrize("answer, picked", [
+    ({"company": {"name": "Acme Widgets", "company_email": "hello@acme.example",
+                  "employees": [_employee("Jane"), _employee("Omar")]}},
+     {("email", "jane@acme.example"), ("email", "omar@acme.example")}),
+    ({"company": {"emails": ["jane@acme.example", "omar@acme.example"]}},
+     {("email", "jane@acme.example"), ("email", "omar@acme.example")}),
+    ({"company": {"offices": [{"name": city, "company_phone": "+1 212 555 0100",
+                               "staff": [_employee("Jane"), _employee("Omar")]} for city in ("Paris", "Rome")]}},
+     {("email", "jane@acme.example"), ("email", "omar@acme.example")}),
+    ({"employees": [{**_employee(first), "company": {"emails": ["info@acme.example", "sales@acme.example"]}}
+                    for first in ("Jane", "Omar")]},
+     {("email", "jane@acme.example"), ("email", "omar@acme.example")}),
+    ({"company_email": "info@acme.example"}, set()),
+    ({"company": {"email": "info@acme.example"}}, set()),
+])
+def test_a_rehearsal_judges_a_shared_field_inside_the_row(answer, picked):
+    assert answers.sure_identifiers(json.dumps(answer), own_only=True) == picked
+
+
 def test_a_scan_that_takes_too_much_work_withholds(monkeypatch):
     people = [JANE, OMAR]
     assert _left(people, _email("jane@example.com")) == [OMAR]
