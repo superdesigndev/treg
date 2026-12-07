@@ -1226,7 +1226,24 @@ def _id_shape(endpoint_id: str) -> tuple[str, list[str]]:
     return head, [t for t in _SPLIT.split(rest) if t]
 
 
-def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3) -> list[str]:
+def _near_id_usable(ep: dict, cat: Catalog, keep: Callable[[dict], bool] | None) -> bool:
+    if ep.get("status") or paused(ep) or (keep is not None and not keep(ep)):
+        return False
+    if ep.get("kind") == "routed":
+        if not routed_discovery_on():
+            return False
+        return any(
+            (child := cat.by_id.get(cid)) is not None
+            and not child.get("status")
+            and not paused(child)
+            and (keep is None or keep(child))
+            for cid in ep.get("routed_children") or ()
+        )
+    return True
+
+
+def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3, *,
+             keep: Callable[[dict], bool] | None = None) -> list[str]:
     """Real ids close to one that doesn't exist — for the answer to an unknown id.
 
     An id is not free text: an agent that has one and is told only "no endpoint 'x'" has hit a dead
@@ -1238,7 +1255,8 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3) -> list[str]:
 
     Deliberately cheap and predictable, in this order: same provider and the same remaining segments
     ignoring the tier marker, then a shared-token overlap ranked by how much of the id matched. No
-    edit-distance library, no fuzzy threshold to tune.
+    edit-distance library, no fuzzy threshold to tune. `keep` lets a caller limit suggestions
+    to the endpoints available on its surface.
     """
     provider, want = _id_shape(endpoint_id)
     if not want:
@@ -1250,11 +1268,11 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3) -> list[str]:
     # credential. On a path that spends money, "did you mean <competitor>?" is provider routing
     # wearing a spellcheck's clothes, which is exactly what treg does not do:
     # treg compares providers side by side and the CALLER chooses.
-    if provider not in cat.provider_meta:
+    if provider != "treg" and provider not in cat.provider_meta:
         return []
     exact, scored = [], []
     for eid, ep in cat.by_id.items():
-        if ep.get("provider") != provider:
+        if ep.get("provider") != provider or not _near_id_usable(ep, cat, keep):
             continue
         _, have = _id_shape(eid)
         if not have:

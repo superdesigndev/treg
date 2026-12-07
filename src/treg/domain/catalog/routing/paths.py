@@ -334,16 +334,27 @@ def linkedin_url(v: Any) -> str | None:
 
 def free_mail(domain: Any) -> bool:
     """True for a mailbox domain anyone can open (gmail.com, outlook.com, ...)."""
-    return isinstance(domain, str) and domain.lower() in _FREE_MAIL
+    return isinstance(domain, str) and _is_free_mail(domain.lower())
+
+
+def _is_free_mail(domain: str) -> bool:
+    return domain in _FREE_MAIL or _REGIONAL_MAIL.fullmatch(domain) is not None
+
+
+def personal_email(v: Any) -> bool:
+    """True for an address at a free mailbox (`free_mail`)."""
+    return isinstance(v, str) and "@" in v and free_mail(v.rsplit("@", 1)[1].strip())
 
 
 def email_domain(v: Any) -> str | None:
     if not isinstance(v, str) or "@" not in v:
         return None
     d = v.rsplit("@", 1)[1].lower()
-    return None if d in _FREE_MAIL else d
+    return None if _is_free_mail(d) else d
 
 
+# yahoo.ca, hotmail.com.ar. Not outlook or live: some of those country domains are other companies'.
+_REGIONAL_MAIL = re.compile(r"(?:yahoo|hotmail)\.(?:com?\.)?[a-z]{2}")
 # Mailboxes anyone can open (global and regional free mail, ISP mail, common disposable and alias services):
 # their domain says nothing about the person's company.
 _FREE_MAIL = frozenset({
@@ -358,7 +369,13 @@ _FREE_MAIL = frozenset({
     "aliyun.com", "139.com", "naver.com", "daum.net", "hanmail.net", "nate.com", "yahoo.co.jp",
     "yahoo.co.uk", "yahoo.fr", "yahoo.de", "yahoo.es", "yahoo.it", "yahoo.com.br", "yahoo.co.in",
     "hotmail.co.uk", "hotmail.fr", "hotmail.de", "hotmail.it", "hotmail.es", "outlook.de", "outlook.fr",
-    "outlook.es", "outlook.jp", "live.co.uk", "live.fr", "web.de", "gmx.de", "gmx.at", "gmx.ch",
+    "outlook.es", "outlook.jp", "outlook.at", "outlook.be", "outlook.cl", "outlook.co.id", "outlook.co.il",
+    "outlook.co.th", "outlook.com.ar", "outlook.com.au", "outlook.com.br", "outlook.com.gr", "outlook.com.tr",
+    "outlook.com.vn", "outlook.cz", "outlook.dk", "outlook.hu", "outlook.ie", "outlook.in", "outlook.it",
+    "outlook.kr", "outlook.my", "outlook.ph", "outlook.pt", "outlook.sa", "outlook.sg", "outlook.sk",
+    "live.at", "live.be", "live.ca", "live.cl", "live.cn", "live.co.za", "live.com.ar", "live.com.au",
+    "live.com.mx", "live.com.pt", "live.de", "live.dk", "live.ie", "live.in", "live.it", "live.jp", "live.nl",
+    "live.no", "live.se", "live.co.uk", "live.fr", "web.de", "gmx.de", "gmx.at", "gmx.ch",
     "t-online.de", "freenet.de", "orange.fr", "wanadoo.fr", "free.fr", "laposte.net", "sfr.fr",
     "libero.it", "virgilio.it", "tiscali.it", "seznam.cz", "wp.pl", "onet.pl", "o2.pl", "interia.pl",
     "uol.com.br", "bol.com.br", "terra.com.br", "rediffmail.com",
@@ -462,6 +479,43 @@ def address_country(address: Any, country: Any) -> str | None:
 def iso_country(v: Any) -> str | None:
     """`TH`, `th`, `Thailand` or `uk` -> `th`/`gb`; None when the value names no ISO country."""
     return _country_code(v)
+
+
+_COUNTRY_ALIASES = {
+    "uk": "gb", "u k": "gb", "great britain": "gb", "britain": "gb", "england": "gb", "scotland": "gb",
+    "wales": "gb", "usa": "us", "u s": "us", "u s a": "us", "united states of america": "us",
+    "turkey": "tr", "czechia": "cz", "russian federation": "ru", "viet nam": "vn", "holland": "nl",
+    "macau": "mo", "macau sar": "mo", "macao sar": "mo", "macao s a r": "mo", "ivory coast": "ci",
+    "cote divoire": "ci",
+    "uae": "ae", "u a e": "ae", "republic of korea": "kr", "korea republic of": "kr", "korea": "kr",
+    "korea democratic people s republic of": "kp", "hong kong sar": "hk", "hong kong s a r": "hk",
+    "hong kong sar china": "hk", "people s republic of china": "cn", "taiwan province of china": "tw",
+    "iran islamic republic of": "ir", "syrian arab republic": "sy",
+    "lao people s democratic republic": "la", "moldova republic of": "md",
+    "tanzania united republic of": "tz", "bolivia plurinational state of": "bo",
+    "venezuela bolivarian republic of": "ve", "palestine": "ps",
+    "democratic republic of the congo": "cd", "congo the democratic republic of the": "cd",
+    "brunei": "bn", "swaziland": "sz", "macedonia": "mk", "cape verde": "cv", "sint maarten": "sx",
+    "myanmar burma": "mm", "burma": "mm", "british virgin islands": "vg", "us virgin islands": "vi",
+    "falkland islands": "fk", "east timor": "tl", "republic of ireland": "ie", "bosnia": "ba",
+    "trinidad tobago": "tt", "micronesia federated states of": "fm", "vatican": "va", "holy see": "va",
+}
+_COUNTRY_NAMES: dict[str, str] = {}
+
+
+def country_alpha2(v: Any) -> str | None:
+    """`country_alpha2('Türkiye')` → 'TR': a provider's country field as an ISO 3166-1 alpha-2 code,
+    from a code, a name or another common spelling (`The Netherlands`, `U.K.`, `Turkey`), accents
+    and punctuation aside; None for anything else. Only for a field that holds a country: it reads
+    more spellings than `iso_country`, which free text goes through."""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    key = _fold(v).removeprefix("the ")
+    names = _table("countries.json")
+    if not _COUNTRY_NAMES:
+        _COUNTRY_NAMES.update({_fold(name): code for code, name in names.items()})
+    code = _COUNTRY_ALIASES.get(key) or (key if key in names else _COUNTRY_NAMES.get(key))
+    return code.upper() if code else None
 
 
 def country_names() -> frozenset[str]:
@@ -639,6 +693,31 @@ def current_role(history: Any) -> dict | None:
         return isinstance(d, dict) and bool(d.get("to"))
     pool = [r for r in roles if not ended(r)] or roles
     return max(pool, key=start)  # max keeps the first of equal starts
+
+
+_LEGAL_SUFFIX = re.compile(r"[\s,]+(?:inc|corp|corporation|co|company|ltd|limited|llc|plc|gmbh|ag|sa)\.?$", re.I)
+
+
+def main_role(items: Any, headline: Any, name_key: Any, flag: Any = None) -> dict | None:
+    """`main_role(currentPosition, headline, 'companyName')` — of a person's current positions, the
+    one whose company their headline names (`Microsoft` says `Microsoft Corporation`), else the
+    first: a chief executive with a board seat lists both as current. With a flag, only the items
+    it marks current count: `'is_current'` true, or an end date that reads `Present` (`'endDate'`,
+    as text or as `{text}`)."""
+    rows = [r for r in items if isinstance(r, dict)] if isinstance(items, list) else []
+    def now(r: dict) -> bool:
+        mark = get_path(r, str(flag))
+        mark = mark.get("text") if isinstance(mark, dict) else mark
+        return mark is True or isinstance(mark, str) and mark.strip().lower() == "present"
+    if flag is not None:
+        rows = [r for r in rows if now(r)]
+    said = headline if isinstance(headline, str) else ""
+    def named(r: dict) -> bool:
+        name = get_path(r, str(name_key))
+        if not isinstance(name, str) or not name.strip():
+            return False
+        return _says(said, name.strip()) or _says(said, _LEGAL_SUFFIX.sub("", name.strip()) or name.strip())
+    return next((r for r in rows if named(r)), rows[0] if rows else None)
 
 
 def flagged(items: Any, *flags: Any) -> dict | None:
@@ -988,10 +1067,10 @@ TRANSFORMS = {"values": values, "get": get_path, "null_if": null_if, "choose": c
               "list": as_list, "at_least": at_least, "at_most": at_most, "ceil_to": ceil_to, "zero_based": zero_based,
               "linkedin_handle": linkedin_handle, "linkedin_url": linkedin_url,
               "x_post_id": x_post_id, "linkedin_job_id": linkedin_job_id, "reddit_post_id": reddit_post_id,
-              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code,
+              "email_domain": email_domain, "host": host, "fmt": fmt, "obj": obj, "tca_filter": tca_filter, "csv": csv, "country_name": country_name, "country_code": country_code, "country_alpha2": country_alpha2,
               "e164_digits": e164_digits, "key": key, "starts_with": starts_with, "http_error": http_error, "wall_page": wall_page, "pages_miss": pages_miss, "lost_path": lost_path, "no_result_on_site": no_result_on_site, "quoted_absent": quoted_absent, "with_country_code": with_country_code,
               "count_with": count_with, "role_seniority": role_seniority, "role_department": role_department,
-              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "flagged": flagged, "past_titles": past_titles}
+              "scalar": scalar, "instagram_handles": instagram_handles, "current_role": current_role, "main_role": main_role, "flagged": flagged, "past_titles": past_titles}
 
 _CALL = re.compile(r"^(\w+)\((.*)\)$")
 _DIV = re.compile(r"^(.+?)\s*/\s*(\d+(?:\.\d+)?)$")

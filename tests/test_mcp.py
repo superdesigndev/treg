@@ -836,6 +836,21 @@ async def test_discover_disables_unused_change_capabilities(clients) -> None:
     assert capabilities["resources"]["subscribe"] is False
 
 
+@pytest.mark.parametrize("user_agent,review_visible", [
+    ("openai-mcp/1.0", False), ("codex-mcp-client/1.0", False), ("claude-code/2.0", True),
+])
+async def test_discover_shows_review_instructions_only_to_eligible_clients(clients, user_agent, review_visible):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = user_agent
+        r = await _modern_rpc(c, "server/discover", token=token)
+
+    assert r.status_code == 200, r.text
+    instructions = r.json()["result"]["instructions"]
+    assert "catalog_search" in instructions
+    assert all((f"{tool}(" in instructions) is review_visible for tool in ("review", "mark", "compare"))
+
+
 async def test_subscription_listen_is_not_served(clients) -> None:
     """SDK 2.0 registers listen by default; treg refuses it through the public middleware seam."""
     async with mcp_session(clients) as c:
@@ -1484,12 +1499,35 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     # POSITIVE cases for the two id shapes the same-provider rule silently killed. Without these the
     # assertion above is vacuous for them — "suggests nothing" trivially satisfies "suggests nothing
     # cross-provider", which is how a fix that helped no hyphenated provider kept a green test.
-    hyphenated = next(e for e in cat.by_id if e.startswith("google-ads.x."))
+    hyphenated = next(e["id"] for e in cat.endpoints if e["id"].startswith("google-ads.x."))
     assert cs.near_ids(hyphenated.replace(".x.", ".", 1), cat) == [hyphenated], \
         "a provider whose name contains a hyphen must still resolve"
-    x_owned = next(e for e in cat.by_id if e.split(".")[0] == "x")
+    x_owned = next(e["id"] for e in cat.endpoints if e["provider"] == "x")
     assert x_owned in cs.near_ids(x_owned, cat), \
         "the provider literally named 'x' must not be erased by stripping the 'x' tier marker"
+
+
+def test_near_ids_skip_unavailable_rows_before_ranking(monkeypatch):
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    assert store.near_ids("treg.email.find", cat, limit=1) == ["treg.people.email.find"]
+    retired = next(ep for ep in cat.by_id.values() if ep.get("status") == "retired")
+    assert retired["id"] not in store.near_ids(retired["id"], cat)
+    assert store.near_ids("lusha.companies-signals", cat, keep=lambda ep: ep["provider"] != "lusha") == []
+
+    monkeypatch.setattr(get_settings(), "paused_providers", "lusha")
+    assert store.near_ids("lusha.companies-signals", cat) == []
+
+    monkeypatch.setattr(get_settings(), "routed_discovery", "off")
+    assert store.near_ids("treg.email.find", cat) == []
+    monkeypatch.setattr(get_settings(), "routed_discovery", "on")
+
+    routed = cat.by_id["treg.people.email.find"]
+    child_providers = sorted({cat.by_id[cid]["provider"] for cid in routed["routed_children"]})
+    monkeypatch.setattr(get_settings(), "paused_providers", ",".join(child_providers))
+    assert "treg.people.email.find" not in store.near_ids("treg.email.find", cat)
 
 
 async def test_the_SEARCH_TOOL_itself_ranks_on_evidence_not_just_the_helper(clients):
@@ -2212,3 +2250,52 @@ async def test_team_call_tools_expose_result_state_in_output_schema():
     tools = {t.name: t for t in await mcp.mcp.list_tools()}
     for name in ("call", "call_media"):
         assert tools[name].output_schema["properties"]["result_state"]["anyOf"][0]["const"] == "empty"
+    assert tools["call"].output_schema["properties"]["call_template"]["anyOf"] == [
+        {"type": "string"}, {"type": "null"},
+    ]
+    assert "call_template" not in tools["call_media"].output_schema["properties"]
+
+
+def test_body_falls_back_to_text_on_deeply_nested_json_recursion_error():
+    import httpx
+
+    from treg import mcp
+
+    deep = ("[" * 10_000) + "1" + ("]" * 10_000)
+    response = httpx.Response(200, text=deep, headers={"content-type": "application/json"})
+    assert mcp._body(response) == deep
+
+
+@pytest.mark.parametrize(("headers", "client_name", "expected"), [
+    ({"User-Agent": "Claude-User"}, "", True),
+    ({"User-Agent": "Claude-User/1.0"}, "", True),
+    ({"User-Agent": "openai-mcp/1.0.0"}, "", True),
+    ({"Origin": "https://claude.ai"}, "", True),
+    ({}, "claude-ai", True),
+    ({"User-Agent": "claude-code/2.1.330"}, "claude-code", False),
+    ({"User-Agent": "Cursor"}, "cursor", False),
+    ({"User-Agent": "codex-mcp-client/0.160.1"}, "", False),
+    ({}, "", False),
+])
+def test_is_hosted_chat_client_matches_bare_claude_user_and_chat_connectors(headers, client_name, expected):
+    from treg import mcp
+
+    assert mcp._is_hosted_chat_client(headers, client_name) is expected
+
+
+def test_fit_recent_calls_trims_oldest_entries_to_fit_envelope_budget():
+    from treg import mcp
+
+    out = {
+        "team": "example",
+        "calls": [
+            {"call_id": f"c{i}", "endpoint_id": "crawl4ai.web.scrape", "async_task": {"note": "x" * 25_000}}
+            for i in range(10)
+        ],
+    }
+    assert mcp._call_result_wire_bytes(out) > mcp._CHAT_RESULT_ENVELOPE_BYTES
+    mcp._fit_recent_calls(out, mcp._CHAT_RESULT_ENVELOPE_BYTES)
+    assert mcp._call_result_wire_bytes(out) <= mcp._CHAT_RESULT_ENVELOPE_BYTES
+    assert 0 < len(out["calls"]) < 10
+    assert out["calls"][0]["call_id"] == "c0"
+    assert "pass a smaller limit" in out["detail"]

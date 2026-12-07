@@ -92,9 +92,24 @@ are present. Routed endpoints show `routing.plan` and `routing.also` for compari
 Use the team surface's `call.max_cost_usd` argument or `headers["X-Treg-Route-Max-Cost"]` on
 either surface to cap any call billed from the team's treg balance. If a team-surface caller
 supplies both, the values must match. The V2 tool schemas stay fixed: `TeamCallOut` adds
-`result_state` only on `/mcp/` and composes 2xx empty-result guidance ahead of any rendered
-invitation in `hint` (keeping `compare` inline), while V2 keeps its submitted `CallOut` output
-schema, never invites, and carries empty-result guidance in `hint` and `suggestion`.
+`result_state` and `call_template` only on `/mcp/` and composes 2xx empty-result guidance ahead of
+any rendered invitation in `hint` (keeping `compare` inline), while V2 keeps its submitted
+`CallOut` output schema, never invites, and carries empty-result guidance in `hint` and
+`suggestion`.
+
+When treg refuses a catalog call for a wrong HTTP method, the team `call` hint names the
+endpoint's method and tells the caller to keep its original arguments without attaching an
+example template. For a bad parameter, the team `call` tool returns a `call_template` when the
+template covers the required path/body parameters; rows needing a team label, caller email,
+headers, or omitted path/body parameters fall back to `catalog_get`. V2 points to `catalog_get`
+for every such recovery. The hint uses MCP arguments (`params`, `query`, `body`,
+`form`/`uploads`, or `headers`) matching the endpoint's input shape. The original refusal body is
+preserved, and the caller decides whether to retry. A `route_max_cost` refusal names the ceiling
+controls available on that surface and suggests narrowing filters or result count when supported.
+
+When an endpoint id misses, `catalog_get` suggests nearby available catalog ids or points to
+`catalog_search(query=...)`. If the provider is paused, the hint names an available routed
+endpoint or another visible provider for the same capability when one exists.
 
 When either surface or shared MCP code changes, review both; tests must compare the shared behavior
 and prove the listed differences. Keep these V2 properties fixed unless a new directory review
@@ -134,8 +149,12 @@ shadowed by a same-named team tool. A change is incomplete if only one MCP test 
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
   pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`) with `page` (total, next offset)
-  ahead of the body, because clients cut long tool replies. In a session with `X-Treg-End-User` it
-  reads only that end user's calls ([end-user connections](end-user-connections.md)).
+  ahead of the body, because clients cut long tool replies. `_fit_result_page` shortens an
+  oversized page to the caller's combined JSON envelope budget (224 KiB for ChatGPT `openai-mcp/`
+  and Claude.ai `Claude-User` / `claude.ai` hosted chat connectors, 4.5 MiB otherwise) while
+  keeping `page` and `result.response` cursors in sync, and `_fit_recent_calls` trims oversized
+  recent-call lists. In a session with `X-Treg-End-User` it reads only that end user's calls
+  ([end-user connections](end-user-connections.md)).
 - `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. The directory surface and
   `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
   only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need
@@ -143,8 +162,8 @@ shadowed by a same-named team tool. A change is incomplete if only one MCP test 
   like `call_result`). See [feedback](feedback.md).
 - **OpenAI clients** (`openai-mcp/` for ChatGPT and its plugin reviewer, `codex-mcp-client/` for Codex,
   by User-Agent) are not offered `review`, `mark` or `compare`: `_OpenAIClientGate` drops them from `tools/list` and the
-  instructions. Their tool calls also send an empty `X-Treg-Hints` because OpenAI's review treats
-  agent-initiated ratings as analytics collection.
+  instructions returned by `initialize` and `server/discover`. Their tool calls send an empty
+  `X-Treg-Hints` because OpenAI's review treats agent-initiated ratings as analytics collection.
 
 **Annotations.** `call` is destructive, open-world and non-idempotent: treg relays to somebody else's
 API and cannot know whether that endpoint charges, writes or deletes; claiming otherwise would be a

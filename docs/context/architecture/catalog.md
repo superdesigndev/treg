@@ -792,13 +792,19 @@ their rows out of `_match` (search, candidates, near misses, rank band), `added_
 `_capability_alternatives` and routed plans. `by_id` keeps them, so a direct lookup or call answers
 `503 provider_paused` (`interface/api.md`). Lifting the pause restores them unchanged.
 
+`near_ids` matches within the requested provider, including `treg` for routed ids when routed
+discovery is enabled and at least one routed child is active, and skips retired, broken, and
+paused rows. MCP also filters out rows hidden on its surface before ranking the suggestions.
+
 ### `platform_blocked:` - works upstream, but not on treg's plan
 
 For a route that works but that treg's own subscription cannot serve (a plan-gate 403 on the shared
 key). `status: broken` would be a lie (a caller's own bigger plan serves it), and leaving it
 unmarked sells an offer that fails after planning. `platform_blocked: <reason>` keeps the row in
 discovery, makes `platform_eligible()` refuse it, and rides on the served row so every surface says
-"bring your own key" before the call.
+"bring your own key" before the call. The access preview (`catalog get`) and the refusal of a call
+made with no key of the team's quote the reason, so a reason that names another tool sends the
+caller there.
 
 ### First-party OAuth providers
 
@@ -1248,6 +1254,9 @@ unmapped word is stored NULL and logged; `tests/test_call_verdict.py` holds ever
 to a mapped word. `cost_units` gives an upper bound in catalog-priced units, used by both the quote
 and the plan through `routing/plan.py::cost_at`. `max` (`{limit: 8}`) drops the child for a larger
 request (a number, or a string of ASCII digits) rather than letting it answer less than asked.
+`work_email: true` (a provider that refuses webmail) reads an `email` at a free mailbox
+(`routing/paths.py::personal_email`) as not given: the child takes another identifier it accepts, or
+is dropped. A direct call to the row still relays the address.
 `paging: {cursor: <body. or queryParams. path>}` (beside `out.next_cursor`) lets a routed answer
 continue on this child ([proxy-model](proxy-model.md) § Routed endpoints). A routed adapter maps
 `out.next_cursor` only with `paging` naming a parameter of its provider row: without it the
@@ -1331,13 +1340,17 @@ an invalid extra never disables the primary.
   "Child guards").
 - **Execution** (`application/call/route.py`): each attempt is a full child `execute_call` with
   `call_ref` `{parent}:r{n}` and the ordinary hold, ladder, relay, settle, audit and cancellation.
-  - Vendor 4xx (not 402/405/408/410/429) is usually the caller's fault, but scrapers answer 400 for
+  - Vendor 4xx (not 402/405/408/410/424/429) is usually the caller's fault, but scrapers answer 400 for
     their own outages, so the waterfall continues ONLY to candidates that bill nothing for a
     rejection (per_success, free, the team's own key, or per_call at most `CHEAP_RETRY_MICRO`),
     never the same provider. All rejecting means `route_caller_fault`. Once another provider has
     answered the same question, a 4xx is that provider's own (`rejected`) and the waterfall goes on.
     A declared `miss` status is a MISS.
-  - 405 and 410 are the provider's own and fall over like a 5xx. Our 5xx/503/429 or a vendor
+  - 405 and 410 are the provider's own and fall over like a 5xx. So does 424 (Failed Dependency:
+    what the provider depends on failed, such as the page it was asked to fetch); it is an error
+    in `tried`, and neither short-window health nor the endpoint statistics hold it against the
+    provider. A declared `miss` or `not_found` status keeps its declared meaning, 424 included.
+    Our 5xx/503/429 or a vendor
     5xx/429/402 is an error: next candidate, at most two extra, only for idempotent contracts. A
     child's `tool_access_denied`, `policy_denied` or `capability_pinned` refusal, and a platform
     child's vendor 401/403 (treg's credential), fall back the same way. Balance and spend-cap
