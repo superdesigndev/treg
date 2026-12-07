@@ -4791,6 +4791,35 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+GETMCPADS = OAuthProvider(
+    service="getmcpads",
+    display_name="Get MCP Ads",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Get MCP Ads API key (gma_live_… or gma_test_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.getmcpads.com/dashboard/api-keys",
+    setup_action_label="Get your Get MCP Ads API key",
+    setup_steps=(
+        "Sign up at getmcpads.com, connect your ad platforms in Dashboard → Sources and select the ad accounts to report on.",
+        "Open Dashboard → API keys, create a live key with its accounts and permissions, and copy it (it is shown once).",
+    ),
+    setup_note=(
+        "Reports come from the ad accounts you connected to Get MCP Ads (Meta, Google, TikTok, LinkedIn, Microsoft and more), "
+        "within your Get MCP Ads plan's Data allowance; there is no per-call charge. A gma_test_ key returns labeled synthetic data. "
+        "An invalid key returns 401 UNAUTHORIZED on GET /v1/accounts."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Daily performance reports from your own ad accounts on 15+ ad platforms, through one query format.",
+    base_url="https://api.getmcpads.com/v1",
+    docs_url="https://www.getmcpads.com/docs/data-api",
+    probe_path="/accounts",  # free, not counted; invalid key: 401 UNAUTHORIZED
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4819,7 +4848,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
+        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING, GETMCPADS,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
     )
 }
