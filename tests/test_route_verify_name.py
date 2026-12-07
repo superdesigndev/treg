@@ -11,12 +11,13 @@ import pytest
 from httpx import AsyncClient
 from sqlmodel import select
 
+from treg import crypto
 from treg.application.call import service as call_service
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
-from treg.models import Hold, LedgerEntry
+from treg.models import Hold, LedgerEntry, Secret, Tool
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_route_verify_phone import FIND, _quickenrich, _tomba
@@ -144,16 +145,44 @@ async def test_the_budget_kept_for_the_check_includes_the_margin(clients: AsyncC
     assert seen == ["quickenrich"] and r.json()["_treg"]["verification"]["reason"] == "over_cost_limit"
 
 
-async def test_a_teams_own_checker_key_needs_no_budget(clients: AsyncClient, name_on):
-    from treg.application.call import route as call_route
-    from treg.models import Secret
+async def _own(row):
     async with session_maker() as db:
-        secret = Secret(org_id=1, owner="tim@superdesign.dev", name="trestleiq", value="x")
-        db.add(secret)
+        db.add(row)
         await db.commit()
-    caller = type("C", (), {"org_id": 1})()
-    assert await call_route._has_own_key("trestleiq", caller) is True
-    assert await call_route._has_own_key("dropleads", caller) is False
+
+
+async def test_a_teams_own_checker_key_needs_no_budget(clients: AsyncClient, name_on, monkeypatch):
+    await _own(Secret(org_id=1, owner="tim@superdesign.dev", name="trestleiq", value=crypto.encrypt("x")))
+    _, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")],
+                                                "dropleads": [PERSON], "trestle": [_trestle(True)]},
+                         body=URL, **{"X-Treg-Route-Max-Cost": "0.02"})
+    assert seen == ["quickenrich", "dropleads", "trestle"]
+
+
+async def test_a_team_tool_for_another_trestle_path_is_not_the_checkers_key(clients: AsyncClient, name_on, monkeypatch):
+    await _own(Tool(org_id=1, owner="tim@superdesign.dev", name="trestle-address", host="api.trestleiq.com",
+                    base_url="https://api.trestleiq.com/3.1/location", bindings=[]))
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
+                         body=URL, **{"X-Treg-Route-Max-Cost": "0.02"})
+    assert seen == ["quickenrich"] and r.json()["_treg"]["verification"]["reason"] == "over_cost_limit"
+
+
+async def test_no_name_is_bought_when_no_key_can_check(clients: AsyncClient, name_on, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "quickenrich,tomba,dropleads")
+    get_settings.cache_clear()
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]}, body=URL)
+    v = r.json()["_treg"]["verification"]
+    assert seen == ["quickenrich"] and v["reason"] == "no_checker" and v["cost_micro"] == 0
+
+
+@pytest.mark.parametrize("body", [NAMED, URL])
+@pytest.mark.parametrize("spelling", ["trestleiq", "Tomba, TrestleIQ"])
+async def test_an_excluded_checker_is_not_asked(clients: AsyncClient, name_on, monkeypatch, body, spelling):
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("4155550142", "US")]},
+                         body=body, **{"X-Treg-Route-Exclude": spelling})
+    v = r.json()["_treg"]["verification"]
+    assert seen == ["quickenrich"] and r.json()["output"]["phone"] == "+14155550142"
+    assert v["reason"] == "excluded" and v["cost_micro"] == 0
 
 
 async def test_without_a_name_the_hit_stands_unchecked(clients: AsyncClient, name_on, monkeypatch):

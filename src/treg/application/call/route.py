@@ -2602,15 +2602,21 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         return _unchecked("no_checker"), 0
     if check.when and not P.evaluate(check.when, {check.field: value}):
         return _unchecked(check.skip_reason), 0
+    excluded = {p.strip().lower() for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode()
+                for p in v.decode("latin-1").split(",")}
+    if ep["provider"].lower() in excluded:
+        return _unchecked("excluded"), 0   # the caller ruled this checker out
     if check.name_from:
         # The check compares the hit with a person's name, so the name comes first.
         person = {} if person is None else person
         name_cost = 0
         if not person.get("full_name") and "name_lookup" not in person:
             budget = remaining
-            if remaining is not None and remaining < (price := _check_price(cat, ep)) + NAME_MAX_COST_MICRO \
-                    and not await _has_own_key(ep["provider"], parent.input.caller):
-                budget = remaining - price   # a name is no use without the check it is for
+            access = await _check_access(ep, parent.input.caller)   # a name is no use without the check it is for
+            if access["tier"] in ("none", "restricted"):
+                return _unchecked("no_checker" if access["tier"] == "none" else "not_allowed"), 0
+            if remaining is not None and access.get("metered"):
+                budget = remaining - _check_price(cat, ep)
                 if budget < 0:
                     return _unchecked("over_cost_limit"), 0
             person["name_lookup"] = True   # asked once a call, found or not
@@ -2703,18 +2709,15 @@ def _check_price(cat, ep: dict) -> int:
     return with_margin(cost_at(cat.cost_view(ep.get("cost"), ep["provider"]), {}, cat.adapters.get(ep["id"])) or 0)
 
 
-async def _has_own_key(provider: str, caller) -> bool:
-    """Whether the team calls this provider on its own tool or key, which treg never meters."""
-    if caller.org_id is None:
-        return False
-    from sqlalchemy import select as _select
-    from ...models import Tool
-    registered = oauth_providers.get(provider)
-    async with session_maker() as db:
-        if registered is not None and registered.base_url and (await db.execute(_select(Tool.id).where(
-                Tool.org_id == caller.org_id, Tool.host == _host_of(registered.base_url)).limit(1))).first():
-            return True
-        return await _marketplace_secret(provider, caller.org_id, db) is not None
+async def _check_access(ep: dict, caller) -> dict:
+    """Which credential the check itself would run on, as catalog access answers it for this endpoint.
+    A team tool on the provider's host counts only where it covers the endpoint's path."""
+    from .access import catalog_endpoint_access   # it imports this module
+    try:
+        async with session_maker() as db:
+            return await catalog_endpoint_access(endpoint_id=ep["id"], authorization_method="", caller=caller, db=db)
+    except CallFailure as exc:
+        return {"tier": "restricted" if exc.kind in _CANDIDATE_LOCAL_FAILURES else "none"}
 
 
 async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining: int | None, pending: list,

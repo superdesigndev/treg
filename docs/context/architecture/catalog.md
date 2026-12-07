@@ -1087,8 +1087,10 @@ hands back the nested call's own), so the archived answer can be read later by e
   kept, `not_us_number`. `name_from` is the routed endpoint asked for `full_name` (by LinkedIn URL or
   email) when the caller sent none: one child `:n` a call, at most `NAME_MAX_COST_MICRO`, its cost
   part of the first check's `cost_micro`. `X-Treg-Route-Exclude` holds for it, and it leaves the cost
-  ceiling room for the check or does not run (`over_cost_limit`). With no name of two words found (a
-  first name alone would reject the right number) the hit is kept, `no_name`. The line's
+  ceiling room for the check or does not run (`over_cost_limit`), as when no credential the team can
+  use serves the check (`no_checker`, `not_allowed`; `_check_access`). Excluding TrestleIQ itself
+  keeps the hit, `excluded`, as excluding any directly called checker does. With no whole name found
+  (a given name alone, even of two words, would reject the right number) the hit is kept, `no_name`. The line's
   being live is not checked.
 - `ad_hashes` (opt-in via `X-Treg-Route-Ad-Hashes`) names the output field holding an email. After
   a hit, `route._ad_hashes` adds `_treg.ad_hashes`: `domain/catalog/routing/ad_hashes.hashes` gives
