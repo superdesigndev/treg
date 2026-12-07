@@ -1,0 +1,37 @@
+{
+  "model": "google/gemini-decision-1-20261111",
+  "answers": {
+    "animal": {
+      "type": "choice",
+      "choice": "dog",
+      "probabilities": {
+        "cat": 0.01609699687186144,
+        "dog": 0.9736480161847776,
+        "none": 0.01025498694336093
+      },
+      "confidence": 0.9736480161847776
+    },
+    "cute": {
+      "type": "score",
+      "score": 0.8851475810195732,
+      "legend": {
+        "0": "not cute",
+        "1": "somewhat cute",
+        "2": "very cute"
+      },
+      "probabilities": {
+        "0": 0.35329761165428397,
+        "1": 0.4082571956718588,
+        "2": 0.2384451926738572
+      },
+      "confidence": 0.4082571956718588
+    }
+  },
+  "usage": {
+    "input_tokens": 1232,
+    "output_tokens": 0,
+    "cost": 0.0001232
+  },
+  "id": "gen-dec-1796685241-m0IDy6wuOzFGaWrjHUAv",
+  "provider": "Google AI Studio"
+}
