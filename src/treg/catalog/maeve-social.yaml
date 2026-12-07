@@ -1,0 +1,379 @@
+# unverified: every endpoint acts on the workspaces granted to the connected Maeve Social API key,
+# so it requires a team's own Maeve connection before it can be called.
+#
+# Start with maeve-social.workspaces.list to discover the workspaceId UUIDs granted to the key, then
+# list connected social accounts (maeve-social.accounts.list) and read each account's publishing
+# capabilities (maeve-social.account.capabilities) before creating an unscheduled draft.
+#
+# DELIBERATELY ABSENT FROM FIRST LISTING: scheduling, immediate publishing, content updates and
+# deletion, direct messaging and inbox automation, paid ads and budget mutations, API-key management,
+# media uploads and deletion, client review actions and account connection flows. Draft creation uses
+# body_allowlist to pin POST /v1/workspaces/{workspaceId}/content to unscheduled drafts only.
+provider: maeve-social
+source:
+  docs: https://api.maevesocial.com/docs
+  openapi: https://api.maevesocial.com/docs/openapi.json
+  curated: 2026-12-07
+
+pricing_url: https://maevesocial.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://maevesocial.com/pricing', checked: '2026-12-07', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's Maeve plan"}
+
+proposed_capabilities:
+  maeve-social.workspaces.list: "List the Maeve workspaces your API key can access"
+  maeve-social.accounts.list: "List connected social accounts in a workspace"
+  maeve-social.account.capabilities: "Get a connected account's publishing capabilities and rules"
+  maeve-social.calendar.list: "Read a workspace calendar feed over a date range"
+  maeve-social.content.list: "List content items in a workspace with status and workflow filters"
+  maeve-social.content.detail: "Get one content item's full details, media and settings"
+  maeve-social.draft.create: "Create an unscheduled content draft for a connected account"
+  maeve-social.analytics.workspace: "Get aggregated social analytics across a workspace"
+  maeve-social.analytics.account: "Get social analytics for one connected account"
+  maeve-social.analytics.posts.list: "List published post analytics across connected accounts"
+  maeve-social.analytics.post.detail: "Get performance analytics for one published post"
+  maeve-social.media.list: "List and search files in a workspace media library"
+  maeve-social.competitors.list: "List tracked Instagram Watchlist accounts in a workspace"
+  maeve-social.competitors.posts: "List collected posts for an Instagram Watchlist account"
+  maeve-social.competitors.benchmark: "Get benchmark metrics for an Instagram Watchlist account"
+
+endpoints:
+  - id: maeve-social.maeve-social.workspaces.list
+    added: '2026-12-07'
+    capability: maeve-social.workspaces.list
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces
+    name: "Your Maeve workspaces (id, name)"
+    summary: "List the Maeve workspaces your API key can access, with each workspace id and name"
+    note: "Every workspace-scoped endpoint takes a workspaceId UUID from this response."
+    test_request: {queryParams: {}}
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.accounts.list
+    added: '2026-12-07'
+    capability: maeve-social.accounts.list
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/integrations
+    name: "Connected social accounts in a Maeve workspace"
+    summary: "List the connected social accounts in a Maeve workspace, with account id, network, handle and connection status"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      note: "Status is connected, requires_reauth, disabled or auth_incomplete. Pass an account id as integrationId in content, draft and analytics calls."
+    unverified: "the path takes a workspaceId from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.account.capabilities
+    added: '2026-12-07'
+    kind: account
+    capability: maeve-social.account.capabilities
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/integrations/{integrationId}/capabilities
+    name: "Connected account publishing rules by account id"
+    summary: "Get the curated publishing capabilities, supported post types, media limits and allowed settings for one connected social account"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+        integrationId: {type: string, required: true, note: "connected account UUID from maeve-social.accounts.list"}
+      note: "Read this before maeve-social.draft.create so postType, media counts and settings match the connected account."
+    unverified: "the path takes workspace and connected-account ids from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.calendar.list
+    added: '2026-12-07'
+    capability: maeve-social.calendar.list
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/calendar/feed
+    name: "Maeve calendar feed by date range"
+    summary: "Read the Maeve calendar feed for a workspace over a date range, including scheduled posts, drafts, notes and optional tasks"
+    input:
+      queryArrayEncoding: comma
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      queryParams:
+        startDate: {type: string, required: true, note: "ISO 8601 start date or timestamp", example: "2026-12-01T00:00:00.000Z"}
+        endDate: {type: string, required: true, note: "ISO 8601 end date or timestamp", example: "2026-12-08T00:00:00.000Z"}
+        status: {type: string, required: false, enum: [draft, pending_approval, rejected, scheduled, sent, failed, cancelled], example: "scheduled"}
+        statuses: {type: array, required: false, minItems: 1, items: {type: string, enum: [draft, pending_approval, rejected, scheduled, sent, failed, cancelled]}, note: "filter by multiple publication statuses"}
+        workflowStatus: {type: string, required: false, enum: [drafting, review, approved, scheduled, published], example: "drafting"}
+        workflowStatuses: {type: array, required: false, minItems: 1, items: {type: string, enum: [drafting, review, approved, scheduled, published]}, note: "filter by multiple workflow statuses"}
+        integrationId: {type: string, required: false, note: "filter to one connected account UUID"}
+        campaignId: {type: string, required: false, note: "filter to one campaign UUID"}
+        platforms: {type: array, required: false, minItems: 1, items: {type: string}, note: "filter by network slugs such as instagram, linkedin, linkedin-page or x"}
+        channels: {type: array, required: false, minItems: 1, items: {type: string}, note: "filter by channel identifiers"}
+        labelIds: {type: array, required: false, minItems: 1, items: {type: string}, note: "filter by workspace label UUIDs"}
+        assignment: {type: string, required: false, enum: [all, assigned_to_me, unassigned], example: "all"}
+        includeSelectedChannels: {type: boolean, required: false, example: false}
+        includeTasks: {type: boolean, required: false, example: false}
+    unverified: "the path takes a workspaceId from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.content.list
+    added: '2026-12-07'
+    capability: maeve-social.content.list
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/content
+    name: "Maeve workspace content list with filters"
+    summary: "List paginated content items in a Maeve workspace, with status, workflow, review lifecycle, connected account and sort filters"
+    input:
+      queryArrayEncoding: comma
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      queryParams:
+        status: {type: string, required: false, enum: [draft, scheduled, sent, failed], note: "defaults to draft, scheduled, sent and failed; pass a reviewLifecycle filter to include pending_approval items", example: "draft"}
+        workflowStatus: {type: string, required: false, enum: [drafting, review, approved, scheduled, published], example: "drafting"}
+        workflowStatuses: {type: array, required: false, minItems: 1, items: {type: string, enum: [drafting, review, approved, scheduled, published]}, note: "comma-separated or repeated workflow statuses; takes precedence over workflowStatus"}
+        includeReviewLifecycle: {type: boolean, required: false, example: false, note: "include reviewLifecycle objects on items; defaults false unless a reviewLifecycle filter is supplied"}
+        reviewLifecyclePhase: {type: string, required: false, enum: [none, team, client], note: "opts into review-held content"}
+        reviewLifecycleState: {type: string, required: false, enum: [none, pending, changes_requested, needs_schedule, approved, overridden, cancelled, expired], note: "opts into review-held content"}
+        reviewLifecycleActor: {type: string, required: false, enum: [none, agency, author, approver, client, system]}
+        reviewLifecycleNextAction: {type: string, required: false, enum: [request_review, send, decide, address_changes, schedule, publish, none]}
+        reviewLifecycleBlocksPublishing: {type: boolean, required: false, example: false}
+        reviewLifecycleBlocker: {type: string, required: false, enum: [missing_schedule, schedule_expired, review_pending, changes_requested, review_cancelled, review_expired]}
+        reviewLifecycleBatchId: {type: string, required: false, note: "client review batch UUID"}
+        reviewLifecycleItemId: {type: string, required: false, note: "client review item UUID"}
+        integrationId: {type: string, required: false, note: "filter to one connected account UUID"}
+        sortBy: {type: string, required: false, enum: [createdAt, updatedAt, scheduledAt, priority], example: "updatedAt"}
+        sortDirection: {type: string, required: false, enum: [asc, desc], example: "desc"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, example: 20}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+    unverified: "the path takes a workspaceId from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.content.detail
+    added: '2026-12-07'
+    capability: maeve-social.content.detail
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/content/{id}
+    name: "Maeve content detail by content id"
+    summary: "Get one content item in a Maeve workspace, including connected account info, captions, attached media, thread replies, metadata and network settings"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+        id: {type: string, required: true, note: "content UUID from maeve-social.content.list or maeve-social.calendar.list"}
+    unverified: "the path takes workspace and content ids from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.draft.create
+    added: '2026-12-07'
+    kind: action
+    capability: maeve-social.draft.create
+    platform: maeve-social
+    scope: own_account
+    body_allowlist: true
+    method: POST
+    path: /v1/workspaces/{workspaceId}/content
+    name: "Create an unscheduled Maeve content draft"
+    summary: "Create an unscheduled draft post for one connected social account in a Maeve workspace, with captions, media, thread replies and network settings"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      headers:
+        Idempotency-Key: {type: string, required: false, note: "optional idempotency key scoped to workspace, principal, method and route"}
+      body:
+        integrationId: {type: string, required: true, note: "connected account UUID from maeve-social.accounts.list"}
+        intent: {type: string, required: false, enum: [draft], default: draft, example: "draft", note: "pinned to draft by body_allowlist; omitting intent also creates a draft"}
+        internalTitle: {type: string, required: false, maxLength: 500, note: "internal planning title, not sent to social networks", example: "Spring launch draft"}
+        publishTitle: {type: string, required: false, maxLength: 500, note: "title sent to networks that support or require one"}
+        notes: {type: string, required: false, maxLength: 100000, note: "internal rich-text HTML notes, not published"}
+        captions: {type: object, required: false, note: "{canonical, overrides}; canonical holds the caption text up to 25000 chars", example: {canonical: "Spring launch draft"}}
+        contentMedia: {type: array, required: false, maxItems: 35, items: {type: object}, note: "workspace media items: [{mediaId, order, crops, userTags, productTags, cover}]"}
+        poll: {type: object, required: false, note: "LinkedIn poll object {question, options, duration, voteSelectionType, isVoterVisibleToAuthor} when postType is poll"}
+        settings: {type: object, required: false, note: "network-specific publishing settings matching maeve-social.account.capabilities"}
+        postType: {type: string, required: false, enum: [post, reel, story, thread, poll], example: "post"}
+        firstComment: {type: string, required: false, note: "optional first comment text"}
+        shareToFeed: {type: boolean, required: false, example: true}
+        pillarIds: {type: array, required: false, items: {type: string}, note: "workspace content pillar UUIDs"}
+        formatIds: {type: array, required: false, items: {type: string}, note: "workspace content format UUIDs"}
+        campaignId: {type: string, required: false, note: "workspace campaign UUID"}
+        campaignPhaseId: {type: string, required: false, note: "campaign phase UUID"}
+        labelIds: {type: array, required: false, items: {type: string}, note: "workspace label UUIDs"}
+        priority: {type: string, required: false, enum: [urgent, high, medium, low], example: "medium"}
+        assigneeIds: {type: array, required: false, items: {type: string}, note: "workspace member UUIDs"}
+        threadMessages: {type: array, required: false, maxItems: 20, items: {type: object}, note: "thread replies: [{captions: {canonical}, contentMedia}]"}
+      note: "Draft-only: body_allowlist refuses scheduledAt and any intent other than draft before the call reaches Maeve. Read maeve-social.account.capabilities first to match network rules."
+    unverified: "write action: creates an unscheduled draft in the connected workspace"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.analytics.workspace
+    added: '2026-12-07'
+    capability: maeve-social.analytics.workspace
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/analytics/aggregate
+    name: "Maeve workspace analytics across connected accounts"
+    summary: "Get aggregated organic social analytics across connected accounts in a Maeve workspace over a date range or day window"
+    input:
+      queryArrayEncoding: comma
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      queryParams:
+        startDate: {type: string, required: false, note: "ISO 8601 start date; overrides days when paired with endDate", example: "2026-11-01"}
+        endDate: {type: string, required: false, note: "ISO 8601 end date; overrides days when paired with startDate", example: "2026-12-01"}
+        integrationIds: {type: array, required: false, maxItems: 100, items: {type: string}, note: "comma-separated connected account UUIDs; omit to aggregate all workspace accounts"}
+        days: {type: [integer, string], required: false, default: 30, example: 30, note: "integer 1 to 90, or 'all'"}
+    unverified: "the path takes a workspaceId from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.analytics.account
+    added: '2026-12-07'
+    capability: maeve-social.analytics.account
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/analytics
+    name: "Maeve connected account analytics by account id"
+    summary: "Get account-level social analytics for one connected social account in a Maeve workspace over a date range or day window"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      queryParams:
+        integrationId: {type: string, required: true, note: "connected account UUID from maeve-social.accounts.list"}
+        startDate: {type: string, required: false, note: "ISO 8601 start date", example: "2026-11-01"}
+        endDate: {type: string, required: false, note: "ISO 8601 end date", example: "2026-12-01"}
+        days: {type: [integer, string], required: false, default: 30, example: 30, note: "integer 1 to 90, or 'all'"}
+    unverified: "the path and query take workspace and connected-account ids from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.analytics.posts.list
+    added: '2026-12-07'
+    capability: maeve-social.analytics.posts.list
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/analytics/posts/aggregate
+    name: "Maeve published post analytics list"
+    summary: "List published post analytics across one or more connected accounts in a Maeve workspace, sorted by recency, engagement or views"
+    input:
+      queryArrayEncoding: comma
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      queryParams:
+        startDate: {type: string, required: false, note: "ISO 8601 start date", example: "2026-11-01"}
+        endDate: {type: string, required: false, note: "ISO 8601 end date", example: "2026-12-01"}
+        integrationIds: {type: array, required: false, maxItems: 100, items: {type: string}, note: "comma-separated connected account UUIDs"}
+        days: {type: [integer, string], required: false, default: 30, example: 30, note: "integer 1 to 90, or 'all'"}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 12, example: 12}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0}
+        sortBy: {type: string, required: false, enum: [recent, engagement, views], example: "engagement"}
+        postType: {type: array, required: false, maxItems: 10, items: {type: string, enum: [post, reel, short, story, thread, article, poll, document, event, offer]}, note: "comma-separated post types"}
+        mediaFormat: {type: array, required: false, maxItems: 5, items: {type: string, enum: [text, image, gif, video, carousel]}, note: "comma-separated media formats"}
+    unverified: "the path takes a workspaceId from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.analytics.post.detail
+    added: '2026-12-07'
+    capability: maeve-social.analytics.post.detail
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/analytics/posts/{postId}
+    name: "Maeve single post analytics by post id"
+    summary: "Get performance metrics for one published post in a Maeve workspace by content UUID"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+        postId: {type: string, required: true, note: "published content UUID from maeve-social.content.list or maeve-social.analytics.posts.list"}
+    unverified: "the path takes workspace and post ids from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.media.list
+    added: '2026-12-07'
+    capability: maeve-social.media.list
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/media
+    name: "Maeve workspace media library list and search"
+    summary: "List and search media files in a Maeve workspace with cursor pagination and type, folder, label, usage and state filters"
+    input:
+      queryArrayEncoding: comma
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      queryParams:
+        folderId: {type: string, required: false, note: "filter to one media folder UUID"}
+        rootOnly: {type: boolean, required: false, example: false, note: "true returns only media in the workspace root folder"}
+        labelIds: {type: array, required: false, items: {type: string}, note: "comma-separated media label UUIDs"}
+        isUnlabeled: {type: boolean, required: false, example: false, note: "true returns only media with no attached labels"}
+        type: {type: string, required: false, enum: [image, video, gif], example: "image"}
+        search: {type: string, required: false, note: "search media by filename or metadata", example: "launch"}
+        isFavorite: {type: boolean, required: false, example: false}
+        isUsed: {type: boolean, required: false, example: false}
+        isUnused: {type: boolean, required: false, example: false}
+        state: {type: string, required: false, enum: [active, deleted, all], default: active, example: "active", note: "active excludes Bin items; deleted returns Bin items"}
+        sortBy: {type: string, required: false, enum: [createdAt, filename, fileSize], default: createdAt, example: "createdAt"}
+        order: {type: string, required: false, enum: [asc, desc], default: desc, example: "desc"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 20}
+        cursor: {type: string, required: false, note: "pagination cursor from the previous response"}
+        source: {type: string, required: false, enum: [client_upload], note: "client_upload returns only media uploaded via a client upload link"}
+    unverified: "the path takes a workspaceId from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.competitors.list
+    added: '2026-12-07'
+    capability: maeve-social.competitors.list
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/instagram/competitors
+    name: "Maeve Instagram Watchlist competitors"
+    summary: "List tracked Instagram Watchlist accounts in a Maeve workspace with follower growth, post counts, plan window and comparable connected accounts"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+      note: "Returns each tracked account's igUserId plus eligibleConnections for benchmark and post comparisons."
+    unverified: "the path takes a workspaceId from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.competitors.posts
+    added: '2026-12-07'
+    capability: maeve-social.competitors.posts
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/instagram/competitors/{igUserId}/posts
+    name: "Maeve Instagram Watchlist account posts"
+    summary: "List collected posts for an Instagram Watchlist account in a Maeve workspace, with captions, format, permalinks, likes, comments and reel views"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+        igUserId: {type: string, required: true, note: "Instagram user ID from maeve-social.competitors.list or eligibleConnections"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 60, default: 30, example: 20}
+        offset: {type: integer, required: false, min: 0, example: 0}
+        sort: {type: string, required: false, enum: [recent, likes, comments, views, engagement, rising, discussed, reach], default: recent, example: "recent", note: "views and reach rank reels only and include paid views"}
+        format: {type: string, required: false, enum: [reels, feed], example: "reels", note: "reels, or feed for non-reel posts"}
+        standouts: {type: boolean, required: false, example: false, note: "true filters to posts at twice the account's baseline or higher"}
+    unverified: "the path takes workspace and Watchlist account ids from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs
+
+  - id: maeve-social.maeve-social.competitors.benchmark
+    added: '2026-12-07'
+    capability: maeve-social.competitors.benchmark
+    platform: maeve-social
+    scope: own_account
+    method: GET
+    path: /v1/workspaces/{workspaceId}/instagram/competitors/{igUserId}/benchmark
+    name: "Maeve Instagram Watchlist account benchmark"
+    summary: "Get benchmark metrics for an Instagram Watchlist account: follower series, posting cadence, format mix, engagement, UTC schedule, top posts and hashtags"
+    input:
+      pathParams:
+        workspaceId: {type: string, required: true, note: "workspace UUID from maeve-social.workspaces.list"}
+        igUserId: {type: string, required: true, note: "Instagram user ID from maeve-social.competitors.list or eligibleConnections"}
+      queryParams:
+        days: {type: integer, required: false, min: 7, max: 1095, example: 30, note: "lookback window in days, clamped to the workspace plan history window"}
+    unverified: "the path takes workspace and Watchlist account ids from the connected Maeve account"
+    docs_url: https://api.maevesocial.com/docs

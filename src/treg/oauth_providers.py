@@ -841,6 +841,40 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+MAEVE_SOCIAL = OAuthProvider(
+    service="maeve-social",
+    display_name="Maeve Social",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ezb_live_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://maevesocial.com/guides/api-cli-and-mcp/api-keys",
+    setup_action_label="Get your Maeve Social API key",
+    setup_steps=(
+        "Sign in to Maeve and open Settings, then Developer, then API keys.",
+        "Click Create key, name it, choose an expiration and select only the workspaces this agent should access.",
+        "Copy the ezb_live_... key from the reveal dialog.",
+    ),
+    setup_note=(
+        "API keys carry explicit workspace grants that cannot be edited after creation. "
+        "API use is included with your connected Maeve plan; GET /v1/workspaces verifies the key with no charge."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Read your Maeve workspaces, connected social accounts, calendar, content, analytics, "
+        "media library and Instagram competitors, and save unscheduled drafts."
+    ),
+    base_url="https://api.maevesocial.com",
+    docs_url="https://api.maevesocial.com/docs",
+    resource_label="workspace",
+    # Free discovery endpoint; an invalid key answers 401 UNAUTHORIZED.
+    probe_path="/v1/workspaces",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4826,7 +4860,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, MAEVE_SOCIAL, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
