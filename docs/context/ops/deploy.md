@@ -472,6 +472,9 @@ address to pay out to: then `TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://ap
 `TREG_AGENT_PAYMENTS_X402_PAY_TO` is the Base deposit address its `GET /supported` names, no CDP key,
 and Tempo's API key (scope `mpp:write`) as `TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY` or, when empty,
 the Tempo RPC key. No Base RPC is needed then: the reconciler asks the facilitator, not the chain.
+Switching an x402 rail that already took payments through another facilitator to Tempo's: keep
+`TREG_AGENT_PAYMENTS_X402_RPC_URL` set until its earlier `settling` and `credit` rows have cleared,
+or they wait on the chain reader for good.
 `TREG_AGENT_PAYMENTS_SETTLEMENT` is `wallet` (the recipients are treg's own wallet) or `stripe` (they
 are Stripe deposit addresses from `treg-worker agentpay stripe-address`; needs
 `TREG_AGENT_PAYMENTS_STRIPE_SECRET_KEY`, the key of the Stripe account with stablecoins enabled, or

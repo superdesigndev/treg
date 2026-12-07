@@ -202,6 +202,10 @@ class X402Rail:
             # The facilitator may have submitted the transfer before the error reached us.
             raise PaymentRejected("settlement_unknown", "the facilitator did not answer") from exc
         transaction = result.get("transaction") or ""
+        if self._tempo_settlement and transaction:
+            await self._paid_to_us(transaction, verified.amount_micro)
+            return Settlement(reference=transaction, receipt_headers=(
+                ("PAYMENT-RESPONSE", encode_payment_response({**result, "success": True})),))
         if result.get("errorReason") == "settlement_pending" or (result["success"] and not transaction):
             raise PaymentRejected("settlement_unknown", "the settlement is still pending")
         if not result["success"] and transaction:
@@ -259,7 +263,13 @@ class X402Rail:
         except Exception as exc:  # noqa: BLE001 - any facilitator error leaves the row for the next run
             return Lookup("pending", reason=f"facilitator unavailable: {type(exc).__name__}")
         transaction = result.get("transaction") or ""
-        if result.get("success") and transaction:
+        if transaction:
+            try:
+                await self._paid_to_us(transaction, payment.amount_micro)
+            except PaymentRejected as exc:
+                if exc.code == "settlement_unknown":
+                    return Lookup("pending", reason=exc.message)
+                return Lookup("absent", reference=transaction, reason="payout_mismatch")
             return Lookup("landed", reference=transaction)
         reason = result.get("errorReason") or "settlement_pending"
         expired = datetime.now(UTC).replace(tzinfo=None) > payment.expires_at + EXPIRY_GRACE
@@ -267,12 +277,9 @@ class X402Rail:
             return Lookup("pending", reason=reason)
         return Lookup("absent", reason=reason)
 
-    async def payout(self, reference: str, amount_micro: int) -> Lookup:
-        """The transaction Stripe records for a settled payment. Through Tempo's facilitator that is
-        the Tempo payout of the Base settlement `reference`, once confirmed, for the whole amount
-        with no fee withheld; otherwise the settlement itself."""
-        if not self._tempo_settlement:
-            return Lookup("landed", reference=reference)
+    async def _record(self, reference: str) -> tuple[str, dict | None]:
+        """Tempo's stored record of the payout for the Base settlement `reference`, fixed by the
+        first settle of that payment: `found`, `missing` (404), or `unavailable`."""
         url = f"{self._facilitator_url}/settlements/{reference}"
         try:
             if self._http is not None:
@@ -281,21 +288,46 @@ class X402Rail:
                 async with httpx.AsyncClient(timeout=30) as client:
                     response = await client.get(url, headers=self._tempo_headers)
         except httpx.HTTPError as exc:
-            return Lookup("pending", reason=f"facilitator unavailable: {type(exc).__name__}")
+            return f"facilitator unavailable: {type(exc).__name__}", None
         if response.status_code == 404:
-            return Lookup("pending", reason="payout_unknown")
+            return "missing", None
         if response.status_code != 200:
-            return Lookup("pending", reason=f"facilitator answered {response.status_code}")
+            return f"facilitator answered {response.status_code}", None
         try:
             body = response.json()
-            status, transaction = body["status"], body.get("transaction")
-            paid, fee, to = int(body["amount"]), int(body.get("fee") or 0), str(body["to"]).lower()
-        except (ValueError, KeyError, TypeError):
-            return Lookup("pending", reason="payout_unreadable")
+            body["amount"], body["to"] = int(body["amount"]), str(body["to"]).lower()
+            body["fee"] = int(body.get("fee") or 0)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return "unreadable", None
+        return "found", body
+
+    async def _paid_to_us(self, reference: str, amount_micro: int) -> None:
+        """A Base settlement credits the payer only when Tempo's record pays the whole amount out to
+        treg's settlement address. The signature does not cover that address, so whoever settled
+        the payment first chose it; Tempo refuses to change it later (`payment_conflict`)."""
+        state, record = await self._record(reference)
+        if record is None:
+            raise PaymentRejected("settlement_unknown", f"the payout record is not readable ({state})")
+        if record["to"] != self._tempo_settlement.lower() or record["amount"] != amount_micro:
+            raise PaymentRejected("settlement_failed", "this payment was paid out to another address")
+
+    async def payout(self, reference: str, amount_micro: int) -> Lookup:
+        """The transaction Stripe records for a settled payment. Through Tempo's facilitator that is
+        the Tempo payout of the Base settlement `reference`, once confirmed, for the whole amount
+        with no fee withheld; otherwise the settlement itself."""
+        if not self._tempo_settlement:
+            return Lookup("landed", reference=reference)
+        state, record = await self._record(reference)
+        if state == "missing":
+            return Lookup("pending", reason="payout_unknown")
+        if record is None:
+            return Lookup("pending", reason=state if state != "unreadable" else "payout_unreadable")
+        status, transaction = record.get("status"), record.get("transaction")
         if status == "failed":
             return Lookup("absent", reason="payout_failed")
         if status != "confirmed" or not transaction:
             return Lookup("pending", reason=f"payout_{status}")
-        if to != self._tempo_settlement.lower() or paid != amount_micro or fee:
+        if (record["to"] != self._tempo_settlement.lower() or record["amount"] != amount_micro
+                or record["fee"]):
             return Lookup("absent", reference=transaction, reason="payout_mismatch")
         return Lookup("landed", reference=transaction)
