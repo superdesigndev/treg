@@ -339,13 +339,17 @@ endpoints:
       note: "At most ten results per search. A page can be short or empty while has_more is true: call again with only its next_cursor, as cursor, for the rest. Account search history is disabled on the shared key."
     test_request:
       body: {query: "Product designers at fintech startups in Berlin", mode: people, page_size: 10, max_results: 10, persist_history: false, output_shape: raw}
-    price: {value: '0.1', currency: credit, unit: result, note: "0.1 credit per returned row, up to one credit for this page; charge_credits settles the exact amount."}
-    provenance: {source: observed, source_url: 'https://docs.sixtyfour.ai/guides/credits-and-pricing', checked: '2026-10-16', confidence: verified}
-    reserve: {rows: {param: body.page_size, default: {value: 10, source: docs}, max: 10}}
-    settle: {reported: {path: response.charge_credits, unit: credit}, worst_case: '1'}
-    platform_check: {plugin: sixtyfour.people_search_page}
-    bill: {miss: charged, error: charged}
-    example_response: examples/sixtyfour.people.search.json
+    cost: &search_cost
+      type: per_result
+      value: 0.1
+      currency: credit
+      unit: result
+      reported_charge: {path: charge_credits, unit: credit}
+      source: observed
+      source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
+      checked: '2026-10-16'
+      confidence: verified
+      note: "0.1 credit per returned row, up to one credit for this page; charge_credits settles the exact amount."
     docs_url: https://docs.sixtyfour.ai/api-reference/search/search-query
     added: '2026-10-16'
     untestable: "Search can return personal contact data; live count and charge were checked without storing rows."
@@ -376,17 +380,7 @@ endpoints:
         persist_history: {type: boolean, required: true, enum: [false], example: false}
         output_shape: {type: string, required: true, enum: [raw], example: raw}
       note: "One page of at most ten results. Account search history and cursor replay are disabled on the shared key."
-    cost:
-      type: per_result
-      value: 0.1
-      currency: credit
-      unit: result
-      reported_charge: {path: charge_credits, unit: credit}
-      source: observed
-      source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
-      checked: '2026-10-16'
-      confidence: verified
-      note: "0.1 credit per returned row, up to one credit for this page; charge_credits settles the exact amount."
+    cost: *search_cost
     docs_url: https://docs.sixtyfour.ai/api-reference/search/search-query
     added: '2026-10-16'
     untestable: "Search may return contact data; live count and charge were checked without storing rows."

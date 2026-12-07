@@ -2047,6 +2047,17 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                 },
             )
 
+    if ep.get("id") == "sixtyfour.people.search":
+        from . import sixtyfour
+        refused = sixtyfour.invalid_platform_parameter(_strict_json_object(body, ep["id"]))
+        if refused:
+            raise ResolutionFailed(
+                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
+                    "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
+                    "parameter": refused[0], "message": refused[1],
+                },
+            )
+
     _enforce_platform_check(ep, body, query)
     _enforce_platform_query(ep, query)
 
