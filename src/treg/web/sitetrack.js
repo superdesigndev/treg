@@ -78,9 +78,17 @@
     // after sign-in. The masking config matches index.html's — the SPA shows API tokens in <pre>
     // blocks and a replay must never leak one.
     var privatePage = document.currentScript && document.currentScript.dataset.privatePage === 'true';
+    // A page the server put in an experiment (`window.__tregExperiment`, e.g. the homepage's
+    // `home-v2`) starts with the arm it was served and the id PostHog chose it for; reading the flag
+    // once records the exposure PostHog's experiment counts.
+    var exp = window.__tregExperiment;
+    var flags = {};
+    if (exp && exp.flag) flags[exp.flag] = exp.variant;
     window.posthog.init(key, {api_host: host, person_profiles: 'identified_only', capture_pageview: true,
+      ...(exp && exp.flag ? {bootstrap: Object.assign({featureFlags: flags}, exp.distinct_id ? {distinctID: exp.distinct_id} : {})} : {}),
       ...(privatePage ? {autocapture: false, disable_session_recording: true} : {}),
       session_recording: {maskAllInputs: true, maskTextSelector: 'pre, .lc-codewrap, .agent-copy'}});
     if (homeArm) window.posthog.register({home_variant: homeArm});
+    if (exp && exp.flag) window.posthog.getFeatureFlag(exp.flag);
   } catch (e) { /* analytics must never break the page */ }
 })();
