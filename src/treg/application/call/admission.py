@@ -7,6 +7,8 @@ A refusal names the remedy, never the rule (docs/context/architecture/policy-ext
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from sqlalchemy import and_, exists, not_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -28,25 +30,36 @@ class AdmissionDenied(AuthorizationFailed):
         self.has_paid = has_paid
 
 
+@dataclass(frozen=True)
+class TeamFacts:
+    owner_email: str | None
+    has_paid: bool
+
+
+async def _read_team_facts(db: AsyncSession, org_id: int) -> TeamFacts:
+    owner_email = (select(User.email).join(Membership, Membership.user_id == User.id)
+                   .where(Membership.org_id == org_id, Membership.role == "owner")
+                   .order_by(Membership.id).limit(1).scalar_subquery())
+    # A top-up Stripe refunded is revoked (money.md "revoke"); only one never revoked counts as paid.
+    kept_purchase = exists().where(
+        CreditBlock.org_id == org_id, CreditBlock.kind == "purchased",
+        not_(exists().where(and_(LedgerEntry.block_id == CreditBlock.id, LedgerEntry.kind == "revoke"))))
+    owner, paid = (await db.execute(select(owner_email, kept_purchase))).one()
+    return TeamFacts(owner_email=owner, has_paid=bool(paid))
+
+
 async def admit(db: AsyncSession, mk: MarketplaceCall, caller: CallerSnapshot) -> None:
     """Return when the call may spend treg's money; raise `AdmissionDenied` when not."""
     if not policy.registry.asks_call_admission:
         return
-    owner_email = (select(User.email).join(Membership, Membership.user_id == User.id)
-                   .where(Membership.org_id == caller.org_id, Membership.role == "owner")
-                   .order_by(Membership.id).limit(1).scalar_subquery())
-    # A top-up Stripe refunded is revoked (money.md "revoke"); only one never revoked counts as paid.
-    kept_purchase = exists().where(
-        CreditBlock.org_id == caller.org_id, CreditBlock.kind == "purchased",
-        not_(exists().where(and_(LedgerEntry.block_id == CreditBlock.id, LedgerEntry.kind == "revoke"))))
-    owner, paid = (await db.execute(select(owner_email, kept_purchase))).one()
+    facts = await _read_team_facts(db, caller.org_id)
     await db.commit()
     decision = await policy.registry.call_admission(policy.CallAdmissionContext(
         org_id=caller.org_id,
         user_id=caller.user.id,
         caller_email=caller.user.email,
-        owner_email=owner,
-        org_has_paid=bool(paid),
+        owner_email=facts.owner_email,
+        org_has_paid=facts.has_paid,
         org_created_at=caller.org.created_at,
         api_key_id=caller.api_key_id,
         endpoint_id=mk.endpoint_id,
@@ -57,7 +70,7 @@ async def admit(db: AsyncSession, mk: MarketplaceCall, caller: CallerSnapshot) -
     ))
     if decision is policy.CallDecision.DENY:
         wallet, alt = wallet_and_alternative(mk)
-        raise _denied(f"{mk.endpoint_id} can't run on {wallet} for this team", alt, has_paid=bool(paid),
+        raise _denied(f"{mk.endpoint_id} can't run on {wallet} for this team", alt, has_paid=facts.has_paid,
                       provider=mk.provider, endpoint_id=mk.endpoint_id)
 
 
