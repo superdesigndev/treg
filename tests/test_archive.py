@@ -1103,6 +1103,94 @@ async def test_an_mcp_agent_reads_a_large_answer_page_by_page(clients: AsyncClie
     assert "offset=6000" in small["page"]["note"]
 
 
+@pytest.mark.parametrize("ua", ["openai-mcp/1.0.0", "Claude-User", "Claude-User/1.0"])
+async def test_hosted_chat_call_result_fits_escaped_pages_losslessly(
+        clients: AsyncClient, shadow, monkeypatch, ua):
+    from test_mcp import _rpc, mcp_session
+    from tests.test_marketplace_call import _fake_relay
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
+
+    source = ("\x01" * 79 + "漢") * 525
+    assert len(json.dumps(source[:MCP_RESULT_PAGE_CHARS], ensure_ascii=False).encode()) > _CHAT_RESULT_ENVELOPE_BYTES
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, source.encode()))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200
+    call_id = r.headers["X-Treg-Call-Id"]
+    await archive.drain()
+    await audit.drain()
+
+    token = clients.headers["X-Treg-Token"]
+    parts = []
+    offset = 0
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = ua
+        while offset is not None:
+            reply = await _rpc(c, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, "offset": offset,
+            }}, token)
+            result = reply.json()["result"]
+            assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= _CHAT_RESULT_ENVELOPE_BYTES
+            out = json.loads(result["content"][0]["text"])
+            assert list(out)[:2] == ["team", "page"]
+            response = out["result"]["response"]
+            part = response["body_text"]
+            assert 0 < len(part) < MCP_RESULT_PAGE_CHARS or offset + len(part) == len(source)
+            end = offset + len(part)
+            next_offset = end if end < len(source) else None
+            assert {k: response[k] for k in ("offset", "total_chars", "next_offset")} == {
+                "offset": offset, "total_chars": len(source), "next_offset": next_offset,
+            }
+            assert {k: out["page"][k] for k in ("offset", "total_chars", "next_offset")} == {
+                k: response[k] for k in ("offset", "total_chars", "next_offset")
+            }
+            parts.append(part)
+            offset = next_offset
+    assert len(parts) > 1 and "".join(parts) == source
+
+
+async def test_hosted_chat_call_result_truncates_large_saved_request_within_budget(
+        clients: AsyncClient, shadow, monkeypatch):
+    from test_mcp import _rpc, mcp_session
+    from tests.test_marketplace_call import _fake_relay
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES
+
+    source = ("\x01" * 79 + "漢") * 525
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, source.encode()))
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200
+    call_id = r.headers["X-Treg-Call-Id"]
+    await archive.drain()
+    await audit.drain()
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.req_body = json.dumps({"q": "r" * 20_000}).encode()
+        key.req_url = "https://example.test/search?q=" + ("u" * 3000)
+        await s.commit()
+
+    token = clients.headers["X-Treg-Token"]
+    parts = []
+    offset = 0
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = "Claude-User"
+        while offset is not None:
+            reply = await _rpc(c, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, "offset": offset,
+            }}, token)
+            result = reply.json()["result"]
+            assert len(json.dumps(result, separators=(",", ":"), ensure_ascii=False).encode()) <= _CHAT_RESULT_ENVELOPE_BYTES
+            out = json.loads(result["content"][0]["text"])
+            if offset == 0:
+                req = out["result"]["request"]
+                assert req["truncated"] is True
+                assert len(req["body_text"]) == 4096 and len(req["url"]) == 2048
+            response = out["result"]["response"]
+            assert len(response["body_text"]) > 0
+            assert out["page"]["next_offset"] == response["next_offset"]
+            parts.append(response["body_text"])
+            offset = response["next_offset"]
+    assert "".join(parts) == source
+
+
 async def test_an_mcp_page_shows_the_answer_before_a_large_saved_request(
         clients: AsyncClient, shadow, monkeypatch):
     from test_mcp import _rpc, mcp_session

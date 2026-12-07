@@ -2212,3 +2212,48 @@ async def test_team_call_tools_expose_result_state_in_output_schema():
     tools = {t.name: t for t in await mcp.mcp.list_tools()}
     for name in ("call", "call_media"):
         assert tools[name].output_schema["properties"]["result_state"]["anyOf"][0]["const"] == "empty"
+
+
+def test_body_falls_back_to_text_on_deeply_nested_json_recursion_error():
+    import httpx
+
+    from treg import mcp
+
+    deep = ("[" * 10_000) + "1" + ("]" * 10_000)
+    response = httpx.Response(200, text=deep, headers={"content-type": "application/json"})
+    assert mcp._body(response) == deep
+
+
+@pytest.mark.parametrize(("headers", "client_name", "expected"), [
+    ({"User-Agent": "Claude-User"}, "", True),
+    ({"User-Agent": "Claude-User/1.0"}, "", True),
+    ({"User-Agent": "openai-mcp/1.0.0"}, "", True),
+    ({"Origin": "https://claude.ai"}, "", True),
+    ({}, "claude-ai", True),
+    ({"User-Agent": "claude-code/2.1.330"}, "claude-code", False),
+    ({"User-Agent": "Cursor"}, "cursor", False),
+    ({"User-Agent": "codex-mcp-client/0.160.1"}, "", False),
+    ({}, "", False),
+])
+def test_is_hosted_chat_client_matches_bare_claude_user_and_chat_connectors(headers, client_name, expected):
+    from treg import mcp
+
+    assert mcp._is_hosted_chat_client(headers, client_name) is expected
+
+
+def test_fit_recent_calls_trims_oldest_entries_to_fit_envelope_budget():
+    from treg import mcp
+
+    out = {
+        "team": "example",
+        "calls": [
+            {"call_id": f"c{i}", "endpoint_id": "crawl4ai.web.scrape", "async_task": {"note": "x" * 25_000}}
+            for i in range(10)
+        ],
+    }
+    assert mcp._call_result_wire_bytes(out) > mcp._CHAT_RESULT_ENVELOPE_BYTES
+    mcp._fit_recent_calls(out, mcp._CHAT_RESULT_ENVELOPE_BYTES)
+    assert mcp._call_result_wire_bytes(out) <= mcp._CHAT_RESULT_ENVELOPE_BYTES
+    assert 0 < len(out["calls"]) < 10
+    assert out["calls"][0]["call_id"] == "c0"
+    assert "pass a smaller limit" in out["detail"]

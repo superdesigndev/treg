@@ -1223,7 +1223,7 @@ def _segment_url(route: str, value: str) -> str | None:
 def _body(r: httpx.Response) -> Any:
     try:
         body = r.json()
-    except ValueError:
+    except (ValueError, RecursionError):
         return r.text
     # A lone surrogate parsed out of an upstream's JSON makes the SDK's pydantic dump raise, and the
     # agent gets "Error serializing to JSON" with no body, call_id or cost for a call it paid for.
@@ -3035,6 +3035,68 @@ _RECENT_CALL_FIELDS = ("call_ref", "endpoint_id", "status_code", "cost_charged_m
 
 MCP_RESULT_PAGE_CHARS = 40_000
 _SMALL_CLIENT_BODY_BYTES = 6_000
+# Combined CallToolResult JSON budgets across structuredContent and the JSON-escaped text block.
+_STANDARD_RESULT_ENVELOPE_BYTES = 4 * 1024 * 1024 + 512 * 1024
+_CHAT_RESULT_ENVELOPE_BYTES = 224 * 1024
+_RESULT_ENVELOPE_OVERHEAD = 256
+
+
+def _is_hosted_chat_client(headers: Any, client_name: str = "") -> bool:
+    headers = headers or {}
+    ua = next((str(v) for k, v in headers.items() if k.lower() == "user-agent"), "").strip().lower()
+    origin = next((str(v) for k, v in headers.items() if k.lower() == "origin"), "").strip().lower()
+    return (ua.startswith("openai-mcp/") or ua == "claude-user" or "claude-user/" in ua
+            or origin == "https://claude.ai" or client_name.strip().lower() == "claude-ai")
+
+
+def _call_result_wire_bytes(out: CallResultOut) -> int:
+    text = json.dumps(out, indent=2, ensure_ascii=False, default=str)
+    structured = jsontext.dumps_bytes(out, separators=(",", ":"))
+    return len(structured) + len(jsontext.dumps_bytes(text)) + _RESULT_ENVELOPE_OVERHEAD
+
+
+def _fit_result_page(out: CallResultOut, call_id: str, limit: int) -> None:
+    result = out["result"]
+    response = result["response"]
+    text = response["body_text"]
+    start, total = response["offset"], response["total_chars"]
+    if isinstance(req := result.get("request"), dict):
+        if (sent := req.get("body_text")) and len(sent) > 4096:
+            req.update(body_text=sent[:4096], truncated=True)
+        if isinstance(req_url := req.get("url"), str) and len(req_url) > 2048:
+            req.update(url=req_url[:2048], truncated=True)
+
+    def set_prefix(length: int) -> None:
+        end = min(start + length, total)
+        response.update(body_text=text[:length], next_offset=end if end < total else None)
+        out["page"] = _result_page(result, call_id)
+
+    def fit() -> int:
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            set_prefix(mid)
+            if _call_result_wire_bytes(out) <= limit:
+                lo = mid
+            else:
+                hi = mid - 1
+        set_prefix(lo)
+        return lo
+
+    if _call_result_wire_bytes(out) <= limit:
+        return
+    if fit() == 0 and text and result.get("request") not in (None, {"truncated": True}):
+        result["request"] = {"truncated": True}
+        fit()
+
+
+def _fit_recent_calls(out: CallResultOut, limit: int) -> None:
+    calls = out.get("calls")
+    if not isinstance(calls, list):
+        return
+    out["detail"] = "Showing the newest calls that fit the MCP budget; pass a smaller limit."
+    while calls and _call_result_wire_bytes(out) > limit:
+        calls.pop()
 
 
 def _result_page(result: dict, call_id: str) -> dict | None:
@@ -3126,9 +3188,17 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                 outcome = "not_found"
             return {"error": "could not read the call" if call_id else "could not list recent calls",
                     "detail": body}
+        envelope_limit = (
+            _CHAT_RESULT_ENVELOPE_BYTES
+            if _is_hosted_chat_client(ctx.headers, _caller_host.get()[0])
+            else _STANDARD_RESULT_ENVELOPE_BYTES
+        )
         if url is not None:
             page = _result_page(body, call_id)
-            result = {"team": slug, "page": page, "result": _response_first(body)}
+            result: CallResultOut = {"team": slug, "page": page, "result": _response_first(body)}
+            if page is not None and _call_result_wire_bytes(result) > envelope_limit:
+                _fit_result_page(result, call_id, envelope_limit)
+                page = result.get("page")
         else:
             rows = body if isinstance(body, list) else []
             result = {
@@ -3138,6 +3208,8 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                     {"call_id": c.get("call_ref"), **{k: c.get(k) for k in _RECENT_CALL_FIELDS if k != "call_ref"}}
                     for c in rows],
             }
+            if _call_result_wire_bytes(result) > envelope_limit:
+                _fit_recent_calls(result, envelope_limit)
         outcome = "ok"
         return result
     except Exception:
