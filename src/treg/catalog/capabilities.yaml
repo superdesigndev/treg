@@ -189,6 +189,11 @@ capabilities:
 
   creators.search: "Find influencers & creators by niche, country, followers & engagement on Instagram, TikTok, YouTube"
   creators.photo.demographics: "Estimate age and gender from a creator's profile photo"
+  creators.lookalike: "Find creators similar to a reference creator"
+  creators.filters.values: "Look up valid filter values (locations, languages, interests)"
+  creators.profile: "Get a creator's profile, contacts and stats"
+  creators.analytics: "Get a creator's performance analytics and audience"
+  creators.post.details: "Get one post's data, comments or transcript"
   home-depot.products.search: "Search Home Depot products by keyword"
   # --- SEO / search -----------------------------------------------------------------------------
   google.serp.organic: "Get organic search results for a keyword"
@@ -1414,3 +1419,4 @@ capability_people_data:
   linkedin.post.detail: false
   linkedin.search.jobs: false
   linkedin.search.posts: false
+  creators.profile: false

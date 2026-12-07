@@ -512,14 +512,8 @@ endpoints:
     docs_url: https://docs.influencers.club/openapi/account-credits-and-usage/account_credits_usage_retrieve
 
 proposed_capabilities:
-  creators.lookalike: "Find creators similar to a reference creator"
   creators.audience.overlap: "Compare audience overlap between creators"
-  creators.filters.values: "Look up valid filter values (locations, languages, interests)"
-  creators.profile: "Get a creator's profile, contacts and stats"
-  creators.analytics: "Get a creator's performance analytics and audience"
   creators.enrich.by_email: "Find the creator behind an email address"
   creators.posts: "List a creator's recent posts with engagement"
-  creators.post.details: "Get one post's data, comments or transcript"
 proposed_people_data:
-  creators.profile: false
   creators.enrich.by_email: true

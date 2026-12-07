@@ -4778,8 +4778,8 @@ LEEWOU = OAuthProvider(
     ),
     setup_note=(
         "Credits are spent only when data comes back: search 1 per creator returned, profile 3, "
-        "full report 80 (the same creator is free again for 30 days), contacts 20 only when found, "
-        "a post or its comments 2, a transcript 4. Filter values and the credit check are free."
+        "full report 80 (the same creator is free again for 30 days), contacts 20 when anything is found, "
+        "a post or a page of its comments 2, a transcript 4. Filter values and the credit check are free."
     ),
     auth_uri="", token_uri="",
     scopes={},
