@@ -1,5 +1,13 @@
 {
- "data": [
+ "data": {
+  "meta": {
+   "took_ms": 58,
+   "total": 10199
+  },
+  "next": "o2"
+ },
+ "request_id": "req_…",
+ "rows": [
   {
    "company": {
     "domain": "stripe.com",
@@ -22,7 +30,7 @@
      },
      {
       "insight": "email",
-      "quote": "Email: [email\u00a0protected]"
+      "quote": "Email: [email protected]"
      },
      {
       "insight": "linkedin",
@@ -86,9 +94,9 @@
    "source_url": "[url]"
   }
  ],
- "meta": {
-  "took_ms": 58,
-  "total": 10199
- },
- "next": "o2"
+ "took_ms": 58,
+ "tool": "lead",
+ "usage": {
+  "credits": 1.9
+ }
 }

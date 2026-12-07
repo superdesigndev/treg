@@ -1,43 +1,46 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: step module: 60 null fields across 60 items",
-      "module: linkedin-jobs: 'rust developer' in '' from 1 · 25 of 60 cards"
-    ]
-  },
-  "recipe": "linkedin-jobs",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 174,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: step module: 60 null fields across 60 items",
+        "module: linkedin-jobs: 'rust developer' in '' from 1 · 25 of 60 cards"
+      ]
     },
-    "units": 1
+    "recipe": "linkedin-jobs",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 174,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "company": "Van Kaizen",
@@ -59,5 +62,10 @@
       "title": "Senior Backend Engineer (Rust) - Full Time SF",
       "url": "https://www.linkedin.com/jobs/view/senior-backend-engineer-rust-full-time-sf-at-abacus-group-llc-4476771180"
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "linkedin-jobs",
+  "usage": {
+    "credits": 0.45
+  }
 }

@@ -1747,6 +1747,12 @@ def _body_allowlist_detail(ep_id: str, fields: dict, document: dict, unknown: li
     }
 
 
+def _next_page_only(ep: dict, document: dict) -> bool:
+    """Whether the request is a Sixtyfour next page. Sixtyfour refuses a cursor sent with any other
+    field and carries the first page's bounds over, so those fields bind the first page only."""
+    return ep["id"] == "sixtyfour.people.search" and set(document) == {"cursor"} and bool(document["cursor"])
+
+
 def _enforce_strict_body(ep: dict, body: bytes) -> None:
     document = _strict_json_object(body, ep["id"])
     fields = (ep.get("input") or {}).get("body") or {}
@@ -1754,7 +1760,7 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
         unknown = sorted(set(document) - set(fields))
         missing = sorted(
             name for name, spec in fields.items()
-            if isinstance(spec, dict) and spec.get("required")
+            if isinstance(spec, dict) and spec.get("required") and not _next_page_only(ep, document)
             and (name not in document or document.get(name) in (None, ""))
         )
         if unknown or missing:
@@ -1787,14 +1793,10 @@ def _enforce_strict_body(ep: dict, body: bytes) -> None:
                         or (isinstance(maximum, (int, float)) and value > maximum)):
                     invalid = "range"
             if invalid:
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule=invalid, detail={
-                        "error": "catalog_parameter_invalid",
-                        "endpoint_id": ep["id"],
-                        "parameter": f"body.{name}",
-                        "message": f"{ep['id']} received an invalid value for body.{name}",
-                    },
-                )
+                # Strict JSON types also reject numeric strings and explicit nulls.
+                violation = params.check({**spec, "required": True}, None if invalid == "type" else value)
+                reason = violation[1] if violation else f"must meet the declared {invalid} constraint"
+                raise _parameter_refused(ep, f"body.{name}", invalid, reason)
     for name, spec in fields.items():
         if not isinstance(spec, dict) or spec.get("type") != "array":
             continue
@@ -2157,6 +2159,8 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
     if not selectors:
         return
     document = _request_body_document(ep, body, headers)
+    if isinstance(document, dict) and _next_page_only(ep, document):
+        return
     for path, expected in sorted(selectors.items()):
         if path in defaulted and not _document_has(document, path):
             continue
@@ -2292,14 +2296,27 @@ def _descriptor_ref(descriptor: dict, kind: str) -> tuple[str, dict]:
     return str(rule.get("fetch") or ""), rule.get("fetch_param") or {}
 
 
+def _required_resource(ep: dict, query: QueryValues, body: bytes) -> dict:
+    """The row's `resource_ownership.requires`; an `optional` one binds only a request that sends its
+    parameter (the cursor of a next page, which a first page has none of)."""
+    required = (ep.get("resource_ownership") or {}).get("requires") or {}
+    if not required.get("optional"):
+        return required
+    name = required["param"]
+    if required.get("in") == "body":
+        sent = bool(body) and any(name in document for document in _strict_json_task_objects(body, ep["id"]))
+    else:
+        sent = any(key == name for key, _ in query.items)
+    return required if sent else {}
+
+
 async def _enforce_platform_async_ownership(
     ep: dict, query: QueryValues, body: bytes, caller: Caller, db: AsyncSession,
 ) -> tuple[str | None, tuple[str | None, ...]]:
     """Authorize shared-key task/result utilities through the caller org's durable submission.
     Returns (the owning submission when this is its poll, the key slot of the row that authorized
     the call; empty when nothing had to)."""
-    ownership = ep.get("resource_ownership") or {}
-    required = ownership.get("requires") or {}
+    required = _required_resource(ep, query, body)
     resource_slot: tuple[str | None, ...] = ()  # (the owning row's key slot,) when it exists
     if required:
         value = _one_resource_value(
@@ -2352,7 +2369,7 @@ async def _enforce_end_user_job(ep: dict, query: QueryValues, body: bytes, org_i
                                 end_user_id: int, db: AsyncSession) -> None:
     """An end user reads only a job, task or result that an earlier answer gave to them, whichever
     key the call runs on."""
-    required = (ep.get("resource_ownership") or {}).get("requires") or {}
+    required = _required_resource(ep, query, body)
     refs = _async_resource_refs(ep)
     if not required and not refs:
         return
@@ -2966,7 +2983,8 @@ def provider_paused(service: str, endpoint_id: str | None = None) -> ResolutionF
 def async_utility(ep: dict) -> bool:
     """A free poll or result fetch that treg authorizes through the caller team's own submission
     (`_enforce_platform_async_ownership`)."""
-    return bool((ep.get("resource_ownership") or {}).get("requires") or _async_resource_refs(ep))
+    required = (ep.get("resource_ownership") or {}).get("requires") or {}
+    return bool(required and not required.get("optional") or _async_resource_refs(ep))
 
 
 def wallet_refusal(ep: dict, *, allow_free: bool = False) -> str:

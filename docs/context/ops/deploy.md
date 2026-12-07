@@ -395,6 +395,16 @@ provider-connect callbacks. Register each alias's `/auth/google/callback` and
 (a non-empty `TREG_TURNSTILE_HOSTNAMES` overrides the server-side fallback and must list every
 host). Apply alias configuration before deploying code that consumes it.
 
+**Per-host OAuth apps.** `TREG_OAUTH_HOST_APPS` (a secret, JSON) lets a provider connect started on an
+alias use a different registered app for one `TREG_<APP>_CLIENT_ID` / `_CLIENT_SECRET` pair, for
+example a second Instagram app while it is in a platform's review. The callback stays
+`<TREG_PUBLIC_URL>/oauth/callback`, so register that URL with the second app. Keep an override
+while connections made through it exist: refresh and App Secret Proof read that app's secret from
+here, so removing it breaks those connections wherever either is needed. Reconnecting moves a
+connection to the app of the host the reconnect starts on.
+A host missing from `TREG_PUBLIC_HOST_ALIASES` never matches, and that is not a startup error,
+because services that read the same secret store may run without the alias list.
+
 **Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
 only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point
 the operator console at it over the private network before setting it. It must differ from `PORT`.
@@ -457,13 +467,21 @@ On mainnet the x402 facilitator is Coinbase's
 (`TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.cdp.coinbase.com/platform/v2/x402`) and needs
 `TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID` and `_SECRET`, plus Base mainnet USDC as
 `TREG_AGENT_PAYMENTS_X402_ASSET` with `TREG_AGENT_PAYMENTS_X402_ASSET_NAME="USD Coin"`.
+Tempo's facilitator replaces it when `TREG_AGENT_PAYMENTS_X402_TEMPO_SETTLEMENT` names the Tempo
+address to pay out to: then `TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL=https://api.tempo.xyz/v1/x402`,
+`TREG_AGENT_PAYMENTS_X402_PAY_TO` is the Base deposit address its `GET /supported` names, no CDP key,
+and Tempo's API key (scope `mpp:write`) as `TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY` or, when empty,
+the Tempo RPC key. No Base RPC is needed then: the reconciler asks the facilitator, not the chain.
+Switching an x402 rail that already took payments through another facilitator to Tempo's: keep
+`TREG_AGENT_PAYMENTS_X402_RPC_URL` set until its earlier `settling` and `credit` rows have cleared,
+or they wait on the chain reader for good.
 `TREG_AGENT_PAYMENTS_SETTLEMENT` is `wallet` (the recipients are treg's own wallet) or `stripe` (they
 are Stripe deposit addresses from `treg-worker agentpay stripe-address`; needs
 `TREG_AGENT_PAYMENTS_STRIPE_SECRET_KEY`, the key of the Stripe account with stablecoins enabled, or
 `TREG_STRIPE_SECRET_KEY` when that is the same account, and an explicit
 `TREG_AGENT_PAYMENTS_TEMPO_CURRENCY`). Tempo's hosted RPC takes `TREG_AGENT_PAYMENTS_TEMPO_RPC_URL`
-with `TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY`. x402 on Base mainnet also needs its own
-`TREG_AGENT_PAYMENTS_X402_RPC_URL` (a paid node: the reconciler reads it at
+with `TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY`. x402 on Base mainnet through Coinbase's facilitator
+also needs its own `TREG_AGENT_PAYMENTS_X402_RPC_URL` (a paid node: the reconciler reads it at
 `TREG_AGENT_PAYMENTS_X402_BLOCK_TAG`, default `finalized`). Keyless traffic is capped by
 `TREG_AGENT_PAYMENTS_MAX_PAYMENTS_PER_IP_MINUTE`, `TREG_AGENT_PAYMENTS_MAX_QUOTES_PER_IP_MINUTE`
 (unpaid requests) and `TREG_AGENT_PAYMENTS_MAX_VERIFICATIONS_MINUTE` (payment and proof checks
@@ -660,10 +678,10 @@ from working.
 
 **The binary CLI** is released by pushing a `v1.2.3` tag (`v1.3.0-beta.1` for beta), which runs
 the `CLI release` workflow; it needs the `cli-release` environment's `MINISIGN_SECRET_KEY` (an
-unencrypted `minisign -G -W` key) and the `TREG_UPDATE_KEY` variable (its public key line). A
-channel whose version the operator names (`TREG_CLI_BETA_VERSION` for beta,
-`TREG_CLI_STABLE_VERSION` for stable) moves only when the operator moves it; one
-left empty, or at a 0.x value, follows the newest GitHub release
+unencrypted Ed25519 key from `minisign -G -W`, plus `-E` on minisign 2) and the `TREG_UPDATE_KEY`
+variable (its public key line). A channel whose version the operator names
+(`TREG_CLI_BETA_VERSION` for beta, `TREG_CLI_STABLE_VERSION` for stable) moves only when the
+operator moves it; one left empty, or at a 0.x value, follows the newest GitHub release
 ([cli-binary](../interface/cli-binary.md)). A download mirror needs the `cli-mirror` environment
 (variables `R2_ENDPOINT` and `R2_BUCKET`, secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` for
 an S3-compatible bucket served publicly) and `TREG_CLI_MIRROR_BASE_URL` naming where that bucket's

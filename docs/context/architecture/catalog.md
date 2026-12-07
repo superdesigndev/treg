@@ -687,7 +687,8 @@ the caller ([tasks](tasks.md)).
 ### Resource ownership on the shared key
 
 `resource_ownership.produces` maps response paths to provider-local resource kinds (`tasks.*.id`
-takes every list item); `requires` binds a path/query parameter to a kind. On treg's shared key a
+takes every list item); `requires` binds a path, query or body parameter to a kind, and with
+`optional: true` only when the request sends that parameter (a cursor, absent from a first page). On treg's shared key a
 2xx producer records the opaque id for the caller org, and a consumer is refused before relay unless
 the same org owns that provider/kind/id. Ownership is only as trustworthy as the producer: a provider
 that dedupes on `Idempotency-Key` could hand one org another's job, which is why the relay
@@ -791,6 +792,10 @@ fixture is worse than none.
 their rows out of `_match` (search, candidates, near misses, rank band), `added_rows`, find's recall,
 `_capability_alternatives` and routed plans. `by_id` keeps them, so a direct lookup or call answers
 `503 provider_paused` (`interface/api.md`). Lifting the pause restores them unchanged.
+
+`near_ids` matches within the requested provider, including `treg` for routed ids when routed
+discovery is enabled and at least one routed child is active, and skips retired, broken, and
+paused rows. MCP also filters out rows hidden on its surface before ranking the suggestions.
 
 ### `platform_blocked:` - works upstream, but not on treg's plan
 
@@ -1051,8 +1056,10 @@ hands back the nested call's own), so the archived answer can be read later by e
   ordinary linked child `:v` through `execute_call`, with its own hold and charge, the cost ceiling
   the find left, and `prefer` applying to that call only (below the team's own key). A check that
   does not fit, is refused or fails never fails the find (`checked: false` with a `reason`, cost 0;
-  `no_hit` when the find missed). A direct (non-routed) check leaves its hold in the find's
-  `pending`; the find's holds stay open during the check so cancellation releases both. A check
+  `no_hit` when the find missed). The check, routed or direct, leaves its holds in the find's
+  `pending`, closed once with the find's own, so cancellation releases both. The exception is
+  a check its provider answers asynchronously: like any routed async child, its hold belongs to the
+  task and settles with it, so a find cancelled later still pays for that check. A check
   still pending after the routed async wait reports `cost_micro`, `pending: true`, its `call_id` and
   poll descriptor. Once a check ran the find's advice is dropped, except that a completed verdict
   other than `valid` on a `verified: true` hit attaches `disagree_advice`; `output.verified` itself
@@ -1060,6 +1067,32 @@ hands back the nested call's own), so the archived answer can be read later by e
   international form is `not_international`, because HLR reads national digits as a country code),
   and its `skip_advice` replaces the find's advice. The header on a contract without `check` is a
   422 before planning.
+- `check.reject` (opt-in via `X-Treg-Route-Verify: strict`) lists the verdict words that turn a hit
+  into a miss. Every hit is checked inside the walk, before any other header judges it, as `:v`,
+  `:v2`, `:v3`; a value is checked once per call, however a number is written, and the winner's check
+  is not run again. Three values are checked at most: the walk then ends with what passed so far. An upgraded answer is checked
+  too, and one it rejects leaves the first (`_treg.upgrade.reason: check_rejected`). A
+  check still running keeps its hold out of what the cost ceiling leaves. A
+  rejected hit's attempt is a `miss` carrying its `verification`; it settles at its own price, the
+  walk asks on until `MAX_WEAK_FALLBACKS` more hits were rejected, and a call where none passes is a
+  miss whose `_treg.verification` is the last check. Any other word, a pending check and one that did
+  not run (the cost ceiling included) keep the hit. With `X-Treg-Route-Waterfall: 0`, or on a
+  contract without `reject`, it is a 422 before anything is held.
+- `check_name` (opt-in via `X-Treg-Route-Verify: name`; phone find only) is strict with another
+  check: TrestleIQ says whether the person's name is on record for the number (`people.contact.verify`'s
+  verdict, `match` or `mismatch`), and a mismatch is rejected. A `match` is not proof of ownership: it
+  also covers someone else on a shared plan and a first-name match, and the fields that tell them
+  apart (`name_match_details`) are not in our account's answers. So a score that uses the same field
+  as its reference cannot measure this mode. It covers +1 numbers; any other is
+  kept, `not_us_number`. `name_from` is the routed endpoint asked for `full_name` (by LinkedIn URL or
+  email) when the caller sent neither it nor both parts: one child `:n` a call, at most `NAME_MAX_COST_MICRO`, its cost
+  part of the first check's `cost_micro`. `X-Treg-Route-Exclude` holds for it, and it leaves the cost
+  ceiling room for the check or does not run (`over_cost_limit`), as when no credential the team can
+  use serves the check (`no_checker`, `not_allowed`; `_check_access`). Excluding TrestleIQ itself
+  keeps the hit, `excluded`, as excluding any directly called checker does. With no whole name found
+  (a first or last name alone, sent or found, even of two words, would reject the right number:
+  `_full_name`) the hit is kept, `no_name`. The line's
+  being live is not checked.
 - `ad_hashes` (opt-in via `X-Treg-Route-Ad-Hashes`) names the output field holding an email. After
   a hit, `route._ad_hashes` adds `_treg.ad_hashes`: `domain/catalog/routing/ad_hashes.hashes` gives
   the SHA-256 of the address as LinkedIn, Meta and Google each normalize it. No call and no charge;
@@ -1250,6 +1283,9 @@ unmapped word is stored NULL and logged; `tests/test_call_verdict.py` holds ever
 to a mapped word. `cost_units` gives an upper bound in catalog-priced units, used by both the quote
 and the plan through `routing/plan.py::cost_at`. `max` (`{limit: 8}`) drops the child for a larger
 request (a number, or a string of ASCII digits) rather than letting it answer less than asked.
+`work_email: true` (a provider that refuses webmail) reads an `email` at a free mailbox
+(`routing/paths.py::personal_email`) as not given: the child takes another identifier it accepts, or
+is dropped. A direct call to the row still relays the address.
 `paging: {cursor: <body. or queryParams. path>}` (beside `out.next_cursor`) lets a routed answer
 continue on this child ([proxy-model](proxy-model.md) § Routed endpoints). A routed adapter maps
 `out.next_cursor` only with `paging` naming a parameter of its provider row: without it the
@@ -1333,13 +1369,17 @@ an invalid extra never disables the primary.
   "Child guards").
 - **Execution** (`application/call/route.py`): each attempt is a full child `execute_call` with
   `call_ref` `{parent}:r{n}` and the ordinary hold, ladder, relay, settle, audit and cancellation.
-  - Vendor 4xx (not 402/405/408/410/429) is usually the caller's fault, but scrapers answer 400 for
+  - Vendor 4xx (not 402/405/408/410/424/429) is usually the caller's fault, but scrapers answer 400 for
     their own outages, so the waterfall continues ONLY to candidates that bill nothing for a
     rejection (per_success, free, the team's own key, or per_call at most `CHEAP_RETRY_MICRO`),
     never the same provider. All rejecting means `route_caller_fault`. Once another provider has
     answered the same question, a 4xx is that provider's own (`rejected`) and the waterfall goes on.
     A declared `miss` status is a MISS.
-  - 405 and 410 are the provider's own and fall over like a 5xx. Our 5xx/503/429 or a vendor
+  - 405 and 410 are the provider's own and fall over like a 5xx. So does 424 (Failed Dependency:
+    what the provider depends on failed, such as the page it was asked to fetch); it is an error
+    in `tried`, and neither short-window health nor the endpoint statistics hold it against the
+    provider. A declared `miss` or `not_found` status keeps its declared meaning, 424 included.
+    Our 5xx/503/429 or a vendor
     5xx/429/402 is an error: next candidate, at most two extra, only for idempotent contracts. A
     child's `tool_access_denied`, `policy_denied` or `capability_pinned` refusal, and a platform
     child's vendor 401/403 (treg's credential), fall back the same way. Balance and spend-cap

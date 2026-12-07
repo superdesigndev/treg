@@ -91,6 +91,12 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                               "each attempt at its own price." if contract.advice_domain_mismatch else "")
                            + (f" X-Treg-Route-Verify: true also checks a hit with {contract.check.endpoint}, "
                               "at that call's own price, in _treg.verification." if contract.check else "")
+                           + (f" X-Treg-Route-Verify: strict asks the next provider when that check says "
+                              f"{' or '.join(contract.check.reject)}, and is a miss when no hit passes."
+                              if contract.check and contract.check.reject else "")
+                           + (f" X-Treg-Route-Verify: name does the same with {contract.check_name.endpoint}: is the person's name on record for it (its owner, or someone on the same plan). "
+                              "Send full_name too, or it is looked up at that call's price."
+                              if contract.check_name else "")
                            + (f" X-Treg-Route-Ad-Hashes: true adds the hit's {contract.ad_hashes} as LinkedIn, Meta and "
                               "Google audience-upload hashes in _treg.ad_hashes, at no extra charge." if contract.ad_hashes else "")
                            + (f" X-Treg-Route-Confirm: true counts a hit only once a second provider returns the same "

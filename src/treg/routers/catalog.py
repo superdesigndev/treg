@@ -773,7 +773,15 @@ async def catalog_endpoint(
                                                    "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
                                                    "{verdict, checked, served_by, cost_micro}; when the check is still "
                                                    "running also pending, call_id and async (task_id + poll) — "
-                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"}
+                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"
+                                                   + (f". strict = also look past a hit the check calls {' or '.join(contract.check.reject)}: "
+                                                      "it is a miss, the next provider is asked (at most two more such hits), each find and "
+                                                      "check at its own price, and the call is a miss when none passes"
+                                                      if contract.check.reject else "")
+                                                   + (f". name = as strict, but checks that the person's name is on the {contract.check_name.field} with "
+                                                      f"{contract.check_name.endpoint} and looks past a {' or '.join(contract.check_name.reject)}; "
+                                                      f"send full_name too, or {contract.check_name.name_from} looks it up at its own price"
+                                                      if contract.check_name else "")}
                            if contract and contract.check else {}),
                         **({"X-Treg-Route-Ad-Hashes": f"true = add the hit's {contract.ad_hashes} as SHA-256 hashes ready for "
                                                       "LinkedIn, Meta and Google audience uploads, at no extra charge; the answer "

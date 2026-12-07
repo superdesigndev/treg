@@ -43,6 +43,8 @@ class Verified:
     deferrable: bool = True
     credential: Any = field(default=None, repr=False, compare=False)
     kind: Literal["payment", "proof"] = "payment"
+    # The payment as presented, kept while it settles, when the rail's `find` settles it again.
+    retry: str | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class Unconfirmed:
     pay_to: str
     created_at: datetime         # naive UTC
     expires_at: datetime         # naive UTC
+    retry: str | None = field(default=None, repr=False)  # `Verified.retry`, when kept
 
 
 @dataclass(frozen=True)
@@ -114,6 +117,10 @@ class PaymentRail(Protocol):
     async def settle(self, verified: Verified, offer: Offer) -> Settlement: ...
 
     async def find(self, payment: Unconfirmed) -> Lookup: ...
+
+    # The transaction Stripe records for a payment settled with `reference`: `landed` with it,
+    # `pending` until it is final, `absent` when it can never be recorded.
+    async def payout(self, reference: str, amount_micro: int) -> Lookup: ...
 
 
 def micro_to_decimal(amount_micro: int) -> str:

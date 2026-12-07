@@ -164,8 +164,11 @@ re-send the same find: every hit is billed, repeats included.
 - Send `X-Treg-Route-Verify: true` on `treg.people.email.find`, `treg.people.email.find.personal` or
   `treg.people.phone.find` to check each hit in the same call, as its own small charge. Read
   `_treg.verification.verdict` (it wins over the provider's own `output.verified`) and follow
-  `_treg.advice`. For a phone, that check is a live-line lookup: it does not show whose number
-  it is. To check a number belongs to the person, call `millionphones.people.contact.verify`
+  `_treg.advice`. Send `strict` instead of `true` to never get an address the check calls `invalid`
+  (a phone: `dead`): the next provider is asked, each find and check billed at its own price, and the
+  call is a miss when none passes. For a phone, that check is a live-line lookup: it does not show whose number
+  it is. Send `name` instead to look past a +1 number on record under another name, asking the next provider
+  (send `full_name` too, or it is looked up at its own price; a match can still be a relative on the same plan). To check a number yourself, call `millionphones.people.contact.verify`
   (`social_url` = their LinkedIn profile, `phone_number`) or, for a US number,
   `trestleiq.people.contact.verify` (`phone` and `name`).
 - For an ad audience (LinkedIn Matched Audiences, Meta Custom Audiences, Google Customer Match), send
@@ -192,7 +195,8 @@ speed), `last_ok_days` and `verified`. Work down this order:
    is the catalog's own hand-run stamp, not live traffic; neither means nobody has called or
    verified it.
 
-After a 429, a 5xx or a timeout, switch to the next provider and say which. **Never retry a 4xx
+After a 429, a 5xx, a timeout or a 424 (the provider says what it depends on failed, such as the
+page it was asked to fetch), switch to the next provider and say which. **Never retry another 4xx
 elsewhere:** it is almost always your request, and retrying spends money on several providers for
 one mistake. treg does not switch providers on a direct call; only you know which inputs you hold.
 Where the deployment enables its people opt-out list, a people tool answers 451 `opted_out` for a
@@ -314,9 +318,9 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | you see | charged | what to do |
 |---|---|---|
 | `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | read the actual charge | The provider accepted the request and found no match. For wider coverage, try another provider or follow the routed suggestion if present. |
-| a 4xx from the provider without an empty result state, other than 429 | no | Fix your request. |
+| a 4xx from the provider without an empty result state, other than 424 and 429 | no | Fix your request. |
 | a 4xx with `X-Treg-Review-Pending` (`hint` over MCP) | no | The provider may not yet have approved treg's app for the scopes it names. If the call needs one of them, reconnecting does not help; tell the user the permission waits for the provider's app review. |
-| a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. |
+| a 424, 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. |
 | a timeout or dropped connection on your side | maybe | The provider may have answered and been paid. Repeat with the same `Idempotency-Key`; see below. |
 | 403 `capability_pinned` | no | A team admin pinned this job to one provider. Call `use_endpoint` from the body instead. |
 | 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url`; `Retry-After` says how long to wait before asking again, and waiting adds no money. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |

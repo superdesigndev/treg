@@ -1,0 +1,18 @@
+{
+  "charged": true,
+  "balance": 880,
+  "reserved": 0,
+  "plan": null,
+  "grants": [
+    {
+      "source": "free",
+      "credits": 1000,
+      "remaining": 880,
+      "expires_at": "2027-12-01T00:00:00.000Z"
+    }
+  ],
+  "period_start": "2026-12-01T00:00:00.000Z",
+  "period_end": "2027-01-01T00:00:00.000Z",
+  "requests": 23,
+  "billable_requests": 12
+}

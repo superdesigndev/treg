@@ -223,16 +223,27 @@ byte kept, and reads the result again. Each of these withholds the whole answer:
 
 | Reason | When |
 |---|---|
-| `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails, text) |
+| `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails outside the company-tool case below, text) |
 | `no_name` | the row names no person, or it is under a key that names an organisation, a place or a job |
-| `one_person` | an object above the list, or beside it, names a person |
+| `one_person` | an object above the list, or beside it, names a person; or every row is named only by its subject, and all by the same names |
 | `other_person` | the value is in an object inside the row that names someone else (`referred_by`) |
 | `repeated_key` | a key on the way to the value is repeated, so the position is not certain |
 | `too_deep` | the answer is nested more than 40 levels; checked first, whoever it names |
 | `too_much_work` | the scan passed `WORK_MAX` steps, counted and not timed, so load does not change the result |
-| `every_row` | no row would be left |
+| `every_row` | no row would be left, or a company tool's plain list would be left empty |
 | `still_there` | a listed value is in the answer after the cut |
 | `left_over` | something else of a removed row is in the answer after the cut |
+
+**A plain list on a company tool.** `remove(..., plain_lists=True)`, which the caller sets only for an
+endpoint whose `capability` starts with `companies.` (`call/suppression.looks_up_companies`), first tries
+one more case: the answer names no person (no object anywhere in it, in any list, has a name by the wider
+test below, so a company's own `name` counts too) and every listed value found is an item of a JSON list
+whose items are all plain strings and that is not itself an item of a list (a table's row of cells is one
+record, not a list of values). Then only those items go, from every such list, and the leftover check
+runs for the listed values; a cut that would leave such a list empty withholds as `every_row`.
+`Removal.values` counts the items taken out (one email in `emails` and `valid_emails` is 2) and `rows`
+stays 0. When either condition fails the row rule runs as above. Other tools do not get it: there a plain
+list of emails with no name is mostly one person's, and cutting one would leave the others.
 
 **The name test** (`names.py`). A row is a person when it, or an object inside it, has `full_name`,
 `first_name`, `last_name`, `display_name` or `person_name`, or a `name` or `author` of two words. A
@@ -241,22 +252,33 @@ place's or a job's. Above and beside the list the test is wider (`profile_full_n
 `name: {first, last}`, one word, an object under `account` or alone in its list), because there a match
 withholds; a plain `name` under `team`, `source` or the like is still no person there.
 
-**The leftover check.** Cutting one row is right only if nothing else in the answer is that person. So
-what surely is the removed person's is searched in the whole kept answer, its JSON keys included, and
-any hit withholds. `left` says which kinds were found:
+A row that names no one this way is still a person when it holds its subject: a list in it (or in an
+object inside it) under a key with `entity`, `entities`, `person`, `persons`, `people`, `profile`,
+`profiles`, `subject` or `record` as a word, that holds exactly one object that says `type: person` (key
+and value in any case) and names a person by the same test. The list's key must not name an
+organisation, a place or a job, nor hold `account`. A list of two or more is never opened; nor is one
+without `type: person`, where one person's contact entries that each cite a named source would each be a
+row, nor one under another key (`verified_by`), where the person is not the row's own. When every item
+of the list is a person only through its subject, and all subjects have the same names, the items are
+one person's entries and the answer is withheld (`one_person`).
 
-- `name`: a full name by its first and last word, in either order or split over two fields, without
-  accents, titles, degrees, brackets and a headline after a dash. One word only when the row has no
-  fuller name.
+**The leftover check.** Cutting one row is right only if no identifier of that person stays in the
+answer. So the listed values, and what surely is the removed person's own, are searched in the whole
+kept answer, its JSON keys included, and any hit withholds. A name is not searched: two people may share
+a name, and the list holds only emails, phones and LinkedIn names. `left` says which kinds were found:
+
 - `phone`: by the keys staff add would list it under, so `+1 415 555 0100` meets `(0415) 555 0100`. Only
   a phone under a phone key is searched for, never a date, an id, an amount or a coordinate.
 - `email` and `linkedin`, the handle alone too.
 
 Colleagues share a company phone and a generic email. So an identifier under a field of the row that has
 `company`, `school`, `employer`, `organization`, `industry`, `institution`, `university`, `location` or
-`place` as a whole word is not searched for. `skipped` counts, by kind, the values left out this way that
-the kept answer also holds: each would have withheld. The listed value itself and the person's name are
-searched in every field.
+`place` as a whole word, or a home page's email, is not searched for. A home page's email field is one
+whose words say `home` and `page` (or `homepage`) and `email`, `emails`, `mail` or `mails`, with no other
+word but `address` or `addresses` (`home_page_email`, `homePageEmails`; not `homepage_url_email_count`).
+`home_email` and `home_phone` are the person's own. `skipped` counts, by kind, the values left out this
+way that the kept answer also holds: each would have withheld. The listed value itself is searched in
+every field.
 
 **Known limits of the rule:**
 
@@ -264,11 +286,21 @@ searched in every field.
   does not know, such as `HQ`), with the person named nowhere or only in another list of two or more:
   one entry goes, the person stays.
 - The same when the person is named under a key the name test does not know.
-- A name with initials, a nickname, a different first or last name, or split inside a JSON string.
+- An unnamed one-person answer whose entries each hold a subject list with another spelling of the
+  name (`Jane Doe`, `Janie Doe`) is taken for a list of people: one entry goes, the person stays.
+- The removed person named again elsewhere (another list, a note) with none of their identifiers stays.
 - An identifier written encoded (`jane%40example.com`, `&#64;`, `[at]`).
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
 - A copy of the person tied to them only by a value under a company or place field, or by a phone that
   stands under no phone key in the removed row.
+- On a company tool's plain lists, the listed email goes from every list that holds it, but the same
+  person's phone in a list beside it (`emails` and `phones` of one company) stays: nothing ties the two
+  lists' items together.
+- A person listed by one value whose private email, not on the list, stands in a home page email field
+  of a colleague's row: it stays in that row. A listed value never stays.
+- A removed phone written without its country is searched for in its national forms only as a US or a
+  UK number (`application/phone_keys.py`); another country's national spelling in the kept answer is
+  not found.
 - Colleagues who share a phone or an email under no such key (`hq_phone`) are withheld.
 - A person whose name is a contact label (`Main`, `Home`) is never a row, so the answer is withheld.
 
@@ -282,8 +314,12 @@ and reads no list. It does not test the list or the key.
 `suppression_rehearse.sample` runs once, in `execute_call`, after the response is ready. An answer
 treg already holds whole is scanned in a background thread: one email, LinkedIn name or phone in it,
 picked at random, is taken as listed, then `answers.remove` runs. Only what surely is
-one person's is picked (`sure_identifiers`): a phone under a phone key, never a date, an id or a file
-name that merely reads like one, because many rows share those. A phone is taken under every key staff
+one person's is picked (`sure_identifiers` with `own_only`): a phone under a phone key, never a date, an
+id or a file name that merely reads like one, and never a value under a field colleagues share (the
+leftover check's company, place and home page email fields), because many rows share those. Only the
+keys inside the value's row are judged: those below the outermost list of similar objects on its path,
+else below the innermost list, else all of them. So a list wrapped in a `company` object is still
+rehearsed. A phone is taken under every key staff
 add would store (`application/phone_keys.py`, shared with it); with one key, the second scan would miss
 the same phone written another way. Read with no country, a number is tried with a country code, then
 as a US and a UK number; one that fits none is listed as it was read.
@@ -296,11 +332,14 @@ own tool is only counted. An overflow answer and an idempotent replay are not re
 hub call is rehearsed through its child calls, not its own reply.
 
 Each one is an `optout_answer_rehearsed` event under the server's own id, with the endpoint id, the
-answer's size, the scan time and a `result`:
+answer's size, the scan time and a `result`. A scan that ran reports `ms`, the clock time from its start
+to its end, waits included, and `cpu_ms`, the CPU time of its own thread (`time.thread_time`); a scan
+that failed (`error`) has `ms` only:
 
 | Result | Also |
 |---|---|
 | `would_cut` | `rows`: how many; `skipped_shared`: the leftover check's `skipped` |
+| `would_cut_value` | a company tool's plain list (above); `values`: how many items |
 | `would_withhold` | `reason`: the table above; for `left_over`, each kind found in `left_over`, and `skipped_shared` |
 | `no_identifier` | |
 | `not_whole` | `over_limit`: whether it declares more than 8 MiB; `unknown` with no length or when compressed |
@@ -311,7 +350,8 @@ answer's size, the scan time and a `result`:
 
 `skipped_phones` counts the values that hold a valid phone number the narrower reading does not read,
 by a fixed field category. A number written without its country is counted only when it is valid as a
-US or a UK number, so other countries' national numbers are missing from that count. No event or log holds a value, a key of the answer or a team.
+US or a UK number, so other countries' national numbers are missing from that count. After 1000 numbers
+are tried, each value left is counted under `not_tried` instead of a category. No event or log holds a value, a key of the answer or a team.
 
 ## Known limits
 

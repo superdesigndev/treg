@@ -489,7 +489,8 @@ inputs and values outside a declared enum; declared path placeholders pass and a
 `strict_body` and `body_allowlist` rows (`_enforce_strict_body`) require one JSON object body and
 hold its arrays to their item enum and count; `body_allowlist` rows also reject undeclared top-level
 fields and missing required ones, hold each declared scalar to its type, enum and numeric bounds, and
-may require all or any named item fields of an array of objects. Their refusal of an undeclared or
+may require all or any named item fields of an array of objects. Scalar refusals name the declared
+type, allowed values or bound without echoing the submitted value. A refusal of an undeclared or
 missing field names the keys, lists the fields the row takes with their notes (`accepted`), and, for
 a refused key a nested property names in its `formerly`, where to send it (`move`), so a caller still
 on a provider's older flat body learns the nested shape from the 400. A missing object field's
@@ -710,7 +711,8 @@ run), outright refusal of options whose charge or result arrives later at a
 caller's webhook, outside settlement's reads, and refusal of a credential the caller could send
 in a second place the provider reads (Apify's run rows take only their run options, through their
 `platform_check`, and its run polls only their declared query options, `platform_query: declared`;
-elsewhere a `headers.*` null pin). Own keys are
+elsewhere a `headers.*` null pin). A Sixtyfour next page is its cursor alone, so
+the first page's required fields and pins do not bind it (`_next_page_only`). Own keys are
 unaffected: the provider, not treg, bears that account's exposure. A routed child refused for a
 header is skipped for that provider only ([catalog](catalog.md), routed endpoints).
 
@@ -844,8 +846,8 @@ refusal (the shared rate window in [capacity](../ops/capacity.md) is the refusin
    exactly what a sliding-window provider 429s. A call waits at most `DEFAULT_MAX_WAIT_MS`, then
    proceeds; the hold is placed, so the org pays latency, never money. The limit comes from
    `view.rate_limit` (`CapacityPolicy.rate_limit`); an endpoint with its own upstream allowance
-   (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is each non-primary
-   account. In-process because its wait needs no round trip, so each replica adds its own
+   (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is a family of
+   endpoints that share one (`policy._ENDPOINT_RATE_FAMILIES`) and each non-primary account. In-process because its wait needs no round trip, so each replica adds its own
    allowance; the shared window holds the declared rate across replicas and refuses, with the typed
    `provider_rate_limited` 429, only on buckets listed in `TREG_PROVIDER_RATE_ENFORCE`.
 2. **One `retry-after` re-send** on a tier-4 429 classified `burst` with `retry-after <=

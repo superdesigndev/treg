@@ -146,6 +146,9 @@ def _blocked_email_domains(raw: str) -> frozenset[str]:
 # and as the default of the clients it calls providers with, never a library's own default.
 TREG_USER_AGENT = "treg/1.0 (+https://treg.to)"
 
+# Tempo's x402 facilitator: mainnet, and the testnet one (Base Sepolia in, Moderato out).
+TEMPO_X402_FACILITATORS = ("https://api.tempo.xyz/v1/x402", "https://api.tempo-dev.workers.dev/v1/x402")
+
 
 _PROVIDER_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _CAPABILITY_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]*")
@@ -721,6 +724,7 @@ class Settings(BaseSettings):
     platform_key_forager_account: str = ""  # the account id bound to that key, filled into every path — BOTH must be set
     # (tomba's data routes need the header pair; TOMBA.platform_extra_setting names this second slot)
     platform_key_influencersclub: str = ""  # Bearer key (dashboard JWT); creator discovery + enrichment, fx.yaml $0.598/credit
+    platform_key_leewou: str = ""  # Bearer lw_live_ key; postpaid credits under a credit limit, free balance on /v1/account/credits
     platform_key_crustdata: str = ""  # Bearer key; every call also needs the pinned x-api-version header
     platform_key_theirstack: str = ""  # Bearer key; jobs and companies draw API credits
     platform_key_jobspipe: str = ""   # Bearer key; Builder plan, 25,000 credits a month, one per new job
@@ -1189,6 +1193,11 @@ class Settings(BaseSettings):
     # legacy EC PEM key.
     agent_payments_x402_cdp_api_key_id: str = ""
     agent_payments_x402_cdp_api_key_secret: str = ""
+    # Tempo's x402 facilitator settles USDC on Base and pays the same amount out on Tempo to this
+    # address. Set: x402 uses Tempo's facilitator; `..._x402_pay_to` is its Base deposit address.
+    agent_payments_x402_tempo_settlement: str = ""
+    # Its API key (scope `mpp:write`). Empty: `agent_payments_tempo_rpc_api_key`.
+    agent_payments_x402_tempo_api_key: str = ""
     # Where settled payments land. `wallet`: the recipient addresses above are treg's own wallet.
     # `stripe`: they are Stripe crypto deposit addresses (`treg-worker agentpay stripe-address`);
     # payments are whole cents and the worker records each one as a Stripe PaymentIntent.
@@ -1219,6 +1228,10 @@ class Settings(BaseSettings):
     def agent_payments_stripe_key(self) -> str:
         return self.agent_payments_stripe_secret_key or self.stripe_secret_key
 
+    @property
+    def agent_payments_x402_tempo_key(self) -> str:
+        return self.agent_payments_x402_tempo_api_key or self.agent_payments_tempo_rpc_api_key
+
     def check_agent_payments(self) -> None:
         """Refuse to configure the payment rails with one error naming every problem. Called where
         the rails are configured, never from `Settings()`: the payment settings live in a shared
@@ -1232,7 +1245,8 @@ class Settings(BaseSettings):
         rails are missing or get wrong."""
         problems = []
         for name in ("agent_payments_tempo_recipient", "agent_payments_x402_pay_to",
-                     "agent_payments_tempo_currency", "agent_payments_x402_asset"):
+                     "agent_payments_tempo_currency", "agent_payments_x402_asset",
+                     "agent_payments_x402_tempo_settlement"):
             value = getattr(self, name)
             if value and not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
                 problems.append(f"TREG_{name.upper()} as a 0x-prefixed 20-byte address")
@@ -1262,13 +1276,26 @@ class Settings(BaseSettings):
             if stripe and not self.agent_payments_tempo_currency:
                 problems.append("TREG_AGENT_PAYMENTS_TEMPO_CURRENCY (a token Stripe accepts)")
         x402_mainnet = self.agent_payments_x402_network == "eip155:8453"
+        tempo_facilitator = bool(self.agent_payments_x402_tempo_settlement)
         if x402:
             if not self.agent_payments_x402_pay_to:
                 problems.append("TREG_AGENT_PAYMENTS_X402_PAY_TO")
-            if x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
+            if tempo_facilitator:
+                url = self.agent_payments_x402_facilitator_url.rstrip("/")
+                if url not in TEMPO_X402_FACILITATORS:
+                    # The Tempo API key goes only to Tempo's own host.
+                    problems.append("TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL one of "
+                                    + ", ".join(TEMPO_X402_FACILITATORS) + " (a Tempo settlement address)")
+                if not self.agent_payments_x402_tempo_key:
+                    problems.append("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY or "
+                                    "TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY (Tempo's facilitator)")
+                if self.agent_payments_x402_cdp_api_key_id:
+                    problems.append("no TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID with Tempo's facilitator")
+            elif x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
                 problems.append("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID and _SECRET (Base mainnet)")
-            if x402_mainnet and not self.agent_payments_x402_rpc_url:
+            if x402_mainnet and not tempo_facilitator and not self.agent_payments_x402_rpc_url:
                 # Money decisions read the chain; the public endpoint is rate-limited and unpinned.
+                # Through Tempo's facilitator they read the facilitator's answer instead.
                 problems.append("TREG_AGENT_PAYMENTS_X402_RPC_URL (a paid Base mainnet RPC)")
             if x402_mainnet and self.agent_payments_x402_asset.lower() != base_usdc:
                 problems.append(f"TREG_AGENT_PAYMENTS_X402_ASSET={base_usdc} (Base mainnet USDC)")
@@ -1310,6 +1337,21 @@ class Settings(BaseSettings):
                or ".." in h for h in normalized):
             raise ValueError("public_host_aliases must contain hostnames without schemes, paths or ports")
         return normalized
+
+    # A connect started on one of `public_host_aliases` may use a different registered OAuth app:
+    # {"<alias>": {"<app>": {"client_id": "...", "client_secret": "..."}}}, where <app> names a
+    # TREG_<APP>_CLIENT_ID / TREG_<APP>_CLIENT_SECRET pair (`instagram`, `meta`, ...).
+    oauth_host_apps: dict[str, dict[str, dict[str, str]]] = {}
+
+    @model_validator(mode="after")
+    def _oauth_host_apps_shape(self) -> Settings:
+        for host, apps in self.oauth_host_apps.items():
+            for app, creds in apps.items():
+                if not hasattr(self, f"{app}_client_id") or not hasattr(self, f"{app}_client_secret"):
+                    raise ValueError(f"oauth_host_apps app {app!r} has no {app}_client_id setting")
+                if set(creds) != {"client_id", "client_secret"} or not all(creds.values()):
+                    raise ValueError(f"oauth_host_apps {host!r} {app!r} needs a client_id and a client_secret")
+        return self
 
     # Proof to OpenAI's plugin directory that we control this domain. The portal generates a token
     # and fetches it from /.well-known/openai-apps-challenge; that endpoint must return THAT token

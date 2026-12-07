@@ -186,7 +186,9 @@ so an agent can act on it without reading prose. Its `Retry-After` header says h
 wallet can pay for catalog calls one at a time over HTTP, with MPP (Tempo) or x402 (Base): a
 `/call/<id>` without a treg token answers 402 with the payment challenge, and a client such as pympp
 or the mppx library pays it and sends the call again. What the call does not use stays as that
-wallet's credit for its next calls; it is never paid back as money. The agent-facing rules are in
+wallet's credit for its next calls; it is never paid back as money. On x402 a wallet spends that
+credit by signing in with the `sign-in-with-x` (SIWX) extension instead of paying again
+([SIWX](https://docs.x402.org/extensions/sign-in-with-x.md)). The agent-facing rules are in
 the skill's "Pay with a wallet" section, the design in
 [agent payments](docs/context/architecture/agent-payments.md).
 
@@ -401,6 +403,7 @@ Environment variables (prefix `TREG_`, read from `.env`):
 | `TREG_AGENT_PAYMENTS_ENABLED` | `false` | Keyless callers pay per catalog call with MPP or x402. Startup checks the rest of the `TREG_AGENT_PAYMENTS_*` set (secret, rails, recipients, settlement) and names every problem; see [agent payments](docs/context/architecture/agent-payments.md#settings). |
 | `TREG_INSTAGRAM_CLIENT_ID` / `_SECRET`    | *(empty)*                       | Instagram App ID and secret for direct Instagram Login (redirect `<public_url>/oauth/callback`)                                                                           |
 | `TREG_META_CLIENT_ID` / `_SECRET`         | *(empty)*                       | Meta app credentials for Facebook Pages, Meta Ads, and optional Instagram `page-tools`                                                                                     |
+| `TREG_OAUTH_HOST_APPS` | *(empty)* | JSON `{"<alias>": {"<app>": {"client_id": ..., "client_secret": ...}}}`: a connect started on that `TREG_PUBLIC_HOST_ALIASES` host uses that app instead of `TREG_<APP>_CLIENT_ID` / `_SECRET` ([deploy](docs/context/ops/deploy.md)) |
 | `TREG_OAUTH_REVIEW_PENDING`               | `instagram-login,page-messages` | Comma-separated registry review keys whose capabilities must remain gated; hosted review state is maintained privately.                                                   |
 | `TREG_RESEND_API_KEY` / `TREG_EMAIL_FROM` | *(empty)*                       | transactional email via Resend (OTP codes + invites); From must be a Resend-verified sender                                                                                |
 | `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` / `_REPLY_TO` / `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY` | *(empty)* | the owner email of `treg-worker billing autotopup-blocked`; empty From sends none; the key must be allowed to send from the From domain (the shared key is used only for a From on treg.to) |

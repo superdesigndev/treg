@@ -1,7 +1,7 @@
 """Credential connection HTTP routes and presentation translation."""
 
 from html import escape
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -13,6 +13,7 @@ from ..application import end_users as end_user_use_cases
 from ..domain.governance import access as access_policy
 from ..domain.identity.access import Caller, _require_can_register, require_member
 from .auth import _AUTH_HEAD, _BRAND, _auth_page
+from .auth_helpers import trusted_public_base
 from .orgs import _require_admin_of
 from .resources import _visible_secret_ids
 
@@ -101,6 +102,10 @@ def _connect_http_error(exc: connect_use_cases.ConnectError) -> HTTPException:
 oauth_router = APIRouter()
 
 
+def _request_host(request: Request) -> str:
+    return urlsplit(trusted_public_base(request)).hostname or ""
+
+
 @oauth_router.get("/oauth/providers")
 async def oauth_providers_list() -> list[dict]:
     """Providers treg holds its own approved app for. `configured` is false when this deployment
@@ -110,7 +115,7 @@ async def oauth_providers_list() -> list[dict]:
 
 @oauth_router.post("/oauth/start")
 async def oauth_start(
-    body: OAuthStartIn, caller: Caller = Depends(require_member),
+    body: OAuthStartIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
     _require_can_register(caller)
     try:
@@ -127,6 +132,7 @@ async def oauth_start(
             redirect_uri=body.redirect_uri,
             org_id=caller.org_id,
             owner=caller.email,
+            host=_request_host(request),
         )
     except connect_use_cases.ConnectError as exc:
         raise _connect_http_error(exc) from exc
@@ -143,7 +149,7 @@ def _require_end_user(caller: Caller, provider: str = "") -> None:
 
 @oauth_router.post("/end-users/{external_id}/connect")
 async def end_user_connect(
-    external_id: str, body: EndUserConnectIn, caller: Caller = Depends(require_member),
+    external_id: str, body: EndUserConnectIn, request: Request, caller: Caller = Depends(require_member),
 ) -> dict:
     """A consent link for one of the team's end users to connect their own account through treg's
     app. Give `consent_url` to that end user; it works once, for a limited time."""
@@ -155,6 +161,7 @@ async def end_user_connect(
             connection_id=None, client_id="", client_secret="", auth_uri="", token_uri="",
             scopes=[], redirect_uri=None, org_id=caller.org_id, owner=caller.email,
             end_user_external_id=external_id, return_url=body.return_url, end_user_label=body.label,
+            host=_request_host(request),
         )
     except connect_use_cases.ConnectError as exc:
         raise HTTPException(status_code=_CONNECT_HTTP_ERRORS[exc.kind], detail={

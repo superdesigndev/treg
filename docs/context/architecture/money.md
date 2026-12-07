@@ -360,7 +360,7 @@ in-flight mark and queued charge where it would read a hold ("Idempotency and re
 `money_allowance_routed_all_orgs` turns it on for every team on the allowance. The routed call at the root
 decides once (`route._allow_children`) and hands the answer to every routed descendant on its
 `CallContext`; a hub step's routed call never does. A child whose reference is the root's plus
-routed segments only (`rN`, a check `v`, an upgrade `u`) is then judged by the direct-call rules
+routed segments only (`rN`, a check `v` or `vN`, an upgrade `u`) is then judged by the direct-call rules
 less the deferred settle (`reserve._allowance_skip`), so a tagged parent's children, an async
 child, a poll, an overflow rung keep their holds. An eligible child takes like a direct call; at
 its settle (`_platform_settle`) a child that bills nothing gives its take back at once, and a
@@ -2095,7 +2095,7 @@ still pay the provider twice.
   The ledger read is bounded to the owner's lifetime, except by exact id (the `call_id` index):
   the owner's own entries, its queued charges', its async tasks' and those of every id a routed
   child of it could carry (`_routed_child_ids`: `rN` below its plan's widest possible size, `v`,
-  `u`, and their attempts) are read past it, since a fold delayed by a backlog (which deletes the
+  `v2` to `v4`, `u`, and their attempts) are read past it, since a fold delayed by a backlog (which deletes the
   queued row it settles) or a task's worker can settle later.
 - An allowance call has no hold to show it is still running, so a stale claim also asks the shared
   store for the owner's in-flight mark (`kv.call_in_flight`, `IN_FLIGHT_MARK_MS`): a mark, or a

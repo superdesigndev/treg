@@ -736,8 +736,8 @@ adapters:
   crawl4ai.people.email.verify:
     accepts: [[email]]
     in: {email: queryParams.email}
-    out: {valid: "status == 'valid'", status: status}
-    miss: "status == null"
+    out: {valid: "rows[0].status == 'valid'", status: "rows[0].status"}
+    miss: "rows[0].status == null"
     verdicts: {accept_all: catch_all}
   millionverifier.people.email.verify:
     accepts: [[email]]
@@ -898,6 +898,7 @@ adapters:
           company_domain: domain, linkedin_url: linkedinUrl, location: location}
   hunter.people.enrich:
     accepts: [[email], [linkedin_handle]]
+    work_email: true  # Hunter answers 400 invalid_email for a webmail address
     in:  {email: queryParams.email, linkedin_handle: queryParams.linkedin_handle}
     out: {full_name: data.name.fullName, first_name: data.name.givenName, last_name: data.name.familyName,
           title: data.employment.title, company: data.employment.name, company_domain: data.employment.domain,
@@ -3151,6 +3152,7 @@ adapters:
     miss: "data.person.name.fullName == null"
   hunter.x.combined-find:
     accepts: [[email]]
+    work_email: true  # Hunter answers 400 invalid_email for a webmail address
     in:  {email: queryParams.email}
     out: {full_name: data.person.name.fullName, first_name: data.person.name.givenName, last_name: data.person.name.familyName,
           title: data.person.employment.title, company: data.company.name, company_domain: data.company.domain,
@@ -3224,9 +3226,10 @@ adapters:
       body.where.person.country: "country_code(country)"
       body.where.person.city: location
       body.limit: limit
+    const: {body.find: people}
     max: {limit: 100}
-    out: {people: data, count: "len(data)"}
-    miss: "coalesce(data, []) == []"
+    out: {people: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
     row: {name: name, title: title, company: company.name, company_domain: company.domain, location: "coalesce(place(location.city, location.country_code), insight.location)", profile_url: "coalesce(linkedin, source_url)", email: email.value, email_status: email.status, summary: insight.summary}
   quickenrich.people.search:
     accepts: [[title, company_domain], [company_domain], [title]]
@@ -3504,8 +3507,8 @@ adapters:
     in: {q: queryParams.q}
     in_expr: {queryParams.country: "lower(country)", queryParams.language: "lower(language)", queryParams.num: "at_most(ceil_to(limit, 10), 100)",
               queryParams.source: "choose(ai_overview, 'google', null)"}
-    out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
+    out: {results: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
   anyapi.google.serp.organic:
     accepts: [[q]]
     in:  {q: body.query}
@@ -3752,8 +3755,8 @@ adapters:
   crawl4ai.web.search:
     accepts: [[q]]
     in: {q: queryParams.q}
-    out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
+    out: {results: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
   firecrawl.web.search:
     accepts: [[q]]
     max: {limit: 10}
@@ -3851,8 +3854,8 @@ adapters:
   crawl4ai.web.extract.structured:
     accepts: [[url, schema, instruction], [url, schema], [url, instruction]]
     in: {url: body.url, schema: body.schema, instruction: body.instruction}
-    out: {data: data}
-    miss: "data == null"
+    out: {data: rows}
+    miss: "rows == null"
   linkup.web.fetch.structured:
     accepts: [[url, schema, instruction], [url, schema]]
     in: {url: body.url, schema: body.schema}
@@ -3872,8 +3875,8 @@ adapters:
     accepts: [[url]]
     in: {url: body.url}
     const: {body.format: md}
-    out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "choose(wall_page(markdown), true, coalesce(text_len, markdown, 0) == 0)"
+    out: {pages: "list(data)", count: "len(list(data))"}
+    miss: "choose(wall_page(data.markdown), true, coalesce(data.text_len, data.markdown, 0) == 0)"
   firecrawl.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
@@ -4151,8 +4154,8 @@ adapters:
     route: false
     accepts: [[q]]
     in: {q: queryParams.q}
-    out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
+    out: {results: rows, count: "len(rows)"}
+    miss: "coalesce(rows, []) == []"
   parallel.web.search.advanced:
     route: false
     accepts: [[q]]
@@ -4223,7 +4226,7 @@ adapters:
     out: {pages: data.results, count: "len(data.results)"}
     miss: "pages_miss(data.results, 'full_content', 'highlights')"
 
-  # ---- Crawl4AI recipes (POST /recipes/{name}: {rows: [...]}) --------------------------------
+  # ---- Crawl4AI site tools (POST /tools/{name}: {rows: [...]}) -------------------------------
   crawl4ai.google.serp.maps:
     accepts: [[q]]
     in: {q: body.query}
@@ -4717,8 +4720,8 @@ adapters:
     accepts: [[q]]
     in: {q: queryParams.q, country: queryParams.gl}
     const: {queryParams.deep: "0"}
-    out: {answer: answer.text}
-    miss: "coalesce(answer.text, null) == null"
+    out: {answer: data.answer.text}
+    miss: "coalesce(data.answer.text, null) == null"
   serpapi.x.google-ai-mode:
     route: false
     accepts: [[q]]
@@ -4731,16 +4734,15 @@ adapters:
     route: false
     accepts: [[q]]
     in: {q: body.prompt, country: body.country}
-    out: {answer: "coalesce(rows[0].answer, rows[0].answer_text)", sources: "rows[0].sources"}
-    miss: "coalesce(rows[0].answer, rows[0].answer_text, null) == null"
+    out: {answer: "coalesce(results[0].answer, results[0].answer_text)", sources: "results[0].sources"}
 
   # ---- web.answer (call events only) ----
   crawl4ai.web.answer:
     route: false
     accepts: [[q]]
     in: {q: queryParams.q}
-    out: {answer: answer.text, sources: answer.sources}
-    miss: "coalesce(answer.text, null) == null"
+    out: {answer: data.answer.text, sources: data.answer.sources}
+    miss: "coalesce(data.answer.text, null) == null"
   exa.web.answer:
     route: false
     accepts: [[q]]

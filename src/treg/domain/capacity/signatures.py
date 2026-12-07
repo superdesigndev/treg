@@ -67,6 +67,9 @@ _TABLE: list[Signature] = [
     # data enrichment"}; a found number is billed afterwards, so creditBalance can read 0 while it serves.
     Signature("upcell", 429, r"insufficient credits for data enrichment", "balance"),
     Signature("leadsforge", 402, r"insufficient_credits", "balance"),
+    # Leewou: past the account's credit limit a billable call is a 402 {"error": {"code":
+    # "insufficient_credits", ...}}, refused before any work.
+    Signature("leewou", 402, r"insufficient_credits", "balance", tripwire=True),
     # MapsData (dashboard API error codes): a scrape submitted with no Scraping Credits left is a 402
     # {"error": {"code": "lead_limit_reached", ...}}; an unpaid renewal pauses submissions with a
     # 402 org_past_due until it is paid.

@@ -5,6 +5,7 @@ sources:
   - cli/.goreleaser.yaml
   - cli/cmd/treg/main.go
   - cli/internal/agents/agents.go
+  - cli/internal/agents/jsonedit.go
   - cli/internal/agents/mcp.go
   - cli/internal/api/client.go
   - cli/internal/api/failure.go
@@ -75,6 +76,8 @@ sources:
   - cli/internal/session/session.go
   - cli/internal/skillscan/cliprofile.go
   - cli/internal/skillscan/skillscan.go
+  - cli/internal/telemetry/lock_unix.go
+  - cli/internal/telemetry/lock_windows.go
   - cli/internal/telemetry/telemetry.go
   - cli/internal/term/term.go
   - cli/internal/update/detach_unix.go
@@ -208,7 +211,12 @@ whose `claude` records its arguments, and compares every file left in HOME, mode
 - **MCP.** The server written is `<registry>/mcp/`, the registry this CLI talks to (`TREG_URL`
   included, where the Python CLI wrote the configured base URL), never the binary's path. Files
   holding a token are replaced atomically and are `0600` from the first byte. Codex's table is cut
-  and appended as text, as the Python CLI does, and must parse before it lands.
+  and appended as text, as the Python CLI does, and must parse before it lands. In an existing JSON
+  config (Cursor, opencode, Copilot) the binary rewrites only its own entry's bytes, in the file's
+  indentation and line endings, and keeps an entry's headers when one names a value from the agent's
+  environment (`{env:X}`, `${...}`), so a user's token reference is never replaced with the token.
+  The frozen Python CLI rewrites the whole file and writes the token; both hold the same values
+  otherwise, which is what the parity suite compares.
 - **GitHub Copilot** is an MCP target of the binary only. Its user file is
   `$COPILOT_HOME/mcp-config.json` (`~/.copilot/mcp-config.json` when unset; `COPILOT_HOME` replaces
   the directory), read by Copilot CLI and by Copilot in VS Code alike. The entry sits under
@@ -333,9 +341,15 @@ command.
 At the end of a command the event is appended to `telemetry-queue.jsonl` beside the config; a later
 command sends the queue to its registry's `/cli/events` on a goroutine while it works, through the
 command's own connection pool (one per process, `api.Transport`), so no command waits on analytics
-and none is lost to a process that exits first. A sender claims the queue by renaming it, requeues
-what it could not send, picks up a claim a killed process left after a minute, and drops events for
-a registry without the relay. Each event carries a uuid, so PostHog drops a resend.
+and none is lost to a process that exits first. One process sends at a time, under a lock on
+`telemetry.lock` the operating system drops when its holder exits, so no two senders read one
+event. The sender takes the queue by renaming it, keeps what it could not send in
+`telemetry-pending.jsonl` for the next sender, and drops events for a registry without the relay.
+Every read stops at the queue's limit (256 KiB), so a relay that stays unreachable costs that much
+disk and memory, never more. Each event carries a uuid, so PostHog drops a resend. The per-sender
+claim files of earlier releases (`telemetry-*.sending`) are deleted unread, and
+`cli_telemetry_cleanup` records how many there were (`files`), their size (`bytes`) and the queue's
+(`queue_bytes`).
 
 `POST /cli/events` takes no token: each event's properties are checked against a fixed vocabulary
 and anything else is dropped, the caller's address is never forwarded (`$geoip_disable`), each

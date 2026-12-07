@@ -1,16 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "module: youtube-video: Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) · Rick Astley"
-    ]
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: youtube-video: Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster) · Rick Astley"
+      ]
+    },
+    "recipe": "youtube-video",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 1499,
+        "requests": 1999,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 4
   },
-  "recipe": "youtube-video",
+  "request_id": "req_…",
   "rows": [
     {
       "category": "Music",
@@ -28,30 +57,9 @@
       "views": 1842504839
     }
   ],
+  "took_ms": 0,
+  "tool": "youtube-video",
   "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 1499,
-      "requests": 1999,
-      "search": 3000
-    },
-    "units": 1
-  },
-  "version": 4
+    "credits": 0.9
+  }
 }

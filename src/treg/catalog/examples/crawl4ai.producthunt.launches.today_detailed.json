@@ -1,42 +1,45 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 0,
-    "from_cache": true,
-    "llm_calls": 0,
-    "pages_fetched": 0,
-    "partial": false,
-    "warnings": [
-      "step today: 3 null fields across 43 items"
-    ]
-  },
-  "recipe": "producthunt-today-detailed",
-  "usage": {
-    "boxes": [
-      "gate"
-    ],
-    "cache": "hit",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 193,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "step today: 3 null fields across 43 items"
+      ]
     },
-    "units": 1
+    "recipe": "producthunt-today-detailed",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 193,
+        "search": 3000
+      },
+      "units": 1
+    },
+    "version": 3
   },
-  "version": 3,
+  "request_id": "req_…",
   "rows": [
     {
       "category": "SaaS",
@@ -56,5 +59,10 @@
       "url": "https://www.producthunt.com/products/onepin",
       "website": "https://onepin.ai"
     }
-  ]
+  ],
+  "took_ms": 0,
+  "tool": "producthunt-today-detailed",
+  "usage": {
+    "credits": 0.15
+  }
 }
