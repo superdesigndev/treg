@@ -401,6 +401,8 @@ example a second Instagram app while it is in a platform's review. The callback 
 `<TREG_PUBLIC_URL>/oauth/callback`, so register that URL with the second app. Connections made
 through either app keep working when the override is removed; reconnecting moves them to the app
 of the host the reconnect starts on.
+A host missing from `TREG_PUBLIC_HOST_ALIASES` never matches, and that is not a startup error,
+because services that read the same secret store may run without the alias list.
 
 **Admin port.** `TREG_ADMIN_PORT` makes the server listen on a second port and serve `/admin/...`
 only there ([super-admin](../architecture/super-admin.md#authorization)). Never publish it; point

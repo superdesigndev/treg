@@ -80,10 +80,9 @@ def test_tokens_from_an_override_app_get_that_apps_secret(host_apps):
 
 
 @pytest.mark.parametrize("apps", [
-    {"not-an-alias.example": {"instagram": REVIEW}},
     {"review.example": {"no-such-app": REVIEW}},
     {"review.example": {"instagram": {"client_id": "review-cid"}}},
 ])
-def test_host_apps_must_name_an_alias_a_known_app_and_both_credentials(apps):
+def test_host_apps_must_name_a_known_app_and_both_credentials(apps):
     with pytest.raises(ValidationError):
-        Settings(public_host_aliases=("review.example",), oauth_host_apps=apps)
+        Settings(oauth_host_apps=apps)

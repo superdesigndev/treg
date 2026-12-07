@@ -1319,8 +1319,6 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _oauth_host_apps_shape(self) -> Settings:
         for host, apps in self.oauth_host_apps.items():
-            if host not in self.public_host_aliases:
-                raise ValueError(f"oauth_host_apps host {host!r} must be one of public_host_aliases")
             for app, creds in apps.items():
                 if not hasattr(self, f"{app}_client_id") or not hasattr(self, f"{app}_client_secret"):
                     raise ValueError(f"oauth_host_apps app {app!r} has no {app}_client_id setting")
