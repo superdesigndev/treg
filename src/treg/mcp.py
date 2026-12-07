@@ -611,6 +611,7 @@ class SearchOut(TypedDict, total=False):
 
 class TeamSearchResult(SearchResult, total=False):
     own_key: bool | None         # True when the team's connected account or key serves this row
+    call_template: str | None
 
 
 class TeamSearchOut(SearchOut, total=False):
@@ -1516,14 +1517,149 @@ async def _run_catalog_search(
     try:
         result = await _catalog_search_impl(query, limit, ctx=ctx, surface=surface, meta=meta,
                                             added_within_days=added_within_days, sort=sort)
-        if (surface is _TEAM_SURFACE and not result.get("error") and result.get("results")
-                and _inbound_end_user(ctx) is None):
-            access_status, access_slug = await _mark_connected_rows(result, token)
+        if surface is _TEAM_SURFACE and not result.get("error") and result.get("results"):
+            end_user = _inbound_end_user(ctx)
+            _attach_search_templates(result, end_user=end_user is not None)
+            if end_user is None:
+                access_status, access_slug = await _mark_connected_rows(result, token)
         out = result
         return out
     finally:
         _capture_catalog_search(out, query=query, started=started, surface=surface, host=host, token=token,
                                 meta=meta, access_status=access_status, access_slug=access_slug)
+
+
+_PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
+
+
+def _required_header_names(ep: dict[str, Any]) -> set[str]:
+    names: set[str] = set()
+    headers = (ep.get("input") or {}).get("headers")
+    if isinstance(headers, dict):
+        for name, spec in headers.items():
+            if isinstance(spec, dict) and spec.get("required"):
+                names.add(str(name).lower())
+    platform_rules = ep.get("platform_request")
+    if isinstance(platform_rules, dict):
+        for path, expected in platform_rules.items():
+            if str(path).startswith("headers.") and expected is not None:
+                names.add(str(path).split(".", 1)[1].lower())
+    return names
+
+
+def _has_active_siblings(cat: catalog_store.Catalog, ep: dict[str, Any]) -> bool:
+    cap = ep.get("capability")
+    if not cap:
+        return False
+    return any(
+        other["id"] != ep["id"] and not other.get("status") and not catalog_store.paused(other)
+        for other in cat.for_capability(cap)
+    )
+
+
+def _search_template_eligible(cat: catalog_store.Catalog, ep: dict[str, Any]) -> bool:
+    kind = ep.get("kind")
+    inp = ep.get("input") or {}
+    return (
+        kind != "hub"
+        and not ep.get("status")
+        and not catalog_store.paused(ep)
+        and (
+            kind == "routed"
+            or (catalog_store.routed_parent(cat, ep.get("capability")) is None
+                and not _has_active_siblings(cat, ep))
+        )
+        and not (ep.get("team_label") or ep.get("caller_email"))
+        and inp.get("bodyType") != "multipart"
+        and not _required_header_names(ep)
+    )
+
+
+def _endpoint_declares_inputs(ep: dict[str, Any]) -> bool:
+    return any(
+        (ep.get(section) or {}).get(slot)
+        for section in ("input", "test_request")
+        for slot in ("pathParams", "queryParams", "body", "headers", "files")
+    )
+
+
+def _template_satisfies_checks(cat: catalog_store.Catalog, ep: dict[str, Any], args: dict[str, Any]) -> bool:
+    from .application.call import resolve as call_resolve
+
+    reads_query = ep["method"] in ("GET", "HEAD", "DELETE")
+    query = args.get("params" if reads_query else "query") or {}
+    pairs = tuple(
+        (name, encoded) for name, value in query.items() if value is not None
+        for encoded in catalog_store.query_values(ep, name, value)
+    )
+    body = args.get("body", None if reads_query else args.get("params"))
+    body_type = (ep.get("input") or {}).get("bodyType")
+    if body is None:
+        # Mirrors _call_impl, which sends {} on write methods when params and body are both omitted.
+        sent = b"" if (reads_query or body_type == "form") else b"{}"
+    elif body_type == "form":
+        sent = urlencode({key: str(value).lower() if isinstance(value, bool) else value
+                          for key, value in body.items()}, doseq=True).encode()
+    else:
+        sent = (body if isinstance(body, str) else json.dumps(body)).encode()
+    query_values = call_resolve.QueryValues(pairs)
+    try:
+        call_resolve._enforce_catalog_query(ep, query_values, bool(sent))
+        if cat.platform_eligible(ep) and ep.get("kind") != "routed":
+            call_resolve._enforce_platform_request(ep, sent, headers={}, query=query_values)
+    except call_resolve.ResolutionFailed:
+        return False
+    return True
+
+
+def _search_call_template(cat: catalog_store.Catalog, ep: dict[str, Any], *, end_user: bool = False) -> str | None:
+    if not _search_template_eligible(cat, ep):
+        return None
+    provider = oauth_providers.get(ep.get("provider") or "")
+    if end_user:
+        from .domain.connections import end_users as end_user_rules
+
+        if end_user_rules.reads_team_account(ep, getattr(provider, "auth_kind", "")):
+            return None
+    try:
+        template = _mcp_call_template(ep)
+        if not template:
+            return None
+        args = json.loads(template)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+    if not isinstance(args, dict):
+        return None
+    if set(args) <= {"endpoint_id", "authorization_method"} and _endpoint_declares_inputs(ep):
+        return None
+    reads_query = ep["method"] in ("GET", "HEAD", "DELETE")
+    query_args = args.get("params" if reads_query else "query") or {}
+    cred_params = getattr(provider, "credential_path_params", frozenset()) if provider else frozenset()
+    path_names = [n for n in _PATH_PLACEHOLDER.findall(ep.get("path") or "") if n not in cred_params]
+    if any(n not in query_args for n in path_names):
+        return None
+    if not _template_satisfies_checks(cat, ep, args):
+        return None
+    return template
+
+
+def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> None:
+    cat = catalog_store.load()
+    attached = False
+    for row in out.get("results") or ():
+        ep = cat.by_id.get(row["endpoint_id"])
+        if row.get("kind") == "hub" or ep is None:
+            continue
+        if template := _search_call_template(cat, ep, end_user=end_user):
+            row["call_template"] = template
+            attached = True
+    if attached:
+        out["next"] = (
+            "Use a row's call_template as arguments to call(...), replacing example values with real inputs. "
+            "usd_per_call is the per-call price when fixed. Set max_cost_usd to cap spend on metered or "
+            "variable-price routed calls. Use catalog_get for rows without a template, optional filters, "
+            "full provider ranking, or detailed pricing."
+        )
 
 
 @mcp.tool(
@@ -2930,24 +3066,6 @@ def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _Sur
         out["body"] = _without_purchase_pointers(out.get("body"))
         if is_balance_refusal(r.headers, out.get("body")):
             out["hint"] = surface.balance_hint
-
-
-_PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
-
-
-def _required_header_names(ep: dict[str, Any]) -> set[str]:
-    names: set[str] = set()
-    headers = (ep.get("input") or {}).get("headers")
-    if isinstance(headers, dict):
-        for name, spec in headers.items():
-            if isinstance(spec, dict) and spec.get("required"):
-                names.add(str(name).lower())
-    platform_rules = ep.get("platform_request")
-    if isinstance(platform_rules, dict):
-        for path, expected in platform_rules.items():
-            if str(path).startswith("headers.") and expected is not None:
-                names.add(str(path).split(".", 1)[1].lower())
-    return names
 
 
 def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None) -> str | None:

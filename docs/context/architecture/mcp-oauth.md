@@ -17,6 +17,7 @@ sources:
   - tests/test_mcp.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
+  - tests/test_mcp_search_templates.py
   - tests/test_mcp_oauth.py
   - tests/test_m365_oauth.py
   - tests/test_vendor_console_oauth.py
@@ -195,6 +196,17 @@ and no metered own-key fallback is offered; otherwise it retains its catalog pri
 gets the same flags when its plan includes a child that can use the team's credential and keeps
 its catalog price because a fallback can be metered. V2 (`directory_mcp`) keeps the shared
 `SearchOut` schema.
+
+Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
+rows (direct rows whose capability has no routed parent and no other active capability siblings).
+Multi-vendor direct rows, direct children under a routed tool, hub tools, retired or paused tools,
+multipart tools, tools requiring headers or team/caller values, end-user-blocked team-account
+tools, and rows whose compact template omits required path/input parameters or fails strict query
+or platform constraints keep their existing guidance. Pass the JSON as arguments to `call` after
+replacing example values with real inputs. Read `usd_per_call` for a fixed price and use
+`max_cost_usd` to cap spend on metered or variable-price routed calls. `catalog_get` supplies
+optional filters, the full provider ranking and detailed pricing. Template generation uses the
+in-memory catalog alongside the existing connection marks.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command

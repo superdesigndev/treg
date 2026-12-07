@@ -236,6 +236,24 @@ async def test_v2_declares_exact_directory_contract():
         assert disallowed not in blob
 
 
+async def test_v2_wire_contract_omits_team_search_templates(clients):
+    token = clients.headers["X-Treg-Token"]
+    arguments = {"query": "find work email"}
+    params = {"name": "catalog_search", "arguments": arguments}
+    async with paired_mcp_session() as client:
+        team = await _rpc(client, "tools/call", params, token, path="/mcp/")
+        listing = await _rpc(client, "tools/list", token=token)
+        search = await _rpc(client, "tools/call", params, token)
+    assert team.status_code == listing.status_code == search.status_code == 200
+    assert any("call_template" in row for row in team.json()["result"]["structuredContent"]["results"])
+    tools = listing.json()["result"]["tools"]
+    schema = next(tool["outputSchema"] for tool in tools if tool["name"] == "catalog_search")
+    assert "call_template" not in json.dumps(schema)
+    result = search.json()["result"]
+    assert result["structuredContent"]["results"]
+    assert b"call_template" not in search.content
+
+
 async def test_v2_does_not_advertise_or_serve_change_subscriptions():
     async with directory_session() as client:
         discovered = await _modern_rpc(client, "server/discover")
@@ -375,11 +393,16 @@ async def test_team_and_directory_catalog_search_results_and_prices_match(client
         team = await _call_tool(client, "catalog_search", args, token, path="/mcp/")
         directory = await _call_tool(client, "catalog_search", args, token)
 
-    team_shared = {key: value for key, value in team.items() if key != "next"}
+    team_shared = {
+        key: ([{k: v for k, v in row.items() if k != "call_template"} for row in value]
+              if key == "results" else value)
+        for key, value in team.items() if key != "next"
+    }
     directory_shared = {key: value for key, value in directory.items() if key != "next"}
     assert team_shared == directory_shared
+    assert all("call_template" not in row for row in directory["results"])
     assert team["results"] and all("usd_per_call" in row for row in team["results"])
-    assert team["next"].endswith("then call(...)")
+    assert "call(...)" in team["next"]
     assert "catalog_call_read" in directory["next"]
     assert "catalog_call_write" in directory["next"]
 
