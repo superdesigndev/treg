@@ -38,5 +38,10 @@ async def test_v2_is_filled_and_every_asset_it_names_is_served(clients: AsyncCli
     html = (await clients.get("/?home=v2")).text
     assert not re.search(r"\{(BASE|SIGNED_IN|START_LABEL|ENDPOINTS|PROVIDERS)\}", html)
     assert 'id="signin-scrim"' in html and "/sitetrack.js" in html and "noindex" not in html
+    assert "set up treg - https://treg.to/llms.txt" in html and "setup_prompt_copied" in html
+    control = (await clients.get("/?home=control")).text
+    for shared in re.findall(r'href="(/[^"]*)"', control[control.index('<nav class="foot-cols"'):]):
+        assert f'href="{shared}"' in html, shared  # the footer links the same site map
+    assert 'href="/search?ref=landing-nav"' in html and "Sign in</a>" in html
     for src in sorted(set(re.findall(r'(/media/home-v2/[^"\'`$]+\.(?:svg|png|jpg|js|woff2))', html))):
         assert (await clients.get(src)).status_code == 200, src

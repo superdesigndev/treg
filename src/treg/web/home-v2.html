@@ -193,7 +193,7 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .gateway-webgl:active{cursor:grabbing}
 .draw:has(.gateway-sculpture.model-ready) .hub,.draw:has(.gateway-sculpture[data-model-state=loading]) .hub{visibility:hidden}
 .nav{transition:opacity .9s var(--ease)}
-.opening-pending .nav,.opening-pending h1,.opening-pending .ask,.opening-pending #wires,.opening-pending .draw>.node,.opening-pending .onekey,.opening-pending .draw>.row{opacity:0!important}
+.opening-pending .nav,.opening-pending h1,.opening-pending .ask,.opening-pending .setup,.opening-pending #wires,.opening-pending .draw>.node,.opening-pending .onekey,.opening-pending .draw>.row{opacity:0!important}
 .hub .ring{position:absolute;inset:-17px;border-radius:50%;border:1px dashed rgba(17,132,83,.55);animation:spin 30s linear infinite}
 .hub .wave{position:absolute;inset:-17px;border-radius:50%;border:1px solid var(--acc);opacity:0;animation:wave 4.8s linear infinite}
 .hub .wave:nth-child(2){animation-delay:1.6s}.hub .wave:nth-child(3){animation-delay:3.2s}
@@ -460,7 +460,7 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 @media(prefers-reduced-motion:reduce){
   *{animation:none!important;transition:none!important}
   [data-r],h2[data-r]{opacity:1;transform:none;filter:none}
-  h1 .ln>span{transform:none}.ask{opacity:1;transform:none}.pulse{opacity:.5}.meter{clip-path:none}
+  h1 .ln>span{transform:none}.ask,.setup{opacity:1;transform:none}.pulse{opacity:.5}.meter{clip-path:none}
 }
 
 .scrim{position:fixed;inset:0;z-index:100;display:none;place-items:center;padding:16px;background:rgba(10,10,10,.45);backdrop-filter:blur(4px)}
@@ -476,6 +476,33 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 .smodal input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #d9d9d4;border-radius:10px;font:14px inherit;margin-bottom:8px}
 .smodal .err{color:#c0392b;font-size:13px;min-height:1em}
 .foot a{color:inherit}
+
+.links a.navico{display:inline-flex;align-items:center;gap:6px}.links .navico svg{width:15px;height:15px}
+.nav-r{justify-self:end;display:flex;align-items:center;gap:22px}.nav-r>a{font-size:14px;color:var(--ink2)}.nav-r>a:hover{color:var(--ink)}
+.nav.dk .nav-r>a{color:rgba(243,243,239,.66)}
+@media(max-width:560px){.nav-r>a{display:none}}
+.setup{position:absolute;z-index:2;left:3.75cqw;top:33.7cqw;width:37.6cqw;height:4.3cqw;display:flex;align-items:center;gap:.9cqw;padding:0 .45cqw 0 1.4cqw;border-radius:1.1cqw;background:var(--ink);color:#F3F3EF;font:1.17cqw var(--mono);white-space:nowrap;opacity:0;transform:translateY(12px);transition:opacity .9s var(--ease) .15s,transform .9s var(--ease) .15s}
+.go .setup{opacity:1;transform:none}
+.setup .pr{color:var(--acc2)}
+.setup code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.go-setup{display:inline-flex;align-items:center;gap:.6em;height:calc(100% - .9cqw);padding:0 1.1em;border:0;border-radius:.75cqw;background:#F3F3EF;color:#0B0C0B;font:500 1.1cqw var(--sans,inherit);cursor:pointer;flex:none}
+.go-setup:hover{background:#fff}
+.go-setup .cp{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:1.6}
+.go-setup.done{background:var(--acc2);color:#0B0C0B}
+.setup.lg{position:static;width:auto;max-width:620px;height:58px;margin-top:44px;padding:0 7px 0 20px;gap:12px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid var(--line);font-size:15px;opacity:1;transform:none}
+.setup.lg .go-setup{height:44px;border-radius:10px;font-size:14px}
+.cta .btns{margin-top:14px}
+@media(max-width:820px){
+  .setup{position:static;width:auto;height:auto;min-height:56px;margin:-12px var(--pad) 30px;padding:8px 8px 8px 16px;gap:10px;border-radius:14px;font-size:13px;white-space:normal}
+  .go-setup{height:40px;border-radius:10px;font-size:13.5px}
+  .setup.lg{margin:32px 0 0;font-size:13px}
+}
+.foot-cols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:28px 24px;font:14px/1.4 inherit;font-family:inherit}
+.foot-col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.foot-col .lab{font:11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink3);margin-bottom:4px}
+.foot-col a{color:var(--ink2);font:14px/1.4 var(--sans,inherit)}.foot-col a:hover{color:#fff}
+.foot-note{margin-top:40px}
+@media(max-width:820px){.foot-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three/fonts/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/fonts/"}}</script>
 <script>
@@ -497,13 +524,17 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 
 <nav class="nav" id="nav"><div class="nav-in">
   <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
-  <div class="links"><a href="#what">What it is</a><a href="#usecases">Use cases</a><a href="#benchmarks">Benchmarks</a><a href="#controls">Controls</a><a href="#customers">Customers</a></div>
-  <button type="button" class="btn pri" onclick="openSignin()">{START_LABEL}<svg class="ar"><use href="#arr"/></svg></button>
+  <div class="links"><a href="https://github.com/superdesigndev/treg" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Repo</a>
+      <a href="https://discord.gg/6mQYYfFMAn" class="hidem navico" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.44.87-.6 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.61-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06c0 .02.01.04.03.05a19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01c.12.1.24.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.64-1.87.89a.08.08 0 0 0-.04.11c.36.7.77 1.36 1.22 2a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6.02-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.03-.03zM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42z"/></svg>Community</a>
+      <a href="/search?ref=landing-nav" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-nav'})">Tools</a>
+      <a href="/catalog">Catalog</a></div>
+  <div class="nav-r"><!--signed-out--><a href="/app?ref=landing" onclick="event.preventDefault();openSignin()">Sign in</a><!--/signed-out--><button type="button" class="btn pri" onclick="openSignin()">{START_LABEL}<svg class="ar"><use href="#arr"/></svg></button></div>
 </div></nav>
 
 <header class="hero"><div class="wrap"><div class="stage">
   <h1><span class="ln"><span>One API to</span></span><span class="ln"><span class="px" id="word">supercharge</span></span><span class="ln"><span>your agent</span></span></h1>
   <div class="ask"><span class="pr">›</span><span><span id="ask"></span><span class="cur"></span></span><span class="send"><svg class="ar"><use href="#arr"/></svg></span></div>
+  <div class="setup"><span class="pr">$</span><code>set up treg - {BASE}/llms.txt</code><button type="button" class="go-setup"><svg class="cp" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg><span>Set up treg</span></button></div>
   <div class="pic" id="pic"><div class="draw" id="draw">
     <svg viewBox="0 0 1280 720" id="wires"></svg>
     <div class="node agent"><img src="/media/people-search/claude-code.png" alt=""><div class="cap2">Your agent<small>ANY AGENT</small></div></div>
@@ -637,10 +668,21 @@ h1 .px{color:var(--acc);letter-spacing:-.035em}
 <section class="sec dark cta"><div class="wrap">
   <div class="cta-in">
     <div><h2 data-r>One key<br><em>for your agent.</em></h2>
-      <div class="btns" data-r style="--d:.1s"><button type="button" class="btn pri" onclick="openSignin()">{START_LABEL}<svg class="ar"><use href="#arr"/></svg></button><a class="btn" href="/integrate.md">Integration guide</a><a class="btn" href="/catalog">Browse the catalog</a></div></div>
+      <div class="setup lg"><span class="pr">$</span><code>set up treg - {BASE}/llms.txt</code><button type="button" class="go-setup"><svg class="cp" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5"/></svg><span>Set up treg</span></button></div><div class="btns"><a class="btn" href="/integrate.md">Integration guide</a><a class="btn" href="/catalog">Browse the catalog</a></div></div>
     <div class="mark" aria-hidden="true"><span></span><span></span><span></span><img src="/media/home-v2/logos/treg.svg" alt=""></div>
   </div>
-  <div class="foot">treg.to · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · vendor names and logos belong to their owners</div>
+  <footer class="foot"><nav class="foot-cols" aria-label="Site">
+      <div class="foot-col"><div class="lab">Explore</div>
+        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
+      <div class="foot-col"><div class="lab">Build</div>
+        <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
+      <div class="foot-col"><div class="lab">Company</div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+      <!--hosted--><div class="foot-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
+      <div class="foot-col"><div class="lab">Community</div>
+        <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord ↗</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener">X ↗</a></div>
+    </nav><div class="foot-note">treg.to · 100% open source · vendor names and logos belong to their owners</div></footer>
 </div></section>
 
 <script>
@@ -876,6 +918,16 @@ async function emailVerify(){
     s.src='https://widget.intercom.io/widget/'+app; document.head.appendChild(s);  // loader auto-boots from intercomSettings
   }).catch(function(){});
 })();
+</script>
+<script>
+/* the setup CTA: copy the agent command */
+document.querySelectorAll('.go-setup').forEach((b) => { const label = b.querySelector('span'); let t;
+  b.addEventListener('click', async () => {
+    const cmd = b.parentNode.querySelector('code').textContent.trim();
+    try { await navigator.clipboard.writeText(cmd); label.textContent = 'Copied, paste in your agent'; b.classList.add('done'); }
+    catch (e) { label.textContent = 'Copy failed, retry'; }
+    window.TregTracking && TregTracking.capture('setup_prompt_copied', { from: b.closest('.lg') ? 'close' : 'hero' });
+    clearTimeout(t); t = setTimeout(() => { label.textContent = 'Set up treg'; b.classList.remove('done'); }, 2400); }); });
 </script>
 <script src="/sitetrack.js"></script>
 <script src="/media/signin-sso.js" defer></script>

@@ -988,6 +988,7 @@ document.querySelectorAll('.roles .rv,.bens .rv,.close .rv').forEach(el=>io.obse
    await navigator.clipboard.writeText(document.getElementById('cmd').textContent.trim());
    result.innerHTML='<svg class="copy-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8l3.2 3.2L13 4.5"/></svg><span>copied</span>';
    btn.classList.add('done');btn.setAttribute('aria-label','Copied');status.textContent='Copied';
+   window.TregTracking&&TregTracking.capture('setup_prompt_copied',{from:'hero'});
   }catch(_){
    result.textContent='retry';btn.classList.remove('done');btn.setAttribute('aria-label','Copy failed, please retry');status.textContent='Copy failed, please retry';
   }finally{
