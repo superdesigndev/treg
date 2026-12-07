@@ -1,0 +1,320 @@
+# Every endpoint acts on the TryPost workspace the key was created in, so each needs a treg
+# connection to a TryPost workspace before it can be called.
+#
+# One TryPost workspace holds many social channels (X, LinkedIn, Instagram, Facebook, TikTok,
+# YouTube, Threads, Pinterest, Bluesky, Mastodon, Telegram, Discord, Google Business). A post has
+# exactly one channel: a channel's `id` from trypost.channels.list is the `social_account_id` of a
+# post. The usual flow: list channels, check the post types with trypost.content_types.list, create
+# the post (or one per channel with the batch row), then attach media from URLs.
+#
+# DELIBERATELY ABSENT: ideas, idea stages, signatures, labels writes, notes, approvals, webhooks,
+# repurposes, API keys and posting-schedule writes (they manage the workspace itself), the multipart
+# upload routes (trypost.media.attach covers media from a URL), and the network pickers (Pinterest
+# boards, Discord channels, TikTok creator info, Instagram audio), which call the networks live.
+provider: trypost
+source:
+  docs: https://docs.trypost.it/api-reference/introduction
+  openapi: https://docs.trypost.it/openapi.json
+  curated: 2026-12-07
+
+limits: "60 requests a minute per workspace, shared by every key of the workspace"
+pricing_url: https://trypost.it/en/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://trypost.it/en/pricing', checked: '2026-12-07', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected workspace's TryPost plan"}
+
+proposed_capabilities:
+  trypost.workspace.detail: "Get the connected workspace and your permissions in it"
+  trypost.channels.list: "List your connected social channels"
+  trypost.content_types.list: "List the post types each network accepts"
+  trypost.posts.list: "List your posts by status, channel or label"
+  trypost.post.detail: "Get a post and its publishing status"
+  trypost.post.create: "Schedule, publish or draft a post to your channels"
+  trypost.post.update: "Edit, reschedule or publish a post"
+  trypost.post.delete: "Delete a post that has not been sent"
+  trypost.post.preview: "Preview a post's text as its network will receive it"
+  trypost.media.attach: "Attach images or videos from links to a post"
+  trypost.slots.list: "List a channel's free queue times"
+  trypost.workspace.insights: "Get your workspace's social analytics for a date range"
+  trypost.channel.insights: "Get a channel's analytics for a date range"
+  trypost.post.insights: "Get a published post's analytics"
+
+endpoints:
+  - id: trypost.trypost.workspace.detail
+    added: '2026-12-07'
+    kind: account
+    capability: trypost.workspace.detail
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /workspace
+    name: "Your TryPost workspace — name, id, your permissions"
+    summary: "Get the TryPost workspace the key acts on, with its name, id and your permissions in it"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.trypost.it/api-reference/workspace/get-workspace
+
+  - id: trypost.trypost.channels.list
+    added: '2026-12-07'
+    capability: trypost.channels.list
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /social-accounts
+    name: "Your TryPost channels — id, network, text limit"
+    summary: "List the social channels connected to your TryPost workspace, with id, network, name, username, time zone and text limit"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+      note: "a channel's `id` is the `social_account_id` of a post; `max_content_length` is the channel's text limit. Channels are connected in the TryPost app, not through the API"
+    test_request:
+      queryParams: {page: 1}
+    docs_url: https://docs.trypost.it/api-reference/social-accounts/list-social-accounts
+
+  - id: trypost.trypost.content_types.list
+    added: '2026-12-07'
+    kind: utility
+    capability: trypost.content_types.list
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /content-types
+    name: "TryPost post types per network — feed, reel, story, poll"
+    summary: "List the post types each network accepts, such as a feed post, reel, story, carousel or poll, with their media rules"
+    input:
+      note: "a post's `content_type` must be one of its channel's network; without it, TryPost picks one from the media"
+    test_request: {queryParams: {}}
+    docs_url: https://docs.trypost.it/api-reference/platform/list-content-types
+
+  - id: trypost.trypost.posts.list
+    added: '2026-12-07'
+    capability: trypost.posts.list
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your TryPost posts — content, status, channel, time"
+    summary: "List your TryPost posts with content, status, channel, scheduled time, labels and network URL, filtered by status, text, channel or label"
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [draft, scheduled, pending_approval, published, failed], example: "scheduled"}
+        search: {type: string, required: false, note: "only posts whose text contains this value, ignoring case"}
+        'channels[]': {type: array, items: {type: string}, required: false, note: "channel ids from trypost.channels.list"}
+        'labels[]': {type: array, items: {type: string}, required: false, note: "label ids of the workspace"}
+        untagged: {type: boolean, required: false, note: "only posts without labels; with labels[], posts matching either"}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+    test_request:
+      queryParams: {status: "scheduled", page: 1}
+    docs_url: https://docs.trypost.it/api-reference/posts/list-posts
+
+  - id: trypost.trypost.post.detail
+    added: '2026-12-07'
+    capability: trypost.post.detail
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /posts/{post}
+    name: "TryPost post by id — content, status, network URL"
+    summary: "Get one post with its content, status, publishing result on the network, channel and labels"
+    input:
+      pathParams:
+        post: {type: string, required: true, note: "a post id from trypost.posts.list or trypost.post.create"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.trypost.it/api-reference/posts/get-post
+
+  - id: trypost.trypost.post.create
+    added: '2026-12-07'
+    kind: action
+    capability: trypost.post.create
+    platform: trypost
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule or publish a TryPost post on one channel"
+    summary: "Schedule, publish now, queue or save as a draft one post on one of your channels, with text, media, post type and network settings"
+    input:
+      body:
+        social_account_id: {type: string, required: true, note: "a channel id from trypost.channels.list", example: "9d3c1f2a-6b4e-4c8a-9f1e-2a7b5c8d0e41"}
+        status: {type: string, required: false, enum: [draft, scheduled, publishing], note: "publishing publishes now; scheduled needs scheduled_at, queue or queue_slot", example: "scheduled"}
+        content: {type: string, required: false, note: "at most 25000 characters; to schedule or publish it must fit the channel's `max_content_length`", example: "We just shipped scheduled threads."}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 with an offset or Z, in the future", example: "2026-12-14T10:00:00Z"}
+        queue: {type: string, required: false, enum: [next, top], note: "take the channel's next free queue time instead of scheduled_at"}
+        queue_slot: {type: string, required: false, note: "one free time from trypost.slots.list"}
+        content_type: {type: string, required: false, note: "a post type of the channel's network from trypost.content_types.list"}
+        media: {type: array, required: false, items: {type: object}, note: "[{url}] public file URLs, or [{id}] media of another post"}
+        meta: {type: object, required: false, note: "network settings, such as a Pinterest board_id, a YouTube title or thread_replies"}
+        label_ids: {type: array, required: false, items: {type: string}}
+      note: "one post per channel: use the batch row for several channels. A post that breaks its network's rules is refused with a 422 naming the field"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    docs_url: https://docs.trypost.it/api-reference/posts/create-post
+
+  - id: trypost.trypost.post.create.batch
+    added: '2026-12-07'
+    kind: action
+    capability: trypost.post.create
+    platform: trypost
+    scope: own_account
+    method: POST
+    path: /posts/batch
+    name: "Schedule or publish TryPost posts on several channels"
+    summary: "Create one post per channel in one request, sharing text, media and time, each channel able to override its text, media, post type and settings"
+    input:
+      body:
+        status: {type: string, required: true, enum: [draft, scheduled, publishing], example: "scheduled"}
+        destinations: {type: array, required: true, items: {type: object}, note: "one item per channel, each once: {social_account_id, content?, media?, content_type?, meta?}", example: [{social_account_id: "9d3c1f2a-6b4e-4c8a-9f1e-2a7b5c8d0e41"}]}
+        content: {type: string, required: false, note: "shared text, at most 25000 characters", example: "We just shipped scheduled threads."}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 with an offset or Z, in the future", example: "2026-12-14T10:00:00Z"}
+        queue: {type: string, required: false, enum: [next, top], note: "every channel takes its own next free queue time"}
+        media: {type: array, required: false, items: {type: object}, note: "shared media: [{url}] public file URLs"}
+        label_ids: {type: array, required: false, items: {type: string}}
+      note: "validation errors name the destination, for example destinations.0.meta.board_id"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    docs_url: https://docs.trypost.it/api-reference/posts/create-posts-in-batch
+
+  - id: trypost.trypost.post.update
+    added: '2026-12-07'
+    kind: action
+    capability: trypost.post.update
+    platform: trypost
+    scope: own_account
+    method: PUT
+    path: /posts/{post}
+    name: "Edit, reschedule or publish a TryPost post by id"
+    summary: "Change a post's text, media, time, post type, settings or labels, or publish it now; only the fields sent change"
+    input:
+      pathParams:
+        post: {type: string, required: true, note: "a post id from trypost.posts.list"}
+      body:
+        content: {type: string, required: false}
+        status: {type: string, required: false, enum: [draft, scheduled, publishing]}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 with an offset or Z, in the future"}
+        queue: {type: string, required: false, enum: [next, top]}
+        content_type: {type: string, required: false}
+        media: {type: array, required: false, items: {type: object}, note: "replaces the post's media"}
+        meta: {type: object, required: false, note: "merged with the stored settings"}
+        label_ids: {type: array, required: false, items: {type: string}, note: "replaces the post's labels"}
+      note: "the channel cannot change. A post that is publishing, published or failed is refused with a 422"
+    unverified: "write action: changes or publishes posts in the connected workspace"
+    docs_url: https://docs.trypost.it/api-reference/posts/update-post
+
+  - id: trypost.trypost.post.delete
+    added: '2026-12-07'
+    kind: action
+    capability: trypost.post.delete
+    platform: trypost
+    scope: own_account
+    method: DELETE
+    path: /posts/{post}
+    name: "Delete a TryPost post by id"
+    summary: "Delete a draft or scheduled post and its media from your TryPost workspace"
+    input:
+      pathParams:
+        post: {type: string, required: true, note: "a post id from trypost.posts.list"}
+      note: "nothing is removed from the network. A sent post is refused with a 422"
+    unverified: "write action: deletes posts in the connected workspace"
+    docs_url: https://docs.trypost.it/api-reference/posts/delete-post
+
+  - id: trypost.trypost.post.preview
+    added: '2026-12-07'
+    kind: utility
+    capability: trypost.post.preview
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /posts/{post}/preview
+    name: "TryPost post preview by id — text sent, length, limit"
+    summary: "Get the text a post's network will receive after its formatting rules, with its length against the channel's limit"
+    input:
+      pathParams:
+        post: {type: string, required: true, note: "a post id from trypost.posts.list or trypost.post.create"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.trypost.it/api-reference/posts/get-post-preview
+
+  - id: trypost.trypost.media.attach
+    added: '2026-12-07'
+    kind: action
+    capability: trypost.media.attach
+    platform: trypost
+    scope: own_account
+    method: POST
+    path: /posts/{post}/media/from-url
+    name: "Attach media to a TryPost post from URLs"
+    summary: "Download up to 10 public images, videos or PDFs and append them to a post's media, in order"
+    input:
+      pathParams:
+        post: {type: string, required: true, note: "a post id from trypost.post.create"}
+      body:
+        urls: {type: array, required: true, items: {type: string}, note: "1 to 10 public URLs that serve the file itself; redirects are not followed", example: ["https://example.com/photo.jpg"]}
+      note: "only the media types the post's channel accepts are kept. Each download must finish within 20 seconds"
+    unverified: "write action: stores files on a post of the connected workspace"
+    docs_url: https://docs.trypost.it/api-reference/media-and-uploads/attach-media-from-url
+
+  - id: trypost.trypost.slots.list
+    added: '2026-12-07'
+    capability: trypost.slots.list
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /channels/{account}/queue/slots
+    name: "Free TryPost queue times by channel id"
+    summary: "List a channel's next free queue times, soonest first, up to 30 within the next 90 days"
+    input:
+      pathParams:
+        account: {type: string, required: true, note: "a channel id from trypost.channels.list"}
+      note: "pass one as `queue_slot` to trypost.post.create. A channel without posting times has none"
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.trypost.it/api-reference/channels/list-free-queue-slots
+
+  - id: trypost.trypost.workspace.insights
+    added: '2026-12-07'
+    capability: trypost.workspace.insights
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /analytics
+    name: "TryPost workspace analytics by date range"
+    summary: "Get your workspace's analytics for a date range against the previous one: summary, followers, posts, top posts and per-channel performance"
+    input:
+      queryParams:
+        range: {type: string, required: false, enum: [7d, 30d, mtd, custom], default: 30d, example: "7d"}
+        start: {type: string, required: false, note: "Y-m-d, with range=custom"}
+        end: {type: string, required: false, note: "Y-m-d, with range=custom, on or after start"}
+        'channels[]': {type: array, items: {type: string}, required: false, note: "channel ids from trypost.channels.list"}
+      note: "days are calendar days in the key user's time zone. LinkedIn, Telegram, Discord and Google Business have no analytics"
+    test_request:
+      queryParams: {range: "7d"}
+    docs_url: https://docs.trypost.it/api-reference/analytics/get-workspace-analytics
+
+  - id: trypost.trypost.channel.insights
+    added: '2026-12-07'
+    capability: trypost.channel.insights
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /channels/{account}/insights
+    name: "TryPost channel analytics by channel id and date range"
+    summary: "Get one channel's metrics, summary and daily series for a date range against the previous one"
+    input:
+      pathParams:
+        account: {type: string, required: true, note: "a channel id from trypost.channels.list"}
+      queryParams:
+        range: {type: string, required: false, enum: [7d, 30d, mtd, custom], default: 30d, example: "30d"}
+        start: {type: string, required: false, note: "Y-m-d, with range=custom"}
+        end: {type: string, required: false, note: "Y-m-d, with range=custom, on or after start"}
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.trypost.it/api-reference/analytics/get-channel-insights
+
+  - id: trypost.trypost.post.insights
+    added: '2026-12-07'
+    capability: trypost.post.insights
+    platform: trypost
+    scope: own_account
+    method: GET
+    path: /posts/{post}/metrics
+    name: "TryPost post analytics by post id — views, likes, comments"
+    summary: "Get a published post's latest analytics, such as views, likes, comments and shares, as collected from its network"
+    input:
+      pathParams:
+        post: {type: string, required: true, note: "a published post's id from trypost.posts.list"}
+      note: "read from TryPost's last daily collection; no call is made to the network"
+    unverified: "the path takes an id from the connected workspace"
+    docs_url: https://docs.trypost.it/api-reference/posts/get-post-metrics

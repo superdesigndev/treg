@@ -841,6 +841,32 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+TRYPOST = OAuthProvider(
+    service="trypost",
+    display_name="TryPost",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your TryPost API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    required_headers=(("Accept", "application/json"),),
+    setup_url="https://app.trypost.it/settings/workspace/api-keys",
+    setup_action_label="Get your TryPost API key",
+    setup_steps=(
+        "Sign in to TryPost as a workspace admin and open Settings, then API.",
+        "Click Generate API Key, name it, and copy the key. It acts on the workspace it was created in.",
+    ),
+    setup_note="Every call is included with your TryPost plan; the workspace needs an active subscription or trial. The workspace check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Schedule and publish posts to your own channels on 13 networks, and read their analytics.",
+    base_url="https://app.trypost.it/api",
+    docs_url="https://docs.trypost.it/api-reference/introduction",
+    probe_path="/workspace",  # free; an invalid key gets 401 {"message":"Unauthenticated."}
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -4826,7 +4852,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, TRYPOST, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
