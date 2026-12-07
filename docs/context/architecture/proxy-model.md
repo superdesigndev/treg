@@ -22,6 +22,7 @@ sources:
   - src/treg/application/call/service.py
   - src/treg/application/call/types.py
   - src/treg/application/call/suppression.py
+  - src/treg/application/call/sixtyfour.py
   - src/treg/application/asynctasks.py
   - src/treg/application/call/keyslots.py
   - src/treg/domain/catalog/reported_charge.py

@@ -326,6 +326,10 @@ endpoints:
     name: Search people
     summary: Run one bounded page of Sixtyfour people search.
     body_allowlist: true
+    resource_ownership:
+      requires: {kind: people_search_cursor, param: cursor, in: body, optional: true}
+      produces:
+        - {kind: people_search_cursor, path: next_cursor, optional: true}
     input:
       bodyType: json
       body:
