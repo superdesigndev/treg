@@ -3842,6 +3842,9 @@ endpoints:
   name: Capture a web page screenshot
   summary: Capture a public HTTP(S) page as a PNG
   platform_blocked: The image download needs the same key and treg cannot assign the returned URL to one organization on a shared account. Connect your own Litescrape key.
+  resource_ownership:
+    returns:
+      - {kind: screenshot, path: screenshot_url, query: id}
   input:
     queryParams:
       assert_status_code:
@@ -3963,6 +3966,9 @@ endpoints:
   name: "Screenshot with browser options"
   platform_blocked: The image download needs the same key and treg cannot assign the returned URL to one organization on a shared account. Connect your own Litescrape key.
   summary: Capture a public HTTP(S) page as a PNG
+  resource_ownership:
+    returns:
+      - {kind: screenshot, path: screenshot_url, query: id}
   input:
     queryParams:
       timeout:
@@ -4113,6 +4119,8 @@ endpoints:
   name: Download a captured screenshot
   summary: Download the PNG referenced by screenshot_url using the connected key
   platform_blocked: Screenshots created on the shared account cannot be assigned to an organization from the returned URL. Connect your own Litescrape key.
+  resource_ownership:
+    requires: {kind: screenshot, param: id}
   input:
     queryParams:
       id: {type: string, required: true, note: Screenshot ID from screenshot_url}

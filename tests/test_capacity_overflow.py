@@ -98,6 +98,9 @@ def request_log(caplog):
 
 async def test_findymail_shaped_402_on_tier4_runs_one_child_cycle(clients: AsyncClient, overflow_on, monkeypatch,
                                                                   request_log):
+    from treg.domain.catalog import results
+
+    monkeypatch.setattr(results, "classify", lambda *_: results.Result("empty", "test_miss"))
     await _route(price_micro=3_000)
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"Insufficient balance"}'))
     seen = []
@@ -109,6 +112,7 @@ async def test_findymail_shaped_402_on_tier4_runs_one_child_cycle(clients: Async
     assert r.status_code == 200, r.text
     assert r.json() == VENDOR_BODY, "the vendor's body, byte-for-byte the fixture's data"
     assert r.headers["X-Treg-Served-Via"] == "overflow:orthogonal"
+    assert "X-Treg-Result-State" not in r.headers
     assert r.headers["X-Treg-Cost-Micro"] == "3000", "the aggregator's real price, 0% markup"
     assert before - await _balance(clients) == 3_000
     # the aggregator saw the SAME vendor request, wrapped

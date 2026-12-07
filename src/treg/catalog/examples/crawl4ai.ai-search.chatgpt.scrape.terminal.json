@@ -1,0 +1,35 @@
+{
+  "completes_by_ms": 1796738395498,
+  "counts": {
+    "done": 1,
+    "error": 0,
+    "pending": 0
+  },
+  "errors_by_class": {},
+  "job_id": "j_us-0f3c1a9e5b7d4e2a8c6b1d9f0e7a3c51",
+  "paused_reason": null,
+  "results": [
+    {
+      "answer": "Best open-source web crawlers for LLM pipelines\n===============================================\n\nIf you're building a RAG system, a web-search agent, or a pipeline that turns websites into training or knowledge-base data, I'd start with Crawl4AI, Firecrawl, or Scrapy. The best choice depends on whet…",
+      "answer_text": "Best open-source web crawlers for LLM pipelines If you're building a RAG system, a web-search agent, or a pipeline that turns websites into training or knowledge-base data, I'd start with Crawl4AI, Firecrawl, or Scrapy . The best choice depends on whether you prioritize LLM-ready Markdown, a complet…",
+      "asked_at": "2026-10-11T05:12:51Z",
+      "citations": [],
+      "prompt": "What are the best open-source web crawlers for LLM pipelines?",
+      "sources": [],
+      "web_search_used": false
+    }
+  ],
+  "results_available": 1,
+  "results_truncated": false,
+  "status": "done",
+  "usage": {
+    "boxes": [
+      "jobs"
+    ],
+    "cost": 3.2,
+    "credited": 0,
+    "net": 1,
+    "unit_cost": 0.0,
+    "units": 1
+  }
+}

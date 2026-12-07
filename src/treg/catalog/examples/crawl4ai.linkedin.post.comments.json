@@ -1,48 +1,51 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 284,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 1,
-    "partial": false,
-    "warnings": []
-  },
-  "recipe": "linkedin-post-comments",
-  "usage": {
-    "boxes": [
-      "gate",
-      "crawl"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "cache": "archive",
-        "call": "scrape",
-        "engine": "archive",
-        "units": 1,
-        "url": "https://www.linkedin.com/feed/update/urn:li:activity:7502080571335155713/"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 175,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 284,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": []
     },
-    "units": 2
+    "recipe": "linkedin-post-comments",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "archive",
+          "call": "scrape",
+          "engine": "archive",
+          "units": 1,
+          "url": "https://www.linkedin.com/feed/update/urn:li:activity:7502080571335155713/"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 175,
+        "search": 3000
+      },
+      "units": 2
+    },
+    "version": 2
   },
-  "version": 2,
+  "request_id": "req_…",
   "rows": [
     {
       "author": "[redacted]",
@@ -62,5 +65,10 @@
       "replies": null,
       "text": "I don't see COVID on the list, so it needs to be added; at the start of the pandemic, the use of hygiene measures was underestimated, yet they ended up becoming the standard for preventing infection and spread.\nBest regards!"
     }
-  ]
+  ],
+  "took_ms": 284,
+  "tool": "linkedin-post-comments",
+  "usage": {
+    "credits": 1.35
+  }
 }

@@ -1,51 +1,54 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 1927,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 1,
-    "partial": false,
-    "warnings": [
-      "module: step module: 28 null fields across 22 items",
-      "module: amazon-search: 'usb c hub' on www.amazon.com page 1 · 20 products"
-    ]
-  },
-  "recipe": "amazon-search",
-  "usage": {
-    "boxes": [
-      "gate",
-      "crawl"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "cache": "miss",
-        "call": "scrape",
-        "engine": "http-mint",
-        "units": 1,
-        "url": "https://www.amazon.com/s?k=usb+c+hub"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 195,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1927,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: step module: 28 null fields across 22 items",
+        "module: amazon-search: 'usb c hub' on www.amazon.com page 1 · 20 products"
+      ]
     },
-    "units": 2
+    "recipe": "amazon-search",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "miss",
+          "call": "scrape",
+          "engine": "http-mint",
+          "units": 1,
+          "url": "https://www.amazon.com/s?k=usb+c+hub"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 195,
+        "search": 3000
+      },
+      "units": 2
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "asin": "B0GTLTGGJ8",
@@ -67,5 +70,10 @@
       "title": "USBC Docking Station 8 in 1 USB C to hdmi gigabit ethernet Adapter 1Gbps Ethernet Hub 100W Power Delivery 3*USB 3.0 Ports SD/TF Card Reader Ethernet USB C Adapter for MacBook Pro/Air Dell XPS HP",
       "url": ""
     }
-  ]
+  ],
+  "took_ms": 1927,
+  "tool": "amazon-search",
+  "usage": {
+    "credits": 13.5
+  }
 }

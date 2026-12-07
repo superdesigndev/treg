@@ -9,6 +9,7 @@ immediately and owns one process-level refresh task for every concurrent caller.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from collections.abc import Callable, Collection
@@ -16,7 +17,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import Text, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..domain.catalog import stats
@@ -103,9 +104,15 @@ class PostgresEndpointObservationReader:
             if (cursor is None or cursor.caught_up_at is None
                     or cursor.updated_at < cutoff or cursor.caught_up_at < cutoff):
                 raise EndpointObservationUnavailable()
+            # Cast in SQL: asyncpg decodes a json column on the event loop, before SQLAlchemy.
             rows = (await db.execute(
-                select(EndpointDayStat).where(EndpointDayStat.endpoint_id.in_(ids),
-                                              EndpointDayStat.day >= window))).scalars().all()
+                select(EndpointDayStat.endpoint_id, EndpointDayStat.day, EndpointDayStat.n,
+                       EndpointDayStat.ok, EndpointDayStat.bad, EndpointDayStat.last_ok_at,
+                       EndpointDayStat.hits, EndpointDayStat.hit_decided, EndpointDayStat.paid_hits,
+                       EndpointDayStat.free_misses, EndpointDayStat.latency_seen,
+                       EndpointDayStat.terminal_reconciled,
+                       cast(EndpointDayStat.latency_sample, Text).label("latency_sample"))
+                .where(EndpointDayStat.endpoint_id.in_(ids), EndpointDayStat.day >= window))).all()
             overdue = (await db.execute(
                 select(EndpointStatDirty.endpoint_id, EndpointStatDirty.day).where(
                     EndpointStatDirty.endpoint_id.in_(mutable_async_ids),
@@ -118,18 +125,30 @@ class PostgresEndpointObservationReader:
                        if row.endpoint_id in mutable_async_ids and not row.terminal_reconciled}
         unavailable.update(endpoint_id for endpoint_id, day in overdue if day >= since[endpoint_id])
         rows = [row for row in rows if row.endpoint_id not in unavailable]
-        tallies = stats.merged((row.endpoint_id, stats.Tally(
-            n=row.n, ok=row.ok, bad=row.bad, last_ok=row.last_ok_at, hits=row.hits,
-            hit_decided=row.hit_decided, paid_hits=row.paid_hits, free_misses=row.free_misses,
-            latency_seen=row.latency_seen, latencies=list(row.latency_sample or []),
-        )) for row in rows)
-        completed = stats.publish([i for i in ids if i not in unavailable], tallies, per_success=per_success)
+        # A full window is millions of samples: on the loop it stalls every request in the process.
+        completed = await asyncio.to_thread(
+            _publish, [i for i in ids if i not in unavailable], rows, per_success)
         if unavailable:
             raise EndpointObservationUnavailable(completed)
         return completed
 
     def pending(self, endpoint_ids: Collection[str]) -> bool:
         return False   # every read waits on the database, so nothing is ever still on its way
+
+
+def _publish(ids: list[str], rows: list, per_success: set[str]) -> stats.ObservationSnapshot:
+    tallies = stats.merged((row.endpoint_id, stats.Tally(
+        n=row.n, ok=row.ok, bad=row.bad, last_ok=row.last_ok_at, hits=row.hits,
+        hit_decided=row.hit_decided, paid_hits=row.paid_hits, free_misses=row.free_misses,
+        latency_seen=row.latency_seen, latencies=_samples(row.latency_sample),
+    )) for row in rows)
+    return stats.publish(ids, tallies, per_success=per_success)
+
+
+def _samples(value) -> list[int]:
+    if isinstance(value, (str, bytes)):
+        value = json.loads(value)
+    return list(value or [])
 
 
 class CachedEndpointObservationReader:

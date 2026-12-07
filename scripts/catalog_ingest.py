@@ -2282,7 +2282,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
 
 X_OPENAPI = "https://api.twitter.com/2/openapi.json"
 # treg's X app requests these across its read + write capabilities. Anything else is a scope gap.
-X_GRANTED = {"tweet.read", "tweet.write", "users.read", "offline.access"}
+X_GRANTED = {"tweet.read", "tweet.write", "media.write", "users.read", "offline.access"}
 # Path fragments that make a route act on the CONNECTED account rather than read public data.
 X_OWN = re.compile(
     r"/(me|dm_conversations|dm_events|bookmarks|blocking|muting|compliance|usage"

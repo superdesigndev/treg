@@ -1,52 +1,55 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 360,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 1,
-    "partial": false,
-    "warnings": [
-      "module: coingecko-markets: 20 coins in usd"
-    ]
-  },
-  "recipe": "coingecko-markets",
-  "usage": {
-    "boxes": [
-      "gate",
-      "recipe"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "attempts": 1,
-        "cache": "api",
-        "call": "scrape",
-        "engine": "api",
-        "proxy": "none",
-        "units": 1,
-        "url": "https://api.coingecko.com/…"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 190,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 360,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: coingecko-markets: 20 coins in usd"
+      ]
     },
-    "units": 2
+    "recipe": "coingecko-markets",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "proxy": "none",
+          "units": 1,
+          "url": "https://api.coingecko.com/…"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 190,
+        "search": 3000
+      },
+      "units": 2
+    },
+    "version": 1
   },
-  "version": 1,
+  "request_id": "req_…",
   "rows": [
     {
       "ath": 126080,
@@ -74,5 +77,10 @@
       "updated": "2026-10-11T05:25:48.000Z",
       "volume_24h": 6502942490
     }
-  ]
+  ],
+  "took_ms": 360,
+  "tool": "coingecko-markets",
+  "usage": {
+    "credits": 0.25
+  }
 }

@@ -20,8 +20,8 @@ endpoints:
   scope: any_account
   method: POST
   path: /v1/people/count
-  name: Count matching profiles
-  summary: Count matching profiles
+  name: Count people by title, company or recent job change
+  summary: Count the profiles matching a people search, including people with a recent job change.
   input:
     bodyType: json
     body:
@@ -31,12 +31,14 @@ endpoints:
       past_job_title: &id003
         type: array
         items: {type: string}
+        note: "a title the person held before; with job_title, people who moved from one role to the other"
       job_function: &id004
         type: array
         items: {type: string}
       seniority: &id005
         type: array
         items: {type: string}
+        note: "Owner / Founder | CXO | Partner | VP | Head | Director | Manager | Senior | Entry | Intern; another word is a 400"
       skills: &id006
         type: array
         items: {type: string}
@@ -73,12 +75,16 @@ endpoints:
       company_size: &id017
         type: array
         items: {type: string}
+        note: "headcount bands, written with an underscore: 1_10 | 11_50 | 51_200 | 201_500 | 501_1000 | 1001_5000 | 5001_10000 | 10001 (10,001 or more); 51-200 is a 400"
+        example: ["51_200"]
       years_of_experience: &id018
         type: array
         items: {type: string}
+        note: "year ranges written x_y, such as 0_1 | 1_2 | 2_3 | 3_5 | 6_10; 10 means more than 10 years"
       years_in_current_role: &id019
         type: array
         items: {type: string}
+        note: "year ranges written x_y, such as 0_2 | 2_4 | 4_6 | 6_8 | 8_10; 10 means more than 10 years"
       exclude_job_titles: &id020
         type: array
         items: {type: string}
@@ -99,6 +105,7 @@ endpoints:
         type: boolean
       recently_changed_jobs: &id028
         type: boolean
+        note: "true keeps people who recently started their current role, new hires and people promoted into the title; ContactOut documents the window as the last 3 months, and rows date roles by year"
       is_currently_working: &id029
         type: boolean
       detailed_experience: &id030
@@ -248,8 +255,9 @@ endpoints:
   scope: any_account
   method: POST
   path: /v1/people/search
-  name: Search people without revealing contacts
-  summary: Search people without revealing contacts
+  name: Search people by title, company or recent job change
+  summary: Search people by job title and company, or only those who recently moved jobs, newly
+    hired or promoted into a title. Returns profiles with their work history by year.
   input:
     bodyType: json
     body:

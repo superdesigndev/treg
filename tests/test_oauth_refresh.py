@@ -258,3 +258,39 @@ async def test_a_blob_naming_treg_client_id_without_platform_provenance_never_ge
     assert [url for url, _ in seen] == [_EVIL]
     assert "rotated-csec" not in seen[0][1]
     assert "rotated-csec" not in json.dumps(stored)
+
+
+async def test_an_instagram_login_renews_weeks_early_and_a_failed_try_keeps_it(clients, monkeypatch):
+    from sqlmodel import select
+
+    from treg import crypto
+    from treg.domain.connections import refresh
+    from treg.infra.db import session_maker
+    from treg.models import Org, Secret
+
+    asked, answer = [], {"status": 500}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return httpx.Response(answer["status"], json={"access_token": "NEW", "expires_in": 60 * 86400})
+
+    async with session_maker() as db, httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        org = (await db.execute(select(Org))).scalars().first()
+
+        async def _use(days_left: float, grant: str = "ig_refresh_token") -> tuple[str, str]:
+            blob = {"access_token": "OLD", "refresh_token": "OLD", "client_id": "c", "client_secret": "s",
+                    "token_uri": "https://graph.instagram.com/refresh_access_token",
+                    "refresh_grant_type": grant, "expires_at": time.time() + days_left * 86400}
+            row = Secret(org_id=org.id, name=f"c{days_left}{grant}{len(asked)}", owner="o@example.com",
+                         kind="oauth", value=crypto.encrypt(json.dumps(blob)))
+            db.add(row)
+            await db.commit()
+            for _ in range(2):
+                await oauth.ensure_fresh(row, db, client)
+            return json.loads(crypto.decrypt(row.value))["access_token"], row.last_error
+
+        assert await _use(20) == ("OLD", "") and len(asked) == 1  # one try, then it waits
+        answer["status"] = 200
+        assert await _use(20) == ("NEW", "") and len(asked) == 2
+        assert (await _use(40))[0] == (await _use(20, "refresh_token"))[0] == "OLD" and len(asked) == 2
+    refresh._early_retry_at.clear()

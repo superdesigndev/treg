@@ -380,9 +380,9 @@ async def _ask_b(target: Target, client: httpx.AsyncClient, org_id: int) -> tupl
     """One request to B's endpoint on treg's primary key, through the relay alone: (status, body),
     status 0 when no answer came. The request is the one the router's first child call sends for
     the team's question on treg's key (`route._child_input`, then the call path's rewrites:
-    treg's `User-Agent`, the provider's client header, its ceiling parameter at the router's
+    treg's `User-Agent`, the provider's client and partner headers, its ceiling parameter at the router's
     default ceiling)."""
-    from ..infra.upstream.relay import identify_as_treg, tag_shared_client
+    from ..infra.upstream.relay import identify_as_treg, tag_partner, tag_shared_client
     from ..models import Tool
     from .call import route
     from .call.resolve import QueryValues, _marketplace_upstream
@@ -399,6 +399,8 @@ async def _ask_b(target: Target, client: httpx.AsyncClient, org_id: int) -> tupl
     headers = tag_shared_client(identify_as_treg(()),
                                 catalog_store.load().client_headers.get(ep["provider"]),
                                 ep["provider"], org_id)
+    headers = tag_partner(headers, catalog_store.load().partner_headers.get(ep["provider"]),
+                          ep["provider"], tool)
     if target.body:
         headers += ((b"content-type", b"application/json"),
                     (b"content-length", str(len(target.body)).encode()))

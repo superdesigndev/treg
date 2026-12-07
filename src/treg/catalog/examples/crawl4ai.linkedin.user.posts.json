@@ -1,51 +1,54 @@
 {
-  "meta": {
-    "blocked": [],
-    "elapsed_ms": 347,
-    "from_cache": false,
-    "llm_calls": 0,
-    "pages_fetched": 1,
-    "partial": false,
-    "warnings": [
-      "module: step module: 11 null fields across 9 items",
-      "module: linkedin-profile-posts: williamhgates · 8 posts from the page"
-    ]
-  },
-  "recipe": "linkedin-profile-posts",
-  "usage": {
-    "boxes": [
-      "gate",
-      "crawl"
-    ],
-    "cache": "miss",
-    "engine": "recipe",
-    "lines": [
-      {
-        "about": "the call",
-        "boxes": [
-          "gate"
-        ],
-        "cache": "miss",
-        "call": "recipes",
-        "engine": "gate",
-        "units": 1
-      },
-      {
-        "cache": "archive",
-        "call": "scrape",
-        "engine": "archive",
-        "units": 1,
-        "url": "https://www.linkedin.com/in/williamhgates"
-      }
-    ],
-    "remaining_before": {
-      "concurrent": 99,
-      "requests": 172,
-      "search": 3000
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 347,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: step module: 11 null fields across 9 items",
+        "module: linkedin-profile-posts: williamhgates · 8 posts from the page"
+      ]
     },
-    "units": 2
+    "recipe": "linkedin-profile-posts",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "archive",
+          "call": "scrape",
+          "engine": "archive",
+          "units": 1,
+          "url": "https://www.linkedin.com/in/williamhgates"
+        }
+      ],
+      "remaining_before": {
+        "concurrent": 99,
+        "requests": 172,
+        "search": 3000
+      },
+      "units": 2
+    },
+    "version": 3
   },
-  "version": 3,
+  "request_id": "req_…",
   "rows": [
     {
       "comments": 19,
@@ -67,5 +70,10 @@
       "text": "Those white clouds you see behind planes are not emissions or chemicals. They’re clouds that form when planes fly through cold, humid air, and they are responsible for half of the global warming caused by aviation. Fortunately, it’s a relatively easy fix.",
       "url": "https://www.linkedin.com/feed/update/urn:li:activity:7514069962865500160/"
     }
-  ]
+  ],
+  "took_ms": 347,
+  "tool": "linkedin-profile-posts",
+  "usage": {
+    "credits": 0.9
+  }
 }

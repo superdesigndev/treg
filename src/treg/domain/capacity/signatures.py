@@ -67,6 +67,9 @@ _TABLE: list[Signature] = [
     # data enrichment"}; a found number is billed afterwards, so creditBalance can read 0 while it serves.
     Signature("upcell", 429, r"insufficient credits for data enrichment", "balance"),
     Signature("leadsforge", 402, r"insufficient_credits", "balance"),
+    # Leewou: past the account's credit limit a billable call is a 402 {"error": {"code":
+    # "insufficient_credits", ...}}, refused before any work.
+    Signature("leewou", 402, r"insufficient_credits", "balance", tripwire=True),
     # MapsData (dashboard API error codes): a scrape submitted with no Scraping Credits left is a 402
     # {"error": {"code": "lead_limit_reached", ...}}; an unpaid renewal pauses submissions with a
     # 402 org_past_due until it is paid.
@@ -243,6 +246,7 @@ class Signal:
     resets_at: datetime | None   # when the account serves again, if the provider told us
     retry_after_s: int | None    # for burst: how long the provider asked us to wait
     detail: str = ""
+    signature: bool = False      # a row of the table matched, not a generic fallback
 
 
 def _header(headers, name: str) -> str | None:
@@ -343,7 +347,8 @@ def classify(provider: str, status: int, headers=None, body: bytes | str = b"",
         if sig.body_regex and not re.search(sig.body_regex, text, re.IGNORECASE):
             continue
         return Signal(sig.kind, _quota_reset(sig, headers, now),
-                      _retry_after(headers, now) if sig.kind == "burst" else None, detail=text[:120])
+                      _retry_after(headers, now) if sig.kind == "burst" else None, detail=text[:120],
+                      signature=True)
     if status == 429:
         wait = _retry_after(headers, now)
         if wait is not None and wait <= BURST_MAX_RETRY_AFTER_S:

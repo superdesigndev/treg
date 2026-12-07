@@ -928,7 +928,7 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
     </div>
     <nav class="foot-cols" aria-label="Site">
       <div class="foot-col"><div class="lab">Explore</div>
-        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
+        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/ai-ads">AI ads playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
       <div class="foot-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
@@ -988,6 +988,7 @@ document.querySelectorAll('.roles .rv,.bens .rv,.close .rv').forEach(el=>io.obse
    await navigator.clipboard.writeText(document.getElementById('cmd').textContent.trim());
    result.innerHTML='<svg class="copy-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8l3.2 3.2L13 4.5"/></svg><span>copied</span>';
    btn.classList.add('done');btn.setAttribute('aria-label','Copied');status.textContent='Copied';
+   window.TregTracking&&TregTracking.capture('setup_prompt_copied',{from:'hero'});
   }catch(_){
    result.textContent='retry';btn.classList.remove('done');btn.setAttribute('aria-label','Copy failed, please retry');status.textContent='Copy failed, please retry';
   }finally{

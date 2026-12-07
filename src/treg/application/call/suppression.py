@@ -209,6 +209,12 @@ def slug_fields(endpoint: dict) -> frozenset[str]:
     return _SLUG_FIELDS[1].get(str(endpoint.get("id") or ""), frozenset())
 
 
+def looks_up_companies(endpoint: dict) -> bool:
+    """Whether the endpoint looks up companies, so a plain list of emails or phones in its answer is a
+    company's staff, not one person's contacts."""
+    return str(endpoint.get("capability") or "").startswith("companies.")
+
+
 async def check_request(endpoint: dict, query: list[tuple[str, str]], path: str, body: bytes,
                         content_type: str) -> None:
     """Refuse a call whose request names an opted-out person. Fails closed when the list cannot be

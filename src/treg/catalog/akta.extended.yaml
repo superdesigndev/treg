@@ -210,6 +210,7 @@ endpoints:
 - id: akta.x.request-status
   added: '2026-07-28'
   platform_blocked: "Shared-key request ownership is unavailable; connect your own Akta key."
+  scope: own_account
   kind: utility
   tier: extended
   platform: companies

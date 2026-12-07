@@ -17,7 +17,8 @@ from ...models import Ephemeral
 from ...timeutil import utcnow_naive
 from .collectors import account_key
 from .marks import LOCK_NS, Lock, lock_key
-from .policy import _CONCURRENCY, _ENDPOINT_CONCURRENCY, _ENDPOINT_RATE_LIMITS, _RATE_LIMITS, LatestState
+from .policy import (
+    _CONCURRENCY, _ENDPOINT_CONCURRENCY, _ENDPOINT_RATE_FAMILIES, _ENDPOINT_RATE_LIMITS, _RATE_LIMITS, LatestState)
 from .sweep import STATE_NS, state_key
 
 TTL_S = 60.0
@@ -83,11 +84,17 @@ class LatestStateView:
     def rate_bucket(self, provider: str, endpoint_id: str | None,
                     slot: str | None = None) -> tuple[str, int, float] | None:
         """(bucket key, limit, window_s) smoothing this platform call, or None when unknown. An
-        endpoint with its own allowance (`_ENDPOINT_RATE_LIMITS`) is its own bucket; every other
-        endpoint shares the provider's. Each further treg-owned account (`slot`) has its own
+        endpoint with its own allowance (`_ENDPOINT_RATE_LIMITS`) is its own bucket, endpoints that
+        share one (`_ENDPOINT_RATE_FAMILIES`) are one bucket, and every other endpoint shares the
+        provider's. Each further treg-owned account (`slot`) has its own
         allowance, so its own bucket. Sync, I/O-free."""
         pair = _pair(_ENDPOINT_RATE_LIMITS.get(endpoint_id or ""))
         key = endpoint_id
+        if not pair:
+            for family, row in _ENDPOINT_RATE_FAMILIES.items():
+                if endpoint_id in row["endpoints"]:
+                    pair, key = _pair(row), family
+                    break
         if not pair:
             pair, key = self.rate_limit(provider), provider
         if not pair:

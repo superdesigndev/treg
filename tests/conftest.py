@@ -148,7 +148,7 @@ for _k in (
     "PLATFORM_KEY_FINANCIALDATASETS",
     "PLATFORM_KEY_ADYNTEL", "PLATFORM_EMAIL_ADYNTEL",
     "PLATFORM_KEY_KEENABLE", "PLATFORM_KEY_OLOSTEP",
-    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH",
+    "PLATFORM_KEY_SEARCH1API", "PLATFORM_KEY_BRAVESEARCH", "PLATFORM_KEY_UPSPRING",
 ):
     os.environ[f"TREG_{_k}"] = ""  # the test upstream is an in-process ASGI transport, not real DNS
 
@@ -283,7 +283,10 @@ def make_upstream(hook_hits: list | None = None) -> FastAPI:
         return {"access_token": "META-TOKEN", "token_type": "bearer", "expires_in": 5183944}
 
     @up.post("/oauth/access_token")
-    async def instagram_short_token() -> dict:
+    async def instagram_short_token(request: Request) -> dict:
+        if hook_hits is not None:
+            form = await request.form()
+            hook_hits.append({"instagram_code_exchange": {k: form.get(k) for k in ("client_id", "client_secret")}})
         return {"access_token": "IG-SHORT-TOKEN", "user_id": 17841400000000000}
 
     @up.get("/access_token")

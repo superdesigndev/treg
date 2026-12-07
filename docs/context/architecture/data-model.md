@@ -46,6 +46,7 @@ sources:
   - src/treg/maintenance.py
   - src/treg/web/sitetrack.js
   - src/treg/models.py
+  - src/treg/ids.py
   - src/treg/alembic/versions/0052_async_task_hit.py
   - src/treg/alembic/versions/0031_archive_result_admission.py
   - src/treg/alembic/versions/0032_archive_body_storage.py
@@ -370,6 +371,16 @@ so (`ready: false`) instead of guessing. Team deletion clears a team's rollup ro
   signature verifies, `unrecognized` for any other string, and null when no token was sent.
 - `call_ref` is the `X-Treg-Call-Id` and the ledger's `call_id` on a metered call: one value joins
   audit, money and the builder's records.
+- Id shape: `ids.new_id` mints the call id (`create_call_context`, and `_stamp_call_exit` for a
+  request refused early) and money's `_id()` (`LedgerEntry.id`, `CreditBlock.id`): 32 lowercase hex
+  characters, a random UUID (version 4) by default. With the deploy switch `time_ordered_ids`
+  (`TREG_TIME_ORDERED_IDS`, off by default) a new id is an RFC 9562 version 7 UUID
+  (`ids.uuid7_hex`): 48 bits of Unix milliseconds first, then random bits, so new rows land at the
+  right edge of the id indexes, not on a random leaf page. Rows written before keep their ids and
+  both kinds share the columns (unbounded text, no format check); the version digit keeps a new
+  id from equalling an old one. A child ref keeps its parent's prefix (`<ref>:r1`). Nothing reads
+  order from an id: it only breaks a tie after `created_at`, and ids inside one millisecond are
+  not ordered. Turning the switch off returns new ids to version 4.
 - `upstream_ms`: from sending the request until the answer is read (or headers arrive, when it
   streams on); excludes token refresh, archive lookup, retry sleeps and treg's work.
 - `verdict`: one word from the contract's closed list, never content ([catalog](catalog.md)).
@@ -519,6 +530,15 @@ The request session commits before the relay ([proxy-model](proxy-model.md)).
   never fall back to the primary. Authorization always stays on the primary. Replication and lag
   are the operator's job ([deploy](../ops/deploy.md), Optional read replica).
 
+### Statements that commit on their own
+
+`autocommit_connection()` is an API-pool connection in `AUTOCOMMIT`: each statement is its own
+transaction, committed by the server before it answers. Use it for one conditional UPDATE of a
+row many concurrent requests update, where the row lock would otherwise last until this process
+sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
+per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
+for the WAL flush.
+
 ### Commits that do not wait for the WAL
 
 `commit_loss_tolerant(session)` commits with `SET LOCAL synchronous_commit = off`: PostgreSQL
@@ -543,12 +563,10 @@ It is never for:
 - `IdempotentCall`: a claim lost after the call started lets a retry under the same key run, and
   be charged, a second time;
 - an archive recording that is not a caller's answer: a task's terminal answer
-  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll, and a
-  refresh snapshot (`origin="refresh"`) is what `refresh_once` counts against treg's daily
-  paid-refresh cap; and a private recording (an org's or a connection's question) whose body
+  (`origin="async_terminal"`) is the copy `GET /calls/{id}/result` serves after the poll; and a
+  private recording (an org's or a connection's question) whose body
   is already in object storage, since team erasure finds that object only through its snapshot;
-- the pruner and the refresh worker, which pair their rows with object deletes and treg's own
-  paid calls.
+- the pruner, which pairs its rows with object deletes.
 
 `tests/test_loss_tolerant_commit.py` names the callers and the tables they may write, and runs a
 metered call to show reserve and settle stay synchronous.
@@ -596,6 +614,20 @@ beyond their declared fields; `funnel_surface` accepts only fixed names. `tool_c
 ([proxy model](proxy-model.md#responses-and-diagnostic-evidence)).
 
 `catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+`catalog_search_called` records outcomes, counts, response size and timing. Its `top_endpoint_id`
+is present only when the first result is in the public catalog. It carries no query text.
+Token-hashed MCP events set `$process_person_profile: false` and `$geoip_disable: true`.
+The `mcp_caller` handle joins discovery, calls and invitations using a bearer digest, or a keyed
+OAuth user-and-team HMAC digest (`session.derived_key("mcp-caller")`) that stays stable across
+token refreshes.
+
+`mcp_call_refused` counts preflight refusals for the MCP call tools by fixed `failure_kind`.
+It records endpoint, provider and capability only for a resolved catalog row, plus a suggestion
+count for unknown endpoints. `mcp_hint_rendered` records whether a hint header became an invitation
+in the tool result, with a fixed drop reason when it did not. `mcp_compare_called` records explicit
+comparison reads and votes, and `mcp_call_result_called` records call history and result reads,
+including paging. These events use fixed outcome and reason values and omit caller argument text,
+private tool IDs, validation messages, vote explanations and response bodies.
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
 class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`
