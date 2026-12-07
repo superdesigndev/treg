@@ -367,19 +367,23 @@ def _cut(text: str, rows: set[Path]) -> str:
 class Removal:
     """`text` is the answer without `rows` rows, or None when it must be withheld whole for `reason`
     (the table in docs/context/architecture/suppression.md), with the kinds found for `left_over`.
-    `skipped` counts, by kind, the values under a field colleagues share that would have withheld too."""
+    `skipped` counts, by kind, the values under a field colleagues share that would have withheld too.
+    `values` counts the items taken out of lists of plain strings, when no row was cut."""
 
     text: str | None
     rows: int = 0
     reason: str = ""
     left: tuple[str, ...] = ()
     skipped: dict[str, int] = field(default_factory=dict)
+    values: int = 0
 
 
 def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], bool],
-           phone_keys: Callable[[str], set[str]], *, phone_tool: bool = False) -> Removal:
+           phone_keys: Callable[[str], set[str]], *, phone_tool: bool = False,
+           plain_lists: bool = False) -> Removal:
     """The answer without every person `listed`. `phone_keys` gives the keys of the numbers some digits
-    may be, none when they are no valid number."""
+    may be, none when they are no valid number. With `plain_lists`, an answer that names no person and
+    holds the listed values only as items of lists of plain strings loses just those items."""
     root = _document(text)
     if root == "no_row":
         found = identifiers(text, slug_fields, phone_tool=phone_tool)
@@ -399,13 +403,21 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
         paths = _locate(root, reader, listed, spend)
         if not paths:
             return Removal(text)
-        chosen = _Rows(names.People(spend), spend).find(root, paths)
+        people = names.People(spend)
+        items, emptied = _plain_items(root, paths, spend) if plain_lists else (set(), False)
+        if items and not people.anyone(root):
+            if emptied:
+                return Removal(None, reason="every_row")
+            rest = _cut(text, items)
+            _, near = _kept(rest, reader)
+            if any(listed(*one) for one in near):
+                return Removal(None, reason="still_there")
+            return Removal(rest, values=len(items))
+        chosen = _Rows(people, spend).find(root, paths)
         if isinstance(chosen, str):
             return Removal(None, reason=chosen)
         rest = _cut(text, chosen)
-        kept_root = loads(rest)
-        kept = [*_fields(kept_root), *_json_keys(kept_root)]
-        near = reader.read(kept)
+        kept, near = _kept(rest, reader)
         if any(listed(*one) for one in near):
             return Removal(None, reason="still_there")
         removed = [_at(root, path) for path in chosen]
@@ -419,6 +431,33 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
     if left:
         return Removal(None, reason="left_over", left=tuple(sorted(left)), skipped=skipped)
     return Removal(rest, len(chosen), skipped=skipped)
+
+
+def _kept(rest: str, reader: _Reader) -> tuple[list[tuple[Keys, str]], set[tuple[str, str]]]:
+    """The kept answer's values and keys, and the identifiers in them."""
+    kept_root = loads(rest)
+    kept = [*_fields(kept_root), *_json_keys(kept_root)]
+    return kept, reader.read(kept)
+
+
+def _plain_items(root: list, paths: list[Path], spend: Callable[[int], None]) -> tuple[set[Path], bool]:
+    """`paths` when each is an item of a list of plain strings that is not itself an item of a list,
+    else empty; and whether cutting them would leave such a list empty."""
+    lists: dict[Path, tuple[int, set[int]] | None] = {}
+    for path in paths:
+        spend(len(path))
+        if path[:-1] not in lists:
+            _, above = _at(root, path[:-1])
+            grand = _at(root, path[:-2])[1] if len(path) > 1 else None
+            spend(len(above) if isinstance(above, list) else 1)
+            lists[path[:-1]] = (len(above), set()) if (
+                isinstance(above, list) and not isinstance(above, JsonObject)
+                and all(isinstance(item, str) for item in above)
+                and (not isinstance(grand, list) or isinstance(grand, JsonObject))) else None
+        if (found := lists[path[:-1]]) is None:
+            return set(), False
+        found[1].add(path[-1])
+    return set(paths), any(size == len(cut) for size, cut in filter(None, lists.values()))
 
 
 def _removed_identifiers(

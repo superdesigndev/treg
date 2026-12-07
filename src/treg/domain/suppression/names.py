@@ -77,6 +77,11 @@ def _same(a: Words, b: Words) -> bool:
     return set(a) <= set(b) or set(b) <= set(a) or (a[0], a[-1]) == (b[0], b[-1])
 
 
+def _name_key(key: str) -> bool:
+    """Whether an object or a list under `key` holds a name's parts."""
+    return field_key(key).endswith((*_NAME_KEYS, *_MAYBE_NAME_KEYS))
+
+
 def _says_person(item: object) -> bool:
     return isinstance(item, JsonObject) and any(
         key.lower() == "type" and isinstance(value, str) and value.lower() == "person" for key, value in item)
@@ -122,8 +127,7 @@ class People:
                 if isinstance(inner, list):
                     bad = not_person(key) or not loose and "account" in field_key(key)
                     if loose or not bad:
-                        named = field_key(key).endswith((*_NAME_KEYS, *_MAYBE_NAME_KEYS))
-                        stack.append((inner, loose and named, under or bad))
+                        stack.append((inner, loose and _name_key(key), under or bad))
 
     def is_person(self, row: object) -> bool:
         """Whether a row names a person, in itself or in an object inside it; else in its subject: the one
@@ -158,6 +162,24 @@ class People:
         """Whether one of the object's own fields names a person by the strict test."""
         return any(isinstance(value, str) and self._is_name(key, value, loose=False) for key, value in item)
 
+    def anyone(self, root: object) -> bool:
+        """Whether an object anywhere in `root`, in any list, names a person by the wider test."""
+        stack = [root]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, JsonObject):
+                if self.own(item):
+                    return True
+                for key, inner in item:
+                    if isinstance(inner, JsonObject) and _name_key(key) and self.own(inner, is_name=True):
+                        return True
+                    if isinstance(inner, list):
+                        stack.append(inner)
+            elif isinstance(item, list):
+                self._spend(len(item))
+                stack.extend(item)
+        return False
+
     def about_one(self, container: list) -> bool:
         """Whether `container`, above a list, names a person in itself or beside the list."""
         if id(container) not in self._about:
@@ -191,7 +213,7 @@ class People:
         for item, _, _ in self._objects(row, loose=False):
             found |= self.own(item)
             for key, inner in item:
-                if isinstance(inner, JsonObject) and field_key(key).endswith((*_NAME_KEYS, *_MAYBE_NAME_KEYS)):
+                if isinstance(inner, JsonObject) and _name_key(key):
                     found |= self.own(inner, is_name=True)
         return {name for name in found if len(name) > 1} or found
 

@@ -538,6 +538,71 @@ def test_a_rehearsal_judges_a_shared_field_inside_the_row(answer, picked):
     assert answers.sure_identifiers(json.dumps(answer), own_only=True) == picked
 
 
+COMPANY_EMAILS = {"emails": ["jane@acme.example", "omar@acme.example", "info@acme.example"],
+                  "valid_emails": ["jane@acme.example", "omar@acme.example"], "count": 3}
+
+
+def _from_list(value, *listed: tuple[str, str], plain_lists: bool = True) -> answers.Removal:
+    return answers.remove(_text(value), frozenset(), lambda kind, norm: (kind, norm) in listed, keys_of_digits,
+                          plain_lists=plain_lists)
+
+
+def test_a_company_tools_plain_list_loses_only_the_listed_value():
+    removal = _from_list(COMPANY_EMAILS, _email("jane@acme.example"))
+    assert json.loads(removal.text) == {"emails": ["omar@acme.example", "info@acme.example"],
+                                        "valid_emails": ["omar@acme.example"], "count": 3}
+    assert (removal.values, removal.rows) == (2, 0)
+    phones = {"phones": ["+1 415 555 0100", "+1 415 555 0101"]}
+    listed = [("phone", key) for key in keys_of_digits("14155550100")]
+    assert json.loads(_from_list(phones, *listed).text) == {"phones": ["+1 415 555 0101"]}
+
+
+def test_without_the_switch_a_plain_list_is_withheld():
+    assert _from_list(COMPANY_EMAILS, _email("jane@acme.example"), plain_lists=False).reason == "no_row"
+    assert _from_list({"emails": ["jane@example.com", "jane.private@example.org"]}, _email("jane@example.com"),
+                      plain_lists=False).reason == "no_row"
+
+
+@pytest.mark.parametrize("answer, reason", [
+    ({**COMPANY_EMAILS, "name": "Jane Example"}, "no_row"),
+    ({**COMPANY_EMAILS, "contact": {"first_name": "Jane", "last_name": "Example"}}, "no_row"),
+    ({**COMPANY_EMAILS, "staff": [{"full_name": "Lin Third"}, {"full_name": "Ana Fourth"}]}, "no_row"),
+    ({**COMPANY_EMAILS, "seen": "jane@acme.example"}, "no_row"),
+    ({"emails": ["jane@acme.example", 7]}, "no_row"),
+    ({"people": [{"name": "Jane Example", "emails": ["jane@acme.example"]},
+                 {"name": "Omar Example", "emails": ["omar@acme.example"]}]}, ""),
+])
+def test_a_plain_list_in_an_answer_that_names_someone_or_holds_the_value_elsewhere_is_ruled_as_before(
+        answer, reason):
+    before = _from_list(answer, _email("jane@acme.example"), plain_lists=False)
+    after = _from_list(answer, _email("jane@acme.example"))
+    assert after == before and before.reason == reason and after.values == 0
+
+
+@pytest.mark.parametrize("answer", [
+    {"rows": [["jane@acme.example", "+14155550100"], ["bob@acme.example", "+14155550101"]]},
+    {"columns": ["email", "phone"], "rows": [["jane@acme.example", "+14155550100"],
+                                             ["bob@acme.example", "+14155550101"]]},
+    [["jane@acme.example", "+14155550100"], ["bob@acme.example", "+14155550101"]],
+])
+def test_a_list_of_plain_strings_inside_a_list_is_a_record_not_a_list_of_values(answer):
+    before = _from_list(answer, _email("jane@acme.example"), plain_lists=False)
+    assert _from_list(answer, _email("jane@acme.example")) == before and before.reason == "no_row"
+
+
+@pytest.mark.parametrize("answer", [
+    {"emails": ["jane@acme.example"], "count": 1},
+    {**COMPANY_EMAILS, "valid_emails": ["jane@acme.example"]},
+])
+def test_a_plain_list_the_cut_would_empty_is_withheld(answer):
+    assert _from_list(answer, _email("jane@acme.example")).reason == "every_row"
+
+
+def test_a_listed_value_left_in_a_key_after_the_list_cut_withholds():
+    answer = {**COMPANY_EMAILS, "by_email": {"jane@acme.example": 1}}
+    assert _from_list(answer, _email("jane@acme.example")).reason == "still_there"
+
+
 def test_a_scan_that_takes_too_much_work_withholds(monkeypatch):
     people = [JANE, OMAR]
     assert _left(people, _email("jane@example.com")) == [OMAR]

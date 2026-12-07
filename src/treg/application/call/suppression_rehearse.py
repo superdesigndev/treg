@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
+import functools
 import logging
 import random
 import time
@@ -81,16 +82,18 @@ def sample(answered: Answered | None, response: UpstreamResponse) -> None:
 async def _rehearse(endpoint: dict, body: bytes, encoding: str) -> None:
     started = time.monotonic()
     try:
-        found = await asyncio.get_running_loop().run_in_executor(
-            _pool, rehearse, body, encoding, suppression.slug_fields(endpoint),
-            ".phone" in str(endpoint.get("capability") or ""))
+        found = await asyncio.get_running_loop().run_in_executor(_pool, functools.partial(
+            rehearse, body, encoding, suppression.slug_fields(endpoint),
+            phone_tool=".phone" in str(endpoint.get("capability") or ""),
+            plain_lists=suppression.looks_up_companies(endpoint)))
     except Exception as exc:  # noqa: BLE001 - its text may quote the answer
         log.warning("suppression rehearse failed: %s", type(exc).__name__)
         found = {"result": "error"}
     _count(endpoint, {"answer_bytes": len(body), "ms": round((time.monotonic() - started) * 1000)} | found)
 
 
-def rehearse(body: bytes, encoding: str, slug_fields: frozenset[str], phone_tool: bool) -> dict:
+def rehearse(body: bytes, encoding: str, slug_fields: frozenset[str], *, phone_tool: bool = False,
+             plain_lists: bool = False) -> dict:
     """What removing one person, picked at random, would do to this answer. Counts only."""
     raw = _decompress_for_scan(body, encoding)
     if raw is not None and len(raw) > SCAN_MAX:
@@ -104,7 +107,9 @@ def rehearse(body: bytes, encoding: str, slug_fields: frozenset[str], phone_tool
     if not listed:
         return {"result": "no_identifier", **skipped}
     removal = answers.remove(text, slug_fields, lambda *found: found in listed, keys_of_digits,
-                             phone_tool=phone_tool)
+                             phone_tool=phone_tool, plain_lists=plain_lists)
+    if removal.values:
+        return {"result": "would_cut_value", "values": removal.values, **skipped}
     if removal.text is not None:
         return {"result": "would_cut", "rows": removal.rows, "skipped_shared": removal.skipped, **skipped}
     left = {"left_over": list(removal.left), "skipped_shared": removal.skipped} if removal.left else {}

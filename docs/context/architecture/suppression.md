@@ -223,16 +223,27 @@ byte kept, and reads the result again. Each of these withholds the whole answer:
 
 | Reason | When |
 |---|---|
-| `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails, text) |
+| `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails outside the company-tool case below, text) |
 | `no_name` | the row names no person, or it is under a key that names an organisation, a place or a job |
 | `one_person` | an object above the list, or beside it, names a person; or every row is named only by its subject, and all by the same names |
 | `other_person` | the value is in an object inside the row that names someone else (`referred_by`) |
 | `repeated_key` | a key on the way to the value is repeated, so the position is not certain |
 | `too_deep` | the answer is nested more than 40 levels; checked first, whoever it names |
 | `too_much_work` | the scan passed `WORK_MAX` steps, counted and not timed, so load does not change the result |
-| `every_row` | no row would be left |
+| `every_row` | no row would be left, or a company tool's plain list would be left empty |
 | `still_there` | a listed value is in the answer after the cut |
 | `left_over` | something else of a removed row is in the answer after the cut |
+
+**A plain list on a company tool.** `remove(..., plain_lists=True)`, which the caller sets only for an
+endpoint whose `capability` starts with `companies.` (`call/suppression.looks_up_companies`), first tries
+one more case: the answer names no person (no object anywhere in it, in any list, has a name by the wider
+test below, so a company's own `name` counts too) and every listed value found is an item of a JSON list
+whose items are all plain strings and that is not itself an item of a list (a table's row of cells is one
+record, not a list of values). Then only those items go, from every such list, and the leftover check
+runs for the listed values; a cut that would leave such a list empty withholds as `every_row`.
+`Removal.values` counts the items taken out (one email in `emails` and `valid_emails` is 2) and `rows`
+stays 0. When either condition fails the row rule runs as above. Other tools do not get it: there a plain
+list of emails with no name is mostly one person's, and cutting one would leave the others.
 
 **The name test** (`names.py`). A row is a person when it, or an object inside it, has `full_name`,
 `first_name`, `last_name`, `display_name` or `person_name`, or a `name` or `author` of two words. A
@@ -280,6 +291,9 @@ every field.
 - People in a map keyed by an opaque id: there is no list to take a row from, so the answer is withheld.
 - A copy of the person tied to them only by a value under a company or place field, or by a phone that
   stands under no phone key in the removed row.
+- On a company tool's plain lists, the listed email goes from every list that holds it, but the same
+  person's phone in a list beside it (`emails` and `phones` of one company) stays: nothing ties the two
+  lists' items together.
 - A person listed by one value whose private email, not on the list, stands in a home page email field
   of a colleague's row: it stays in that row. A listed value never stays.
 - A removed phone written without its country is searched for in its national forms only as a US or a
@@ -321,6 +335,7 @@ answer's size, the scan time and a `result`:
 | Result | Also |
 |---|---|
 | `would_cut` | `rows`: how many; `skipped_shared`: the leftover check's `skipped` |
+| `would_cut_value` | a company tool's plain list (above); `values`: how many items |
 | `would_withhold` | `reason`: the table above; for `left_over`, each kind found in `left_over`, and `skipped_shared` |
 | `no_identifier` | |
 | `not_whole` | `over_limit`: whether it declares more than 8 MiB; `unknown` with no length or when compressed |

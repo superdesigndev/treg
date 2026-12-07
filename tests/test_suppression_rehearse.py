@@ -60,9 +60,9 @@ async def _rehearsed(events) -> list[dict]:
     return [props for _, event, props, _ in events if event == "optout_answer_rehearsed"]
 
 
-def _try(answer, *, phone_tool: bool = False) -> dict:
+def _try(answer, *, phone_tool: bool = False, plain_lists: bool = False) -> dict:
     body = answer if isinstance(answer, bytes) else json.dumps(answer).encode()
-    return rehearsal.rehearse(body, "", frozenset(), phone_tool)
+    return rehearsal.rehearse(body, "", frozenset(), phone_tool=phone_tool, plain_lists=plain_lists)
 
 
 async def test_a_metered_answer_is_rehearsed_with_no_list_no_key_and_the_switch_off(
@@ -188,7 +188,7 @@ async def test_mode_off_and_a_zero_sample_start_no_task(clients: AsyncClient, pe
 async def test_one_scan_runs_at_a_time_and_the_others_are_skipped_and_counted(rehearse, events, monkeypatch):
     go, threads = threading.Event(), set()
 
-    def slow(*a):
+    def slow(*a, **kw):
         threads.add(threading.current_thread())
         go.wait(10)
         return {"result": "no_identifier"}
@@ -227,7 +227,7 @@ async def test_a_teams_own_tool_on_a_people_row_is_counted(clients: AsyncClient,
 def scanned(monkeypatch):
     """The bytes each rehearsal was given."""
     bodies = []
-    monkeypatch.setattr(rehearsal, "rehearse", lambda body, *a: bodies.append(body) or {"result": "no_identifier"})
+    monkeypatch.setattr(rehearsal, "rehearse", lambda body, *a, **kw: bodies.append(body) or {"result": "no_identifier"})
     return bodies
 
 
@@ -351,10 +351,10 @@ def test_each_reason_of_the_second_check_is_reported_and_what_it_skipped(shared,
 
 
 def test_a_compressed_answer_is_opened_and_an_unreadable_one_is_counted():
-    assert rehearsal.rehearse(gzip.compress(ANSWER), "gzip", frozenset(), False)["result"] == "would_cut"
+    assert rehearsal.rehearse(gzip.compress(ANSWER), "gzip", frozenset())["result"] == "would_cut"
     for body, encoding in ((ANSWER, "br"), (b"\xff\xfe\x00", ""),
                            (gzip.compress(b" " * (8 * 1024 * 1024 + 1)), "gzip")):
-        assert rehearsal.rehearse(body, encoding, frozenset(), False) == {"result": "unreadable"}
+        assert rehearsal.rehearse(body, encoding, frozenset()) == {"result": "unreadable"}
 
 
 def test_a_phone_tools_answer_skips_no_phone():
@@ -362,3 +362,20 @@ def test_a_phone_tools_answer_skips_no_phone():
               {"full_name": "Omar Example", "value": 1}]
     assert _try(answer, phone_tool=True) == {"result": "would_cut", "rows": 1, "skipped_shared": {}}
     assert _try(answer)["skipped_phones"] == {"other": 1}
+
+
+COMPANY_EMAILS = {"emails": ["jane@acme.example", "omar@acme.example"],
+                  "valid_emails": ["jane@acme.example", "omar@acme.example"], "count": 2}
+
+
+@pytest.mark.parametrize("capability, expected", [
+    ("companies.emails.list", {"result": "would_cut_value", "values": 2}),
+    ("companies.search", {"result": "would_cut_value", "values": 2}),
+    ("people.emails.find", {"result": "would_withhold", "reason": "no_row"}),
+    (None, {"result": "would_withhold", "reason": "no_row"}),
+])
+async def test_a_plain_list_is_cut_only_for_a_company_tool(rehearse, events, monkeypatch, capability, expected):
+    monkeypatch.setitem(catalog_store.load().by_id[EP], "capability", capability)
+    rehearsal.sample(_answered(json.dumps(COMPANY_EMAILS).encode()), _response())
+    (event,) = await _rehearsed(events)
+    assert {key: event[key] for key in expected} == expected
