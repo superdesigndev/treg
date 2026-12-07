@@ -519,11 +519,11 @@ class _HubToolsGate:
 # never typed: see `catalog_store.headline_counts`.
 _ENDPOINTS, _PROVIDERS = catalog_store.headline_counts(catalog_store.load())
 
-# One domain summary shared by server instructions, server description, and `catalog_search` so
-# eager-tool and deferred-tool hosts advertise the same catalog coverage.
+# Repeated on `catalog_search` because some MCP hosts omit `instructions` or defer tool schemas
+# behind keyword search.
 _CATALOG_DOMAINS_SUMMARY = (
     "SEO and SERP, backlinks, Google Maps and local places/reviews, social and trends, "
-    "people/company enrichment and jobs, e-commerce (Amazon, eBay, Shopify), ads, scraping, "
+    "people and company enrichment, job listings, e-commerce, ads, scraping, "
     "image and video generation (Seedance, Gemini Image, GPT Image, Seedream, Veo, Wan) and voice"
 )
 
@@ -1529,9 +1529,9 @@ async def _run_catalog_search(
         "per call, and whether treg can serve it without you owning an API key. Read `verdict`: "
         "strong = these do it; closest = nearest, check catalog_get; none = not in the catalog, file "
         "catalog_request. Use it when a task needs data or an API you have no key for. "
+        f"Covers {_CATALOG_DOMAINS_SUMMARY}. "
         "Recently added tools: added_within_days=N (1-365; 30 is a good default) keeps tools added "
-        "in the last N days, sort='newest' lists newest first; with either, query may be empty. "
-        f"Covers {_CATALOG_DOMAINS_SUMMARY}."
+        "in the last N days, sort='newest' lists newest first; with either, query may be empty."
     ),
     annotations=_READS,
     structured_output=True
