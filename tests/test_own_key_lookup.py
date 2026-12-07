@@ -140,3 +140,25 @@ async def test_the_batch_finds_the_providers_a_single_lookup_finds(clients: Asyn
         assert await _own_key_providers(services, org.id, db, credentials=credentials) == single
         assert await _own_key_providers(set(), org.id, db, credentials=credentials) == set()
     assert single == {"hunter", "tomba", "leadmagic", "findymail"}
+
+
+@pytest.mark.parametrize("preloaded", [False, True])
+@pytest.mark.parametrize(("rows", "winner"), [
+    ([("a", "hunter"), ("hunter", "")], 0),               # tagged beats a newer name
+    ([("hunter", ""), ("a", "hunter")], 1),
+    ([("hunter", "tomba"), ("a", "hunter"), ("hunter", "")], 1),
+    ([("a", "hunter"), ("b", "hunter"), ("hunter", "")], 1),  # the newest tagged
+    ([("hunter", ""), ("hunter", "tomba"), ("other", "")], 1),  # the newest named, whatever its tag
+    ([("Hunter", ""), ("other", "tomba")], None),
+    ([], None),
+])
+async def test_a_tagged_secret_wins_then_a_named_one_newest_first(
+        clients: AsyncClient, rows: list[tuple[str, str]], winner: int | None, preloaded: bool):
+    org = await _org()
+    ids = [(await _add(_secret(org.id, name, provider)))[0] for name, provider in rows]
+    async with session_maker() as db:
+        credentials = await CatalogCredentials.load(db, org.id) if preloaded else None
+        with _statements() as seen:
+            found = await _marketplace_secret("hunter", org.id, db, credentials=credentials)
+    assert (found.id if found else None) == (None if winner is None else ids[winner])
+    assert len(seen) == (0 if preloaded else 1)
