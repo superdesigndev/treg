@@ -2917,6 +2917,21 @@ def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _Sur
 _PATH_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
 
 
+def _required_header_names(ep: dict[str, Any]) -> set[str]:
+    names: set[str] = set()
+    headers = (ep.get("input") or {}).get("headers")
+    if isinstance(headers, dict):
+        for name, spec in headers.items():
+            if isinstance(spec, dict) and spec.get("required"):
+                names.add(str(name).lower())
+    platform_rules = ep.get("platform_request")
+    if isinstance(platform_rules, dict):
+        for path, expected in platform_rules.items():
+            if str(path).startswith("headers.") and expected is not None:
+                names.add(str(path).split(".", 1)[1].lower())
+    return names
+
+
 def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None) -> str | None:
     if ep.get("team_label") or ep.get("caller_email") or slot_kind == "headers":
         return None
@@ -2927,6 +2942,12 @@ def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None) -> str | 
         return None
     if not isinstance(args, dict):
         return None
+    required_headers = _required_header_names(ep)
+    if required_headers:
+        raw_headers = args.get("headers")
+        template_headers = {str(k).lower() for k in raw_headers} if isinstance(raw_headers, dict) else set()
+        if not required_headers.issubset(template_headers):
+            return None
     method = ep.get("method") or "GET"
     reads_query = method in ("GET", "HEAD", "DELETE")
     query_args = args.get("params" if reads_query else "query") or {}

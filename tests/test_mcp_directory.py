@@ -618,6 +618,40 @@ async def test_catalog_call_header_refusal_does_not_blame_body_slot(clients, mon
         assert "call_template" not in result
 
 
+async def test_catalog_call_body_refusal_omits_template_when_required_headers_missing(clients, monkeypatch):
+    from treg.application.call import service
+    from treg.domain.catalog import store
+
+    async def no_relay(*args, **kwargs):
+        pytest.fail("a refused call reached the provider")
+
+    monkeypatch.setattr(service, "relay", no_relay)
+    monkeypatch.setenv("TREG_PLATFORM_KEY_FISHAUDIO", "test-platform-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "fishaudio")
+    monkeypatch.setenv("TREG_PARAM_CHECK", "refuse")
+    get_settings.cache_clear()
+    request = {
+        "endpoint_id": "fishaudio.tts.s2-1-pro",
+        "headers": {"model": "s2.1-pro"},
+        "params": {"text": "hello", "temperature": 9},
+    }
+    token = clients.headers["X-Treg-Token"]
+    try:
+        async with paired_mcp_session() as client:
+            team = await _call_tool(client, "call", request, token, path="/mcp/")
+    finally:
+        get_settings.cache_clear()
+
+    assert team["status"] == 400 and team["whose_error"] == "treg"
+    assert team["body"]["detail"]["parameter"] == "body.temperature"
+    assert "params={...}" in team["hint"]
+    assert "call_template" not in team and "catalog_get(endpoint_id='fishaudio.tts.s2-1-pro')" in team["hint"]
+    # Optional headers alone must not block recovery templates, whereas platform_request header rules must.
+    opt_hdr_ep = store.load().by_id["leadsforge.people.email.find.bulk"]
+    assert mcp._recovery_call_template(opt_hdr_ep, "body") is not None
+    assert mcp._recovery_call_template({**opt_hdr_ep, "platform_request": {"headers.X-Mode": "strict"}}, "body") is None
+
+
 @pytest.mark.parametrize("endpoint,wrong_method,expected_method,params", [
     ("tikhub.tiktok.video.comments", "POST", "GET", {"aweme_id": "7"}),
     ("crawl4ai.watch.delete", "GET", "DELETE", {"monitor_id": "mon_user_real_id"}),
