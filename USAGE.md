@@ -311,6 +311,14 @@ find and every check is billed at its own price inside `X-Treg-Route-Max-Cost`, 
 included, so this costs more and takes longer. `catch_all`, `risky`, `unknown`, a check still running
 or one that could not run never rejects a hit. With `X-Treg-Route-Waterfall: 0` it is refused (422, unbilled).
 
+`X-Treg-Route-Verify: owner` on `treg.people.phone.find` is strict with a different check: whether a
++1 number is registered to this person (`trestleiq.people.contact.verify`, verdict `match` or
+`mismatch`). A `mismatch` is not returned and the next provider is asked. Send `full_name` with the
+LinkedIn URL or email when you have it; otherwise `treg.people.enrich` looks it up once, and its price
+is part of the first check's `cost_micro`. A number outside +1 (`not_us_number`), a person whose name
+was not found (`no_name`) or a check that could not run keeps the hit, unchecked. It does not check
+that the line is live.
+
 `X-Treg-Route-Confirm: true` on `treg.people.email.find` counts a hit only once a second provider
 returns the same address. The waterfall goes on after the first hit, each attempt at its own price
 inside `X-Treg-Route-Max-Cost`, so a confirmed answer usually costs two finds. The first address is

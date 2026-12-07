@@ -150,7 +150,8 @@ re-send the same find: every hit is billed, repeats included.
   `_treg.advice`. Send `strict` instead of `true` to never get an address the check calls `invalid`
   (a phone: `dead`): the next provider is asked, each find and check billed at its own price, and the
   call is a miss when none passes. For a phone, that check is a live-line lookup: it does not show whose number
-  it is. To check a number belongs to the person, call `millionphones.people.contact.verify`
+  it is. Send `owner` instead to only get a +1 number registered to the person, asking the next provider
+  otherwise (send `full_name` too, or it is looked up at its own price). To check a number yourself, call `millionphones.people.contact.verify`
   (`social_url` = their LinkedIn profile, `phone_number`) or, for a US number,
   `trestleiq.people.contact.verify` (`phone` and `name`).
 - For an ad audience (LinkedIn Matched Audiences, Meta Custom Audiences, Google Customer Match), send
