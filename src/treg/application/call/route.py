@@ -28,8 +28,8 @@ descriptor (`task_id` + poll endpoint) so the caller can resume; `cost_micro` is
 word in the contract's `check.reject` is a miss and the waterfall goes on, at most two more such
 hits and at most three values checked in all, each find and each check at its own price. When none passes the call is a miss. A check that
 could not run, is still pending or is unsure never rejects a hit.
-`X-Treg-Route-Verify: owner` is strict with another check, the contract's `check_owner` (a phone
-find: the number is registered to the person asked about). That check needs a name: the one the
+`X-Treg-Route-Verify: name` is strict with another check, the contract's `check_name` (a phone
+find: TrestleIQ has the person's name on the number, its owner or someone else on the same plan). That check needs a name: the one the
 caller sent, or one looked up once as the child `:n`, whose cost is part of the first check's.
 
 `X-Treg-Route-Ad-Hashes` adds a hit's email as ad-platform upload hashes in `_treg.ad_hashes`,
@@ -660,7 +660,7 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
 
 
 CURSOR_MAX = 512  # chars of a provider cursor `output.next_cursor` carries; longer stays in `raw`
-NAME_MAX_COST_MICRO = 50_000   # the most an owner check spends to learn the person's name
+NAME_MAX_COST_MICRO = 50_000   # the most a name check spends to learn the person's name
 DEFAULT_MAX_COST_MICRO = 1_000_000  # $1.00 per routed call unless the caller says otherwise — a runaway guard, not a budget
 
 
@@ -675,7 +675,7 @@ class RouteOptions:
     strict_filters: bool = False  # drop any candidate that cannot express a filter the caller sent
     verify: bool = False     # after a hit, run the contract's check (`X-Treg-Route-Verify`)
     verify_strict: bool = False  # a hit the check rejects is a miss (`X-Treg-Route-Verify: strict`)
-    verify_owner: bool = False  # strict, with the contract's `check_owner` (`X-Treg-Route-Verify: owner`)
+    verify_name: bool = False  # strict, with the contract's `check_name` (`X-Treg-Route-Verify: name`)
     confirm: bool = False    # a hit needs a second provider's same answer (`X-Treg-Route-Confirm`)
     decisive: bool = False   # a hit needs a deciding verdict word (`X-Treg-Route-Decisive`)
     quality: bool = False    # ask providers in order of measured answer quality (`X-Treg-Route-Quality`)
@@ -718,8 +718,8 @@ class RouteOptions:
         return cls(waterfall=wf not in ("0", "false", "no", "off"),
                    max_cost_micro=max_cost, prefer=_list(get(PREFER_HEADER)), exclude=_list(get(EXCLUDE_HEADER)),
                    min_results=mr, merge=mg in ("1", "true", "yes", "on"), strict_filters=sf in ("1", "true", "yes", "on"),
-                   verify=vf in ("1", "true", "yes", "on", "strict", "owner"), verify_strict=vf in ("strict", "owner"),
-                   verify_owner=vf == "owner",
+                   verify=vf in ("1", "true", "yes", "on", "strict", "name"), verify_strict=vf in ("strict", "name"),
+                   verify_name=vf == "name",
                    confirm=cf in ("1", "true", "yes", "on"),
                    decisive=dc in ("1", "true", "yes", "on"), quality=ql in ("1", "true", "yes", "on"),
                    upgrade=up or None, complete=cp in ("1", "true", "yes", "on"), domain_strict=dm in ("strict", "true", "1", "yes", "on"),
@@ -1635,16 +1635,16 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         # `fill_limit_when`: the caller's `limit` is how many rows it wants, so a shorter answer
         # goes on to the next provider and the rows add up, within MAX_WEAK_FALLBACKS and the cost cap.
         options.min_results, options.merge = target, True
-    if options.verify_owner and (contract is None or contract.check_owner is None or not options.waterfall):
+    if options.verify_name and (contract is None or contract.check_name is None or not options.waterfall):
         # Refused before anything is planned or held, like strict below.
-        owned = sorted(f"treg.{cap}" for cap, c in catalog_store.load().contracts.items() if c.check_owner)
+        owned = sorted(f"treg.{cap}" for cap, c in catalog_store.load().contracts.items() if c.check_name)
         raise ResolutionFailed("catalog_parameter_invalid", status_code=422, rule="unsupported", detail={
             "error": "route_verify_unsupported", "endpoint_id": ep["id"],
-            "message": (f"{VERIFY_HEADER}: owner needs the waterfall; drop {WATERFALL_HEADER}: 0. "
-                        if contract and contract.check_owner else
-                        f"{VERIFY_HEADER}: owner works only on {', '.join(owned)}. ")
+            "message": (f"{VERIFY_HEADER}: name needs the waterfall; drop {WATERFALL_HEADER}: 0. "
+                        if contract and contract.check_name else
+                        f"{VERIFY_HEADER}: name works only on {', '.join(owned)}. ")
                        + "Nothing was charged."})
-    check = (contract.check_owner if options.verify_owner else contract.check) if contract else None
+    check = (contract.check_name if options.verify_name else contract.check) if contract else None
     if options.verify and check is None:
         # Refused before anything is planned or held: an agent must not believe a check ran.
         checked = sorted(f"treg.{cap}" for cap, c in catalog_store.load().contracts.items() if c.check)
@@ -1761,7 +1761,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     team_busy: list[CallFailure] = []  # treg's own transient team-level refusals (_TEAM_BUSY)
     unconfirmed: list[tuple[str, tuple]] = []   # X-Treg-Route-Confirm: hits waiting for a second provider
     off_domain: list[tuple] = []   # X-Treg-Route-Domain-Match: strict: hits at another mail domain, the first kept as the fallback
-    # X-Treg-Route-Verify: owner: who was asked about; the check looks `full_name` up once when it was not sent.
+    # X-Treg-Route-Verify: name: who was asked about; the check looks `full_name` up once when it was not sent.
     person = dict(plan.identity)
     checks: dict[str, dict] = {}   # X-Treg-Route-Verify: strict: value found -> its check, each value checked once
     failed_checks: list[dict] = []   # X-Treg-Route-Verify: strict: the check of every hit it rejected, in order
@@ -2606,10 +2606,16 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
         person = {} if person is None else person
         name_cost = 0
         if not person.get("full_name") and "name_lookup" not in person:
+            budget = remaining
+            if remaining is not None and remaining < (price := _check_price(cat, ep)) + NAME_MAX_COST_MICRO \
+                    and not await _has_own_key(ep["provider"], parent.input.caller):
+                budget = remaining - price   # a name is no use without the check it is for
+                if budget < 0:
+                    return _unchecked("over_cost_limit"), 0
             person["name_lookup"] = True   # asked once a call, found or not
-            person["full_name"], name_cost = await _find_name(parent, check.name_from, person, remaining, pending,
+            person["full_name"], name_cost = await _find_name(parent, check.name_from, person, budget, pending,
                                                               execute_child, upstream_client)
-        if not person.get("full_name"):
+        if not _whole_name(person.get("full_name")):
             return {**_unchecked("no_name"), "cost_micro": name_cost}, name_cost
         if remaining is not None:
             remaining = max(0, remaining - name_cost)
@@ -2684,6 +2690,32 @@ async def _run_check(parent: CallContext, check, output: dict, remaining: int | 
     return {"verdict": word or "unknown", "checked": True, "served_by": ep["id"], "cost_micro": cost}, cost
 
 
+def _whole_name(name) -> bool:
+    """Whether a name can rule a number out: TrestleIQ reads a lone word as a surname, so a first name
+    alone (`Jon`), or with an initial (`Jon S.`), would reject the person's own number."""
+    words = name.split() if isinstance(name, str) else []
+    return len(words) >= 2 and len(words[-1].strip(".")) > 1
+
+
+def _check_price(cat, ep: dict) -> int:
+    """The check's price on treg's key, in micro-dollars."""
+    return cost_at(cat.cost_view(ep.get("cost"), ep["provider"]), {}, cat.adapters.get(ep["id"])) or 0
+
+
+async def _has_own_key(provider: str, caller) -> bool:
+    """Whether the team calls this provider on its own tool or key, which treg never meters."""
+    if caller.org_id is None:
+        return False
+    from sqlalchemy import select as _select
+    from ...models import Tool
+    registered = oauth_providers.get(provider)
+    async with session_maker() as db:
+        if registered is not None and registered.base_url and (await db.execute(_select(Tool.id).where(
+                Tool.org_id == caller.org_id, Tool.host == _host_of(registered.base_url)).limit(1))).first():
+            return True
+        return await _marketplace_secret(provider, caller.org_id, db) is not None
+
+
 async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining: int | None, pending: list,
                      execute_child, upstream_client) -> tuple[str | None, int]:
     """The full name of the person a find asked about, from the routed `endpoint`, as an ordinary
@@ -2694,7 +2726,9 @@ async def _find_name(parent: CallContext, endpoint: str, person: dict, remaining
     if ep is None or key is None:
         return None, 0
     ceiling = NAME_MAX_COST_MICRO if remaining is None else min(remaining, NAME_MAX_COST_MICRO)
-    child = CallContext(input=_child_input(parent, ep, {}, {key: person[key]}, ceiling),
+    # A provider the caller excluded is not asked for the name either.
+    exclude = tuple((k, v) for k, v in parent.input.raw_headers if k.lower() == EXCLUDE_HEADER.encode())
+    child = CallContext(input=_child_input(parent, ep, {}, {key: person[key]}, ceiling, exclude),
                         call_ref=f"{parent.call_ref}:n", meta=parent.meta, deferred_settles=pending,
                         routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
                         quota_admissions=parent.quota_admissions, quota_pending=parent.quota_pending)

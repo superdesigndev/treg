@@ -1078,12 +1078,17 @@ hands back the nested call's own), so the archived answer can be read later by e
   miss whose `_treg.verification` is the last check. Any other word, a pending check and one that did
   not run (the cost ceiling included) keep the hit. With `X-Treg-Route-Waterfall: 0`, or on a
   contract without `reject`, it is a 422 before anything is held.
-- `check_owner` (opt-in via `X-Treg-Route-Verify: owner`; phone find only) is strict with another
-  check: TrestleIQ says whether the number is registered to the person (`people.contact.verify`'s
-  verdict, `match` or `mismatch`), and a mismatch is rejected. It covers +1 numbers; any other is
+- `check_name` (opt-in via `X-Treg-Route-Verify: name`; phone find only) is strict with another
+  check: TrestleIQ says whether the person's name is on record for the number (`people.contact.verify`'s
+  verdict, `match` or `mismatch`), and a mismatch is rejected. A `match` is not proof of ownership: it
+  also covers someone else on a shared plan and a first-name match, and the fields that tell them
+  apart (`name_match_details`) are not in our account's answers. So a score that uses the same field
+  as its reference cannot measure this mode. It covers +1 numbers; any other is
   kept, `not_us_number`. `name_from` is the routed endpoint asked for `full_name` (by LinkedIn URL or
   email) when the caller sent none: one child `:n` a call, at most `NAME_MAX_COST_MICRO`, its cost
-  part of the first check's `cost_micro`. With no name found the hit is kept, `no_name`. The line's
+  part of the first check's `cost_micro`. `X-Treg-Route-Exclude` holds for it, and it leaves the cost
+  ceiling room for the check or does not run (`over_cost_limit`). With no name of two words found (a
+  first name alone would reject the right number) the hit is kept, `no_name`. The line's
   being live is not checked.
 - `ad_hashes` (opt-in via `X-Treg-Route-Ad-Hashes`) names the output field holding an email. After
   a hit, `route._ad_hashes` adds `_treg.ad_hashes`: `domain/catalog/routing/ad_hashes.hashes` gives

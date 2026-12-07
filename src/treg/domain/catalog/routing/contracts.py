@@ -125,8 +125,8 @@ class Contract:
     verdict_decisive: tuple[str, ...] = ()
     # The check a caller may ask for with `X-Treg-Route-Verify`; None = the header is refused.
     check: Check | None = None
-    # The check `X-Treg-Route-Verify: owner` runs on every hit: does it belong to the person asked about.
-    check_owner: Check | None = None
+    # The check `X-Treg-Route-Verify: name` runs on every hit: is it on record under the name of the person asked about.
+    check_name: Check | None = None
     # The output field two providers must agree on under `X-Treg-Route-Confirm`: a hit counts only
     # once another provider returns the same value. Empty = the header is refused.
     confirm: str = ""
@@ -405,7 +405,7 @@ def _variants(raw) -> tuple[tuple[str, ...], ...]:
 
 CONTRACT_KEYS = frozenset({
     "summary", "identity", "derive", "filters", "output", "miss", "idempotent", "default_max_cost_usd",
-    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_owner", "confirm", "ad_hashes",
+    "advice_unverified", "advice_domain_mismatch", "routed", "scoping", "carried_by", "fill_rows", "prefer", "prefer_by_domain_suffix", "ask_last", "check", "check_name", "confirm", "ad_hashes",
     "empty_is_failure", "one_subject", "complete", "verdict", "question_miss", "question_miss_bound", "row", "stand_in",
     "stand_in_carries", "fill_limit_when", "identity_notes", "segments", "row_filters"})
 # Contract keys that no longer do anything, with what replaced them. `prefer_when` ordered
@@ -492,7 +492,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
         _expressions(f"contract {cap}", *(c.get("derive") or {}).values(), *(c.get("stand_in") or {}).values(),
                      *([c["miss"]] if c.get("miss") else []),
                      *([c["question_miss"]] if c.get("question_miss") else []),
-                     *(c[k]["when"] for k in ("check", "check_owner") if isinstance(c.get(k), dict) and c[k].get("when")))
+                     *(c[k]["when"] for k in ("check", "check_name") if isinstance(c.get(k), dict) and c[k].get("when")))
         types = {}
         for v in c.get("identity") or []:
             if isinstance(v, dict):
@@ -538,7 +538,7 @@ def parse_contracts(doc: dict) -> dict[str, Contract]:
             fill_limit_when=_parse_fill_limit_when(cap, c.get("fill_limit_when"), types, c),
             fill_rows=_parse_fill_rows(cap, c.get("fill_rows"), c),
             check=_parse_check(cap, c.get("check"), c.get("output") or {}),
-            check_owner=_parse_check(cap, c.get("check_owner"), c.get("output") or {}),
+            check_name=_parse_check(cap, c.get("check_name"), c.get("output") or {}),
             confirm=_parse_confirm(cap, c.get("confirm"), c.get("output") or {}),
             ad_hashes=_parse_output_field(cap, "ad_hashes", c.get("ad_hashes"), c.get("output") or {}),
             empty_is_failure=bool(c.get("empty_is_failure", False)),
