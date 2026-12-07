@@ -1256,7 +1256,8 @@ class AgentPayment(SQLModel, table=True):
     settlement started; `settled` = confirmed and topped up under `agentpay:<proof_id>`;
     `failed` = settlement refused or expired unsettled; `expired` = a `credit` proof that expired
     and was never settled. `treg-worker agentpay reconcile` resolves a `settling` row from the
-    chain and looks each expired `credit` row up once. Written only by `application/agent_payments.py`."""
+    chain, or by settling `retry_credential` again, and looks each expired `credit` row up once.
+    Written only by `application/agent_payments.py`."""
 
     id: int | None = Field(default=None, primary_key=True)
     proof_id: str = Field(sa_column_kwargs={"unique": True}, index=True)
@@ -1274,6 +1275,8 @@ class AgentPayment(SQLModel, table=True):
     reference: str | None = Field(default=None)  # the settlement transaction
     stripe_payment_intent: str | None = Field(default=None)  # settlement `stripe`: the record
     error: str | None = Field(default=None)
+    # While `settling`: the signed payment, for a rail that resolves a lost answer by settling again.
+    retry_credential: str | None = Field(default=None, sa_type=Text)
     created_at: NaiveUTC = Field(default_factory=_now)
     updated_at: NaiveUTC = Field(default_factory=_now)
 

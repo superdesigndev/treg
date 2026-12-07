@@ -825,6 +825,8 @@ def configure_agent_payments() -> None:
                 rpc_url=s.agent_payments_x402_rpc_url,
                 cdp_api_key_id=s.agent_payments_x402_cdp_api_key_id,
                 cdp_api_key_secret=s.agent_payments_x402_cdp_api_key_secret,
+                tempo_settlement=s.agent_payments_x402_tempo_settlement,
+                tempo_api_key=s.agent_payments_x402_tempo_key,
                 block_tag=s.agent_payments_x402_block_tag, origin=s.public_url))
     agent_payments.configure(rails)
 

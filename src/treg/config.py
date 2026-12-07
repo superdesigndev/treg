@@ -146,6 +146,9 @@ def _blocked_email_domains(raw: str) -> frozenset[str]:
 # and as the default of the clients it calls providers with, never a library's own default.
 TREG_USER_AGENT = "treg/1.0 (+https://treg.to)"
 
+# Tempo's x402 facilitator: mainnet, and the testnet one (Base Sepolia in, Moderato out).
+TEMPO_X402_FACILITATORS = ("https://api.tempo.xyz/v1/x402", "https://api.tempo-dev.workers.dev/v1/x402")
+
 
 _PROVIDER_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _CAPABILITY_NAME = re.compile(r"[a-z0-9][a-z0-9_.-]*")
@@ -1190,6 +1193,11 @@ class Settings(BaseSettings):
     # legacy EC PEM key.
     agent_payments_x402_cdp_api_key_id: str = ""
     agent_payments_x402_cdp_api_key_secret: str = ""
+    # Tempo's x402 facilitator settles USDC on Base and pays the same amount out on Tempo to this
+    # address. Set: x402 uses Tempo's facilitator; `..._x402_pay_to` is its Base deposit address.
+    agent_payments_x402_tempo_settlement: str = ""
+    # Its API key (scope `mpp:write`). Empty: `agent_payments_tempo_rpc_api_key`.
+    agent_payments_x402_tempo_api_key: str = ""
     # Where settled payments land. `wallet`: the recipient addresses above are treg's own wallet.
     # `stripe`: they are Stripe crypto deposit addresses (`treg-worker agentpay stripe-address`);
     # payments are whole cents and the worker records each one as a Stripe PaymentIntent.
@@ -1220,6 +1228,10 @@ class Settings(BaseSettings):
     def agent_payments_stripe_key(self) -> str:
         return self.agent_payments_stripe_secret_key or self.stripe_secret_key
 
+    @property
+    def agent_payments_x402_tempo_key(self) -> str:
+        return self.agent_payments_x402_tempo_api_key or self.agent_payments_tempo_rpc_api_key
+
     def check_agent_payments(self) -> None:
         """Refuse to configure the payment rails with one error naming every problem. Called where
         the rails are configured, never from `Settings()`: the payment settings live in a shared
@@ -1233,7 +1245,8 @@ class Settings(BaseSettings):
         rails are missing or get wrong."""
         problems = []
         for name in ("agent_payments_tempo_recipient", "agent_payments_x402_pay_to",
-                     "agent_payments_tempo_currency", "agent_payments_x402_asset"):
+                     "agent_payments_tempo_currency", "agent_payments_x402_asset",
+                     "agent_payments_x402_tempo_settlement"):
             value = getattr(self, name)
             if value and not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
                 problems.append(f"TREG_{name.upper()} as a 0x-prefixed 20-byte address")
@@ -1263,13 +1276,26 @@ class Settings(BaseSettings):
             if stripe and not self.agent_payments_tempo_currency:
                 problems.append("TREG_AGENT_PAYMENTS_TEMPO_CURRENCY (a token Stripe accepts)")
         x402_mainnet = self.agent_payments_x402_network == "eip155:8453"
+        tempo_facilitator = bool(self.agent_payments_x402_tempo_settlement)
         if x402:
             if not self.agent_payments_x402_pay_to:
                 problems.append("TREG_AGENT_PAYMENTS_X402_PAY_TO")
-            if x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
+            if tempo_facilitator:
+                url = self.agent_payments_x402_facilitator_url.rstrip("/")
+                if url not in TEMPO_X402_FACILITATORS:
+                    # The Tempo API key goes only to Tempo's own host.
+                    problems.append("TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL one of "
+                                    + ", ".join(TEMPO_X402_FACILITATORS) + " (a Tempo settlement address)")
+                if not self.agent_payments_x402_tempo_key:
+                    problems.append("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY or "
+                                    "TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY (Tempo's facilitator)")
+                if self.agent_payments_x402_cdp_api_key_id:
+                    problems.append("no TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID with Tempo's facilitator")
+            elif x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
                 problems.append("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID and _SECRET (Base mainnet)")
-            if x402_mainnet and not self.agent_payments_x402_rpc_url:
+            if x402_mainnet and not tempo_facilitator and not self.agent_payments_x402_rpc_url:
                 # Money decisions read the chain; the public endpoint is rate-limited and unpinned.
+                # Through Tempo's facilitator they read the facilitator's answer instead.
                 problems.append("TREG_AGENT_PAYMENTS_X402_RPC_URL (a paid Base mainnet RPC)")
             if x402_mainnet and self.agent_payments_x402_asset.lower() != base_usdc:
                 problems.append(f"TREG_AGENT_PAYMENTS_X402_ASSET={base_usdc} (Base mainnet USDC)")
