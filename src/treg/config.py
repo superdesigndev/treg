@@ -712,6 +712,7 @@ class Settings(BaseSettings):
     platform_key_trestleiq: str = ""       # raw key; exact lowercase x-api-key header
     platform_key_hlrlookup: str = ""         # JSON body api_key; prepaid lookup credits, 1 per mobile lookup
     platform_key_hlrlookup_secret: str = ""  # JSON body api_secret paired with it — BOTH must be set
+    platform_key_datalegion: str = ""  # API-Key header; prepaid credits per product, no balance endpoint
     platform_key_descovo: str = ""  # Bearer key; monthly plan credits, free balance on /v1/credits
     platform_key_surfe: str = ""  # Bearer key; free balance on GET /v1/credits (totalMobile)
     platform_key_upcell: str = ""  # raw Authorization header; free balance on /v1/enrich/usageStats
@@ -743,6 +744,7 @@ class Settings(BaseSettings):
     platform_key_firecrawl: str = ""  # Bearer; Standard plan credits, priced at the public base-plan rate
     platform_key_scrapegraphai: str = ""  # SGAI-APIKEY; credit balance and bounded v2 web tools
     platform_key_spidercloud: str = ""   # Bearer; PAYG USD balance, only priced routes may use shared key
+    platform_key_upspring: str = ""   # Bearer upk_…; credits with month-end overage, priced at the public Starter rate
     platform_key_perplexity: str = ""    # Bearer; prepaid USD credits, no documented balance API
     platform_key_cloro: str = ""      # Bearer key (sk_live_…); Hobby metered rate $0.0004/credit; settles from X-Credits-Charged
     platform_key_mapsdata: str = ""   # Bearer key (mdk_live_…); scrapes settle from the finished job's email_count
@@ -1082,8 +1084,7 @@ class Settings(BaseSettings):
     # the archive is for API JSON answers, not downloads. Statistics still record size_bytes.
     archive_max_body_bytes: int = 2_000_000
     # A request body above this size is kept on its archive key as a sha256 and a size only. The
-    # key hash is taken from the caller's body, so a hit still answers; the refresh worker cannot
-    # re-ask such a question and skips it.
+    # key hash is taken from the caller's body, so a hit still answers.
     archive_max_request_body_bytes: int = Field(default=64 * 1024, ge=0)
     # What happens to an endpoint WITHOUT a judged `cache:` field: "transient" keeps every answer
     # body as short-lived cache; "forbidden" is the keep-nothing posture. A judged forbidden (a
@@ -1094,11 +1095,6 @@ class Settings(BaseSettings):
     # endpoints loads as `cache: forbidden` and `response_retention: forbidden`, whatever its
     # catalog row says. Read when the catalog loads, so a change takes a restart.
     no_cache_providers: str = ""
-    # The refresh worker (serve mode only): how often it scans for due keys, and how many
-    # refresh calls ONE provider may spend per UTC day. A refresh is treg's own vendor spend with
-    # no caller attached, so the cap is the brake — 0 disables refreshing without touching serving.
-    archive_refresh_interval_s: int = 300
-    archive_refresh_daily_cap: int = 0
     # The pruner (profit-shaped: a stored body is inventory, and inventory that cannot sell goes
     # first). Runs whenever the archive records (shadow or serve); 0 batch disables it.
     archive_prune_interval_s: int = 3600

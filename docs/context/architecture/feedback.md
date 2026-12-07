@@ -198,8 +198,10 @@ spend no invitation budget. When the router attaches `X-Treg-Hint`, it emits `hi
 a review adds `budget`, `main` or `extra`, and `credited_endpoint`, the endpoint its review would
 be credited to) and adds `X-Treg-Hint-Text` for clients that sent `X-Treg-Hints`. A review also sets
 `X-Treg-Review: requested` for older clients. The CLI prints the invitation on stderr and the
-team MCP `call` renders it into its single hint slot with priority
-replay > 402 > compare > review > mark > feedback.
+team MCP `call` renders it into its hint slot: `replay`, `overflow:*`, `upstream_failed`, and
+refusals (`>= 400`) suppress invitations, while a clean 2xx `X-Treg-Result-State: empty` keeps its
+no-match guidance ahead of the rendered `compare` / `review` / `mark` / `feedback` invitation text
+(with `compare` attached inline as usual).
 
 - **Review**: a direct catalog call on treg's platform key, or a routed parent (credited to the
   child that answered, as an uninvited routed review always was), 2xx, not replayed, not archive-served,

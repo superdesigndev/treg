@@ -1321,6 +1321,9 @@ NO_BALANCE_API = {
              "the subscription balance is visible in Valyu's dashboard",
     "perplexity": "no API credit-balance endpoint in the published API reference; "
                   "the prepaid USD balance is visible in the Perplexity API console",
+    "datalegion": "no balance endpoint (checked www.datalegion.ai/docs 2026-12-05); the "
+                  "credits-remaining header rides on paid routes only and counts the current "
+                  "product's credits; dashboard only",
     "adyntel": "no public balance or usage endpoint in the official API reference "
                 "(checked docs.adyntel.com 2026-09-22) — PAYG credits are visible in the "
                 "provider dashboard only",
@@ -1342,6 +1345,9 @@ NO_BALANCE_API = {
     "google_ai": "no balance endpoint: the Gemini API bills the key's Google Cloud project "
                  "postpaid, and Cloud Billing reads need OAuth, not the API key (checked "
                  "ai.google.dev 2026-09-29) — spend and budgets live in the Cloud console",
+    "upspring": "no balance endpoint (checked public-api.upspring.ai/v1/docs 2026-12-06); "
+                "x-credits-remaining rides only on charged answers, and treg's plan bills overage "
+                "at month end",
     "keenable": "no public REST balance or usage endpoint in the official OpenAPI document "
                 "(checked docs.keenable.ai 2026-09-23) — the console shows remaining credits and "
                 "authenticated MCP calls report only per-call usage",

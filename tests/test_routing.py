@@ -7,6 +7,7 @@ import asyncio
 from copy import deepcopy
 import json
 import logging
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -88,13 +89,15 @@ def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
         async for chunk in request.body_stream():
             body += chunk
         seen.append((provider, request.method, dict(request.query_items), json.loads(body) if body else None))
-        status, doc = answers[provider].pop(0)
+        status, doc, *extra = answers[provider].pop(0)
         payload = json.dumps(doc).encode()
         async def _s():
             yield payload
         async def _c():
             return None
-        return UpstreamResponse(status, ((b"content-type", b"application/json"),), _s(), _c)
+        headers = ((b"content-type", b"application/json"),) + tuple(
+            (k.encode(), v.encode()) for k, v in (extra[0] if extra else {}).items())
+        return UpstreamResponse(status, headers, _s(), _c)
     return _relay
 
 
@@ -148,6 +151,17 @@ def test_expression_language():
         == [2016, 1958, 2016, 2016, None, None, None, None, None, None, None]
     assert [P.evaluate("linkedin_size(v)", {"v": v}) for v in (51, 10001, 47, 0, None, "51")] \
         == ["51-200", "10001+", "47", None, None, None]
+    assert [P.evaluate("usd(v)", {"v": v}) for v in (9443867423, 55475000.0, "26400000", "$2.7M", "130K", "$9.4B",
+                                                      "1,500,000", "$0", 0, -5, "N/A", None, True)] \
+        == [9443867423, 55475000, 26400000, 2700000, 130000, 9400000000, 1500000, None, None, None, None, None, None]
+    assert [P.host(v) for v in ("https://www.example.com:8443/", "https://www.example.com#about", "example.com?x=1",
+                                "http://user@example.com/a", "WWW.Example.com", "https://[2001:db8::1]/",
+                                "https://[2001:db8::2]:8443/x", "", None)] \
+        == ["example.com", "example.com", "example.com", "example.com", "example.com", "[2001:db8::1]",
+            "[2001:db8::2]", None, None]
+    assert [P.evaluate("finest(v)", {"v": v}) for v in (["52", "521", "521110", "92113"], ["54151", "513210"],
+                                                        ["5416"], [541511], [], None, "52")] \
+        == ["521110", "54151", "5416", "541511", None, None, None]
     places = [("San Francisco, 94041, US", "United States"), ("Gava, Barcelona, ES", "Spain"), ("Madrid, Spain", "Spain"),
               ("New York, NY", "United States"), (None, "Brazil"), ("", "Brazil"), ("Paris", None)]
     assert [P.evaluate("address_country(a, c)", {"a": a, "c": c}) for a, c in places] == [
@@ -1882,6 +1896,165 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
     get_settings.cache_clear()
 
 
+PERSONAL = "treg.people.email.find.personal"
+PERSONAL_ID = {"linkedin_url": "https://www.linkedin.com/in/someone"}
+FIBER_BUSY = (429, {"error": "Too Many Requests"}, {"Retry-After": "7"})
+
+
+async def test_a_providers_429_falls_over_to_the_next_provider(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY], "aviato": [(200, {"emails": [{"email": "p@gmail.com"}]})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["output"]["email"] == "p@gmail.com" and d["_treg"]["served_by"] == "aviato.people.email.find.personal"
+    assert [(t["provider"], t["outcome"], t["status"]) for t in d["_treg"]["tried"]] == [
+        ("fiber-ai", "error", 429), ("aviato", "hit", 200)]
+
+
+async def test_every_provider_asked_at_its_rate_limit_is_a_429_with_its_wait_not_a_502(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    """Live: a caller that left one provider in its plan got 502 `route_failed` for every call
+    while that provider answered 429. Nobody failed and nobody answered the question: the caller
+    gets the rate limit and the provider's wait, uncharged."""
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"fiber": [FIBER_BUSY]}, seen))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 429, r.text
+    detail = r.json()["detail"]
+    assert detail["error"] == "provider_rate_limited" and detail["retry_after_s"] == 7
+    assert r.headers["Retry-After"] == "7"
+    assert [(t["provider"], t["outcome"], t["status"]) for t in detail["tried"]] == [("fiber-ai", "error", 429)]
+    assert [p for p, *_ in seen] == ["fiber"]
+    assert await _balance(clients) == before
+    async with session_maker() as db:
+        assert (await db.execute(select(Hold))).scalars().all() == []
+
+
+async def test_a_routed_429_keeps_a_long_wait_the_provider_named(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    """On the team's own key a long Retry-After is the provider's period allowance, not treg's
+    account used up: the caller is told the whole wait, not a second."""
+    assert (await clients.post("/secrets", json={"name": "fiber-ai", "value": "OWN-FIBER"})).status_code == 200
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"fiber": [(429, {"error": "Too Many Requests"}, {"Retry-After": "120"})]}, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["retry_after_s"] == 120 and r.headers["Retry-After"] == "120"
+
+
+async def test_a_provider_naming_no_wait_does_not_shorten_anothers(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [(429, {"error": "Too Many Requests"}, {"Retry-After": "17"})],
+        "aviato": [(429, {"error": "Too Many Requests"})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "limadata,dropleads"})
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["retry_after_s"] == 17
+
+
+async def test_a_429_with_the_rest_over_the_cost_ceiling_is_a_429(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"fiber": [FIBER_BUSY]}, seen))
+    """The affordable provider is rate-limited and every other one is over the caller's ceiling,
+    so never asked: the caller gets the rate limit and its wait, not a 502."""
+    plan = (await clients.get(f"/catalog/endpoints/{PERSONAL}")).json()["routing"]["plan"]
+    fiber = next(c["usd"] for c in plan if c["endpoint_id"].startswith("fiber-ai."))
+    others = [c["usd"] for c in plan if not c["endpoint_id"].startswith("fiber-ai.") and c.get("usd")]
+    assert others and min(others) > fiber, plan
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Max-Cost": f"{(fiber + min(others)) / 2:.6f}"})
+    assert [p for p, *_ in seen] == ["fiber"], r.text
+    detail = r.json()["detail"]
+    assert r.status_code == 429, r.text
+    assert detail["retry_after_s"] == 7
+    assert [t["outcome"] for t in detail["tried"]][0] == "error"
+    assert any(t["outcome"] == "skipped" for t in detail["tried"][1:])
+
+
+def _a_429(body: dict, headers: dict | None = None) -> tuple[UpstreamResponse, bytes]:
+    async def _none():
+        return None
+    raw = json.dumps(body).encode()
+    return UpstreamResponse(429, tuple((k.lower().encode(), v.encode()) for k, v in (headers or {}).items()),
+                            None, _none), raw
+
+
+def test_only_a_429_waiting_can_clear_counts_as_a_routed_rate_limit():
+    plain = _a_429({"error": "Too Many Requests"})
+    assert call_route._upstream_rate_limit("fiber-ai", *plain) == (True, None)
+    assert call_route._upstream_rate_limit("fiber-ai", *_a_429({"error": "slow down"}, {"Retry-After": "9"})) == (True, 9)
+    # Hirebase's remaining allowance: a smaller request fits now, the same one never.
+    allowance = _a_429({"error": "only 2 of your plan's included 500 remain this period"})
+    assert call_route._upstream_rate_limit("hirebase", *allowance) == (False, None)
+    assert call_route._upstream_rate_limit("fiber-ai", *_a_429({"error": "insufficient credits"})) == (False, None)
+
+
+def test_a_skipped_candidate_whose_child_reached_the_provider_is_not_unsent():
+    """A direct attempt answered, then its overflow was refused for its price: the provider was
+    asked, so the route cannot say only rate limits answered."""
+    not_sent: set[int] = set()
+    sent = call_route.Attempt("a.x", "a", "skipped", None, 0)
+    unsent = call_route.Attempt("b.x", "b", "skipped", None, 0)
+    call_route._unsent(not_sent, SimpleNamespace(reached_provider=True, dispatched=True), sent)
+    call_route._unsent(not_sent, SimpleNamespace(reached_provider=False, dispatched=False), unsent)
+    assert not_sent == {id(unsent)}
+
+
+async def test_a_429_that_says_the_balance_is_empty_is_not_a_rate_limit(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"fiber": [(429, {"error": "insufficient credits for data enrichment"})]}, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "aviato"})
+    assert r.status_code == 502, r.text
+    assert r.json()["detail"]["error"] == "route_failed"
+
+
+async def test_a_429_beside_a_provider_out_of_credit_is_not_a_rate_limit(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY],
+        "aviato": [(400, {"error": "Insufficient credits. Need 15, have 1.25."})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID,
+                           headers={"X-Treg-Route-Exclude": "limadata,dropleads"})
+    assert [p for p, *_ in seen] == ["fiber", "aviato"]
+    assert r.status_code != 429, r.text
+
+
+async def test_a_429_beside_a_providers_failure_is_still_route_failed(
+    clients: AsyncClient, enrichment_on, monkeypatch,
+):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "fiber": [FIBER_BUSY], "aviato": [(503, {"message": "down"})],
+    }, seen))
+    r = await clients.post(f"/call/{PERSONAL}", json=PERSONAL_ID)
+    assert r.status_code == 502, r.text
+    assert r.json()["detail"]["error"] == "route_failed"
+
+
 async def test_a_miss_with_a_provider_down_on_the_way_is_an_incomplete_miss(
     clients: AsyncClient, enrichment_on, monkeypatch,
 ):
@@ -3558,6 +3731,125 @@ async def test_company_blind_search_provider_is_dropped_not_billed(clients: Asyn
 def _example(eid: str) -> dict:
     from pathlib import Path
     return json.loads((Path(catalog_store.__file__).parents[2] / "catalog" / "examples" / f"{eid}.json").read_text())
+
+
+async def test_a_website_with_a_path_matches_the_providers_homepage(clients, platform_on, monkeypatch):
+    """A caller's `https://stripe.com/about` and a provider's `https://stripe.com` name one company:
+    the complete route keeps the hit instead of waiting for a second provider to confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    seen = []
+    doc = _example("crawl4ai.companies.enrich")
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"crawl4ai": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://stripe.com/about"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert r.status_code == 200 and r.json()["_treg"]["outcome"] == "hit", r.text
+    assert [s[0] for s in seen] == ["crawl4ai"]
+    get_settings.cache_clear()
+
+
+async def test_two_pages_on_one_shared_host_stay_two_companies(clients, platform_on, monkeypatch):
+    """Only a homepage matches a page on its host: another tenant's page on a shared host is
+    another subject, which one provider cannot confirm."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "companyenrich")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_COMPANYENRICH", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("companyenrich.companies.enrich")
+    doc.update(name="Beta LLC", domain="sites.google.com", website="https://sites.google.com/view/beta")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"companyenrich": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"website": "https://sites.google.com/view/acme"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert len(seen) == 1 and r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
+async def test_one_provider_naming_another_host_for_a_domain_lookup_is_not_a_hit(clients, platform_on, monkeypatch):
+    """A provider whose only link to the company is a page on another host answers about another
+    company: one provider cannot confirm it."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadmagic")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADMAGIC", "test-key")
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+    doc = _example("leadmagic.companies.enrich")
+    doc["websiteUrl"] = "https://other.example/about"
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"leadmagic": [(200, doc)] * 2}, seen))
+    r = await clients.post("/call/treg.companies.enrich", json={"domain": "acme.example"},
+                           headers={"X-Treg-Route-Complete": "1"})
+    assert seen and r.status_code == 502, r.text
+    get_settings.cache_clear()
+
+
+def _leaves(doc, path=()):
+    if isinstance(doc, dict):
+        for k, v in doc.items():
+            yield from _leaves(v, (*path, k))
+    elif isinstance(doc, list):
+        for n, v in enumerate(doc):
+            yield from _leaves(v, (*path, n))
+    else:
+        yield path, doc
+
+
+def _with(doc, *changes):
+    """A copy of the answer with each (path, value) set."""
+    doc = deepcopy(doc)
+    for path, value in changes:
+        node = doc
+        for step in path[:-1]:
+            node = node[step]
+        node[path[-1]] = value
+    return doc
+
+
+def _source(adapter, doc, field, marker, other):
+    """The path the adapter reads `field` from: the string leaf that, set to `marker`, comes out as
+    `field` and not as `other` (which a derived field would); else, for a field the example
+    leaves out, the plain path its `coalesce(...)` names first."""
+    for path, value in _leaves(doc):
+        if isinstance(value, str):
+            out = adapter.from_upstream(_with(doc, (path, marker))) or {}
+            if out.get(field) == marker and out.get(other) != marker:
+                return lambda v, p=path: [(p, v)]
+    m = re.match(r"coalesce\(([\w.]+(?:\[\d+\][\w.]*)*),", adapter.out_map[field])
+    if not m:
+        return None
+    steps = [int(n) if n else k for k, n in re.findall(r"(\w+)|\[(\d+)\]", m.group(1))]
+    if steps[-1] == 0:
+        return lambda v, p=tuple(steps[:-1]): [(p, None if v is None else [v])]
+    return lambda v, p=tuple(steps): [(p, v)]
+
+
+def test_companies_enrich_website_and_domain_fill_each_other():
+    """An answer that carries one of the two still gives both: a website without a domain gives its
+    host, a domain without a website gives its homepage on that same host."""
+    from pathlib import Path
+    cat = catalog_store.load()
+    examples = Path(catalog_store.__file__).parents[2] / "catalog" / "examples"
+    page, host = "https://www.web-only.example/about", "www.dom-only.example"
+    checked = 0
+    for ep in cat.endpoints:
+        adapter = cat.adapters.get(ep["id"])
+        if ep.get("capability") != "companies.enrich" or adapter is None \
+                or not {"domain", "website"} <= set(adapter.out_map) or not (examples / f"{ep['id']}.json").exists():
+            continue
+        doc = json.loads((examples / f"{ep['id']}.json").read_text())
+        dom = _source(adapter, doc, "domain", "dom-marker.example", "website")
+        web = _source(adapter, doc, "website", "https://web-marker.example/", "domain")
+        assert dom or web, ep["id"]
+        if web:
+            out = adapter.from_upstream(_with(doc, *web(page), *(dom(None) if dom else []))) or {}
+            assert (out.get("domain"), out.get("website")) == ("web-only.example", page), ep["id"]
+            checked += 1
+        if dom:
+            out = adapter.from_upstream(_with(doc, *dom(host), *(web(None) if web else []))) or {}
+            assert (out.get("domain"), out.get("website")) == (host, f"https://{host}"), ep["id"]
+            checked += 1
+    assert checked >= 40
 
 
 # ---- web.extract: crawl4ai first by default -------------------------------------------------------

@@ -92,8 +92,9 @@ are present. Routed endpoints show `routing.plan` and `routing.also` for compari
 Use the team surface's `call.max_cost_usd` argument or `headers["X-Treg-Route-Max-Cost"]` on
 either surface to cap any call billed from the team's treg balance. If a team-surface caller
 supplies both, the values must match. The V2 tool schemas stay fixed: `TeamCallOut` adds
-`result_state` only on `/mcp/`, while V2 keeps its submitted `CallOut` output schema and carries
-empty-result guidance in `hint` and `suggestion`.
+`result_state` only on `/mcp/` and composes 2xx empty-result guidance ahead of any rendered
+invitation in `hint` (keeping `compare` inline), while V2 keeps its submitted `CallOut` output
+schema, never invites, and carries empty-result guidance in `hint` and `suggestion`.
 
 When either surface or shared MCP code changes, review both; tests must compare the shared behavior
 and prove the listed differences. Keep these V2 properties fixed unless a new directory review
@@ -223,17 +224,26 @@ management route. `_call_url` also checks the final path stays under the call ro
 exception, read straight from `catalog_store` for speed, not permission.
 
 The in-process client stamps `X-Treg-Client: mcp` or `claude-connector` (attribution, never a gate)
-and forwards `X-Treg-Mcp-Client` (`clientInfo.name`) and `X-Treg-Mcp-User-Agent` as `_bearer` read
-them. `tool_called` and `call_intake_failed` record those only when `X-Treg-Client` names an MCP
-surface, so a direct `/call/` cannot pose as an MCP host. The stateless transport keeps no
+and forwards `X-Treg-Mcp-Client` (`clientInfo.name`), `X-Treg-Mcp-User-Agent` and the bearer-derived
+`X-Treg-Mcp-Caller`. `tool_called`, `call_intake_failed` and `hint_attached` record those when
+`X-Treg-Client` names an MCP surface. The call tools filter these three headers from their arguments.
+The stateless transport keeps no
 `initialize`, so `clientInfo` is known only from protocol revisions that carry it on every request;
 older clients are told apart by User-Agent. The internal request keeps httpx's own User-Agent (what an
 own-key upstream sees), and relay drops every `x-treg-*` header.
 
-`_capture_catalog_get` queues `catalog_get_called` on both surfaces with the lookup outcome,
-compacted response size and timing. It uses the same bearer digest as `catalog_search_judged`
-and groups by the team already available in verified identity claims or internal request headers.
-It adds no database or HTTP requests to the lookup.
+Both surfaces queue `catalog_get_called` and `catalog_search_called` with the tool outcome,
+compacted response size and timing. Search measures the final response, including any connected-key
+annotations. Discovery events share the bearer distinct ID with `catalog_search_judged` and use team
+slugs already available to the tool, without additional database or HTTP requests.
+
+The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals.
+For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
+showed the invitation and why it was dropped if suppressed. Explicit `compare` and `call_result`
+calls queue `mcp_compare_called` and `mcp_call_result_called` with their mode and outcome. These
+events reuse the same caller attribution. Refusals take team attribution from the identity claim
+when available and endpoint details from the catalog. Invitation and read events can also use a
+team slug the tool already resolved. The events carry no caller argument text or response body.
 
 `X-Treg-Meta` ([money](money.md)) is read off the MCP transport and forwarded, deliberately not a
 tool argument: a model asked to pass a customer id will omit it somewhere in a chain, and a billing
