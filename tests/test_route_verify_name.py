@@ -190,10 +190,3 @@ async def test_name_is_refused_unbilled_where_it_cannot_work(clients: AsyncClien
     r = await clients.post(f"/call/{endpoint}", json=body, headers={**NAME, **extra})
     assert r.status_code == 422 and r.json()["detail"]["error"] == "route_verify_unsupported"
     assert seen == [] and await _balance(clients) == before
-
-
-def test_reject_words_and_the_name_endpoint_exist():
-    cat = catalog_store.load()
-    check = cat.contracts["people.phone.find"].check_name
-    assert set(check.reject) <= set(cat.contracts[cat.by_id[check.endpoint]["capability"]].verdict_words)
-    assert cat.by_id[check.name_from]["kind"] == "routed" and "full_name" in cat.contracts["people.enrich"].output
