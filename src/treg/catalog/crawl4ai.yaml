@@ -113,7 +113,7 @@ endpoints:
     domain: extract
     scope: any_account
     method: POST
-    path: /scrape
+    path: /tools/scrape
     body_allowlist: true
     name: Scrape or read a web page as clean Markdown, HTML or PDF
     summary: "Scrape one URL, a web page or a PDF, into clean, LLM-ready Markdown text and/or HTML. Crawl4AI picks the cheapest engine that works (archive, plain fetch, real browser that renders JavaScript), with optional links, media, metadata and tables; proxies for sites that block datacenters."
@@ -140,7 +140,7 @@ endpoints:
       confidence: verified
       display: {unit: success, variable: true}
       note: "treg's account price: 0.25 credits per page at the archived, plain, PDF and browser efforts, 3.70 at the hard effort; proxy prices (isp, residential) as before. Blocked and failed pages are free. The quoted $0.00025 is the floor. The hold is one page at 0.25; the x-c4-cost header settles the actual charge, a hard page included."
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.scrape.json
@@ -151,15 +151,16 @@ endpoints:
     platform: web
     domain: search
     scope: any_account
-    method: GET
-    path: /search
+    method: POST
+    path: /tools/search
     name: "Web search engine results for a query: title, URL, snippet"
     summary: "Live web search across several engines, ranked and cleaned: each result has a title, URL and snippet. When the live web returns fewer than 10 results, results from the Crawl4AI index fill the list. For follow-up questions, related queries and an entity card, use crawl4ai.web.search.rich."
     input:
-      queryParams:
+      bodyType: json
+      body:
         q: {type: string, required: true, note: "max 512 characters. site: and quoted phrases are read as hints, not filters: check each row's URL and snippet against them", example: "rust web crawler"}
       note: "For follow-up questions, related queries, an entity card, videos and news, use crawl4ai.web.search.rich."
-    test_request: {queryParams: {q: "rust web crawler"}}
+    test_request: {body: {q: "rust web crawler"}}
     cost:
       type: per_call
       value: 0.15
@@ -170,8 +171,8 @@ endpoints:
       source_url: https://api.crawl4ai.com/v1/prices
       checked: '2026-10-13'
       confidence: verified
-      note: "treg's account price: a flat 0.15 credits per answered search, an empty one included: a query Google has no results for answers 200 with results [] and is charged (x-c4-cost 0.150 observed live 2026-10-13). A failed search is a free 503. The x-c4-cost header settles the actual charge."
-    verified: '2026-10-05'
+      note: "treg's account price: a flat 0.15 credits per answered search, an empty one included: a query Google has no results for answers 200 with rows [] and is charged (x-c4-cost 0.150 observed live 2026-10-13). A failed search is a free 503. The x-c4-cost header settles the actual charge."
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.search.json
@@ -182,15 +183,16 @@ endpoints:
     platform: web
     domain: search
     scope: any_account
-    method: GET
-    path: /search
+    method: POST
+    path: /tools/search
     name: Search the web with rich results
     summary: "Web search plus a rich block: follow-up questions, related queries, an entity card, videos, news and discussions."
     input:
-      queryParams:
+      bodyType: json
+      body:
         q: {type: string, required: true, note: "max 512 characters. site: and quoted phrases are read as hints, not filters: check each row's URL and snippet against them", example: "why is the sky blue"}
         rich: {type: integer, required: true, enum: [1], example: 1}
-    test_request: {queryParams: {q: "why is the sky blue", rich: 1}}
+    test_request: {body: {q: "why is the sky blue", rich: 1}}
     cost:
       type: per_success
       value: 0.15
@@ -202,7 +204,7 @@ endpoints:
       checked: '2026-10-09'
       confidence: verified
       note: "treg's account price: a flat 0.15 credits per rich search (observed live 2026-10-09). The x-c4-cost header settles the actual charge."
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.search.rich.json
@@ -214,7 +216,7 @@ endpoints:
     domain: extract
     scope: any_account
     method: POST
-    path: /extract
+    path: /tools/extract
     body_allowlist: true
     name: "Extract structured data from a web page (contact, JSON)"
     summary: "Scrape a page (crawled for you) or read your own content, and return typed JSON matching a JSON schema and/or a plain-English instruction, extracted by an LLM."
@@ -243,7 +245,7 @@ endpoints:
       checked: '2026-10-05'
       confidence: verified
       note: "0.5 credit base times the page's effort, plus the model's tokens (1 credit per 5,000-token block). A three-record extract from the HN front page cost 1.952 live. The 10-credit hold is an upper bound for a large page; the x-c4-cost header settles the actual charge."
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.extract.structured.json
@@ -254,21 +256,23 @@ endpoints:
     platform: web
     domain: search
     scope: any_account
-    method: GET
-    path: /answer
+    method: POST
+    path: /tools/answer
     # The answer service was rebuilt on 2026-10-07; calls before that measured the old one.
     observed_from: '2026-10-08'
     name: "Web search answer with sources and citations (research)"
-    summary: "Answers a question or a whole agent prompt (up to 4,000 characters) from the web's current top results, with the pages it drew on. Ask for JSON in the question, or pass a JSON Schema, and the answer is JSON of that shape. answer.source says whether the text is Google's own answer (google_ai_mode, google_ai_overview) or written from the pages (crawl4ai). answered is false, and free, when the pages hold no answer. Experimental: fields may be added."
+    body_allowlist: true
+    summary: "Answers a question or a whole agent prompt (up to 4,000 characters) from the web's current top results, with the pages it drew on. Ask for JSON in the question, or pass a JSON Schema, and the answer is JSON of that shape. data.answer.source says whether the text is Google's own answer (google_ai_mode, google_ai_overview) or written from the pages (crawl4ai). data.answered is false, and free, when the pages hold no answer. Experimental: fields may be added."
     input:
-      queryParams:
+      bodyType: json
+      body:
         q: {type: string, required: true, note: "the question or prompt, up to 4,000 characters; say the shape you want inside it, e.g. 'answer with JSON only: {...}'", example: "who founded stripe"}
-        schema: {type: string, required: false, note: "a JSON Schema object as a JSON string, up to 4,000 bytes; the answer is then JSON of exactly that shape (parse answer.text)"}
-        deep: {type: integer, required: false, enum: [0, 1], default: 1, note: "1 reads pages and writes an answer when the web has none; 0 returns only the web's own direct answer, else answered false"}
+        schema: {type: string, required: false, note: "a JSON Schema object as a JSON string, up to 4,000 bytes; the answer is then JSON of exactly that shape (parse data.answer.text)"}
+        deep: {type: boolean, required: false, default: true, note: "true reads pages and writes an answer when the web has none; false returns only the web's own direct answer, else answered false"}
         gl: {type: string, required: false, note: "search country, e.g. us"}
         hl: {type: string, required: false, note: "search language, e.g. en"}
         nocache: {type: integer, required: false, enum: [1], note: "1 skips every cache"}
-    test_request: {queryParams: {q: "who founded stripe"}}
+    test_request: {body: {q: "who founded stripe"}}
     cost:
       type: per_success
       value: 2.15
@@ -280,7 +284,7 @@ endpoints:
       checked: '2026-10-09'
       confidence: verified
       note: "treg's account price: 0.15 credits for the web's own answer (source google_ai_*), 2.15 for a written answer (0.15 plus the model); no answer, a 400 or a 503 is free. The 2.15-credit hold is a written answer; the x-c4-cost header settles the actual charge (0.15 and 2.15 observed live 2026-10-09)."
-    verified: '2026-10-07'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.answer.json
@@ -291,19 +295,20 @@ endpoints:
     platform: google
     domain: serp
     scope: any_account
-    method: GET
-    path: /answer
+    method: POST
+    path: /tools/answer
     name: Google AI Mode answer with citations for a question
-    summary: "Google's own AI Mode / AI Overview answer for a question, word for word, with answer.source naming which. deep must be 0, so the text is never written by another model; answered is false, and free, when Google shows no direct answer. Text only: no product, place or ad cards."
-    strict_query: true
+    summary: "Google's own AI Mode / AI Overview answer for a question, word for word, with data.answer.source naming which. deep must be 0, so the text is never written by another model; data.answered is false, and free, when Google shows no direct answer. Text only: no product, place or ad cards."
+    body_allowlist: true
     input:
-      queryParams:
+      bodyType: json
+      body:
         q: {type: string, required: true, note: "the question, up to 4,000 characters", example: "what is a stock split"}
         deep: {type: string, required: true, enum: ["0"], note: "must be 0: only Google's own answer"}
         gl: {type: string, required: false, note: "search country, e.g. us"}
         hl: {type: string, required: false, note: "search language, e.g. en"}
         nocache: {type: string, required: false, enum: ["1"], note: "1 skips every cache"}
-    test_request: {queryParams: {q: "what is a stock split", deep: "0"}}
+    test_request: {body: {q: "what is a stock split", deep: "0"}}
     cost:
       type: per_success
       value: 0.15
@@ -315,7 +320,7 @@ endpoints:
       checked: '2026-10-09'
       confidence: verified
       note: "treg's account price: 0.15 credits for Google's answer, 0 when there is none; the x-c4-cost header settles the charge (0.15 observed live 2026-10-09)."
-    verified: '2026-10-07'
+    verified: '2026-12-07'
     added: '2026-10-07'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.google.serp.ai_mode.json
@@ -326,13 +331,14 @@ endpoints:
     platform: google
     domain: serp
     scope: any_account
-    method: GET
-    path: /serp
+    method: POST
+    path: /tools/serp
     name: "Google search results (SERP): organic rank, AI overview"
-    summary: "One Google results page as JSON: every organic result with its rank (position, and position_absolute counting the blocks above it), and each block Google showed (People also ask, local pack, videos, ...; the AI Overview when Google showed one: always with source=google, otherwise only when the answer came from Google directly, see the source parameter). Localised to a country, a language and optionally a city. When results is empty, empty_reason says why: google_no_results (Google matched nothing) or rescue_no_results (another provider may still have results)."
-    strict_query: true
+    summary: "One Google results page as JSON: every organic result with its rank (position, and position_absolute counting the blocks above it), and each block Google showed (People also ask, local pack, videos, ...; the AI Overview when Google showed one: always with source=google, otherwise only when the answer came from Google directly, see the source parameter). Localised to a country, a language and optionally a city. When rows is empty, data.empty_reason says why: google_no_results (Google matched nothing) or rescue_no_results (another provider may still have results)."
+    body_allowlist: true
     input:
-      queryParams:
+      bodyType: json
+      body:
         q: {type: string, required: true, note: "the query, up to 512 characters. Google's own page (source gg) reads site: and quoted phrases as hints, not filters: check each row's link and text against them", example: "best crm software"}
         country: {type: string, required: false, note: "two-letter Google country (gl), default us"}
         language: {type: string, required: false, note: "Google interface language (hl), e.g. en or pt-br; default en"}
@@ -341,8 +347,8 @@ endpoints:
         page: {type: integer, required: false, note: "page over num, 1 to 30: num=10&page=2 is results 11-20"}
         time: {type: string, required: false, enum: [hour, day, week, month, year], note: "Google's time filter"}
         fresh: {type: string, required: false, enum: ["1"], note: "1 skips the cache"}
-        source: {type: string, required: false, enum: [auto, google], note: "auto (default) may answer from Crawl4AI's fallback page, which has no AI Overview; google answers from Google's own page only, with the AI Overview when Google shows one, and is a free 503 when Google cannot be reached. The answer's source names the page that answered: gg is Google's own, gs the fallback"}
-    test_request: {queryParams: {q: "best crm software", country: us}}
+        source: {type: string, required: false, enum: [auto, google], note: "auto (default) may answer from Crawl4AI's fallback page, which has no AI Overview; google answers from Google's own page only, with the AI Overview when Google shows one, and is a free 503 when Google cannot be reached. The answer's data.source names the page that answered: gg is Google's own, gs the fallback"}
+    test_request: {body: {q: "best crm software", country: us}}
     cost:
       type: per_success
       value: 0.38
@@ -354,7 +360,7 @@ endpoints:
       checked: '2026-11-12'
       confidence: verified
       note: "treg's account price: 0.38 credits per Google page of 10 results, so num=30 costs 1.14; a 4xx or 5xx is free. The hold is one page; the x-c4-cost header settles the actual charge."
-    verified: '2026-10-09'
+    verified: '2026-12-07'
     added: '2026-10-09'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.google.serp.organic.json
@@ -456,7 +462,7 @@ endpoints:
     domain: extract
     scope: any_account
     method: POST
-    path: /scan
+    path: /tools/scan
     body_allowlist: true
     name: List up to 100 URLs of a site without crawling it
     summary: "A site's URLs from the sources that already know them: its sitemaps, the links on its home page and the newest Common Crawl indexes (mode full adds the Wayback Machine). One call returns up to 100 URLs, in 1 to 3 seconds for most sites. Each row: url, sources, last_seen, depth."
@@ -480,7 +486,7 @@ endpoints:
       checked: '2026-11-30'
       confidence: verified
       note: "treg's account price: 0.95 credits a call whatever pages the scan read, a repeat served from cache included; a reply with no rows, a refused input and a failed scan are free. The x-c4-cost header settles the actual charge."
-    verified: '2026-10-11'
+    verified: '2026-12-07'
     added: '2026-10-11'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.map.json
@@ -491,13 +497,13 @@ endpoints:
     domain: extract
     scope: any_account
     method: POST
-    path: /site
+    path: /tools/site
     body_allowlist: true
     name: Crawl a whole site as a background job
     summary: "Crawls one site level by level from a start URL, inside the site, through include and exclude filters, cut at max_pages; runs only as a job. Poll crawl4ai.web.crawl.status: a done job returns its pages (url, level, title, status, links, markdown or html)."
     resource_ownership:
       produces:
-        - {kind: "poll:crawl4ai.web.scrape.job.status", path: job_id}
+        - {kind: "poll:crawl4ai.web.scrape.job.status", path: data.job_id}
     input:
       bodyType: json
       body:
@@ -522,13 +528,13 @@ endpoints:
       when:
         - {path: response.status, op: equals, value: done}
         - {path: "response.results[status=200]", op: absent}
-    verified: '2026-12-01'
+    verified: '2026-12-07'
     added: '2026-10-11'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.crawl.json
     terminal_example_response: examples/crawl4ai.web.crawl.status.json
     async:
-      id_from: job_id
+      id_from: data.job_id
       poll:
         endpoint: crawl4ai.web.crawl.status
         param: {in: pathParams, name: id}
@@ -548,7 +554,7 @@ endpoints:
     platform: web
     scope: any_account
     method: GET
-    path: /scrape/jobs/{id}?include=results
+    path: /tools/jobs/{id}?include=results
     name: Check a site crawl and read its pages
     summary: "An owned crawl's status, per-status counts and credit usage; once the job is done, its pages under results (url, level, title, status, links, markdown or html)."
     resource_ownership:
@@ -561,7 +567,7 @@ endpoints:
       note: "When the pages do not fit one answer, results_truncated is true and results_next names where the rest starts: read it with crawl4ai.web.scrape.job.results and its after parameter."
     test_request: {pathParams: {id: "j_sin-cd6336bafcd5829c1661fdbb92a31d11"}}
     cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling spends no credits."}
-    verified: '2026-12-01'
+    verified: '2026-12-07'
     added: '2026-12-01'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.crawl.status.json
@@ -573,7 +579,7 @@ endpoints:
     platform: web
     scope: any_account
     method: GET
-    path: /scrape/jobs/{id}
+    path: /tools/jobs/{id}
     name: Check a scrape job
     summary: "An owned job's status, per-status counts and credit usage."
     resource_ownership:
@@ -585,7 +591,7 @@ endpoints:
         full: {type: integer, required: false, enum: [0, 1], note: "1 adds per-URL detail"}
     test_request: {pathParams: {id: "j_13108741c7e781bf5b1983b6a5482cb1"}}
     cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling spends no credits."}
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.scrape.job.status.json
@@ -597,7 +603,7 @@ endpoints:
     platform: web
     scope: any_account
     method: GET
-    path: /scrape/jobs/{id}/results
+    path: /tools/jobs/{id}/results
     name: Read a scrape job's results
     summary: "An owned job's results as NDJSON, one line per URL, 500 per page."
     resource_ownership:
@@ -609,7 +615,7 @@ endpoints:
         after: {type: integer, required: false, min: 0, note: "page with the last line number you read"}
     test_request: {pathParams: {id: "j_13108741c7e781bf5b1983b6a5482cb1"}}
     cost: {type: free, value: 0, currency: USD, unit: call, note: "Reading results spends no credits."}
-    verified: '2026-10-05'
+    verified: '2026-12-07'
     added: '2026-10-06'
     docs_url: https://crawl4ai.com/llms.txt
     example_response: examples/crawl4ai.web.scrape.job.results.json
@@ -624,12 +630,12 @@ endpoints:
     domain: monitor
     scope: any_account
     method: POST
-    path: /monitors
+    path: /tools/watch
     name: "Watch a page: describe the change to report"
     summary: "Say in plain words what you care about, for example \"tell me when a plan gets more expensive\", \"a new job in Berlin\" or \"back in stock\". The monitor turns your sentence into conditions, ignores every change that does not match (layout, dates, banners), and reports only matching changes as facts: what changed, from what, to what, with both versions of the page. Numbers work too: \"the Business plan costs more than $250\". On treg's key it runs from your team's watch budget (crawl4ai.watch.budget.add)."
     team_label: [body.agent]
     caller_email: [body.notify.email]
-    managed_resource: {operation: create, kind: monitor, id: {in: response, path: id}, name_from: {in: body, path: name}, cleanup_endpoint: crawl4ai.watch.delete}
+    managed_resource: {operation: create, kind: monitor, id: {in: response, path: data.id}, name_from: {in: body, path: name}, cleanup_endpoint: crawl4ai.watch.delete}
     input:
       bodyType: json
       body:
@@ -5150,21 +5156,27 @@ endpoints:
     capability: people.email.verify
     platform: people
     scope: any_account
-    method: GET
+    method: POST
     host: gate.crawl4ai.com
-    path: /verify
+    path: /tools/verify
     name: E-mail verifier
     summary: 'Check whether an e-mail address receives mail, without sending any: valid, invalid, accept_all or
       unknown, with confidence, reason words and the mail provider. Microsoft 365 catch-all domains get an
       account check that resolves many accept_all answers.'
     input:
-      queryParams:
+      bodyType: json
+      body:
         email:
           type: string
           required: true
           example: alex@example.com
           note: the address to check
-    strict_query: true
+        check:
+          type: string
+          required: false
+          enum: [email]
+          default: email
+    body_allowlist: true
     cost:
       type: per_success
       value: 1.5
@@ -5179,9 +5191,10 @@ endpoints:
         unknown and errors are free. The x-c4-cost header settles the actual charge.'
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
-      queryParams:
+      body:
         email: nobody@no-such-domain-c4test.com
-    verified: '2026-11-14'
+        check: email
+    verified: '2026-12-07'
     added: '2026-11-14'
     example_response: examples/crawl4ai.people.email.verify.json
 
@@ -5192,7 +5205,7 @@ endpoints:
     scope: any_account
     method: POST
     host: gate.crawl4ai.com
-    path: /lead/people/search
+    path: /tools/lead
     name: Find people at a company by job title
     summary: 'People search by company domain and job title, one row per person: name, job title, LinkedIn profile,
       work e-mail when one is published (with its kind and status), department, seniority and decision role, the
@@ -5220,6 +5233,11 @@ endpoints:
           type: integer
           required: false
           note: default 10, up to 100
+        find:
+          type: string
+          required: false
+          enum: [people]
+          default: people
     cost:
       type: per_result
       value: 0.95
@@ -5235,9 +5253,10 @@ endpoints:
     docs_url: https://crawl4ai.com/llms.txt
     test_request:
       body:
+        find: people
         where: {company: {domain: stripe.com}}
         limit: 3
-    verified: '2026-10-31'
+    verified: '2026-12-07'
     example_response: examples/crawl4ai.people.search.json
     added: '2026-10-31'
   # <<< lead
