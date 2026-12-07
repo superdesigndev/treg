@@ -2216,6 +2216,11 @@ async def test_through_tempo_a_short_or_misdirected_payout_is_never_recorded(
         "transaction": "0x" + "7e" * 32, **change}
     result = await agent_payments.reconcile()
     assert (result.recorded, result.record_errors) == (0, 1) and stripe_mode == []
+    row = await _row()
+    assert (row.status, row.error) == ("settled", "unrecordable:" + ("payout_failed" if change.get(
+        "status") else "payout_mismatch"))
+    again = await agent_payments.reconcile()     # out of the queue: it never blocks later rows
+    assert (again.record_errors, again.payouts_pending) == (0, 0)
 
 
 async def test_through_tempo_every_payment_settles_even_with_credit(anon: AsyncClient, payments_on,

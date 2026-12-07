@@ -338,7 +338,9 @@ rows that can be resolved. They count in `stuck` until that rail is configured a
   Before recording a payment, the reconciler asks its rail for the transaction Stripe must see
   (`PaymentRail.payout`): the settlement itself, or Tempo's payout of it. A payout not yet
   confirmed waits for a later run (`payouts_pending`); a failed one, or one that withheld a fee,
-  paid less or paid another address, is logged and counted in `record_errors`, never recorded.
+  paid less or paid another address, is logged and counted in `record_errors` once, never
+  recorded: its `error` becomes `unrecordable:<reason>` and the row leaves the recording queue, so
+  it never holds back later payments. Clearing that `error` puts it back.
 
 ## Rails (`infra/agent_payments/`)
 

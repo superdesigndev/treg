@@ -893,7 +893,8 @@ async def _record_to_stripe(result: ReconcileResult, *, limit: int, api_key: str
         rows = (await db.execute(
             select(AgentPayment).where(AgentPayment.status == "settled",
                                        AgentPayment.stripe_payment_intent.is_(None),
-                                       AgentPayment.reference.is_not(None), current)
+                                       AgentPayment.reference.is_not(None),
+                                       AgentPayment.error.is_(None), current)
             .order_by(AgentPayment.created_at).limit(limit))).scalars().all()
         due = [(row.id, row.amount_micro, row.reference, destinations[(row.protocol, row.network)],
                 _stripe_metadata(row)) for row in rows]
@@ -904,8 +905,14 @@ async def _record_to_stripe(result: ReconcileResult, *, limit: int, api_key: str
             result.payouts_pending += 1
             continue
         if payout.state == "absent":
+            # Final: the row leaves the queue, so it never holds back the payments after it.
             log.error("agent payments: payment %s settled but its payout cannot be recorded: %s %s",
                       payment_id, payout.reason, payout.reference or "")
+            async with session_maker() as db:
+                row = await db.get(AgentPayment, payment_id)
+                row.error, row.updated_at = f"unrecordable:{payout.reason or 'absent'}", _now()
+                db.add(row)
+                await db.commit()
             result.record_errors += 1
             continue
         try:
