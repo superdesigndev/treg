@@ -1,0 +1,192 @@
+provider: mrscraper
+source:
+  docs: https://docs.mrscraper.com
+  openapi: null
+  curated: '2026-12-07'
+limits: "10 concurrent requests on the Starter plan, 200 on Enterprise"
+pricing_url: https://docs.mrscraper.com/docs/integrations/x402
+proposed_capabilities:
+  companies.brand.assets: "Logos, brand colors and imagery for a company domain"
+# Every tool is one GET on the API root, selected by fixed query fields (html/markdown/screenshot,
+# action, agent, bundle); each row declares its fixed fields as required one-value enums. Parameter
+# notes are MrScraper's standard descriptions (Standard Service Reference v1.3), copied verbatim.
+defaults:
+  price: {value: '0.001', currency: USD, per: 1, unit: call}
+  provenance: {source: docs, source_url: 'https://docs.mrscraper.com/docs/integrations/x402', checked: '2026-12-07', confidence: documented}
+
+endpoints:
+  - id: mrscraper.web.extract.html
+    added: '2026-12-07'
+    capability: web.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    name: Scrape HTML
+    summary: Retrieve the raw HTML of a page. Browser rendering is optional.
+    input:
+      queryParams:
+        url: &url {type: string, required: true, format: url, note: "Absolute HTTP or HTTPS URL of the page to process.", example: "https://example.com"}
+        html: {type: boolean, required: true, enum: [true], example: true}
+        markdown: {type: boolean, required: true, enum: [false], example: false}
+        browserRendering: &browserRendering {type: boolean, required: false, note: "Whether to load the page in a browser: true enables it, false disables it unless required. Omit to try without a browser first and switch automatically if blocked. waitForSelector forces true."}
+        timeout: &timeout {type: integer, required: false, default: 300, min: 1, max: 330, note: "Maximum seconds to wait for the page to fully load before the request times out. Increase for slow or complex pages."}
+        warmStart: &warmStart {type: boolean, required: false, default: false, note: "Warm up session before going directly to the target URL."}
+        blockResources: &blockResources {type: boolean, required: false, default: false, note: "Block images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage."}
+        waitForSelector: &waitForSelector {type: string, required: false, minLength: 1, maxLength: 500, note: "Pause until a specific CSS selector or text appears on the page. Useful for content that loads asynchronously after the initial page load. Requires a rendered page. Setting this parameter automatically forces browserRendering to true.", example: "body"}
+        geoCode: &geoCode {type: string, required: false, minLength: 2, maxLength: 2, note: "Two-letter country code to load the page from, sent in lowercase.", example: "us"}
+        saveResult: &saveResult {type: boolean, required: true, enum: [true], example: true}
+        tokenCap: &tokenCap {type: integer, required: false, min: 0, note: "Maximum total tokens the scrape and its retries can use. Automatic retries are bounded by this cap, so the total tokens for a single run stay at or below the value you set. Omit for no limit."}
+        maxAge: &maxAge {type: integer, required: false, default: 0, min: 0, max: 604800000, note: "Return a cached result of the same request when it is newer than the selected age. Set to 0 to always fetch fresh results. A cached result costs the same tokens as the original scrape."}
+        maxRetries: &maxRetries {type: integer, required: false, min: 0, note: "Maximum number of retries, as a nonnegative integer. Omit this parameter for no limit."}
+        screenshot: {type: boolean, required: false, default: false, note: "Capture a screenshot too (forces browser rendering). Set to true to include a screenshot, or false (default) for none."}
+        cookies: &cookies {type: string, required: false, minLength: 1, note: "Cookies to send to the target site, as name=value pairs separated by semicolons (URL-encoded), for pages behind a login session. The gateway sends them as the Cookie header and never forwards the parameter itself. A standard Cookie request header works too; this parameter wins when both are sent. Requests with cookies skip the result cache.", example: "cookie_name=value"}
+      note: "A page that answers 404 returns 404 with an empty body. With screenshot=true the answer is JSON with html and a base64 screenshot."
+    test_request:
+      queryParams: {url: "https://example.com", html: true, markdown: false, saveResult: true}
+    miss: &page_missing {status: [404], means: "the target page answered 404"}
+    docs_url: https://docs.mrscraper.com/docs/getting-started/scraper-api/scrape-html
+
+  - id: mrscraper.web.extract
+    added: '2026-12-07'
+    capability: web.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    name: Scrape Markdown
+    summary: Retrieve a page as clean Markdown. Browser rendering is optional.
+    input:
+      queryParams:
+        url: *url
+        markdown: {type: boolean, required: true, enum: [true], example: true}
+        html: {type: boolean, required: true, enum: [false], example: false}
+        screenshot: {type: boolean, required: true, enum: [false], example: false}
+        browserRendering: *browserRendering
+        timeout: *timeout
+        warmStart: *warmStart
+        blockResources: *blockResources
+        waitForSelector: *waitForSelector
+        geoCode: *geoCode
+        saveResult: *saveResult
+        tokenCap: *tokenCap
+        maxAge: *maxAge
+        maxRetries: *maxRetries
+        cookies: *cookies
+      note: "A page that answers 404 returns 404 with an empty body."
+    test_request:
+      queryParams: {url: "https://example.com", markdown: true, html: false, screenshot: false, saveResult: true}
+    miss: *page_missing
+    docs_url: https://docs.mrscraper.com/docs/getting-started/scraper-api/scrape-markdown
+
+  - id: mrscraper.web.screenshot
+    added: '2026-12-07'
+    capability: web.screenshot
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    name: Get screenshot
+    summary: Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled.
+    input:
+      queryParams:
+        url: *url
+        screenshot: {type: string, required: true, note: "full (default) captures the entire scroll height, top captures the first viewport, or a custom size WIDTHxHEIGHT with optional -ZOOM, e.g. 1280x800 or 1920x1080-75. Width/height 100 to 3840, zoom 25 to 300.", example: "full"}
+        html: {type: boolean, required: true, enum: [false], example: false}
+        markdown: {type: boolean, required: true, enum: [false], example: false}
+        browserRendering: {type: boolean, required: true, enum: [true], example: true}
+        timeout: *timeout
+        waitForSelector: *waitForSelector
+        geoCode: *geoCode
+        saveResult: *saveResult
+        tokenCap: *tokenCap
+        maxAge: *maxAge
+        maxRetries: *maxRetries
+        cookies: *cookies
+      note: "The answer is JSON with a base64 PNG screenshot and the page html. A page that answers 404 returns 404."
+    test_request:
+      queryParams: {url: "https://example.com", screenshot: top, html: false, markdown: false, browserRendering: true, saveResult: true}
+    miss: *page_missing
+    docs_url: https://docs.mrscraper.com/docs/getting-started/scraper-api/get-screenshot
+
+  - id: mrscraper.companies.brand.assets
+    added: '2026-12-07'
+    capability: companies.brand.assets
+    platform: companies
+    domain: companies
+    scope: any_account
+    people_data: false
+    method: GET
+    path: /
+    name: Scrape brand
+    summary: Extract a website's colors, typography, logos, and social links as JSON.
+    input:
+      queryParams:
+        action: {type: string, required: true, enum: [brand-scraping], example: brand-scraping}
+        url: *url
+        bundle: {type: string, required: true, enum: [none], example: none}
+      note: "The brand is under data.brand."
+    test_request:
+      queryParams: {action: brand-scraping, url: "https://stripe.com", bundle: none}
+    miss: {when: {path: response.data.brand, op: empty}, means: "no brand record for the page"}
+    docs_url: https://docs.mrscraper.com/docs/getting-started/scraper-api/scrape-brand
+
+  - id: mrscraper.web.extract.structured
+    added: '2026-12-07'
+    capability: web.extract.structured
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    name: Scrape JSON
+    summary: Extract structured JSON from a page using a natural-language prompt.
+    input:
+      queryParams:
+        url: *url
+        prompt: {type: string, required: false, default: "Extract all data as complete as possible.", minLength: 1, note: "Describe the data shape you want back (e.g. fields like title, price, rating). This prompt only parses the scraped content. It cannot instruct the scraper flow itself.", example: "Extract the page heading and its first paragraph."}
+        agent: {type: string, required: true, enum: [general], example: general}
+        html: {type: boolean, required: true, note: "Whether to include the page HTML in the response.", example: true}
+        browserRendering: *browserRendering
+        timeout: *timeout
+        warmStart: *warmStart
+        blockResources: *blockResources
+        waitForSelector: *waitForSelector
+        geoCode: *geoCode
+        saveResult: *saveResult
+        tokenCap: *tokenCap
+        maxAge: *maxAge
+        maxRetries: *maxRetries
+        screenshot: {type: boolean, required: false, default: false, note: "Whether to include a base64 screenshot in the response."}
+      note: "The extracted data is under data. A page that cannot be fetched answers 200 with success false and the reason in error."
+    test_request:
+      queryParams: {url: "https://example.com", prompt: "Extract the page heading and its first paragraph.", agent: general, html: false, saveResult: true}
+    error: {when: {path: response.success, op: equals, value: false}, means: "the page could not be fetched or extracted"}
+    docs_url: https://docs.mrscraper.com/docs/getting-started/scraper-api/scrape-json
+
+  - id: mrscraper.web.search
+    added: '2026-12-07'
+    capability: web.search
+    platform: web
+    domain: search
+    scope: any_account
+    method: GET
+    path: /
+    name: Web search
+    summary: Search the web and return ranked results with titles, URLs, descriptions, and sources.
+    input:
+      queryParams:
+        action: {type: string, required: true, enum: [websearch], example: websearch}
+        query: {type: string, required: true, minLength: 1, maxLength: 1000, note: "Search query text, trimmed before sending, containing 1 to 1000 characters.", example: "example domain"}
+        country: {type: string, required: false, minLength: 2, maxLength: 2, note: "Two-letter country code to search from, sent in lowercase.", example: "us"}
+        numResults: {type: integer, required: false, default: 10, min: 10, max: 100, note: "Number of search results to request, as an integer from 10 to 100. Fewer results may be returned."}
+      note: "The results are under data, each with rank, title, url, description and source."
+    test_request:
+      queryParams: {action: websearch, query: "example domain", numResults: 10}
+    price: {value: '0.0003', currency: USD, per: 1, unit: call}
+    error: {when: {path: response.success, op: equals, value: false}, means: "the search failed"}
+    miss: {when: {path: response.data, op: empty}, means: "no results for the query"}
+    docs_url: https://docs.mrscraper.com/docs/getting-started/web-search
