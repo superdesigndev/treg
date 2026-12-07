@@ -33,11 +33,11 @@ endpoints:
       body:
         domain: {type: string, required: true, note: "the domain whose presence is checked; a domain or any URL on the site", example: "hubspot.com"}
         keywords: {type: array, items: {type: string}, required: true, note: "1 to 500 prompts, asked as written", example: ["best crm for small business"]}
-        platforms: {type: array, items: {type: string}, required: false, note: "AI platforms to ask; default chatgpt, perplexity and gemini; each extra platform adds 20% to the price", example: ["chatgpt", "perplexity", "gemini"]}
-        max_credits: {type: integer, required: false, min: 0, note: "refuse the check if it would cost more than this many credits", example: 1}
+        platforms: {type: array, items: {type: string}, required: false, note: "AI platforms to ask; default chatgpt, perplexity and gemini; each platform is 3 credits per prompt", example: ["chatgpt", "perplexity", "gemini"]}
+        max_credits: {type: integer, required: false, min: 0, note: "refuse the check if it would cost more than this many credits", example: 10}
     test_request:
       body: {domain: "pipedrive.com", keywords: ["best crm for small business"]}
-    price: {value: '1', currency: credit, per: 1, unit: keyword, note: "1 credit ($0.10) per prompt on the default three platforms; each extra platform adds 20%. A failed check is refunded."}
+    price: {value: '9', currency: credit, per: 1, unit: keyword, note: "3 credits ($0.03) per prompt on each platform, so 9 credits per prompt on the default three, plus 1 credit per check: one prompt costs $0.10 on three platforms and $0.04 on one. A failed check is refunded."}
     reserve: {entities: {from: body.keywords, max: 500}}
     settle: {reported: {path: response.data.credits_charged, unit: credit}}
     docs_url: https://docs.surfacedby.com/v1/console/scan-triggering
@@ -58,10 +58,10 @@ endpoints:
       body:
         domain: {type: string, required: true, note: "a domain or any URL on the site", example: "hubspot.com"}
         platforms: {type: array, items: {type: string}, required: false, note: "AI platforms to ask; default chatgpt, perplexity and gemini; more platforms add to the price", example: ["chatgpt", "perplexity", "gemini"]}
-        max_credits: {type: integer, required: false, min: 0, note: "refuse the audit if it would cost more than this many credits", example: 10}
+        max_credits: {type: integer, required: false, min: 0, note: "refuse the audit if it would cost more than this many credits", example: 100}
     test_request:
       body: {domain: "hubspot.com"}
-    price: {value: '10', currency: credit, per: 1, unit: call, note: "10 credits ($1) on the default three platforms; each extra platform adds 2 credits. A failed audit is refunded, and an audit that asks fewer than its 10 prompts refunds the share it did not ask."}
+    price: {value: '100', currency: credit, per: 1, unit: call, note: "100 credits ($1) on the default three platforms; each extra platform adds 20 credits. A failed audit is refunded, and an audit that asks fewer than its 10 prompts refunds the share it did not ask."}
     settle: {reported: {path: response.data.credits_charged, unit: credit}}
     docs_url: https://docs.surfacedby.com/v1/console/scan-triggering
 
