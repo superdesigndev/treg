@@ -389,13 +389,16 @@ def _table_view(table: list[dict], input_schema: dict) -> list[dict] | None:
 
 def cost_type(price: dict | None, reserve: dict | None, settle: dict | None, bill: dict) -> str | None:
     """Today's `cost.type` label of a v2 row, for the views that show one: free, per_result (the
-    bill follows a quantity), per_call (a miss is charged) or per_success."""
+    bill follows a quantity), per_call (a miss is charged) or per_success. A call-priced row whose
+    settle is a plugin is per_success: the plugin bills what each answer returned."""
     if price is None:
         return None
     if price.get("value") is not None and Decimal(price["value"]) == 0:
         return "free"
-    reported_call = (price.get("unit") == "call" and "plugin" in (reserve or {})
-                     and "reported" in (settle or {}))
+    call = price.get("unit") == "call"
+    if call and "plugin" in (settle or {}):
+        return "per_success"
+    reported_call = call and "plugin" in (reserve or {}) and "reported" in (settle or {})
     if not reported_call and (reserve is not None or (settle or {}).keys() & {"count", "plugin"}):
         return "per_result"
     if bill.get("miss") == "charged":
@@ -427,6 +430,9 @@ def served_cost(row: dict, input_schema: dict) -> dict | None:
     if price.get("rates") is not None:
         out["fallback"] = {"value": _number(reserve["max"]),
                            "note": "the most one call is held at; its plugin's quantities are priced by the rates"}
+        display = price.get("display") or {}
+        if display.get("value") is not None and not display.get("maximum"):
+            out["value"] = _number(display["value"])
     if price.get("table") is not None:
         if (table := _table_view(price["table"], input_schema)) is not None:
             out["table"] = table

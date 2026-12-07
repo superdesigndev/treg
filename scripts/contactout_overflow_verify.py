@@ -21,7 +21,7 @@ import httpx
 from treg.config import get_settings
 from treg.domain.catalog import store
 from treg.domain.capacity import routes as R, verify as V
-from treg.application.call.contactout import estimate
+from treg.application.call.resolve import QueryValues, price_call
 
 
 async def main(args):
@@ -80,8 +80,8 @@ async def main(args):
                 query['include_phone'] = True
             query = {k: str(v).lower() if isinstance(v, bool) else str(v) for k, v in query.items()}
             request['queryParams'] = query
-            cost = catalog.cost_view(ep['cost'], 'contactout')
-            direct = estimate(cost, body or query)
+            raw = json.dumps(body).encode() if body is not None else b''
+            direct = price_call(ep, QueryValues(tuple(query.items())), raw, set()).estimate_micro
             # Verified result-priced company searches return at most 25; domain calls use input count.
             n = (len(body.get('domains', [])) if body and 'domains' in body else 25) if row['agg_unit'] == 'result' else 1
             ceiling = direct + round(row['agg_price_usd'] * 1_000_000) * n
