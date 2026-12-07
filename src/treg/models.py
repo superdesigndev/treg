@@ -2500,11 +2500,11 @@ class ArchiveKey(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     key_hash: str                                 # sha256 from archive.cache_key
     endpoint_id: str = Field(index=True)           # catalog endpoint id — policy + report joins
-    provider: str = Field(default="", index=True)  # denormalized for per-provider budgets/reports
+    provider: str = Field(default="")              # copied from the endpoint; grouped on, never searched by
     policy: str = Field(default="forbidden")       # effective policy when last written (see archive)
     # AIMD timer
     ttl_s: int = Field(default=0)                  # current per-key timer; 0 = no serving opinion yet
-    fetched_at: NaiveUTC = Field(default_factory=_now, index=True)  # newest snapshot's fetch time
+    fetched_at: NaiveUTC = Field(default_factory=_now)  # newest snapshot's fetch time
     # Change statistics (the learner's evidence)
     change_seen: int = Field(default=0)            # eligible observations classified changed
     stable_seen: int = Field(default=0)            # positive observations classified stable
@@ -2577,7 +2577,7 @@ class ArchiveSnapshot(SQLModel, table=True):
     # An archivesnapshot.id in the same key, deliberately not a foreign key (alembic 0094).
     body_of: int | None = Field(default=None)
     size_bytes: int = Field(default=0)             # of the raw body, even when deduplicated
-    fetched_at: NaiveUTC = Field(default_factory=_now, index=True)
+    fetched_at: NaiveUTC = Field(default_factory=_now)
     # Who triggered the fetch: "caller" (a real request) | "async_terminal" (a task's answer).
     origin: str = Field(default="caller")
     # How `body` is stored on disk: NULL = raw bytes (all rows before 0014), "zlib" = compressed.
