@@ -3226,10 +3226,9 @@ adapters:
       body.where.person.country: "country_code(country)"
       body.where.person.city: location
       body.limit: limit
-    const: {body.find: people}
     max: {limit: 100}
-    out: {people: rows, count: "len(rows)"}
-    miss: "coalesce(rows, []) == []"
+    out: {people: data, count: "len(data)"}
+    miss: "coalesce(data, []) == []"
     row: {name: name, title: title, company: company.name, company_domain: company.domain, location: "coalesce(place(location.city, location.country_code), insight.location)", profile_url: "coalesce(linkedin, source_url)", email: email.value, email_status: email.status, summary: insight.summary}
   quickenrich.people.search:
     accepts: [[title, company_domain], [company_domain], [title]]
