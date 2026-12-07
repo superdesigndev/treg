@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -195,40 +196,77 @@ func clip(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
-// writeJSONAgent merges one server entry into a JSON config, keeping everything else as it was.
+// writeJSONAgent sets one server entry in a JSON config. An existing file changes only in that
+// entry's bytes, keeping its indentation and line endings, and an entry whose headers name the
+// token through the agent's environment keeps those headers.
 func writeJSONAgent(path, root, name string, entry *ojson.Object, oauth bool) (string, string) {
-	data := ojson.NewObject()
-	if exists(path) {
-		raw, err := ReadText(path)
-		if err != nil {
-			return Failed, fmt.Sprintf("%s: %v", path, err)
-		}
-		v, err := ojson.Decode([]byte(raw))
-		if err != nil {
-			return Failed, fmt.Sprintf("%s: %v", path, err)
-		}
-		obj, ok := v.(*ojson.Object)
-		if !ok {
-			return Failed, fmt.Sprintf("%s is not a JSON object", path)
-		}
-		data = obj
-	}
-	servers := ojson.NewObject()
-	if v, ok := data.Get(root); ok {
-		if obj, ok := v.(*ojson.Object); ok {
-			servers = obj
-		}
-	}
 	if oauth {
 		entry.Delete("headers")
 	}
-	servers.Set(name, entry)
-	data.Set(root, servers)
-	text := ojson.Pretty(data) + "\n"
-	if err := WritePrivate(path, text); err != nil {
+	write := func(text string) (string, string) {
+		if err := WritePrivate(path, text); err != nil {
+			return Failed, fmt.Sprintf("%s: %v", path, err)
+		}
+		return OK, path
+	}
+	if !exists(path) {
+		return write(ojson.Pretty(ojson.Ordered(root, ojson.Ordered(name, entry))) + "\n")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
 		return Failed, fmt.Sprintf("%s: %v", path, err)
 	}
-	return OK, path
+	text := UniversalNewlines(string(raw))
+	v, err := ojson.Decode([]byte(text))
+	if err != nil {
+		return Failed, fmt.Sprintf("%s: %v", path, err)
+	}
+	data, ok := v.(*ojson.Object)
+	if !ok {
+		return Failed, fmt.Sprintf("%s is not a JSON object", path)
+	}
+	servers, ok := data.Value(root).(*ojson.Object)
+	if !ok {
+		servers = ojson.NewObject()
+	}
+	if !oauth {
+		keepEnvHeaders(servers.Value(name), entry)
+	}
+	servers.Set(name, entry)
+	data.Set(root, servers)
+	out, ok := setMember(text, root, name, entry)
+	if ok {
+		got, err := ojson.Decode([]byte(out))
+		ok = err == nil && bytes.Equal(ojson.Compact(got), ojson.Compact(data))
+	}
+	if !ok {
+		out = ojson.Pretty(data) + "\n"
+	}
+	if bytes.Contains(raw, []byte("\r\n")) {
+		out = strings.ReplaceAll(out, "\n", "\r\n")
+	}
+	return write(out)
+}
+
+// envRef is a value an agent reads from its environment: {env:X} in opencode, ${env:X} in Cursor
+// and VS Code.
+var envRef = regexp.MustCompile(`\{env:[^}]+\}|\$\{[^}]+\}`)
+
+func keepEnvHeaders(old any, entry *ojson.Object) {
+	o, ok := old.(*ojson.Object)
+	if !ok {
+		return
+	}
+	headers, ok := o.Value("headers").(*ojson.Object)
+	if !ok {
+		return
+	}
+	for _, k := range headers.Keys() {
+		if s, ok := headers.Value(k).(string); ok && envRef.MatchString(s) {
+			entry.Set("headers", headers)
+			return
+		}
+	}
 }
 
 // writeCodex writes one `[mcp_servers.<name>]` table. Any earlier table of that name, or of
