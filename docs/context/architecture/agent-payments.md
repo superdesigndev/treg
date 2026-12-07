@@ -388,7 +388,8 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   names a Base transaction credits the payer only after `GET /settlements/{transaction}`, Tempo's
   stored record (it exists as soon as the settle returns), pays the whole amount out to treg's
   settlement address: paid out elsewhere is `settlement_failed` (the row fails, the call is not
-  made); no readable record is `settlement_unknown` (the call answers `payment_outcome_unknown`
+  made); a payout Tempo marks `failed` gives no credit and leaves the row `settling` (it shows in
+  `stuck`, for treg and Tempo to settle by hand); no readable record is `settlement_unknown` (the call answers `payment_outcome_unknown`
   and the reconciler decides). This holds in `wallet` and `stripe` settlement. The same record,
   once `confirmed`, gives the Tempo payout transaction Stripe records, and `stripe_network` is
   `tempo`.

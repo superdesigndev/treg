@@ -2368,3 +2368,17 @@ async def test_through_tempo_a_conflict_on_our_own_payout_still_credits(
     assert r.status_code == 200, r.text
     assert (await _row()).reference == "0x" + "ab" * 32
     assert await _balance(payer) > 0
+
+
+async def test_through_tempo_a_failed_payout_never_credits_and_waits(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    payouts["*"] = None
+    row = await _stuck(anon, facilitator)
+    payouts["*"] = {**TEMPO_PENDING, "status": "failed"}
+    result = await agent_payments.reconcile()
+    assert (result.landed, result.failed, result.pending) == (0, 0, 1)
+    assert result.reasons == {"payout_failed": 1}
+    assert (await _row()).status == "settling"
+    assert await _entries(row.payer_address) == []

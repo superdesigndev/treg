@@ -310,6 +310,10 @@ class X402Rail:
             raise PaymentRejected("settlement_unknown", f"the payout record is not readable ({state})")
         if record["to"] != self._tempo_settlement.lower() or record["amount"] != amount_micro:
             raise PaymentRejected("settlement_failed", "this payment was paid out to another address")
+        if record.get("status") == "failed":
+            # The payer paid Tempo, and Tempo did not pay treg: no credit, and the row stays
+            # `settling` (counted in `stuck`) for treg and Tempo to settle by hand.
+            raise PaymentRejected("settlement_unknown", "payout_failed")
 
     async def payout(self, reference: str, amount_micro: int) -> Lookup:
         """The transaction Stripe records for a settled payment. Through Tempo's facilitator that is
