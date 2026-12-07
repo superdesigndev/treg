@@ -19,6 +19,10 @@ _NOT_PERSON_WORDS = frozenset({
     "org", "team", "college", "source", "publisher", "brand", "group", "product", "project", "workspace",
     "campaign", "city", "country", "state", "region", "place", "title", "position", "role", "department"})
 
+# A list under a key with one of these words may hold the row's own subject.
+_SUBJECT_WORDS = frozenset({"entity", "entities", "person", "persons", "people", "profile", "profiles", "subject",
+                            "record"})
+
 _NAME_KEYS = ("fullname", "firstname", "lastname", "displayname", "personname")
 _MAYBE_NAME_KEYS = ("name", "author")  # may also name a company, a site or a contact label
 _HALF = re.compile(r"(.*)(?:first|last|given|family)name")
@@ -73,6 +77,11 @@ def _same(a: Words, b: Words) -> bool:
     return set(a) <= set(b) or set(b) <= set(a) or (a[0], a[-1]) == (b[0], b[-1])
 
 
+def _says_person(item: object) -> bool:
+    return isinstance(item, JsonObject) and any(
+        key.lower() == "type" and isinstance(value, str) and value.lower() == "person" for key, value in item)
+
+
 class People:
     """The names in one answer. Each object is read once; `spend` is told how much work was done."""
 
@@ -117,9 +126,37 @@ class People:
                         stack.append((inner, loose and named, under or bad))
 
     def is_person(self, row: object) -> bool:
-        """Whether a row names a person, in itself or in an object inside it."""
-        return any(isinstance(value, str) and self._is_name(key, value, loose=False)
-                   for item, _, _ in self._objects(row, loose=False) for key, value in item)
+        """Whether a row names a person, in itself or in an object inside it; else in its subject: the one
+        object of a list in it under a subject key, when that object says `type: person`."""
+        objects = [item for item, _, _ in self._objects(row, loose=False)]
+        return any(map(self._has_name, objects)) or self._subject(objects) is not None
+
+    def same_subject(self, rows: list) -> bool:
+        """Whether every row names a person only through its subject, and all by the same names."""
+        first = None
+        for row in rows:
+            objects = [item for item, _, _ in self._objects(row, loose=False)]
+            if any(map(self._has_name, objects)) or (subject := self._subject(objects)) is None:
+                return False
+            names = frozenset(self.all(subject))
+            if not names or first is not None and names != first:
+                return False
+            first = names
+        return True
+
+    def _subject(self, objects: list[JsonObject]) -> JsonObject | None:
+        return next((inner[0] for item in objects for key, inner in item
+                     if isinstance(inner, list) and not isinstance(inner, JsonObject) and len(inner) == 1
+                     and _says_person(inner[0]) and not _SUBJECT_WORDS.isdisjoint(key_words(key))
+                     and not not_person(key) and "account" not in field_key(key)
+                     and self._names_someone(inner[0])), None)
+
+    def _names_someone(self, row: object) -> bool:
+        return any(map(self._has_name, (item for item, _, _ in self._objects(row, loose=False))))
+
+    def _has_name(self, item: JsonObject) -> bool:
+        """Whether one of the object's own fields names a person by the strict test."""
+        return any(isinstance(value, str) and self._is_name(key, value, loose=False) for key, value in item)
 
     def about_one(self, container: list) -> bool:
         """Whether `container`, above a list, names a person in itself or beside the list."""

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -376,6 +377,105 @@ def test_another_person_under_a_company_a_job_or_a_place_is_another_person(path)
     people = [{**OMAR_ROW, first: {"name": "Acme Corp", "email": "jane@example.com"}}, {**OMAR_ROW, "name": "Lin Third",
                                                                                       "email": "l@x.example"}]
     assert _left(people, _email("jane@example.com")) == people[1:]
+
+
+def _entity_row(first: str, entities: list | None = None) -> dict:
+    """A search result that names its person only in a list of entities."""
+    slug = f"{first.lower()}-example"
+    person = {"id": f"https://people.example/{slug}", "type": "person", "version": 1,
+              "properties": {"name": f"{first} Example", "firstName": first, "lastName": "Example",
+                             "location": "Berlin, Germany",
+                             "workHistory": [{"title": "Head of Sales", "company": {"name": "Acme Widgets"}}]}}
+    return {"id": f"https://people.example/{slug}", "title": f"{first} Example",
+            "url": f"https://www.linkedin.com/in/{slug}", "author": "Searchco",
+            "image": "https://img.example/a.jpg", "entities": [person] if entities is None else entities}
+
+
+def test_a_row_named_only_by_its_one_person_entity_is_a_person():
+    results = [_entity_row(first) for first in ("Jane", "Omar", "Lin")]
+    answer = {"requestId": "0" * 32, "results": results}
+    assert _left(answer, ("linkedin", "omar-example")) == {"requestId": "0" * 32, "results": [results[0], results[2]]}
+
+
+@pytest.mark.parametrize("change", [
+    {"type": "organization"}, {"type": None}, {"kind": "person"}])
+def test_an_entity_that_does_not_say_person_names_no_row(change):
+    results = [_entity_row(first) for first in ("Jane", "Omar")]
+    for row in results:
+        row["entities"][0] = {key: value for key, value in row["entities"][0].items() if key != "type"} | change
+    assert _why({"results": results}, ("linkedin", "omar-example")) == "no_name"
+
+
+def test_the_type_of_an_entity_is_read_in_any_case():
+    results = [_entity_row(first) for first in ("Jane", "Omar")]
+    for row in results:
+        row["entities"][0]["Type"] = row["entities"][0].pop("type").upper()
+    assert _left({"results": results}, ("linkedin", "omar-example")) == {"results": results[:1]}
+
+
+def test_a_list_of_two_people_entities_is_not_opened():
+    results = [_entity_row(first) for first in ("Jane", "Omar")]
+    for row in results:
+        row["entities"] = row["entities"] * 2
+    assert _why({"results": results}, ("linkedin", "omar-example")) == "no_name"
+
+
+@pytest.mark.parametrize("key", ["employers", "company_people", "account_people", "organizations"])
+def test_a_one_person_entity_under_a_company_or_an_account_field_names_no_row(key):
+    results = [_entity_row(first) for first in ("Jane", "Omar")]
+    for row in results:
+        row[key] = row.pop("entities")
+    assert _why({"results": results}, ("linkedin", "omar-example")) == "no_name"
+
+
+def test_one_unnamed_persons_entries_with_a_named_source_are_withheld():
+    """Without `type: person` the source's name would make each entry a person: one email would go and
+    the other stay."""
+    entries = [{"email": "jane@example.com", "sources": [{"name": "Acme Site"}]},
+               {"email": "jane.private@example.org", "sources": [{"name": "Acme Site"}]}]
+    assert _why({"emails": entries}, _email("jane@example.com")) == "no_name"
+
+
+def _search_answer(*firsts: str) -> dict:
+    """The example search answer's shape, its two people renamed and copied to one row per name."""
+    example = json.loads((Path(answers.__file__).parents[2] / "catalog/examples/exa.people.search.json").read_text())
+    rows = [row for row in example["results"] if isinstance(row, dict)]
+    results = []
+    for n, first in enumerate(firsts):
+        text = json.dumps(rows[n % len(rows)])
+        for old_first, old_last in (("Jane", "Doe"), ("John", "Smith")):
+            text = (text.replace(f"{old_first.lower()}-{old_last.lower()}", f"{first.lower()}-sample")
+                    .replace(f"{old_first} {old_last}", f"{first} Sample")
+                    .replace(f'"{old_first}"', f'"{first}"').replace(f'"{old_last}"', '"Sample"'))
+        results.append(json.loads(text.replace("example1", f"p{n}").replace("example2", f"p{n}")))
+    return {**example, "results": results}
+
+
+def test_the_example_search_answer_loses_only_the_listed_row():
+    answer = _search_answer("Ana", "Ben", "Cyd")
+    assert _left(answer, ("linkedin", "ben-sample-example")) == {**answer, "results": [answer["results"][0],
+                                                                                answer["results"][2]]}
+
+
+def _entries(*who: tuple[str, str]) -> dict:
+    """One person's contact entries, each with a list of one person object under a key."""
+    return {"emails": [{"value": value, key: [{"type": "person", "name": name}]}
+                       for value, (key, name) in zip(("jane@acme.example", "jd@mail.example"), who)]}
+
+
+@pytest.mark.parametrize("who, reason", [
+    ((("verified_by", "Amy Poe"), ("verified_by", "Amy Poe")), "no_name"),
+    ((("verified_by", "Amy Poe"), ("verified_by", "Tom Ray")), "no_name"),
+    ((("person", "Jane Doe"), ("person", "Jane Doe")), "one_person"),
+    ((("person", "Jane Doe"), ("person", "Doe, Jane")), "one_person"),
+])
+def test_entries_named_only_by_a_side_person_or_all_by_one_subject_are_withheld(who, reason):
+    assert _why(_entries(*who), _email("jane@acme.example")) == reason
+
+
+def test_rows_with_different_subjects_are_cut():
+    answer = _entries(("person", "Jane Doe"), ("person", "Omar Sample"))
+    assert _left(answer, _email("jane@acme.example")) == {"emails": answer["emails"][1:]}
 
 
 def test_a_scan_that_takes_too_much_work_withholds(monkeypatch):

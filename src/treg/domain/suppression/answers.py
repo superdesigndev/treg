@@ -307,6 +307,8 @@ class _Rows:
                 return "one_person"
             if any(names.holds_companies(key) or "account" in field_key(key) for key in keys):
                 return "no_name"
+            if self._people.same_subject(items):
+                return "one_person"
             self._lists[path] = items, set()
         if at not in self._lists[path][1]:
             if not self._people.is_person(items[at]):

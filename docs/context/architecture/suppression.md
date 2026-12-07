@@ -225,7 +225,7 @@ byte kept, and reads the result again. Each of these withholds the whole answer:
 |---|---|
 | `no_row` | a listed value is in no such list (one person, a map keyed by person, a list of plain emails, text) |
 | `no_name` | the row names no person, or it is under a key that names an organisation, a place or a job |
-| `one_person` | an object above the list, or beside it, names a person |
+| `one_person` | an object above the list, or beside it, names a person; or every row is named only by its subject, and all by the same names |
 | `other_person` | the value is in an object inside the row that names someone else (`referred_by`) |
 | `repeated_key` | a key on the way to the value is repeated, so the position is not certain |
 | `too_deep` | the answer is nested more than 40 levels; checked first, whoever it names |
@@ -240,6 +240,16 @@ value with a contact label in it (`Work`, `Home`, `Mobile`) is no name, and neit
 place's or a job's. Above and beside the list the test is wider (`profile_full_name`, `given_name`,
 `name: {first, last}`, one word, an object under `account` or alone in its list), because there a match
 withholds; a plain `name` under `team`, `source` or the like is still no person there.
+
+A row that names no one this way is still a person when it holds its subject: a list in it (or in an
+object inside it) under a key with `entity`, `entities`, `person`, `persons`, `people`, `profile`,
+`profiles`, `subject` or `record` as a word, that holds exactly one object that says `type: person` (key
+and value in any case) and names a person by the same test. The list's key must not name an
+organisation, a place or a job, nor hold `account`. A list of two or more is never opened; nor is one
+without `type: person`, where one person's contact entries that each cite a named source would each be a
+row, nor one under another key (`verified_by`), where the person is not the row's own. When every item
+of the list is a person only through its subject, and all subjects have the same names, the items are
+one person's entries and the answer is withheld (`one_person`).
 
 **The leftover check.** Cutting one row is right only if no identifier of that person stays in the
 answer. So the listed values, and what surely is the removed person's own, are searched in the whole
