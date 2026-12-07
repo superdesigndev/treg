@@ -1,0 +1,352 @@
+# unverified: every endpoint acts on the connected SocialFaktory account, so it needs a treg
+# connection with the account's own API token before it can be called.
+#
+# One SocialFaktory account holds brands; each brand holds its connected social channels (TikTok,
+# Instagram, YouTube, X, LinkedIn, Facebook, Pinterest, Threads), its media library and its posts.
+# A brand's `id` from socialfaktory.brands.list is the `brand_id` most calls take; a token pinned to
+# one brand leaves it out. Two usual flows:
+#   - post: list brands, list channels, create the post (a draft, or scheduled), then list posts.
+#   - make the content first: write post variants or quote and make a video, then create the post
+#     from the result's id.
+#
+# A token carries scopes: read is always on, generate covers everything that makes content, publish
+# covers posts. Every POST and DELETE that makes or changes something needs an `Idempotency-Key`
+# header: a retry with the same key and body gets the first answer back.
+#
+# DELIBERATELY ABSENT: the three-step file upload (a ticket, a raw PUT of the bytes, then a
+# completion call), image generation and its quote, video scoring, prompt readings, products,
+# webhooks, the media library listing and the credit balance. All are in the OpenAPI document.
+provider: socialfaktory
+source:
+  docs: https://www.socialfaktory.com/docs/mcp
+  openapi: https://www.socialfaktory.com/openapi.json
+  curated: 2026-12-07
+
+limits: "120 calls a minute per token, and 300 requests every 5 minutes per address"
+pricing_url: https://www.socialfaktory.com/plans
+defaults:
+  provenance: {source: docs, source_url: 'https://www.socialfaktory.com/plans', checked: '2026-12-07', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "spends no credits"}
+  docs_url: https://www.socialfaktory.com/docs/mcp
+
+proposed_capabilities:
+  socialfaktory.brands.list: "List the brands your token acts for"
+  socialfaktory.channels.list: "List a brand's connected social channels"
+  socialfaktory.channel.requirements: "Get what a connected channel accepts right now"
+  socialfaktory.post.create: "Schedule a post to your channels or save it as a draft"
+  socialfaktory.post.send: "Publish a draft now or at its scheduled time"
+  socialfaktory.posts.list: "List your posts by status"
+  socialfaktory.post.delete: "Delete or unschedule a post"
+  socialfaktory.brand.insights: "Get a brand's social analytics over recent days"
+  socialfaktory.media.import: "Import a picture from a URL into your media library"
+  socialfaktory.text.generate: "Write post variants in a brand's voice"
+  socialfaktory.text.detail: "Read a text generation and the variants it wrote"
+  socialfaktory.formats.list: "List the video formats and render styles"
+  socialfaktory.actors.list: "List the actors you can cast in a video"
+  socialfaktory.video.quote: "Price a video generation in credits"
+  socialfaktory.video.generate: "Make a short video for a brand"
+  socialfaktory.video.detail: "Get a video generation's status and file"
+
+endpoints:
+  - id: socialfaktory.socialfaktory.brands.list
+    added: '2026-12-07'
+    capability: socialfaktory.brands.list
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /brands
+    name: "Your SocialFaktory brands — id, name, language"
+    summary: "List the brands this token acts for, each with id, name, description, setup status and language"
+    note: "a brand's `id` is the `brand_id` every brand-scoped call takes; a token pinned to one brand lists only that brand"
+    test_request: {queryParams: {}}
+
+  - id: socialfaktory.socialfaktory.channels.list
+    added: '2026-12-07'
+    capability: socialfaktory.channels.list
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /channels
+    name: "Your SocialFaktory channels by brand — platform, handle"
+    summary: "List the social channels connected to a brand, with id, platform, handle, status, caption limit and media rules"
+    input:
+      queryParams:
+        brand_id: {type: string, required: false, note: "a brand id from socialfaktory.brands.list; required unless the token is pinned to a brand", example: "your-brand-id"}
+      note: "a channel's `id` is the `channel_id` a post target takes. A brand without a channel answers an empty list and a `message` with the page where channels are connected"
+    unverified: "the query takes a brand id from the connected account"
+
+  - id: socialfaktory.socialfaktory.channel.requirements
+    added: '2026-12-07'
+    kind: utility
+    capability: socialfaktory.channel.requirements
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /channels/{channel_id}
+    name: "SocialFaktory channel rules — limits, TikTok, Pinterest"
+    summary: "Get a connected channel's current caption and media limits, the TikTok privacy levels its creator allows and the Pinterest boards a pin can go to"
+    input:
+      pathParams:
+        channel_id: {type: string, required: true, note: "a channel id from socialfaktory.channels.list"}
+      queryParams:
+        brand_id: {type: string, required: false, note: "required unless the token is pinned to a brand"}
+      note: "read this before a TikTok or Pinterest post: `creator_info` holds the privacy levels a TikTok target accepts, and `boards` the ids a Pinterest target takes"
+    unverified: "the path takes a channel id from the connected account"
+
+  - id: socialfaktory.socialfaktory.post.create
+    added: '2026-12-07'
+    kind: action
+    capability: socialfaktory.post.create
+    platform: socialfaktory
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule or draft a social media post with SocialFaktory"
+    summary: "Schedule one post per channel from the same video, image or text, or save them as drafts, on TikTok, Instagram, YouTube, X, LinkedIn, Facebook, Pinterest and Threads"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: true, maxLength: 128, note: "a fresh value per post; a retry with the same key and body gets the first answer back", example: "launch-post-2026-12-14"}
+      body:
+        brand_id: {type: string, required: false, note: "required unless the token is pinned to a brand", example: "your-brand-id"}
+        targets:
+          type: array
+          required: true
+          minItems: 1
+          items: {type: object}
+          note: "one item per channel: {channel_id, caption, parts, ...}. `parts` is a thread, the first post included. A TikTok target also takes tiktok_privacy_level, a Pinterest target pinterest_board_id, a YouTube target youtube_title, youtube_description, youtube_privacy and youtube_short"
+          example: [{channel_id: "your-channel-id", caption: "Roasted Monday, shipped the same week."}]
+        status: {type: string, required: false, enum: [draft, scheduled], default: draft, note: "draft saves the posts and runs no channel checks; scheduled checks every target first, creates nothing if one is refused, then queues them all", example: "scheduled"}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 date-time, more than 5 minutes ahead; without an offset it is read in the account's time zone", example: "2026-12-14T10:00:00Z"}
+        generation_id: {type: string, required: false, note: "a finished video from socialfaktory.video.generate to post"}
+        media_item_id: {type: string, required: false, note: "an item of the brand's media library to post"}
+        editor_asset_id: {type: string, required: false, note: "an asset id, such as the one socialfaktory.media.import answers with"}
+      note: "name at most one of generation_id, media_item_id and editor_asset_id; with none the post is text only. A scheduled post comes back queued, and socialfaktory.posts.list shows it turn scheduled, then published"
+    unverified: "write action: a scheduled post publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "spends no credits; status scheduled needs a SocialFaktory plan"}
+
+  - id: socialfaktory.socialfaktory.post.send
+    added: '2026-12-07'
+    kind: action
+    capability: socialfaktory.post.send
+    platform: socialfaktory
+    scope: own_account
+    method: POST
+    path: /posts/{post_id}/send
+    name: "Publish a SocialFaktory draft now or at its scheduled time"
+    summary: "Send one draft post to its social channel, straight away or at the time saved on it, and get it back queued"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: true, maxLength: 128, example: "send-post-2026-12-14"}
+      pathParams:
+        post_id: {type: string, required: true, note: "a draft's id from socialfaktory.post.create or socialfaktory.posts.list"}
+      body:
+        mode: {type: string, required: true, enum: [schedule, now], note: "schedule publishes at the draft's `scheduled_at` and is refused when the draft has none; now publishes at once", example: "schedule"}
+        brand_id: {type: string, required: false, note: "required unless the token is pinned to a brand"}
+      note: "the channel checks run inside this call, so a refusal names its code here"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "spends no credits; needs a SocialFaktory plan"}
+
+  - id: socialfaktory.socialfaktory.posts.list
+    added: '2026-12-07'
+    capability: socialfaktory.posts.list
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your SocialFaktory posts by status — caption, channel, time"
+    summary: "List the posts in your content calendar across brands or for one brand, filtered by status, with caption, channel, platform, scheduled time and failure code"
+    input:
+      queryParams:
+        brand_id: {type: string, required: false, note: "a brand id from socialfaktory.brands.list; without it the posts of every brand the token acts for are listed"}
+        status: {type: string, required: false, enum: [draft, queued, scheduled, published, failed], example: "scheduled"}
+        page: {type: integer, required: false, min: 1, example: 1}
+      note: "a post just sent stays queued until the publisher takes it, then turns scheduled, then published or failed; `pages` says how many pages there are"
+    test_request: {queryParams: {}}
+
+  - id: socialfaktory.socialfaktory.post.delete
+    added: '2026-12-07'
+    kind: action
+    capability: socialfaktory.post.delete
+    platform: socialfaktory
+    scope: own_account
+    method: DELETE
+    path: /posts/{post_id}
+    name: "Delete or unschedule a SocialFaktory post by id"
+    summary: "Delete a post from the account, withdrawing a scheduled one from its social channel first"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: true, maxLength: 128, example: "delete-post-2026-12-14"}
+      pathParams:
+        post_id: {type: string, required: true, note: "a post id from socialfaktory.posts.list or socialfaktory.post.create"}
+      queryParams:
+        brand_id: {type: string, required: false, note: "required unless the token is pinned to a brand"}
+      note: "a post already published stays online on its channel: only its record is deleted. Rescheduling is a delete followed by socialfaktory.post.create"
+    unverified: "write action: deletes a post in the connected account"
+
+  - id: socialfaktory.socialfaktory.brand.insights
+    added: '2026-12-07'
+    capability: socialfaktory.brand.insights
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /stats
+    name: "SocialFaktory brand analytics — views, engagement, followers"
+    summary: "Get a brand's views, engagements and followers over 7, 30 or 90 days, with the change on the window before, the daily trend, a breakdown by channel and day, top posts and alerts"
+    input:
+      queryParams:
+        brand_id: {type: string, required: false, note: "a brand id from socialfaktory.brands.list; required unless the token is pinned to a brand", example: "your-brand-id"}
+        range: {type: integer, required: false, default: 7, note: "days to measure: 7, 30 or 90; any other value reads 7", example: 30}
+      note: "the figures are the ones already collected from the channels, a few hours old at most. A brand with nothing published answers null headline values"
+    unverified: "the query takes a brand id from the connected account"
+
+  - id: socialfaktory.socialfaktory.media.import
+    added: '2026-12-07'
+    kind: action
+    capability: socialfaktory.media.import
+    platform: socialfaktory
+    scope: own_account
+    method: POST
+    path: /media_imports
+    name: "Import an image by URL into your SocialFaktory library"
+    summary: "Copy one picture from a public HTTPS address into a brand's media library and get the asset id a post takes"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: true, maxLength: 128, example: "import-photo-2026-12-14"}
+      body:
+        url: {type: string, required: true, note: "the HTTPS address of the image file itself; the address of a post or a video page is refused", example: "https://example.com/photo.jpg"}
+        brand_id: {type: string, required: false, note: "required unless the token is pinned to a brand"}
+      note: "the answer's `editor_asset.id` is the `editor_asset_id` socialfaktory.post.create takes"
+    unverified: "write action: stores a file in the connected account's media library"
+    price: {value: '0', currency: USD, unit: call, note: "spends no credits; needs a SocialFaktory plan"}
+
+  - id: socialfaktory.socialfaktory.text.generate
+    added: '2026-12-07'
+    kind: action
+    capability: socialfaktory.text.generate
+    platform: socialfaktory
+    scope: own_account
+    method: POST
+    path: /text_generations
+    name: "Write social posts in your brand's voice with SocialFaktory"
+    summary: "Start writing post variants for a brand from a brief, a link, a finished video or a media item, and get the id to read them with"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: true, maxLength: 128, example: "write-launch-post-2026-12-14"}
+      body:
+        brand_id: {type: string, required: true, note: "a brand id from socialfaktory.brands.list", example: "your-brand-id"}
+        brief: {type: string, required: false, note: "what the post is about", example: "Our Monday roast ships the same week"}
+        source_url: {type: string, required: false, note: "a web page to write from", example: "https://example.com/blog/monday-roast"}
+        generation_id: {type: string, required: false, note: "a finished video from socialfaktory.video.generate to write about"}
+        media_id: {type: string, required: false, note: "a media library item to write about"}
+        platform: {type: string, required: false, enum: [x, linkedin, facebook, threads], example: "linkedin"}
+      note: "name exactly one of brief, source_url, generation_id and media_id. The answer carries `text_generation_id` and a status: read the variants with socialfaktory.text.detail"
+    unverified: "write action: spends the connected account's credits"
+    price: {value: '4', currency: credit, per: 1, unit: call, note: "4 credits are held when the write starts and it settles at what it used; needs a SocialFaktory plan"}
+
+  - id: socialfaktory.socialfaktory.text.detail
+    added: '2026-12-07'
+    capability: socialfaktory.text.detail
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /text_generations/{text_generation_id}
+    name: "Post variants SocialFaktory wrote, by text generation id"
+    summary: "Get one text generation's status, platform and the post variants it wrote"
+    input:
+      pathParams:
+        text_generation_id: {type: string, required: true, note: "the id socialfaktory.text.generate answers with"}
+      queryParams:
+        brand_id: {type: string, required: true, note: "the brand the text was written for", example: "your-brand-id"}
+    unverified: "the path takes an id from the connected account"
+
+  - id: socialfaktory.socialfaktory.formats.list
+    added: '2026-12-07'
+    capability: socialfaktory.formats.list
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /formats
+    name: "SocialFaktory video formats — talking head, listicle, skit"
+    summary: "List the video formats a generation can use, each with id, key, category, credit multiplier and whether it needs an actor or a product, plus the render styles they can be drawn in"
+    input:
+      queryParams:
+        page: {type: integer, required: false, min: 1, example: 1}
+      note: "a format's `id` is the `video_type_id` of a workflow; `actor_required` says whether the workflow must name an actor from socialfaktory.actors.list"
+    test_request: {queryParams: {}}
+
+  - id: socialfaktory.socialfaktory.actors.list
+    added: '2026-12-07'
+    capability: socialfaktory.actors.list
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /actors
+    name: "AI actors to cast in a SocialFaktory video — id, name, kind"
+    summary: "List the actors the account can cast in a video, its own and the ready-made cast, with id, name, kind and portrait, 25 a page"
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "a name to search for", example: "Abena"}
+        kind: {type: string, required: false, enum: [person, mascot, cartoon], example: "person"}
+        page: {type: integer, required: false, min: 1, example: 1}
+      note: "an actor's `id` is the `actor_id` of a workflow"
+    people_data: false
+    test_request: {queryParams: {}}
+
+  - id: socialfaktory.socialfaktory.video.quote
+    added: '2026-12-07'
+    kind: utility
+    capability: socialfaktory.video.quote
+    platform: socialfaktory
+    scope: own_account
+    method: POST
+    path: /generations/quote
+    name: "Price a SocialFaktory video in credits before making it"
+    summary: "Get the credits a video generation would use, line by line, with its duration, before anything is spent"
+    input:
+      body:
+        workflow:
+          type: object
+          required: true
+          note: "the same object socialfaktory.video.generate takes. An actor video: {brand_id, video_type_id, actor_id, script}. A video from a prompt: {brand_id, workflow_type: prompt_video, prompt, target_duration}"
+          example: {brand_id: "your-brand-id", workflow_type: "prompt_video", prompt: "A barista pours latte art in a sunlit cafe, close up", target_duration: 5}
+      note: "`quote.total` is what starting the video takes; `quote.expected` is the whole job when a later step takes more, and null otherwise. A workflow that would be refused answers the refusal instead of a price"
+    unverified: "the body takes a brand id from the connected account"
+
+  - id: socialfaktory.socialfaktory.video.generate
+    added: '2026-12-07'
+    kind: action
+    capability: socialfaktory.video.generate
+    platform: socialfaktory
+    scope: own_account
+    method: POST
+    path: /generations
+    name: "Make a short video with an AI actor on SocialFaktory"
+    summary: "Start a video generation for a brand, such as a talking-head video with an AI actor and a script or a video from a prompt, and get its id, status and credit cost"
+    input:
+      headers:
+        Idempotency-Key: {type: string, required: true, maxLength: 128, example: "monday-roast-video-2026-12-14"}
+      body:
+        workflow:
+          type: object
+          required: true
+          note: "an actor video: {brand_id, video_type_id, actor_id, script}, with video_type_id from socialfaktory.formats.list and actor_id from socialfaktory.actors.list. A video from a prompt: {brand_id, workflow_type: prompt_video, prompt, target_duration}. More keys (aspect_ratio, target_language, resolution, references) are in the OpenAPI document"
+          example: {brand_id: "your-brand-id", video_type_id: "a-format-id", actor_id: "an-actor-id", script: "Our single-origin beans are roasted every Monday and shipped the same week."}
+      note: "quote the same workflow with socialfaktory.video.quote first. The answer comes before the video exists: read socialfaktory.video.detail until it is finished, then pass the id to socialfaktory.post.create as generation_id"
+    unverified: "write action: spends the connected account's credits"
+    price: {value: '1', currency: credit, per: 1, unit: credit, note: "priced per video by socialfaktory.video.quote; a failed generation gives its credits back. Needs a SocialFaktory plan"}
+    settle: {reported: {path: response.credit_cost, unit: credit}}
+
+  - id: socialfaktory.socialfaktory.video.detail
+    added: '2026-12-07'
+    capability: socialfaktory.video.detail
+    platform: socialfaktory
+    scope: own_account
+    method: GET
+    path: /generations/{generation_id}
+    name: "Status and video file of a SocialFaktory generation by id"
+    summary: "Get one video generation's status, current stage, what it waits on, the finished video URL, cover image and credit cost"
+    input:
+      pathParams:
+        generation_id: {type: string, required: true, note: "the id socialfaktory.video.generate answers with"}
+      note: "`waiting_on.reason` user means the run needs the person to act in SocialFaktory and will not move until then: ask them instead of polling"
+    unverified: "the path takes an id from the connected account"
