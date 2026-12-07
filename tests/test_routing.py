@@ -4323,7 +4323,9 @@ async def test_a_provider_that_caps_a_filter_is_skipped_above_the_cap(clients: A
 
 
 @pytest.mark.parametrize("email, work", [
-    ("jane@acme-robotics.com", True), ("jane@gmail.com", False), ("jane@GMail.com ", False), ("jane@yahoo.co.uk", False)])
+    ("jane@acme-robotics.com", True), ("jane@gmail.com", False), ("jane@GMail.com ", False), ("jane@yahoo.co.uk", False),
+    ("jane@yahoo.ca", False), ("jane@hotmail.ca", False), ("jane@live.com.au", False), ("jane@live.me", True),
+    ("jane@yahoo-labs.ca", True)])
 async def test_a_work_email_provider_is_never_asked_about_a_personal_address(
     clients: AsyncClient, monkeypatch, email, work,
 ):
