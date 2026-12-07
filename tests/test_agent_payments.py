@@ -2420,3 +2420,27 @@ async def test_through_tempo_a_payment_naming_another_payout_address_is_refused(
     r = await anon.get(f"/call/{EP}?aweme_id=7", headers={"PAYMENT-SIGNATURE": forged})
     assert r.status_code == 402 and r.json()["detail"]["reason"] == "invalid_challenge"
     assert facilitator.settles == 0
+
+
+async def test_payments_that_stay_pending_never_hold_back_the_reconciler(
+        anon: AsyncClient, payments_on, facilitator, tempo_payouts):
+    payouts, _, http = tempo_payouts
+    agent_payments.configure([_tempo_rail(facilitator, http)])
+    payouts["*"] = None
+    for _ in range(2):
+        await _stuck(anon, facilitator)
+    async with session_maker() as db:
+        rows = (await db.execute(select(AgentPayment).order_by(AgentPayment.id))).scalars().all()
+        for row in rows:
+            row.created_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=10)
+            db.add(row)
+        await db.commit()
+    first, second = rows[0].id, rows[1].id
+    payouts["*"] = {**TEMPO_PENDING, "status": "failed"}      # the oldest waits for a person
+    assert (await agent_payments.reconcile(limit=1)).pending == 1
+    del payouts["*"]
+    payouts[f"0x{1:064x}"] = {**TEMPO_PENDING, "status": "failed"}   # still failed
+    assert (await agent_payments.reconcile(limit=1)).landed == 1        # the next one's turn
+    async with session_maker() as db:
+        assert (await db.get(AgentPayment, second)).status == "settled"
+        assert (await db.get(AgentPayment, first)).status == "settling"

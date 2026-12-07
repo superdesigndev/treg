@@ -778,7 +778,7 @@ async def reconcile(*, limit: int = 50) -> ReconcileResult:
         rows = (await db.execute(
             select(AgentPayment).where(AgentPayment.status == "settling",
                                        AgentPayment.created_at < cutoff, _on_configured_rails())
-            .order_by(AgentPayment.created_at).limit(limit))).scalars().all()
+            .order_by(AgentPayment.updated_at).limit(limit))).scalars().all()
         stuck = [(row.id, _rail(row.protocol, row.network), _unconfirmed(row)) for row in rows]
     for payment_id, rail, payment in stuck:
         assert rail is not None
@@ -791,6 +791,8 @@ async def reconcile(*, limit: int = 50) -> ReconcileResult:
             await _resolve_failed(payment_id, lookup.reason or "absent", lookup.reference)
             result.failed += 1
         else:
+            # To the back of the queue: rows that stay pending never hold back the ones after them.
+            await _requeue(payment_id)
             result.pending += 1
     await _close_credit_proofs(result, limit=limit)
     if settings.agent_payments_settlement == "stripe":
@@ -865,6 +867,14 @@ async def _claim_closed(payment_id: int, status: str, reason: str | None = None,
             .values(status=status, error=reason, reference=reference, updated_at=_now()))).rowcount
         await db.commit()
         return moved_rows == 1
+
+
+async def _requeue(payment_id: int) -> None:
+    async with session_maker() as db:
+        await db.execute(update(AgentPayment)
+                         .where(AgentPayment.id == payment_id, AgentPayment.status == "settling")
+                         .values(updated_at=_now()))
+        await db.commit()
 
 
 async def _resolve_failed(payment_id: int, reason: str, reference: str | None) -> None:

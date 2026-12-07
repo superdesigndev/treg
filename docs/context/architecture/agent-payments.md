@@ -310,7 +310,9 @@ The answer is `landed` (a successful receipt with a transfer of at least that am
 from the payer to `pay_to`): `_credit` books the same `topup` under the same `agentpay:<proof id>`
 reference, so a request and the reconciler crediting together book it once. `absent` (expired
 unsettled, reverted, or a transaction that moved something else): the row becomes `failed`, only if
-still `settling`. `pending` (not knowable yet, node unavailable): left for the next run.
+still `settling`. `pending` (not knowable yet, node unavailable): left for the next run, at the
+back of the queue (the batch is taken by `updated_at`, which a pending answer moves), so rows that
+stay pending never hold back newer ones.
 
 A `credit` row (x402 only: MPP draws credit with a proof, which leaves no row) is looked up the same way, once, after its `expires_at` plus `CREDIT_PROOF_GRACE`,
 when the chain's answer is final. `landed` (someone submitted the payment anyway): the row moves to
