@@ -252,21 +252,40 @@ func writeJSONAgent(path, root, name string, entry *ojson.Object, oauth bool) (s
 // and VS Code.
 var envRef = regexp.MustCompile(`\{env:[^}]+\}|\$\{[^}]+\}`)
 
+// keepEnvHeaders keeps an entry's headers when any of them names an environment variable, so the
+// agent's own wiring survives; a literal Authorization among them still takes the new token.
 func keepEnvHeaders(old any, entry *ojson.Object) {
-	o, ok := old.(*ojson.Object)
-	if !ok {
-		return
-	}
+	o, _ := old.(*ojson.Object)
 	headers, ok := o.Value("headers").(*ojson.Object)
 	if !ok {
 		return
 	}
+	var auth []string
+	refs, authRef := false, false
 	for _, k := range headers.Keys() {
-		if s, ok := headers.Value(k).(string); ok && envRef.MatchString(s) {
-			entry.Set("headers", headers)
-			return
+		s, _ := headers.Value(k).(string)
+		ref := envRef.MatchString(s)
+		refs = refs || ref
+		if strings.EqualFold(k, "Authorization") {
+			auth = append(auth, k)
+			authRef = authRef || ref
 		}
 	}
+	if !refs {
+		return
+	}
+	kept := headers.Copy()
+	if !authRef {
+		fresh, _ := entry.Value("headers").(*ojson.Object)
+		token := fresh.Value("Authorization")
+		if auth == nil {
+			auth = []string{"Authorization"}
+		}
+		for _, k := range auth {
+			kept.Set(k, token)
+		}
+	}
+	entry.Set("headers", kept)
 }
 
 // writeCodex writes one `[mcp_servers.<name>]` table. Any earlier table of that name, or of

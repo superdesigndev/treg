@@ -99,6 +99,17 @@ func TestJSONMergeKeepsHeadersThatNameAnEnvironmentVariable(t *testing.T) {
 	}
 }
 
+func TestJSONMergeKeepsAnEnvironmentHeaderButRefreshesALiteralToken(t *testing.T) {
+	for _, key := range []string{"Authorization", "authorization"} {
+		path := writeCase(t, `{"mcp": {"treg": {"url": "old", "headers": {"`+key+`": "Bearer tok-old", "X-Org": "{env:ORG}"}}}}`)
+		writeJSONAgent(path, "mcp", "treg", ojson.Ordered("url", "u", "headers", bearer("tok-new")), false)
+		want := `{"mcp": {"treg": {"url": "u", "headers": {"` + key + `": "Bearer tok-new", "X-Org": "{env:ORG}"}}}}`
+		if got := read(t, path); got != want {
+			t.Fatalf("got:\n%s", got)
+		}
+	}
+}
+
 func TestJSONMergeReplacesALiteralToken(t *testing.T) {
 	path := writeCase(t, `{"mcp": {"treg": {"url": "old", "headers": {"Authorization": "Bearer tok-old"}}}}`)
 	writeJSONAgent(path, "mcp", "treg", ojson.Ordered("url", "u", "headers", bearer("tok-new")), false)
