@@ -175,15 +175,10 @@ def _forgiven_stand_in(key: str, adapter: Adapter, contract: Contract, identity:
 
 
 def unscoped(adapter: Adapter, contract: Contract, identity: dict[str, Any]) -> tuple[str, ...]:
-    """The contract's scoping keys the caller supplied that this adapter never sends. Unlike an
+    """The contract's `scoping` keys the caller supplied that this adapter never sends. Unlike an
     ignored filter this is not a looser answer but a different question, so the candidate is
-    dropped, not ranked down: a {title}-only people search asked for {company_domain, title}
-    returns the same title-matched strangers for every company, and each one bills as a hit.
-
-    A caller-written stand-in key (q) is omitted when the adapter already hard-sends another
-    scoping key the caller supplied: a domain-capable child asked for {company_domain, q} still
-    answers at that company, so q is disclosed as a hinted ignored filter instead of dropping the
-    child. A q-only search still drops a child that cannot send q."""
+    dropped, not ranked down: a `{title}`-only people search asked for `{company_domain, title}`
+    returns the same title-matched strangers for every company, and each one bills as a hit."""
     used = _scope_used(adapter, contract, identity)
     return tuple(k for k in contract.scoping
                  if identity.get(k) not in (None, "") and k not in used
