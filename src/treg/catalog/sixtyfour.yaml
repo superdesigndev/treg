@@ -326,6 +326,9 @@ endpoints:
     name: Search people
     summary: Run one bounded page of Sixtyfour people search.
     body_allowlist: true
+    resource_ownership:
+      produces:
+        - {kind: people_search_cursor, path: next_cursor, optional: true}
     platform_request: &search_request
       body.mode: people
       body.persist_history: false
@@ -341,7 +344,7 @@ endpoints:
         max_results: {type: integer, required: true, enum: [10], example: 10}
         persist_history: {type: boolean, required: true, enum: [false], example: false}
         output_shape: {type: string, required: true, enum: [raw], example: raw}
-      note: "One page of at most ten results. Account search history and cursor replay are disabled on the shared key."
+      note: "At most ten results per search. A page can be short or empty while has_more is true: send its next_cursor to sixtyfour.people.search.next for the rest. Account search history is disabled on the shared key."
     cost: &search_cost
       type: per_result
       value: 0.1
@@ -356,6 +359,36 @@ endpoints:
     docs_url: https://docs.sixtyfour.ai/api-reference/search/search-query
     added: '2026-10-16'
     untestable: "Search can return personal contact data; live count and charge were checked without storing rows."
+
+  - id: sixtyfour.people.search.next
+    capability: people.search
+    platform: people
+    domain: contacts
+    scope: any_account
+    kind: utility
+    people_data: true
+    method: POST
+    path: /search/query
+    name: Get the next page of a people search
+    summary: Get the rest of a Sixtyfour people search whose page came back short.
+    body_allowlist: true
+    resource_ownership:
+      requires: {kind: people_search_cursor, param: cursor, in: body}
+      produces:
+        - {kind: people_search_cursor, path: next_cursor, optional: true}
+    input:
+      bodyType: json
+      body:
+        cursor: {type: string, required: true, note: "next_cursor from sixtyfour.people.search or the previous page. It expires after cursor_expires_in_seconds."}
+      note: "Send the cursor alone. All pages of one search share its ten-result limit."
+    cost:
+      <<: *search_cost
+      confidence: documented
+      source: docs
+      note: "0.1 credit per returned row; charge_credits settles the exact amount."
+    docs_url: https://docs.sixtyfour.ai/api-reference/search/search-query
+    added: '2026-12-07'
+    untestable: "Needs a live cursor from a search, and can return personal contact data."
 
   - id: sixtyfour.companies.search
     capability: companies.search
