@@ -780,6 +780,7 @@ class CallOut(TypedDict, total=False):
 class TeamCallOut(CallOut, total=False):
     result_state: Literal["empty"] | None
     call_template: str | None
+    reserved_usd: float | None
 
 
 class ResourcesOut(TypedDict, total=False):
@@ -806,6 +807,7 @@ class MediaOut(CallOut, total=False):
     """Structured metadata paired with native MCP audio content."""
 
     result_state: Literal["empty"] | None
+    reserved_usd: float | None
 
 
 class BalanceOut(TypedDict, total=False):
@@ -2684,7 +2686,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             # and never derived from the request: two identical searches an hour apart are new work,
             # not a retry, and a server-invented key would hand back the stale answer — a 24-hour
             # cache wearing an idempotency badge.
-            client.headers["Idempotency-Key"] = _header_idempotency_key(idempotency_key)
+            extra_headers["Idempotency-Key"] = _header_idempotency_key(idempotency_key)
         # The SAME route the CLI and the proxy use, so the tool ACL, deny rules, both daily caps,
         # the balance reserve and the settle all happen exactly once, in one place. params= is
         # only passed when there ARE pairs — see the inline-query gotcha above.
@@ -2764,12 +2766,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                        "idempotency_key — nothing was charged for it")
     # Set by /call/ on a METERED call only — a team's own key is never charged, and its absence
     # therefore means "not applicable" rather than "free".
-    spent = r.headers.get("X-Treg-Cost-Micro")
-    if spent is not None:
-        try:
-            out["cost_usd"] = round(int(spent) / 1_000_000, 6)
-        except ValueError:
-            pass
+    _apply_charge_receipt(out, r, surface=surface)
     # The relay disclosure. `/call/` says it in a header; an MCP client never sees headers, and an
     # agent reading `cost_usd` on a "free" endpoint needs it to explain the charge to the human.
     served_via = r.headers.get("X-Treg-Served-Via")
@@ -2852,6 +2849,27 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     _call_refusal_guidance(out, r, surface)
     _call_recovery_guidance(out, r, ep, surface)
     return out
+
+
+def _apply_charge_receipt(out: dict[str, Any], r: httpx.Response, *, surface: _SurfacePolicy) -> None:
+    spent = r.headers.get("X-Treg-Cost-Micro")
+    if spent is not None:
+        try:
+            out["cost_usd"] = round(int(spent) / 1_000_000, 6)
+        except ValueError:
+            pass
+    if surface is not _TEAM_SURFACE or out.get("replayed"):
+        return
+    reserved = r.headers.get("X-Treg-Reserved-Micro", "")
+    if not (reserved.isascii() and reserved.isdigit() and len(reserved) < 20):
+        return
+    out["reserved_usd"] = round(int(reserved) / 1_000_000, 6)
+    if r.headers.get("X-Treg-Route-Outcome") == "pending":
+        # Routed pending calls may carry nonzero already-incurred cost from earlier attempts.
+        if out.get("cost_usd") == 0:
+            out.pop("cost_usd", None)
+    else:
+        out.pop("cost_usd", None)
 
 
 def _call_result_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
@@ -3103,7 +3121,7 @@ async def _call_media_impl(
         if inbound_meta:
             extra_headers["X-Treg-Meta"] = str(inbound_meta)
         if idempotency_key:
-            client.headers["Idempotency-Key"] = _header_idempotency_key(idempotency_key)
+            extra_headers["Idempotency-Key"] = _header_idempotency_key(idempotency_key)
         kw: dict[str, Any] = {"headers": extra_headers} if extra_headers else {}
         if isinstance(body, str):
             kw["content"] = body.encode()
@@ -3123,11 +3141,7 @@ async def _call_media_impl(
         metadata["call_id"] = call_id
     if response.headers.get("X-Treg-Idempotent-Replay") == "true":
         metadata["replayed"] = True
-    if spent := response.headers.get("X-Treg-Cost-Micro"):
-        try:
-            metadata["cost_usd"] = round(int(spent) / 1_000_000, 6)
-        except ValueError:
-            pass
+    _apply_charge_receipt(metadata, response, surface=surface)
     _call_result_guidance(metadata, response, catalog_store.load().by_id.get(endpoint_id), surface)
     mime = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     if 200 <= response.status_code < 300 and mime.startswith("audio/"):
