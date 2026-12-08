@@ -1,0 +1,341 @@
+provider: scrapeatlas
+source:
+  docs: https://scrapeatlas.com/docs/
+  openapi: https://scrapeatlas.com/docs/openapi.json
+  curated: '2026-12-08'
+pricing_url: https://scrapeatlas.com/#pricing
+
+# One credit per successful request, partial results and valid empty collections included; failed
+# requests cost 0. Every answer carries the charge in the `x-credits-charged` response header
+# (1 on a hit or an empty collection, 0 on a 400/401/404), so that header is the bill.
+# A not-found target answers HTTP 404 {"success": false, "status": "failed",
+# "failure": {"code": "not_found"}} with x-credits-charged: 0.
+defaults:
+  settle: {reported: {header: x-credits-charged, unit: credit}}
+  bill: {miss: charged, error: charged}
+  error: {when: {path: response.success, op: equals, value: false}}
+  provenance: {source: docs, source_url: 'https://scrapeatlas.com/#pricing', checked: '2026-12-08', confidence: documented}
+
+endpoints:
+  # --- TikTok ---------------------------------------------------------------------------------
+  - id: scrapeatlas.tiktok.user.profile
+    added: '2026-12-08'
+    capability: tiktok.user.profile
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/profile
+    name: "TikTok profile by handle or user id"
+    summary: "Get a public TikTok profile by handle or numeric user id: user record, bio, verification and follower, following, like and video counts"
+    input:
+      queryParams:
+        handle: {type: string, required: false, maxLength: 25, note: "TikTok username, leading @ accepted; one of handle or user_id", example: "tiktok"}
+        user_id: {type: string, required: false, note: "numeric TikTok user id; one of handle or user_id", example: "107955"}
+    test_request:
+      queryParams: {handle: "tiktok"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no TikTok account with this handle or id (failure.code not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/tiktok/profile/
+
+  - id: scrapeatlas.tiktok.user.videos
+    added: '2026-12-08'
+    capability: tiktok.user.videos
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/profile/videos
+    name: "List a TikTok profile's videos"
+    summary: "List a creator's public TikTok videos, newest, most popular or oldest first, with captions, stats and a cursor for the next page"
+    input:
+      queryParams:
+        handle: {type: string, required: false, maxLength: 25, note: "TikTok username; one of handle or user_id", example: "tiktok"}
+        user_id: {type: string, required: false, note: "numeric TikTok user id; one of handle or user_id"}
+        max_cursor: {type: string, required: false, note: "the previous page's `cursor` value"}
+        sort_by: {type: string, required: false, enum: [latest, popular, oldest], note: "default latest", example: "latest"}
+        region: {type: string, required: false, note: "two-letter region code", example: "US"}
+        since: {type: string, required: false, note: "earliest publication time, ISO 8601 or Unix seconds", example: "2026-11-01T00:00:00Z"}
+        until: {type: string, required: false, note: "publication time to stop before, ISO 8601 or Unix seconds; later than since"}
+    test_request:
+      queryParams: {handle: "tiktok"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "each page is one request"}
+    miss: {status: [404], ok_when: {path: response.itemList, op: empty}, means: "no TikTok account with this handle or id (failure.code not_found, 0 credits); an empty page answers 200 and costs 1 credit"}
+    docs_url: https://scrapeatlas.com/docs/platforms/tiktok/profile-videos/
+
+  - id: scrapeatlas.tiktok.video.detail
+    added: '2026-12-08'
+    capability: tiktok.video.detail
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/video
+    name: "TikTok video or photo post by URL"
+    summary: "Get one TikTok video or photo post by permalink or share link: author, caption, stats, music, hashtags and video addresses"
+    input:
+      queryParams:
+        url: {type: string, required: true, maxLength: 512, note: "tiktok.com/@handle/video/{id}, /photo/{id}, tiktok.com/t/{code} or vm.tiktok.com/{code}", example: "https://www.tiktok.com/@tiktok/video/7715596235788307725"}
+    test_request:
+      queryParams: {url: "https://www.tiktok.com/@tiktok/video/7715596235788307725"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no TikTok post at this URL (failure.code not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/tiktok/video/
+
+  - id: scrapeatlas.tiktok.search.videos
+    added: '2026-12-08'
+    capability: tiktok.search.videos
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/search/keyword
+    name: "Search TikTok videos by keyword"
+    summary: "Search TikTok videos by keyword with optional date window, sort and region, returning video records and a cursor plus search_id for the next page"
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 100, note: "search text", example: "pasta recipe"}
+        cursor: {type: string, required: false, note: "the previous page's `cursor`; send it with that page's search_id"}
+        search_id: {type: string, required: false, note: "the first page's `search_id`"}
+        publish_time: {type: string, required: false, enum: [all-time, yesterday, this-week, this-month, last-3-months, last-6-months], example: "this-month"}
+        sort_by: {type: string, required: false, enum: [relevance, most-liked, date-posted], example: "relevance"}
+        region: {type: string, required: false, note: "two-letter region code", example: "US"}
+    test_request:
+      queryParams: {query: "pasta recipe"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "each page is one request"}
+    miss: {when: {path: response.item_list, op: empty}}
+    docs_url: https://scrapeatlas.com/docs/platforms/tiktok/search-keyword/
+
+  # --- Instagram ------------------------------------------------------------------------------
+  - id: scrapeatlas.instagram.user.profile
+    added: '2026-12-08'
+    capability: instagram.user.profile
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/profile
+    name: "Instagram profile by handle or user id"
+    summary: "Get a public Instagram profile by handle or numeric user id: bio, links, follower and following counts, verification, business category and profile pictures"
+    input:
+      queryParams:
+        handle: {type: string, required: false, maxLength: 31, note: "Instagram username, leading @ accepted; exactly one of handle or user_id", example: "instagram"}
+        user_id: {type: string, required: false, note: "numeric Instagram user id; exactly one of handle or user_id", example: "25025320"}
+        trim: {type: string, required: false, enum: ['true', 'false'], note: "true returns a compact profile projection", example: 'false'}
+    test_request:
+      queryParams: {handle: "instagram"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Instagram account with this handle or id (failure.code not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/instagram/profile/
+
+  - id: scrapeatlas.instagram.user.posts
+    added: '2026-12-08'
+    capability: instagram.user.posts
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/user/posts
+    name: "List an Instagram user's posts"
+    summary: "List a public Instagram account's recent posts with caption, media type, counts and permalink, plus a next_max_id cursor"
+    input:
+      queryParams:
+        handle: {type: string, required: true, maxLength: 31, note: "Instagram username, leading @ accepted", example: "instagram"}
+        next_max_id: {type: string, required: false, note: "the previous page's `next_max_id`"}
+        trim: {type: string, required: false, enum: ['true', 'false'], note: "true keeps a compact set of item keys", example: 'false'}
+        since: {type: string, required: false, note: "earliest publication time, ISO 8601 or Unix seconds"}
+        until: {type: string, required: false, note: "publication time to stop before, ISO 8601 or Unix seconds; later than since"}
+    test_request:
+      queryParams: {handle: "instagram"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "each page is one request"}
+    miss: {status: [404], ok_when: {path: response.items, op: empty}, means: "no Instagram account with this handle (failure.code not_found, 0 credits); an empty page answers 200 and costs 1 credit"}
+    docs_url: https://scrapeatlas.com/docs/platforms/instagram/user-posts/
+
+  - id: scrapeatlas.instagram.post.detail
+    added: '2026-12-08'
+    capability: instagram.post.detail
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/post
+    name: "Instagram post or reel by URL"
+    summary: "Get one Instagram post, reel or video by permalink: owner, caption, media, like and comment counts and a page of comments"
+    input:
+      queryParams:
+        url: {type: string, required: true, maxLength: 2048, note: "instagram.com/p/{code}/, /reel/{code}/ or /tv/{code}/", example: "https://www.instagram.com/p/DgqQpN8GCOh/"}
+        trim: {type: string, required: false, enum: ['true', 'false'], note: "true returns a compact projection"}
+        include_comments: {type: string, required: false, enum: ['true', 'false'], note: "default true; false skips comment edges and answers status partial"}
+        include_views: {type: string, required: false, enum: ['true', 'false'], note: "default false; true adds video_view_count for a video"}
+    test_request:
+      queryParams: {url: "https://www.instagram.com/p/DgqQpN8GCOh/"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no Instagram post at this URL (failure.code not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/instagram/post/
+
+  # --- YouTube --------------------------------------------------------------------------------
+  - id: scrapeatlas.youtube.video.detail
+    added: '2026-12-08'
+    capability: youtube.video.detail
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/video
+    name: "YouTube video or Short by URL"
+    summary: "Get a YouTube video or Short by URL or id: title, description, channel, view, like and comment counts, publish date, duration and keywords"
+    input:
+      queryParams:
+        url: {type: string, required: true, maxLength: 2048, note: "watch, youtu.be, /shorts/, /embed/ or /live/ URL, or a bare 11-character video id", example: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+        language: {type: string, required: false, note: "language code sent as Accept-Language", example: "en"}
+    test_request:
+      queryParams: {url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no YouTube video at this URL or id (failure.code not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/youtube/video/
+
+  - id: scrapeatlas.youtube.search.videos
+    added: '2026-12-08'
+    capability: youtube.search.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/search
+    name: "Search YouTube"
+    summary: "Search YouTube by keyword with upload-date, sort, type, duration and region filters, returning videos, Shorts, channels and playlists with a continuation token"
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, note: "search text", example: "pasta recipe"}
+        uploadDate: {type: string, required: false, enum: [last_hour, today, this_week, this_month, this_year]}
+        sortBy: {type: string, required: false, enum: [relevance, popular], note: "default relevance"}
+        type: {type: string, required: false, enum: [videos, shorts, channels, playlists], note: "default mixed results", example: "videos"}
+        duration: {type: string, required: false, enum: [under_3_min, between_3_and_20_min, over_20_min], note: "implies type=videos"}
+        region: {type: string, required: false, note: "two-letter region code, default US", example: "US"}
+        continuationToken: {type: string, required: false, note: "the previous page's `continuationToken`, passed back unchanged"}
+    test_request:
+      queryParams: {query: "pasta recipe"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "each page is one request"}
+    miss: {when: [{path: response.videos, op: empty}, {path: response.shorts, op: empty}, {path: response.channels, op: empty}, {path: response.playlists, op: empty}]}
+    docs_url: https://scrapeatlas.com/docs/platforms/youtube/search/
+
+  - id: scrapeatlas.youtube.channel.videos
+    added: '2026-12-08'
+    capability: youtube.channel.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/channel-videos
+    name: "List a YouTube channel's videos"
+    summary: "List a channel's videos by channel id, handle or URL, latest, popular or oldest first, with titles, view counts and a continuation token"
+    input:
+      queryParams:
+        channelId: {type: string, required: false, note: "UC… channel id; exactly one of channelId, handle or url on the first page"}
+        handle: {type: string, required: false, maxLength: 64, note: "channel handle with or without @", example: "@YouTube"}
+        url: {type: string, required: false, maxLength: 2048, note: "channel URL (youtube.com/@handle, /channel/UC…, /user/name, /c/name)"}
+        continuationToken: {type: string, required: false, note: "the previous page's `continuationToken`, passed back unchanged"}
+        sort: {type: string, required: false, enum: [latest, popular, oldest], note: "default latest"}
+    test_request:
+      queryParams: {handle: "@YouTube"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "each page is one request"}
+    miss: {status: [404], ok_when: {path: response.videos, op: empty}, means: "no YouTube channel for this id, handle or URL (failure.code not_found, 0 credits); an empty page answers 200 and costs 1 credit"}
+    docs_url: https://scrapeatlas.com/docs/platforms/youtube/channel-videos/
+
+  # --- X (Twitter) ----------------------------------------------------------------------------
+  - id: scrapeatlas.x.user.profile
+    added: '2026-12-08'
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/twitter/profile
+    name: "X (Twitter) profile by handle"
+    summary: "Get a public X profile by handle: name, bio, creation date, follower, following and post counts, verification and avatar"
+    input:
+      queryParams:
+        handle: {type: string, required: true, maxLength: 16, note: "1-15 letters, digits or underscores, leading @ accepted", example: "X"}
+    test_request:
+      queryParams: {handle: "X"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no X account with this handle (failure.code not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/twitter/profile/
+
+  - id: scrapeatlas.x.user.posts
+    added: '2026-12-08'
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/twitter/user-tweets
+    name: "List an X (Twitter) user's public posts"
+    summary: "List an X account's public posts, newest first or X's ranked selection, with text, media, view and engagement counts"
+    input:
+      queryParams:
+        handle: {type: string, required: true, maxLength: 16, note: "1-15 letters, digits or underscores, leading @ accepted", example: "X"}
+        trim: {type: string, required: false, enum: ['true', 'false'], note: "true returns a compact tweet projection"}
+        sort: {type: string, required: false, enum: [latest, ranked], note: "default latest"}
+        since: {type: string, required: false, note: "earliest publication time, ISO 8601 or Unix seconds"}
+        until: {type: string, required: false, note: "publication time to stop before, ISO 8601 or Unix seconds; later than since"}
+    test_request:
+      queryParams: {handle: "X"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], ok_when: {path: response.tweets, op: empty}, means: "no X account with this handle (failure.code not_found, 0 credits); an empty page answers 200 and costs 1 credit"}
+    docs_url: https://scrapeatlas.com/docs/platforms/twitter/user-tweets/
+
+  # --- Reddit ---------------------------------------------------------------------------------
+  - id: scrapeatlas.reddit.subreddit.posts
+    added: '2026-12-08'
+    capability: reddit.subreddit.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /v1/reddit/subreddit
+    name: "List a subreddit's posts"
+    summary: "List a subreddit's posts sorted new, hot, best, top or rising, with title, author, score, comment count and an `after` cursor"
+    input:
+      queryParams:
+        subreddit: {type: string, required: true, note: "subreddit name without r/, 2-21 letters, digits or underscores", example: "programming"}
+        sort: {type: string, required: false, enum: [best, hot, new, top, rising], default: new}
+        timeframe: {type: string, required: false, enum: [all, day, week, month, year], default: all}
+        after: {type: string, required: false, note: "the previous page's `after`"}
+        since: {type: string, required: false, note: "earliest publication time, ISO 8601 or Unix seconds"}
+        until: {type: string, required: false, note: "publication time to stop before, ISO 8601 or Unix seconds; later than since"}
+    test_request:
+      queryParams: {subreddit: "programming"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "each page is one request"}
+    miss: {status: [404], ok_when: {path: response.posts, op: empty}, means: "no subreddit with this name (error not_found, 0 credits); an empty page answers 200 and costs 1 credit"}
+    docs_url: https://scrapeatlas.com/docs/platforms/reddit/posts/
+
+  - id: scrapeatlas.reddit.search.posts
+    added: '2026-12-08'
+    capability: reddit.search.posts
+    platform: reddit
+    scope: any_account
+    method: GET
+    path: /v1/reddit/search
+    name: "Search Reddit posts or comments"
+    summary: "Search public Reddit posts or comments across all communities with sort, timeframe and exact-match options, returning matches and an `after` cursor"
+    input:
+      queryParams:
+        query: {type: string, required: true, minLength: 1, maxLength: 500, note: "search text", example: "pasta recipe"}
+        filter: {type: string, required: false, enum: [posts, comments], default: posts}
+        sort: {type: string, required: false, enum: [relevance, new, top, comment_count], default: relevance}
+        timeframe: {type: string, required: false, enum: [all, hour, day, week, month, year], default: all}
+        exact_match: {type: boolean, required: false, default: false, note: "true keeps only results containing every query word"}
+        after: {type: string, required: false, note: "the previous page's `after`"}
+    test_request:
+      queryParams: {query: "pasta recipe"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "each page is one request"}
+    miss: {when: {path: response.posts, op: empty}}
+    docs_url: https://scrapeatlas.com/docs/platforms/reddit/global-search/
+
+  # --- LinkedIn -------------------------------------------------------------------------------
+  - id: scrapeatlas.linkedin.company.profile
+    added: '2026-12-08'
+    capability: linkedin.company.profile
+    platform: linkedin
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/company
+    name: "LinkedIn company page by URL"
+    summary: "Get a public LinkedIn company, school or showcase page: description, industry, size, headquarters, followers, website, specialties and recent posts"
+    input:
+      queryParams:
+        url: {type: string, required: true, maxLength: 500, note: "linkedin.com/company/{slug} URL", example: "https://www.linkedin.com/company/shopify"}
+    test_request:
+      queryParams: {url: "https://www.linkedin.com/company/shopify"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    people_data: false
+    miss: {status: [404], means: "no LinkedIn page at this URL (failure.code not_found, 0 credits)"}
+    docs_url: https://scrapeatlas.com/docs/platforms/linkedin/company/

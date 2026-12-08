@@ -2400,6 +2400,35 @@ SCRAPECREATORS = OAuthProvider(
 )
 
 
+SCRAPEATLAS = OAuthProvider(
+    service="scrapeatlas",
+    display_name="ScrapeAtlas",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ScrapeAtlas API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://scrapeatlas.com/dashboard/keys/",
+    setup_action_label="Get your ScrapeAtlas API key",
+    setup_steps=(
+        "Sign up at scrapeatlas.com (100 free credits, no card) and open Dashboard, then API keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=(
+        "Data calls cost 1 credit per successful request, partial results and valid empty "
+        "collections included; failed requests cost 0. The account-usage check is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Public profiles, posts, videos, comments and ads from TikTok, Instagram, YouTube, X, Reddit, LinkedIn and 50+ more platforms.",
+    base_url="https://api.scrapeatlas.com",
+    docs_url="https://scrapeatlas.com/docs/",
+    probe_path="/v1/usage?days=1",  # 0 credits; an invalid key gets 401 failure.code "unauthorized"
+)
+
+
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
     display_name="DataForSEO",
@@ -4835,7 +4864,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, SCRAPEATLAS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
