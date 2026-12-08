@@ -673,7 +673,8 @@ so a wheel operator pins versions in their own requirements.
 **Release order.** The served installer installs the CLI from PyPI, so a server change that needs a
 new CLI ships only after that CLI is released. After a release is on PyPI, set `TREG_CLI_LATEST_VERSION` to it so
 older CLIs are told to update; set `TREG_CLI_MIN_VERSION` when a server change stops an older CLI
-from working. A binary version there (a prerelease such as `1.0.0-beta.7` is shown as written) only
+from working. A binary version there must be the one the stable channel serves, since a Python
+CLI's update moves it to stable (a prerelease such as `1.0.0-beta.7` is shown as written), and only
 makes sense with `TREG_CLI_BINARY_MIGRATE_PERCENT` at 100: below it, the rest of the Python CLIs
 update into the Python CLI again and keep being told.
 
