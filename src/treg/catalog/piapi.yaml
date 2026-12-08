@@ -61,24 +61,30 @@ endpoints:
           required: true
           properties:
             prompt: {type: string, required: true, example: "A paper boat drifts across a quiet pond at sunrise.", note: "Refer to references as @image1, @audio1."}
-            duration: {type: integer, required: false, default: 5, min: 5, max: 30, enum: [5, 8, 10, 15, 20, 25, 30], example: 5}
+            duration: {type: integer, required: false, default: 5, min: -1, max: 30, enum: [-1, 5, 8, 10, 15, 20, 25, 30], example: 5, note: "Seconds of output: 5, 8, 10, 15, 20, 25 or 30, or -1 for a video edit (input.omni_reference_task_type edit), where the output follows the source clip in video_urls. -1 reserves 30 seconds at the requested resolution; every task settles at the points PiAPI reports consumed on the completed task."}
             resolution: {type: string, required: false, default: 480p, enum: [480p, 720p, 1080p], example: 480p}
-            aspect_ratio: {type: string, required: false, default: "16:9", enum: ["21:9", "16:9", "9:16", "4:3", "1:1", "3:4"], example: "16:9"}
+            aspect_ratio: {type: string, required: false, default: "16:9", enum: [adaptive, "21:9", "16:9", "9:16", "4:3", "1:1", "3:4"], example: "16:9", note: "adaptive lets the model pick the ratio from the inputs. Video editing and extension (omni_reference_task_type edit or extend) accept only adaptive; when it is omitted there, PiAPI fills it in."}
             image_urls: {type: array, items: {type: string}, required: false, note: "Up to 9 public image URLs. Each URL must answer a plain GET with the raw image bytes and an image/* content-type (signed cloud-storage or CDN links work; file-page hosts such as tmpfiles.org return HTML and the task fails). `treg host <file>` prints a URL that satisfies this."}
             video_urls: {type: array, items: {type: string}, required: false, note: "Up to 3 public video URLs. The path must end in .mp4 or .mov (Seedance checks the extension, not Content-Type). `treg host <file>` prints a URL that satisfies this."}
             audio_urls: {type: array, items: {type: string}, required: false, note: "Up to 3 public audio URLs, 15 s total. The path must end in .mp3 or .wav (Seedance checks the extension, not Content-Type). `treg host <file>` prints a URL that satisfies this."}
+            mode: {type: string, required: false, enum: [text_to_video, first_last_frames, omni_reference], note: "PiAPI detects the mode from the supplied references when it is omitted. omni_reference takes image, video and audio references, and is the mode for video editing and extension."}
+            omni_reference_task_type: {type: string, required: false, enum: [auto, reference, edit, extend], note: "Declares the omni_reference task so PiAPI checks its requirements at submission. edit needs a 4-30 s source in video_urls, aspect_ratio adaptive and duration -1; extend needs a source in video_urls and aspect_ratio adaptive, and duration is the output length."}
       bodyType: json
     test_request:
       body: {model: seedance, task_type: seedance-2.5, input: {prompt: "A paper boat drifts across a quiet pond at sunrise.", duration: 5, resolution: 480p, aspect_ratio: "16:9"}}
     cost:
       type: per_success
       table:
-        - {when: {body.input.resolution: 480p}, value: 0.15, times: body.input.duration}
-        - {when: {body.input.resolution: 720p}, value: 0.35, times: body.input.duration}
-        - {when: {body.input.resolution: 1080p}, value: 0.80, times: body.input.duration}
-      fallback: {value: 24.01, note: "Thirty seconds of 1080p output at the documented per-second rate ($24.00), rounded up a cent to clear float comparison."}
+        - {when: {body.input.resolution: 480p, body.input.duration: -1}, value: 4.5}
+        - {when: {body.input.resolution: 720p, body.input.duration: -1}, value: 10.5}
+        - {when: {body.input.resolution: 1080p, body.input.duration: -1}, value: 24.0}
+        - {when: {body.input.resolution: 480p}, value: 0.15, times: body.input.duration, times_min: 5}
+        - {when: {body.input.resolution: 720p}, value: 0.35, times: body.input.duration, times_min: 5}
+        - {when: {body.input.resolution: 1080p}, value: 0.80, times: body.input.duration, times_min: 5}
+      fallback: {value: 24.01, note: "Thirty seconds of 1080p output at the documented per-second rate ($24.00), rounded up a cent to clear float comparison. The -1 (edit) rows reserve thirty seconds at the requested resolution; the table is the reserve only, the points PiAPI reports consumed settle."}
       currency: USD
-      settle: table
+      settle: usage
+      usage: {terms: [{path: data.meta.usage.consume, rate: 0.000001}], unit: million_points}
       source: observed
       source_url: https://piapi.ai/seedance-2-5
       checked: 2026-09-14
@@ -107,24 +113,30 @@ endpoints:
           required: true
           properties:
             prompt: {type: string, required: true, example: "The subject in @image1 slowly turns toward the camera."}
-            duration: {type: integer, required: false, default: 5, min: 5, max: 30, enum: [5, 8, 10, 15, 20, 25, 30], example: 5}
+            duration: {type: integer, required: false, default: 5, min: -1, max: 30, enum: [-1, 5, 8, 10, 15, 20, 25, 30], example: 5, note: "Seconds of output: 5, 8, 10, 15, 20, 25 or 30, or -1 for a video edit (input.omni_reference_task_type edit), where the output follows the source clip in video_urls. -1 reserves 30 seconds at the requested resolution; every task settles at the points PiAPI reports consumed on the completed task."}
             resolution: {type: string, required: false, default: 480p, enum: [480p, 720p, 1080p], example: 480p}
-            aspect_ratio: {type: string, required: false, default: "16:9", enum: ["21:9", "16:9", "9:16", "4:3", "1:1", "3:4"], example: "9:16"}
+            aspect_ratio: {type: string, required: false, default: "16:9", enum: [adaptive, "21:9", "16:9", "9:16", "4:3", "1:1", "3:4"], example: "9:16", note: "adaptive lets the model pick the ratio from the inputs. Video editing and extension (omni_reference_task_type edit or extend) accept only adaptive; when it is omitted there, PiAPI fills it in."}
             image_urls: {type: array, items: {type: string}, required: false, example: ["https://picsum.photos/seed/treg-aigc/720/1280"], note: "Up to 9 public image URLs. A real person's face must be pre-approved in the Private Asset Library of the connected account. Each URL must answer a plain GET with the raw image bytes and an image/* content-type (signed cloud-storage or CDN links work; file-page hosts such as tmpfiles.org return HTML and the task fails). `treg host <file>` prints a URL that satisfies this."}
             video_urls: {type: array, items: {type: string}, required: false, note: "Up to 3 public video URLs. The path must end in .mp4 or .mov (Seedance checks the extension, not Content-Type). `treg host <file>` prints a URL that satisfies this."}
             audio_urls: {type: array, items: {type: string}, required: false, note: "Up to 3 public audio URLs, 15 s total. The path must end in .mp3 or .wav (Seedance checks the extension, not Content-Type). `treg host <file>` prints a URL that satisfies this."}
+            mode: {type: string, required: false, enum: [text_to_video, first_last_frames, omni_reference], note: "PiAPI detects the mode from the supplied references when it is omitted. omni_reference takes image, video and audio references, and is the mode for video editing and extension."}
+            omni_reference_task_type: {type: string, required: false, enum: [auto, reference, edit, extend], note: "Declares the omni_reference task so PiAPI checks its requirements at submission. edit needs a 4-30 s source in video_urls, aspect_ratio adaptive and duration -1; extend needs a source in video_urls and aspect_ratio adaptive, and duration is the output length."}
       bodyType: json
     test_request:
       body: {model: seedance, task_type: seedance-2.5-less-restriction, input: {prompt: "The subject in @image1 slowly turns toward the camera.", duration: 5, resolution: 480p, aspect_ratio: "9:16", image_urls: ["https://picsum.photos/seed/treg-aigc/720/1280"]}}
     cost:
       type: per_success
       table:
-        - {when: {body.input.resolution: 480p}, value: 0.165, times: body.input.duration}
-        - {when: {body.input.resolution: 720p}, value: 0.385, times: body.input.duration}
-        - {when: {body.input.resolution: 1080p}, value: 0.88, times: body.input.duration}
-      fallback: {value: 26.41, note: "Thirty seconds of 1080p output at the documented per-second rate ($26.40), rounded up a cent to clear float comparison."}
+        - {when: {body.input.resolution: 480p, body.input.duration: -1}, value: 4.95}
+        - {when: {body.input.resolution: 720p, body.input.duration: -1}, value: 11.55}
+        - {when: {body.input.resolution: 1080p, body.input.duration: -1}, value: 26.4}
+        - {when: {body.input.resolution: 480p}, value: 0.165, times: body.input.duration, times_min: 5}
+        - {when: {body.input.resolution: 720p}, value: 0.385, times: body.input.duration, times_min: 5}
+        - {when: {body.input.resolution: 1080p}, value: 0.88, times: body.input.duration, times_min: 5}
+      fallback: {value: 26.41, note: "Thirty seconds of 1080p output at the documented per-second rate ($26.40), rounded up a cent to clear float comparison. The -1 (edit) rows reserve thirty seconds at the requested resolution; the table is the reserve only, the points PiAPI reports consumed settle."}
       currency: USD
-      settle: table
+      settle: usage
+      usage: {terms: [{path: data.meta.usage.consume, rate: 0.000001}], unit: million_points}
       source: observed
       source_url: https://piapi.ai/seedance-2-5
       checked: 2026-09-14
