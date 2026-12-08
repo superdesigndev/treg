@@ -2400,6 +2400,32 @@ SCRAPECREATORS = OAuthProvider(
 )
 
 
+TWITTERAPI = OAuthProvider(
+    service="twitterapi",
+    display_name="TwitterAPI.io",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your TwitterAPI.io API key",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://twitterapi.io/dashboard",
+    setup_action_label="Get your TwitterAPI.io API key",
+    setup_steps=(
+        "Sign in at twitterapi.io and open the Dashboard.",
+        "Copy your API key.",
+    ),
+    setup_note="Pay-as-you-go in credits ($1 = 100,000 credits, 15-credit minimum per call); GET /oapi/my/info is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Read X (Twitter) posts, profiles, replies, followers, trends, lists and communities in real time.",
+    base_url="https://api.twitterapi.io",
+    docs_url="https://docs.twitterapi.io",
+    probe_path="/oapi/my/info",
+)
+
+
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
     display_name="DataForSEO",
@@ -4835,7 +4861,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, TWITTERAPI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,

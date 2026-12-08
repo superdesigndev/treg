@@ -1,0 +1,352 @@
+provider: twitterapi
+source:
+  docs: https://docs.twitterapi.io
+  openapi: https://docs.twitterapi.io/api-reference/openapi.json
+  curated: '2026-12-08'
+pricing_url: https://twitterapi.io/pricing
+defaults:
+  provenance:
+    source: docs
+    source_url: https://twitterapi.io/pricing
+    checked: '2026-12-08'
+    confidence: verified
+
+endpoints:
+  - id: twitterapi.x.search.posts
+    added: '2026-12-08'
+    capability: x.search.posts
+    platform: x
+    domain: search
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/advanced_search
+    name: Search X posts
+    summary: Search X posts with full boolean and date operators and return up to 20 posts per cursor page with author metadata, engagement counts and media.
+    note: "Each page returns up to 20 posts with `has_next_page` and `next_cursor`; pass `next_cursor` as `cursor` on the next call."
+    input:
+      queryParams:
+        query: {type: string, required: true, example: "from:Cloudflare", note: "X advanced search syntax (`from:`, `to:`, `since:YYYY-MM-DD`, `until:YYYY-MM-DD`, `min_faves:`, `-filter:replies`, `lang:`)."}
+        queryType: {type: string, required: true, default: Latest, enum: [Latest, Top], example: Latest}
+        cursor: {type: string, required: false, note: "Pagination token from the previous page's `next_cursor`."}
+    test_request:
+      queryParams: {query: "from:Cloudflare", queryType: Latest}
+    price: {value: '15', currency: credit, per: 1, unit: post, note: "15 credits ($0.00015) per post returned ($0.15 per 1,000 posts), up to 20 posts (300 credits / $0.003) per cursor page, with a 15-credit ($0.00015) minimum when 0 posts match."}
+    bill: {miss: charged}
+    miss: {when: {path: response.tweets, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/tweet_advanced_search
+
+  - id: twitterapi.x.user.profile
+    added: '2026-12-08'
+    capability: x.user.profile
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/info
+    name: Get X user profile
+    summary: Fetch a public X user profile by handle, including user id, display name, bio, verification state, follower counts and pinned tweet ids.
+    input:
+      queryParams:
+        userName: {type: string, required: true, example: "Cloudflare", note: "X handle without a leading `@`."}
+    test_request:
+      queryParams: {userName: "Cloudflare"}
+    price: {value: '18', currency: credit, per: 1, unit: call, note: "18 credits ($0.00018) per profile lookup, also when the handle does not exist."}
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data, op: empty}, {path: response.data.id, op: absent}]}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_user_by_username
+
+  - id: twitterapi.x.user.posts
+    added: '2026-12-08'
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/last_tweets
+    name: List X user posts
+    summary: List an X account's recent posts in reverse chronological order, up to 20 posts per cursor page, plus any pinned post.
+    note: "Supply either `userName` or `userId`. Answers nest posts under `data.tweets` alongside `data.pin_tweet`."
+    input:
+      queryParams:
+        userName: {type: string, required: false, example: "Stripe", note: "X handle without `@`; required when `userId` is omitted."}
+        userId: {type: string, required: false, note: "Numeric X user id; preferred for stability across handle changes."}
+        includeReplies: {type: boolean, required: false, default: false, example: false}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {userName: "Stripe"}
+    price: {value: '15', currency: credit, per: 1, unit: post, note: "15 credits ($0.00015) per post returned ($0.15 per 1,000 posts), up to 20 posts (300 credits / $0.003) per cursor page, with a 15-credit ($0.00015) minimum when empty."}
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.data.tweets, op: absent}, {path: response.data.tweets, op: empty}]}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_user_last_tweets
+
+  - id: twitterapi.x.post.detail
+    added: '2026-12-08'
+    capability: x.post.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweets
+    name: Get X posts by id
+    summary: Fetch one or up to 50 X posts by numeric post id, returning full text, author profile, engagement metrics, quoted post and media attachments.
+    input:
+      queryParams:
+        tweet_ids: {type: string, required: true, example: "2129265016436334731", note: "Comma-separated numeric post ids, up to 50 per request."}
+    test_request:
+      queryParams: {tweet_ids: "2129265016436334731"}
+    price: {value: '15', currency: credit, per: 1, unit: post, note: "15 credits ($0.00015) per post returned, with a 15-credit ($0.00015) minimum when none of the ids exist."}
+    reserve: {entities: {from: query.tweet_ids, max: 50}}
+    settle: {count: {path: response.tweets}}
+    bill: {miss: 1}
+    miss: {when: {path: response.tweets, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_tweet_by_ids
+
+  - id: twitterapi.x.post.comments
+    added: '2026-12-08'
+    capability: x.post.comments
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/replies/v2
+    name: List X post replies
+    summary: List replies to an X post sorted by relevance or recency, returning up to 20 reply posts per cursor page with author and engagement fields.
+    input:
+      queryParams:
+        tweetId: {type: string, required: true, example: "2129265016436334731", note: "Numeric id of the target X post."}
+        queryType: {type: string, required: false, default: Latest, enum: [Relevance, Latest, Likes], example: Latest}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {tweetId: "2129265016436334731", queryType: Latest}
+    price: {value: '15', currency: credit, per: 1, unit: post, note: "15 credits ($0.00015) per reply returned, up to 20 replies (300 credits / $0.003) per cursor page, with a 15-credit ($0.00015) minimum when 0 replies match."}
+    bill: {miss: charged}
+    miss: {when: {path: response.tweets, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_tweet_replies_v2
+
+  - id: twitterapi.x.post.quotes
+    added: '2026-12-08'
+    capability: x.post.quotes
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/quotes
+    name: List X post quotes
+    summary: List quote posts referencing an X post, returning up to 20 quote posts per cursor page with optional Unix timestamp bounds.
+    input:
+      queryParams:
+        tweetId: {type: string, required: true, example: "2129265016436334731", note: "Numeric id of the quoted X post."}
+        sinceTime: {type: integer, required: false, note: "Unix timestamp in seconds (inclusive lower bound)."}
+        untilTime: {type: integer, required: false, note: "Unix timestamp in seconds (inclusive upper bound)."}
+        includeReplies: {type: boolean, required: false, default: true, example: true}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {tweetId: "2129265016436334731"}
+    price: {value: '15', currency: credit, per: 1, unit: post, note: "15 credits ($0.00015) per quote post returned, up to 20 posts (300 credits / $0.003) per cursor page, with a 15-credit ($0.00015) minimum when empty."}
+    bill: {miss: charged}
+    miss: {when: {path: response.tweets, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_tweet_quote
+
+  - id: twitterapi.x.post.reposters
+    added: '2026-12-08'
+    capability: x.post.reposters
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/tweet/retweeters
+    name: List X post reposters
+    summary: List X user profiles that reposted a target post, returning up to 20 user records per cursor page.
+    input:
+      queryParams:
+        tweetId: {type: string, required: true, example: "2129265016436334731", note: "Numeric id of the target X post."}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {tweetId: "2129265016436334731"}
+    price: {value: '15', currency: credit, per: 1, unit: user, note: "15 credits ($0.00015) per reposter returned, up to 20 users (300 credits / $0.003) per cursor page, with a 15-credit ($0.00015) minimum when empty."}
+    bill: {miss: charged}
+    miss: {when: {path: response.users, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_tweet_retweeter
+
+  - id: twitterapi.x.user.followers
+    added: '2026-12-08'
+    capability: x.user.followers
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/followers
+    name: List X user followers
+    summary: List follower profiles for an X handle with configurable page size from 20 to 200 profiles per call and cursor pagination.
+    input:
+      queryParams:
+        userName: {type: string, required: true, example: "Vercel", note: "X handle without `@`."}
+        pageSize: {type: integer, required: false, default: 200, min: 20, max: 200, example: 20, note: "Profiles to return per call (20..200, default 200)."}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {userName: "Vercel", pageSize: 20}
+    price: {value: '3', currency: credit, per: 1, unit: user, note: "Volume-tiered per call: 3 credits ($0.00003) per follower for 1-99 returned (15-credit minimum), 2 credits each for 100-199, and 1 credit each at pageSize 200."}
+    reserve: {rows: {param: query.pageSize, default: {value: 200, source: docs}, max: 200}}
+    settle: {count: {path: response.followers}}
+    bill: {miss: 5}
+    miss: {when: {path: response.followers, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_user_followers
+
+  - id: twitterapi.x.user.following
+    added: '2026-12-08'
+    capability: x.user.following
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/followings
+    name: List accounts an X user follows
+    summary: List profiles followed by an X handle with configurable page size from 20 to 200 profiles per call and cursor pagination.
+    input:
+      queryParams:
+        userName: {type: string, required: true, example: "Vercel", note: "X handle without `@`."}
+        pageSize: {type: integer, required: false, default: 200, min: 20, max: 200, example: 20, note: "Profiles to return per call (20..200, default 200)."}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {userName: "Vercel", pageSize: 20}
+    price: {value: '3', currency: credit, per: 1, unit: user, note: "Volume-tiered per call: 3 credits ($0.00003) per profile for 1-99 returned (15-credit minimum), 2 credits each for 100-199, and 1 credit each at pageSize 200."}
+    reserve: {rows: {param: query.pageSize, default: {value: 200, source: docs}, max: 200}}
+    settle: {count: {path: response.followings}}
+    bill: {miss: 5}
+    miss: {when: {path: response.followings, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_user_followings
+
+  - id: twitterapi.x.user.mentions
+    added: '2026-12-08'
+    capability: x.user.mentions
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/user/mentions
+    name: List X posts mentioning a user
+    summary: List recent public X posts mentioning a handle, up to 20 posts per cursor page, with optional Unix timestamp range filters.
+    input:
+      queryParams:
+        userName: {type: string, required: true, example: "GitHub", note: "X handle without `@`."}
+        sinceTime: {type: integer, required: false, note: "Unix timestamp in seconds (inclusive lower bound)."}
+        untilTime: {type: integer, required: false, note: "Unix timestamp in seconds (inclusive upper bound)."}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {userName: "GitHub"}
+    price: {value: '15', currency: credit, per: 1, unit: post, note: "15 credits ($0.00015) per mention post returned, up to 20 posts (300 credits / $0.003) per cursor page, with a 15-credit ($0.00015) minimum when empty."}
+    bill: {miss: charged}
+    miss: {when: {path: response.tweets, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_user_mention
+
+  - id: twitterapi.x.search.users
+    added: '2026-12-08'
+    capability: x.search.users
+    platform: x
+    domain: search
+    scope: any_account
+    method: GET
+    path: /twitter/user/search
+    name: Search X users
+    summary: Search public X accounts by keyword, name or handle and return up to 20 matching user profiles per cursor page.
+    input:
+      queryParams:
+        query: {type: string, required: true, example: "Anthropic", note: "Name, handle or bio keyword to search."}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {query: "Anthropic"}
+    price:
+      value: '18'
+      currency: credit
+      per: 1
+      unit: user
+      note: "18 credits ($0.00018) per user profile returned, up to 20 users (360 credits / $0.0036) per cursor page, with a 15-credit ($0.00015) minimum when 0 users match."
+    provenance: {source: observed, checked: '2026-12-08', confidence: verified}
+    bill: {miss: charged}
+    miss: {when: {path: response.users, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/search_user
+
+  - id: twitterapi.x.trending.topics
+    added: '2026-12-08'
+    capability: x.trending.topics
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/trends
+    name: List X trending topics
+    summary: List current X trending topics and ranks for a Yahoo Where On Earth ID (WOEID), such as 1 for Worldwide or 23424977 for the United States.
+    input:
+      queryParams:
+        woeid: {type: integer, required: true, example: 1, note: "Yahoo WOEID location identifier (1 = Worldwide, 23424977 = United States, 23424975 = United Kingdom)."}
+        count: {type: integer, required: false, default: 30, min: 10, max: 50, example: 10, note: "Trends to return (10..50, default 30; values below 10 are raised to 10)."}
+    test_request:
+      queryParams: {woeid: 1, count: 10}
+    price:
+      value: '15'
+      currency: credit
+      per: 1
+      unit: item
+      note: "15 credits ($0.00015) per trend returned (minimum 10 trends = 150 credits / $0.0015 per call)."
+    provenance: {source: observed, checked: '2026-12-08', confidence: verified}
+    reserve: {rows: {param: query.count, default: {value: 30, source: docs}, max: 50}}
+    settle: {count: {path: response.trends}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_trends
+
+  - id: twitterapi.x.community.detail
+    added: '2026-12-08'
+    capability: x.community.detail
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/community/info
+    name: Get X community details
+    summary: Fetch metadata, rules, member and moderator counts, banner media and admin profile for an X community by numeric id.
+    input:
+      queryParams:
+        community_id: {type: string, required: true, example: "2005686571777880222", note: "Numeric X community id."}
+    test_request:
+      queryParams: {community_id: "2005686571777880222"}
+    price:
+      value: '20'
+      currency: credit
+      per: 1
+      unit: call
+      note: "20 credits ($0.0002) per community lookup, also when community_id does not exist."
+    provenance: {source: observed, checked: '2026-12-08', confidence: verified}
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.community_info, op: absent}, {path: response.community_info.id, op: empty}]}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_community_by_id
+
+  - id: twitterapi.x.community.posts
+    added: '2026-12-08'
+    capability: x.community.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/community/tweets
+    name: List X community posts
+    summary: List recent posts published inside an X community, returning up to 20 posts per cursor page with author and engagement metadata.
+    input:
+      queryParams:
+        community_id: {type: string, required: true, example: "2005686571777880222", note: "Numeric X community id."}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {community_id: "2005686571777880222"}
+    price: {value: '15', currency: credit, per: 1, unit: post, note: "15 credits ($0.00015) per post returned, up to 20 posts (300 credits / $0.003) per cursor page, with a 15-credit ($0.00015) minimum when empty."}
+    bill: {miss: charged}
+    miss: {when: {path: response.tweets, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/get_community_tweets
+
+  - id: twitterapi.x.list.posts
+    added: '2026-12-08'
+    capability: x.list.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /twitter/list/tweets
+    name: List X list posts
+    summary: List recent posts from members of a public X list by numeric list id, returning up to 20 posts per cursor page.
+    input:
+      queryParams:
+        listId: {type: string, required: true, example: "84839422", note: "Numeric X list id (e.g. 84839422 for NASA Astronauts)."}
+        sinceTime: {type: integer, required: false, note: "Unix timestamp in seconds (inclusive lower bound)."}
+        untilTime: {type: integer, required: false, note: "Unix timestamp in seconds (inclusive upper bound)."}
+        includeReplies: {type: boolean, required: false, default: true, example: true}
+        cursor: {type: string, required: false, note: "Pagination token from `next_cursor`."}
+    test_request:
+      queryParams: {listId: "84839422"}
+    price: {value: '15', currency: credit, per: 1, unit: post, note: "15 credits ($0.00015) per post returned, up to 20 posts (300 credits / $0.003) per cursor page, with a 15-credit ($0.00015) minimum when empty."}
+    bill: {miss: charged}
+    miss: {when: {path: response.tweets, op: empty}}
+    docs_url: https://docs.twitterapi.io/api-reference/endpoint/list_timeline
