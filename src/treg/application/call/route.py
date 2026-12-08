@@ -2767,6 +2767,24 @@ def _name_key(name) -> str | None:
     return f"{words[0][0]}|{words[-1]}" if len(words) >= 2 else None
 
 
+def _upgraded_output(first: dict, found: dict) -> dict:
+    """The second answer's fields over the first's. A `<field>_domain` only the first gave goes when
+    the second names another `<field>`: the old employer's domain under the new employer's name."""
+    out = {**first, **{k: v for k, v in found.items() if v is not None}}
+
+    def fold(v) -> str:
+        return re.sub(r"[\W_]+", "", v.casefold()) if isinstance(v, str) else ""
+
+    for k in out:
+        base = k.removesuffix("_domain")
+        if base == k or found.get(k) is not None:
+            continue
+        a, b = fold(first.get(base)), fold(found.get(base))
+        if a and b and a not in b and b not in a:
+            out[k] = None
+    return out
+
+
 async def _run_upgrade(parent: CallContext, ep: dict, key: str, output: dict, remaining: int | None,
                        execute_child, upstream_client) -> tuple[dict, tuple | None, int]:
     """`X-Treg-Route-Upgrade`: the hit named a stronger identity (a LinkedIn URL for an email), so ask
@@ -2800,7 +2818,7 @@ async def _run_upgrade(parent: CallContext, ep: dict, key: str, output: dict, re
     found = doc.get("output") or {}
     if "full_name" in output and _name_key(found.get("full_name")) != _name_key(output.get("full_name")):
         return {**view, "upgraded": False, "reason": "other_name"}, None, cost
-    return {**view, "upgraded": True}, ({**output, **{k: v for k, v in found.items() if v is not None}},
+    return {**view, "upgraded": True}, (_upgraded_output(output, found),
                                         doc.get("raw"), meta.get("served_by"), child.served_call_ref,
                                         child.served_content_hash), cost
 

@@ -163,3 +163,11 @@ async def test_an_excluded_provider_is_not_asked_by_the_upgrade(clients, enrich_
                                                         "X-Treg-Route-Exclude": "harvestapi"})
     assert r.status_code == 200, r.text
     assert [s[0] for s in seen] == ["blitz", "blitz"]
+
+
+def test_another_employer_drops_the_first_ones_domain():
+    first = {"company": "Acme", "company_domain": "acme.com", "title": "CEO"}
+    up = call_route._upgraded_output
+    assert up(first, {"company": "Globex", "title": None}) == {"company": "Globex", "company_domain": None, "title": "CEO"}
+    assert up(first, {"company": "Acme, Inc."})["company_domain"] == "acme.com"
+    assert up(first, {"company": "Globex", "company_domain": "globex.com"})["company_domain"] == "globex.com"
