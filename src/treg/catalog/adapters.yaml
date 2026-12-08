@@ -2309,13 +2309,13 @@ adapters:
   akta.companies.news:
     accepts: [[domain]]
     in:  {domain: queryParams.company}
-    in_expr: {queryParams.limit: limit}
+    in_expr: {queryParams.limit: limit, queryParams.start_date: "within_lookback(from, 180)"}
     out: {articles: data, count: total}
     miss: "data == []"
   predictleads.companies.news_events:
     accepts: [[domain]]
     in:  {domain: pathParams.company_id_or_domain}
-    in_expr: {queryParams.limit: limit}
+    in_expr: {queryParams.limit: limit, queryParams.found_at_from: from}
     out: {articles: data}
 
   justoneapi.x.tiktok-search-user-v1:

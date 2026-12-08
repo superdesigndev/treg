@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -802,3 +802,81 @@ def test_an_always_filter_is_judged_without_the_header():
     assert _strict_rows(contracts["x"], sent, sent, core, True)[0]["items"] == [good]
     unsent = {"q": "a"}
     assert _strict_rows(contracts["x"], unsent, unsent, core, False) == (core, None)
+
+
+# ---- an always filter through the routed call: company news since a day ------------------------
+
+def _event(name, happened, found):
+    return {"id": name, "type": "news_event", "attributes": {"effective_date": happened, "found_at": found}}
+
+
+def _ago(days):
+    return (datetime.now(UTC).date() - timedelta(days=days)).isoformat()
+
+
+SINCE = _ago(30)
+STALE = _event("stale", _ago(600), f"{_ago(5)}T01:00:00Z")      # an old event found lately
+FRESH = _event("fresh", _ago(10), f"{_ago(5)}T01:00:00Z")
+UNDATED = _event("undated", None, f"{_ago(5)}T01:00:00Z")
+NO_NEWS = {"data": [], "total": 0, "count": 0}
+
+
+@pytest.fixture
+def news(monkeypatch, platform_on):
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "akta,predictleads")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_AKTA", "AKTA-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_PREDICTLEADS", "PREDICTLEADS-KEY")
+    get_settings.cache_clear()
+    seen: list = []
+
+    def answer(akta, predictleads):
+        monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+            {"akta": [akta], "predictleads": [predictleads]}, seen))
+        return seen
+    yield answer
+    get_settings.cache_clear()
+
+
+async def test_news_without_from_sends_no_date_and_keeps_every_row(clients: AsyncClient, news):
+    seen = news((200, NO_NEWS), (200, {"data": [STALE, FRESH]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com"})
+    assert r.status_code == 200 and r.json()["output"]["articles"] == [STALE, FRESH], r.text
+    assert "strict_filtered" not in r.json()["_treg"]
+    assert [p for p, *_ in seen] == ["akta", "predictleads"]
+    assert all(not {"start_date", "found_at_from"} & set(query) for _, _, query, _ in seen)
+
+
+async def test_news_from_reaches_both_providers_and_drops_old_events(clients: AsyncClient, news):
+    seen = news((200, NO_NEWS), (200, {"data": [STALE, FRESH, UNDATED]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": SINCE})
+    body = r.json()
+    assert r.status_code == 200 and body["output"]["articles"] == [FRESH, UNDATED], r.text
+    assert seen[0][2]["start_date"] == SINCE and seen[1][2]["found_at_from"] == SINCE
+    assert body["raw"]["data"] == [STALE, FRESH, UNDATED]
+    assert body["_treg"]["strict_filtered"]["by"] == {"from": 1} and "ignored_filters" not in body["_treg"]
+
+
+async def test_news_left_with_no_row_is_a_miss(clients: AsyncClient, news):
+    news((200, NO_NEWS), (200, {"data": [STALE]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": SINCE})
+    body = r.json()
+    assert r.status_code == 200 and body["output"]["articles"] == [] and body["raw"]["data"] == [STALE], r.text
+    assert body["_treg"]["outcome"] == "miss"
+    assert [a["outcome"] for a in body["_treg"]["tried"]] == ["miss", "miss"]
+    assert "every row: from 1" in body["_treg"]["tried"][1]["detail"]
+    assert "strict" not in body["_treg"]["tried"][1]["detail"]
+
+
+async def test_an_unreadable_from_is_refused_before_any_provider(clients: AsyncClient, news):
+    seen = news((200, NO_NEWS), (200, {"data": [FRESH]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": "last week"})
+    assert r.status_code == 422 and r.json()["detail"]["error"] == "invalid_identity" and seen == [], r.text
+    assert "from must be a YYYY-MM-DD date" in r.json()["detail"]["message"]
+
+
+async def test_a_from_past_a_providers_lookback_is_sent_as_its_earliest_day(clients: AsyncClient, news):
+    seen = news((200, NO_NEWS), (200, {"data": [STALE]}))
+    r = await clients.post("/call/treg.companies.news", json={"domain": "example.com", "from": _ago(700)})
+    assert r.status_code == 200 and r.json()["output"]["articles"] == [STALE], r.text
+    age = datetime.now(UTC).date() - date.fromisoformat(seen[0][2]["start_date"])
+    assert 180 <= age.days <= 181 and seen[1][2]["found_at_from"] == _ago(700)

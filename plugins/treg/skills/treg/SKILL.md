@@ -168,7 +168,8 @@ How a routed call works:
   you send that may be a US state or a country (`Toronto, CA`) counts both ways, and a bare
   `Washington` is the state. `raw` keeps
   every row, and the provider is billed as usual. When no row is left it asks at most 2 more providers, each billed as usual;
-  `X-Treg-Route-Max-Cost` caps the total.
+  `X-Treg-Route-Max-Cost` caps the total. `from` (YYYY-MM-DD) on company news removes older rows the
+  same way, with no header.
 - When you sent a `domain` on an email find, `_treg.domain_match` (and `X-Treg-Domain-Match`) says
   whether the hit's mailbox domain matches it. A LinkedIn-only provider often returns a former
   employer; the hit is still billed — read the flag before treating the address as current. When

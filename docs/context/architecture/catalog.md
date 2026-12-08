@@ -1567,7 +1567,7 @@ an invalid extra never disables the primary.
   `people.search` (place, company domain), `companies.jobs.search` (place, posting date) and the
   `site:` searches (`web.search`, `google.serp.organic`). A call without the header is unchanged,
   save for an entry marked `always: true`: it is judged whenever the caller sends its key, header
-  or not, for a bound the caller reads as exact and a provider cannot apply.
+  or not, for a bound the caller reads as exact and a provider cannot apply (`companies.news`: `from`).
 - **A filter applied only as a hint is named too**: an adapter's `soft:` list names caller keys its
   provider receives but does not enforce (exa and parallel people.search read the place and the
   company as words), and an endpoint parameter marked `applied: soft` makes every contract filter
