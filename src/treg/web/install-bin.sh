@@ -222,8 +222,6 @@ cp "$TMP/x/$EXE" "$DIR/.$EXE.new" && chmod 755 "$DIR/.$EXE.new" && mv -f "$DIR/.
 if [ "$(command -v treg 2>/dev/null || true)" = "$BIN" ]; then
   ON_PATH=true
 fi
-# A Python `treg update` waits for this script, then imports from its own package as it exits; the
-# binary's background update would uninstall that package under it, so it waits for the next command.
 export TREG_NO_AUTO_UPDATE=1
 "$BIN" config --base-url "$BASE" --channel "$CHANNEL" >/dev/null || {
   REASON=run; fail "the installed $(shown "$BIN") does not run"; }
