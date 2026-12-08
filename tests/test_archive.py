@@ -776,6 +776,67 @@ async def test_a_touch_that_timed_out_is_tried_again_by_the_next_hit(monkeypatch
         assert attempts == ["write"] * tries and "slow" not in archive._touched
 
 
+async def test_a_touch_whose_slot_frees_after_the_waits_share_of_the_budget_opens_no_session(
+        monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    opened: list[str] = []
+
+    @asynccontextmanager
+    async def session():
+        opened.append("session")
+        yield None
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 1.2)
+    monkeypatch.setattr(infra_db, "background_session_maker", session)
+    sem = archive._get_sem()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        await sem.acquire()
+    loop = asyncio.get_running_loop()
+    for _ in range(archive._MAX_CONCURRENT_WRITES):
+        loop.call_later(1.0, sem.release)
+    archive._touch("late")
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    assert opened == [] and "late" not in archive._touched
+
+
+async def test_a_touch_admitted_at_once_may_use_the_whole_budget(
+        clients: AsyncClient, shadow, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from treg.infra import db as infra_db
+
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    async with session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalars().one()
+        key.last_requested_at = None
+        s.add(key)
+        await s.commit()
+        key_hash = key.key_hash
+
+    real_session = infra_db.background_session_maker
+
+    @asynccontextmanager
+    async def slow_session():
+        await asyncio.sleep(0.6)
+        async with real_session() as s:
+            yield s
+
+    monkeypatch.setattr(archive, "_touched", {})
+    monkeypatch.setattr(archive, "_STORE_TIMEOUT_S", 1.2)
+    monkeypatch.setattr(infra_db, "background_session_maker", slow_session)
+    archive._touch(key_hash)
+    await asyncio.gather(*list(archive._pending), return_exceptions=True)
+    keys, _ = await _rows()
+    assert keys[0].last_requested_at is not None
+
+
 async def test_forced_touches_of_one_key_keep_one_in_flight(monkeypatch):
     """Failed recordings of one key each force a touch; while one waits on the key's row the
     rest are dropped, so they cannot take every write slot. One that finished lets the next in."""
@@ -2597,10 +2658,11 @@ async def test_missing_ignore_baseline_falls_back_to_bytes(clients, shadow, monk
     assert len(snaps) == 2 and (keys[0].stable_seen, keys[0].change_seen) == (0, 1)
 
 
-async def test_ignore_rechecks_baseline_after_concurrent_recording(clients, shadow, monkeypatch):
+async def test_ignore_rechecks_baseline_after_another_process_records(clients, shadow, monkeypatch):
     import asyncio
     monkeypatch.setitem(catalog_store.load().by_id[EP], 'cache',
                         {'mode': 'transient', 'ignore_paths': ['id']})
+    monkeypatch.setattr(archive, '_get_key_lock', lambda key: asyncio.Lock())
     common = dict(method='GET', endpoint_id=EP, provider='tikhub', url='https://example.com/race',
                   caller_body=b'', headers={}, status_code=200, media_type='application/json')
     await archive._store(**common, body=b'{"id":1,"value":1}')
