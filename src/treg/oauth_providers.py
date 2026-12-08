@@ -4821,6 +4821,37 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+
+PRIVATEBYTE = OAuthProvider(
+    service="privatebyte",
+    display_name="PrivateByte",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="pb_sk_...",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://my.privatebyte.com/scrapers",
+    setup_action_label="Get your PrivateByte API key",
+    setup_steps=(
+        "Sign up at my.privatebyte.com/scrapers and create an API key (pb_sk_...).",
+        "Add prepaid credit ($5+) or a monthly volume plan.",
+        "Paste your API key here.",
+    ),
+    setup_note=(
+        "Self-serve API keys with per_success billing ($0.00 on empty misses and errors). "
+        "Machine-readable rate card at GET https://scrape.privatebyte.com/v1/pricing. "
+        "The key probe on GET /v1/account/usage is free and returns 401 on an invalid key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Fast, zero-proxy structured JSON scraping & enrichment across 41 platforms (Google Maps, Social, Finance, Crypto, AI/Dev, B2B).",
+    base_url="https://scrape.privatebyte.com",
+    docs_url="https://privatebyte.com/scrapers",
+    probe_path="/v1/account/usage",
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4835,7 +4866,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, PRIVATEBYTE,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,

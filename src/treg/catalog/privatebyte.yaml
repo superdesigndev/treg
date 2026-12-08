@@ -1,0 +1,1900 @@
+provider: privatebyte
+source:
+  docs: https://privatebyte.com/scrapers
+  curated: '2026-12-07'
+limits: '120 requests/minute default per API key (higher on Growth/Scale plans); 402 on zero balance. Every endpoint
+  uses per_success billing: empty results and upstream errors are free ($0.00).'
+pricing_url: https://scrape.privatebyte.com/v1/pricing
+proposed_capabilities:
+  app-store.apps.search: Search Apple App Store apps
+  apple-music.podcasts.search: Search Apple Podcasts directory and RSS feeds
+  companies.lei.search: Search GLEIF Legal Entity Identifiers (LEI)
+  companies.yc.search: Search Y Combinator startup directory
+  crypto.defillama.protocols: Get DeFi protocols ranked by TVL on DefiLlama
+  crypto.dexscreener.trending: Get trending DEX token pairs on DexScreener
+  crypto.markets.list: Get top cryptocurrencies by market cap
+  crypto.trending.list: Get trending cryptocurrencies on CoinGecko
+  economics.usaspending.awards: Search US federal government contract awards
+  github.repo.detail: Get GitHub repository metadata
+  github.repos.search: Search public GitHub repositories by stars
+  hackernews.front_page: Get current Hacker News front page stories
+  health.clinicaltrials.search: Search ClinicalTrials.gov medical studies
+  kick.channel.profile: Get Kick channel profile and live status
+  linkinbio.linktree.page: Extract Linktree page profile and outbound links
+  markets.kalshi.list: Search or list live Kalshi prediction markets
+  markets.polymarket.list: Search or list live Polymarket prediction markets
+  packages.npm.search: Search npm package registry
+  packages.pypi.detail: Get PyPI Python package metadata
+  research.huggingface.models: Search Hugging Face Hub AI models
+  shopify.store.products: Products of a Shopify store
+  soundcloud.artist.detail: Get SoundCloud artist profile metadata
+  steam.games.search: Search Steam Store games and prices
+  stocks.search: Search stock-price data
+  stocks.sec.filings: Get SEC EDGAR company filings (10-K, 10-Q, 8-K, Form 4)
+  stocks.sec.insider_trades: Get SEC Form 4 insider trading filings
+  substack.publication.posts: A Substack publication's latest posts
+  truthsocial.user.profile: Get Truth Social public profile
+  twitch.channel.profile: Get Twitch channel profile and live status
+proposed_people_data:
+  app-store.apps.search: false
+  apple-music.podcasts.search: false
+  companies.lei.search: false
+  companies.yc.search: false
+  crypto.defillama.protocols: false
+  crypto.dexscreener.trending: false
+  crypto.markets.list: false
+  crypto.trending.list: false
+  economics.usaspending.awards: false
+  github.repo.detail: false
+  github.repos.search: false
+  hackernews.front_page: false
+  health.clinicaltrials.search: false
+  kick.channel.profile: false
+  linkinbio.linktree.page: false
+  markets.kalshi.list: false
+  markets.polymarket.list: false
+  packages.npm.search: false
+  packages.pypi.detail: false
+  research.huggingface.models: false
+  shopify.store.products: false
+  soundcloud.artist.detail: false
+  steam.games.search: false
+  stocks.search: false
+  stocks.sec.filings: false
+  stocks.sec.insider_trades: false
+  substack.publication.posts: false
+  truthsocial.user.profile: false
+  twitch.channel.profile: false
+defaults:
+  bill:
+    miss: free
+    error: free
+  provenance:
+    source: rate_card_api
+    source_url: https://scrape.privatebyte.com/v1/pricing
+    checked: '2026-12-07'
+    confidence: verified
+endpoints:
+- id: privatebyte.company.enrich
+  added: '2026-12-07'
+  capability: companies.enrich
+  platform: companies
+  domain: enrichment
+  scope: any_account
+  method: POST
+  path: /v1/actors/company_enrich/domain
+  name: Enrich company domain (tech stack, emails, MX, socials)
+  summary: Enrich any company domain with detected tech stack (Cloudflare, Next.js, Shopify, Stripe, HubSpot, GA4,
+    etc.), public contact emails, MX email provider, and social profile links.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: stripe.com
+        note: Company domain or URL
+  test_request:
+    body:
+      target: stripe.com
+  price:
+    value: '0.0008'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.domain.intel
+  added: '2026-12-07'
+  capability: web.url.metrics
+  platform: web
+  domain: domain
+  scope: any_account
+  method: POST
+  path: /v1/actors/domain_intel/lookup
+  name: Domain DNS, RDAP/WHOIS, SSL certificate & sitemaps
+  summary: Lookup live DNS (A/AAAA/MX/NS/SPF/DMARC), RDAP registration/expiration dates and registrar, TLS certificate
+    SANs and issuer, and robots.txt sitemaps for any domain.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: cloudflare.com
+        note: Domain name
+  test_request:
+    body:
+      target: cloudflare.com
+  price:
+    value: '0.002'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.gleif.search
+  added: '2026-12-07'
+  capability: companies.lei.search
+  platform: companies
+  domain: compliance
+  scope: any_account
+  method: POST
+  path: /v1/actors/gleif/search
+  name: Search GLEIF Legal Entity Identifiers (LEI)
+  summary: Search global corporate legal entities in the official GLEIF LEI registry for LEI code, legal name, jurisdiction,
+    headquarters address, and registration status.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: Apple Inc
+        note: Company name or LEI
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max results (1-50)
+  test_request:
+    body:
+      target: Apple Inc
+      limit: 5
+  price:
+    value: '0.002'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.usaspending.awards
+  added: '2026-12-07'
+  capability: economics.usaspending.awards
+  platform: economics
+  domain: government
+  scope: any_account
+  method: POST
+  path: /v1/actors/usaspending/awards
+  name: Search US federal government contract awards
+  summary: Search USASpending.gov federal contract awards by keyword, returning award ID, recipient name, dollar
+    amount, awarding agency, dates, and description.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: cybersecurity
+        note: Contract keyword
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max results (1-50)
+  test_request:
+    body:
+      target: cybersecurity
+      limit: 5
+  price:
+    value: '0.002'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.google_maps.search
+  added: '2026-12-07'
+  capability: google.serp.maps
+  platform: google
+  domain: maps
+  scope: any_account
+  method: POST
+  path: /v1/actors/google_maps/search
+  name: Search Google Maps business leads globally
+  summary: 'Extract structured Google Maps local business leads globally (up to 100 per call): name, address, phone,
+    website, rating, review count, categories, lat/lng, and place ID.'
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: coffee shops in austin tx
+        note: Search query with city/region
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max leads (1-100)
+  test_request:
+    body:
+      target: coffee shops in austin tx
+      limit: 10
+  price:
+    value: '0.00025'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.linkedin.jobs.search
+  added: '2026-12-07'
+  capability: linkedin.search.jobs
+  platform: linkedin
+  domain: jobs
+  scope: any_account
+  method: POST
+  path: /v1/actors/linkedin_jobs/search
+  name: Search LinkedIn public job postings
+  summary: Search public LinkedIn job listings by keyword, returning title, company, location, posted time, and
+    job URL.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: python engineer
+        note: Job keyword or query
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max jobs (1-100)
+  test_request:
+    body:
+      target: python engineer
+      limit: 5
+  price:
+    value: '0.00035'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.yc.companies
+  added: '2026-12-07'
+  capability: companies.yc.search
+  platform: companies
+  domain: startups
+  scope: any_account
+  method: POST
+  path: /v1/actors/yc/companies
+  name: Search Y Combinator startup directory
+  summary: Search Y Combinator companies by keyword, batch (e.g. W24), or industry, returning name, one-liner, website,
+    team size, tags, and hiring status.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: AI
+        note: Keyword, batch, or industry
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max companies (1-100)
+  test_request:
+    body:
+      target: AI
+      limit: 5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.linktree.page
+  added: '2026-12-07'
+  capability: linkinbio.linktree.page
+  platform: linkinbio
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/linktree/page
+  name: Extract Linktree page profile and outbound links
+  summary: Extract creator bio, profile metadata, and all outbound links from any public Linktree username or URL.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: tiktok
+        note: Linktree username or URL
+  test_request:
+    body:
+      target: tiktok
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.yahoo_finance.quote
+  added: '2026-12-07'
+  capability: stocks.quote.live
+  platform: stocks
+  domain: finance
+  scope: any_account
+  method: POST
+  path: /v1/actors/yahoo_finance/quote
+  name: Get live stock or ETF quote and 5-day candles
+  summary: Fetch live Yahoo Finance quote for any stock, ETF, or index symbol with price, day high/low, 52-week
+    range, volume, and recent daily candles.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: NVDA
+        note: Ticker symbol (e.g. NVDA, AAPL)
+  test_request:
+    body:
+      target: NVDA
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.yahoo_finance.search
+  added: '2026-12-07'
+  capability: stocks.search
+  platform: stocks
+  domain: finance
+  scope: any_account
+  method: POST
+  path: /v1/actors/yahoo_finance/search
+  name: Search stock tickers and companies on Yahoo Finance
+  summary: Search Yahoo Finance tickers, ETFs, and equities by company name or symbol.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: nvidia
+        note: Search query
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max results (1-50)
+  test_request:
+    body:
+      target: nvidia
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.coingecko.markets
+  added: '2026-12-07'
+  capability: crypto.markets.list
+  platform: crypto
+  domain: crypto
+  scope: any_account
+  method: POST
+  path: /v1/actors/coingecko/markets
+  name: Get top cryptocurrencies by market cap
+  summary: Fetch top CoinGecko cryptocurrencies ranked by market cap with live price, 24h change, volume, circulating
+    supply, and ATH.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: false
+        example: usd
+        note: Quote currency (default usd)
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max coins (1-100)
+  test_request:
+    body:
+      target: usd
+      limit: 5
+  price:
+    value: '0.0002'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.coingecko.trending
+  added: '2026-12-07'
+  capability: crypto.trending.list
+  platform: crypto
+  domain: crypto
+  scope: any_account
+  method: POST
+  path: /v1/actors/coingecko/trending
+  name: Get trending cryptocurrencies on CoinGecko
+  summary: Fetch currently trending coins on CoinGecko with market cap rank, price, and 24h price change.
+  input:
+    bodyType: json
+    body:
+      limit:
+        type: integer
+        required: false
+        example: 15
+        note: Max coins (1-50)
+  test_request:
+    body:
+      limit: 5
+  price:
+    value: '0.0002'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.sec_edgar.filings
+  added: '2026-12-07'
+  capability: stocks.sec.filings
+  platform: stocks
+  domain: finance
+  scope: any_account
+  method: POST
+  path: /v1/actors/sec_edgar/filings
+  name: Get SEC EDGAR company filings (10-K, 10-Q, 8-K, Form 4)
+  summary: Fetch recent SEC EDGAR filings for a public company by ticker or CIK, with form type, filing date, and
+    document URL.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: AAPL
+        note: Ticker symbol or CIK
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max filings (1-100)
+  test_request:
+    body:
+      target: AAPL
+      limit: 5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.sec_edgar.insider_trades
+  added: '2026-12-07'
+  capability: stocks.sec.insider_trades
+  platform: stocks
+  domain: finance
+  scope: any_account
+  method: POST
+  path: /v1/actors/sec_edgar/insider_trades
+  name: Get SEC Form 4 insider trading filings
+  summary: Fetch recent Form 4 insider transactions for a public company by ticker or CIK.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: NVDA
+        note: Ticker symbol or CIK
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max filings (1-100)
+  test_request:
+    body:
+      target: NVDA
+      limit: 5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.polymarket.markets
+  added: '2026-12-07'
+  capability: markets.polymarket.list
+  platform: markets
+  domain: finance
+  scope: any_account
+  method: POST
+  path: /v1/actors/polymarket/markets
+  name: Search or list live Polymarket prediction markets
+  summary: Fetch live Polymarket prediction markets with outcome odds, 24h volume, liquidity, and end dates.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: false
+        example: bitcoin
+        note: Optional search filter
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max markets (1-100)
+  test_request:
+    body:
+      limit: 5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.kalshi.markets
+  added: '2026-12-07'
+  capability: markets.kalshi.list
+  platform: markets
+  domain: finance
+  scope: any_account
+  method: POST
+  path: /v1/actors/kalshi/markets
+  name: Search or list live Kalshi prediction markets
+  summary: Fetch live Kalshi event contract markets with yes/no bid-ask prices, volume, and close time.
+  input:
+    bodyType: json
+    body:
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max markets (1-100)
+  test_request:
+    body:
+      limit: 5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.dexscreener.trending
+  added: '2026-12-07'
+  capability: crypto.dexscreener.trending
+  platform: crypto
+  domain: crypto
+  scope: any_account
+  method: POST
+  path: /v1/actors/dexscreener/trending
+  name: Get trending DEX token pairs on DexScreener
+  summary: Fetch trending on-chain DEX token pairs across chains with price, liquidity, and volume.
+  input:
+    bodyType: json
+    body:
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max pairs (1-100)
+  test_request:
+    body:
+      limit: 5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.defillama.protocols
+  added: '2026-12-07'
+  capability: crypto.defillama.protocols
+  platform: crypto
+  domain: crypto
+  scope: any_account
+  method: POST
+  path: /v1/actors/defillama/protocols
+  name: Get DeFi protocols ranked by TVL on DefiLlama
+  summary: Fetch top DeFi protocols from DefiLlama with TVL, chains, category, and 24h/7d change.
+  input:
+    bodyType: json
+    body:
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max protocols (1-100)
+  test_request:
+    body:
+      limit: 5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.web_reader.markdown
+  added: '2026-12-07'
+  capability: web.extract
+  platform: web
+  domain: extract
+  scope: any_account
+  method: POST
+  path: /v1/actors/web_reader/markdown
+  name: Convert any public webpage URL into clean LLM Markdown
+  summary: Fetch any public URL and return clean Markdown stripped of nav/ads/scripts, plus OpenGraph metadata,
+    JSON-LD structured data, word count, and outbound links.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: https://example.com
+        note: Public HTTP/HTTPS URL
+  test_request:
+    body:
+      target: https://example.com
+  price:
+    value: '0.0002'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.web_serp.search
+  added: '2026-12-07'
+  capability: bing.serp.organic
+  platform: bing
+  domain: search
+  scope: any_account
+  method: POST
+  path: /v1/actors/web_serp/search
+  name: Search organic Web SERP results
+  summary: Fetch structured organic web search results (rank, title, URL, snippet, publish date) for AI agents and
+    RAG pipelines.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: best web scraping api python
+        note: Search query
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max results (1-50)
+  test_request:
+    body:
+      target: best web scraping api python
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.web_serp.google_suggest
+  added: '2026-12-07'
+  capability: google.keywords.ideas
+  platform: google
+  domain: search
+  scope: any_account
+  method: POST
+  path: /v1/actors/web_serp/google_suggest
+  name: Get Google Search autocomplete keyword suggestions
+  summary: Fetch live Google Search autocomplete keyword suggestions for SEO and keyword research.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: best web scraping api
+        note: Seed keyword
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max suggestions (1-20)
+  test_request:
+    body:
+      target: best web scraping api
+      limit: 10
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.google_news.search
+  added: '2026-12-07'
+  capability: google.serp.news
+  platform: google
+  domain: news
+  scope: any_account
+  method: POST
+  path: /v1/actors/google_news/search
+  name: Search Google News articles and headlines
+  summary: Fetch recent Google News headlines, publishers, URLs, and publish timestamps for any topic.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: AI agents
+        note: News search query
+      limit:
+        type: integer
+        required: false
+        example: 15
+        note: Max articles (1-100)
+  test_request:
+    body:
+      target: AI agents
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.github.search_repos
+  added: '2026-12-07'
+  capability: github.repos.search
+  platform: github
+  domain: dev
+  scope: any_account
+  method: POST
+  path: /v1/actors/github/search_repos
+  name: Search public GitHub repositories by stars
+  summary: Search public GitHub repositories sorted by star count with description, language, forks, topics, and
+    license.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: playwright
+        note: Search query
+      limit:
+        type: integer
+        required: false
+        example: 15
+        note: Max repos (1-50)
+  test_request:
+    body:
+      target: playwright
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.github.repo
+  added: '2026-12-07'
+  capability: github.repo.detail
+  platform: github
+  domain: dev
+  scope: any_account
+  method: POST
+  path: /v1/actors/github/repo
+  name: Get GitHub repository metadata
+  summary: Fetch full public GitHub repository metadata including stars, forks, open issues, license, topics, and
+    homepage.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: microsoft/playwright
+        note: Repository owner/name or URL
+  test_request:
+    body:
+      target: microsoft/playwright
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.huggingface.models
+  added: '2026-12-07'
+  capability: research.huggingface.models
+  platform: research
+  domain: ai
+  scope: any_account
+  method: POST
+  path: /v1/actors/huggingface/models
+  name: Search Hugging Face Hub AI models
+  summary: Search or list Hugging Face AI models with downloads, likes, pipeline tags, and metadata.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: false
+        example: llama
+        note: Optional model search query
+      limit:
+        type: integer
+        required: false
+        example: 15
+        note: Max models (1-100)
+  test_request:
+    body:
+      target: llama
+      limit: 5
+  price:
+    value: '0.00035'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.arxiv.search
+  added: '2026-12-07'
+  capability: web.search.publications
+  platform: web
+  domain: research
+  scope: any_account
+  method: POST
+  path: /v1/actors/arxiv/search
+  name: Search arXiv AI and scientific research papers
+  summary: Search recent arXiv papers returning structured JSON with title, abstract, authors, categories, publish
+    date, and PDF URL.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: transformer
+        note: Paper keyword or topic
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max papers (1-50)
+  test_request:
+    body:
+      target: transformer
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.clinicaltrials.search
+  added: '2026-12-07'
+  capability: health.clinicaltrials.search
+  platform: health
+  domain: research
+  scope: any_account
+  method: POST
+  path: /v1/actors/clinicaltrials/search
+  name: Search ClinicalTrials.gov medical studies
+  summary: Search ClinicalTrials.gov v2 studies by condition, drug, or sponsor with NCT ID, phase, status, enrollment,
+    and lead sponsor.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: glioblastoma
+        note: Condition, drug, or keyword
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max studies (1-50)
+  test_request:
+    body:
+      target: glioblastoma
+      limit: 5
+  price:
+    value: '0.00035'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.hackernews.front_page
+  added: '2026-12-07'
+  capability: hackernews.front_page
+  platform: hackernews
+  domain: news
+  scope: any_account
+  method: POST
+  path: /v1/actors/hackernews/front_page
+  name: Get current Hacker News front page stories
+  summary: Fetch live Hacker News front page stories with title, URL, points, author, and comment count.
+  input:
+    bodyType: json
+    body:
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max stories (1-100)
+  test_request:
+    body:
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.npm.search
+  added: '2026-12-07'
+  capability: packages.npm.search
+  platform: packages
+  domain: dev
+  scope: any_account
+  method: POST
+  path: /v1/actors/npm/search
+  name: Search npm package registry
+  summary: Search npm packages by keyword returning version, description, maintainers, and repository links.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: playwright
+        note: Package search query
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max packages (1-100)
+  test_request:
+    body:
+      target: playwright
+      limit: 5
+  price:
+    value: '0.00035'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.pypi.package
+  added: '2026-12-07'
+  capability: packages.pypi.detail
+  platform: packages
+  domain: dev
+  scope: any_account
+  method: POST
+  path: /v1/actors/pypi/package
+  name: Get PyPI Python package metadata
+  summary: Fetch full PyPI package metadata including latest version, dependencies, license, author, and project
+    URLs.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: fastapi
+        note: PyPI package name
+  test_request:
+    body:
+      target: fastapi
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.amazon.search
+  added: '2026-12-07'
+  capability: amazon.search.products
+  platform: amazon
+  domain: ecommerce
+  scope: any_account
+  method: POST
+  path: /v1/actors/amazon/search
+  name: Search Amazon products and prices
+  summary: Search public Amazon product listings returning ASIN, title, price, rating, review count, and product
+    URL.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: mechanical keyboard
+        note: Product search query
+      limit:
+        type: integer
+        required: false
+        example: 15
+        note: Max products (1-100)
+  test_request:
+    body:
+      target: mechanical keyboard
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.shopify.products
+  added: '2026-12-07'
+  capability: shopify.store.products
+  platform: shopify
+  domain: ecommerce
+  scope: any_account
+  method: POST
+  path: /v1/actors/shopify/products
+  name: Extract products from any Shopify store
+  summary: Extract structured product catalog, variants, prices, SKUs, and images from any public Shopify storefront
+    domain.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: allbirds.com
+        note: Shopify store domain
+      limit:
+        type: integer
+        required: false
+        example: 20
+        note: Max products (1-100)
+  test_request:
+    body:
+      target: allbirds.com
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.app_store.search
+  added: '2026-12-07'
+  capability: app-store.apps.search
+  platform: app-store
+  domain: apps
+  scope: any_account
+  method: POST
+  path: /v1/actors/app_store/search
+  name: Search Apple App Store apps
+  summary: Search iOS apps on the Apple App Store with developer, rating, review count, price, bundle ID, and description.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: notion
+        note: App search query
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max apps (1-50)
+  test_request:
+    body:
+      target: notion
+      limit: 5
+  price:
+    value: '0.00025'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.steam.search
+  added: '2026-12-07'
+  capability: steam.games.search
+  platform: steam
+  domain: gaming
+  scope: any_account
+  method: POST
+  path: /v1/actors/steam/search
+  name: Search Steam Store games and prices
+  summary: Search Steam Store games with app ID, title, price, and store URL.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: elden ring
+        note: Game search query
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max games (1-50)
+  test_request:
+    body:
+      target: elden ring
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.tiktok.user.profile
+  added: '2026-12-07'
+  capability: tiktok.user.profile
+  platform: tiktok
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/tiktok/profile
+  name: Get public TikTok user profile stats
+  summary: Fetch public TikTok creator profile by username including followers, following, likes, video count, bio,
+    and verification status.
+  input:
+    bodyType: json
+    body:
+      username:
+        type: string
+        required: true
+        example: tiktok
+        note: TikTok username without @
+  test_request:
+    body:
+      username: tiktok
+  price:
+    value: '0.00045'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.tiktok.search.videos
+  added: '2026-12-07'
+  capability: tiktok.search.videos
+  platform: tiktok
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/tiktok/search
+  name: Search public TikTok videos by keyword
+  summary: Search public TikTok videos by keyword returning video ID, author, caption, views, likes, comments, and
+    shares.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: ai tools
+        note: Search keyword
+      limit:
+        type: integer
+        required: false
+        example: 15
+        note: Max videos (1-50)
+  test_request:
+    body:
+      target: ai tools
+      limit: 5
+  price:
+    value: '0.00045'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.youtube.channel.profile
+  added: '2026-12-07'
+  capability: youtube.channel.profile
+  platform: youtube
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/youtube/channel
+  name: Get public YouTube channel profile stats
+  summary: Fetch public YouTube channel metadata by handle or URL including subscriber count, video count, and description.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: '@mkbhd'
+        note: YouTube handle, channel ID, or URL
+  test_request:
+    body:
+      target: '@mkbhd'
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.youtube.search.videos
+  added: '2026-12-07'
+  capability: youtube.search.videos
+  platform: youtube
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/youtube/search
+  name: Search YouTube videos by keyword
+  summary: Search public YouTube videos returning video ID, title, channel, view count, duration, and publish time.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: web scraping python
+        note: Search query
+      limit:
+        type: integer
+        required: false
+        example: 15
+        note: Max videos (1-50)
+  test_request:
+    body:
+      target: web scraping python
+      limit: 5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.instagram.user.profile
+  added: '2026-12-07'
+  capability: instagram.user.profile
+  platform: instagram
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/instagram/profile
+  name: Get public Instagram user profile stats
+  summary: Fetch public Instagram profile metadata by username including follower count, following, bio, and post
+    count.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: instagram
+        note: Instagram username
+  test_request:
+    body:
+      target: instagram
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.bluesky.profile
+  added: '2026-12-07'
+  capability: bluesky.user.profile
+  platform: bluesky
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/bluesky/profile
+  name: Get Bluesky user profile metadata
+  summary: Fetch public Bluesky (AT Protocol) profile by handle including followers, follows, posts count, and bio.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: bsky.app
+        note: Bluesky handle
+  test_request:
+    body:
+      target: bsky.app
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.twitch.profile
+  added: '2026-12-07'
+  capability: twitch.channel.profile
+  platform: twitch
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/twitch/profile
+  name: Get Twitch channel profile and live status
+  summary: Fetch public Twitch channel profile, follower count, description, and live stream status.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: shroud
+        note: Twitch channel login
+  test_request:
+    body:
+      target: shroud
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.kick.channel
+  added: '2026-12-07'
+  capability: kick.channel.profile
+  platform: kick
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/kick/channel
+  name: Get Kick channel profile and live status
+  summary: Fetch public Kick.com channel metadata, follower count, and live stream viewers.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: xqc
+        note: Kick channel slug
+  test_request:
+    body:
+      target: xqc
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.spotify.artist
+  added: '2026-12-07'
+  capability: spotify.artist.detail
+  platform: spotify
+  domain: music
+  scope: any_account
+  method: POST
+  path: /v1/actors/spotify/artist
+  name: Get Spotify artist metadata
+  summary: Fetch public Spotify artist metadata by Spotify URL or ID.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: https://open.spotify.com/artist/06HL4z0CvFAxyc27GXpf02
+        note: Spotify artist URL or ID
+  test_request:
+    body:
+      target: https://open.spotify.com/artist/06HL4z0CvFAxyc27GXpf02
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.soundcloud.artist
+  added: '2026-12-07'
+  capability: soundcloud.artist.detail
+  platform: soundcloud
+  domain: music
+  scope: any_account
+  method: POST
+  path: /v1/actors/soundcloud/artist
+  name: Get SoundCloud artist profile metadata
+  summary: Fetch public SoundCloud artist profile, follower count, and track count.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: deadmau5
+        note: SoundCloud username or URL
+  test_request:
+    body:
+      target: deadmau5
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.truth_social.profile
+  added: '2026-12-07'
+  capability: truthsocial.user.profile
+  platform: truthsocial
+  domain: social
+  scope: any_account
+  method: POST
+  path: /v1/actors/truth_social/profile
+  name: Get Truth Social public profile
+  summary: Fetch public Truth Social user profile metadata and follower stats.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: realDonaldTrump
+        note: Truth Social handle
+  test_request:
+    body:
+      target: realDonaldTrump
+  price:
+    value: '0.0005'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.substack.posts
+  added: '2026-12-07'
+  capability: substack.publication.posts
+  platform: substack
+  domain: media
+  scope: any_account
+  method: POST
+  path: /v1/actors/substack/posts
+  name: Get recent Substack newsletter posts
+  summary: Fetch recent archive posts from any public Substack publication with titles, subtitles, dates, and reaction
+    counts.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: noahpinion
+        note: Substack slug or custom domain
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max posts (1-50)
+  test_request:
+    body:
+      target: noahpinion
+      limit: 5
+  price:
+    value: '0.00012'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
+- id: privatebyte.podcasts.search
+  added: '2026-12-07'
+  capability: apple-music.podcasts.search
+  platform: apple-music
+  domain: media
+  scope: any_account
+  method: POST
+  path: /v1/actors/podcasts/search
+  name: Search Apple Podcasts directory and RSS feeds
+  summary: Search podcasts by keyword or host returning show title, artist, RSS feed URL, genre, and episode count.
+  input:
+    bodyType: json
+    body:
+      target:
+        type: string
+        required: true
+        example: lex fridman
+        note: Podcast search query
+      limit:
+        type: integer
+        required: false
+        example: 10
+        note: Max shows (1-50)
+  test_request:
+    body:
+      target: lex fridman
+      limit: 5
+  price:
+    value: '0.001'
+    currency: USD
+    per: 1
+    unit: call
+    note: Charged only on non-empty 2xx responses (empty misses and errors are $0.00).
+  miss:
+    when:
+      any:
+      - path: response.records
+        op: absent
+      - path: response.records
+        op: empty
+  docs_url: https://privatebyte.com/scrapers
