@@ -10,6 +10,7 @@ import pytest
 from httpx import AsyncClient
 
 from treg.application.call import service as call_service
+from treg.application.call.route import _strict_rows
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing import row_filters as R
@@ -771,3 +772,33 @@ def test_a_date_filter_takes_only_a_real_day():
         assert invalid_identity(contract, {"q": "a", **fine}) == []
     for bad in ("last week", "2026-11", "2026-02-30", "20261101", "2026-11-01T00:00:00Z", 20261101):
         assert [i["field"] for i in invalid_identity(contract, {"q": "a", "from": bad})] == ["from"], bad
+
+
+@pytest.mark.parametrize(("day", "kept"), [
+    ("2026-11-01", True), ("2026-11-01T00:00:00", True), ("2026-10-31T23:30:00-02:00", True),
+    ("2026-10-31", False), ("2026-10-31T23:59:59Z", False), ("2026-11", None), (None, None)])
+def test_since_compares_the_rows_day_with_the_day_sent(day, kept):
+    assert R.since("2026-11-01", day) is kept
+
+
+def test_since_reads_the_first_date_a_row_carries():
+    rows = [{"happened": "2026-01-01", "found": "2026-11-20"}, {"happened": None, "found": "2026-11-20"},
+            {"found": "2026-01-01"}, {}]
+    out = _apply("from", "since", ["happened", "found"], "2026-11-01", rows)
+    assert out.rows == [rows[1], rows[3]] and (out.removed, out.unchecked) == (2, 1)
+
+
+def test_an_always_filter_is_judged_without_the_header():
+    contracts = parse_contracts({"contracts": {"x": {
+        "identity": [{"q": "string"}], "filters": {"from": {"type": "string"}, "place": {"type": "string"}},
+        "output": {"items": {"type": "array", "required": True}}, "miss": "items == []",
+        "row_filters": {"from": {"test": "since", "field": "day", "always": True},
+                        "place": {"test": "place", "field": "place"}}}}})
+    sent = {"q": "a", "from": "2026-11-01", "place": "Germany"}
+    old, abroad, good = ({"day": "2026-01-01"}, {"day": "2026-11-02", "place": "Paris, France"},
+                         {"day": "2026-11-02", "place": "Berlin, Germany"})
+    core = {"items": [old, abroad, good]}
+    assert _strict_rows(contracts["x"], sent, sent, core, False)[0]["items"] == [abroad, good]
+    assert _strict_rows(contracts["x"], sent, sent, core, True)[0]["items"] == [good]
+    unsent = {"q": "a"}
+    assert _strict_rows(contracts["x"], unsent, unsent, core, False) == (core, None)

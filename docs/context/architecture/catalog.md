@@ -1520,7 +1520,7 @@ an invalid extra never disables the primary.
   (`strict: true` in `dropped`) and answers 422 `route_no_candidate`, unbilled, when none is left; a
   503 stays reserved for capacity/key drops.
 - **Strict filters judge rows too** (`row_filters`, `routing/row_filters.py`): a contract maps a
-  caller key to a test (`place`, `domain`, `site`, `within_days`) and the row path(s) it reads, the
+  caller key to a test (`place`, `domain`, `site`, `within_days`, `since`) and the row path(s) it reads, the
   first one present (a field of the contract's `row` when it has one; the loader refuses any other
   key, test or field). Under the strict header `_strict_rows` judges each list row of a hit against
   the filters the caller sent: a row whose field breaks one leaves `output`, a row that carries no
@@ -1561,10 +1561,13 @@ an invalid extra never disables the primary.
   trailing dot aside; `site` reads `site:`
   from `q` (`on_site`, as `no_result_on_site`) and judges nothing it cannot read (`site:.edu`,
   `site:*.a.com`, a `/url?` redirect link, a percent-encoded address); `within_days` compares the
-  row's date as a UTC day. For a contract without a `row` the loader refuses a field no verified
-  adapter's example row carries (`row_filter_fields_unread`). Declared on
+  row's date as a UTC day, and `since` does so against the day the caller sent. For a contract without a `row` the loader refuses a field no verified
+  adapter's example row carries (`row_filter_fields_unread`; an object the example cut short,
+  `_truncated`, counts as carrying it). Declared on
   `people.search` (place, company domain), `companies.jobs.search` (place, posting date) and the
-  `site:` searches (`web.search`, `google.serp.organic`). A call without the header is unchanged.
+  `site:` searches (`web.search`, `google.serp.organic`). A call without the header is unchanged,
+  save for an entry marked `always: true`: it is judged whenever the caller sends its key, header
+  or not, for a bound the caller reads as exact and a provider cannot apply.
 - **A filter applied only as a hint is named too**: an adapter's `soft:` list names caller keys its
   provider receives but does not enforce (exa and parallel people.search read the place and the
   company as words), and an endpoint parameter marked `applied: soft` makes every contract filter
