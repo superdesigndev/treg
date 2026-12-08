@@ -4761,6 +4761,35 @@ LEVER = OAuthProvider(
     docs_url="https://github.com/lever/postings-api",
 )
 
+JOBPOSTINGSAPI = OAuthProvider(
+    service="jobpostingsapi",
+    display_name="JobPostings API",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="jp_...",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://jobpostingsapi.com/dashboard",
+    setup_action_label="Get your JobPostings API key",
+    setup_steps=(
+        "Create an account at jobpostingsapi.com/signup.",
+        "Open the dashboard and copy your jp_... key (new accounts start with 300 free credits).",
+    ),
+    setup_note=(
+        "Job searches, company job lists and lifecycle feeds bill 1 credit per returned job record; "
+        "single job lookups and non-zero job counts bill 1 credit per call. Empty results, 404s, "
+        "the ATS detector and the source catalog cost 0 credits."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Search normalized job postings across 434 ATS and employer career sites, track new, updated and closed openings, and inspect company hiring counts.",
+    base_url="https://api.jobpostingsapi.com",
+    docs_url="https://jobpostingsapi.com/docs",
+    probe_path="/v1/sources",  # free; an invalid key answers HTTP 401
+)
+
 LEEWOU = OAuthProvider(
     service="leewou",
     display_name="Leewou",
@@ -4828,7 +4857,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER, JOBPOSTINGSAPI,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER,
