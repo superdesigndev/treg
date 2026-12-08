@@ -107,19 +107,16 @@ def _platform_call(monkeypatch, *, tier='platform', own=False, upstream_headers=
     (b'x-treg-upstream-failed', b'task failed'),
     (b'x-treg-served-via', b'overflow:orthogonal'),
 ])
-@pytest.mark.parametrize('kind', ['compare', 'review', 'mark', 'feedback'])
+@pytest.mark.parametrize('kind', ['review', 'mark', 'feedback'])
 async def test_upstream_failure_or_overflow_skips_invitation(clients, monkeypatch, header, kind):
     from treg import analytics
-    from treg.application import compare, review_targets
+    from treg.application import review_targets
     from treg.infra import kv
 
-    org_id = (await clients.get('/orgs')).json()[0]['org_id']
     _platform_call(monkeypatch, upstream_headers=(header,))
-    monkeypatch.setattr(compare, 'configured', lambda: True)
     monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
     monkeypatch.setattr(hints, 'sampled', lambda *_: True)
     store = kv.store()
-    await store.set_flag(compare.ready_key(org_id), 60)
     take = AsyncMock(wraps=store.take)
     monkeypatch.setattr(store, 'take', take)
     capture = MagicMock()
@@ -134,10 +131,10 @@ async def test_upstream_failure_or_overflow_skips_invitation(clients, monkeypatc
     assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
 
 
-@pytest.mark.parametrize('kind', ['compare', 'review', 'mark', 'feedback'])
+@pytest.mark.parametrize('kind', ['review', 'mark', 'feedback'])
 async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypatch, kind):
     from treg import analytics
-    from treg.application import compare, review_targets
+    from treg.application import review_targets
     from treg.application.call import service as call_service
     from treg.infra import kv
     from test_marketplace_call import _fake_relay
@@ -146,16 +143,13 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
     monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tinyfish')
     get_settings.cache_clear()
     try:
-        org_id = (await clients.get('/orgs')).json()[0]['org_id']
         monkeypatch.setattr(
             call_service, 'relay',
             _fake_relay(200, b'{"errors":[{"error":"upstream_timeout"}]}'),
         )
-        monkeypatch.setattr(compare, 'configured', lambda: True)
         monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
         monkeypatch.setattr(hints, 'sampled', lambda *_: True)
         store = kv.store()
-        await store.set_flag(compare.ready_key(org_id), 60)
         take = AsyncMock(wraps=store.take)
         monkeypatch.setattr(store, 'take', take)
         capture = MagicMock()
@@ -211,7 +205,6 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
 
 async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, monkeypatch):
     from treg import analytics
-    from treg.application import compare
     from treg.application.call import service as call_service
     from treg.infra import kv
     from test_own_key_fallback import Provider
@@ -220,7 +213,6 @@ async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, mon
     monkeypatch.setenv('TREG_PLATFORM_PROVIDERS', 'tinyfish')
     get_settings.cache_clear()
     try:
-        org_id = (await clients.get('/orgs')).json()[0]['org_id']
         created = await clients.post('/secrets', json={'name': 'tinyfish', 'value': 'own-tinyfish-key'})
         assert created.status_code in (200, 201), created.text
         provider = Provider(
@@ -228,9 +220,8 @@ async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, mon
             (200, b'{"errors":[{"error":"upstream_timeout"}]}'),
         )
         monkeypatch.setattr(call_service, 'relay', provider.relay)
-        monkeypatch.setattr(compare, 'configured', lambda: True)
+        monkeypatch.setattr(hints, 'sampled', lambda kind, _ref: kind == 'mark')
         store = kv.store()
-        await store.set_flag(compare.ready_key(org_id), 60)
         take = AsyncMock(wraps=store.take)
         monkeypatch.setattr(store, 'take', take)
         capture = MagicMock()
@@ -239,7 +230,7 @@ async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, mon
         response = await clients.post(
             '/call/tinyfish.web.fetch',
             json={'urls': ['https://example.com']},
-            headers={'X-Treg-Hints': 'compare'},
+            headers={'X-Treg-Hints': 'mark'},
         )
 
         assert response.status_code == 200

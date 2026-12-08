@@ -128,13 +128,10 @@ async def answering_child(db, *, parent: CallRecord) -> CallRecord | None:
 async def submit_review(
     *, org_id: int, user_email: str, call_id: str, usefulness: ReviewUsefulness,
     reason: str | None = None, client: str = "", pinned_tags: dict | None = None,
-    rows: list[dict] | None = None, basis: MarkBasis = "impression", shows_compare: bool = False,
+    rows: list[dict] | None = None, basis: MarkBasis = "impression",
     end_user: str | None = None,
 ) -> tuple[int, bool, int | None]:
     """Return (review_id, inserted, mark_id); attribution never comes from the caller.
-
-    `shows_compare`: the client that sent it declared it shows a compare invitation; an invited
-    review from one makes its team one a comparison can run for (`compare.note_answering`).
 
     `rows` (the rows the reviewer judged, mark items) become one mark tied to the review in the
     same transaction and spend the team's mark allowance; a repeated review of the same call keeps
@@ -201,12 +198,6 @@ async def submit_review(
             await db.flush()
             mark_id = mark.id
         await db.commit()
-    if invited and shows_compare:
-        from . import compare
-        try:
-            await compare.note_answering(org_id)
-        except Exception:  # noqa: BLE001 - a lost note only delays the team's first comparison
-            pass
     return review_id, True, mark_id
 
 

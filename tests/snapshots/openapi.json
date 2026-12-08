@@ -7403,7 +7403,7 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -7413,7 +7413,7 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Comparison not found in this team."
           },
           "422": {
             "content": {
@@ -7431,7 +7431,7 @@
     },
     "/comparisons/next": {
       "get": {
-        "description": "The team's newest comparison waiting for a verdict, blinded: answer 1 and 2, no vendor.\n`compact`: the pair as a CLI prints it beside a call (`compare_app.compact_pair`), with the\nwords that ask for the verdict (`how_to_vote`), so they change without a CLI release.\nNone with `X-Treg-End-User`: a comparison holds the team's past input and answers.",
+        "description": "Compatibility endpoint for older clients. Always returns an empty 204 response.",
         "operationId": "next_comparison_comparisons_next_get",
         "parameters": [
           {
@@ -7476,12 +7476,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {

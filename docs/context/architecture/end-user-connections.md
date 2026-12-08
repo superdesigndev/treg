@@ -196,9 +196,6 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
   answers as an unknown id does. The list covers the last 7 days (`CALL_LIST_DAYS`, because
   `callrecord.end_user_id` has no index); a read by id has no limit. The MCP `call_result` sends the
   session's header.
-- **Comparisons** hold the team's past input and answers, so a request with the header gets none: a
-  call carries no compare invitation, `GET /comparisons/next` answers 204 and a verdict 404. The MCP
-  `compare` sends the session's header.
 - **MCP sessions** forward the header on every internal request (`mcp._api`). `balance`, `my_tools`,
   `resources_list` and `hub_mine` show the team's own account, so they refuse
   (`end_user_unsupported`). `review` and `mark` accept only that end user's calls, and `catalog_get`

@@ -2182,13 +2182,7 @@ class CallMark(SQLModel, table=True):
 
 
 class CallComparison(SQLModel, table=True):
-    """Two vendors' answers to one routed call's input, and the team's agent's blinded verdict.
-
-    A is the answer the team was served; B is another vendor of the capability, chosen per call and asked later by
-    `treg-worker compare collect` on treg's key (application/compare.py). `first` is which of the
-    two is shown as answer 1. Bodies are stored truncated; `input` is the capability input,
-    truncated. Written only by `domain/feedback/comparisons.py`.
-    """
+    """Historical vendor comparisons retained for existing rows and team or archive erasure."""
 
     __table_args__ = (
         Index("ix_callcomparison_org_id_status_created_at", "org_id", "status", "created_at"),
@@ -2197,8 +2191,7 @@ class CallComparison(SQLModel, table=True):
     )
 
     id: int | None = Field(default=None, primary_key=True)
-    # No foreign keys (AGENTS.md): team deletion clears these rows (ORG_SCOPED_MODELS), and every
-    # `treg-worker compare collect` run removes any it missed.
+    # No foreign keys: team deletion clears these rows through ORG_SCOPED_MODELS.
     org_id: int
     user_email: str
     call_ref: str = Field(unique=True, index=True)
@@ -2221,7 +2214,7 @@ class CallComparison(SQLModel, table=True):
     client: str = Field(default="")
     created_at: NaiveUTC = Field(default_factory=_now)
     decided_at: NaiveUTC | None = Field(default=None)
-    # Jev's blind verdict (`application.compare_judge`), apart from the agent's `choice`: a | b |
+    # Jev's stored verdict, apart from the agent's `choice`: a | b |
     # tie | both_bad, or split when its two orders disagreed. `jev_orders` is its verdict with A
     # shown first, then with B first; a pair not judged yet backs off with `jev_retry_at`.
     jev_choice: str | None = Field(default=None)
@@ -2233,9 +2226,7 @@ class CallComparison(SQLModel, table=True):
 
 
 class CompareAttemptDay(SQLModel, table=True):
-    """Second-vendor calls the comparison worker claimed on one UTC day (`YYYYMMDD`) and B's catalog
-    prices of those claims: the daily limits' counts. Not a team's row, so deleting a team gives no
-    quota and no spend back."""
+    """Historical daily comparison attempt and spend totals shared across teams."""
 
     day: str = Field(primary_key=True)
     attempts: int = Field(default=0)

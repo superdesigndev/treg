@@ -858,46 +858,6 @@ async def test_an_end_users_mcp_session_never_shows_the_teams_account(
         assert ("your_values" in detail.text) is shown
 
 
-async def test_a_request_for_an_end_user_shows_no_comparison(
-    clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
-):
-    from test_compare import COMPARE_HINTS, _compare_on, _seed
-    from test_marketplace_call import EP, _fake_relay
-    from test_mcp_directory import _call_tool, paired_mcp_session
-    from treg.application import compare
-    from treg.application.call import service as call_service
-    from treg.infra import kv
-
-    assert (await _link(clients, "cust_a")).status_code == 200
-    _compare_on(monkeypatch)
-    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"data":{"items":[]}}'))
-    async with session_maker() as db:
-        org_id = (await db.execute(select(Org.id))).scalars().one()
-    await kv.store().set_flag(compare.ready_key(org_id), 60)
-    pair = await _seed(org_id, first="a", call_ref="team-pair")
-    token, vote = clients.headers["X-Treg-Token"], {"comparison_id": pair, "choice": "1"}
-
-    async with paired_mcp_session() as session:
-        async def _tool(name: str, args: dict, headers: dict) -> dict:
-            return await _call_tool(session, name, args, token, headers, path="/mcp/")
-
-        for headers in (_as("cust_a"), _as("nobody"), _as("")):
-            assert (await clients.get("/comparisons/next", headers=headers)).status_code == 204
-            assert (await clients.get("/comparisons/next?compact=true", headers=headers)).status_code == 204
-            assert (await clients.post("/comparisons", headers=headers, json=vote)).status_code == 404
-            assert (await _tool("compare", {}, headers))["status"] == "none"
-            assert "choice" not in await _tool("compare", vote, headers)
-        called = await clients.get(f"/call/{EP}?aweme_id=1", headers=_as("cust_a") | {"X-Treg-Hints": COMPARE_HINTS})
-        assert called.status_code == 200 and called.headers.get("X-Treg-Hint") != "compare"
-        mine = await _tool("call", {"endpoint_id": EP, "params": {"aweme_id": "2"}}, _as("cust_a"))
-        assert mine["status"] == 200 and "compare" not in mine
-
-        assert (await _tool("call", {"endpoint_id": EP, "params": {"aweme_id": "3"}}, {}))["compare"]["comparison_id"] == pair
-        assert (await _tool("compare", {}, {}))["comparison_id"] == pair
-        assert (await clients.get("/comparisons/next")).json()["comparison_id"] == pair
-        assert (await clients.post("/comparisons", json=vote)).status_code == 201
-
-
 async def test_the_archive_never_holds_an_end_users_answer(clients: AsyncClient, treg_google_app, monkeypatch):
     from treg import archive
 

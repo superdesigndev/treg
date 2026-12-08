@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 from contextlib import asynccontextmanager
@@ -13,7 +12,6 @@ import pytest
 from sqlalchemy import event
 
 from test_archive import _large_call, platform_on as platform_on, shadow as shadow
-from test_compare import _compare_on, _seed
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import analytics, mcp
@@ -26,7 +24,6 @@ from treg.infra import db
 
 REFUSED = "mcp_call_refused"
 HINT = "mcp_hint_rendered"
-COMPARE = "mcp_compare_called"
 RESULT = "mcp_call_result_called"
 READ_ID = "tikhub.tiktok.video.comments"
 WRITE_ID = "exa.web.search.deep"
@@ -72,7 +69,7 @@ def _assert_event(captured, token, *, source="mcp", auth_kind="token", slug=None
     if duration:
         assert type(p["duration_ms"]) is int and p["duration_ms"] >= 0
     else:
-        assert p["duration_ms"] is None
+        assert "duration_ms" not in p
     return p
 
 
@@ -337,33 +334,22 @@ def _intercept_internal(monkeypatch, handler):
     ("review", None, 200, {}),
     ("mark", None, 200, {"X-Treg-Hint-Text": "mark guidance"}),
     ("feedback", None, 200, {}),
-    ("compare", None, 200, {}),
     ("review", "replayed", 200, {"X-Treg-Idempotent-Replay": "true"}),
     ("review", "overflow", 200, {"X-Treg-Served-Via": "overflow:example"}),
     ("review", "upstream_failed", 200, {"X-Treg-Upstream-Failed": "caller-value"}),
     ("review", "openai_client", 200, {}),
-    ("compare", "compare_empty", 200, {}),
-    ("compare", "compare_scope_skipped", 200, {}),
-    ("compare", "compare_timeout", 200, {}),
-    ("compare", "compare_error", 200, {}),
     ("review", "non_2xx", 400, {}),
     ("review", "invites_disabled", 200, {}),
     ("review", "missing_call_id", 200, {}),
     ("mark", "missing_hint_text", 200, {}),
     ("caller-value", "unknown_kind", 200, {}),
+    ("compare", "unknown_kind", 200, {}),
     (None, None, 200, {}),
 ])
 async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, status, extra_headers):
     team = await _team(clients)
     token = clients.headers["X-Treg-Token"]
     directory = drop == "invites_disabled"
-    oauth = drop == "compare_scope_skipped"
-    if oauth:
-        token = _access(token, team["org_id"], scope="treg:call")
-    if kind == "compare":
-        _compare_on(monkeypatch)
-    if kind == "compare" and drop is None:
-        pair = await _seed(team["org_id"], first="a", call_ref="waiting-pair")
     ua = "codex-mcp-client/test" if drop == "openai_client" else UA
     headers = dict(extra_headers)
     if kind:
@@ -374,18 +360,9 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
     async def respond(request):
         if request.url.path in (f"/call/{READ_ID}", f"/catalog/call/{READ_ID}"):
             return httpx.Response(status, json={"upstream": "caller-value"}, headers=headers)
-        if request.url.path == "/comparisons/next":
-            if drop == "compare_timeout":
-                await asyncio.Event().wait()
-            if drop == "compare_scope_skipped":
-                pytest.fail("call-only OAuth token tried to read a pair")
-            if drop == "compare_error":
-                return httpx.Response(503)
         return None
 
     _intercept_internal(monkeypatch, respond)
-    if drop == "compare_timeout":
-        monkeypatch.setattr(mcp, "INLINE_READ_TIMEOUT_S", 0.02)
     async with paired_mcp_session() as client:
         result = await _call_tool(client, "catalog_call_read" if directory else "call",
                                   {"endpoint_id": READ_ID}, token, {"User-Agent": ua},
@@ -397,8 +374,8 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
         return
     captured, = events
     p = _assert_event(captured, token, source="claude-connector" if directory else "mcp",
-                      auth_kind="oauth" if oauth else "identity", slug=team["slug"],
-                      user_agent=ua[:100], duration=kind == "compare")
+                      auth_kind="identity", slug=team["slug"],
+                      user_agent=ua[:100], duration=False)
     assert p["kind"] == ("other" if drop == "unknown_kind" else kind)
     assert p["call_id"] == (None if drop == "missing_call_id" else CALL_ID)
     assert p["rendered"] is (drop is None)
@@ -406,49 +383,9 @@ async def test_hint_rendering(clients, monkeypatch, posthog_events, kind, drop, 
     assert "caller-value" not in json.dumps(p)
     if drop is None:
         assert result["hint"]
-        if kind == "compare":
-            assert result["compare"]["comparison_id"] == pair
     else:
-        assert "compare" not in result
         if drop not in ("replayed", "overflow", "upstream_failed"):
             assert "hint" not in result
-
-
-async def test_compare_read_and_vote_outcomes(clients, monkeypatch, posthog_events):
-    _compare_on(monkeypatch)
-    team = await _team(clients)
-    cid = await _seed(team["org_id"], first="b", call_ref="explicit-pair")
-    token = clients.headers["X-Treg-Token"]
-    cases = [
-        ({}, "ok", "read", "ok", None),
-        ({"choice": "1"}, "error", "submit", "missing_id", "1"),
-        ({"choice": "2", "comparison_id": cid, "reason": "private-vote-prose"}, "received", "submit", "ok", "2"),
-        ({"choice": "tie", "comparison_id": cid}, "already_received", "submit", "already_received", "tie"),
-        ({"choice": "1", "comparison_id": cid + 1}, None, "submit", "not_found", "1"),
-        ({}, "none", "read", "empty", None),
-    ]
-    async with paired_mcp_session() as client:
-        async def run(args, bearer):
-            return await _call_tool(client, "compare", args, bearer, {"User-Agent": UA}, path="/mcp/")
-
-        for args, status, *_ in cases:
-            result = await run(args, token)
-            # Reading a pair returns the pair itself, with no status wrapper.
-            if status == "ok":
-                assert result["comparison_id"] == cid
-            else:
-                assert result.get("status") == status
-        assert (await run({}, "dead-token"))["status"] == "error"
-        assert (await run({"choice": "both_bad"}, "dead-token"))["status"] == "error"
-    captured = await posthog_events(COMPARE)
-    assert len(captured) == len(cases) + 2
-    for item, (_, _, mode, outcome, choice) in zip(captured[:len(cases)], cases, strict=True):
-        p = _assert_event(item, token, auth_kind="identity", slug=team["slug"])
-        assert (p["mode"], p["outcome"], p["choice"]) == (mode, outcome, choice)
-        assert "private-vote-prose" not in json.dumps(p)
-    for item, mode, choice in zip(captured[len(cases):], ("read", "submit"), (None, "both_bad"), strict=True):
-        p = _assert_event(item, "dead-token")
-        assert (p["mode"], p["outcome"], p["choice"]) == (mode, "org_error", choice)
 
 
 async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_events, monkeypatch):
@@ -495,13 +432,11 @@ async def test_call_result_list_and_page_outcomes(clients, shadow, posthog_event
         assert "caller-value" not in json.dumps(p) and call_id not in json.dumps(p)
 
 
-@pytest.mark.parametrize(("tool", "args", "path", "raises"), [
-    ("compare", {}, "/comparisons/next", False),
-    ("compare", {"choice": "1", "comparison_id": 1}, "/comparisons", True),
-    ("call_result", {}, "/calls", True),
-    ("call_result", {"call_id": "call-id"}, "/calls/call-id/result", False),
+@pytest.mark.parametrize(("args", "path", "raises"), [
+    ({}, "/calls", True),
+    ({"call_id": "call-id"}, "/calls/call-id/result", False),
 ])
-async def test_read_errors_keep_existing_results(clients, monkeypatch, posthog_events, tool, args, path, raises):
+async def test_read_errors_keep_existing_results(clients, monkeypatch, posthog_events, args, path, raises):
     team = await _team(clients)
     token = clients.headers["X-Treg-Token"]
 
@@ -513,14 +448,13 @@ async def test_read_errors_keep_existing_results(clients, monkeypatch, posthog_e
         return None
 
     _intercept_internal(monkeypatch, respond)
-    fn = mcp.compare if tool == "compare" else mcp.call_result
     if raises:
         with pytest.raises(httpx.ConnectError):
-            await fn(_context(token), **args)
+            await mcp.call_result(_context(token), **args)
     else:
-        out = await fn(_context(token), **args)
+        out = await mcp.call_result(_context(token), **args)
         assert "caller-value" in json.dumps(out)
-    captured, = await posthog_events(COMPARE if tool == "compare" else RESULT)
+    captured, = await posthog_events(RESULT)
     p = _assert_event(captured, token, auth_kind="identity", slug=team["slug"])
     assert p["outcome"] == "error" and "caller-value" not in json.dumps(p)
 
@@ -535,9 +469,7 @@ async def test_capture_failure_keeps_preflight_response(monkeypatch, posthog_eve
 
 
 async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, monkeypatch, posthog_events):
-    _compare_on(monkeypatch)
     team = await _team(clients)
-    await _seed(team["org_id"], first="a", call_ref="budget-pair")
     token = session.make_identity(session.read_identity_claims(clients.headers["X-Treg-Token"])["uid"])
     statements = []
     internal_paths = []
@@ -566,7 +498,6 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
             for tool, args, bearer, expected_path in (
                 ("call", {"endpoint_id": "../private-caller-path"}, token, None),
                 ("call", {"endpoint_id": PRIVATE_ID}, "dead-token", "/orgs"),
-                ("compare", {}, token, "/comparisons/next"),
                 ("call_result", {}, token, "/calls"),
                 ("call_result", {"call_id": "missing-call"}, token, "/calls/missing-call/result"),
             ):
@@ -586,7 +517,5 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
                 event.remove(engine, "before_cursor_execute", record_sql)
 
     assert len(await posthog_events(REFUSED)) == 2
-    compare_event, = await posthog_events(COMPARE)
-    assert compare_event["properties"]["outcome"] == "ok"
-    for item in [compare_event, *(await posthog_events(RESULT))]:
+    for item in await posthog_events(RESULT):
         assert item["properties"]["$groups"] == {"team": team["slug"]}

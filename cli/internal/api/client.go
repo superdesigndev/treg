@@ -4,7 +4,6 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -27,9 +26,8 @@ import (
 
 const NoticeHeader = "X-Treg-Client-Notice"
 
-// Hints are the invitations this binary shows (output.hintLine); the registry offers no other
-// kind. A call that cannot show a comparison drops compare (commands.withoutCompare).
-const Hints = "review,mark,feedback,compare"
+// Hints are the invitations this binary shows.
+const Hints = "review,mark,feedback"
 
 // Request is one registry request. Path is relative to the registry, e.g. "/call/stripe/v1/charges".
 type Request struct {
@@ -41,9 +39,6 @@ type Request struct {
 	Cookies []*http.Cookie
 	// NoAuth sends no token: the registry's login routes and the installer.
 	NoAuth bool
-	// Timeout bounds this request alone (0: the client's own limits), for a best-effort read
-	// such as the comparison printed beside a call.
-	Timeout time.Duration
 }
 
 // Response is a whole registry answer; the CLI never prints a partial body.
@@ -159,11 +154,6 @@ func (c *Client) send(r Request, encoded bool) (*Response, error) {
 	}
 	if body == nil {
 		req.Body, req.ContentLength = http.NoBody, 0
-	}
-	if r.Timeout > 0 {
-		ctx, cancel := context.WithTimeout(req.Context(), r.Timeout)
-		defer cancel()
-		req = req.WithContext(ctx)
 	}
 	c.setHeaders(req, r, encoded)
 	for _, ck := range r.Cookies {

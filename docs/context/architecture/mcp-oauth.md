@@ -274,8 +274,8 @@ slugs already available to the tool, without additional database or HTTP request
 
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals.
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
-showed the invitation and why it was dropped if suppressed. Explicit `compare` and `call_result`
-calls queue `mcp_compare_called` and `mcp_call_result_called` with their mode and outcome. These
+showed the invitation and why it was dropped if suppressed. Explicit `call_result` calls queue
+`mcp_call_result_called` with its mode and outcome. These
 events reuse the same caller attribution. Refusals take team attribution from the identity claim
 when available and endpoint details from the catalog. Invitation and read events can also use a
 team slug the tool already resolved. The events carry no caller argument text or response body.

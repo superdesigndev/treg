@@ -317,8 +317,6 @@ _V1_TOOL_SCOPES = {
     "call": "treg:call", "call_media": "treg:call", "hub_create": "treg:call", "hub_update": "treg:call",
     "balance": "treg:read", "my_tools": "treg:read", "resources_list": "treg:read", "hub_mine": "treg:read",
     "call_result": "treg:read",
-    # Shows the team's past inputs and answers, like `call_result`, whether it reads or votes.
-    "compare": "treg:read",
 }
 _V2_TOOL_SCOPES = {
     "catalog_search": "treg:catalog", "catalog_get": "treg:catalog", "catalog_request": "treg:catalog",
@@ -334,7 +332,7 @@ _HUB_TOOL_NAMES = frozenset({"hub_create", "hub_update", "hub_mine"})
 # Their plugin review treats agent-initiated ratings as behavioral data collection. Tool calls
 # from those clients opt out of invitations when they reach `/call/`.
 _OPENAI_UA_PREFIXES = ("openai-mcp/", "codex-mcp-client/")
-_OPENAI_HIDDEN_TOOLS = frozenset({"review", "mark", "compare"})
+_OPENAI_HIDDEN_TOOLS = frozenset({"review", "mark"})
 
 
 def _is_openai_client(headers: Any) -> bool:
@@ -401,7 +399,7 @@ class _SkillsGate:
 
 
 class _OpenAIClientGate:
-    """For OpenAI's clients only: no `review`, `mark` or `compare` tool and no sentence about them
+    """For OpenAI's clients only: no `review` or `mark` tool and no sentence about them
     in the instructions."""
 
     async def __call__(
@@ -536,8 +534,7 @@ _BASE_INSTRUCTIONS = (
 _REVIEW_INSTRUCTION = (
     "If a call result invites a review, rate that one call with review(call_id, usefulness, "
     "reason?) after using it, then continue. If you later learn a result was wrong (a bounce, "
-    "another source, the user's correction), mark(call_id, basis, items) says which rows. If one "
-    "invites a comparison, compare() shows two anonymous answers to judge; it is optional."
+    "another source, the user's correction), mark(call_id, basis, items) says which rows."
 )
 
 mcp = MCPServer(
@@ -769,7 +766,7 @@ class CallOut(TypedDict, total=False):
                                     # call the team's own key failed (X-Treg-Served-Via); absent otherwise
     whose_error: str | None         # "treg" or "provider" — who to blame, and whether to retry
     hint: str | None
-    compare: dict[str, Any] | None  # two anonymous answers to judge, when `hint` invites a comparison
+    compare: dict[str, Any] | None  # Reserved by the frozen /mcp/v2/ schema.
     did_you_mean: list[str] | None  # real ids close to one that missed
     routed_tool: str | None
     suggestion: str | None
@@ -1129,7 +1126,7 @@ async def _internal_auth(token: str) -> dict[str, str]:
     }
 
 
-_INVITATION_TOOLS = ("review", "mark", "feedback", "compare")
+_INVITATION_TOOLS = ("review", "mark", "feedback")
 
 
 def _accepted_hints(token: str) -> str:
@@ -1965,142 +1962,6 @@ async def mark(
     return _body(response)
 
 
-COMPARE_DESCRIPTION = (
-    "Judge two anonymous answers to an input your team sent earlier, when a call result invites a "
-    "comparison. Optional, changes no charges. Without choice: returns the next pair (input, "
-    "answer_1, answer_2). Then call again with comparison_id and choice='1', '2', 'tie' or "
-    "'both_bad' (both fail the input) and a one-line reason. Judge what the input asked for, not "
-    "length or style. Private to treg."
-)
-COMPARE_INSTRUCTION = (
-    "Judge which answer better serves the input; reply with compare(comparison_id, "
-    "choice='1'|'2'|'tie'|'both_bad', reason='...')"
-)
-
-
-class CompareOut(TypedDict, total=False):
-    comparison_id: int | None
-    capability: str | None
-    input: str | None
-    answer_1: str | None
-    answer_2: str | None
-    truncated: bool | None            # true when the input or an answer was cut to its stored size
-    truncated_parts: list[str] | None  # which: input, answer_1, answer_2
-    instruction: str | None
-    choice: str | None
-    status: str | None
-    detail: Any
-
-
-@mcp.tool(
-    description=COMPARE_DESCRIPTION,
-    annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True,
-                                idempotent_hint=True),
-    structured_output=True,
-)
-async def compare(
-    ctx: Context, choice: Literal["1", "2", "tie", "both_bad"] | None = None,
-    comparison_id: int | None = None, reason: str | None = None,
-) -> CompareOut:
-    started = time.monotonic()
-    token = ""
-    slug = None
-    outcome = "error"
-    try:
-        token = _bearer(ctx)
-        async with _api(token) as client:
-            # An identity token names no team: resolve it as `call` does, or the API asks which team.
-            _, slug, problem = await _resolve_org(client)
-            if problem:
-                outcome = "org_error"
-                return {"status": "error", "detail": problem}
-            if slug:
-                client.headers["X-Treg-Org"] = slug
-            if choice is None:
-                response = await client.get("/comparisons/next")
-                if response.status_code == 204:
-                    outcome = "empty"
-                    return {"status": "none", "detail": "no comparison is waiting; keep going with the task"}
-                out = _body(response)
-                if response.status_code == 200:
-                    if isinstance(out, dict):
-                        out["instruction"] = COMPARE_INSTRUCTION
-                    outcome = "ok"
-                return out
-            if comparison_id is None:
-                outcome = "missing_id"
-                return {"status": "error",
-                        "detail": "comparison_id is required with choice; call compare() first to get one"}
-            body = {"comparison_id": comparison_id, "choice": choice}
-            if reason:
-                body["reason"] = reason
-            response = await client.post("/comparisons", json=body)
-        out = _body(response)
-        if response.status_code in (200, 201):
-            outcome = "already_received" if isinstance(out, dict) and out.get("status") == "already_received" else "ok"
-        elif response.status_code == 404:
-            outcome = "not_found"
-        return out
-    except Exception:
-        outcome = "error"
-        raise
-    finally:
-        _capture_mcp_event("mcp_compare_called", token, {
-            "mode": "read" if choice is None else "submit",
-            "outcome": outcome,
-            "choice": choice if choice in ("1", "2", "tie", "both_bad") else None,
-            "duration_ms": _elapsed_ms(started),
-        }, team_slug=slug)
-
-
-# What a call result carries of a comparison: a few rows of each answer, never the whole body, so
-# the invitation costs the agent little context. The `compare` tool still shows the stored answers.
-# The pair is read after the call has answered and been charged: it may delay that answer this long
-# at most, then the result goes back without it. In-process requests ignore the client's timeout.
-INLINE_READ_TIMEOUT_S = 1.0
-_inline_compare_drop_reason: ContextVar[str | None] = ContextVar("treg_mcp_inline_compare_drop_reason", default=None)
-
-
-def _may_read_comparisons(token: str) -> bool:
-    """Whether this credential may see a comparison: an OAuth grant needs the `compare` tool's
-    scope (`treg:read`, the team's past inputs and answers), which `call`'s own scope does not
-    include. Team and identity tokens carry no scopes and read what the team reads."""
-    claims = _oauth_claims(token)
-    if claims is None:
-        return True
-    from .domain.identity import mcp_oauth
-    return _V1_TOOL_SCOPES["compare"] in mcp_oauth.mcp_permissions(claims.get("scope", ""))
-
-
-async def _inline_comparison(token: str, org_slug: str | None = None) -> dict[str, Any] | None:
-    """The team's waiting comparison, compacted for a call result; None when this credential may
-    not read it, none is waiting, or it is not read within `INLINE_READ_TIMEOUT_S` (the call result
-    then simply carries no invitation). `org_slug`: the team the call itself resolved, which an
-    identity token needs again here (`require_member` asks which team otherwise)."""
-    _inline_compare_drop_reason.set("compare_error")
-    if not _may_read_comparisons(token):
-        _inline_compare_drop_reason.set("compare_scope_skipped")
-        return None
-    try:
-        async with asyncio.timeout(INLINE_READ_TIMEOUT_S):
-            async with _api(token) as client:
-                response = await client.get("/comparisons/next",
-                                            headers={"X-Treg-Org": org_slug} if org_slug else None)
-    except Exception as exc:  # an invitation is best-effort: the call it rides on never fails for it
-        if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
-            _inline_compare_drop_reason.set("compare_timeout")
-        logging.getLogger("treg.mcp").info("comparison not attached", exc_info=True)
-        return None
-    if response.status_code != 200:
-        if response.status_code == 204:
-            _inline_compare_drop_reason.set("compare_empty")
-        return None
-    from .application import compare as compare_app
-    pair = compare_app.compact_pair(response.json())
-    _inline_compare_drop_reason.set(None)
-    return pair
-
-
 async def _review_impl(
     call_id: str, usefulness: ReviewUsefulness, ctx: Context, reason: str | None,
     *, surface: _SurfacePolicy, rows: list["MarkItemIn"] | None = None,
@@ -2109,8 +1970,7 @@ async def _review_impl(
     body = {"call_id": call_id, "usefulness": usefulness, "reason": reason}
     if rows:
         body["rows"] = [row.model_dump(exclude_none=True) for row in rows]
-    # A review also declares whether its client can answer a comparison.
-    async with _api(token, client_name=surface.client_name, invites=surface.invites) as client:
+    async with _api(token, client_name=surface.client_name) as client:
         response = await client.post("/reviews", json=body)
     return _body(response)
 
@@ -2931,7 +2791,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         reason = None
         invite_hint = None
         rendered = False
-        compare_duration = None
         try:
             if not 200 <= r.status_code < 300:
                 reason = "non_2xx"
@@ -2950,19 +2809,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     invite_hint = hints.review_hint(out["call_id"])
                 else:
                     reason = "missing_call_id"
-            elif kind == "compare":
-                reason_marker = _inline_compare_drop_reason.set(None)
-                compare_started = time.monotonic()
-                try:
-                    pair = await _inline_comparison(token, extra_headers.get("X-Treg-Org"))
-                finally:
-                    compare_duration = _elapsed_ms(compare_started)
-                    reason = _inline_compare_drop_reason.get() or "compare_error"
-                    _inline_compare_drop_reason.reset(reason_marker)
-                if pair:
-                    out["compare"] = pair
-                    invite_hint = hints.compare_inline_hint(
-                        pair["comparison_id"], input_cut="input" in pair.get("truncated_parts", []))
             elif kind == "mark":
                 invite_hint = r.headers.get("X-Treg-Hint-Text")
                 if not invite_hint:
@@ -2980,7 +2826,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "call_id": out.get("call_id"),
                 "rendered": rendered,
                 "reason": None if rendered else (reason or "error"),
-                "duration_ms": compare_duration,
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, r, surface)
     _call_recovery_guidance(out, r, ep, surface)

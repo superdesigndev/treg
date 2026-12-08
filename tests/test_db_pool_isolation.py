@@ -65,9 +65,6 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
 
     # Synchronous intake, and the catalog's five-minute verdict fold; admin reads use get_admin_session.
     "application/feedback.py": {API},
-    # Comparisons: request-path reads and one verdict write; `treg-worker compare collect` runs only in
-    # the worker process (same reasoning as `worker.py`), and holds no session across a vendor call.
-    "application/compare.py": {API},
     # One small aggregate of callreview per worker every ten minutes (targeted review invitations).
     "application/review_targets.py": {API},
     "application/suppression.py": {ADMIN},  # staff adds and reads of the opt-out list
@@ -109,7 +106,6 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Runs only inside `treg-worker reviews judge`; same reasoning as `worker.py`. No session is held
     # across a Jev request.
     "application/review_judge.py": {API},
-    "application/compare_judge.py": {API},
     # Runs only inside `treg-worker reviews body-pilot`; same reasoning as `worker.py`. Reads only,
     # and no session is held across an archive read or a Jev request.
     "application/review_body_pilot.py": {API},

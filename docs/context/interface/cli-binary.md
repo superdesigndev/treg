@@ -178,14 +178,11 @@ again, on the channel its config names, and never falls back to the Python CLI.
   from the controlling terminal, the auto top-up consent. Without a terminal the access is every
   tool, a pasted-key connect needs `--key-stdin`, and the consent is no, even for a `y` piped in;
   no command reads an agent's idle pipe.
-- **Commands only the binary has.** `treg mark`, `treg review --rows` and `treg compare`
-  ([feedback](../architecture/feedback.md), "Call marks" and "Compare"). The binary sends
-  `X-Treg-Hints: review,mark,feedback,compare`, so it is offered mark and compare invitations; on a
-  compare invitation it prints the waiting pair (`GET /comparisons/next?compact=true`) before the
-  words; the Python CLI sends
-  none and gets review and feedback only. For every invitation the binary prints the registry's
-  `X-Treg-Hint-Text` when sent (under `--json`, `_treg.hint_text`), and its built-in line, the
-  Python CLI's, when not. The Python CLI is frozen and always prints its own lines.
+- **Commands only the binary has.** `treg mark` and `treg review --rows`
+  ([feedback](../architecture/feedback.md), "Call marks" and "Call reviews"). The binary sends
+  `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
+  (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
+  The frozen Python CLI sends no declaration and prints its own review and feedback lines.
 - **Crashes.** Where the Python CLI dies with a traceback (a `--file` that does not exist), the
   binary prints the exception's last line and exits 1.
 - **Parity suite.** `tests/cli_go` runs both CLIs against a fake registry (canned status, headers
