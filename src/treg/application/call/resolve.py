@@ -40,7 +40,7 @@ from ...models import AsyncResourceRecord, AsyncTaskRecord, CapabilityPin, EndUs
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
-from .types import AuthorizationFailed, ResolutionFailed, ResolvedTarget, TrialPlace
+from .types import CALL_OUTCOME_SINK, AuthorizationFailed, ResolutionFailed, ResolvedTarget, TrialPlace
 
 _param_log = logging.getLogger("treg.param_check")
 
@@ -214,6 +214,8 @@ async def _resolve_call(
         own_tools = (await db.execute(
             select(Tool).where(Tool.org_id == org_id)
         )).scalars().all()
+        if (sink := CALL_OUTCOME_SINK.get()) is not None:
+            sink.setdefault("own_tool_names", frozenset(t.name for t in own_tools))
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
@@ -558,6 +560,7 @@ class MarketplaceCall:
     routed_allowance: bool = False
     # A v2 row's frozen cost terms (`call.cost`): the settle follows the v2 settlement order.
     cost_terms: dict | None = None
+    capability_pinned: bool = False
 
     @property
     def free_owned_poll(self) -> bool:
@@ -2421,7 +2424,7 @@ def _async_resource_denied(caller: Caller) -> ResolutionFailed:
     )
 
 
-async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) -> None:
+async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) -> bool:
     """Refuse a catalog call that goes around the team's pin for that capability.
 
     A pin is a decision the team already made ("for finding work emails we use Hunter"), so the
@@ -2432,12 +2435,12 @@ async def _enforce_capability_pin(ep: dict, caller: Caller, db: AsyncSession) ->
     before anything is reserved, so a refusal never has to un-hold money."""
     cap = ep.get("capability")
     if not cap or caller.org_id is None:
-        return
+        return False
     pin = (await db.execute(select(CapabilityPin).where(
         CapabilityPin.org_id == caller.org_id,
         CapabilityPin.capability == cap).order_by(CapabilityPin.id))).scalars().first()
     if pin is None or pin.provider == ep["provider"]:
-        return
+        return pin is not None
     cat = catalog_store.load()
     # Suggest the OBVIOUS endpoint, not merely the first one in file order: `core` is the curated
     # route for a job, `extended` is the bulk-ingested long tail. Suggesting
@@ -2714,7 +2717,7 @@ async def _resolve_catalog_tier(
     ambiguous same-host tools without teaching the faithful relay about Instagram or Meta.
     """
     _enforce_catalog_query(ep, query, has_body)
-    await _enforce_capability_pin(ep, caller, db)
+    capability_pinned = await _enforce_capability_pin(ep, caller, db)
     _enforce_catalog_status(ep)
     service = ep["provider"]
     provider = oauth_providers.get(service)
@@ -2815,6 +2818,7 @@ async def _resolve_catalog_tier(
     pricing = price_call(ep, query, body, consumed)
     common = dict(
         upstream=upstream, consumed=consumed, endpoint_id=ep["id"], provider=service,
+        capability_pinned=capability_pinned,
         params_hash=phash, cost_type=str((ep.get("cost") or {}).get("type") or ""),
         estimate_micro=pricing.estimate_micro, worst_case_micro=pricing.worst_case_micro,
         # The per-ROW price, carried on every tier (settle only reads it on metered calls):

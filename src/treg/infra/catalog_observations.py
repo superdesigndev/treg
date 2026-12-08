@@ -132,6 +132,9 @@ class PostgresEndpointObservationReader:
             raise EndpointObservationUnavailable(completed)
         return completed
 
+    def peek_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
+        return {}
+
     def pending(self, endpoint_ids: Collection[str]) -> bool:
         return False   # every read waits on the database, so nothing is ever still on its way
 
@@ -198,6 +201,15 @@ class CachedEndpointObservationReader:
             refresh=self._refresh,
             refresh_failure=self._refresh_failure,
         )
+
+    def peek_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
+        now = self._clock()
+        return {
+            endpoint_id: entry.value
+            for endpoint_id in endpoint_ids
+            if (entry := self._entries.get(endpoint_id)) is not None
+            and entry.value is not None and now - entry.stored_at <= self._stale_ttl_s
+        }
 
     async def get_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
         ids = [endpoint_id for endpoint_id in dict.fromkeys(endpoint_ids) if endpoint_id]

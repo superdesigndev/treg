@@ -324,7 +324,8 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | `X-Treg-Result-State: empty` (`result_state: "empty"` over MCP) | read the actual charge | The provider accepted the request and found no match. For wider coverage, try another provider or follow the routed suggestion if present. |
 | a 4xx from the provider without an empty result state, other than 424 and 429 | no | Fix your request. |
 | a 4xx with `X-Treg-Review-Pending` (`hint` over MCP) | no | The provider may not yet have approved treg's app for the scopes it names. If the call needs one of them, reconnecting does not help; tell the user the permission waits for the provider's app review. |
-| a 424, 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. |
+| a 424 from the provider | read the actual charge | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
+| a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
 | a timeout or dropped connection on your side | maybe | The provider may have answered and been paid. Repeat with the same `Idempotency-Key`; see below. |
 | 403 `capability_pinned` | no | A team admin pinned this job to one provider. Call `use_endpoint` from the body instead. |
 | 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url`; `Retry-After` says how long to wait before asking again, and waiting adds no money. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
@@ -348,9 +349,9 @@ old CLI) charged nothing, and its body's `message` says what to do.
 
 ## Retrying without paying twice
 
-A failed call (a 4xx or 5xx relayed from the provider) was never billed: fix it, or try another
-provider. A timeout or a dropped connection on your side is different: the provider may have
-answered and been paid before the answer was lost. Send an `Idempotency-Key` header
+A provider can report a charge on a 424. Check the actual charge on a 424 or an empty result.
+For other provider 4xx or 5xx failures, fix the request or try another provider. If your connection
+drops or times out, the provider may have answered and been paid. Send an `Idempotency-Key` header
 (`idempotency_key` over MCP) on any call you may need to repeat, and repeat it with the same key.
 treg returns the stored answer, does not call the provider again and charges nothing; the reply
 carries `X-Treg-Idempotent-Replay: true` (`replayed: true` over MCP), `X-Treg-Cost-Micro: 0`, and the

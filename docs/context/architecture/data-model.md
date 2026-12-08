@@ -625,8 +625,10 @@ token refreshes.
 It records endpoint, provider and capability only for a resolved catalog row, plus a suggestion
 count for unknown endpoints. `mcp_hint_rendered` records whether a hint header became an invitation
 in the tool result, with a fixed drop reason when it did not. `mcp_call_result_called` records
-call history and result reads, including paging. These events use fixed outcome and reason values
-and omit caller argument text, private tool IDs, validation messages and response bodies.
+call history and result reads, including paging. `mcp_alternatives_suggested` records the failed
+catalog `endpoint_id`, its `capability` and `status_code`, plus `suggested_count` and ordered
+`suggested_ids`. Outcomes and reasons use fixed values. These events omit caller argument text,
+private tool IDs, validation messages and response bodies.
 
 **Faults.** `capture_fault` sends `$exception` with a fixed `treg-server` identity, the exception
 class and at most 500 characters of its string, with URL query strings replaced by `?[redacted]`
