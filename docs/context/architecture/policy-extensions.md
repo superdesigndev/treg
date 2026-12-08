@@ -68,9 +68,8 @@ whether the team bought credit it was not refunded for (a purchased block with n
 session is committed before asking, so no pooled connection waits on the extension, and the reserve's
 own commit that follows has nothing left to send.
 
-Those two facts are kept per team in process memory for 60 s from when their read began
-(`admission.FACTS_TTL_S`), in a bounded map, because the read is cheap to run but not to plan and every
-metered call made it. Only a paid team's are kept. An unpaid answer is never reused, so a purchase counts
+For a paid team, a process can reuse those two facts for up to 60 s from the start of their read
+(`admission.FACTS_TTL_S`), from a bounded in-memory map; each hit saves one database query. An unpaid answer is never reused, so a purchase counts
 on the next call in every process with nothing to invalidate. What may lag, by at most that minute, is a
 refund's revoke (money takes the refunded credit back without waiting for this) and a change of first
 owner; processes see either one at different moments. The decision is never kept: the handler is asked on every
