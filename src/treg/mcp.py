@@ -52,9 +52,10 @@ from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from decimal import Decimal, InvalidOperation
 from functools import partial
+from itertools import takewhile
 from typing import Annotated, Any, Literal, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field, StrictFloat, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictFloat, ValidationError
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 
 import httpx
@@ -68,14 +69,15 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-from . import analytics, client_ip, hints, jsontext, mcp_skills, oauth_providers
+from . import analytics, client_ip, hints, jsonshape, jsontext, mcp_skills, oauth_providers
 from .application import catalog_find as find_app
 from .application import catalog_search as search_app
 from .application import search_experiment
+from .application.call.types import CALL_OUTCOME_SINK
 from .domain.catalog import store as catalog_store
 from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import printable_ascii
-from .config import get_settings
+from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
 from .feedback_contract import (
     FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, FeedbackCategory, MarkBasis,
     MarkVerdict, ReviewUsefulness,
@@ -792,8 +794,9 @@ class ResourcesOut(TypedDict, total=False):
 
 class CallResultOut(TypedDict, total=False):
     team: str | None
-    # Before `result`, so a client that cuts a long reply still shows where the rest is.
+    # Before `result`, so a client that cuts a long reply still shows how to narrow or page it.
     page: dict[str, Any] | None
+    outline: dict[str, Any] | None
     note: str | None                    # what the list leaves out, in a session for one end user
     calls: list[dict[str, Any]] | None  # without call_id: the team's latest calls, newest first
     result: dict[str, Any] | None       # with call_id: what that call asked and what came back
@@ -2749,7 +2752,12 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
         except httpx.InvalidURL:
             refused("invalid_url", team_slug=slug)
             raise
-        r = await client.request(method, url, **kw)
+        outcome: dict[str, Any] = {}
+        sink_token = CALL_OUTCOME_SINK.set(outcome)
+        try:
+            r = await client.request(method, url, **kw)
+        finally:
+            CALL_OUTCOME_SINK.reset(sink_token)
 
     out: dict[str, Any] = {"status": r.status_code, "endpoint_id": endpoint_id, "body": _body(r)}
     if retry_after := r.headers.get("Retry-After"):
@@ -2828,7 +2836,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 "reason": None if rendered else (reason or "error"),
             }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, r, surface)
+    if surface is _TEAM_SURFACE and outcome.get("local_saturated") is True and r.status_code == 503:
+        out["whose_error"] = "treg"
     _call_recovery_guidance(out, r, ep, surface)
+    _call_alternatives_guidance(out, r, ep, surface, outcome=outcome, token=token, slug=slug, ctx=ctx)
     return out
 
 
@@ -2911,6 +2922,163 @@ def _call_refusal_guidance(out: dict[str, Any], r: httpx.Response, surface: _Sur
         out["body"] = _without_purchase_pointers(out.get("body"))
         if is_balance_refusal(r.headers, out.get("body")):
             out["hint"] = surface.balance_hint
+
+
+def _format_alternative_price(cost: dict | None) -> str | None:
+    if cost is None or cost.get("varies"):
+        return None
+    if trial := cost.get("trial_calls_per_team_day"):
+        return f"free trial ({trial}/day)"
+
+    def usd_short(usd: float, *, zero: str = "free") -> str:
+        if usd == 0:
+            return zero
+        return "<$0.0001" if usd < 0.0001 else f"${usd:.3g}"
+
+    if cost.get("display_unit") and (display := cost.get("display_usd")) is not None:
+        if display == 0:
+            return "free"
+        return (f"{cost.get('display_prefix', '')}{usd_short(display)}{cost.get('display_suffix', '')}"
+                f"/{cost['display_unit']}")
+    if (rate := cost.get("rate_usd")) is not None and (rate_unit := cost.get("rate_unit")):
+        if rate == 0:
+            return "free"
+        low = cost.get("rate_usd_min")
+        if low is not None and low < rate:
+            return f"{usd_short(low, zero='$0')}-{usd_short(rate)}/{rate_unit}"
+        return f"{usd_short(rate)}/{rate_unit}"
+    usd = cost.get("usd")
+    if usd is None:
+        return None
+    if usd == 0:
+        return "free"
+    unit = {"per_call": "call", "per_result": "result", "per_success": "success"}.get(cost.get("type"), "call")
+    low = cost.get("usd_min")
+    if low is not None and low < usd:
+        return f"{usd_short(low, zero='$0')}-{usd_short(usd)}/{unit}"
+    return f"~{usd_short(usd)}/{unit}"
+
+
+def _has_servable_platform_slot(settings: Settings, provider: str, provider_spec: oauth_providers.OAuthProvider,
+                                endpoint_id: str, *, metered: bool) -> bool:
+    from .application.call import keyslots
+
+    if not settings.platform_key_for(provider):
+        return False
+    primary_setting = platform_setting_name(provider)
+    paired = provider_spec.platform_extra_setting if provider_spec.needs_extra_credential else ""
+    for slot in settings.platform_slots(provider):
+        account = None if slot.slot == PRIMARY_SLOT else f"{provider}/{slot.slot}"
+        if (settings.platform_credential(primary_setting, account)
+                and (not paired or settings.platform_credential(paired, account))
+                and not keyslots.exhausted(provider, endpoint_id, slot.slot, metered=metered)):
+            return True
+    return False
+
+
+def _call_alternatives_guidance(out: dict[str, Any], r: httpx.Response, ep: dict | None,
+                                surface: _SurfacePolicy, *, outcome: dict[str, Any], token: str,
+                                slug: str | None, ctx: Context | None) -> None:
+    try:
+        status = r.status_code
+        if (surface is not _TEAM_SURFACE or (status not in (424, 429) and status < 500)
+                or out.get("whose_error") != "provider" or not out.get("call_id")
+                or out.get("replayed") or r.headers.get("X-Treg-Idempotent-Replay")
+                or out.get("routed_tool") or out.get("suggestion")
+                or r.headers.get("X-Treg-Result-State") == "empty"
+                or ep is None or ep.get("kind") in ("routed", "utility")
+                or not (capability := ep.get("capability"))):
+            return
+        if (_caller_end_user.get() is not None
+                or (ctx is not None and _inbound_end_user(ctx) is not None)):
+            return
+        if (not outcome or outcome.get("resolved_endpoint_id") != ep["id"]
+                or outcome.get("capability_pinned") or outcome.get("public_demo")
+                or not outcome.get("reached_provider")):
+            return
+
+        from .application.call.resolve import anonymous_served, async_utility
+        from .domain.capacity import marks as capacity_marks
+
+        if async_utility(ep):
+            return
+        cat = catalog_store.load()
+        settings = get_settings()
+        own_tool_names = outcome.get("own_tool_names") or frozenset()
+        candidates: list[tuple[dict, dict | None]] = []
+        for alt in cat.for_capability(capability):
+            provider = alt["provider"]
+            if (alt["id"] == ep["id"] or provider == ep.get("provider")
+                    or alt.get("capability") != capability or alt["id"] in own_tool_names
+                    or alt.get("kind") in ("routed", "utility") or async_utility(alt)
+                    or not _catalog_recovery_visible(alt, surface)):
+                continue
+            cost = anonymous_served(alt)
+            if cost is None:
+                provider_spec = oauth_providers.get(provider)
+                if (alt.get("platform_auth") == "anonymous"
+                        or provider_spec is None or not provider_spec.uses_pasted_secret
+                        or not cat.platform_eligible(alt)):
+                    continue
+                cost = cat.cost_view(alt.get("cost"), provider)
+                metered = capacity_marks.spends_balance(str((cost or {}).get("type") or "per_call"))
+                if not _has_servable_platform_slot(settings, provider, provider_spec, alt["id"], metered=metered):
+                    continue
+            candidates.append((alt, cost))
+        if not candidates:
+            return
+
+        reader = _endpoint_observation_reader
+        observations = reader.peek_many([alt["id"] for alt, _ in candidates]) if reader is not None else {}
+
+        def sibling_rank(candidate: tuple[dict, dict | None]) -> tuple:
+            alt, cost = candidate
+            observed = observations.get(alt["id"], {})
+            latency = observed.get("p50_ms")
+            usd = cat.advertised_usd(cost)
+            return (catalog_store.reliability_band(observed),
+                    latency if latency is not None else math.inf,
+                    usd if usd is not None else math.inf, alt["id"])
+
+        providers: set[str] = set()
+        suggested_ids: list[str] = []
+        items: list[str] = []
+        for alt, cost in sorted(candidates, key=sibling_rank):
+            alt_id = alt["id"]
+            observed = observations.get(alt_id, {})
+            ok_rate = observed.get("ok_rate")
+            if alt["provider"] in providers or ok_rate == 0:
+                continue
+            providers.add(alt["provider"])
+            suggested_ids.append(alt_id)
+            price = _format_alternative_price(cost)
+            meta = [price] if price else []
+            if ok_rate is not None and (observed.get("decided") or observed.get("samples") or 0) >= 5:
+                meta.append(f"works {ok_rate:.0%}")
+            items.append(f"{alt_id} ({', '.join(meta)})" if meta else alt_id)
+            if len(suggested_ids) == 2:
+                break
+        if not items:
+            return
+
+        charge = (", and nothing was charged"
+                  if outcome.get("finalized") is True and r.headers.get("X-Treg-Cost-Micro") == "0"
+                  and "reserved_usd" not in out else "")
+        reason = "rate-limited the request" if status == 429 else "failed"
+        out["suggestion"] = (
+            f"This provider {reason} (HTTP {status}){charge}. "
+            f"Other providers for {capability}: {', '.join(items)}. "
+            "Their inputs differ. Call catalog_get(endpoint_id=...) for exact parameters."
+        )
+        _capture_mcp_event("mcp_alternatives_suggested", token, {
+            "endpoint_id": ep["id"],
+            "capability": capability,
+            "status_code": status,
+            "suggested_count": len(suggested_ids),
+            "suggested_ids": suggested_ids,
+        }, source=surface.event_source, team_slug=slug, host=None if ctx else ("", ""))
+    except Exception:  # noqa: BLE001 - guidance must preserve the relayed answer
+        return
 
 
 def _recovery_call_template(ep: dict[str, Any], slot_kind: str | None) -> str | None:
@@ -3180,7 +3348,10 @@ _RECENT_CALL_FIELDS = ("call_ref", "endpoint_id", "status_code", "cost_charged_m
 
 
 MCP_RESULT_PAGE_CHARS = 40_000
-_SMALL_CLIENT_BODY_BYTES = 6_000
+_RESULT_JSON_THREAD_CHARS = 64_000
+_SMALL_CLIENT_OUTLINE_MIN_CHARS = 8_000
+_SMALL_CLIENT_REPLY_BYTES = 8_192
+_MAX_PAGE_PROJECTION_BYTES = 2_048
 # Combined CallToolResult JSON budgets across structuredContent and the JSON-escaped text block.
 _STANDARD_RESULT_ENVELOPE_BYTES = 4 * 1024 * 1024 + 512 * 1024
 _CHAT_RESULT_ENVELOPE_BYTES = 224 * 1024
@@ -3201,8 +3372,10 @@ def _call_result_wire_bytes(out: CallResultOut) -> int:
     return len(structured) + len(jsontext.dumps_bytes(text)) + _RESULT_ENVELOPE_OVERHEAD
 
 
-def _fit_result_page(out: CallResultOut, call_id: str, limit: int) -> None:
+def _fit_result_page(out: CallResultOut, call_id: str, limit: int, *, projected: bool = False,
+                     retry_hint: str = "") -> None:
     result = out["result"]
+    page = out["page"]
     response = result["response"]
     text = response["body_text"]
     start, total = response["offset"], response["total_chars"]
@@ -3215,7 +3388,8 @@ def _fit_result_page(out: CallResultOut, call_id: str, limit: int) -> None:
     def set_prefix(length: int) -> None:
         end = min(start + length, total)
         response.update(body_text=text[:length], next_offset=end if end < total else None)
-        out["page"] = _result_page(result, call_id)
+        page.update(_result_page(result, call_id, projected=projected, has_outline=bool(out.get("outline"))))
+        page["note"] += retry_hint
 
     def fit() -> int:
         lo, hi = 0, len(text)
@@ -3231,8 +3405,14 @@ def _fit_result_page(out: CallResultOut, call_id: str, limit: int) -> None:
 
     if _call_result_wire_bytes(out) <= limit:
         return
-    if fit() == 0 and text and result.get("request") not in (None, {"truncated": True}):
+    if fit() > 0:
+        return
+    if result.get("request") not in (None, {"truncated": True}):
         result["request"] = {"truncated": True}
+        if fit() > 0:
+            return
+    if out.get("outline") and _call_result_wire_bytes(out) > limit:
+        del out["outline"]
         fit()
 
 
@@ -3245,22 +3425,94 @@ def _fit_recent_calls(out: CallResultOut, limit: int) -> None:
         calls.pop()
 
 
-def _result_page(result: dict, call_id: str) -> dict | None:
+def _result_page(result: dict, call_id: str, *, projected: bool = False, has_outline: bool = False) -> dict | None:
     response = result.get("response") if isinstance(result, dict) else None
     if not isinstance(response, dict) or "total_chars" not in response:
         return None
     start, total, nxt = response["offset"], response["total_chars"], response["next_offset"]
     end = nxt if nxt is not None else total
-    note = (f"characters {min(start, total)}-{end} of {total}; " + (
-        f"the rest: call_result(call_id={call_id!r}, offset={nxt}). Join the pages' body_text in "
-        "order for the whole answer" if nxt is not None else "this is the last page"))
-    text = response.get("body_text") or ""
-    sent = len(json.dumps(text, ensure_ascii=False).encode())
-    fits = max(1, len(text) * _SMALL_CLIENT_BODY_BYTES // sent) if text and sent > _SMALL_CLIENT_BODY_BYTES else None
-    return {"offset": start, "total_chars": total, "next_offset": nxt,
-            "note": note + ". If your client cut this reply, ask again with a smaller max_chars" + (
-                f" (this page is {sent} bytes as JSON; max_chars={fits} keeps a page of this text "
-                "near 6 KB, which fits a client that keeps 8 KB)." if fits else ".")}
+    note = f"characters {min(start, total)}-{end} of {total}; "
+    if nxt is None:
+        note += "this is the last page"
+    elif projected:
+        note += (f"repeat call_result with offset={nxt} and the same fields and max_items. "
+                 "Join the pages' body_text in order for the whole projection")
+    else:
+        note += (f"the rest: call_result(call_id={call_id!r}, offset={nxt}). Join the pages' body_text in "
+                 "order for the whole answer")
+    if has_outline:
+        note += ". Use the outline with fields and max_items to read only the JSON you need"
+    return {"offset": start, "total_chars": total, "next_offset": nxt, "note": note + "."}
+
+
+def _small_client_page_hint(out: CallResultOut, call_id: str, *, projected: bool) -> str:
+    page, outline = out["page"], out.get("outline")
+    response = out["result"]["response"]
+    text = response["body_text"]
+    if not text:
+        return ""
+    # The MCP text block renders the page and outline before the body, with two-space indentation.
+    metadata = dict(takewhile(lambda item: item[0] != "body_text", response.items()))
+
+    def size(page: dict, outline: dict | None, text: str) -> int:
+        prefix = {"team": out["team"], "page": page}
+        if outline is not None:
+            prefix["outline"] = outline
+        prefix["result"] = {"response": {**metadata, "body_text": text}}
+        return len(jsontext.dumps_bytes(prefix, indent=2, default=str))
+
+    if len(text) <= _SMALL_CLIENT_REPLY_BYTES and size(page, outline, text) <= _SMALL_CLIENT_REPLY_BYTES:
+        return ""
+    lo, hi = 0, min(len(text) - 1, _SMALL_CLIENT_REPLY_BYTES)
+    if not projected and page["offset"] == 0 and outline is None:
+        # A shorter first page could make an originally single-page JSON answer eligible for an outline.
+        hi = min(hi, _SMALL_CLIENT_OUTLINE_MIN_CHARS - 1)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        retry_outline = outline if mid >= _SMALL_CLIENT_OUTLINE_MIN_CHARS else None
+        retry_response = {**response, "next_offset": page["offset"] + mid}
+        retry_page = {**page, **_result_page({"response": retry_response}, call_id, projected=projected,
+                                            has_outline=retry_outline is not None)}
+        if size(retry_page, retry_outline, text[:mid]) <= _SMALL_CLIENT_REPLY_BYTES:
+            lo = mid
+        else:
+            hi = mid - 1
+    if lo:
+        return f" If your client cut this reply, retry with max_chars={lo} to fit the body in 8 KiB."
+    return " If your client cut this reply, ask again with a smaller max_chars." if len(text) > 1 else ""
+
+
+def _attach_projection_meta(
+    page: dict[str, Any], missing: list[str], truncated: list[dict[str, Any]],
+) -> None:
+    """Keep projection metadata compact ahead of body_text so small clients still see the body."""
+    budget = _MAX_PAGE_PROJECTION_BYTES
+    kept_missing: list[str] = []
+    for item in missing:
+        trial = [*kept_missing, item]
+        if len(jsontext.dumps_bytes({"missing_fields": trial}, indent=2)) <= budget:
+            kept_missing = trial
+        else:
+            break
+    if kept_missing:
+        page["missing_fields"] = kept_missing
+    if len(kept_missing) < len(missing):
+        page["missing_fields_omitted"] = len(missing) - len(kept_missing)
+    used = (len(jsontext.dumps_bytes(
+        {k: page[k] for k in ("missing_fields", "missing_fields_omitted") if k in page}, indent=2))
+        if missing else 0)
+    rem = max(0, budget - used)
+    kept_truncated: list[dict[str, Any]] = []
+    for item in truncated:
+        trial = [*kept_truncated, item]
+        if len(jsontext.dumps_bytes({"truncated_arrays": trial}, indent=2)) <= rem:
+            kept_truncated = trial
+        else:
+            break
+    if kept_truncated:
+        page["truncated_arrays"] = kept_truncated
+    if len(kept_truncated) < len(truncated):
+        page["truncated_arrays_omitted"] = len(truncated) - len(kept_truncated)
 
 
 def _response_first(result: Any) -> Any:
@@ -3278,7 +3530,8 @@ END_USER_CALLS_NOTE = (
 
 def _capture_call_result(
     token: str, *, started: float, slug: str | None, outcome: str, reading: bool,
-    offset: int, max_chars: int, page: dict | None,
+    offset: int, max_chars: int, page: dict | None, fields: list[str] | None,
+    max_items: int | None, has_outline: bool,
 ) -> None:
     if not analytics.enabled():
         return
@@ -3293,18 +3546,36 @@ def _capture_call_result(
             "paged": bool(reading and offset > 0),
             "has_more": page["next_offset"] is not None if reading and outcome == "ok" and page is not None else None,
             "max_chars": limit,
+            "projected": bool(fields or max_items is not None),
+            "has_outline": has_outline,
+            "fields_count": len(fields) if isinstance(fields, list) else 0,
+            "max_items": (max_items if type(max_items) is int and 1 <= max_items <= jsonshape.MAX_ITEMS_LIMIT
+                          else None),
             "duration_ms": _elapsed_ms(started),
         }, team_slug=slug)
     except Exception:  # noqa: BLE001 - telemetry must not interrupt the read
         pass
 
 
+def _project_result_text(
+    text: str, fields: list[str] | None, max_items: int | None,
+) -> tuple[str, list[str], list[dict[str, Any]]]:
+    value, missing, truncated = jsonshape.project_json(jsonshape.parse_json(text), fields=fields, max_items=max_items)
+    return jsonshape.dump_json(value), missing, truncated
+
+
+def _outline_result_text(text: str) -> dict[str, Any]:
+    return jsonshape.build_outline(jsonshape.parse_json(text))
+
+
 async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: int = 0,
-                            max_chars: int = MCP_RESULT_PAGE_CHARS) -> CallResultOut:
+                            max_chars: int = MCP_RESULT_PAGE_CHARS, fields: list[str] | None = None,
+                            max_items: int | None = None) -> CallResultOut:
     started = time.monotonic()
     token = ""
     slug = None
     page = None
+    result: CallResultOut = {}
     outcome = "error"
     try:
         token = _bearer(ctx)
@@ -3313,10 +3584,27 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
             return _need_token()
         from .api import RESULT_PAGE_MAX_CHARS  # deferred, as in `_api`
 
+        if (fields is not None or max_items is not None) and not call_id:
+            outcome = "invalid_params"
+            return {"error": "fields and max_items require call_id"}
+        try:
+            jsonshape.validate_projection(fields, max_items)
+        except ValueError as exc:
+            outcome = "invalid_params"
+            return {"error": str(exc)}
+
+        projected = bool(fields or max_items is not None)
+        start = max(0, offset)
+        max_chars = max(1, min(max_chars, RESULT_PAGE_MAX_CHARS))
         url = _segment_url("/calls", call_id) if call_id else None
         if call_id and url is None:
             outcome = "invalid_id"
             return {"error": "call_id must be the call_id a call returned, or a row id from this list"}
+        envelope_limit = (
+            _CHAT_RESULT_ENVELOPE_BYTES
+            if _is_hosted_chat_client(ctx.headers, _caller_host.get()[0])
+            else _STANDARD_RESULT_ENVELOPE_BYTES
+        )
         async with _api(token) as client:
             _, slug, problem = await _resolve_org(client)
             if problem:
@@ -3325,26 +3613,96 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
             headers = {"X-Treg-Org": slug or ""}
             if url is not None:
                 r = await client.get(f"{url}/result", headers=headers, params={
-                    "offset": max(0, offset), "limit": max(1, min(max_chars, RESULT_PAGE_MAX_CHARS))})
+                    "offset": 0 if projected else start,
+                    "limit": RESULT_PAGE_MAX_CHARS if projected else max_chars})
             else:
                 r = await client.get("/calls", params={"limit": max(1, min(limit, 50))}, headers=headers)
-        body = _body(r)
-        if r.status_code != 200:
-            if r.status_code == 404:
-                outcome = "not_found"
-            return {"error": "could not read the call" if call_id else "could not list recent calls",
-                    "detail": body}
-        envelope_limit = (
-            _CHAT_RESULT_ENVELOPE_BYTES
-            if _is_hosted_chat_client(ctx.headers, _caller_host.get()[0])
-            else _STANDARD_RESULT_ENVELOPE_BYTES
-        )
+            body = _body(r)
+            if r.status_code != 200:
+                if r.status_code == 404:
+                    outcome = "not_found"
+                return {"error": "could not read the call" if call_id else "could not list recent calls",
+                        "detail": body}
+
+            if url is not None:
+                if not isinstance(body, dict):
+                    return {"error": "could not read the call", "detail": body}
+                missing, truncated = [], []
+                stored = body.get("stored")
+                response = (body.get("response") or {}) if stored else {}
+                text = response.get("body_text")
+                if projected and stored:
+                    if text is None:
+                        outcome = "non_json"
+                        media_type = response.get("media_type") or "binary"
+                        return {"error": "fields_need_json",
+                                "detail": f"Stored response is not UTF-8 JSON ({media_type}); "
+                                          "omit fields and max_items."}
+                    if response["next_offset"] is not None:
+                        outcome = "too_large"
+                        return {"error": "fields_need_json",
+                                "detail": "Stored response exceeds the projection size limit; "
+                                          "omit fields and max_items and read with offset and max_chars."}
+                    try:
+                        project = partial(_project_result_text, text, fields, max_items)
+                        text, missing, truncated = (
+                            await asyncio.to_thread(project) if len(text) > _RESULT_JSON_THREAD_CHARS else project())
+                    except (jsonshape.JSONDepthError, jsonshape.JSONNumberError) as exc:
+                        outcome = "unsupported_json"
+                        return {"error": "fields_need_json",
+                                "detail": f"{exc}; omit fields and max_items and read with offset and max_chars."}
+                    except json.JSONDecodeError:
+                        outcome = "non_json"
+                        return {"error": "fields_need_json",
+                                "detail": "Stored response is not JSON; omit fields and max_items "
+                                          "and read with offset and max_chars."}
+                    total = len(text)
+                    end = min(start + max_chars, total)
+                    response.update(body_text=text[start:end], offset=start, total_chars=total,
+                                    next_offset=end if end < total else None)
+                    if start > 0:
+                        body["request"] = None
+
+                page = _result_page(body, call_id, projected=projected)
+                if page is not None and (missing or truncated):
+                    _attach_projection_meta(page, missing, truncated)
+                answer = _response_first(body)
+                result = {"team": slug, "page": page, "result": answer}
+                retry_hint = ""
+                if page is not None:
+                    retry_hint = _small_client_page_hint(result, call_id, projected=projected)
+                    page["note"] += retry_hint
+                if (not projected and start == 0 and max_chars >= _SMALL_CLIENT_OUTLINE_MIN_CHARS and stored
+                        and text is not None and jsonshape.looks_like_json_prefix(text)
+                        and response.get("total_chars", 0) <= RESULT_PAGE_MAX_CHARS
+                        and (response["next_offset"] is not None or _call_result_wire_bytes(result) > envelope_limit)):
+                    full_text = text if response["next_offset"] is None else None
+                    if full_text is None:
+                        try:
+                            full = await client.get(f"{url}/result", headers=headers, params={
+                                "offset": 0, "limit": RESULT_PAGE_MAX_CHARS})
+                            full_body = _body(full)
+                        except Exception:  # noqa: BLE001 - keep the first page already fetched
+                            full = None
+                            full_body = None
+                        full_response = (full_body.get("response") or {}) if isinstance(full_body, dict) else {}
+                        if full is not None and full.status_code == 200 and full_response.get("next_offset") is None:
+                            full_text = full_response.get("body_text")
+                    if full_text is not None:
+                        try:
+                            outline = (await asyncio.to_thread(_outline_result_text, full_text)
+                                       if len(full_text) > _RESULT_JSON_THREAD_CHARS else _outline_result_text(full_text))
+                        except ValueError:
+                            pass
+                        else:
+                            page.update(_result_page(body, call_id, has_outline=True))
+                            result = {"team": slug, "page": page, "outline": outline, "result": answer}
+                            retry_hint = _small_client_page_hint(result, call_id, projected=projected)
+                            page["note"] += retry_hint
+
         if url is not None:
-            page = _result_page(body, call_id)
-            result: CallResultOut = {"team": slug, "page": page, "result": _response_first(body)}
             if page is not None and _call_result_wire_bytes(result) > envelope_limit:
-                _fit_result_page(result, call_id, envelope_limit)
-                page = result.get("page")
+                _fit_result_page(result, call_id, envelope_limit, projected=projected, retry_hint=retry_hint)
         else:
             rows = body if isinstance(body, list) else []
             result = {
@@ -3363,7 +3721,16 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         raise
     finally:
         _capture_call_result(token, started=started, slug=slug, outcome=outcome, reading=bool(call_id),
-                             offset=offset, max_chars=max_chars, page=page)
+                             offset=offset, max_chars=max_chars, page=page, fields=fields, max_items=max_items,
+                             has_outline=bool(result.get("outline")))
+
+
+def _coerce_max_items(value: Any) -> int | None:
+    if value is None or type(value) is int:
+        return value
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+    raise ValueError("max_items must be an integer")
 
 
 @mcp.tool(
@@ -3373,15 +3740,20 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         "latest calls, newest first, each with its call_id, endpoint, status, charge and whether an "
         "answer is stored (`has_result`). With `call_id`: what that call asked and what came back. "
         "A long answer comes in pages of `max_chars` characters: `page` says how long it is and "
-        "which `offset` reads the next page. "
+        "which `offset` reads the next page. The first page of a long JSON answer can include an "
+        "`outline` of its largest fields. With `call_id`, use `fields` (up to 20 paths such as "
+        "`title` or `items[].name`) to select fields and `max_items` (1-500) to cap each array. "
+        "Repeat the same projection arguments when paging with `offset`. "
         "Reading costs nothing; check here before calling again, so a finished call is not paid twice."
     ),
     annotations=_READS,
     structured_output=True
 )
 async def call_result(ctx: Context, call_id: str = "", limit: int = 10, offset: int = 0,
-                      max_chars: int = MCP_RESULT_PAGE_CHARS) -> CallResultOut:
-    return await _call_result_impl(call_id, limit, ctx, offset=offset, max_chars=max_chars)
+                      max_chars: int = MCP_RESULT_PAGE_CHARS, fields: list[str] | None = None,
+                      max_items: Annotated[int | None, BeforeValidator(_coerce_max_items)] = None) -> CallResultOut:
+    return await _call_result_impl(call_id, limit, ctx, offset=offset, max_chars=max_chars,
+                                   fields=fields, max_items=max_items)
 
 
 @mcp.tool(

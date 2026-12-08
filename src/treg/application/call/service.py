@@ -109,6 +109,7 @@ from .settle import (
     _read_evidence,
 )
 from .types import (
+    CALL_OUTCOME_SINK,
     FAILURE_KINDS,
     SUPPRESSION_REFUSALS,
     AuthorizationFailed,
@@ -201,6 +202,14 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
         with credential_cipher.call_scope():
             response = await _execute_call(request, upstream_client)
         suppression_rehearse.sample(request.answered, response)
+        if (sink := CALL_OUTCOME_SINK.get()) is not None and ":" not in context.call_ref:
+            sink.update(
+                resolved_endpoint_id=context.endpoint_id if context.target is None else None,
+                capability_pinned=bool(context.marketplace and context.marketplace.capability_pinned),
+                public_demo=bool(context.input.caller.org.public_demo),
+                reached_provider=bool(context.reached_provider),
+                finalized=context.finalization is FinalizationState.FINALIZED,
+            )
         return response
     except CallFailure as exc:
         _log_unaudited_child(request, exc.status_code, failure=exc)
