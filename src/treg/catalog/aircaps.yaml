@@ -1,0 +1,47 @@
+provider: aircaps
+source:
+  docs: https://aircaps.ai/docs
+  openapi: https://aircaps.ai/docs/openapi.json
+  curated: 2026-12-08
+limits: "One request waits up to 120 seconds for the finished transcript (`wait`); a recording not finished by then answers 202 with `status: processing`. Recordings up to 3 hours, uploads up to 1 GB. Five jobs process at once per account; more wait in a queue."
+pricing_url: https://aircaps.ai/pricing
+proposed_capabilities:
+  speech-to-text.from_audio: "Transcribe speech from audio"
+defaults:
+  provenance: {source: docs, source_url: 'https://aircaps.ai/pricing', checked: '2026-12-08', confidence: documented}
+endpoints:
+  - id: aircaps.speech-to-text.from_audio
+    added: '2026-12-08'
+    capability: speech-to-text.from_audio
+    platform: speech-to-text
+    domain: models
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /transcribe
+    name: "AirCaps AI: transcribe a recording (A5S Async v1)"
+    summary: "Transcribe an audio or video file in one request: punctuated text, speaker-labelled utterances and word timestamps, in nine languages."
+    note: "Only a `completed` transcript counts: a 200 with `status: error` (undecodable or too long audio) is not billed, and a recording not finished within `wait` answers 202 with `status: processing`."
+    input:
+      queryParams:
+        wait: {type: number, required: false, min: 0, max: 120, default: 120, example: 120, note: "seconds to wait for the finished transcript"}
+      body:
+        file: {type: string, required: true, note: "the audio or video file, as a file part: any format ffmpeg reads, up to 1 GB and 3 hours"}
+        model: {type: string, required: true, enum: [a5s-async-v1], example: a5s-async-v1}
+        language_code: {type: string, required: false, default: en, example: en, note: "the language of the audio, not detected: en (or a regional English code such as en-GB or en-IN), es, fr, de, pt, hi, ja, ko or zh"}
+      bodyType: multipart
+    test_request:
+      queryParams: {wait: 120}
+      bodyType: multipart
+      body: {model: a5s-async-v1, language_code: en}
+      files:
+        file: {filename: speech-sample.wav, content_type: audio/wav, note: "A 1.45-second synthetic English clip; catalog_verify.py sends no file parts, so this row was verified with a direct call (see the pull request)."}
+    price: {value: '0.18', currency: USD, per: 1, unit: call, note: "$0.18 per audio hour, billed per millisecond of audio in a completed transcript; failed jobs are free. The row holds one audio hour; the answer's audio_duration (seconds) settles, up to 3 hours ($0.54)."}
+    settle:
+      usage:
+        unit: usd
+        terms:
+          - {path: response.audio_duration, rate: '0.00005'}
+      worst_case: '0.54'
+    expect: {path: response.status, op: equals, value: completed}
+    docs_url: https://aircaps.ai/docs/api-reference/transcribe

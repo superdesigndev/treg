@@ -2074,6 +2074,30 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+AIRCAPS = OAuthProvider(
+    service="aircaps",
+    display_name="AirCaps AI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your AirCaps AI API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://console.aircaps.ai/api-keys",
+    setup_action_label="Get your AirCaps AI API key",
+    setup_steps=(
+        "Sign up or sign in at console.aircaps.ai and open API keys.",
+        "Create a key and copy it: it is shown once.",
+    ),
+    setup_note="Transcription is billed per millisecond of audio after 5 free hours; the account check is free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Transcribe recordings into text with speaker labels and word timestamps, in nine languages.",
+    base_url="https://api.aircaps.com/v1",
+    docs_url="https://aircaps.ai/docs",
+    probe_path="/account",  # free; an invalid key gets a 401 here
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -4830,7 +4854,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
-        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO, AIRCAPS,
         OPENROUTER,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
