@@ -4147,6 +4147,47 @@ ATLY = OAuthProvider(
 )
 
 
+# RealtyAPI serves each source site from its own host, https://<site>.realtyapi.io, under one key.
+REALTYAPI = OAuthProvider(
+    service="realtyapi",
+    display_name="RealtyAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your RealtyAPI key",
+    token_header="x-realtyapi-key",
+    token_format="{secret}",
+    setup_url="https://www.realtyapi.io/dashboard?tab=settings&section=keys",
+    setup_action_label="Get your RealtyAPI key",
+    setup_steps=(
+        "Sign up at realtyapi.io and open Settings, then API Keys, in the dashboard.",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Each call spends request credits from your RealtyAPI plan, found or not. Zillow calls need "
+        "a monthly plan; one-time credits cover Redfin and Realtor.com. RealtyAPI has no free key "
+        "check: connecting spends one credit on a Realtor.com autocomplete."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search US homes and read their details, price history and Zestimates from Zillow, Redfin and Realtor.com, with one key.",
+    base_url="https://realtor.realtyapi.io",
+    catalog_targets=tuple(
+        CatalogTarget(host=f"{site}.realtyapi.io", base_url=f"https://{site}.realtyapi.io")
+        for site in ("zillow", "redfin")
+    ),
+    extra_tools=tuple(
+        {"suffix": site, "base_url": f"https://{site}.realtyapi.io"}
+        for site in ("zillow", "redfin")
+    ),
+    docs_url="https://www.realtyapi.io/docs/introduction",
+    # No free route: the cheapest call, 1 credit. A bad key gets HTTP 401 {"error": "Key not found"}
+    # (verified live 2026-12-07).
+    probe_path="/autocomplete?input=Austin&limit=1",
+)
+
+
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
     display_name="influencers.club",
@@ -4845,6 +4886,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Real estate: property listings from public listing sites
+        REALTYAPI,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,

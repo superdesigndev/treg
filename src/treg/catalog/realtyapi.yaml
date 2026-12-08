@@ -1,0 +1,375 @@
+# RealtyAPI: US home search, home details and price history from Zillow, Redfin and Realtor.com,
+# under one key. Each site has its own host, https://<site>.realtyapi.io, approved in the registry's
+# catalog_targets; rows without `host` run on realtor.realtyapi.io, the base_url. Answers are HTTP
+# 200 whether or not the site found something, and a failed call's `message` starts with a code
+# such as "404:" or "500:". The credit is taken when the key is checked, before the site is called,
+# so misses and errors are charged. Zillow comes only with RealtyAPI's monthly plans, so its rows
+# are priced in USD at the PRO plan's rate; Redfin and Realtor.com rows spend one-time credits too.
+provider: realtyapi
+source:
+  docs: https://www.realtyapi.io/docs/introduction
+  llms: https://www.realtyapi.io/llms.txt
+  openapi: https://zillow.realtyapi.io/openapi.json  # one public spec per host: https://<site>.realtyapi.io/openapi.json
+  curated: '2026-12-07'
+pricing_url: https://www.realtyapi.io/pricing
+proposed_capabilities:
+  zillow.search.properties: "Search Zillow homes for sale, for rent or sold in a place"
+  zillow.property.detail: One Zillow home
+  zillow.property.price_history: "Get a Zillow home's price history: listings, price changes and sales"
+  zillow.search.suggestions: "Get Zillow search box suggestions for a place or address"
+  realtor-com.search.properties: "Search Realtor.com homes for sale, for rent or sold in a place"
+  realtor-com.property.detail: "Get one Realtor.com home's details"
+  redfin.search.properties: "Search Redfin homes for sale, for rent or sold in a place"
+  redfin.property.detail: "Get one Redfin home's details"
+  redfin.market.trends: "Get a place's housing market trends from Redfin"
+defaults:
+  provenance: {source: observed, source_url: 'https://www.realtyapi.io/pricing', checked: '2026-12-07', confidence: verified}
+  price: {value: '1', currency: credit, per: 1, unit: call}
+  bill: {miss: charged, error: charged}
+  error:
+    when:
+      any:
+        - {path: response.message, op: contains, value: "500:"}
+        - {path: response.message, op: contains, value: "400:"}
+endpoints:
+  # --- Zillow (US), on RealtyAPI's monthly plans only --------------------------------------------
+  - id: realtyapi.zillow.property.detail
+    added: '2026-12-07'
+    capability: zillow.property.detail
+    platform: zillow
+    scope: any_account
+    host: zillow.realtyapi.io
+    method: GET
+    path: /pro/byaddress
+    name: "Get a Zillow home by address"
+    summary: "Get one Zillow home's full record from its street address: status, price, Zestimate and Rent Zestimate, beds, baths, living area, year built, facts and features, price and tax history, schools and photos"
+    note: "The address is matched to the home's zpid first. An address Zillow does not know answers `404: PageNotFound` with an empty `propertyDetails`. The answer runs to about 190 KB."
+    price: &zillow_price {value: '0.00245', currency: USD, per: 1, unit: call, note: "Zillow comes only with RealtyAPI's monthly plans, not one-time credits or the free plan. Each call spends 1 plan credit, priced here at PRO's $49 for 20,000."}
+    input:
+      queryParams:
+        propertyaddress: {type: string, required: true, note: "street, city, state and ZIP", example: "1875 AVONDALE Circle, Jacksonville, FL 32205"}
+    test_request:
+      queryParams: {propertyaddress: "1875 AVONDALE Circle, Jacksonville, FL 32205"}
+    miss: {when: {path: response.propertyDetails.zpid, op: absent}}
+    docs_url: https://www.realtyapi.io/api/zillow/by-property-address
+
+  - id: realtyapi.zillow.property.detail.by_zpid
+    added: '2026-12-07'
+    capability: zillow.property.detail
+    platform: zillow
+    scope: any_account
+    host: zillow.realtyapi.io
+    method: GET
+    path: /pro/byzpid
+    name: "Get a Zillow home by zpid"
+    summary: "Get one Zillow home's full record by zpid: status, price, Zestimate and Rent Zestimate, beds, baths, living area, year built, facts and features, price and tax history, schools and photos"
+    note: "An unknown zpid answers `200: Success` with every `propertyDetails` field null. A zpid that is not a number answers HTTP 500. The answer runs to about 110 KB."
+    price: *zillow_price
+    input:
+      queryParams:
+        zpid: {type: string, required: true, note: "digits only: the number before _zpid in a Zillow home URL, or a search result's zpid", example: "44471319"}
+    test_request:
+      queryParams: {zpid: "44471319"}
+    miss: {when: {path: response.propertyDetails.zpid, op: absent}}
+    docs_url: https://www.realtyapi.io/api/zillow/by-zpid
+
+  - id: realtyapi.zillow.property.detail.summary
+    added: '2026-12-07'
+    capability: zillow.property.detail
+    platform: zillow
+    scope: any_account
+    host: zillow.realtyapi.io
+    method: GET
+    path: /byaddress
+    name: "Get a Zillow home's key facts by address"
+    summary: "Get one Zillow home's key facts from its street address in under 1 KB: zpid, address, price, Zestimate, beds, baths, living area, year built, days on Zillow and the Zillow URL"
+    note: "An address Zillow does not know answers `404: NotFound` with null facts."
+    price: *zillow_price
+    input:
+      queryParams:
+        propertyaddress: {type: string, required: true, note: "street, city, state and ZIP", example: "1875 AVONDALE Circle, Jacksonville, FL 32205"}
+    test_request:
+      queryParams: {propertyaddress: "1875 AVONDALE Circle, Jacksonville, FL 32205"}
+    miss: {when: {path: response.PropertyZPID, op: absent}}
+    docs_url: https://www.realtyapi.io/api/zillow/by-property-address-2
+
+  - id: realtyapi.zillow.search.properties
+    added: '2026-12-07'
+    capability: zillow.search.properties
+    platform: zillow
+    scope: any_account
+    host: zillow.realtyapi.io
+    method: GET
+    path: /search/byaddress
+    name: "Search Zillow by location"
+    summary: "Search Zillow homes for sale, for rent or sold in an address, neighborhood, city or ZIP, with Zillow's filters: zpid, address, price, beds, baths, living area, Zestimate, listing status, days on Zillow, coordinates and photos"
+    note: "One call is one page of up to 200 homes, and Zillow serves at most 5 pages (1,000 homes) a search: narrow the place or filters for more. A place Zillow cannot find answers `location Not Found!` with no results."
+    price: *zillow_price
+    input:
+      queryParams:
+        location: {type: string, required: true, note: "an address, neighborhood, city or ZIP; up to 5 separated by semicolons", example: "Austin, TX"}
+        listingStatus: {type: string, required: true, enum: [For_Sale, For_Rent, Sold], example: "For_Sale"}
+        page: {type: integer, required: false, min: 1, max: 5, example: 1}
+        sortOrder: {type: string, required: false, enum: [Homes_for_you, Rental_Priority_Score, Price_High_to_Low, Price_Low_to_High, Newest, Bedrooms, Bathrooms, Square_Feet, Lot_Size, Year_Built], note: "default Homes_for_you for sale, Rental_Priority_Score for rent, Newest for sold", example: "Newest"}
+        listPriceRange: {type: string, required: false, note: "USD: min:X, max:Y, or both as min:X, max:Y", example: "min:300000, max:700000"}
+        bed_min: {type: string, required: false, enum: [No_Min, Studio, '1', '2', '3', '4', '5'], example: "2"}
+        bed_max: {type: string, required: false, enum: [No_Max, Studio, '1', '2', '3', '4', '5'], example: "4"}
+        bathrooms: {type: string, required: false, enum: [Any, OnePlus, OneHalfPlus, TwoPlus, ThreePlus, FourPlus], example: "TwoPlus"}
+        homeType: {type: string, required: false, note: "comma-separated; for sale or sold: Houses, Townhomes, Multi-family, Condos/Co-ops, Lots-Land, Apartments, Manufactured; for rent: Houses, Apartments/Condos/Co-ops, Townhomes", example: "Houses"}
+        squareFeetRange: {type: string, required: false, note: "min:X, max:Y, or both as min:X, max:Y", example: "min:1000"}
+        daysOnZillow: {type: string, required: false, enum: [Any, 1_day, 7_days, 14_days, 30_days, 90_days, 6_months, 12_months, 24_months, 36_months], note: "for sale and for rent only", example: "7_days"}
+        soldInLast: {type: string, required: false, enum: [Any, 1_day, 7_days, 14_days, 30_days, 90_days, 6_months, 12_months, 24_months, 36_months], note: "sold only", example: "90_days"}
+        keywords: {type: string, required: false, note: "words in the listing, such as an MLS number, yard or fireplace", example: "pool"}
+    test_request:
+      queryParams: {location: "Austin, TX", listingStatus: "For_Sale"}
+    miss: {when: {path: response.searchResults, op: empty}}
+    docs_url: https://www.realtyapi.io/api/zillow/searchbyaddress
+
+  - id: realtyapi.zillow.search.properties.by_coordinates
+    added: '2026-12-07'
+    capability: zillow.search.properties
+    platform: zillow
+    scope: any_account
+    host: zillow.realtyapi.io
+    method: GET
+    path: /search/bycoordinates
+    name: "Search Zillow around a point"
+    summary: "Search Zillow homes for sale, for rent or sold within a radius of a latitude and longitude: zpid, address, price, beds, baths, living area, Zestimate, listing status, days on Zillow, coordinates and photos"
+    note: "One call is one page of up to 200 homes, and Zillow serves at most 5 pages a search."
+    price: *zillow_price
+    input:
+      queryParams:
+        latitude: {type: string, required: true, example: "30.2672"}
+        longitude: {type: string, required: true, example: "-97.7431"}
+        radius: {type: string, required: true, note: "miles", example: "0.5"}
+        listingStatus: {type: string, required: true, enum: [For_Sale, For_Rent, Sold], example: "For_Sale"}
+        page: {type: integer, required: false, min: 1, max: 5, example: 1}
+        sortOrder: {type: string, required: false, enum: [Homes_for_you, Rental_Priority_Score, Price_High_to_Low, Price_Low_to_High, Newest, Bedrooms, Bathrooms, Square_Feet, Lot_Size, Year_Built], example: "Newest"}
+        listPriceRange: {type: string, required: false, note: "USD: min:X, max:Y, or both as min:X, max:Y", example: "min:300000, max:700000"}
+        bed_min: {type: string, required: false, enum: [No_Min, Studio, '1', '2', '3', '4', '5'], example: "2"}
+        homeType: {type: string, required: false, note: "comma-separated, the same values as the location search", example: "Houses"}
+    test_request:
+      queryParams: {latitude: "30.2672", longitude: "-97.7431", radius: "0.5", listingStatus: "For_Sale"}
+    miss: {when: {path: response.searchResults, op: empty}}
+    docs_url: https://www.realtyapi.io/api/zillow/searchbycoordinates
+
+  - id: realtyapi.zillow.property.price_history
+    added: '2026-12-07'
+    capability: zillow.property.price_history
+    platform: zillow
+    scope: any_account
+    host: zillow.realtyapi.io
+    method: GET
+    path: /pricehistory
+    name: "Get a Zillow home's price history"
+    summary: "Get one Zillow home's price history by zpid, URL or address: each event's date, price, price per square foot, change rate and source"
+    note: "Send one of byzpid, byurl or byaddress; given several, zpid wins over URL, and URL over address. An unknown home answers `200: Success` with `priceHistory: null`."
+    price: *zillow_price
+    input:
+      queryParams:
+        byzpid: {type: string, required: false, note: "digits only", example: "44466838"}
+        byurl: {type: string, required: false, note: "a Zillow home URL", example: "https://www.zillow.com/homedetails/3-W-Forest-Dr-Rochester-NY-14624/30907787_zpid/"}
+        byaddress: {type: string, required: false, note: "street, city, state and ZIP", example: "3 W Forest Dr, Rochester, NY 14624"}
+    test_request:
+      queryParams: {byzpid: "44466838"}
+    miss: {when: {path: response.priceHistory, op: empty}}
+    docs_url: https://www.realtyapi.io/api/zillow/pricehistory
+
+  - id: realtyapi.zillow.search.suggestions
+    added: '2026-12-07'
+    capability: zillow.search.suggestions
+    platform: zillow
+    scope: any_account
+    host: zillow.realtyapi.io
+    method: GET
+    path: /autocomplete
+    name: "Get Zillow search suggestions"
+    summary: "Get Zillow's search box suggestions for partial text: matching places, ZIPs and addresses, each with its result type, Zillow ids, city, state and coordinates"
+    price: *zillow_price
+    input:
+      queryParams:
+        query: {type: string, required: true, note: "partial text: a place, ZIP or street address", example: "Austin, TX"}
+    test_request:
+      queryParams: {query: "Austin, TX"}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://www.realtyapi.io/api/zillow/autocomplete
+
+  # --- Realtor.com (US) -------------------------------------------------------------------------
+  - id: realtyapi.realtor-com.property.detail
+    added: '2026-12-07'
+    capability: realtor-com.property.detail
+    platform: realtor-com
+    scope: any_account
+    method: GET
+    path: /details/byid
+    name: "Get a Realtor.com home by id"
+    summary: "Get one Realtor.com home's details by property id: price, facts, photos, price and tax history, schools, estimates, open houses and the listing agent and office"
+    note: "An unknown property id answers `500: Home not found.`, which reads as an error."
+    input:
+      queryParams:
+        property_id: {type: string, required: true, note: "digits only, as search results return it", example: "8955838462"}
+        listing_id: {type: string, required: false, note: "picks one listing when a home has several"}
+    test_request:
+      queryParams: {property_id: "8955838462"}
+    miss: {when: {path: response.detail, op: empty}}
+    docs_url: https://www.realtyapi.io/api/realtor/detailsbyid
+
+  - id: realtyapi.realtor-com.property.detail.by_address
+    added: '2026-12-07'
+    capability: realtor-com.property.detail
+    platform: realtor-com
+    scope: any_account
+    method: GET
+    path: /details/byaddress
+    name: "Get a Realtor.com home by address"
+    summary: "Get one Realtor.com home's details from its street address: property id, price, facts, photos, price and tax history, schools, estimates, open houses and the listing agent and office"
+    note: "The address is matched to a property id first. An address Realtor.com does not know answers `404: address not found on realtor.com`."
+    input:
+      queryParams:
+        address: {type: string, required: true, note: "street, city, state and ZIP", example: "9504 Quail Village Ln, Austin, TX 78758"}
+    test_request:
+      queryParams: {address: "9504 Quail Village Ln, Austin, TX 78758"}
+    miss: {when: {path: response.detail, op: empty}}
+    docs_url: https://www.realtyapi.io/api/realtor/detailsbyaddress
+
+  - id: realtyapi.realtor-com.search.properties
+    added: '2026-12-07'
+    capability: realtor-com.search.properties
+    platform: realtor-com
+    scope: any_account
+    method: GET
+    path: /search/bylocation
+    name: "Search Realtor.com by location"
+    summary: "Search Realtor.com listings for sale, for rent or sold in a city, ZIP, neighborhood, county or state: property and listing ids, address, price, beds, baths, square feet, status, listing date and photos"
+    note: "One call is one page of up to resultCount homes: page with `page` until `nextPage` is false. A place Realtor.com cannot find answers `500: GeoParser API (Location not found or supported)`, which reads as an error."
+    input:
+      queryParams:
+        location: {type: string, required: true, note: "a city, ZIP, neighborhood, county or state", example: "Austin, TX"}
+        searchType: {type: string, required: false, note: "For_Sale (default), For_Rent or Sold; comma-separate to combine", example: "For_Sale"}
+        resultCount: {type: integer, required: false, min: 1, max: 200, note: "default 50", example: 20}
+        page: {type: integer, required: false, min: 1, example: 1}
+        sortOrder: {type: string, required: false, enum: [Recommended, Newest, Oldest, Price_High_to_Low, Price_Low_to_High, Square_Feet, Lot_Size, Beds, Baths, Most_Recently_Sold, Open_House_Date], example: "Newest"}
+        propertyType: {type: string, required: false, note: "comma-separated: House, Condo, Townhome, Multi_Family, Mobile, Farm, Land, Co-op", example: "House"}
+        priceRange: {type: string, required: false, note: "USD: min:X, max:Y, or both as min:X,max:Y", example: "min:300000,max:700000"}
+        bedsRange: {type: string, required: false, note: "min:X, max:Y, or both as min:X,max:Y", example: "min:3"}
+        bathsRange: {type: string, required: false, note: "min:X, max:Y, or both as min:X,max:Y", example: "min:2"}
+    test_request:
+      queryParams: {location: "Austin, TX", resultCount: 1}
+    miss: {when: {path: response.searchResults, op: empty}}
+    docs_url: https://www.realtyapi.io/api/realtor/searchbylocation
+
+  - id: realtyapi.realtor-com.search.properties.by_coordinates
+    added: '2026-12-07'
+    capability: realtor-com.search.properties
+    platform: realtor-com
+    scope: any_account
+    method: GET
+    path: /search/bycoordinates
+    name: "Search Realtor.com around a point"
+    summary: "Search Realtor.com listings for sale, for rent or sold within a radius of a latitude and longitude: property and listing ids, address, price, beds, baths, square feet, status, listing date and photos"
+    note: "The radius is applied as the square around the circle. One call is one page of up to resultCount homes: page with `page` until `nextPage` is false."
+    input:
+      queryParams:
+        latitude: {type: number, required: true, example: 30.4108}
+        longitude: {type: number, required: true, example: -97.7177}
+        radius: {type: number, required: false, note: "miles, default 1.5", example: 1.5}
+        searchType: {type: string, required: false, note: "For_Sale (default), For_Rent or Sold; comma-separate to combine", example: "For_Sale"}
+        resultCount: {type: integer, required: false, min: 1, max: 200, note: "default 50", example: 20}
+        page: {type: integer, required: false, min: 1, example: 1}
+        sortOrder: {type: string, required: false, enum: [Recommended, Newest, Oldest, Price_High_to_Low, Price_Low_to_High, Square_Feet, Lot_Size, Beds, Baths, Most_Recently_Sold, Open_House_Date], example: "Newest"}
+        propertyType: {type: string, required: false, note: "comma-separated: House, Condo, Townhome, Multi_Family, Mobile, Farm, Land, Co-op", example: "House"}
+        priceRange: {type: string, required: false, note: "USD: min:X, max:Y, or both as min:X,max:Y", example: "min:300000,max:700000"}
+        bedsRange: {type: string, required: false, note: "min:X, max:Y, or both as min:X,max:Y", example: "min:3"}
+    test_request:
+      queryParams: {latitude: 30.4108, longitude: -97.7177, radius: 1.5, resultCount: 1}
+    miss: {when: {path: response.searchResults, op: empty}}
+    docs_url: https://www.realtyapi.io/api/realtor/searchbycoordinates
+
+  # --- Redfin (US) ------------------------------------------------------------------------------
+  - id: realtyapi.redfin.property.detail
+    added: '2026-12-07'
+    capability: redfin.property.detail
+    platform: redfin
+    scope: any_account
+    host: redfin.realtyapi.io
+    method: GET
+    path: /detailsbyaddress
+    name: "Get a Redfin home by address"
+    summary: "Get one Redfin home's details from its street address: listing facts, photos, property and sale history, public records, schools, the Redfin Estimate and walk scores"
+    note: "An address Redfin does not know answers `Property address not found` with no `details`. The answer runs to 200 KB or more."
+    input:
+      queryParams:
+        property_address: {type: string, required: true, note: "street, unit, city, state and ZIP", example: "166 W 22nd St Unit 1D, New York, NY 10011"}
+    test_request:
+      queryParams: {property_address: "166 W 22nd St Unit 1D, New York, NY 10011"}
+    miss: {when: {any: [{path: response.details, op: absent}, {path: response.details.aboveTheFold, op: empty}]}}
+    docs_url: https://www.realtyapi.io/api/redfin/detailsbyaddress
+
+  - id: realtyapi.redfin.property.detail.by_id
+    added: '2026-12-07'
+    capability: redfin.property.detail
+    platform: redfin
+    scope: any_account
+    host: redfin.realtyapi.io
+    method: GET
+    path: /detailsbyid
+    name: "Get a Redfin home by property and listing id"
+    summary: "Get one Redfin home's details by property id and listing id: listing facts, photos, property and sale history, public records, schools, the Redfin Estimate and walk scores"
+    note: "Both ids come from a search result's `homeData` (propertyId, listingId). Unknown ids answer `status: success` with an empty `details.aboveTheFold`. The answer runs to 200 KB or more."
+    input:
+      queryParams:
+        property_id: {type: string, required: true, note: "digits only", example: "20739181"}
+        listing_id: {type: string, required: true, note: "digits only", example: "192575318"}
+    test_request:
+      queryParams: {property_id: "20739181", listing_id: "192575318"}
+    miss: {when: {any: [{path: response.details, op: absent}, {path: response.details.aboveTheFold, op: empty}]}}
+    docs_url: https://www.realtyapi.io/api/redfin/detailsbyid
+
+  - id: realtyapi.redfin.search.properties
+    added: '2026-12-07'
+    capability: redfin.search.properties
+    platform: redfin
+    scope: any_account
+    host: redfin.realtyapi.io
+    method: GET
+    path: /search/bycoordinates
+    name: "Search Redfin around a point"
+    summary: "Search Redfin listings for sale, for rent or sold within a distance of a latitude and longitude: property and listing ids, address, price, beds, baths, square feet, days on market, photos and the listing URL"
+    note: "The radius is the distance from the point to each side of a square. One call is one page of up to resultCount homes: page with `page` until `nextPage` is false. Without searchType it searches For_Sale."
+    input:
+      queryParams:
+        latitude: {type: string, required: true, example: "30.2672"}
+        longitude: {type: string, required: true, example: "-97.7431"}
+        radius: {type: string, required: true, note: "miles", example: "1"}
+        searchType: {type: string, required: false, enum: [For_Sale, For_Rent, Sold], note: "default For_Sale", example: "For_Sale"}
+        resultCount: {type: integer, required: false, min: 1, max: 1000, note: "default 100", example: 20}
+        page: {type: integer, required: false, min: 1, example: 1}
+        sortOrder: {type: string, required: false, note: "Recommended, Newest, Oldest, Most_Recently_Sold, Price_High_to_Low, Price_Low_to_High, Square_Feet, Lot_Size, Price_per_Sqft, Beds, Baths", example: "Newest"}
+        minPrice: {type: string, required: false, note: "USD", example: "300000"}
+        maxPrice: {type: string, required: false, note: "USD", example: "700000"}
+        minBeds: {type: string, required: false, enum: [Any, Studio, One, Two, Three, Four, FivePlus, SixPlus], example: "Two"}
+        homeType: {type: string, required: false, note: "comma-separated; for sale or sold: House, Condo, Townhouse, Multi family, Land, Other, Mobile, Co-op; for rent: House, Condo, Townhouse, Apartment", example: "House,Condo"}
+        soldWithin: {type: string, required: false, enum: [Last_7_Days, Last_1_Month, Last_3_Months, Last_6_Months, Last_1_Year, Last_2_Years, Last_3_Years, Last_5_Years], note: "sold searches only", example: "Last_3_Months"}
+    test_request:
+      queryParams: {latitude: "30.2672", longitude: "-97.7431", radius: "1", searchType: "For_Sale", resultCount: 1}
+    miss: {when: {path: response.searchResults, op: empty}}
+    docs_url: https://www.realtyapi.io/api/redfin/searchbycoordinates
+
+  - id: realtyapi.redfin.market.trends
+    added: '2026-12-07'
+    capability: redfin.market.trends
+    platform: redfin
+    scope: any_account
+    host: redfin.realtyapi.io
+    method: GET
+    path: /housingMarketTrends
+    name: "Get a place's housing market trends from Redfin"
+    summary: "Get monthly housing market trends for a ZIP, city, county or neighborhood from Redfin: median sale price, homes sold and median days on market, each month with its year-over-year change, back several years"
+    note: "A place Redfin cannot match answers `status: error` with `no region found` and no `sections`."
+    input:
+      queryParams:
+        location: {type: string, required: true, note: "a ZIP, city with state, county, neighborhood, or a Redfin region id such as 4_10960", example: "78701"}
+    test_request:
+      queryParams: {location: "78701"}
+    miss: {when: {path: response.sections, op: absent}}
+    docs_url: https://www.realtyapi.io/api/redfin/housingmarkettrends
