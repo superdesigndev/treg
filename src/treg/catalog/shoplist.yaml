@@ -55,7 +55,8 @@ endpoints:
     test_request: {body: {domains: ["allbirds.com"]}}
     price: {value: '3.00', currency: USD, per: 1000, unit: record, note: "Per distinct store found; not_found outcomes are free, and a store already counted this billing period is free."}
     reserve: {entities: {from: body.domains, max: 100}}
-    miss: {when: {path: response.data.0.store, op: absent}, means: "the first domain is not a Shopify store on record"}
+    settle: {count: {path: response.data.*.store}}
+    miss: {when: {path: "response.data[outcome=found]", op: absent}, means: "none of the domains is a Shopify store on record"}
     docs_url: https://shoplist.co/docs/api-reference/stores/look-up-stores-by-domain-in-bulk
 
   - id: shoplist.companies.search
@@ -119,7 +120,7 @@ endpoints:
     price: {value: '3.00', currency: USD, per: 1000, unit: record, note: "Per distinct store returned; a store already counted this billing period is free."}
     reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
     settle: {count: {path: response.data}}
-    miss: {status: [404], when: {path: response.data, op: empty}, means: "unknown app, or no store detected running it"}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: "unknown app answers 404; a known app with no store detected answers an empty list. Both are free."}
     docs_url: https://shoplist.co/docs/api-reference/apps/list-stores-using-a-shopify-app
 
   - id: shoplist.companies.search.count
