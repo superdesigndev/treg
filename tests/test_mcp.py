@@ -12,6 +12,7 @@ The transport is exercised as a real MCP client would: JSON-RPC over the mounted
 from __future__ import annotations
 
 from conftest import verified_signup, funded_user, mcp_text_result
+from test_archive import platform_on as platform_on, shadow as shadow
 
 import json
 from contextlib import asynccontextmanager
@@ -2223,6 +2224,367 @@ def test_body_falls_back_to_text_on_deeply_nested_json_recursion_error():
     deep = ("[" * 10_000) + "1" + ("]" * 10_000)
     response = httpx.Response(200, text=deep, headers={"content-type": "application/json"})
     assert mcp._body(response) == deep
+
+
+async def _record_mcp_result(clients, monkeypatch, source: str | bytes, *, status: int = 200,
+                             media_type: bytes | None = None) -> str:
+    from test_archive import EP
+    from tests.test_marketplace_call import _fake_relay
+    from treg import archive, audit
+    from treg.api import call_service
+
+    relay = _fake_relay(status, source.encode() if isinstance(source, str) else source)
+
+    async def reply(*args, **kwargs):
+        response = await relay(*args, **kwargs)
+        if media_type is not None:
+            response.raw_headers = ((b"content-type", media_type),)
+        return response
+
+    monkeypatch.setattr(call_service, "relay", reply)
+    response = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert response.status_code == status
+    await archive.drain()
+    await audit.drain()
+    return response.headers["X-Treg-Call-Id"]
+
+
+@pytest.fixture
+def archive_page_reads(monkeypatch):
+    pages = []
+    get = AsyncClient.get
+
+    async def record(client, url, **kwargs):
+        if str(url).startswith("/calls/") and str(url).endswith("/result"):
+            pages.append(kwargs.get("params"))
+        return await get(client, url, **kwargs)
+
+    monkeypatch.setattr(AsyncClient, "get", record)
+    return pages
+
+
+async def test_call_result_outlines_only_the_first_raw_page_and_tracks_aggregate_use(
+        clients, shadow, monkeypatch, posthog_events, archive_page_reads):
+    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.mcp import _SMALL_CLIENT_OUTLINE_MIN_CHARS
+
+    rows = [{"name": "Lin", "markdown": "漢" * 300, "private_field": "private_value"} for _ in range(1_000)]
+    source = json.dumps({"items": rows}, ensure_ascii=False)
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        first = await _call_tool(client, "call_result", {
+            "call_id": call_id, "max_chars": _SMALL_CLIENT_OUTLINE_MIN_CHARS,
+        }, token)
+        start = first["page"]["next_offset"]
+        later = await _call_tool(client, "call_result", {"call_id": call_id, "offset": start, "max_chars": 20}, token)
+        narrow = await _call_tool(client, "call_result", {
+            "call_id": call_id, "fields": ["items[].private_field"], "max_items": 1,
+        }, token)
+    assert list(first)[:4] == ["team", "page", "outline", "result"]
+    assert first["result"]["response"]["body_text"] == source[:start]
+    assert start == _SMALL_CLIENT_OUTLINE_MIN_CHARS and "fields and max_items" in first["page"]["note"]
+    assert first["outline"]["root_keys"] == 1
+    markdown = next(item for item in first["outline"]["entries"] if item["path"] == "items[].markdown")
+    assert markdown["bytes"] == 1_000 * (300 * 3 + 2)
+    assert not later.get("outline") and later["result"]["request"] is None
+    assert later["result"]["response"]["body_text"] == source[start:start + 20]
+    assert json.loads(narrow["result"]["response"]["body_text"]) == {
+        "items": [{"private_field": "private_value"}],
+    }
+    assert archive_page_reads == [
+        {"offset": 0, "limit": _SMALL_CLIENT_OUTLINE_MIN_CHARS},
+        {"offset": 0, "limit": RESULT_PAGE_MAX_CHARS},
+        {"offset": start, "limit": 20},
+        {"offset": 0, "limit": RESULT_PAGE_MAX_CHARS},
+    ]
+    events = [e["properties"] for e in await posthog_events("mcp_call_result_called")]
+    keys = ("projected", "has_outline", "fields_count", "max_items")
+    assert [tuple(event[key] for key in keys) for event in events] == [
+        (False, True, 0, None), (False, False, 0, None), (True, False, 1, 1),
+    ]
+    encoded = json.dumps(events)
+    assert all(word not in encoded for word in (call_id, "call_id", "private_field", "private_value"))
+
+
+async def test_call_result_projects_fields_limits_arrays_and_pages_the_same_projection(clients, shadow, monkeypatch):
+    value = {"title": None, "items": [
+        {"name": "林", "tags": ["a", "b", "c"], "large": "extra"},
+        {"name": "Ada", "tags": ["d", "e", "f"]},
+        {"late": 3},
+    ]}
+    source = json.dumps(value, ensure_ascii=False)
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        async def read(**args):
+            return await _call_tool(client, "call_result", {"call_id": call_id, **args}, token)
+
+        whole = await read(fields=[])
+        assert whole["result"]["response"]["body_text"] == source
+        assert not whole.get("outline")
+        selected = await read(fields=["title", "items[].late"])
+        assert json.loads(selected["result"]["response"]["body_text"]) == {"title": None, "items": [{"late": 3}]}
+        limited = await read(max_items=1)
+        assert json.loads(limited["result"]["response"]["body_text"]) == {
+            "title": None, "items": [{"name": "林", "tags": ["a"], "large": "extra"}],
+        }
+
+        args = {"fields": ["items[].tags[]", "title", "items[].name", "items[].late"], "max_items": 2.0}
+        projected = {"title": None, "items": [{"name": "林", "tags": ["a", "b"]}, {"name": "Ada", "tags": ["d", "e"]}]}
+        expected = json.dumps(projected, separators=(",", ":"), ensure_ascii=False)
+        for offset in range(0, len(expected), 15):
+            out = await read(**args, offset=offset, max_chars=15)
+            page, response = out["page"], out["result"]["response"]
+            assert response["body_text"] == expected[offset:offset + 15]
+            assert (out["result"]["request"] is None) is (offset > 0)
+            assert page["offset"] == response["offset"] == offset
+            assert page["total_chars"] == response["total_chars"] == len(expected)
+            assert page["next_offset"] == response["next_offset"] == (
+                offset + 15 if offset + 15 < len(expected) else None)
+            assert page["missing_fields"] == ["items[].late"]
+            assert page["truncated_arrays"] == [
+                {"path": "items", "shown": 2, "total": 3},
+                {"path": "items[].tags", "shown": 4, "total": 6},
+            ]
+            if page["next_offset"] is not None:
+                assert "same fields and max_items" in page["note"]
+        skipped = await read(fields=["items[].late"], max_items=2)
+        assert skipped["page"]["missing_fields"] == ["items[].late"]
+        assert skipped["page"]["truncated_arrays"] == [{"path": "items", "shown": 0, "total": 3}]
+    http = (await clients.get(f"/calls/{call_id}/result", headers={"X-Treg-Token": token})).json()
+    assert http["response"]["body_text"] == source and "next_offset" not in http["response"]
+
+
+async def test_call_result_projects_quoted_paths_and_exact_numbers(clients, shadow, monkeypatch):
+    source = '{"market_caps":[[123456789012345.6789,1.00e-8]],"@graph":[{"og:title":"展览","extra":true}],'
+    source += '"data.v1":-0,"名称":"示例","unused":0}'
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {
+            "call_id": call_id, "fields": ['["名称"]', '["data.v1"]', '["@graph"][]["og:title"]', "market_caps[][]"],
+        }, token)
+    assert out["result"]["response"]["body_text"] == (
+        '{"market_caps":[[123456789012345.6789,1.00e-8]],"@graph":[{"og:title":"展览"}],"data.v1":-0,"名称":"示例"}')
+
+
+@pytest.mark.parametrize(("source", "reason"), [
+    ("<html>answer</html>", "Stored response is not JSON"),
+    ("{malformed", "Stored response is not JSON"),
+    ("[" * 1_000 + "]" * 1_000, "JSON nesting is too deep"),
+    ('{"value":1e400}', "JSON number is not finite"),
+    ('{"value":NaN}', "JSON number is not finite"),
+    ('{"value":Infinity}', "JSON number is not finite"),
+])
+async def test_call_result_projection_requires_bounded_json(clients, shadow, monkeypatch, source, reason):
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {"call_id": call_id, "max_items": 1}, token)
+        raw = await _call_tool(client, "call_result", {"call_id": call_id, "max_chars": 10}, token)
+    assert out == {"error": "fields_need_json",
+                   "detail": f"{reason}; omit fields and max_items and read with offset and max_chars."}
+    assert raw["result"]["response"]["body_text"] == source[:10] and not raw.get("outline")
+
+
+async def test_call_result_does_not_project_a_partial_archive_read(clients, shadow, monkeypatch, archive_page_reads):
+    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.mcp import MCP_RESULT_PAGE_CHARS
+    from treg.config import get_settings
+
+    source = json.dumps({"text": "x" * RESULT_PAGE_MAX_CHARS})
+    monkeypatch.setattr(get_settings(), "archive_max_body_bytes", len(source))
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        projected = await _call_tool(client, "call_result", {"call_id": call_id, "fields": ["text"]}, token)
+        raw = await _call_tool(client, "call_result", {"call_id": call_id}, token)
+    assert projected["error"] == "fields_need_json" and "size limit" in projected["detail"]
+    assert raw["page"]["total_chars"] == len(source) and raw["page"]["next_offset"] == MCP_RESULT_PAGE_CHARS
+    assert raw["result"]["response"]["body_text"] == source[:MCP_RESULT_PAGE_CHARS] and not raw.get("outline")
+    assert archive_page_reads == [
+        {"offset": 0, "limit": RESULT_PAGE_MAX_CHARS}, {"offset": 0, "limit": MCP_RESULT_PAGE_CHARS},
+    ]
+
+
+@pytest.mark.parametrize(("source", "media_type", "limit"), [
+    ("a: value\n" * 5_000, b"application/yaml", 1),
+    ("a: value\n" * 5_000, b"application/yaml", 40_000),
+    ('{"name":"single page"}', b"application/json", 40_000),
+])
+async def test_call_result_only_reads_the_requested_page(clients, shadow, monkeypatch, archive_page_reads,
+                                                         source, media_type, limit):
+    call_id = await _record_mcp_result(clients, monkeypatch, source, media_type=media_type)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {"call_id": call_id, "max_chars": limit}, token)
+    assert out["result"]["response"]["body_text"] == source[:limit]
+    assert "outline" not in out
+    assert archive_page_reads == [{"offset": 0, "limit": limit}]
+
+
+async def test_call_result_still_pages_high_cardinality_json(clients, shadow, monkeypatch):
+    from treg.mcp import MCP_RESULT_PAGE_CHARS
+
+    source = json.dumps({f"key{i}": i for i in range(4_097)})
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {"call_id": call_id}, token)
+    assert out["result"]["response"]["body_text"] == source[:MCP_RESULT_PAGE_CHARS]
+    assert out["page"]["next_offset"] == MCP_RESULT_PAGE_CHARS and "outline" not in out
+
+
+async def test_call_result_offloads_medium_json_projection_and_outline(clients, shadow, monkeypatch):
+    from threading import get_ident
+
+    from treg import mcp
+
+    source = json.dumps({"text": "x" * 70_000})
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    main_thread = get_ident()
+    threads = {}
+    outline, project = mcp._outline_result_text, mcp._project_result_text
+
+    def track_outline(text):
+        threads["outline"] = get_ident()
+        return outline(text)
+
+    def track_project(text, fields, max_items):
+        threads["project"] = get_ident()
+        return project(text, fields, max_items)
+
+    monkeypatch.setattr(mcp, "_outline_result_text", track_outline)
+    monkeypatch.setattr(mcp, "_project_result_text", track_project)
+    async with mcp_session(clients) as client:
+        assert (await _call_tool(client, "call_result", {"call_id": call_id}, token))["outline"]["entries"]
+        assert (await _call_tool(client, "call_result", {
+            "call_id": call_id, "fields": ["text"],
+        }, token))["result"]["response"]["body_text"]
+    assert threads.keys() == {"outline", "project"} and main_thread not in threads.values()
+
+
+async def test_call_result_does_not_assume_the_receipt_is_a_dict(clients, monkeypatch):
+    from httpx import Response
+
+    get = AsyncClient.get
+
+    async def read(client, url, **kwargs):
+        if str(url).startswith("/calls/") and str(url).endswith("/result"):
+            return Response(200, json=["receipt"])
+        return await get(client, url, **kwargs)
+
+    monkeypatch.setattr(AsyncClient, "get", read)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_result", {"call_id": "receipt", "max_items": 1}, token)
+    assert out == {"error": "could not read the call", "detail": ["receipt"]}
+
+
+@pytest.mark.parametrize("mode", ["failed", "expired", "hash-only"])
+async def test_call_result_projecting_unavailable_body_keeps_archive_receipt(clients, shadow, monkeypatch, mode):
+    from treg import archive
+    from treg.config import get_settings
+
+    if mode == "hash-only":
+        monkeypatch.setattr(get_settings(), "archive_max_body_bytes", 4)
+    call_id = await _record_mcp_result(clients, monkeypatch, '{"title": "stored"}',
+                                       status=500 if mode == "failed" else 200)
+    if mode == "expired":
+        async def expired(*args, **kwargs):
+            return None
+
+        monkeypatch.setattr(archive, "resolve_result", expired)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        plain = await _call_tool(client, "call_result", {"call_id": call_id}, token)
+        projected = await _call_tool(client, "call_result", {
+            "call_id": call_id, "fields": ["title"], "max_items": 2, "offset": 3,
+        }, token)
+    assert plain == projected
+    assert not plain["result"]["stored"] and plain["page"] is None
+    assert (mode if mode != "failed" else "not stored") in plain["result"]["note"]
+
+
+async def test_call_result_validates_projection_before_fetching(clients, posthog_events):
+    token = clients.headers["X-Treg-Token"]
+    cases = [
+        ({"fields": []}, "fields and max_items require call_id"),
+        ({"max_items": 1}, "fields and max_items require call_id"),
+        ({"call_id": "missing-call", "fields": ["items..name"]}, "dot-separated"),
+        ({"call_id": "missing-call", "fields": ["name"] * 21}, "up to 20"),
+        ({"call_id": "missing-call", "max_items": 0}, "1 to 500"),
+        ({"call_id": "missing-call", "max_items": 501}, "1 to 500"),
+    ]
+    async with mcp_session(clients) as client:
+        for args, error in cases:
+            out = await _call_tool(client, "call_result", args, token)
+            assert error in out["error"]
+        for wrong_type in (True, 2.5, "2"):
+            invalid_type = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": "missing-call", "max_items": wrong_type,
+            }}, token)
+            assert invalid_type.json()["result"]["isError"] is True
+    events = await posthog_events("mcp_call_result_called")
+    assert [event["properties"]["outcome"] for event in events] == ["invalid_params"] * len(cases)
+    assert events[-2]["properties"]["max_items"] is None
+    assert events[-1]["properties"]["max_items"] is None
+
+
+async def test_call_result_wire_budget_keeps_outline_and_projection_metadata(clients, shadow, monkeypatch):
+    from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
+
+    source = json.dumps({"rows": [{"text": '\\"' * 35_000}, {"other": 1}]}, separators=(",", ":"))
+    call_id = await _record_mcp_result(clients, monkeypatch, source)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        client.headers["User-Agent"] = "Claude-User"
+        for args in ({}, {"fields": ["rows[].text", "absent"], "max_items": 1}):
+            raw = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
+                "call_id": call_id, **args,
+            }}, token)
+            rpc = raw.json()
+            out = mcp_text_result("call_result", rpc)
+            assert len(json.dumps(rpc["result"], ensure_ascii=False, separators=(",", ":")).encode()) <= (
+                _CHAT_RESULT_ENVELOPE_BYTES)
+            size = len(out["result"]["response"]["body_text"])
+            assert 0 < size < MCP_RESULT_PAGE_CHARS
+            assert out["page"]["next_offset"] == size == out["result"]["response"]["next_offset"]
+            if args:
+                assert out["page"]["missing_fields"] == ["absent"]
+                assert out["page"]["truncated_arrays"] == [{"path": "rows", "shown": 1, "total": 2}]
+                assert "same fields and max_items" in out["page"]["note"]
+            else:
+                assert out["outline"]["root_type"] == "object"
+                assert "Use the outline" in out["page"]["note"]
+
+
+def test_call_result_fit_drops_outline_when_empty_body_still_exceeds_budget():
+    from treg import mcp
+
+    response = {"body_text": "x" * 300, "offset": 0, "total_chars": 500, "next_offset": 300}
+    result = {"response": response, "request": None}
+    out = {"page": mcp._result_page(result, "call-id", has_outline=True),
+           "outline": {"entries": [{"path": "x" * 650}]}, "result": result}
+    mcp._fit_result_page(out, "call-id", 1_200)
+    assert mcp._call_result_wire_bytes(out) <= 1_200
+    assert "outline" not in out and "Use the outline" not in out["page"]["note"]
+    assert 0 < len(response["body_text"]) == out["page"]["next_offset"]
+
+
+async def test_call_result_projection_schema_is_team_only():
+    from treg import mcp
+
+    team = {t.name: t for t in await mcp.mcp.list_tools()}
+    directory = {t.name: t for t in await mcp.directory_mcp.list_tools()}
+    assert {"fields", "max_items"} <= team["call_result"].input_schema["properties"].keys()
+    assert team["call_result"].input_schema["properties"]["max_items"]["anyOf"] == [
+        {"type": "integer"}, {"type": "null"},
+    ]
+    assert "outline" in team["call_result"].output_schema["properties"]
+    assert "call_result" not in directory
 
 
 @pytest.mark.parametrize(("headers", "client_name", "expected"), [

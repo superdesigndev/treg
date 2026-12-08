@@ -95,7 +95,12 @@ Gmail dots) share it.
 - a call whose answer you never received (a timeout) → `call_result` lists the team's latest
   calls and reads a finished one's answer; check it before calling again. A long answer comes in
   pages: `page.next_offset` is the `offset` of the next one, and joining the pages' `body_text`
-  gives the whole answer. If your client cuts the reply, ask again with a smaller `max_chars`.
+  gives the whole answer. If your client cuts the reply, use the smaller `max_chars` in `page.note`.
+  For long JSON answers, the first page can include an `outline` of the largest paths by bytes.
+  With `call_id`, pass paths from the outline as `fields` (such as `items[].name`,
+  `market_caps[][]` or `["@graph"][]["og:title"]`) and/or `max_items` (1-500 per array).
+  Use `[].name` or `name` for a root array. Repeat the same `fields` and `max_items` with
+  `page.next_offset` to continue reading the projection.
 - the team's own tools → `my_tools`; durable provider objects such as cloned voices →
   `resources_list`; the balance → `balance`; feedback → `feedback`; a review → `review`; a result
   you later found wrong or confirmed → `mark`.

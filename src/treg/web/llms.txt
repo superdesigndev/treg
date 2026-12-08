@@ -114,6 +114,10 @@ The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `cata
 `call_result` reads a call whose answer you never received (`GET {BASE}/calls/<call id>/result`
 over HTTP, whole). Over MCP a long answer comes in pages of `max_chars` characters; `page.next_offset`
 is the `offset` of the next page, and the pages' `body_text` join into the whole answer.
+If your client cuts the reply, use the smaller `max_chars` in `page.note`. The first page of a long
+JSON answer can include an `outline`. With `call_id`, pass paths from the outline as `fields`
+(such as `items[].name`, `market_caps[][]` or `["@graph"][]["og:title"]`) and/or `max_items`
+(1-500 per array). Repeat the same arguments with `page.next_offset` to continue that projection.
 <!--hub-->
 Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
 <!--/hub-->
